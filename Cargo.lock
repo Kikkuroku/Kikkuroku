@@ -1703,8 +1703,11 @@ name = "kc-broker"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "chrono",
  "data-encoding",
+ "http-body-util",
+ "kc-broker",
  "kc-core",
  "kc-crypto",
  "kc-model",
@@ -1715,6 +1718,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tower",
  "url",
 ]
 

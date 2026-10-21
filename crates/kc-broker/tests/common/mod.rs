@@ -1,0 +1,236 @@
+#![allow(dead_code, reason = "shared by several test binaries")]
+
+use std::sync::Arc;
+
+use chrono::{TimeDelta, Utc};
+use kc_broker::testkit::{FakeClientCheck, FakeIdp};
+use kc_broker::{
+    Arrival, Broker, BrokerContext, BrokerResult, BrokeredIdentity, Connectors, LoginState,
+    OidcConnector, take_pending_login,
+};
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::{KeyRing, hash_secret};
+use kc_model::{
+    AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientId,
+    IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId,
+    IdpMapping, OidcProviderConfig, ProviderClientAuthentication, Realm, RealmId, Secret, Tenant,
+    TenantId, User,
+};
+use kc_oidc::{Issuer, Params};
+use kc_storage::{Store, TenantTransaction};
+use kc_storage_memory::MemoryStore;
+use serde_json::Value;
+use url::Url;
+
+pub(crate) const ISSUER: &str = "https://auth.example/t/acme/realms/main";
+pub(crate) const IDP: &str = "https://idp.example";
+pub(crate) const ALIAS: &str = "corp";
+pub(crate) const CLIENT_ID: &str = "realm-client";
+pub(crate) const CLIENT_SECRET: &str = "s3cret";
+
+pub(crate) struct Fixture {
+    pub(crate) store: MemoryStore,
+    pub(crate) tenant: Tenant,
+    pub(crate) realm: Realm,
+    pub(crate) client: Client,
+    pub(crate) keys: KeyRing,
+    pub(crate) idp: FakeIdp,
+    pub(crate) provider: IdentityProvider,
+    pub(crate) broker: Broker,
+}
+
+impl Fixture {
+    /// A realm with the provider `corp` behind a fake provider knowing `users`.
+    pub(crate) async fn new(
+        users: impl IntoIterator<Item = Value>,
+        change: impl FnOnce(IdentityProvider) -> IdentityProvider,
+    ) -> Self {
+        Self::with_check(users, change, |_| {
+            FakeClientCheck::Secret(Secret::new(CLIENT_SECRET))
+        })
+        .await
+    }
+
+    pub(crate) async fn with_check(
+        users: impl IntoIterator<Item = Value>,
+        change: impl FnOnce(IdentityProvider) -> IdentityProvider,
+        check: impl FnOnce(&KeyRing) -> FakeClientCheck,
+    ) -> Self {
+        let store = MemoryStore::new();
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let realm_keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let keys = KeyRing::load(&realm_keys).unwrap();
+        let (tenant, realm) = provision_tenant(
+            &store,
+            tenant,
+            realm_id,
+            "main".parse().unwrap(),
+            realm_keys,
+        )
+        .await
+        .unwrap();
+        let idp = users.into_iter().fold(
+            FakeIdp::new(IDP, CLIENT_ID, check(&keys)),
+            FakeIdp::with_user,
+        );
+        let tx = store.begin(tenant.context()).await.unwrap();
+        let client = tx
+            .clients()
+            .create(Client::new(
+                ClientId::generate(),
+                realm.context(),
+                "app".parse().unwrap(),
+            ))
+            .await
+            .unwrap();
+        let provider = tx
+            .identity_providers()
+            .create(change(IdentityProvider::new(
+                IdentityProviderId::generate(),
+                realm.context(),
+                ALIAS.parse().unwrap(),
+                OidcProviderConfig::new(
+                    IDP,
+                    CLIENT_ID.parse().unwrap(),
+                    ProviderClientAuthentication::ClientSecretBasic {
+                        secret: Secret::new(CLIENT_SECRET),
+                    },
+                )
+                .into(),
+            )))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let broker = Broker::new(Connectors::new(Arc::new(OidcConnector::new(
+            Arc::new(idp.http()),
+            Arc::new(idp.jwks()),
+        ))));
+        Self {
+            store,
+            tenant,
+            realm,
+            client,
+            keys,
+            idp,
+            provider,
+            broker,
+        }
+    }
+
+    pub(crate) async fn tx(&self) -> Box<dyn TenantTransaction> {
+        self.store.begin(self.tenant.context()).await.unwrap()
+    }
+
+    pub(crate) fn context<'a>(&'a self, tx: &'a dyn TenantTransaction) -> BrokerContext<'a> {
+        BrokerContext {
+            tx,
+            realm: &self.realm,
+            issuer: Issuer {
+                url: ISSUER,
+                keys: &self.keys,
+                now: Utc::now(),
+            },
+        }
+    }
+
+    pub(crate) async fn mapper(&self, mapping: IdpMapping) -> IdentityProviderMapper {
+        let tx = self.tx().await;
+        let mapper = tx
+            .identity_provider_mappers()
+            .create(IdentityProviderMapper::new(
+                IdentityProviderMapperId::generate(),
+                self.realm.context(),
+                self.provider.alias.clone(),
+                "mapper",
+                mapping,
+            ))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        mapper
+    }
+
+    pub(crate) async fn create_user(&self, user: impl FnOnce(&Realm) -> User) -> User {
+        let tx = self.tx().await;
+        let user = tx.users().create(user(&self.realm)).await.unwrap();
+        tx.commit().await.unwrap();
+        user
+    }
+
+    /// Starts a login, lets `subject` sign in at the provider and returns the answer's
+    /// parameters with the session they belong to.
+    pub(crate) async fn answer(&self, subject: &str) -> (AuthenticationSession, Params) {
+        let tx = self.tx().await;
+        let now = Utc::now();
+        let session = tx
+            .authentication_sessions()
+            .create(AuthenticationSession::new(
+                AuthenticationSessionId::generate(),
+                self.realm.context(),
+                hash_secret("binding"),
+                self.client.id,
+                AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+                now,
+                now + TimeDelta::minutes(30),
+            ))
+            .await
+            .unwrap();
+        let started = self
+            .broker
+            .start(self.context(tx.as_ref()), session, &self.provider)
+            .await
+            .unwrap();
+        let session = tx
+            .authentication_sessions()
+            .update(started.session)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let callback = self.idp.sign_in(&started.location, subject).await;
+        assert!(callback.as_str().starts_with(ISSUER));
+        (session, params(&callback))
+    }
+
+    /// The identity in the answer.
+    pub(crate) async fn identify(
+        &self,
+        session: AuthenticationSession,
+        params: &Params,
+    ) -> BrokerResult<BrokeredIdentity> {
+        let state = LoginState::of(params).unwrap();
+        let (_, pending) = take_pending_login(session, &self.provider.alias, &state).unwrap();
+        let tx = self.tx().await;
+        self.broker
+            .identity(self.context(tx.as_ref()), &self.provider, &pending, params)
+            .await
+    }
+
+    /// A whole brokered login of `subject`.
+    pub(crate) async fn log_in(&self, subject: &str) -> Arrival {
+        let (session, params) = self.answer(subject).await;
+        let identity = self.identify(session, &params).await.unwrap();
+        let tx = self.tx().await;
+        let arrival = self
+            .broker
+            .sign_in(self.context(tx.as_ref()), &self.provider, &identity)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        arrival
+    }
+}
+
+pub(crate) fn params(url: &Url) -> Params {
+    Params::parse(url.query_pairs().into_owned()).unwrap()
+}
+
+pub(crate) fn signed_in(arrival: Arrival) -> User {
+    match arrival {
+        Arrival::SignedIn(user) => user,
+        other => panic!("signed in expected, got {other:?}"),
+    }
+}

@@ -11,6 +11,9 @@ mod query;
 mod reauthentication;
 pub mod vocabulary;
 
+#[cfg(feature = "testkit")]
+pub mod testkit;
+
 pub use broker::{Arrival, Broker, BrokerContext, Started, endpoint_url};
 pub use connector::{
     Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OidcConnector,
