@@ -1,0 +1,440 @@
+mod common;
+
+use axum::http::StatusCode;
+use common::{Harness, REALM, TENANT, admin_path};
+use kc_crypto::verify_secret;
+use kc_model::vocabulary::management;
+use kc_model::{ClientAuthentication, ClientId};
+use serde_json::{Value, json};
+
+fn public_client(client_id: &str) -> Value {
+    json!({
+        "client_id": client_id,
+        "oidc": {"redirect_uris": ["https://app.example.com/callback"]},
+    })
+}
+
+fn confidential_client(client_id: &str) -> Value {
+    json!({
+        "client_id": client_id,
+        "authentication": {"method": "client_secret"},
+        "oidc": {"grant_types": ["client_credentials"]},
+    })
+}
+
+async fn stored_client(harness: &Harness, id: &str) -> kc_model::Client {
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    tx.clients()
+        .get(realm.context(), id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn public_clients_get_the_realm_default_scopes_and_no_secret() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&admin_path("/clients"), &admin, public_client("web"))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    assert_eq!(created.body["client_id"], "web");
+    assert_eq!(created.body["authentication"]["method"], "none");
+    assert_eq!(created.body["secret"], Value::Null);
+    let realm = harness.realm(TENANT, REALM).await;
+    assert_eq!(
+        created.body["client_scopes"].as_object().unwrap().len(),
+        realm.defaults.client_scopes.len()
+    );
+    let id = created.body["id"].as_str().unwrap();
+    let read = harness
+        .get(&admin_path(&format!("/clients/{id}")), &admin)
+        .await;
+    assert_eq!(read.status, StatusCode::OK);
+    assert_eq!(
+        read.body["oidc"]["grant_types"],
+        json!(["authorization_code", "refresh_token"])
+    );
+}
+
+#[tokio::test]
+async fn confidential_clients_get_a_secret_once_and_a_service_account() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            confidential_client("backend"),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    let secret = created.body["secret"].as_str().unwrap().to_owned();
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let stored = stored_client(&harness, &id).await;
+    let ClientAuthentication::ClientSecret(stored_secret) = &stored.authentication else {
+        panic!("expected secret authentication");
+    };
+    assert!(verify_secret(&stored_secret.current.hash, &secret));
+
+    let read = harness
+        .get(&admin_path(&format!("/clients/{id}")), &admin)
+        .await;
+    assert_eq!(read.body.get("secret"), None);
+    assert_eq!(
+        read.body["authentication"],
+        json!({"method": "client_secret"})
+    );
+
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let account = tx
+        .users()
+        .get_service_account(realm.context(), stored.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(account.username, "service-account-backend");
+
+    let updated = harness
+        .put(
+            &admin_path(&format!("/clients/{id}")),
+            &admin,
+            json!({
+                "client_id": "backend",
+                "name": "Backend",
+                "authentication": {"method": "client_secret"},
+                "oidc": {"grant_types": ["client_credentials"]},
+            }),
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::OK);
+    assert_eq!(updated.body["name"], "Backend");
+    assert_eq!(updated.body.get("secret"), None);
+}
+
+#[tokio::test]
+async fn secrets_rotate_with_an_optional_grace_period() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            confidential_client("backend"),
+        )
+        .await;
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let old = created.body["secret"].as_str().unwrap().to_owned();
+
+    let rotated = harness
+        .post(
+            &admin_path(&format!("/clients/{id}/secret?grace_period_seconds=3600")),
+            &admin,
+            json!({}),
+        )
+        .await;
+    assert_eq!(rotated.status, StatusCode::OK);
+    let new = rotated.body["secret"].as_str().unwrap().to_owned();
+    assert_ne!(new, old);
+    assert!(rotated.body["previous_secret_expires_at"].is_string());
+    let stored = stored_client(&harness, &id).await;
+    let ClientAuthentication::ClientSecret(secret) = &stored.authentication else {
+        panic!("expected secret authentication");
+    };
+    assert!(verify_secret(&secret.current.hash, &new));
+    assert!(verify_secret(&secret.previous.as_ref().unwrap().hash, &old));
+
+    let immediate = harness
+        .post(
+            &admin_path(&format!("/clients/{id}/secret")),
+            &admin,
+            json!({}),
+        )
+        .await;
+    assert_eq!(immediate.body["previous_secret_expires_at"], Value::Null);
+    let too_long = harness
+        .post(
+            &admin_path(&format!(
+                "/clients/{id}/secret?grace_period_seconds=99999999"
+            )),
+            &admin,
+            json!({}),
+        )
+        .await;
+    assert_eq!(too_long.fields(), ["grace_period_seconds"]);
+
+    let public = harness
+        .post(&admin_path("/clients"), &admin, public_client("web"))
+        .await;
+    let public_id = public.body["id"].as_str().unwrap();
+    let conflict = harness
+        .post(
+            &admin_path(&format!("/clients/{public_id}/secret")),
+            &admin,
+            json!({}),
+        )
+        .await;
+    assert_eq!(conflict.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn invalid_clients_are_rejected_with_field_paths() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let path = admin_path("/clients");
+    let bad_id = harness
+        .post(&path, &admin, public_client("has space"))
+        .await;
+    assert_eq!(bad_id.status, StatusCode::BAD_REQUEST);
+    assert_eq!(bad_id.fields(), ["client_id"]);
+
+    let bad_uri = harness
+        .post(
+            &path,
+            &admin,
+            json!({"client_id": "web", "oidc": {"redirect_uris": ["not a url"]}}),
+        )
+        .await;
+    assert_eq!(bad_uri.fields(), ["oidc.redirect_uris[0]"]);
+
+    let public_service = harness
+        .post(
+            &path,
+            &admin,
+            json!({"client_id": "web", "oidc": {"grant_types": ["client_credentials", "password"]}}),
+        )
+        .await;
+    assert_eq!(public_service.fields(), ["oidc.grant_types"]);
+
+    let invariant = harness
+        .post(
+            &path,
+            &admin,
+            json!({"client_id": "web", "oidc": {"grant_types": ["client_credentials"]}}),
+        )
+        .await;
+    assert_eq!(invariant.fields(), ["oidc"]);
+
+    harness.post(&path, &admin, public_client("web")).await;
+    let duplicate = harness.post(&path, &admin, public_client("web")).await;
+    assert_eq!(duplicate.status, StatusCode::CONFLICT);
+    assert_eq!(duplicate.kind(), "conflict");
+
+    let missing_scope = harness
+        .post(
+            &path,
+            &admin,
+            json!({
+                "client_id": "other",
+                "client_scopes": {ClientId::generate().to_string(): "default"},
+                "oidc": {"grant_types": []},
+            }),
+        )
+        .await;
+    assert_eq!(missing_scope.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn clients_are_listed_in_pages() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    for name in ["app-a", "app-b", "app-c"] {
+        harness
+            .post(&admin_path("/clients"), &admin, public_client(name))
+            .await;
+    }
+    let first = harness
+        .get(&admin_path("/clients?client_id=app-&max=2"), &admin)
+        .await;
+    assert_eq!(first.status, StatusCode::OK);
+    let ids: Vec<&str> = first.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["client_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["app-a", "app-b"]);
+    assert_eq!(first.body["next"], 2);
+    let last = harness
+        .get(&admin_path("/clients?client_id=app-&first=2&max=2"), &admin)
+        .await;
+    assert_eq!(last.body["items"][0]["client_id"], "app-c");
+    assert_eq!(last.body["next"], Value::Null);
+    let oversized = harness
+        .get(&admin_path("/clients?max=100000"), &admin)
+        .await;
+    assert_eq!(oversized.status, StatusCode::BAD_REQUEST);
+    assert_eq!(oversized.fields(), ["max"]);
+    let malformed = harness.get(&admin_path("/clients?max=many"), &admin).await;
+    assert_eq!(malformed.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn deleting_removes_the_client_but_not_the_management_client() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&admin_path("/clients"), &admin, public_client("web"))
+        .await;
+    let path = admin_path(&format!(
+        "/clients/{}",
+        created.body["id"].as_str().unwrap()
+    ));
+    assert_eq!(
+        harness.delete(&path, &admin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.get(&path, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        harness.delete(&path, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    let listed = harness
+        .get(
+            &admin_path(&format!("/clients?client_id={}", management::CLIENT_ID)),
+            &admin,
+        )
+        .await;
+    let management_id = listed.body["items"][0]["id"].as_str().unwrap().to_owned();
+    let management_path = admin_path(&format!("/clients/{management_id}"));
+    assert_eq!(
+        harness.delete(&management_path, &admin).await.status,
+        StatusCode::CONFLICT
+    );
+    let renamed = harness
+        .put(
+            &management_path,
+            &admin,
+            json!({"client_id": "renamed", "oidc": {"grant_types": []}}),
+        )
+        .await;
+    assert_eq!(renamed.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn clients_of_other_realms_are_not_found() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let other = harness.add_realm(TENANT, "other").await;
+    let tenant = harness.find_tenant(TENANT).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let foreign = tx
+        .clients()
+        .create(
+            kc_model::Client::new(
+                ClientId::generate(),
+                other.context(),
+                "foreign".parse().unwrap(),
+            )
+            .with_oidc(kc_model::OidcSettings {
+                grant_types: std::collections::BTreeSet::new(),
+                ..kc_model::OidcSettings::default()
+            }),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let response = harness
+        .get(&admin_path(&format!("/clients/{}", foreign.id)), &admin)
+        .await;
+    assert_eq!(response.status, StatusCode::NOT_FOUND);
+    let malformed = harness
+        .get(&admin_path("/clients/not-a-uuid"), &admin)
+        .await;
+    assert_eq!(malformed.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn client_viewers_cannot_change_clients() {
+    let harness = Harness::new().await;
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_CLIENTS])
+        .await;
+    assert_eq!(
+        harness.get(&admin_path("/clients"), &viewer).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        harness
+            .post(&admin_path("/clients"), &viewer, public_client("web"))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+async fn client_scopes_are_managed_with_the_realm() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(
+            &admin_path("/client-scopes"),
+            &admin,
+            json!({"name": "api", "consent": {"display": "shown", "text": "Access the API"}}),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    assert_eq!(created.body["consent"]["text"], "Access the API");
+    assert_eq!(created.body["include_in_token_scope"], true);
+    let path = admin_path(&format!(
+        "/client-scopes/{}",
+        created.body["id"].as_str().unwrap()
+    ));
+    let updated = harness
+        .put(
+            &path,
+            &admin,
+            json!({"name": "api", "consent": {"display": "hidden"}, "include_in_token_scope": false}),
+        )
+        .await;
+    assert_eq!(updated.body["consent"], json!({"display": "hidden"}));
+
+    let page = harness
+        .get(&admin_path("/client-scopes?max=3"), &admin)
+        .await;
+    let names: Vec<&str> = page.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["acr", "address", "api"]);
+    assert_eq!(page.body["next"], 3);
+
+    let bad_name = harness
+        .post(
+            &admin_path("/client-scopes"),
+            &admin,
+            json!({"name": "with space"}),
+        )
+        .await;
+    assert_eq!(bad_name.fields(), ["name"]);
+    assert_eq!(
+        harness.delete(&path, &admin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.get(&path, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let client_manager = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_CLIENTS])
+        .await;
+    assert_eq!(
+        harness
+            .get(&admin_path("/client-scopes"), &client_manager)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+}

@@ -1,3 +1,5 @@
+mod client_scopes;
+mod clients;
 mod realm;
 mod settings;
 
@@ -12,6 +14,8 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
     Router::new()
         .merge(realm::routes())
         .merge(settings::routes())
+        .merge(clients::routes())
+        .merge(client_scopes::routes())
         .with_state(state)
 }
 

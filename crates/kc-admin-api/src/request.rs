@@ -8,7 +8,9 @@ use axum::http::request::Parts;
 use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::Dispatch;
-use kc_model::{AdminEvent, AdminOperation, AdminResource, EventId, Realm, RealmName, Timestamp};
+use kc_model::{
+    AdminEvent, AdminOperation, AdminResource, EventId, Realm, RealmContext, RealmName, Timestamp,
+};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
@@ -36,6 +38,8 @@ macro_rules! permissions {
 permissions! {
     ViewRealm => AdminAction::View(AdminArea::Realm);
     ManageRealm => AdminAction::Manage(AdminArea::Realm);
+    ViewClients => AdminAction::View(AdminArea::Clients);
+    ManageClients => AdminAction::Manage(AdminArea::Clients);
 }
 
 /// An authenticated admin request allowed to perform `P` on the addressed realm, with a
@@ -112,6 +116,10 @@ impl<P: Permission> FromRequestParts<AdminState> for AdminRequest<P> {
 }
 
 impl<P> AdminRequest<P> {
+    pub(crate) fn context(&self) -> RealmContext {
+        self.realm.context()
+    }
+
     /// The request after its realm changed; events are recorded under the new settings.
     #[must_use]
     pub(crate) fn with_realm(self, realm: Realm) -> Self {
@@ -172,8 +180,20 @@ impl Change {
         }
     }
 
+    pub(crate) fn create(resource: AdminResource, path: &[&str]) -> Self {
+        Self::new(AdminOperation::Create, resource, path)
+    }
+
     pub(crate) fn update(resource: AdminResource, path: &[&str]) -> Self {
         Self::new(AdminOperation::Update, resource, path)
+    }
+
+    pub(crate) fn delete(resource: AdminResource, path: &[&str]) -> Self {
+        Self::new(AdminOperation::Delete, resource, path)
+    }
+
+    pub(crate) fn action(resource: AdminResource, path: &[&str]) -> Self {
+        Self::new(AdminOperation::Action, resource, path)
     }
 
     #[must_use]

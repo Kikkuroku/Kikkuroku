@@ -51,6 +51,7 @@ pub mod capture {
 /// JSON members named in field errors.
 pub mod field {
     pub const NAME: &str = "name";
+    pub const CLIENT_ID: &str = "client_id";
     pub const OIDC: &str = "oidc";
     pub const GRANT_TYPES: &str = "grant_types";
     pub const AUTHENTICATION: &str = "authentication";

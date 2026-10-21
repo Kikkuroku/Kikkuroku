@@ -100,13 +100,19 @@ mod tests {
     fn next_points_past_the_page_while_items_remain() {
         let page = paging(Some(2), Some(2)).unwrap();
         assert_eq!(page.probe(), Page::new(2, 3));
-        assert_eq!(page.of(0..10, |i| i), Paged {
-            items: vec![2, 3],
-            next: Some(4)
-        });
-        assert_eq!(page.of(0..4, |i| i), Paged {
-            items: vec![2, 3],
-            next: None
-        });
+        assert_eq!(
+            page.of(0..10, |i| i),
+            Paged {
+                items: vec![2, 3],
+                next: Some(4)
+            }
+        );
+        assert_eq!(
+            page.of(0..4, |i| i),
+            Paged {
+                items: vec![2, 3],
+                next: None
+            }
+        );
     }
 }

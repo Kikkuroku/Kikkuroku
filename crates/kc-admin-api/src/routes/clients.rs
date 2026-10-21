@@ -1,0 +1,263 @@
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use chrono::TimeDelta;
+use kc_crypto::generate_secret;
+use kc_model::{
+    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
+    User, UserId, UserOrigin, Username,
+};
+use kc_storage::ClientQuery;
+use serde::Deserialize;
+
+use super::realm_route;
+use crate::auth::bearer::management_client_id;
+use crate::error::{AdminError, FieldError};
+use crate::extract::{Body, Ids, Params};
+use crate::paging::{PageParams, Paged};
+use crate::representation::{ClientRepresentation, ClientResponse, ClientSecretResponse};
+use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
+use crate::state::AdminState;
+use crate::vocabulary::limit::MAX_SECRET_GRACE;
+use crate::vocabulary::{SERVICE_ACCOUNT_PREFIX, capture, field, segment};
+
+const BUILT_IN: &str = "the realm-management client cannot be deleted or renamed";
+const NO_SECRET: &str = "the client does not authenticate with a secret";
+const GRACE_TOO_LONG: &str = "exceeds the longest grace period";
+
+#[derive(Debug, Deserialize)]
+pub(super) struct ClientPath {
+    pub(super) client: ClientId,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct ClientFilter {
+    /// Case-insensitive substring of the `client_id`.
+    client_id: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Rotation {
+    /// How long the replaced secret stays valid; unset or 0: not at all.
+    grace_period_seconds: Option<u64>,
+}
+
+pub(super) fn routes() -> Router<AdminState> {
+    Router::new()
+        .route(&realm_route(&[segment::CLIENTS]), get(list).post(create))
+        .route(
+            &realm_route(&[segment::CLIENTS, capture::CLIENT]),
+            get(read).put(update).delete(remove),
+        )
+        .route(
+            &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::SECRET]),
+            post(rotate_secret),
+        )
+}
+
+/// The client `id` of the request's realm.
+pub(super) async fn find<P>(request: &AdminRequest<P>, id: ClientId) -> Result<Client, AdminError> {
+    request
+        .tx
+        .clients()
+        .get(request.context(), id)
+        .await?
+        .ok_or_else(AdminError::not_found)
+}
+
+async fn list(
+    request: AdminRequest<ViewClients>,
+    Params(filter): Params<ClientFilter>,
+    Params(page): Params<PageParams>,
+) -> Result<Json<Paged<ClientRepresentation>>, AdminError> {
+    let paging = page.paging()?;
+    let query = ClientQuery {
+        client_id: filter.client_id,
+    };
+    let clients = request
+        .tx
+        .clients()
+        .search(request.context(), &query, paging.probe())
+        .await?;
+    request.close().await?;
+    Ok(Json(paging.finish(clients, |client| {
+        ClientRepresentation::from(&client)
+    })))
+}
+
+async fn create(
+    request: AdminRequest<ManageClients>,
+    Body(body): Body<ClientRepresentation>,
+) -> Result<(StatusCode, Json<ClientResponse>), AdminError> {
+    let (secret, hash) = generate_secret()?;
+    let base = request.realm.defaults.client_scopes.iter().fold(
+        Client::new(
+            ClientId::generate(),
+            request.context(),
+            body.client_id.clone(),
+        ),
+        |client, (scope, binding)| client.with_scope(*scope, *binding),
+    );
+    let applied = body.apply(base, &hash)?;
+    let client = request.tx.clients().create(applied.client).await?;
+    ensure_service_account(&request, &client).await?;
+    let representation = ClientRepresentation::from(&client);
+    let id = client.id.to_string();
+    let change = Change::create(AdminResource::Client, &[segment::CLIENTS, &id])
+        .with_representation(&representation);
+    request.commit([change]).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ClientResponse {
+            client: representation,
+            secret: applied.secret_issued.then_some(secret),
+        }),
+    ))
+}
+
+async fn read(
+    request: AdminRequest<ViewClients>,
+    Ids(path): Ids<ClientPath>,
+) -> Result<Json<ClientRepresentation>, AdminError> {
+    let client = find(&request, path.client).await?;
+    request.close().await?;
+    Ok(Json(ClientRepresentation::from(&client)))
+}
+
+async fn update(
+    request: AdminRequest<ManageClients>,
+    Ids(path): Ids<ClientPath>,
+    Body(body): Body<ClientRepresentation>,
+) -> Result<Json<ClientResponse>, AdminError> {
+    let existing = find(&request, path.client).await?;
+    if is_management(&existing) && body.client_id != existing.client_id {
+        return Err(AdminError::conflict(BUILT_IN));
+    }
+    let (secret, hash) = generate_secret()?;
+    let applied = body.apply(existing, &hash)?;
+    let client = request.tx.clients().update(applied.client).await?;
+    ensure_service_account(&request, &client).await?;
+    let representation = ClientRepresentation::from(&client);
+    let id = client.id.to_string();
+    let change = Change::update(AdminResource::Client, &[segment::CLIENTS, &id])
+        .with_representation(&representation);
+    request.commit([change]).await?;
+    Ok(Json(ClientResponse {
+        client: representation,
+        secret: applied.secret_issued.then_some(secret),
+    }))
+}
+
+async fn remove(
+    request: AdminRequest<ManageClients>,
+    Ids(path): Ids<ClientPath>,
+) -> Result<StatusCode, AdminError> {
+    let existing = find(&request, path.client).await?;
+    if is_management(&existing) {
+        return Err(AdminError::conflict(BUILT_IN));
+    }
+    request
+        .tx
+        .clients()
+        .delete(request.context(), existing.id)
+        .await?;
+    let id = existing.id.to_string();
+    let change = Change::delete(AdminResource::Client, &[segment::CLIENTS, &id]);
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Replaces the client's secret; the new one is returned once. With a grace period the
+/// replaced secret keeps working until it ends.
+async fn rotate_secret(
+    request: AdminRequest<ManageClients>,
+    Ids(path): Ids<ClientPath>,
+    Params(rotation): Params<Rotation>,
+) -> Result<Json<ClientSecretResponse>, AdminError> {
+    let existing = find(&request, path.client).await?;
+    let ClientAuthentication::ClientSecret(current) = existing.authentication.clone() else {
+        return Err(AdminError::conflict(NO_SECRET));
+    };
+    let grace = rotation
+        .grace_period_seconds
+        .filter(|seconds| *seconds > 0)
+        .map(std::time::Duration::from_secs)
+        .map(|grace| {
+            (grace <= MAX_SECRET_GRACE)
+                .then(|| TimeDelta::from_std(grace).ok())
+                .flatten()
+                .ok_or_else(|| {
+                    AdminError::validation(vec![FieldError::new(
+                        field::GRACE_PERIOD,
+                        GRACE_TOO_LONG,
+                    )])
+                })
+        })
+        .transpose()?;
+    let (secret, hash) = generate_secret()?;
+    let next = StoredSecret {
+        hash,
+        expires_at: None,
+    };
+    let rotated = match grace {
+        Some(grace) => current.rotate(next, request.now + grace),
+        None => ClientSecret::new(next),
+    };
+    let previous_secret_expires_at = rotated.previous.as_ref().and_then(|p| p.expires_at);
+    let client = request
+        .tx
+        .clients()
+        .update(Client {
+            authentication: ClientAuthentication::ClientSecret(rotated),
+            ..existing
+        })
+        .await?;
+    let id = client.id.to_string();
+    let change = Change::action(
+        AdminResource::Client,
+        &[segment::CLIENTS, &id, segment::SECRET],
+    );
+    request.commit([change]).await?;
+    Ok(Json(ClientSecretResponse {
+        secret,
+        previous_secret_expires_at,
+    }))
+}
+
+fn is_management(client: &Client) -> bool {
+    client.client_id == management_client_id()
+}
+
+/// Creates the service account of a client using the client credentials grant, unless it
+/// exists. Service accounts stay when the grant is removed again.
+async fn ensure_service_account(
+    request: &AdminRequest<ManageClients>,
+    client: &Client,
+) -> Result<(), AdminError> {
+    let wanted = client
+        .oidc()
+        .is_some_and(|oidc| oidc.grant_types.contains(&GrantType::ClientCredentials));
+    if !wanted
+        || request
+            .tx
+            .users()
+            .get_service_account(request.context(), client.id)
+            .await?
+            .is_some()
+    {
+        return Ok(());
+    }
+    let username = Username::parse(&[SERVICE_ACCOUNT_PREFIX, client.client_id.as_str()].concat())
+        .map_err(|err| {
+        AdminError::validation(vec![FieldError::new(field::CLIENT_ID, err.to_string())])
+    })?;
+    request
+        .tx
+        .users()
+        .create(
+            User::new(UserId::generate(), request.context(), username, request.now)
+                .with_origin(UserOrigin::ServiceAccount(client.id)),
+        )
+        .await?;
+    Ok(())
+}

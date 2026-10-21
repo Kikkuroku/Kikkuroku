@@ -4,6 +4,8 @@
 //! sent back unchanged and are ignored; write-only values (secrets, passwords) never appear in
 //! responses except where documented.
 
+mod client;
+mod client_scope;
 mod realm;
 pub mod settings;
 
@@ -12,6 +14,12 @@ use std::time::Duration;
 use kc_model::realm::SignatureAlgorithm;
 use serde::{Deserialize, Serialize};
 
+pub use self::client::{
+    AccessTokenFormatRepresentation, AppliedClient, BackchannelLogoutRepresentation,
+    ClientAuthenticationRepresentation, ClientRepresentation, ClientResponse, ClientSecretResponse,
+    OidcRepresentation, ScopeBindingRepresentation,
+};
+pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
 pub use self::realm::{RealmRepresentation, TlsRequired};
 use crate::error::FieldError;
 

@@ -5,6 +5,7 @@
 pub mod auth;
 mod error;
 mod extract;
+mod paging;
 pub mod representation;
 mod request;
 mod routes;
@@ -16,5 +17,6 @@ pub use crate::auth::{
     RoleAuthorizer,
 };
 pub use crate::error::{AdminError, AdminErrorKind, FieldError, FieldErrors};
+pub use crate::paging::Paged;
 pub use crate::routes::router;
 pub use crate::state::{AdminState, Tenancy};

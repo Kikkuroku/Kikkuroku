@@ -1,0 +1,524 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use kc_crypto::JwkSet;
+use kc_model::{
+    AccessTokenFormat, AuthenticationFlowId, BackchannelLogout, Client, ClientAuthentication,
+    ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType, JwksSource, OidcSettings,
+    ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use url::Url;
+
+use super::{SigningAlgorithm, from_seconds, positive, seconds, yes};
+use crate::error::{FieldError, FieldErrors, validated};
+use crate::vocabulary::field;
+
+const UNKNOWN_GRANT_TYPE: &str = "unknown grant type";
+const ONE_KEY_SOURCE: &str = "set exactly one of jwks_uri and jwks";
+const INVALID_JWKS: &str = "not a JWK Set";
+
+/// A client. `authentication` never contains secrets: a secret is generated when a client
+/// starts using secret authentication and returned once, next to the representation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientRepresentation {
+    /// Read-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<ClientId>,
+    pub client_id: ClientIdentifier,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub authentication: ClientAuthenticationRepresentation,
+    #[serde(default)]
+    pub oidc: OidcRepresentation,
+    #[serde(default)]
+    pub root_url: Option<Url>,
+    #[serde(default)]
+    pub home_url: Option<Url>,
+    #[serde(default)]
+    pub consent_required: bool,
+    /// `false`: only roles in the scope mappings reach tokens.
+    #[serde(default = "yes")]
+    pub full_scope_allowed: bool,
+    /// Client scopes by id. Unset: the realm's default scopes for a new client, unchanged for an
+    /// existing one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_scopes: Option<BTreeMap<ClientScopeId, ScopeBindingRepresentation>>,
+    /// Overrides the realm's browser flow.
+    #[serde(default)]
+    pub browser_flow: Option<AuthenticationFlowId>,
+    /// Tokens issued to the client before this instant are rejected.
+    #[serde(default)]
+    pub revoked_before: Option<Timestamp>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ClientAuthenticationRepresentation {
+    /// A public client: no credentials, PKCE required.
+    #[default]
+    #[serde(rename = "none")]
+    Public,
+    /// `client_secret_basic` or `client_secret_post` with a server-generated secret.
+    ClientSecret {
+        /// Read-only: when the secret replaced by the last rotation stops being accepted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous_secret_expires_at: Option<Timestamp>,
+    },
+    /// `private_key_jwt` with the keys at `jwks_uri` or in the JWK Set `jwks`.
+    PrivateKeyJwt {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks_uri: Option<Url>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks: Option<Value>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScopeBindingRepresentation {
+    /// Always applied.
+    Default,
+    /// Applied when requested.
+    Optional,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct OidcRepresentation {
+    /// `grant_type` values.
+    pub grant_types: BTreeSet<String>,
+    /// Compared exactly.
+    pub redirect_uris: BTreeSet<Url>,
+    pub post_logout_redirect_uris: BTreeSet<Url>,
+    /// `None`: the origins of the redirect URIs.
+    pub web_origins: Option<BTreeSet<WebOrigin>>,
+    /// PKCE for a confidential client (always required for public ones).
+    pub require_pkce: bool,
+    pub require_par: bool,
+    pub require_dpop: bool,
+    pub access_token_format: AccessTokenFormatRepresentation,
+    pub frontchannel_logout_url: Option<Url>,
+    pub backchannel_logout: Option<BackchannelLogoutRepresentation>,
+    /// `None`: the realm's lifespan.
+    pub access_token_lifespan_seconds: Option<u64>,
+    /// `None`: the realm's algorithm.
+    pub signature_algorithm: Option<SigningAlgorithm>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessTokenFormatRepresentation {
+    #[default]
+    Full,
+    /// Only claims of mappers targeting lightweight tokens.
+    Lightweight,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackchannelLogoutRepresentation {
+    pub url: Url,
+    /// Include `sid` in logout tokens.
+    #[serde(default = "yes")]
+    pub session_required: bool,
+    #[serde(default)]
+    pub revoke_offline_sessions: bool,
+}
+
+/// A client representation applied to the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppliedClient {
+    pub client: Client,
+    /// The client switched to secret authentication with the fresh secret.
+    pub secret_issued: bool,
+}
+
+/// A client's newly generated secret, shown once.
+#[derive(Debug, Clone, Serialize)]
+pub struct ClientSecretResponse {
+    pub secret: Secret,
+    /// When the replaced secret stops being accepted; `None`: it is no longer accepted.
+    pub previous_secret_expires_at: Option<Timestamp>,
+}
+
+/// A created or updated client, with its secret when one was generated.
+#[derive(Debug, Clone, Serialize)]
+pub struct ClientResponse {
+    #[serde(flatten)]
+    pub client: ClientRepresentation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<Secret>,
+}
+
+impl Default for OidcRepresentation {
+    fn default() -> Self {
+        Self::from(&OidcSettings::default())
+    }
+}
+
+impl From<&Client> for ClientRepresentation {
+    fn from(client: &Client) -> Self {
+        Self {
+            id: Some(client.id),
+            client_id: client.client_id.clone(),
+            name: client.name.clone(),
+            description: client.description.clone(),
+            enabled: client.enabled,
+            authentication: (&client.authentication).into(),
+            oidc: client
+                .oidc()
+                .map(OidcRepresentation::from)
+                .unwrap_or_default(),
+            root_url: client.root_url.clone(),
+            home_url: client.home_url.clone(),
+            consent_required: client.consent_required,
+            full_scope_allowed: client.full_scope_allowed,
+            client_scopes: Some(
+                client
+                    .client_scopes
+                    .iter()
+                    .map(|(id, binding)| (*id, (*binding).into()))
+                    .collect(),
+            ),
+            browser_flow: client.browser_flow,
+            revoked_before: client.revoked_before,
+        }
+    }
+}
+
+impl From<&ClientAuthentication> for ClientAuthenticationRepresentation {
+    fn from(authentication: &ClientAuthentication) -> Self {
+        match authentication {
+            ClientAuthentication::None => Self::Public,
+            ClientAuthentication::ClientSecret(secret) => Self::ClientSecret {
+                previous_secret_expires_at: secret
+                    .previous
+                    .as_ref()
+                    .and_then(|previous| previous.expires_at),
+            },
+            ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url)) => Self::PrivateKeyJwt {
+                jwks_uri: Some(url.clone()),
+                jwks: None,
+            },
+            ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(jwks)) => Self::PrivateKeyJwt {
+                jwks_uri: None,
+                jwks: serde_json::from_str(jwks).ok(),
+            },
+        }
+    }
+}
+
+impl From<ScopeBinding> for ScopeBindingRepresentation {
+    fn from(binding: ScopeBinding) -> Self {
+        match binding {
+            ScopeBinding::Default => Self::Default,
+            ScopeBinding::Optional => Self::Optional,
+        }
+    }
+}
+
+impl From<ScopeBindingRepresentation> for ScopeBinding {
+    fn from(binding: ScopeBindingRepresentation) -> Self {
+        match binding {
+            ScopeBindingRepresentation::Default => Self::Default,
+            ScopeBindingRepresentation::Optional => Self::Optional,
+        }
+    }
+}
+
+impl From<&OidcSettings> for OidcRepresentation {
+    fn from(oidc: &OidcSettings) -> Self {
+        Self {
+            grant_types: oidc
+                .grant_types
+                .iter()
+                .map(|grant| grant.as_str().to_owned())
+                .collect(),
+            redirect_uris: oidc.redirect_uris.clone(),
+            post_logout_redirect_uris: oidc.post_logout_redirect_uris.clone(),
+            web_origins: match &oidc.web_origins {
+                WebOrigins::FromRedirectUris => None,
+                WebOrigins::Listed(origins) => Some(origins.clone()),
+            },
+            require_pkce: oidc.require_pkce,
+            require_par: oidc.require_par,
+            require_dpop: oidc.require_dpop,
+            access_token_format: match oidc.access_token_format {
+                AccessTokenFormat::Full => AccessTokenFormatRepresentation::Full,
+                AccessTokenFormat::Lightweight => AccessTokenFormatRepresentation::Lightweight,
+            },
+            frontchannel_logout_url: oidc.frontchannel_logout_url.clone(),
+            backchannel_logout: oidc.backchannel_logout.as_ref().map(|logout| {
+                BackchannelLogoutRepresentation {
+                    url: logout.url.clone(),
+                    session_required: logout.session_required,
+                    revoke_offline_sessions: logout.revoke_offline_sessions,
+                }
+            }),
+            access_token_lifespan_seconds: oidc.access_token_lifespan.map(seconds),
+            signature_algorithm: oidc.signature_algorithm.map(Into::into),
+        }
+    }
+}
+
+impl OidcRepresentation {
+    fn settings(self) -> Result<OidcSettings, FieldErrors> {
+        let (known, unknown): (Vec<_>, Vec<_>) = self
+            .grant_types
+            .iter()
+            .map(|name| GrantType::parse(name).ok_or(name))
+            .partition(Result::is_ok);
+        let errors = unknown
+            .into_iter()
+            .filter_map(Result::err)
+            .map(|name| {
+                FieldError::new(field::GRANT_TYPES, format!("{UNKNOWN_GRANT_TYPE}: {name}"))
+            })
+            .chain(
+                self.access_token_lifespan_seconds
+                    .and_then(|lifespan| positive(field::ACCESS_TOKEN_LIFESPAN, lifespan)),
+            )
+            .map(|error| error.within(field::OIDC));
+        let settings = OidcSettings {
+            grant_types: known.into_iter().filter_map(Result::ok).collect(),
+            redirect_uris: self.redirect_uris,
+            post_logout_redirect_uris: self.post_logout_redirect_uris,
+            web_origins: self
+                .web_origins
+                .map_or(WebOrigins::FromRedirectUris, WebOrigins::Listed),
+            require_pkce: self.require_pkce,
+            require_par: self.require_par,
+            require_dpop: self.require_dpop,
+            access_token_format: match self.access_token_format {
+                AccessTokenFormatRepresentation::Full => AccessTokenFormat::Full,
+                AccessTokenFormatRepresentation::Lightweight => AccessTokenFormat::Lightweight,
+            },
+            frontchannel_logout_url: self.frontchannel_logout_url,
+            backchannel_logout: self.backchannel_logout.map(|logout| BackchannelLogout {
+                url: logout.url,
+                session_required: logout.session_required,
+                revoke_offline_sessions: logout.revoke_offline_sessions,
+            }),
+            access_token_lifespan: self.access_token_lifespan_seconds.map(from_seconds),
+            signature_algorithm: self.signature_algorithm.map(Into::into),
+        };
+        validated(settings, errors)
+    }
+}
+
+impl ClientAuthenticationRepresentation {
+    /// `current` when the method stays secret authentication, otherwise the new method; a
+    /// client switching to secrets gets `fresh_secret`.
+    fn authentication(
+        self,
+        current: ClientAuthentication,
+        fresh_secret: &SecretHash,
+    ) -> Result<(ClientAuthentication, bool), FieldError> {
+        match (self, current) {
+            (Self::Public, _) => Ok((ClientAuthentication::None, false)),
+            (Self::ClientSecret { .. }, current @ ClientAuthentication::ClientSecret(_)) => {
+                Ok((current, false))
+            }
+            (Self::ClientSecret { .. }, _) => Ok((
+                ClientAuthentication::ClientSecret(ClientSecret::new(StoredSecret {
+                    hash: fresh_secret.clone(),
+                    expires_at: None,
+                })),
+                true,
+            )),
+            (
+                Self::PrivateKeyJwt {
+                    jwks_uri: Some(url),
+                    jwks: None,
+                },
+                _,
+            ) => Ok((
+                ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url)),
+                false,
+            )),
+            (
+                Self::PrivateKeyJwt {
+                    jwks_uri: None,
+                    jwks: Some(jwks),
+                },
+                _,
+            ) => serde_json::from_value::<JwkSet>(jwks.clone())
+                .map(|_| {
+                    (
+                        ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(jwks.to_string())),
+                        false,
+                    )
+                })
+                .map_err(|_| {
+                    FieldError::new(field::JWKS, INVALID_JWKS).within(field::AUTHENTICATION)
+                }),
+            (Self::PrivateKeyJwt { .. }, _) => {
+                Err(FieldError::new(field::AUTHENTICATION, ONE_KEY_SOURCE))
+            }
+        }
+    }
+}
+
+impl ClientRepresentation {
+    /// `base` with this representation applied. Client scopes are kept when unset; protocol
+    /// mappers and scope mappings are not part of the representation and stay unchanged.
+    pub fn apply(
+        self,
+        base: Client,
+        fresh_secret: &SecretHash,
+    ) -> Result<AppliedClient, FieldErrors> {
+        let authentication = self
+            .authentication
+            .authentication(base.authentication.clone(), fresh_secret);
+        let oidc = self.oidc.settings();
+        let (authentication, oidc) = match (authentication, oidc) {
+            (Ok(authentication), Ok(oidc)) => (authentication, oidc),
+            (authentication, oidc) => {
+                return Err(authentication
+                    .err()
+                    .into_iter()
+                    .chain(oidc.err().into_iter().flatten())
+                    .collect());
+            }
+        };
+        let (authentication, secret_issued) = authentication;
+        let client = Client {
+            client_id: self.client_id,
+            name: self.name,
+            description: self.description,
+            enabled: self.enabled,
+            root_url: self.root_url,
+            home_url: self.home_url,
+            consent_required: self.consent_required,
+            full_scope_allowed: self.full_scope_allowed,
+            client_scopes: self.client_scopes.map_or(base.client_scopes, |scopes| {
+                scopes
+                    .into_iter()
+                    .map(|(id, binding)| (id, binding.into()))
+                    .collect()
+            }),
+            browser_flow: self.browser_flow,
+            revoked_before: self.revoked_before,
+            authentication,
+            ..base
+        }
+        .with_oidc(oidc);
+        client
+            .validate()
+            .map_err(|err| vec![FieldError::new(field::OIDC, err.to_string())])
+            .map(|()| AppliedClient {
+                client,
+                secret_issued,
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_crypto::hash_secret;
+    use kc_model::{RealmId, TenantContext, TenantId};
+    use serde_json::json;
+
+    use super::*;
+
+    fn base() -> Client {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        Client::new(ClientId::generate(), realm, "web".parse().unwrap())
+    }
+
+    fn representation(json: Value) -> ClientRepresentation {
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn switching_to_secrets_issues_the_fresh_secret_once() {
+        let fresh = hash_secret("fresh");
+        let confidential = representation(json!({
+            "client_id": "backend",
+            "authentication": {"method": "client_secret"},
+            "oidc": {"grant_types": ["client_credentials"]},
+        }));
+        let applied = confidential.clone().apply(base(), &fresh).unwrap();
+        assert!(applied.secret_issued);
+        assert_eq!(applied.client.client_id, "backend");
+        let again = confidential
+            .apply(applied.client.clone(), &hash_secret("other"))
+            .unwrap();
+        assert!(!again.secret_issued);
+        assert_eq!(again.client.authentication, applied.client.authentication);
+        assert_eq!(
+            ClientRepresentation::from(&again.client).authentication,
+            ClientAuthenticationRepresentation::ClientSecret {
+                previous_secret_expires_at: None
+            }
+        );
+    }
+
+    #[test]
+    fn invalid_fields_are_reported_together() {
+        let invalid = representation(json!({
+            "client_id": "web",
+            "authentication": {"method": "private_key_jwt"},
+            "oidc": {"grant_types": ["password"], "access_token_lifespan_seconds": 0},
+        }));
+        let fields: Vec<String> = invalid
+            .apply(base(), &hash_secret("x"))
+            .unwrap_err()
+            .into_iter()
+            .map(|e| e.field)
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                "authentication",
+                "oidc.grant_types",
+                "oidc.access_token_lifespan_seconds"
+            ]
+        );
+    }
+
+    #[test]
+    fn model_invariants_are_reported_on_the_oidc_settings() {
+        let public_service = representation(json!({
+            "client_id": "web",
+            "oidc": {"grant_types": ["client_credentials"]},
+        }));
+        let errors = public_service.apply(base(), &hash_secret("x")).unwrap_err();
+        assert_eq!(errors[0].field, "oidc");
+    }
+
+    #[test]
+    fn inline_key_sets_must_be_jwk_sets() {
+        let invalid = representation(json!({
+            "client_id": "web",
+            "authentication": {"method": "private_key_jwt", "jwks": {"no": "keys"}},
+            "oidc": {"grant_types": ["client_credentials"]},
+        }));
+        assert_eq!(
+            invalid.apply(base(), &hash_secret("x")).unwrap_err()[0].field,
+            "authentication.jwks"
+        );
+    }
+
+    #[test]
+    fn unset_scopes_are_kept() {
+        let scope = ClientScopeId::generate();
+        let client = base().with_scope(scope, ScopeBinding::Optional);
+        let applied = representation(
+            json!({"client_id": "web", "oidc": {"redirect_uris": ["https://app.example.com/cb"]}}),
+        )
+        .apply(client, &hash_secret("x"))
+        .unwrap();
+        assert_eq!(
+            applied.client.client_scopes,
+            BTreeMap::from([(scope, ScopeBinding::Optional)])
+        );
+    }
+}

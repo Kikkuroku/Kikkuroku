@@ -1,0 +1,117 @@
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
+use kc_model::{AdminResource, ClientScope, ClientScopeId};
+use serde::Deserialize;
+
+use super::realm_route;
+use crate::error::AdminError;
+use crate::extract::{Body, Ids, Params};
+use crate::paging::{PageParams, Paged};
+use crate::representation::ClientScopeRepresentation;
+use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::state::AdminState;
+use crate::vocabulary::{capture, segment};
+
+#[derive(Debug, Deserialize)]
+struct ScopePath {
+    scope: ClientScopeId,
+}
+
+pub(super) fn routes() -> Router<AdminState> {
+    Router::new()
+        .route(
+            &realm_route(&[segment::CLIENT_SCOPES]),
+            get(list).post(create),
+        )
+        .route(
+            &realm_route(&[segment::CLIENT_SCOPES, capture::SCOPE]),
+            get(read).put(update).delete(remove),
+        )
+}
+
+async fn find<P>(request: &AdminRequest<P>, id: ClientScopeId) -> Result<ClientScope, AdminError> {
+    request
+        .tx
+        .client_scopes()
+        .get(request.context(), id)
+        .await?
+        .ok_or_else(AdminError::not_found)
+}
+
+async fn list(
+    request: AdminRequest<ViewRealm>,
+    Params(page): Params<PageParams>,
+) -> Result<Json<Paged<ClientScopeRepresentation>>, AdminError> {
+    let paging = page.paging()?;
+    let scopes = request.tx.client_scopes().list(request.context()).await?;
+    request.close().await?;
+    Ok(Json(paging.of(scopes, |scope| {
+        ClientScopeRepresentation::from(&scope)
+    })))
+}
+
+async fn create(
+    request: AdminRequest<ManageRealm>,
+    Body(body): Body<ClientScopeRepresentation>,
+) -> Result<(StatusCode, Json<ClientScopeRepresentation>), AdminError> {
+    let base = ClientScope::new(
+        ClientScopeId::generate(),
+        request.context(),
+        body.name.clone(),
+    );
+    let scope = request.tx.client_scopes().create(body.apply(base)).await?;
+    let representation = ClientScopeRepresentation::from(&scope);
+    let id = scope.id.to_string();
+    let change = Change::create(AdminResource::ClientScope, &[segment::CLIENT_SCOPES, &id])
+        .with_representation(&representation);
+    request.commit([change]).await?;
+    Ok((StatusCode::CREATED, Json(representation)))
+}
+
+async fn read(
+    request: AdminRequest<ViewRealm>,
+    Ids(path): Ids<ScopePath>,
+) -> Result<Json<ClientScopeRepresentation>, AdminError> {
+    let scope = find(&request, path.scope).await?;
+    request.close().await?;
+    Ok(Json(ClientScopeRepresentation::from(&scope)))
+}
+
+async fn update(
+    request: AdminRequest<ManageRealm>,
+    Ids(path): Ids<ScopePath>,
+    Body(body): Body<ClientScopeRepresentation>,
+) -> Result<Json<ClientScopeRepresentation>, AdminError> {
+    let existing = find(&request, path.scope).await?;
+    let scope = request
+        .tx
+        .client_scopes()
+        .update(body.apply(existing))
+        .await?;
+    let representation = ClientScopeRepresentation::from(&scope);
+    let id = scope.id.to_string();
+    let change = Change::update(AdminResource::ClientScope, &[segment::CLIENT_SCOPES, &id])
+        .with_representation(&representation);
+    request.commit([change]).await?;
+    Ok(Json(representation))
+}
+
+/// Also detaches the scope from clients, realm defaults and consents.
+async fn remove(
+    request: AdminRequest<ManageRealm>,
+    Ids(path): Ids<ScopePath>,
+) -> Result<StatusCode, AdminError> {
+    if !request
+        .tx
+        .client_scopes()
+        .delete(request.context(), path.scope)
+        .await?
+    {
+        return Err(AdminError::not_found());
+    }
+    let id = path.scope.to_string();
+    let change = Change::delete(AdminResource::ClientScope, &[segment::CLIENT_SCOPES, &id]);
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
