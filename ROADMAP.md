@@ -262,7 +262,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] End-to-end browser tests (cookie-jar client): code + PKCE, SSO across clients, `prompt`,
       `max_age`, step-up, consent, required actions, CSRF rejection, restart, logout variants
 - [ ] Property tests: request validation, redirect URI matching, locale resolution
-- [ ] Fuzz targets (`cargo-fuzz`): authorization requests, form bodies, cookies
+- [ ] Fuzz targets (`cargo-fuzz`): authorization requests, form bodies, cookies *(form bodies
+      and client credentials done in `fuzz/`)*
 - [ ] OpenID conformance suite in CI: Basic OP, Config OP, Form Post OP, RP-Initiated Logout,
       Back-Channel Logout
 
@@ -677,7 +678,11 @@ Needs: everything planned for 1.0.
 - [ ] Threat model per surface (login pages, token endpoint, admin API, brokering, SAML, LDAP);
       checklist against OWASP ASVS L2 and RFC 9700
 - [ ] External security review and fixes
+- [x] Property tests (`proptest`) for validated names, claim paths, encodings, JOSE, OTP,
+      request parameters, client credentials, claims, brute force and password policies
 - [ ] Continuous fuzzing of all parsers in CI (ClusterFuzzLite) with maintained corpora
+      *(`fuzz/` crate with JWS, form, claim path and token targets and seeds;
+      `docs/testing.md`)*
 - [ ] Supply chain: `cargo deny`, `cargo audit`, signed images, CycloneDX SBOM
 - [ ] Key and secret encryption at rest (closes part of the M3 open item): envelope encryption
       behind a `KeyEncryptionKey` port (file, cloud KMS); also SMTP, LDAP and IdP secrets

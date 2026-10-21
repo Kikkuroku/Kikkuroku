@@ -1,0 +1,65 @@
+# Testing
+
+Besides unit tests next to the code, the storage conformance suite (`kc-storage/src/testkit`)
+and the integration tests in `crates/*/tests/`, parsers and pure core logic are covered by
+property tests and fuzz targets.
+
+## Property tests
+
+[`proptest`](https://docs.rs/proptest) is a workspace dev-dependency. Each crate keeps its
+properties in one integration test binary, `crates/<crate>/tests/properties/`, with a module per
+subject:
+
+| Crate | Properties |
+|-------|------------|
+| `kc-model` | every validated name type: `parse(display(x)) == x`, serde round trip, parsing is idempotent and ignores surrounding whitespace (and ASCII case where names are lower-cased), no panics on arbitrary strings, length bounds; `WebOrigin` is canonical; `ClaimPath` round trips with escapes, splits on unescaped dots, substitutes in every segment; duration constructors compose; the seconds/milliseconds serde helpers round trip (truncating, saturating) |
+| `kc-crypto` | base64url/base64/base32 round trips (base32 as typed: lower case, spaces, padding), decoding is canonical; `UnverifiedJws::parse` never panics, accepts exactly the well-formed headers, rejects other part counts; signatures verify, tampered payloads and foreign keys do not; JWK thumbprints ignore member order and optional members; TOTP/HOTP accept exactly the (unused) codes of their window and move the counter past the accepted one |
+| `kc-oidc` | `Params::parse` against a model (empty = absent, the earliest repetition is reported), order independence; `ScopeRequest::parse` ignores whitespace, order and repetition; narrowing a grant; `ClientCredentials::extract` is consistent on arbitrary headers and forms, rejects several methods, round trips Basic credentials; `with_claim` reads back, keeps siblings, replaces single values, merges multivalued ones once and idempotently; `coerce` / `claim_value` laws |
+| `kc-core` | `record_failure`: a failure always counts, counters never decrease without a reset, locks never end before `now`, permanent lockouts hold until a reset, arbitrary (also absurd) policies never panic; `password_violations`: no rules no violations, violations name their bound, more rules never remove violations, identities are found in any case, rule order |
+
+```sh
+cargo test -p kc-oidc --test properties
+PROPTEST_CASES=5000 cargo test -p kc-crypto --test properties   # more cases than the default 256
+```
+
+A failing property prints its minimal input and stores the seed in a `proptest-regressions/`
+file next to the tests. Fix the bug together with a named regression unit test in the module
+that had the bug; that test, not the seed file, is what gets committed.
+
+## Fuzzing
+
+`fuzz/` is a [`cargo-fuzz`](https://rust-fuzz.github.io/book/cargo-fuzz.html) crate with its own
+workspace and lockfile, excluded from the main workspace. Harnesses are plain functions in
+`fuzz/src/`; the binaries in `fuzz/fuzz_targets/` only hand libFuzzer's input to them. Each
+harness panics only when an oracle is violated:
+
+| Target | Input | Oracle |
+|--------|-------|--------|
+| `jws` | compact JWS text | the base64/base32 decoders and `UnverifiedJws::parse` do not panic; no key (HMAC, Ed25519, P-256, nor their JWKs) verifies the input |
+| `form` | `Authorization` header, `\n`, form body | `Params::parse` accepts exactly the forms without repeated non-empty parameters and keeps every value; `ClientCredentials::extract` never contradicts a posted `client_id` |
+| `claim_path` | claim path text | valid paths survive display and serde and address the value written to them |
+| `token` | arbitrary bytes | rejected as access, ID and refresh token, and by the authorization code and refresh token grants of a provisioned in-memory realm |
+
+Seeds live in `fuzz/seeds/<target>/` and are committed; the working corpus (`fuzz/corpus/`),
+crashes (`fuzz/artifacts/`) and coverage are git-ignored.
+
+Fuzzing needs a nightly toolchain and `cargo install cargo-fuzz`:
+
+```sh
+cargo +nightly fuzz list
+cargo +nightly fuzz run form fuzz/corpus/form fuzz/seeds/form -- -max_total_time=300
+cargo +nightly fuzz run form fuzz/artifacts/form/crash-<hash>   # reproduce a crash
+cargo +nightly fuzz tmin form fuzz/artifacts/form/crash-<hash>  # minimize it
+cargo +nightly fuzz coverage form fuzz/corpus/form
+```
+
+On stable the harnesses still build and run, without coverage guidance:
+
+```sh
+cargo test --manifest-path fuzz/Cargo.toml        # seeds, mutated seeds and random input
+cargo clippy --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
+```
+
+A new parser gets a target: a harness function in `fuzz/src/`, a binary in
+`fuzz/fuzz_targets/` with its `[[bin]]` entry, seeds in `fuzz/seeds/<target>/`, and an entry in
+`fuzz/tests/targets.rs`.
