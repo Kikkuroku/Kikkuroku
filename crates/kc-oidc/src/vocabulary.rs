@@ -14,6 +14,42 @@ pub mod param {
     pub const CODE_VERIFIER: &str = "code_verifier";
     pub const TOKEN: &str = "token";
     pub const TOKEN_TYPE_HINT: &str = "token_type_hint";
+    pub const RESPONSE_TYPE: &str = "response_type";
+    pub const RESPONSE_MODE: &str = "response_mode";
+    pub const STATE: &str = "state";
+    pub const NONCE: &str = "nonce";
+    pub const CODE_CHALLENGE: &str = "code_challenge";
+    pub const CODE_CHALLENGE_METHOD: &str = "code_challenge_method";
+    pub const PROMPT: &str = "prompt";
+    pub const MAX_AGE: &str = "max_age";
+    pub const LOGIN_HINT: &str = "login_hint";
+    pub const ACR_VALUES: &str = "acr_values";
+    pub const UI_LOCALES: &str = "ui_locales";
+    pub const REQUEST: &str = "request";
+    pub const REQUEST_URI: &str = "request_uri";
+    pub const ERROR: &str = "error";
+    pub const ERROR_DESCRIPTION: &str = "error_description";
+    pub const ISSUER: &str = "iss";
+}
+
+/// `response_type` values; only the authorization code flow is supported.
+pub mod response_type {
+    pub const CODE: &str = "code";
+}
+
+/// `response_mode` values.
+pub mod response_mode {
+    pub const QUERY: &str = "query";
+    pub const FRAGMENT: &str = "fragment";
+    pub const FORM_POST: &str = "form_post";
+}
+
+/// `prompt` values.
+pub mod prompt {
+    pub const NONE: &str = "none";
+    pub const LOGIN: &str = "login";
+    pub const CONSENT: &str = "consent";
+    pub const SELECT_ACCOUNT: &str = "select_account";
 }
 
 /// `client_assertion_type` of `private_key_jwt` (RFC 7523).
@@ -66,6 +102,7 @@ pub mod note {
 /// Namespaces of single-use entries.
 pub mod single_use {
     pub const AUTHORIZATION_CODE: &str = "code";
+    pub const PUSHED_REQUEST: &str = "par";
     pub const CLIENT_ASSERTION: &str = "client-assertion";
     /// The value key that holds an entry's serialized record.
     pub const RECORD: &str = "record";
@@ -100,6 +137,12 @@ pub mod pkce {
 
 /// Name an offline session's id is derived under from its online session.
 pub const OFFLINE_SESSION_DERIVATION: &str = "offline";
+
+/// Prefix of `request_uri` values of pushed authorization requests (RFC 9126).
+pub const PUSHED_REQUEST_URI_PREFIX: &str = "urn:ietf:params:oauth:request_uri:";
+
+/// Random bytes in a pushed request's `request_uri`.
+pub const PUSHED_REQUEST_BYTES: usize = 32;
 
 /// Random bytes in an authorization code.
 pub const AUTHORIZATION_CODE_BYTES: usize = 32;

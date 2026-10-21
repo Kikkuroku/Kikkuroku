@@ -1,0 +1,138 @@
+use std::fmt;
+use std::net::IpAddr;
+
+use chrono::TimeDelta;
+use kc_core::{client_session_expiry, user_session_expiry};
+use kc_model::{
+    AuthenticationSession, Client, ClientSession, Realm, Secret, SessionKind, StringMap, Timestamp,
+    User, UserSession, UserSessionId,
+};
+use kc_storage::TenantTransaction;
+
+use super::response::ResponseTarget;
+use crate::error::OAuthResult;
+use crate::grant::AuthorizationCode;
+use crate::scope::{GrantedScopes, ScopeRequest};
+use crate::vocabulary::note;
+
+/// What finishing a successful login needs.
+#[derive(Clone, Copy)]
+pub struct Completion<'a> {
+    pub tx: &'a dyn TenantTransaction,
+    pub realm: &'a Realm,
+    pub client: &'a Client,
+    pub session: &'a AuthenticationSession,
+    pub user: &'a User,
+    /// The browser's single sign-on session; reused when it belongs to `user`.
+    pub sso: Option<&'a UserSession>,
+    pub ip_address: Option<IpAddr>,
+    pub remember_me: bool,
+    pub acr: Option<&'a str>,
+    pub now: Timestamp,
+}
+
+impl fmt::Debug for Completion<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Completion")
+            .field("client", &self.client.client_id)
+            .field("user", &self.user.id)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The user session the browser is signed in with and the code for the client.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Completed {
+    pub user_session: UserSession,
+    pub code: Secret,
+    pub target: ResponseTarget,
+}
+
+/// Turns an authenticated session into a user session (or refreshes the reused SSO session),
+/// the client's session with the granted scopes, and a single-use authorization code. The
+/// authentication session is deleted.
+pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
+    let Completion {
+        tx,
+        realm,
+        client,
+        session,
+        user,
+        now,
+        ..
+    } = completion;
+    let context = realm.context();
+    let settings = &realm.sessions;
+    let user_session = if let Some(sso) = completion.sso.filter(|sso| sso.user_id == user.id) {
+        let expires_at =
+            user_session_expiry(settings, sso.kind, sso.remember_me, sso.started_at, now);
+        tx.user_sessions()
+            .update(sso.clone().refreshed(now, expires_at))
+            .await?
+    } else {
+        let remember_me = completion.remember_me;
+        let expires_at = user_session_expiry(settings, SessionKind::Online, remember_me, now, now);
+        tx.user_sessions()
+            .create(UserSession {
+                remember_me,
+                ip_address: completion.ip_address,
+                ..UserSession::new(
+                    UserSessionId::generate(),
+                    context,
+                    user.id,
+                    SessionKind::Online,
+                    now,
+                    expires_at,
+                )
+            })
+            .await?
+    };
+    let request = &session.request;
+    let realm_scopes = tx.client_scopes().list(context).await?;
+    let scopes = GrantedScopes::grant(
+        client,
+        realm_scopes,
+        &ScopeRequest::parse(request.scope.as_deref()),
+    )?;
+    let notes: StringMap = completion
+        .acr
+        .map(|acr| (note::ACR.to_owned(), acr.to_owned()))
+        .into_iter()
+        .collect();
+    tx.client_sessions()
+        .put(ClientSession {
+            redirect_uri: Some(request.redirect_uri.clone()),
+            scopes: scopes.ids(),
+            notes,
+            ..ClientSession::new(
+                &user_session,
+                client.id,
+                now,
+                client_session_expiry(settings, &user_session, now, now),
+            )
+        })
+        .await?;
+    let code_expires_at = TimeDelta::from_std(realm.tokens.authorization_code_lifespan)
+        .ok()
+        .and_then(|lifespan| now.checked_add_signed(lifespan))
+        .unwrap_or(now);
+    let code = AuthorizationCode {
+        client_id: client.id,
+        user_session_id: user_session.id,
+        redirect_uri: request.redirect_uri.clone(),
+        openid: scopes.openid(),
+        nonce: request.nonce.clone(),
+        code_challenge: request.code_challenge.clone(),
+        acr: completion.acr.map(str::to_owned),
+    }
+    .store(tx, context, code_expires_at, now)
+    .await?;
+    tx.authentication_sessions()
+        .delete(context, session.id)
+        .await?;
+    Ok(Completed {
+        user_session,
+        code,
+        target: ResponseTarget::of(request),
+    })
+}

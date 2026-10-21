@@ -16,6 +16,22 @@ pub enum Reason {
     UnsupportedAssertionType,
     MalformedForm,
     MissingBearerToken,
+    UnregisteredRedirectUri,
+    UnsupportedResponseMode,
+    MissingCodeChallenge,
+    UnsupportedChallengeMethod,
+    InvalidPrompt,
+    InvalidMaxAge,
+    UnsupportedResponseType,
+    RequestObjectUnsupported,
+    RequestUriUnsupported,
+    RequestUriInPushedRequest,
+    InvalidRequestUri,
+    PushedRequestRequired,
+    LoginRequired,
+    InteractionRequired,
+    ConsentRequired,
+    AccessDenied,
 
     ClientAuthenticationRequired,
     UnknownClient,
@@ -74,7 +90,23 @@ impl Reason {
             | Self::MultipleClientAuthentications
             | Self::ClientIdMismatch
             | Self::UnsupportedAssertionType
-            | Self::MalformedForm => OAuthErrorKind::InvalidRequest,
+            | Self::MalformedForm
+            | Self::UnregisteredRedirectUri
+            | Self::UnsupportedResponseMode
+            | Self::MissingCodeChallenge
+            | Self::UnsupportedChallengeMethod
+            | Self::InvalidPrompt
+            | Self::InvalidMaxAge
+            | Self::RequestUriInPushedRequest
+            | Self::PushedRequestRequired => OAuthErrorKind::InvalidRequest,
+            Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
+            Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
+            Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
+            Self::RequestUriUnsupported => OAuthErrorKind::RequestUriNotSupported,
+            Self::LoginRequired => OAuthErrorKind::LoginRequired,
+            Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
+            Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
+            Self::AccessDenied => OAuthErrorKind::AccessDenied,
             Self::ClientAuthenticationRequired
             | Self::UnknownClient
             | Self::MalformedBasicCredentials
@@ -135,6 +167,26 @@ impl fmt::Display for Reason {
                 f.write_str("expected an application/x-www-form-urlencoded body")
             }
             Self::MissingBearerToken => f.write_str("bearer token required"),
+            Self::UnregisteredRedirectUri => f.write_str("redirect_uri is not registered"),
+            Self::UnsupportedResponseMode => f.write_str("unsupported response_mode"),
+            Self::MissingCodeChallenge => f.write_str("PKCE code_challenge is required"),
+            Self::UnsupportedChallengeMethod => f.write_str("code_challenge_method must be S256"),
+            Self::InvalidPrompt => f.write_str("invalid prompt"),
+            Self::InvalidMaxAge => f.write_str("invalid max_age"),
+            Self::UnsupportedResponseType => f.write_str("only response_type=code is supported"),
+            Self::RequestObjectUnsupported => f.write_str("request objects are not supported"),
+            Self::RequestUriUnsupported => f.write_str("request_uri is not supported"),
+            Self::RequestUriInPushedRequest => {
+                f.write_str("a pushed request cannot contain request_uri")
+            }
+            Self::InvalidRequestUri => f.write_str("unknown or expired request_uri"),
+            Self::PushedRequestRequired => {
+                f.write_str("the client must push its authorization requests")
+            }
+            Self::LoginRequired => f.write_str("the user must sign in"),
+            Self::InteractionRequired => f.write_str("the user must interact"),
+            Self::ConsentRequired => f.write_str("the user must consent"),
+            Self::AccessDenied => f.write_str("access denied"),
             Self::ClientAuthenticationRequired => f.write_str("client authentication required"),
             Self::UnknownClient => f.write_str("unknown client"),
             Self::MalformedBasicCredentials => f.write_str("malformed basic credentials"),

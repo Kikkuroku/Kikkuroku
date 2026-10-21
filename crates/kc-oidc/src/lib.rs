@@ -1,4 +1,5 @@
 mod access;
+pub mod authorize;
 mod claims;
 pub mod client_auth;
 pub mod endpoint;

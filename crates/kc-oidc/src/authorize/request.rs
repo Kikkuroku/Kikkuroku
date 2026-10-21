@@ -1,0 +1,301 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use kc_model::vocabulary::separator::SPACE_DELIMITED;
+use kc_model::{
+    AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
+    ResponseMode,
+};
+use url::Url;
+
+use super::response::ResponseTarget;
+use crate::error::{OAuthError, Reason};
+use crate::params::Params;
+use crate::scope::{GrantedScopes, ScopeRequest};
+use crate::vocabulary::{param, pkce, prompt, response_mode, response_type};
+
+/// Why an authorization request is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthorizeError {
+    /// The client or its redirect URI cannot be trusted: show the error, never redirect.
+    Show(OAuthError),
+    /// Report the error to the client.
+    Redirect {
+        target: Box<ResponseTarget>,
+        error: OAuthError,
+    },
+}
+
+/// The authorization request in `params` for `client` (OAuth 2.1 section 4.1.1, OpenID
+/// Connect Core 3.1.2.1). Only the authorization code flow is supported, PKCE only with
+/// `S256`; request objects come with a later milestone.
+pub fn validate(
+    client: Option<&Client>,
+    realm_scopes: Vec<ClientScope>,
+    params: &Params,
+) -> Result<AuthorizationRequest, AuthorizeError> {
+    let show = |reason: Reason| AuthorizeError::Show(reason.into());
+    let client = client
+        .filter(|client| client.enabled)
+        .ok_or_else(|| show(Reason::UnknownClient))?;
+    let settings = client.oidc().ok_or_else(|| show(Reason::UnknownClient))?;
+    let redirect_uri =
+        registered_redirect_uri(settings, params.get(param::REDIRECT_URI)).map_err(show)?;
+    let state = params.get(param::STATE).map(str::to_owned);
+    let mode = params.get(param::RESPONSE_MODE).map(parse_response_mode);
+    let target = ResponseTarget {
+        redirect_uri: redirect_uri.clone(),
+        mode: mode.flatten().unwrap_or_default(),
+        state: state.clone(),
+    };
+    let fail = |reason: Reason| AuthorizeError::Redirect {
+        target: Box::new(target.clone()),
+        error: reason.into(),
+    };
+    let response_mode = match mode {
+        Some(Some(mode)) => mode,
+        Some(None) => return Err(fail(Reason::UnsupportedResponseMode)),
+        None => ResponseMode::default(),
+    };
+    if params.get(param::REQUEST).is_some() {
+        return Err(fail(Reason::RequestObjectUnsupported));
+    }
+    if params.get(param::REQUEST_URI).is_some() {
+        return Err(fail(Reason::RequestUriUnsupported));
+    }
+    match params.get(param::RESPONSE_TYPE) {
+        Some(response_type::CODE) => {}
+        Some(_) => return Err(fail(Reason::UnsupportedResponseType)),
+        None => return Err(fail(Reason::MissingParameter(param::RESPONSE_TYPE))),
+    }
+    if !settings.grant_types.contains(&GrantType::AuthorizationCode) {
+        return Err(fail(Reason::GrantTypeNotAllowed));
+    }
+    let scope = params.get(param::SCOPE);
+    GrantedScopes::grant(client, realm_scopes, &ScopeRequest::parse(scope)).map_err(|error| {
+        AuthorizeError::Redirect {
+            target: Box::new(target.clone()),
+            error,
+        }
+    })?;
+    let code_challenge =
+        challenge(params, client.is_public() || settings.require_pkce).map_err(fail)?;
+    Ok(AuthorizationRequest {
+        scope: scope.map(str::to_owned),
+        state,
+        nonce: params.get(param::NONCE).map(str::to_owned),
+        code_challenge,
+        response_mode,
+        prompt: prompts(params.get(param::PROMPT)).map_err(fail)?,
+        max_age: params
+            .get(param::MAX_AGE)
+            .map(|raw| raw.parse().map(Duration::from_secs))
+            .transpose()
+            .map_err(|_| fail(Reason::InvalidMaxAge))?,
+        login_hint: params.get(param::LOGIN_HINT).map(str::to_owned),
+        acr_values: space_delimited(params.get(param::ACR_VALUES))
+            .map(str::to_owned)
+            .collect(),
+        ui_locales: space_delimited(params.get(param::UI_LOCALES))
+            .filter_map(|locale| Locale::parse(locale).ok())
+            .collect(),
+        ..AuthorizationRequest::new(redirect_uri)
+    })
+}
+
+/// The given redirect URI if registered, or the only registered one when none is given.
+fn registered_redirect_uri(settings: &OidcSettings, given: Option<&str>) -> Result<Url, Reason> {
+    match given {
+        Some(raw) => Url::parse(raw)
+            .ok()
+            .filter(|uri| settings.redirect_uris.contains(uri))
+            .ok_or(Reason::UnregisteredRedirectUri),
+        None => match settings.redirect_uris.iter().collect::<Vec<_>>().as_slice() {
+            [only] => Ok((*only).clone()),
+            _ => Err(Reason::MissingParameter(param::REDIRECT_URI)),
+        },
+    }
+}
+
+fn parse_response_mode(raw: &str) -> Option<ResponseMode> {
+    match raw {
+        response_mode::QUERY => Some(ResponseMode::Query),
+        response_mode::FRAGMENT => Some(ResponseMode::Fragment),
+        response_mode::FORM_POST => Some(ResponseMode::FormPost),
+        _ => None,
+    }
+}
+
+/// The `S256` challenge; `plain` is refused, and a missing challenge when PKCE is required.
+fn challenge(params: &Params, required: bool) -> Result<Option<String>, Reason> {
+    match (
+        params.get(param::CODE_CHALLENGE),
+        params.get(param::CODE_CHALLENGE_METHOD),
+    ) {
+        (Some(challenge), Some(pkce::S256)) => Ok(Some(challenge.to_owned())),
+        (Some(_), _) => Err(Reason::UnsupportedChallengeMethod),
+        (None, _) if required => Err(Reason::MissingCodeChallenge),
+        (None, _) => Ok(None),
+    }
+}
+
+/// `none` cannot be combined with other values (OpenID Connect Core 3.1.2.1).
+fn prompts(raw: Option<&str>) -> Result<BTreeSet<Prompt>, Reason> {
+    let prompts = space_delimited(raw)
+        .map(|value| match value {
+            prompt::NONE => Ok(Prompt::None),
+            prompt::LOGIN => Ok(Prompt::Login),
+            prompt::CONSENT => Ok(Prompt::Consent),
+            prompt::SELECT_ACCOUNT => Ok(Prompt::SelectAccount),
+            _ => Err(Reason::InvalidPrompt),
+        })
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    if prompts.contains(&Prompt::None) && prompts.len() > 1 {
+        Err(Reason::InvalidPrompt)
+    } else {
+        Ok(prompts)
+    }
+}
+
+fn space_delimited(raw: Option<&str>) -> impl Iterator<Item = &str> {
+    raw.into_iter()
+        .flat_map(|values| values.split(SPACE_DELIMITED))
+        .filter(|value| !value.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::{ClientId, OidcSettings, RealmId, TenantContext, TenantId};
+
+    use super::*;
+    use crate::error::OAuthErrorKind;
+
+    const REDIRECT_URI: &str = "https://app.example/cb";
+    const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+    fn client() -> Client {
+        Client::new(
+            ClientId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            "spa".parse().unwrap(),
+        )
+        .with_oidc(OidcSettings {
+            redirect_uris: [Url::parse(REDIRECT_URI).unwrap()].into(),
+            ..OidcSettings::default()
+        })
+    }
+
+    fn params(extra: &[(&str, &str)]) -> Params {
+        let base = [
+            (param::CLIENT_ID, "spa"),
+            (param::RESPONSE_TYPE, response_type::CODE),
+            (param::CODE_CHALLENGE, CHALLENGE),
+            (param::CODE_CHALLENGE_METHOD, pkce::S256),
+        ];
+        let overridden = |name: &str| extra.iter().any(|(given, _)| *given == name);
+        Params::parse(
+            base.into_iter()
+                .filter(|(name, _)| !overridden(name))
+                .chain(extra.iter().copied())
+                .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+        .unwrap()
+    }
+
+    fn redirected(result: Result<AuthorizationRequest, AuthorizeError>) -> OAuthErrorKind {
+        match result {
+            Err(AuthorizeError::Redirect { error, .. }) => error.kind(),
+            other => panic!("redirected error expected, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn untrusted_clients_and_redirects_are_shown_not_redirected() {
+        assert!(matches!(
+            validate(None, Vec::new(), &params(&[])),
+            Err(AuthorizeError::Show(_))
+        ));
+        assert!(matches!(
+            validate(
+                Some(&client()),
+                Vec::new(),
+                &params(&[(param::REDIRECT_URI, "https://evil.example/cb")])
+            ),
+            Err(AuthorizeError::Show(_))
+        ));
+    }
+
+    #[test]
+    fn the_only_registered_redirect_uri_is_the_default() {
+        let request = validate(Some(&client()), Vec::new(), &params(&[])).unwrap();
+        assert_eq!(request.redirect_uri.as_str(), REDIRECT_URI);
+        assert_eq!(request.code_challenge.as_deref(), Some(CHALLENGE));
+    }
+
+    #[test]
+    fn protocol_errors_go_back_to_the_client() {
+        let client = client();
+        let check = |extra: &[(&str, &str)]| {
+            redirected(validate(Some(&client), Vec::new(), &params(extra)))
+        };
+        assert_eq!(
+            check(&[(param::RESPONSE_TYPE, "token")]),
+            OAuthErrorKind::UnsupportedResponseType
+        );
+        assert_eq!(
+            check(&[(param::CODE_CHALLENGE_METHOD, "plain")]),
+            OAuthErrorKind::InvalidRequest
+        );
+        assert_eq!(
+            check(&[(param::PROMPT, "none login")]),
+            OAuthErrorKind::InvalidRequest
+        );
+        assert_eq!(
+            check(&[(param::SCOPE, "openid unknown")]),
+            OAuthErrorKind::InvalidScope
+        );
+        assert_eq!(
+            check(&[(param::REQUEST, "eyJ")]),
+            OAuthErrorKind::RequestNotSupported
+        );
+    }
+
+    #[test]
+    fn public_clients_need_pkce() {
+        let params = Params::parse(
+            [
+                (param::CLIENT_ID, "spa"),
+                (param::RESPONSE_TYPE, response_type::CODE),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+        .unwrap();
+        match validate(Some(&client()), Vec::new(), &params) {
+            Err(AuthorizeError::Redirect { error, .. }) => {
+                assert_eq!(error.reason(), &Reason::MissingCodeChallenge);
+            }
+            other => panic!("missing PKCE should be reported, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn optional_parameters_are_parsed() {
+        let request = validate(
+            Some(&client()),
+            Vec::new(),
+            &params(&[
+                (param::PROMPT, "login consent"),
+                (param::MAX_AGE, "300"),
+                (param::UI_LOCALES, "pl en"),
+                (param::RESPONSE_MODE, response_mode::FORM_POST),
+                (param::STATE, "xyz"),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(request.prompt, [Prompt::Login, Prompt::Consent].into());
+        assert_eq!(request.max_age, Some(Duration::from_secs(300)));
+        assert_eq!(request.ui_locales.len(), 2);
+        assert_eq!(request.response_mode, ResponseMode::FormPost);
+        assert_eq!(request.state.as_deref(), Some("xyz"));
+    }
+}
