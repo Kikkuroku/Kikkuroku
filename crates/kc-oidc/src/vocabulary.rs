@@ -36,6 +36,8 @@ pub mod param {
     pub const SUBJECT_TOKEN_TYPE: &str = "subject_token_type";
     pub const REQUESTED_TOKEN_TYPE: &str = "requested_token_type";
     pub const AUDIENCE: &str = "audience";
+    pub const DEVICE_CODE: &str = "device_code";
+    pub const USER_CODE: &str = "user_code";
 }
 
 /// `response_type` values; only the authorization code flow is supported.
@@ -115,6 +117,8 @@ pub mod note {
 pub mod single_use {
     pub const AUTHORIZATION_CODE: &str = "code";
     pub const PUSHED_REQUEST: &str = "par";
+    pub const DEVICE_CODE: &str = "device";
+    pub const USER_CODE: &str = "device-user";
     pub const CLIENT_ASSERTION: &str = "client-assertion";
     /// The value key that holds an entry's serialized record.
     pub const RECORD: &str = "record";
@@ -152,6 +156,20 @@ pub const OFFLINE_SESSION_DERIVATION: &str = "offline";
 
 /// Prefix of `request_uri` values of pushed authorization requests (RFC 9126).
 pub const PUSHED_REQUEST_URI_PREFIX: &str = "urn:ietf:params:oauth:request_uri:";
+
+/// User codes of the device grant (RFC 8628 section 6.1): no vowels, no ambiguous characters.
+pub mod user_code {
+    pub const ALPHABET: &[u8; 20] = b"BCDFGHJKLMNPQRSTVWXZ";
+    pub const LENGTH: usize = 8;
+    /// Shown after the first half of the code; ignored when the user types it.
+    pub const SEPARATOR: char = '-';
+    /// Random bytes drawn per code; bytes at or above [`UNBIASED_LIMIT`] are skipped.
+    pub const RANDOM_BYTES: usize = 32;
+    pub const UNBIASED_LIMIT: u8 = 240;
+}
+
+/// Random bytes in a device code.
+pub const DEVICE_CODE_BYTES: usize = 32;
 
 /// Random bytes in a pushed request's `request_uri`.
 pub const PUSHED_REQUEST_BYTES: usize = 32;

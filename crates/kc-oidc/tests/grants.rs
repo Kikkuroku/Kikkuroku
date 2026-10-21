@@ -589,3 +589,76 @@ async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audienc
         Reason::InvalidSubjectToken
     );
 }
+
+#[tokio::test]
+async fn devices_poll_until_the_user_approves() {
+    use kc_oidc::grant::{authorize_device, decide_device, pending_device};
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    let tv = f
+        .create(async |tx| {
+            tx.clients()
+                .create(f.client("tv", [GrantType::DeviceCode, GrantType::RefreshToken]))
+                .await
+                .unwrap()
+        })
+        .await;
+    let realm = f.realm.clone();
+    let authorization = f
+        .create(async |tx| {
+            authorize_device(
+                tx,
+                &realm,
+                &tv,
+                &Params::parse([(param::SCOPE.to_owned(), "openid".to_owned())]).unwrap(),
+                "https://idp.example/realms/main/device",
+                now,
+            )
+            .await
+            .unwrap()
+        })
+        .await;
+    assert!(
+        authorization
+            .verification_uri_complete
+            .contains("user_code=")
+    );
+    let poll = || {
+        [
+            (param::GRANT_TYPE, GrantType::DeviceCode.as_str()),
+            (param::DEVICE_CODE, authorization.device_code.as_str()),
+        ]
+    };
+    assert_eq!(
+        reason(f.token(&tv, &poll(), now).await),
+        Reason::AuthorizationPending
+    );
+
+    let typed = authorization.user_code.to_lowercase();
+    f.create(async |tx| {
+        assert!(
+            pending_device(tx, &realm, &typed, now)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            decide_device(tx, &realm, &typed, Some(&login.session), now)
+                .await
+                .unwrap()
+        );
+    })
+    .await;
+    let tokens = f.token(&tv, &poll(), now).await.unwrap();
+    assert!(tokens.refresh_token.is_some());
+    assert!(tokens.id_token.is_some());
+    let token: AccessToken = verify(&tokens.access_token, f.keys().await.as_ref()).unwrap();
+    assert_eq!(token.client_id, "tv");
+    assert_eq!(token.sid, Some(login.session.id));
+    assert_eq!(
+        reason(f.token(&tv, &poll(), now).await),
+        Reason::ExpiredDeviceCode
+    );
+}

@@ -1,5 +1,6 @@
 mod authorization_code;
 mod client_credentials;
+mod device;
 pub(crate) mod pipeline;
 mod refresh_token;
 mod rotation;
@@ -15,6 +16,10 @@ use kc_storage::TenantTransaction;
 
 pub use self::authorization_code::{AuthorizationCode, AuthorizationCodeGrant};
 pub use self::client_credentials::ClientCredentialsGrant;
+pub use self::device::{
+    DeviceAuthorization, DeviceCodeGrant, DeviceStatus, PendingDevice, authorize_device,
+    decide_device, pending_device,
+};
 pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
 pub use self::token_exchange::TokenExchangeGrant;
@@ -66,6 +71,7 @@ impl TokenEndpoint {
             .with_grant(Arc::new(RefreshTokenGrant))
             .with_grant(Arc::new(ClientCredentialsGrant))
             .with_grant(Arc::new(TokenExchangeGrant))
+            .with_grant(Arc::new(DeviceCodeGrant))
     }
 
     #[must_use]

@@ -28,6 +28,9 @@ pub enum Reason {
     RequestUriInPushedRequest,
     InvalidRequestUri,
     PushedRequestRequired,
+    AuthorizationPending,
+    ExpiredDeviceCode,
+    DeviceClientMismatch,
     UnsupportedTokenType,
     InvalidSubjectToken,
     SubjectTokenNotForClient,
@@ -116,6 +119,8 @@ impl Reason {
             | Self::PostLogoutRedirectUriMismatch => OAuthErrorKind::InvalidRequest,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
             Self::InvalidAudience => OAuthErrorKind::InvalidTarget,
+            Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
+            Self::ExpiredDeviceCode => OAuthErrorKind::ExpiredToken,
             Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
             Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
             Self::RequestUriUnsupported => OAuthErrorKind::RequestUriNotSupported,
@@ -147,6 +152,7 @@ impl Reason {
             | Self::TokenRevoked
             | Self::InvalidCode
             | Self::RedirectUriMismatch
+            | Self::DeviceClientMismatch
             | Self::PkceRequired
             | Self::MissingCodeVerifier
             | Self::InvalidCodeVerifier
@@ -200,6 +206,9 @@ impl fmt::Display for Reason {
             Self::PushedRequestRequired => {
                 f.write_str("the client must push its authorization requests")
             }
+            Self::AuthorizationPending => f.write_str("the user has not approved the device yet"),
+            Self::ExpiredDeviceCode => f.write_str("the device code expired"),
+            Self::DeviceClientMismatch => f.write_str("the device code belongs to another client"),
             Self::UnsupportedTokenType => f.write_str("unsupported token type"),
             Self::InvalidSubjectToken => f.write_str("invalid subject_token"),
             Self::SubjectTokenNotForClient => {
