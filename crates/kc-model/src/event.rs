@@ -167,6 +167,10 @@ pub enum AdminResource {
     Group,
     User,
     Credential,
+    /// A role granted to a user or a group.
+    RoleMapping,
+    /// A user's membership in a group.
+    GroupMembership,
     UserSession,
     IdentityProvider,
     IdentityProviderMapper,

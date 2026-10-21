@@ -119,6 +119,22 @@ pub mod grant_type {
     pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 }
 
+/// The built-in client holding a realm's admin roles, and those roles.
+pub mod management {
+    pub const CLIENT_ID: &str = "realm-management";
+
+    pub mod role {
+        /// Composite of every other admin role.
+        pub const REALM_ADMIN: &str = "realm-admin";
+        pub const VIEW_REALM: &str = "view-realm";
+        pub const MANAGE_REALM: &str = "manage-realm";
+        pub const VIEW_CLIENTS: &str = "view-clients";
+        pub const MANAGE_CLIENTS: &str = "manage-clients";
+        pub const VIEW_USERS: &str = "view-users";
+        pub const MANAGE_USERS: &str = "manage-users";
+    }
+}
+
 /// Aliases of the built-in authentication flows.
 pub mod flow {
     pub const BROWSER: &str = "browser";

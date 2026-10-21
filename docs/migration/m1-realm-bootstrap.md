@@ -11,6 +11,7 @@ first realm (compensating by deleting the tenant if the realm cannot be created)
 | Kind | Built-ins |
 |------|-----------|
 | Roles | `offline_access`, `default-roles-<realm>` (composite of `offline_access`) |
+| Clients | `realm-management` (no grant types; holds the admin roles `view-realm`, `manage-realm`, `view-clients`, `manage-clients`, `view-users`, `manage-users` and the composite `realm-admin`, see [m8-admin-api.md](m8-admin-api.md)) |
 | Default client scopes | `basic`, `profile`, `email`, `roles`, `web-origins`, `acr` |
 | Optional client scopes | `address`, `phone`, `offline_access` (maps the role), `organization` |
 | Flows | `browser`, `registration`, `reset-credentials`, `clients` |
@@ -18,10 +19,10 @@ first realm (compensating by deleting the tenant if the realm cannot be created)
 
 ## Differences to Keycloak
 
-- No built-in clients (`account`, `account-console`, `admin-cli`, `broker`, `realm-management`,
-  `security-admin-console`): consoles are out of scope, `admin-cli` relied on the password
-  grant, `broker` and `realm-management` come back with brokering (M10) and admin authorization
-  (M8).
+- The only built-in client is `realm-management`, a pure role container: it has no grant types,
+  so it cannot obtain tokens (Keycloak: bearer-only). No `account`, `account-console`,
+  `admin-cli`, `broker` or `security-admin-console`: consoles are out of scope, `admin-cli`
+  relied on the password grant, `broker` comes back with brokering (M14).
 - No `direct grant`, `docker auth` or `first broker login` flows (the latter returns in M10).
 - Browser flow without Kerberos; the 2FA sub-flow skips second factors after a passkey login
   (`conditional-credential`), as in Keycloak with passkeys enabled.

@@ -3,6 +3,9 @@
 /// Namespaces of the names that built-in entity ids are derived from.
 pub(crate) mod id_namespace {
     pub(crate) const ROLE: &str = "role";
+    pub(crate) const CLIENT: &str = "client";
+    /// Followed by the owning client's `client_id`, a separator and the role name.
+    pub(crate) const CLIENT_ROLE: &str = "client-role";
     pub(crate) const CLIENT_SCOPE: &str = "client-scope";
     pub(crate) const FLOW: &str = "flow";
     pub(crate) const REQUIRED_ACTION: &str = "required-action";

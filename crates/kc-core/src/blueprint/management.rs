@@ -1,0 +1,84 @@
+use std::collections::BTreeSet;
+
+use kc_model::vocabulary::management::{CLIENT_ID, role};
+use kc_model::{
+    Client, ClientId, ClientIdentifier, OidcSettings, RealmContext, RealmId, Role, RoleId, RoleName,
+};
+
+use super::derivation_name;
+use crate::vocabulary::{id_namespace, separator};
+
+const CLIENT_NAME: &str = "Realm management";
+const CLIENT_DESCRIPTION: &str = "Holds the roles that grant access to the admin API";
+
+const ROLES: &[(&str, &str)] = &[
+    (
+        role::VIEW_REALM,
+        "Read realm settings, realm roles and client scopes",
+    ),
+    (
+        role::MANAGE_REALM,
+        "Change realm settings, realm roles and client scopes",
+    ),
+    (role::VIEW_CLIENTS, "Read clients and client roles"),
+    (role::MANAGE_CLIENTS, "Change clients and client roles"),
+    (role::VIEW_USERS, "Read users and groups"),
+    (role::MANAGE_USERS, "Change users, groups and their roles"),
+];
+const REALM_ADMIN_DESCRIPTION: &str = "Every admin role of the realm";
+
+/// Id of the built-in client with the OAuth `client_id` `client_id`.
+pub fn built_in_client(realm: RealmId, client_id: &str) -> ClientId {
+    ClientId::derived(realm, &derivation_name(id_namespace::CLIENT, client_id))
+}
+
+/// Id of the role `name` of the built-in client `client_id`.
+pub fn built_in_client_role(realm: RealmId, client_id: &str, name: &str) -> RoleId {
+    let qualified = [client_id, separator::ID_NAMESPACE, name].concat();
+    RoleId::derived(
+        realm,
+        &derivation_name(id_namespace::CLIENT_ROLE, &qualified),
+    )
+}
+
+pub(super) struct Management {
+    pub(super) client: Client,
+    /// The composite `realm-admin` comes last.
+    pub(super) roles: Vec<Role>,
+}
+
+/// The `realm-management` client: a role container that cannot obtain tokens itself.
+pub(super) fn management(realm: RealmContext) -> Management {
+    let client = Client {
+        name: Some(CLIENT_NAME.to_owned()),
+        description: Some(CLIENT_DESCRIPTION.to_owned()),
+        ..Client::new(
+            built_in_client(realm.realm_id(), CLIENT_ID),
+            realm,
+            ClientIdentifier::parse(CLIENT_ID).expect("the management client id is valid"),
+        )
+        .with_oidc(OidcSettings {
+            grant_types: BTreeSet::new(),
+            ..OidcSettings::default()
+        })
+    };
+    let role = |name: &str, description: &str| {
+        Role::client_role(
+            built_in_client_role(realm.realm_id(), CLIENT_ID, name),
+            realm,
+            client.id,
+            RoleName::parse(name).expect("built-in role names are valid"),
+        )
+        .with_description(description)
+    };
+    let leaves: Vec<Role> = ROLES
+        .iter()
+        .map(|(name, description)| role(name, description))
+        .collect();
+    let realm_admin = role(role::REALM_ADMIN, REALM_ADMIN_DESCRIPTION)
+        .with_composites(leaves.iter().map(|leaf| leaf.id));
+    Management {
+        roles: leaves.into_iter().chain([realm_admin]).collect(),
+        client,
+    }
+}

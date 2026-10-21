@@ -8,7 +8,7 @@ pub mod sessions;
 pub mod user_profile;
 mod vocabulary;
 
-pub use blueprint::{RealmBlueprint, built_in_role};
+pub use blueprint::{RealmBlueprint, built_in_client, built_in_client_role, built_in_role};
 pub use brute_force::{Factor, Verdict, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
 pub use password_policy::{PolicyViolation, password_violations};

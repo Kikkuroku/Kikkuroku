@@ -38,6 +38,7 @@ pub async fn create_realm(
 ) -> StorageResult<Realm> {
     tx.realms().create(blueprint.unwired_realm()).await?;
     create_each(keys, |key| tx.keys().create(key)).await?;
+    create_each(blueprint.clients, |client| tx.clients().create(client)).await?;
     create_each(blueprint.roles, |role| tx.roles().create(role)).await?;
     create_each(blueprint.client_scopes, |scope| {
         tx.client_scopes().create(scope)

@@ -1,14 +1,16 @@
 mod actions;
 mod flows;
+mod management;
 mod mappers;
 mod scopes;
 
 use kc_model::realm::{FlowBindings, RealmDefaults};
 use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
 use kc_model::{
-    AuthenticationFlow, ClientScope, Realm, RealmId, RequiredAction, Role, RoleId, RoleName,
+    AuthenticationFlow, Client, ClientScope, Realm, RealmId, RequiredAction, Role, RoleId, RoleName,
 };
 
+pub use self::management::{built_in_client, built_in_client_role};
 use crate::vocabulary::{id_namespace, separator};
 
 /// Id of the built-in realm role `name` (`offline_access`, `default-roles-<realm>`).
@@ -27,6 +29,8 @@ fn derivation_name(namespace: &str, name: &str) -> String {
 pub struct RealmBlueprint {
     /// The realm wired to the built-in entities below.
     pub realm: Realm,
+    /// Created before the roles, which may belong to them.
+    pub clients: Vec<Client>,
     /// Ordered so that composites come after the roles they contain.
     pub roles: Vec<Role>,
     pub client_scopes: Vec<ClientScope>,
@@ -58,6 +62,7 @@ impl RealmBlueprint {
         .with_composites([offline_access.id]);
         let scopes = scopes::built_in_scopes(context, offline_access.id);
         let flows = flows::built_in_flows(context);
+        let management = management::management(context);
         let realm = Realm {
             flows: FlowBindings {
                 first_broker_login: realm.flows.first_broker_login,
@@ -72,7 +77,11 @@ impl RealmBlueprint {
         };
         Self {
             required_actions: actions::built_in_actions(context),
-            roles: vec![offline_access, default_roles],
+            clients: vec![management.client],
+            roles: [offline_access, default_roles]
+                .into_iter()
+                .chain(management.roles)
+                .collect(),
             client_scopes: scopes.into_iter().map(|s| s.scope).collect(),
             flows: flows.flows,
             realm,
@@ -94,8 +103,9 @@ impl RealmBlueprint {
 mod tests {
     use std::collections::BTreeSet;
 
+    use kc_model::vocabulary::management::{self, role as admin_role};
     use kc_model::vocabulary::scope;
-    use kc_model::{RealmId, ScopeBinding, TenantContext, TenantId};
+    use kc_model::{RealmId, RoleContainer, ScopeBinding, TenantContext, TenantId};
 
     use super::*;
 
@@ -150,6 +160,23 @@ mod tests {
                 .flat_map(|s| &s.scope_mappings)
                 .all(|id| role_ids.contains(id))
         );
+        let client_ids: BTreeSet<_> = blueprint.clients.iter().map(|c| c.id).collect();
+        assert!(blueprint.roles.iter().all(|r| match r.container {
+            RoleContainer::Realm => true,
+            RoleContainer::Client(client) => client_ids.contains(&client),
+        }));
+        assert!(
+            blueprint
+                .roles
+                .iter()
+                .enumerate()
+                .all(
+                    |(position, r)| r.composites.iter().all(|id| blueprint.roles[..position]
+                        .iter()
+                        .any(|earlier| earlier.id == *id))
+                )
+        );
+        assert!(blueprint.clients.iter().all(|c| c.validate().is_ok()));
         let step_ids: Vec<_> = blueprint
             .flows
             .iter()
@@ -204,6 +231,58 @@ mod tests {
                 .roles
                 .iter()
                 .any(|r| r.name == format!("{DEFAULT_ROLES_PREFIX}acme").as_str())
+        );
+    }
+
+    #[test]
+    fn realm_management_holds_the_admin_roles() {
+        let blueprint = blueprint();
+        let [management] = blueprint.clients.as_slice() else {
+            panic!("expected one built-in client");
+        };
+        assert_eq!(management.client_id, management::CLIENT_ID);
+        assert_eq!(
+            management.id,
+            built_in_client(blueprint.realm.id, management::CLIENT_ID)
+        );
+        assert!(management.oidc().is_some_and(|o| o.grant_types.is_empty()));
+        let admin_roles: Vec<&Role> = blueprint
+            .roles
+            .iter()
+            .filter(|r| r.container == RoleContainer::Client(management.id))
+            .collect();
+        let names: BTreeSet<&str> = admin_roles.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(
+            names,
+            BTreeSet::from([
+                admin_role::REALM_ADMIN,
+                admin_role::VIEW_REALM,
+                admin_role::MANAGE_REALM,
+                admin_role::VIEW_CLIENTS,
+                admin_role::MANAGE_CLIENTS,
+                admin_role::VIEW_USERS,
+                admin_role::MANAGE_USERS,
+            ])
+        );
+        let realm_admin = admin_roles
+            .iter()
+            .find(|r| r.name == admin_role::REALM_ADMIN)
+            .unwrap();
+        assert_eq!(
+            realm_admin.id,
+            built_in_client_role(
+                blueprint.realm.id,
+                management::CLIENT_ID,
+                admin_role::REALM_ADMIN
+            )
+        );
+        assert_eq!(
+            realm_admin.composites,
+            admin_roles
+                .iter()
+                .filter(|r| r.id != realm_admin.id)
+                .map(|r| r.id)
+                .collect()
         );
     }
 }

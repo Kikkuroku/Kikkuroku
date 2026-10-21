@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use chrono::{TimeZone, Utc};
-use kc_core::{default_keys, effective_roles, provision_tenant};
+use kc_core::{default_keys, effective_roles, expand_roles, provision_tenant};
 use kc_crypto::KeyRing;
+use kc_model::vocabulary::management;
 use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
 use kc_model::{
     Group, GroupId, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding, Tenant, TenantId,
@@ -76,6 +77,28 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
             .map(|a| a.alias.to_string())
             .as_deref(),
         Some("terms-and-conditions")
+    );
+    let management = tx
+        .clients()
+        .get_by_client_id(ctx, &management::CLIENT_ID.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let admin_roles = tx
+        .roles()
+        .list(ctx, RoleContainer::Client(management.id), None, Page::ALL)
+        .await
+        .unwrap();
+    assert_eq!(admin_roles.len(), 7);
+    let realm_admin = admin_roles
+        .iter()
+        .find(|r| r.name == management::role::REALM_ADMIN)
+        .unwrap();
+    assert_eq!(
+        expand_roles(tx.as_ref(), ctx, BTreeSet::from([realm_admin.id]))
+            .await
+            .unwrap(),
+        admin_roles.iter().map(|r| r.id).collect()
     );
     let ring = KeyRing::load(&tx.keys().list(ctx).await.unwrap()).unwrap();
     assert!(
