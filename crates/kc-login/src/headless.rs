@@ -128,14 +128,18 @@ fn authorized(response: &AuthorizationResponse) -> HeadlessStep {
 
 fn challenge(page: &Page) -> (Challenge, Option<Message>) {
     match page {
-        Page::Login { username, message } => (
+        Page::Login {
+            username, message, ..
+        } => (
             Challenge::Credentials {
                 username: username.clone(),
                 fields: vec![field::USERNAME, field::PASSWORD],
             },
             *message,
         ),
-        Page::Username { username, message } => (
+        Page::Username {
+            username, message, ..
+        } => (
             Challenge::Username {
                 username: username.clone(),
                 fields: vec![field::USERNAME],

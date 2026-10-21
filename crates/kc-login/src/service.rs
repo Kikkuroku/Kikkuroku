@@ -575,6 +575,8 @@ impl LoginService {
             now: browser.issuer.now,
             ip_address: browser.ip_address,
             sso: sso.as_ref().map(|(session, _)| session.clone()),
+            issuer: Url::parse(browser.issuer.url)
+                .map_err(|_| LoginError::internal("the issuer is not a URL"))?,
         };
         let flow_context = FlowContext {
             tx: browser.tx,
@@ -916,8 +918,35 @@ fn rejection(page: &Page) -> Option<&'static str> {
         }
         | Page::Otp {
             message: Some(Message::InvalidOtp),
+        }
+        | Page::RecoveryCode {
+            message: Some(Message::InvalidRecoveryCode),
+        }
+        | Page::Login {
+            message: Some(Message::InvalidWebAuthn),
+            ..
+        }
+        | Page::Username {
+            message: Some(Message::InvalidWebAuthn),
+            ..
+        }
+        | Page::SecurityKey {
+            message: Some(Message::InvalidWebAuthn),
+            ..
+        }
+        | Page::Passkey {
+            message: Some(Message::InvalidWebAuthn),
+            ..
         } => Some(event_error::INVALID_CREDENTIALS),
         Page::Login {
+            message: Some(Message::AccountDisabled),
+            ..
+        }
+        | Page::Username {
+            message: Some(Message::AccountDisabled),
+            ..
+        }
+        | Page::Passkey {
             message: Some(Message::AccountDisabled),
             ..
         } => Some(event_error::USER_DISABLED),

@@ -96,12 +96,16 @@ impl<'a> PageModel<'a> {
     /// `messages` name the fields of form pages.
     pub(crate) fn of(page: &'a Page, messages: &StringMap) -> Self {
         match page {
-            Page::Login { username, message } | Page::Username { username, message } => {
-                Self::Login {
-                    username: username.as_deref(),
-                    message: key(*message),
-                }
+            Page::Login {
+                username, message, ..
             }
+            | Page::Username {
+                username, message, ..
+            }
+            | Page::ResetCredentials { username, message } => Self::Login {
+                username: username.as_deref(),
+                message: key(*message),
+            },
             Page::Password { username, message } => Self::Login {
                 username: Some(username),
                 message: key(*message),
@@ -127,10 +131,6 @@ impl<'a> PageModel<'a> {
                 message: key(*message),
             },
             Page::Consent { client, scopes } => Self::Consent { client, scopes },
-            Page::ResetCredentials { username, message } => Self::Login {
-                username: username.as_deref(),
-                message: key(*message),
-            },
             Page::EmailSent | Page::Terms => Self::Message { message: None },
             Page::VerifyEmail { address, message } => Self::VerifyEmail {
                 address: address.as_str(),

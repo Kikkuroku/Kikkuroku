@@ -1,7 +1,9 @@
 mod password;
+mod recovery_codes;
 mod terms;
 mod totp;
 mod verify_email;
+mod webauthn;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -15,15 +17,18 @@ use kc_model::{Alias, AuthenticationSession, ProviderId, Realm, RequiredAction, 
 
 pub use self::password::UpdatePassword;
 pub(crate) use self::password::{PasswordProblem, confirmed_password, store_password};
+pub use self::recovery_codes::ConfigureRecoveryCodes;
 pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;
 pub use self::verify_email::{RESEND_COOLDOWN, VerifyEmail};
+pub use self::webauthn::RegisterWebAuthn;
 use crate::engine::FlowContext;
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::notification::Notification;
 use crate::outcome::{Failure, Page};
 use crate::vocabulary::note;
+use crate::webauthn::{Verifier, native_verifier};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -111,8 +116,15 @@ pub struct RequiredActions {
 }
 
 impl RequiredActions {
-    #[expect(clippy::missing_panics_doc, reason = "built-in provider ids are valid")]
+    /// The built-in required actions, registering WebAuthn credentials with the built-in
+    /// verifier.
     pub fn built_in() -> Self {
+        Self::built_in_with(&native_verifier())
+    }
+
+    /// The built-in required actions, registering WebAuthn credentials with `verifier`.
+    #[expect(clippy::missing_panics_doc, reason = "built-in provider ids are valid")]
+    pub fn built_in_with(verifier: &Verifier) -> Self {
         let id = |raw: &str| ProviderId::parse(raw).expect("built-in provider ids are valid");
         Self::default()
             .with(
@@ -125,6 +137,18 @@ impl RequiredActions {
                 Arc::new(TermsAndConditions),
             )
             .with(id(required_action::VERIFY_EMAIL), Arc::new(VerifyEmail))
+            .with(
+                id(required_action::WEBAUTHN_REGISTER),
+                Arc::new(RegisterWebAuthn::security_key(verifier.clone())),
+            )
+            .with(
+                id(required_action::WEBAUTHN_REGISTER_PASSWORDLESS),
+                Arc::new(RegisterWebAuthn::passkey(verifier.clone())),
+            )
+            .with(
+                id(required_action::CONFIGURE_RECOVERY_CODES),
+                Arc::new(ConfigureRecoveryCodes),
+            )
     }
 
     #[must_use]

@@ -40,6 +40,7 @@ fn login_pages_are_localized_and_escaped() {
     let page = Page::Login {
         username: Some("<script>alert(1)</script>".to_owned()),
         message: Some(Message::InvalidCredentials),
+        passkey: None,
     };
     let html = render(
         View::Flow {
@@ -62,6 +63,7 @@ fn realm_texts_override_the_theme() {
     let page = Page::Login {
         username: None,
         message: None,
+        passkey: None,
     };
     let texts = StringMap::from([("loginTitle".to_owned(), "Welcome to ACME".to_owned())]);
     let html = render(

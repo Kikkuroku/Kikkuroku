@@ -8,6 +8,7 @@ mod outcome;
 mod provider;
 pub mod required_action;
 pub mod vocabulary;
+mod webauthn;
 
 pub use config::{ConfigEntries, ConfigError, ConfigErrorKind, StepConfig};
 pub use engine::{FlowContext, FlowEngine, FlowResult, Run};
@@ -21,3 +22,4 @@ pub use provider::{
 pub use required_action::{
     ActionContext, ActionOutcome, ActionsResult, RequiredActionProvider, RequiredActions,
 };
+pub use webauthn::{Verifier, native_verifier};

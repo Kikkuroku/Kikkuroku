@@ -24,6 +24,7 @@ url.workspace = true
 
 [dev-dependencies]
 kc-broker = { workspace = true, features = ["testkit"] }
+kc-crypto = { workspace = true, features = ["testkit"] }
 serde_json.workspace = true
 kc-storage-memory.workspace = true
 tokio.workspace = true

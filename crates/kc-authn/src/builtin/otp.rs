@@ -3,7 +3,7 @@ use kc_core::Factor;
 use kc_crypto::otp;
 use kc_model::realm::OtpKind;
 use kc_model::vocabulary::required_action;
-use kc_model::{Credential, CredentialData, User};
+use kc_model::{Credential, CredentialData, CredentialKind, User};
 
 use super::password::record;
 use crate::error::AuthResult;
@@ -31,11 +31,11 @@ impl Authenticator for OtpForm {
     }
 
     async fn authenticate(&self, _: &StepContext<'_>) -> AuthResult<Outcome> {
-        Ok(Outcome::Challenge(Page::Otp { message: None }))
+        Ok(Outcome::page(Page::Otp { message: None }))
     }
 
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
-        let invalid = Outcome::Challenge(Page::Otp {
+        let invalid = Outcome::page(Page::Otp {
             message: Some(Message::InvalidOtp),
         });
         let (Some(user), Some(code)) = (ctx.user, form.get(field::OTP)) else {
@@ -72,7 +72,10 @@ impl Authenticator for OtpForm {
             });
         if let Some(credential) = accepted {
             ctx.tx.credentials().update(credential).await?;
-            Ok(Outcome::Success(None))
+            Ok(Outcome::Verified {
+                user: None,
+                kind: CredentialKind::Otp,
+            })
         } else {
             let failures = ctx
                 .tx

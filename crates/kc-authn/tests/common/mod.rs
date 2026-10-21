@@ -27,6 +27,9 @@ pub(crate) const PASSWORD: &str = "correct horse battery staple";
 pub(crate) const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
 pub(crate) const OTP_PERIOD: Duration = Duration::from_secs(30);
 pub(crate) const BROWSER_BINDING: &str = "$test$browser";
+pub(crate) const ISSUER: &str = "https://idp.example/realms/main";
+/// The origin WebAuthn ceremonies run on.
+pub(crate) const ORIGIN: &str = "https://idp.example";
 
 #[derive(Clone)]
 pub(crate) struct Fixture {
@@ -176,6 +179,7 @@ impl Fixture {
             now: Utc::now(),
             ip_address: None,
             sso,
+            issuer: Url::parse(ISSUER).unwrap(),
         };
         let ctx = FlowContext {
             tx: tx.as_ref(),
@@ -243,6 +247,7 @@ impl Fixture {
             now,
             ip_address: None,
             sso: None,
+            issuer: Url::parse(ISSUER).unwrap(),
         };
         let ctx = FlowContext {
             tx: tx.as_ref(),

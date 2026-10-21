@@ -1,17 +1,34 @@
+use std::fmt;
+
 use async_trait::async_trait;
 use kc_model::User;
 
-use super::password::{check_password, find_user, password_hash, submitted_password};
+use super::password::{
+    check_password, find_user, password_hash, password_verified, submitted_password,
+};
+use super::webauthn::{
+    conditional_passkey, passkey_verified, signed_in_with_passkey, verify_assertion,
+};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
 use crate::vocabulary::{field, note};
+use crate::webauthn::{Role, Verifier, answers_ceremony};
 
 /// Asks who is signing in, pre-filled with the client's `login_hint`; skipped when an earlier
-/// step identified the user. Names nobody has are answered like known ones.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct UsernameForm;
+/// step identified the user. Names nobody has are answered like known ones. With passkeys
+/// enabled in the realm it also takes a passkey offered by the browser's autofill.
+#[derive(Clone)]
+pub struct UsernameForm {
+    verifier: Verifier,
+}
+
+impl UsernameForm {
+    pub fn new(verifier: Verifier) -> Self {
+        Self { verifier }
+    }
+}
 
 #[async_trait]
 impl Authenticator for UsernameForm {
@@ -20,15 +37,23 @@ impl Authenticator for UsernameForm {
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
-        Ok(match ctx.user {
-            Some(_) => Outcome::Success(None),
-            None => username_page(ctx.session.request.login_hint.clone(), None),
-        })
+        match ctx.user {
+            Some(_) => Ok(Outcome::Success(None)),
+            None => username_page(ctx, ctx.session.request.login_hint.clone(), None).await,
+        }
     }
 
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
+        if ctx.realm.credentials.passkeys_enabled && answers_ceremony(form) {
+            return match verify_assertion(ctx, self.verifier.as_ref(), Role::Passkey, None, form)
+                .await?
+            {
+                Ok(user) => Ok(passkey_verified(user)),
+                Err(message) => username_page(ctx, None, Some(message)).await,
+            };
+        }
         let Some(username) = form.get(field::USERNAME) else {
-            return Ok(username_page(None, Some(Message::MissingUsername)));
+            return username_page(ctx, None, Some(Message::MissingUsername)).await;
         };
         Ok(Outcome::Identified {
             username: username.to_owned(),
@@ -37,12 +62,31 @@ impl Authenticator for UsernameForm {
     }
 }
 
-fn username_page(username: Option<String>, message: Option<Message>) -> Outcome {
-    Outcome::Challenge(Page::Username { username, message })
+async fn username_page(
+    ctx: &StepContext<'_>,
+    username: Option<String>,
+    message: Option<Message>,
+) -> AuthResult<Outcome> {
+    let (passkey, notes) = conditional_passkey(ctx).await?;
+    Ok(Outcome::Challenge {
+        page: Page::Username {
+            username,
+            message,
+            passkey,
+        },
+        notes,
+    })
+}
+
+impl fmt::Debug for UsernameForm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UsernameForm").finish_non_exhaustive()
+    }
 }
 
 /// Asks for the password of the user an earlier step identified, or of the name they gave
-/// when it names nobody; such passwords are rejected the way wrong ones are.
+/// when it names nobody; such passwords are rejected the way wrong ones are. Skipped after a
+/// passkey signed the user in.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PasswordForm;
 
@@ -58,6 +102,9 @@ impl Authenticator for PasswordForm {
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
+        if signed_in_with_passkey(ctx) {
+            return Ok(Outcome::Success(None));
+        }
         let page = given_name(ctx).map(|username| password_page(username, None));
         Ok(page.unwrap_or(Outcome::Failure(Failure::UnknownUser)))
     }
@@ -72,7 +119,7 @@ impl Authenticator for PasswordForm {
         };
         Ok(check_password(ctx, ctx.user.cloned(), password)
             .await?
-            .map_or_else(retry, |user| Outcome::Success(Some(user))))
+            .map_or_else(retry, password_verified))
     }
 }
 
@@ -86,5 +133,5 @@ fn given_name(ctx: &StepContext<'_>) -> Option<String> {
 }
 
 fn password_page(username: String, message: Option<Message>) -> Outcome {
-    Outcome::Challenge(Page::Password { username, message })
+    Outcome::page(Page::Password { username, message })
 }

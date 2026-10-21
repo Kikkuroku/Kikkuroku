@@ -42,7 +42,7 @@ impl Authenticator for ResetCredentialsChooseUser {
 }
 
 fn choose_page(username: Option<String>, message: Option<Message>) -> Outcome {
-    Outcome::Challenge(Page::ResetCredentials { username, message })
+    Outcome::page(Page::ResetCredentials { username, message })
 }
 
 /// Sends a link to the user's e-mail address and succeeds once the link was opened for this
@@ -59,7 +59,7 @@ impl Authenticator for ResetCredentialEmail {
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
         let Some(user) = ctx.user else {
-            return Ok(Outcome::Challenge(Page::EmailSent));
+            return Ok(Outcome::page(Page::EmailSent));
         };
         if link_opened(ctx, user) {
             return Ok(Outcome::Success(None));
@@ -73,14 +73,14 @@ impl Authenticator for ResetCredentialEmail {
                     address: address.clone(),
                 },
             },
-            None => Outcome::Challenge(Page::EmailSent),
+            None => Outcome::page(Page::EmailSent),
         })
     }
 
     async fn action(&self, ctx: &StepContext<'_>, _: &Form) -> AuthResult<Outcome> {
         Ok(match ctx.user {
             Some(user) if link_opened(ctx, user) => Outcome::Success(None),
-            _ => Outcome::Challenge(Page::EmailSent),
+            _ => Outcome::page(Page::EmailSent),
         })
     }
 }

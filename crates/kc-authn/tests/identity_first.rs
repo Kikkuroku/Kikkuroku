@@ -60,7 +60,8 @@ async fn users_name_themselves_and_then_give_their_password() {
         page(&start),
         &Page::Username {
             username: None,
-            message: None
+            message: None,
+            passkey: None
         }
     );
     let named = f.run(start.session, Some(username(KNOWN)), None).await;
@@ -115,7 +116,8 @@ async fn the_username_page_is_prefilled_from_the_login_hint() {
         page(&start),
         &Page::Username {
             username: Some(KNOWN.to_owned()),
-            message: None
+            message: None,
+            passkey: None
         }
     );
     let empty = f.run(start.session, Some(Form::new([])), None).await;
@@ -123,7 +125,8 @@ async fn the_username_page_is_prefilled_from_the_login_hint() {
         page(&empty),
         &Page::Username {
             username: None,
-            message: Some(Message::MissingUsername)
+            message: Some(Message::MissingUsername),
+            passkey: None
         }
     );
 }

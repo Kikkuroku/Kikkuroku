@@ -10,8 +10,8 @@ use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 use crate::vocabulary::CONFIG_LIST_SEPARATOR;
 
-/// Matches when the user has (`included`, the default) or lacks one of the credential kinds
-/// listed in `credentials`.
+/// Matches when the user proved one of the credential kinds listed in `credentials` earlier in
+/// the flow (`included`, the default), or none of them.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CredentialPresence;
 
@@ -41,16 +41,10 @@ impl StepConfig for CredentialConfig {
 impl Condition for CredentialPresence {
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
         let config = CredentialConfig::parse(ctx.config)?;
-        let Some(user) = ctx.user else {
+        if ctx.user.is_none() {
             return Ok(false);
-        };
-        let has = ctx
-            .tx
-            .credentials()
-            .list_for_user(ctx.realm.context(), user.id)
-            .await?
-            .iter()
-            .any(|credential| config.kinds.contains(&credential.data.kind()));
-        Ok(has == config.included)
+        }
+        let used = !ctx.session.progress.verified.is_disjoint(&config.kinds);
+        Ok(used == config.included)
     }
 }

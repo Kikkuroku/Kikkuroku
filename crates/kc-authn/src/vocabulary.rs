@@ -16,6 +16,23 @@ pub mod field {
     /// [`TERMS_ACCEPT`] accepts the terms; anything else declines them.
     pub const TERMS: &str = "terms";
     pub const TERMS_ACCEPT: &str = "accept";
+    /// WebAuthn responses, base64url as the browser script fills them in.
+    pub const CLIENT_DATA_JSON: &str = "clientDataJSON";
+    pub const ATTESTATION_OBJECT: &str = "attestationObject";
+    pub const AUTHENTICATOR_DATA: &str = "authenticatorData";
+    pub const SIGNATURE: &str = "signature";
+    pub const CREDENTIAL_ID: &str = "credentialId";
+    pub const USER_HANDLE: &str = "userHandle";
+    /// The authenticator's transports, separated by
+    /// [`TRANSPORTS_SEPARATOR`](super::TRANSPORTS_SEPARATOR).
+    pub const TRANSPORTS: &str = "transports";
+    /// Set by the browser script when the WebAuthn call failed.
+    pub const WEBAUTHN_ERROR: &str = "error";
+    /// The name the user gives a new security key or passkey.
+    pub const AUTHENTICATOR_LABEL: &str = "authenticatorLabel";
+    pub const RECOVERY_CODE: &str = "recoveryCodeInput";
+    /// Checked ([`CHECKED`]) once the user saved new recovery codes.
+    pub const RECOVERY_CODES_SAVED: &str = "recoveryCodesSaved";
 }
 
 /// Message keys, as in Keycloak's message bundles.
@@ -38,6 +55,13 @@ pub mod message {
     pub const ACCOUNT_UPDATED: &str = "accountUpdatedMessage";
     pub const EXPIRED_LINK: &str = "expiredActionTokenMessage";
     pub const IDENTITY_PROVIDER_FAILED: &str = "identityProviderAuthenticationFailedMessage";
+    pub const INVALID_WEBAUTHN: &str = "webauthn-error-auth-verification";
+    pub const WEBAUTHN_UNAVAILABLE: &str = "webauthn-error-api-get";
+    pub const WEBAUTHN_REGISTRATION_FAILED: &str = "webauthn-error-register-verification";
+    pub const WEBAUTHN_ALREADY_REGISTERED: &str = "webauthn-error-api-invalid-state";
+    pub const AUTHENTICATOR_NOT_ALLOWED: &str = "webauthn-error-registration-not-allowed";
+    pub const INVALID_RECOVERY_CODE: &str = "recovery-codes-error-invalid";
+    pub const RECOVERY_CODES_NOT_SAVED: &str = "recovery-codes-error-not-saved";
 }
 
 /// Authentication session notes.
@@ -52,11 +76,19 @@ pub mod note {
     pub const VERIFY_EMAIL_SENT_AT: &str = "verify-email-sent-at";
     /// The id of the user who opened an e-mail link for this login.
     pub const LINK_USER: &str = "link-user";
+    /// The challenge of the WebAuthn ceremony the page started.
+    pub const WEBAUTHN_CHALLENGE: &str = "webauthn-challenge";
+    /// The hashes of the recovery codes shown, separated by
+    /// [`CONFIG_LIST_SEPARATOR`](super::CONFIG_LIST_SEPARATOR).
+    pub const RECOVERY_CODES: &str = "recovery-codes";
 }
 
 /// Name the id of the user a registration creates is derived under from its authentication
 /// session.
 pub(crate) const REGISTERED_USER: &str = "registered-user";
+
+/// Between the transports of a WebAuthn response.
+pub const TRANSPORTS_SEPARATOR: char = ',';
 
 /// Between the values of a multi-valued step configuration entry.
 pub const CONFIG_LIST_SEPARATOR: &str = "##";

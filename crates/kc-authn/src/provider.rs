@@ -9,6 +9,7 @@ use kc_model::{
     Timestamp, User, UserSession,
 };
 use kc_storage::TenantTransaction;
+use url::Url;
 
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -21,6 +22,8 @@ pub struct LoginRequest {
     pub ip_address: Option<IpAddr>,
     /// The browser's live single sign-on session, when its cookie carried one.
     pub sso: Option<UserSession>,
+    /// The realm's issuer; WebAuthn takes the origin and the default relying party id from it.
+    pub issuer: Url,
 }
 
 /// What a step works with.

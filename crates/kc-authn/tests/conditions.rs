@@ -76,17 +76,33 @@ fn requesting(session: AuthenticationSession, scope: &str) -> AuthenticationSess
 }
 
 #[tokio::test]
-async fn credential_condition_looks_at_the_listed_kinds() {
+async fn credential_condition_looks_at_the_credentials_used_in_the_flow() {
     let (f, user) = setup().await;
-    let has = |kinds, included| {
+    let verified = |kinds, included| {
         condition(
             auth::CONDITIONAL_CREDENTIAL,
             &[(config::CREDENTIALS, kinds), (config::INCLUDED, included)],
         )
     };
-    assert!(matches(&f, &user, has("otp", TRUE)).await);
-    assert!(!matches(&f, &user, has("otp", FALSE)).await);
-    assert!(!matches(&f, &user, has("passkey##web_authn", TRUE)).await);
+    for (condition, expected) in [
+        (verified("password", TRUE), true),
+        (verified("password", FALSE), false),
+        (verified("otp", TRUE), false),
+        (verified("passkey##web_authn", FALSE), true),
+    ] {
+        let f = f.clone().with_flow(vec![
+            step(auth::USERNAME_PASSWORD_FORM, Required),
+            sub_flow(
+                SECOND_FACTOR,
+                Conditional,
+                vec![condition.clone(), step(auth::OTP_FORM, Required)],
+            ),
+        ]);
+        let run = f.sign_in(f.session(&[])).await;
+        assert_eq!(asks_for_otp(&run), expected, "{condition:?}");
+    }
+    assert!(!matches(&f, &user, verified("otp", TRUE)).await);
+    assert!(matches(&f, &user, verified("otp", FALSE)).await);
 }
 
 #[tokio::test]

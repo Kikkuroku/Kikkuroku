@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use futures::{StreamExt, stream};
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationSession, Client, FlowStep, ProviderId, Realm,
-    Requirement, StepAction, StepStatus, StringMap, SubFlow, User,
+    Alias, AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId,
+    Realm, Requirement, StepAction, StepStatus, StringMap, SubFlow, User,
 };
 use kc_storage::TenantTransaction;
 
@@ -118,14 +118,23 @@ impl State {
     }
 
     fn with_note(self, key: &str, value: String) -> Self {
+        self.with_notes(StringMap::from([(key.to_owned(), value)]))
+    }
+
+    fn with_notes(self, notes: StringMap) -> Self {
         Self {
             session: AuthenticationSession {
-                notes: self
-                    .session
-                    .notes
-                    .into_iter()
-                    .chain([(key.to_owned(), value)])
-                    .collect(),
+                notes: self.session.notes.into_iter().chain(notes).collect(),
+                ..self.session
+            },
+            ..self
+        }
+    }
+
+    fn with_verified(self, kind: CredentialKind) -> Self {
+        Self {
+            session: AuthenticationSession {
+                progress: self.session.progress.with_verified(kind),
                 ..self.session
             },
             ..self
@@ -525,6 +534,14 @@ impl FlowEngine {
                     .waiting_at(None),
                 Next::Continue,
             ),
+            Outcome::Verified { user, kind } => (
+                state
+                    .with_user(user)
+                    .with_verified(kind)
+                    .with_status(step, StepStatus::Success)
+                    .waiting_at(None),
+                Next::Continue,
+            ),
             Outcome::Identified { username, user } => (
                 state
                     .with_user(user)
@@ -533,7 +550,7 @@ impl FlowEngine {
                     .waiting_at(None),
                 Next::Continue,
             ),
-            Outcome::Challenge(page) => challenged(state, step, page),
+            Outcome::Challenge { page, notes } => challenged(state.with_notes(notes), step, page),
             Outcome::Notify { page, notification } => {
                 challenged(state.with_notification(notification), step, page)
             }

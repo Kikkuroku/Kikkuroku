@@ -57,6 +57,7 @@ fn login_pages_link_to_the_flows_the_realm_offers() {
     let page = Page::Login {
         username: None,
         message: None,
+        passkey: None,
     };
     let offered = flow(
         &page,

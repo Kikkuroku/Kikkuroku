@@ -1,5 +1,6 @@
 use kc_core::{FieldError, PolicyViolation};
-use kc_model::{Alias, Email, MessageKey, Secret, User};
+use kc_crypto::webauthn::{CreationOptions, RequestOptions};
+use kc_model::{Alias, CredentialKind, Email, MessageKey, Secret, StringMap, User};
 
 use crate::notification::Notification;
 
@@ -8,14 +9,21 @@ use crate::notification::Notification;
 pub enum Outcome {
     /// Succeeded; `Some` identifies the user.
     Success(Option<User>),
+    /// Succeeded by verifying one of the user's credentials of `kind`; `Some` identifies the
+    /// user.
+    Verified {
+        user: Option<User>,
+        kind: CredentialKind,
+    },
     /// The user gave `username`, which names `user` (`None`: nobody). Succeeds either way, so
     /// that unknown names look like known ones; later steps reject users who are nobody.
     Identified {
         username: String,
         user: Option<User>,
     },
-    /// Show the page and wait for the user's answer.
-    Challenge(Page),
+    /// Show the page and wait for the user's answer; `notes` are kept on the authentication
+    /// session for the answer (e.g. a WebAuthn challenge).
+    Challenge { page: Page, notes: StringMap },
     /// Like [`Outcome::Challenge`], and send `notification` once the request's transaction
     /// committed.
     Notify {
@@ -38,6 +46,16 @@ pub enum Outcome {
 pub enum Redirect {
     /// To sign in at the identity provider with this alias.
     IdentityProvider(Alias),
+}
+
+impl Outcome {
+    /// Shows `page` without keeping notes.
+    pub fn page(page: Page) -> Self {
+        Self::Challenge {
+            page,
+            notes: StringMap::new(),
+        }
+    }
 }
 
 /// Why a flow cannot complete.
@@ -70,14 +88,17 @@ impl Failure {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Page {
+    /// `passkey` offers passkeys through the browser's autofill (conditional mediation).
     Login {
         username: Option<String>,
         message: Option<Message>,
+        passkey: Option<RequestOptions>,
     },
-    /// Asks who is signing in.
+    /// Asks who is signing in; `passkey` as on [`Page::Login`].
     Username {
         username: Option<String>,
         message: Option<Message>,
+        passkey: Option<RequestOptions>,
     },
     /// Asks for the password of `username`, the name given earlier.
     Password {
@@ -87,6 +108,20 @@ pub enum Page {
     Otp {
         message: Option<Message>,
     },
+    /// Asks for a security key of the user (second factor).
+    SecurityKey {
+        options: RequestOptions,
+        message: Option<Message>,
+    },
+    /// Asks for a passkey, which also tells who the user is.
+    Passkey {
+        options: RequestOptions,
+        message: Option<Message>,
+    },
+    /// Asks for one of the user's unused recovery codes.
+    RecoveryCode {
+        message: Option<Message>,
+    },
     UpdatePassword {
         message: Option<Message>,
         violations: Vec<PolicyViolation>,
@@ -94,6 +129,19 @@ pub enum Page {
     ConfigureTotp {
         secret: Secret,
         provisioning_uri: String,
+        message: Option<Message>,
+    },
+    RegisterSecurityKey {
+        options: Box<CreationOptions>,
+        message: Option<Message>,
+    },
+    RegisterPasskey {
+        options: Box<CreationOptions>,
+        message: Option<Message>,
+    },
+    /// Shows new recovery codes once; the user confirms having saved them.
+    ConfigureRecoveryCodes {
+        codes: Vec<Secret>,
         message: Option<Message>,
     },
     /// Asks the user to let `client` access `scopes` (their consent texts).
@@ -193,6 +241,16 @@ pub enum Message {
     ExpiredLink,
     /// Signing in through an identity provider failed.
     IdentityProviderFailed,
+    /// A security key or passkey answer did not verify.
+    InvalidWebAuthn,
+    /// The browser could not use an authenticator (none present, cancelled, timed out).
+    WebAuthnUnavailable,
+    WebAuthnRegistrationFailed,
+    WebAuthnAlreadyRegistered,
+    /// The realm does not accept this authenticator model.
+    AuthenticatorNotAllowed,
+    InvalidRecoveryCode,
+    RecoveryCodesNotSaved,
 }
 
 impl Message {
@@ -217,6 +275,13 @@ impl Message {
             Self::AccountUpdated => message::ACCOUNT_UPDATED,
             Self::ExpiredLink => message::EXPIRED_LINK,
             Self::IdentityProviderFailed => message::IDENTITY_PROVIDER_FAILED,
+            Self::InvalidWebAuthn => message::INVALID_WEBAUTHN,
+            Self::WebAuthnUnavailable => message::WEBAUTHN_UNAVAILABLE,
+            Self::WebAuthnRegistrationFailed => message::WEBAUTHN_REGISTRATION_FAILED,
+            Self::WebAuthnAlreadyRegistered => message::WEBAUTHN_ALREADY_REGISTERED,
+            Self::AuthenticatorNotAllowed => message::AUTHENTICATOR_NOT_ALLOWED,
+            Self::InvalidRecoveryCode => message::INVALID_RECOVERY_CODE,
+            Self::RecoveryCodesNotSaved => message::RECOVERY_CODES_NOT_SAVED,
         }
     }
 }

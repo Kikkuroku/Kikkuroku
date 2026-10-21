@@ -1,22 +1,37 @@
+use std::fmt;
+
 use async_trait::async_trait;
 use kc_core::{Factor, Verdict, record_failure};
 use kc_crypto::verify_password;
 use kc_model::realm::BruteForceProtection;
-use kc_model::{CredentialData, Email, LoginFailures, SecretHash, User, Username};
+use kc_model::{CredentialData, CredentialKind, Email, LoginFailures, SecretHash, User, Username};
 
+use super::webauthn::{
+    conditional_passkey, passkey_verified, signed_in_with_passkey, verify_assertion,
+};
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
 use crate::vocabulary::field;
+use crate::webauthn::{Role, Verifier, answers_ceremony};
 
 /// Verified for unknown users so that the response time does not reveal which usernames
 /// exist.
 const TIMING_DECOY: &str = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$Zb1K4fWvhYqXY0vG0Vb0bWv0E8K1Q1rD1ekn3bqzQjM";
 
-/// The username (or e-mail) and password form.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct UsernamePasswordForm;
+/// The username (or e-mail) and password form; with passkeys enabled in the realm it also
+/// takes a passkey offered by the browser's autofill.
+#[derive(Clone)]
+pub struct UsernamePasswordForm {
+    verifier: Verifier,
+}
+
+impl UsernamePasswordForm {
+    pub fn new(verifier: Verifier) -> Self {
+        Self { verifier }
+    }
+}
 
 #[async_trait]
 impl Authenticator for UsernamePasswordForm {
@@ -25,26 +40,68 @@ impl Authenticator for UsernamePasswordForm {
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
-        Ok(login_page(ctx.session.request.login_hint.clone(), None))
+        if signed_in_with_passkey(ctx) {
+            return Ok(Outcome::Success(None));
+        }
+        login_page(ctx, ctx.session.request.login_hint.clone(), None).await
     }
 
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
+        if ctx.realm.credentials.passkeys_enabled && answers_ceremony(form) {
+            return match verify_assertion(ctx, self.verifier.as_ref(), Role::Passkey, None, form)
+                .await?
+            {
+                Ok(user) => Ok(passkey_verified(user)),
+                Err(message) => login_page(ctx, None, Some(message)).await,
+            };
+        }
         let Some(username) = form.get(field::USERNAME) else {
-            return Ok(login_page(None, Some(Message::MissingUsername)));
+            return login_page(ctx, None, Some(Message::MissingUsername)).await;
         };
-        let retry = |message| login_page(Some(username.to_owned()), Some(message));
         let Some(password) = submitted_password(form) else {
-            return Ok(retry(Message::MissingPassword));
+            return login_page(
+                ctx,
+                Some(username.to_owned()),
+                Some(Message::MissingPassword),
+            )
+            .await;
         };
         let user = find_user(ctx, username).await?;
-        Ok(check_password(ctx, user, password)
-            .await?
-            .map_or_else(retry, |user| Outcome::Success(Some(user))))
+        match check_password(ctx, user, password).await? {
+            Ok(user) => Ok(password_verified(user)),
+            Err(message) => login_page(ctx, Some(username.to_owned()), Some(message)).await,
+        }
     }
 }
 
-fn login_page(username: Option<String>, message: Option<Message>) -> Outcome {
-    Outcome::Challenge(Page::Login { username, message })
+async fn login_page(
+    ctx: &StepContext<'_>,
+    username: Option<String>,
+    message: Option<Message>,
+) -> AuthResult<Outcome> {
+    let (passkey, notes) = conditional_passkey(ctx).await?;
+    Ok(Outcome::Challenge {
+        page: Page::Login {
+            username,
+            message,
+            passkey,
+        },
+        notes,
+    })
+}
+
+impl fmt::Debug for UsernamePasswordForm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UsernamePasswordForm")
+            .finish_non_exhaustive()
+    }
+}
+
+pub(super) fn password_verified(user: User) -> Outcome {
+    Outcome::Verified {
+        user: Some(user),
+        kind: CredentialKind::Password,
+    }
 }
 
 pub(super) fn submitted_password(form: &Form) -> Option<&str> {
