@@ -6,7 +6,7 @@ use super::realm_route;
 use crate::error::AdminError;
 use crate::extract::Body;
 use crate::representation::RealmRepresentation;
-use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::request::{AdminRequest, Change, ManageRealm, REALM_PATH, ViewRealm};
 use crate::state::AdminState;
 
 pub(super) fn routes() -> Router<AdminState> {
@@ -28,7 +28,7 @@ async fn update(
     let response = RealmRepresentation::from(&stored);
     request
         .with_realm(stored)
-        .commit([Change::update(AdminResource::Realm, &[]).with_representation(&response)])
+        .commit([Change::update(AdminResource::Realm, &REALM_PATH).with_representation(&response)])
         .await?;
     Ok(Json(response))
 }

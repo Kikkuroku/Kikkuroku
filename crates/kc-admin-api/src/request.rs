@@ -160,6 +160,9 @@ impl<P> AdminRequest<P> {
     }
 }
 
+/// The resource path of the realm itself.
+pub(crate) const REALM_PATH: [&str; 0] = [];
+
 /// A change to record as an admin event.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Change {
@@ -171,28 +174,36 @@ pub(crate) struct Change {
 
 impl Change {
     /// `path` are the segments of the resource's path below the realm.
-    pub(crate) fn new(operation: AdminOperation, resource: AdminResource, path: &[&str]) -> Self {
+    pub(crate) fn new(
+        operation: AdminOperation,
+        resource: AdminResource,
+        path: &[impl AsRef<str>],
+    ) -> Self {
         Self {
             operation,
             resource,
-            path: path.join(separator::PATH),
+            path: path
+                .iter()
+                .map(AsRef::as_ref)
+                .collect::<Vec<&str>>()
+                .join(separator::PATH),
             representation: None,
         }
     }
 
-    pub(crate) fn create(resource: AdminResource, path: &[&str]) -> Self {
+    pub(crate) fn create(resource: AdminResource, path: &[impl AsRef<str>]) -> Self {
         Self::new(AdminOperation::Create, resource, path)
     }
 
-    pub(crate) fn update(resource: AdminResource, path: &[&str]) -> Self {
+    pub(crate) fn update(resource: AdminResource, path: &[impl AsRef<str>]) -> Self {
         Self::new(AdminOperation::Update, resource, path)
     }
 
-    pub(crate) fn delete(resource: AdminResource, path: &[&str]) -> Self {
+    pub(crate) fn delete(resource: AdminResource, path: &[impl AsRef<str>]) -> Self {
         Self::new(AdminOperation::Delete, resource, path)
     }
 
-    pub(crate) fn action(resource: AdminResource, path: &[&str]) -> Self {
+    pub(crate) fn action(resource: AdminResource, path: &[impl AsRef<str>]) -> Self {
         Self::new(AdminOperation::Action, resource, path)
     }
 

@@ -7,6 +7,7 @@
 mod client;
 mod client_scope;
 mod realm;
+mod role;
 pub mod settings;
 
 use std::time::Duration;
@@ -21,6 +22,7 @@ pub use self::client::{
 };
 pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
 pub use self::realm::{RealmRepresentation, TlsRequired};
+pub use self::role::RoleRepresentation;
 use crate::error::FieldError;
 
 const NOT_POSITIVE: &str = "must be positive";
