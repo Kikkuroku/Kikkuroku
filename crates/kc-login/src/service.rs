@@ -19,6 +19,7 @@ use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params, Reason};
 use kc_storage::TenantTransaction;
 
+use crate::consent;
 use crate::error::{LoginError, LoginResult};
 use crate::identity::{identity_cookie, sso_session};
 use crate::vocabulary::{BINDING_BYTES, acr, event_error, note};
@@ -215,10 +216,17 @@ impl LoginService {
                 now,
             );
             let login = match sso.filter(|(session_, _)| fresh(session_, &session, now)) {
-                Some((sso, user)) => {
+                Some((sso, user))
+                    if consent::missing(browser, &client, &session, &user)
+                        .await?
+                        .is_empty() =>
+                {
                     self.finish(browser, &client, &session, &user, Some(&sso))
                         .await?
                 }
+                Some(_) => Login::shown(Outcome::Respond(
+                    target.error(browser.issuer.url, &Reason::ConsentRequired.into()),
+                )),
                 None => Login::shown(Outcome::Respond(
                     target.error(browser.issuer.url, &Reason::LoginRequired.into()),
                 )),
@@ -343,23 +351,75 @@ impl LoginService {
                 }
             }
         };
-        match self
-            .actions
-            .run(flow_context, session, user, answer)
-            .await?
-        {
-            ActionsResult::Challenge { session, page } => {
-                self.show(browser, client, session, page).await
+        let (session, user, consent_answer) = if session.notes.contains_key(note::CONSENT_PHASE) {
+            (session, user, answer)
+        } else {
+            match self
+                .actions
+                .run(flow_context, session, user, answer)
+                .await?
+            {
+                ActionsResult::Challenge { session, page } => {
+                    return self.show(browser, client, session, page).await;
+                }
+                ActionsResult::Done { session, user } => (session, user, None),
             }
-            ActionsResult::Done { session, user } => {
-                let session = browser.tx.authentication_sessions().update(session).await?;
-                let sso = sso
-                    .filter(|(sso, _)| sso.user_id == user.id)
-                    .map(|(sso, _)| sso);
-                self.finish(browser, client, &session, &user, sso.as_ref())
-                    .await
+        };
+        self.conclude(browser, client, session, user, sso, consent_answer)
+            .await
+    }
+
+    /// Asks for missing consent, then finishes the login.
+    async fn conclude(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        user: User,
+        sso: Option<(UserSession, User)>,
+        consent_answer: Option<Form>,
+    ) -> LoginResult<Login> {
+        let context = browser.realm.context();
+        let missing = consent::missing(browser, client, &session, &user).await?;
+        if !missing.is_empty() {
+            let target = ResponseTarget::of(&session.request);
+            let refuse = |reason: Reason| {
+                Login::shown(Outcome::Respond(
+                    target.error(browser.issuer.url, &reason.into()),
+                ))
+            };
+            match consent_answer.as_ref().map(consent::accepted) {
+                Some(true) => consent::grant(browser, client, &user, &missing).await?,
+                Some(false) => {
+                    browser
+                        .tx
+                        .authentication_sessions()
+                        .delete(context, session.id)
+                        .await?;
+                    return Ok(refuse(Reason::AccessDenied));
+                }
+                None if session.request.prompt.contains(&Prompt::None) => {
+                    return Ok(refuse(Reason::ConsentRequired));
+                }
+                None => {
+                    let page = consent::page(client, &missing);
+                    return self
+                        .show(
+                            browser,
+                            client,
+                            with_note(session, note::CONSENT_PHASE),
+                            page,
+                        )
+                        .await;
+                }
             }
         }
+        let session = browser.tx.authentication_sessions().update(session).await?;
+        let sso = sso
+            .filter(|(sso, _)| sso.user_id == user.id)
+            .map(|(sso, _)| sso);
+        self.finish(browser, client, &session, &user, sso.as_ref())
+            .await
     }
 
     async fn show(

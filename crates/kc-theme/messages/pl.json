@@ -38,5 +38,9 @@
   "invalidPasswordMinSpecialCharsMessage": "Użyj co najmniej {0} znaków specjalnych.",
   "invalidPasswordNotUsernameMessage": "Hasło nie może zawierać nazwy użytkownika.",
   "invalidPasswordNotEmailMessage": "Hasło nie może zawierać adresu e-mail.",
-  "invalidPasswordRegexPatternMessage": "Hasło nie pasuje do wymaganego wzorca."
+  "invalidPasswordRegexPatternMessage": "Hasło nie pasuje do wymaganego wzorca.",
+  "consentTitle": "Udziel dostępu",
+  "consentIntro": "{0} prosi o dostęp do:",
+  "doAccept": "Zezwól",
+  "doDeny": "Odmów"
 }

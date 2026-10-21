@@ -65,13 +65,18 @@ impl Fixture {
                 .await
                 .unwrap();
         let tx = store.begin(tenant.context()).await.unwrap();
-        for client_id in ["spa", "other"] {
+        for (client_id, consent_required) in
+            [("spa", false), ("other", false), ("consenting", true)]
+        {
             let client = realm.defaults.client_scopes.iter().fold(
-                Client::new(
-                    ClientId::generate(),
-                    realm.context(),
-                    client_id.parse().unwrap(),
-                )
+                Client {
+                    consent_required,
+                    ..Client::new(
+                        ClientId::generate(),
+                        realm.context(),
+                        client_id.parse().unwrap(),
+                    )
+                }
                 .with_oidc(OidcSettings {
                     grant_types: [GrantType::AuthorizationCode, GrantType::RefreshToken].into(),
                     redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
@@ -162,6 +167,7 @@ impl Fixture {
                 (param::CODE_CHALLENGE_METHOD, pkce::S256),
             ]
             .into_iter()
+            .filter(|(name, _)| extra.iter().all(|(given, _)| given != name))
             .chain(extra.iter().copied())
             .map(|(name, value)| (name.to_owned(), value.to_owned())),
         )
@@ -173,13 +179,17 @@ impl Fixture {
     }
 
     async fn answer(&self, jar: &Jar, login: &Login, password: &str) -> Login {
-        let Outcome::Page { session, .. } = &login.outcome else {
-            panic!("a page was expected, got {:?}", login.outcome)
-        };
         let form = Form::new([
             (field::USERNAME.to_owned(), "jane".to_owned()),
             (field::PASSWORD.to_owned(), password.to_owned()),
         ]);
+        self.submit(jar, login, form).await
+    }
+
+    async fn submit(&self, jar: &Jar, login: &Login, form: Form) -> Login {
+        let Outcome::Page { session, .. } = &login.outcome else {
+            panic!("a page was expected, got {:?}", login.outcome)
+        };
         self.with_browser(jar, async |browser| {
             self.service.answer(browser, *session, form).await.unwrap()
         })
@@ -370,4 +380,40 @@ async fn failed_and_successful_logins_are_recorded() {
         .unwrap();
     let errors: Vec<_> = events.iter().map(|event| event.error.as_deref()).collect();
     assert_eq!(errors, [None, Some("invalid_user_credentials")]);
+}
+
+fn consent(answer: &str) -> Form {
+    Form::new([(field::CONSENT.to_owned(), answer.to_owned())])
+}
+
+#[tokio::test]
+async fn clients_requiring_consent_ask_once() {
+    let f = Fixture::new().await;
+    let scope = [(param::SCOPE, "openid profile")];
+    let started = f.authorize(&Jar::default(), "consenting", &scope).await;
+    let jar = Jar::default().absorb(&started);
+    let asked = f.answer(&jar, &started, PASSWORD).await;
+    let Outcome::Page {
+        page: Page::Consent { client, scopes },
+        ..
+    } = &asked.outcome
+    else {
+        panic!("consent expected, got {:?}", asked.outcome)
+    };
+    assert_eq!(client, "consenting");
+    assert_ne!(scopes.len(), 0);
+    let denied = f.submit(&jar, &asked, consent("deny")).await;
+    assert_eq!(
+        query_value(&denied, param::ERROR).as_deref(),
+        Some("access_denied")
+    );
+
+    let started = f.authorize(&jar, "consenting", &scope).await;
+    let asked = f.answer(&jar, &started, PASSWORD).await;
+    let granted = f.submit(&jar, &asked, consent(field::CONSENT_ACCEPT)).await;
+    assert!(query_value(&granted, param::CODE).is_some());
+    let jar = jar.absorb(&granted);
+
+    let again = f.authorize(&jar, "consenting", &scope).await;
+    assert!(query_value(&again, param::CODE).is_some());
 }

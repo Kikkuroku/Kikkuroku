@@ -48,6 +48,11 @@ pub enum Page {
         provisioning_uri: String,
         message: Option<Message>,
     },
+    /// Asks the user to let `client` access `scopes` (their consent texts).
+    Consent {
+        client: String,
+        scopes: Vec<String>,
+    },
     Error {
         message: Message,
     },

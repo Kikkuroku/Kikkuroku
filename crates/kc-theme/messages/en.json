@@ -38,5 +38,9 @@
   "invalidPasswordMinSpecialCharsMessage": "Use at least {0} special characters.",
   "invalidPasswordNotUsernameMessage": "The password must not contain the username.",
   "invalidPasswordNotEmailMessage": "The password must not contain the email.",
-  "invalidPasswordRegexPatternMessage": "The password does not match the required pattern."
+  "invalidPasswordRegexPatternMessage": "The password does not match the required pattern.",
+  "consentTitle": "Grant access",
+  "consentIntro": "{0} wants to access:",
+  "doAccept": "Allow",
+  "doDeny": "Deny"
 }

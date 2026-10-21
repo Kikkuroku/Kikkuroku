@@ -4,6 +4,8 @@
 pub mod note {
     /// Set once the flow succeeded and required actions run.
     pub const ACTIONS_PHASE: &str = "actions-phase";
+    /// Set once the consent page was shown.
+    pub const CONSENT_PHASE: &str = "consent-phase";
     /// Set once the session showed the user a page.
     pub const INTERACTED: &str = "interacted";
     pub const SET: &str = "true";

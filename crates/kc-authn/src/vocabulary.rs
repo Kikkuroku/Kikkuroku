@@ -7,6 +7,9 @@ pub mod field {
     pub const PASSWORD_NEW: &str = "password-new";
     pub const PASSWORD_CONFIRM: &str = "password-confirm";
     pub const OTP: &str = "otp";
+    /// [`CONSENT_ACCEPT`] grants consent; anything else denies it.
+    pub const CONSENT: &str = "consent";
+    pub const CONSENT_ACCEPT: &str = "accept";
 }
 
 /// Message keys, as in Keycloak's message bundles.

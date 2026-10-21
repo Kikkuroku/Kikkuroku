@@ -1,3 +1,4 @@
+mod consent;
 mod error;
 mod identity;
 mod service;

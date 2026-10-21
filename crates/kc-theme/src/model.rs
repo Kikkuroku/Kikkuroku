@@ -28,6 +28,10 @@ pub(crate) enum PageModel<'a> {
         action: &'a str,
         fields: &'a [(String, String)],
     },
+    Consent {
+        client: &'a str,
+        scopes: &'a [String],
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -66,6 +70,7 @@ impl<'a> PageModel<'a> {
                 provisioning_uri,
                 message: key(*message),
             },
+            Page::Consent { client, scopes } => Self::Consent { client, scopes },
             Page::Error { message } => Self::Message {
                 message: Some(message.key()),
             },

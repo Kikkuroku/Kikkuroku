@@ -67,7 +67,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 9] = [
+const TEMPLATES: [(&str, &str); 10] = [
     (template::BASE, include_str!("../templates/base.html")),
     (template::MACROS, include_str!("../templates/macros.html")),
     (template::LOGIN, include_str!("../templates/login.html")),
@@ -80,6 +80,7 @@ const TEMPLATES: [(&str, &str); 9] = [
         template::CONFIGURE_TOTP,
         include_str!("../templates/configure-totp.html"),
     ),
+    (template::CONSENT, include_str!("../templates/consent.html")),
     (template::ERROR, include_str!("../templates/error.html")),
     (
         template::LOGGED_OUT,
@@ -196,6 +197,7 @@ fn template_of(page: &Page) -> &'static str {
         Page::Otp { .. } => template::OTP,
         Page::UpdatePassword { .. } => template::UPDATE_PASSWORD,
         Page::ConfigureTotp { .. } => template::CONFIGURE_TOTP,
+        Page::Consent { .. } => template::CONSENT,
         _ => template::ERROR,
     }
 }
