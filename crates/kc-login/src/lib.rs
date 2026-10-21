@@ -2,6 +2,7 @@ pub mod action;
 mod consent;
 mod error;
 mod flows;
+pub mod headless;
 mod identity;
 mod logout;
 mod mail;

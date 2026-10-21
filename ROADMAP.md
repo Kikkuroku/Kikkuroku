@@ -244,6 +244,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       `acr_values_supported`, `claims_parameter_supported`, logout and `iss` capabilities
       *(all but `acr_values_supported` and `claims_parameter_supported`)*
 
+- [x] Headless login (not in Keycloak): JSON API over the login service for first-party clients
+      that opt in (`headless_login`), typed challenges, `session_token` instead of cookies
+
 **UI templates** (`kc-theme`)
 - [ ] `PageRenderer` port + built-in renderer (decision 4): typed view model per `Page`, base
       layout, autoescape, embedded hashed static assets

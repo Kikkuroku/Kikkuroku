@@ -69,6 +69,14 @@ pub fn app(state: AppState) -> Router {
         )
         .route(&realm_route(&[paths::DEVICE]), get(login::device))
         .route(
+            &protocol(paths::oidc::HEADLESS_START),
+            post(login::headless_start),
+        )
+        .route(
+            &protocol(paths::oidc::HEADLESS_CONTINUE),
+            post(login::headless_continue),
+        )
+        .route(
             &protocol(paths::oidc::AUTH),
             get(login::authorize_get).post(login::authorize_post),
         )

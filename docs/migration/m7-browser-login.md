@@ -39,6 +39,24 @@
 - Login events (`Login`, failed logins with typed error codes) are stored with the request's
   transaction and sent to listeners after commit.
 
+## Headless login (not in Keycloak)
+
+First-party apps can sign users in without a browser through a JSON API over the same login
+service — same flows, brute-force protection, required actions and consent:
+
+1. `POST …/protocol/openid-connect/headless/start` with the authorization request as a JSON
+   object (`client_id`, `response_type=code`, `redirect_uri`, `scope`, PKCE `S256` mandatory).
+   The answer carries a `session_token` and the first challenge.
+2. `POST …/headless/continue` with `session`, `session_token` and the challenge's `fields`
+   (e.g. `{"username": …, "password": …}`), until the status is `authorized` with a `code`.
+3. Exchange the code at the token endpoint with the PKCE verifier, as in the browser flow.
+
+Challenges are typed (`credentials`, `username`, `password`, `otp`, `update_password`,
+`configure_totp`, `consent`, `terms`); steps that need a browser answer `browser_required`.
+Clients opt in with `OidcSettings::headless_login` (off by default): the app sees the user's
+credentials, so only first-party clients should enable it. The `session_token` replaces the
+browser binding cookie; no single sign-on cookie is set.
+
 ## Not ported
 
 Implicit and hybrid flows, `response_type` other than `code`, `plain` PKCE, request objects

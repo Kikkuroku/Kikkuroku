@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use kc_crypto::JwkSet;
 use kc_model::{
     AccessTokenFormat, AuthenticationFlowId, BackchannelLogout, Client, ClientAuthentication,
-    ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType, JwksSource, OidcSettings,
-    ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
+    ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType, HeadlessLogin, JwksSource,
+    OidcSettings, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -91,6 +91,10 @@ pub enum ScopeBindingRepresentation {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of the JSON representation"
+)]
 pub struct OidcRepresentation {
     /// `grant_type` values.
     pub grant_types: BTreeSet<String>,
@@ -104,6 +108,9 @@ pub struct OidcRepresentation {
     pub require_par: bool,
     pub require_dpop: bool,
     pub access_token_format: AccessTokenFormatRepresentation,
+    /// Lets the client drive logins through the headless JSON API (first-party clients only).
+    #[serde(default)]
+    pub headless_login: bool,
     pub frontchannel_logout_url: Option<Url>,
     pub backchannel_logout: Option<BackchannelLogoutRepresentation>,
     /// `None`: the realm's lifespan.
@@ -250,6 +257,7 @@ impl From<&OidcSettings> for OidcRepresentation {
             require_pkce: oidc.require_pkce,
             require_par: oidc.require_par,
             require_dpop: oidc.require_dpop,
+            headless_login: oidc.headless_login == HeadlessLogin::Enabled,
             access_token_format: match oidc.access_token_format {
                 AccessTokenFormat::Full => AccessTokenFormatRepresentation::Full,
                 AccessTokenFormat::Lightweight => AccessTokenFormatRepresentation::Lightweight,
@@ -296,6 +304,11 @@ impl OidcRepresentation {
             require_pkce: self.require_pkce,
             require_par: self.require_par,
             require_dpop: self.require_dpop,
+            headless_login: if self.headless_login {
+                HeadlessLogin::Enabled
+            } else {
+                HeadlessLogin::Disabled
+            },
             access_token_format: match self.access_token_format {
                 AccessTokenFormatRepresentation::Full => AccessTokenFormat::Full,
                 AccessTokenFormatRepresentation::Lightweight => AccessTokenFormat::Lightweight,

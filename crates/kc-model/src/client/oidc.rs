@@ -25,6 +25,8 @@ pub struct OidcSettings {
     pub require_par: bool,
     pub require_dpop: bool,
     pub access_token_format: AccessTokenFormat,
+    #[serde(default)]
+    pub headless_login: HeadlessLogin,
     pub frontchannel_logout_url: Option<Url>,
     pub backchannel_logout: Option<BackchannelLogout>,
     #[serde(with = "serde_util::option_secs")]
@@ -87,12 +89,23 @@ impl Default for OidcSettings {
             require_par: false,
             require_dpop: false,
             access_token_format: AccessTokenFormat::Full,
+            headless_login: HeadlessLogin::Disabled,
             frontchannel_logout_url: None,
             backchannel_logout: None,
             access_token_lifespan: None,
             signature_algorithm: None,
         }
     }
+}
+
+/// Whether the client may drive logins through the headless JSON API instead of a browser.
+/// The client sees the user's credentials, so only first-party clients should enable it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeadlessLogin {
+    #[default]
+    Disabled,
+    Enabled,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

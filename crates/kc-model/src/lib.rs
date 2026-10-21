@@ -39,7 +39,7 @@ pub use authentication_session::{
 };
 pub use client::{
     AccessTokenFormat, BackchannelLogout, Client, ClientAuthentication, ClientProtocol,
-    ClientSecret, GrantType, JwksSource, OidcSettings, StoredSecret, WebOrigins,
+    ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, StoredSecret, WebOrigins,
 };
 pub use client_initial_access::ClientInitialAccess;
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding};

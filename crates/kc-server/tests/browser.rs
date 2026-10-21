@@ -69,6 +69,21 @@ async fn server() -> Router {
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
     tx.clients().create(tv).await.unwrap();
+    let first_party = realm.defaults.client_scopes.iter().fold(
+        Client::new(
+            ClientId::generate(),
+            realm.context(),
+            "app".parse().unwrap(),
+        )
+        .with_oidc(OidcSettings {
+            grant_types: [GrantType::AuthorizationCode, GrantType::RefreshToken].into(),
+            redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
+            headless_login: kc_model::HeadlessLogin::Enabled,
+            ..OidcSettings::default()
+        }),
+        |client, (id, binding)| client.with_scope(*id, *binding),
+    );
+    tx.clients().create(first_party).await.unwrap();
     let user = tx
         .users()
         .create(User::new(
@@ -374,4 +389,83 @@ async fn devices_are_approved_in_the_browser() {
     let tokens = send(&app, poll()).await;
     assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.body);
     assert!(tokens.body.contains("refresh_token"));
+}
+
+fn json_request(path: &str, body: &serde_json::Value) -> Request<Body> {
+    Request::post(format!("{PROTOCOL}{path}"))
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn first_party_apps_sign_in_without_a_browser() {
+    let app = server().await;
+    let challenge = s256_challenge(VERIFIER);
+    let start = |client: &str| {
+        json_request(
+            "/headless/start",
+            &serde_json::json!({
+                "client_id": client,
+                "response_type": "code",
+                "redirect_uri": REDIRECT_URI,
+                "scope": "openid",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            }),
+        )
+    };
+    let refused = send(&app, start("spa")).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+
+    let started = send(&app, start("app")).await;
+    assert_eq!(started.status, StatusCode::OK, "{}", started.body);
+    let started: serde_json::Value = serde_json::from_str(&started.body).unwrap();
+    assert_eq!(started["status"], "challenge");
+    assert_eq!(started["challenge"]["type"], "credentials");
+    let answer = |password: &str| {
+        json_request(
+            "/headless/continue",
+            &serde_json::json!({
+                "session": started["session"],
+                "session_token": started["session_token"],
+                "fields": { "username": "jane", "password": password },
+            }),
+        )
+    };
+    let wrong: serde_json::Value =
+        serde_json::from_str(&send(&app, answer("nope")).await.body).unwrap();
+    assert_eq!(wrong["message"], "invalidUserMessage");
+    let done: serde_json::Value =
+        serde_json::from_str(&send(&app, answer(PASSWORD)).await.body).unwrap();
+    assert_eq!(done["status"], "authorized", "{done}");
+    let code = done["code"].as_str().unwrap();
+
+    let token = send(
+        &app,
+        Request::post(format!("{PROTOCOL}/token"))
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(encoded(&[
+                (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
+                (param::CLIENT_ID, "app"),
+                (param::CODE, code),
+                (param::REDIRECT_URI, REDIRECT_URI),
+                (param::CODE_VERIFIER, VERIFIER),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+    assert!(token.body.contains("id_token"));
+
+    let stolen = json_request(
+        "/headless/continue",
+        &serde_json::json!({
+            "session": started["session"],
+            "session_token": "guessed",
+            "fields": {},
+        }),
+    );
+    let stolen: serde_json::Value = serde_json::from_str(&send(&app, stolen).await.body).unwrap();
+    assert_eq!(stolen["status"], "failed");
 }
