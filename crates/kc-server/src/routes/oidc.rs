@@ -3,7 +3,7 @@ use axum::extract::rejection::RawFormRejection;
 use axum::extract::{RawForm, State};
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, PRAGMA};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use kc_crypto::KeyRing;
 use kc_model::{Client, Timestamp};
@@ -14,10 +14,11 @@ use kc_oidc::endpoint::{
 };
 use kc_oidc::grant::GrantContext;
 use kc_oidc::vocabulary::{param, scheme, separator};
-use kc_oidc::{Issuer, OAuthResult, Params, Reason};
+use kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
 use kc_storage::TenantTransaction;
 use serde_json::Value;
 
+use super::cors::{self, with_headers};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{OIDC, oidc};
@@ -178,13 +179,20 @@ pub(crate) async fn token(
     request: RealmRequest,
     headers: HeaderMap,
     body: Result<RawForm, RawFormRejection>,
-) -> Result<impl IntoResponse, ApiError> {
+) -> Result<Response, ApiError> {
     let protocol = Protocol::load(&state, &request).await?;
-    let result = async {
-        let params = form(body)?;
-        let client = protocol
+    let (client, result) = async {
+        let params = match form(body) {
+            Ok(params) => params,
+            Err(err) => return (None, Err(err)),
+        };
+        let client = match protocol
             .client(&state, &request, &headers, &params, oidc::TOKEN)
-            .await?;
+            .await
+        {
+            Ok(client) => client,
+            Err(err) => return (None, Err(err)),
+        };
         let ctx = GrantContext {
             tx: request.tx.as_ref(),
             realm: &request.realm,
@@ -192,12 +200,28 @@ pub(crate) async fn token(
             issuer: protocol.issuer(),
             registry: &state.oidc().mappers,
         };
-        state.oidc().tokens.exchange(&ctx, &params).await
+        let response = state.oidc().tokens.exchange(&ctx, &params).await;
+        (Some(client), response)
     }
     .await;
-    settle(request.tx, result)
+    let response = settle(request.tx, result)
         .await
-        .map(|response| no_store(Json(response)))
+        .map(|response| no_store(Json(response)));
+    Ok(with_cors(&headers, client.as_ref(), response))
+}
+
+/// The response, with CORS headers when the request's origin is one of `client`'s.
+fn with_cors(
+    headers: &HeaderMap,
+    client: Option<&Client>,
+    response: Result<impl IntoResponse, ApiError>,
+) -> Response {
+    let allowed = client.map(allowed_origins).unwrap_or_default();
+    let response = match response {
+        Ok(response) => response.into_response(),
+        Err(err) => err.into_response(),
+    };
+    with_headers(response, cors::grant(headers, &allowed))
 }
 
 /// Pushed authorization requests (RFC 9126).
@@ -259,36 +283,45 @@ pub(crate) async fn revocation(
     request: RealmRequest,
     headers: HeaderMap,
     body: Result<RawForm, RawFormRejection>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Response, ApiError> {
     let protocol = Protocol::load(&state, &request).await?;
-    let result = async {
-        let params = form(body)?;
-        let client = protocol
+    let (client, result) = async {
+        let params = match form(body) {
+            Ok(params) => params,
+            Err(err) => return (None, Err(err)),
+        };
+        let client = match protocol
             .client(&state, &request, &headers, &params, oidc::REVOKE)
-            .await?;
-        revoke(
-            &protocol.context(&state, &request),
-            &client,
-            params.require(param::TOKEN)?,
-        )
-        .await
+            .await
+        {
+            Ok(client) => client,
+            Err(err) => return (None, Err(err)),
+        };
+        let revoked = match params.require(param::TOKEN) {
+            Ok(token) => revoke(&protocol.context(&state, &request), &client, token).await,
+            Err(err) => Err(err),
+        };
+        (Some(client), revoked)
     }
     .await;
-    settle(request.tx, result).await.map(|()| StatusCode::OK)
+    let response = settle(request.tx, result).await.map(|()| StatusCode::OK);
+    Ok(with_cors(&headers, client.as_ref(), response))
 }
 
 pub(crate) async fn user_info(
     State(state): State<AppState>,
     request: RealmRequest,
     headers: HeaderMap,
-) -> Result<impl IntoResponse, ApiError> {
+) -> Result<Response, ApiError> {
     let protocol = Protocol::load(&state, &request).await?;
     let result = async {
         let token = bearer(&headers)?;
         userinfo(&protocol.context(&state, &request), token).await
     }
     .await;
-    settle(request.tx, result)
+    let client = result.as_ref().ok().map(|info| info.client.clone());
+    let response = settle(request.tx, result)
         .await
-        .map(|claims| no_store(Json(Value::Object(claims))))
+        .map(|info| no_store(Json(Value::Object(info.claims))));
+    Ok(with_cors(&headers, client.as_ref(), response))
 }

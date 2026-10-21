@@ -1,7 +1,7 @@
-use kc_model::TokenTarget;
 use kc_model::vocabulary::claim;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
+use kc_model::{Client, TokenTarget};
 use serde_json::Value;
 
 use super::EndpointContext;
@@ -13,8 +13,15 @@ use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::token::unreserved;
 use crate::vocabulary::note;
 
+/// The claims of a userinfo response and the client the token was issued to.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UserInfo {
+    pub client: Client,
+    pub claims: Claims,
+}
+
 /// Claims about the user an access token with the `openid` scope was issued for.
-pub async fn userinfo(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Claims> {
+pub async fn userinfo(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<UserInfo> {
     let active = active_access_token(ctx, token).await?;
     if !active
         .claims
@@ -55,11 +62,15 @@ pub async fn userinfo(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Cla
         .registry
         .map_claims(mappers.iter().copied(), TokenTarget::UserInfo, &subject)
         .into_parts();
-    Ok(unreserved(claims, &[claim::SUBJECT])
+    let claims = unreserved(claims, &[claim::SUBJECT])
         .into_iter()
         .chain([(
             claim::SUBJECT.to_owned(),
             Value::String(active.user.id.to_string()),
         )])
-        .collect())
+        .collect();
+    Ok(UserInfo {
+        client: active.client,
+        claims,
+    })
 }

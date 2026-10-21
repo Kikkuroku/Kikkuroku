@@ -51,7 +51,7 @@ impl ClaimMapper for AllowedWebOriginsMapper {
 }
 
 /// Origins allowed for CORS requests of `client`.
-fn allowed_origins(client: &Client) -> BTreeSet<String> {
+pub fn allowed_origins(client: &Client) -> BTreeSet<String> {
     match client
         .oidc()
         .map(|settings| (&settings.web_origins, settings))

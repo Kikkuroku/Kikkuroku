@@ -186,6 +186,7 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
         &app,
         Request::post(format!("{PROTOCOL}/token"))
             .header(CONTENT_TYPE, FORM)
+            .header("origin", "https://app.example")
             .body(Body::from(encoded(&[
                 (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
                 (param::CLIENT_ID, "spa"),
@@ -198,6 +199,45 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
     .await;
     assert_eq!(token.status, StatusCode::OK, "{}", token.body);
     assert!(token.body.contains("id_token"));
+    assert_eq!(
+        token.headers["access-control-allow-origin"],
+        "https://app.example"
+    );
+}
+
+#[tokio::test]
+async fn cors_is_granted_only_to_the_client_origins() {
+    let app = server().await;
+    let preflight = send(
+        &app,
+        Request::options(format!("{PROTOCOL}/token"))
+            .header("origin", "https://app.example")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(preflight.status, StatusCode::NO_CONTENT);
+    assert!(
+        preflight
+            .headers
+            .contains_key("access-control-allow-methods")
+    );
+    let foreign = send(
+        &app,
+        Request::post(format!("{PROTOCOL}/token"))
+            .header(CONTENT_TYPE, FORM)
+            .header("origin", "https://evil.example")
+            .body(Body::from(encoded(&[
+                (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
+                (param::CLIENT_ID, "spa"),
+                (param::CODE, "nope"),
+                (param::REDIRECT_URI, REDIRECT_URI),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::BAD_REQUEST);
+    assert!(!foreign.headers.contains_key("access-control-allow-origin"));
 }
 
 #[tokio::test]

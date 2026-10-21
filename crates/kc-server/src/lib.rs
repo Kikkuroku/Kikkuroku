@@ -26,7 +26,7 @@ use crate::config::{CacheConfig, StorageConfig};
 pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
 use crate::paths::{DISCOVERY, OIDC, realm_route};
-use crate::routes::{login, oidc};
+use crate::routes::{cors, login, oidc};
 pub use crate::state::{AppState, OidcServices};
 use crate::tenancy::TenantResolution;
 
@@ -36,12 +36,18 @@ pub fn app(state: AppState) -> Router {
     let realm_routes = Router::new()
         .route(&realm_route(&[DISCOVERY]), get(oidc::discovery))
         .route(&protocol(paths::oidc::CERTS), get(routes::certs))
-        .route(&protocol(paths::oidc::TOKEN), post(oidc::token))
+        .route(
+            &protocol(paths::oidc::TOKEN),
+            post(oidc::token).options(cors::preflight),
+        )
         .route(
             &protocol(paths::oidc::INTROSPECT),
             post(oidc::introspection),
         )
-        .route(&protocol(paths::oidc::REVOKE), post(oidc::revocation))
+        .route(
+            &protocol(paths::oidc::REVOKE),
+            post(oidc::revocation).options(cors::preflight),
+        )
         .route(
             &protocol(paths::oidc::PUSHED_REQUEST),
             post(oidc::pushed_request),
@@ -56,7 +62,9 @@ pub fn app(state: AppState) -> Router {
         )
         .route(
             &protocol(paths::oidc::USERINFO),
-            get(oidc::user_info).post(oidc::user_info),
+            get(oidc::user_info)
+                .post(oidc::user_info)
+                .options(cors::preflight),
         );
     let tenant_routes = match state.config().tenancy.resolution {
         TenantResolution::Path => Router::new().nest(paths::TENANT_SCOPE, realm_routes),

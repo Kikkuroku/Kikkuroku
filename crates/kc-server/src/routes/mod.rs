@@ -1,3 +1,4 @@
+pub(crate) mod cors;
 pub(crate) mod login;
 pub(crate) mod oidc;
 

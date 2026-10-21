@@ -13,7 +13,7 @@ pub use self::bearer::{ActiveToken, active_access_token};
 pub use self::discovery::{Endpoints, ProviderMetadata};
 pub use self::introspection::{Introspection, introspect};
 pub use self::revocation::revoke;
-pub use self::userinfo::userinfo;
+pub use self::userinfo::{UserInfo, userinfo};
 use crate::claims::MapperRegistry;
 use crate::grant::GrantContext;
 use crate::issue::Issuer;

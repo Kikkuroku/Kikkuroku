@@ -22,6 +22,7 @@ use kc_theme::{Audience, View};
 use url::Url;
 use url::form_urlencoded;
 
+use super::cors::with_headers;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{LOGIN_ACTIONS, login_actions, separator};
@@ -378,13 +379,4 @@ fn security_headers(realm: &Realm) -> impl Iterator<Item = (HeaderName, HeaderVa
             HeaderValue::from_str(value).ok()?,
         ))
     })
-}
-
-/// `response` with `headers` appended.
-fn with_headers(
-    mut response: Response,
-    headers: impl IntoIterator<Item = (HeaderName, HeaderValue)>,
-) -> Response {
-    response.headers_mut().extend(headers);
-    response
 }
