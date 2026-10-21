@@ -22,4 +22,4 @@ pub use self::error::{WebAuthnError, WebAuthnErrorKind, WebAuthnResult};
 pub use self::options::{
     CreationOptions, CredentialDescriptor, RequestOptions, UserEntity, allowed_algorithms,
 };
-pub use self::relying_party::{Challenge, RelyingParty};
+pub use self::relying_party::{Challenge, RelyingParty, user_handle, user_of};

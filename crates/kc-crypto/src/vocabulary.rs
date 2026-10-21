@@ -68,6 +68,14 @@ pub(crate) mod encoding {
     pub(crate) const PERCENT_ENCODED_SPACE: &str = "%20";
 }
 
+/// Recovery codes.
+pub(crate) mod recovery {
+    /// 80 bits: 16 base32 characters.
+    pub(crate) const CODE_BYTES: usize = 10;
+    pub(crate) const GROUP_LEN: usize = 4;
+    pub(crate) const GROUP_SEPARATOR: char = '-';
+}
+
 /// CBOR encoding (RFC 8949).
 pub(crate) mod cbor {
     /// The major type sits in the top three bits of the initial byte ...

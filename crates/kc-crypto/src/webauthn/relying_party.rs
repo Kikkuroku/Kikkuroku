@@ -2,14 +2,26 @@ use std::fmt;
 
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::digest::{SHA256, digest};
+use kc_model::UserId;
 use kc_model::realm::WebAuthnPolicy;
 use url::{Origin, Url};
+use uuid::Uuid;
 
 use crate::encoding::{base64url, from_base64url};
 use crate::error::CryptoResult;
 use crate::random::random_bytes;
 use crate::vocabulary::webauthn::CHALLENGE_BYTES;
 use crate::webauthn::error::{WebAuthnError, WebAuthnResult};
+
+/// The WebAuthn user handle of `user`: the bytes of the user id.
+pub fn user_handle(user: UserId) -> Vec<u8> {
+    user.as_uuid().as_bytes().to_vec()
+}
+
+/// The user a [`user_handle`] names.
+pub fn user_of(handle: &[u8]) -> Option<UserId> {
+    Uuid::from_slice(handle).ok().map(UserId::from_uuid)
+}
 
 /// Who credentials are scoped to: the relying party id, its display name and the origins
 /// ceremonies may run on.
