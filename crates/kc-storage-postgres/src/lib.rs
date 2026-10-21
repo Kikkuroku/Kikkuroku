@@ -1,4 +1,5 @@
 mod error;
+mod invalidation;
 mod repos;
 mod rows;
 mod schema;
@@ -20,6 +21,8 @@ use crate::session::Session;
 use crate::sql::{Run, col, has_rows};
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::{setting, transaction};
+
+pub use crate::invalidation::PgInvalidationBus;
 
 /// `set_config(name, value, true)`: a setting that ends with the transaction.
 fn set_local(name: &str, value: &str) -> SelectStatement {

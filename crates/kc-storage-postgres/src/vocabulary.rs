@@ -14,6 +14,12 @@ pub mod setting {
     pub const TRANSACTION_LOCAL: bool = true;
 }
 
+/// `LISTEN/NOTIFY` channels.
+pub mod channel {
+    /// Cache invalidations, one notification per invalidated scope.
+    pub const CACHE_INVALIDATION: &str = "kc_cache_invalidation";
+}
+
 /// Statements `sea-query` cannot build.
 pub(crate) mod transaction {
     /// Tenant transactions see one snapshot and fail on conflicting concurrent writes.

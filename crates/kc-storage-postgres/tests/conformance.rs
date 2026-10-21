@@ -1,4 +1,5 @@
 mod concurrency;
+mod invalidation;
 mod row_level_security;
 mod support;
 

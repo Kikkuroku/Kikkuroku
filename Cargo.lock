@@ -1892,6 +1892,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "futures",
+ "kc-cache",
  "kc-model",
  "kc-storage",
  "sea-query",
@@ -1901,6 +1903,7 @@ dependencies = [
  "sqlx",
  "testcontainers-modules",
  "tokio",
+ "tracing",
  "url",
  "uuid",
 ]

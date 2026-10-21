@@ -17,7 +17,8 @@ table, generic helpers in `src/sql.rs`) and run through `sea-query-sqlx`; every 
 parameter. Hand-written SQL exists only in `migrations/` and in `BEGIN ISOLATION LEVEL
 REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction statements and
 `sqlx` takes the opening statement as text. The test setup (`tests/support`) creates the
-`kc_app` role and the per-test database with raw DDL for the same reason.
+`kc_app` role and the per-test database with raw DDL for the same reason, and
+`tests/invalidation` inspects `pg_stat_activity` with raw SQL.
 
 ## Schema
 
@@ -55,6 +56,26 @@ REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction sta
 - Each repository write runs in a nested `sqlx` transaction (a savepoint), so a failed operation
   leaves the transaction usable; serialization failures and `NOWAIT` lock failures surface as
   retryable `Conflict` errors.
+
+## Cache invalidation
+
+`PgInvalidationBus` implements `kc_cache::InvalidationBus` with `LISTEN/NOTIFY` on the channel
+`kc_cache_invalidation` of the store's database:
+
+```rust
+let bus = Arc::new(PgInvalidationBus::new(store.pool().clone()));
+let cached = CachedStore::with_bus(store, CacheConfig::default(), bus);
+tokio::spawn(cached.apply_invalidations());
+```
+
+- Publishing runs one `SELECT pg_notify(…), …` on a pool connection right after the commit,
+  one notification per invalidated scope; the payload is JSON such as
+  `{"scope":"realm","tenant":"…","realm":"…"}` (`all`, `tenants`, `tenant`, `realm`).
+- A subscription holds one connection of the pool. A lost connection is re-established with
+  exponential backoff (100 ms doubling to 30 s); every successful `LISTEN` — the first one
+  included — yields a full flush, since notifications sent while nobody listened are gone.
+  Unreadable payloads (another version, foreign senders) flush everything as well.
+- The subscription ends when the pool is closed.
 
 ## Tests
 

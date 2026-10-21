@@ -12,7 +12,7 @@ use sea_query::{
 use sea_query_sqlx::SqlxBinder;
 use serde::Serialize;
 use sqlx::postgres::{PgQueryResult, PgRow};
-use sqlx::{AssertSqlSafe, PgConnection};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
@@ -54,6 +54,15 @@ pub(crate) trait Run: SqlxBinder {
     ) -> impl Future<Output = Result<Vec<PgRow>, sqlx::Error>> + Send + 'c {
         let (sql, values) = self.build_sqlx(PostgresQueryBuilder);
         sqlx::query_with(AssertSqlSafe(sql), values).fetch_all(conn)
+    }
+
+    /// Runs the statement on its own connection of `pool`, outside any transaction.
+    fn run_on_pool<'p>(
+        &self,
+        pool: &'p PgPool,
+    ) -> impl Future<Output = Result<PgQueryResult, sqlx::Error>> + Send + 'p {
+        let (sql, values) = self.build_sqlx(PostgresQueryBuilder);
+        sqlx::query_with(AssertSqlSafe(sql), values).execute(pool)
     }
 }
 
