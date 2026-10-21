@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use axum::Router;
 use chrono::Utc;
+use futures::future::OptionFuture;
 use kc_server::bootstrap::bootstrap;
 use kc_server::telemetry::{Metrics, init_tracing};
 use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
@@ -72,6 +73,10 @@ async fn serve(config: ServerConfig) -> Result<(), BoxError> {
     );
     let upkeep =
         jobs::spawn_metrics_upkeep(metrics.clone(), Metrics::UPKEEP_INTERVAL, shutdown.clone());
+    let invalidations = storage
+        .invalidations
+        .as_deref()
+        .map(|cache| jobs::spawn_invalidations(cache, shutdown.clone()));
     let state = AppState::new(storage.store, config).with_oidc(oidc);
     let (public, management) = tokio::join!(
         listen(public, app(state.clone()), shutdown.clone()),
@@ -79,6 +84,7 @@ async fn serve(config: ServerConfig) -> Result<(), BoxError> {
     );
     purge.await?;
     upkeep.await?;
+    OptionFuture::from(invalidations).await.transpose()?;
     signals.await?;
     public?;
     management?;

@@ -21,16 +21,17 @@ use std::sync::Arc;
 use axum::Router;
 use axum::middleware::from_fn;
 use axum::routing::{get, post};
-use kc_cache::CachedStore;
-use kc_storage::{StorageResult, Store};
+use kc_cache::{CachedStore, InvalidationBus};
+use kc_storage::{StorageError, StorageResult, Store};
 use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
-use kc_storage_postgres::PgStore;
+use kc_storage_postgres::{PgInvalidationBus, PgStore};
 use tower_http::trace::TraceLayer;
 
 pub use crate::backchannel::HttpBackchannelNotifier;
 pub use crate::config::ServerConfig;
-use crate::config::{CacheConfig, StorageConfig};
+use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
+use crate::jobs::FollowsInvalidations;
 pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
 pub use crate::management::management_app;
@@ -115,6 +116,9 @@ pub struct Storage {
     pub store: Arc<dyn Store>,
     /// Statistics of the cache in front of `store`, when enabled.
     pub cache: Option<Arc<dyn CacheStatistics>>,
+    /// The cache, when other instances invalidate it; run it with
+    /// [`jobs::spawn_invalidations`].
+    pub invalidations: Option<Arc<dyn FollowsInvalidations>>,
 }
 
 impl fmt::Debug for Storage {
@@ -122,6 +126,7 @@ impl fmt::Debug for Storage {
         f.debug_struct("Storage")
             .field("store", &self.store)
             .field("cached", &self.cache.is_some())
+            .field("invalidated", &self.invalidations.is_some())
             .finish()
     }
 }
@@ -138,18 +143,39 @@ pub async fn open_storage(
     storage: &StorageConfig,
     cache: Option<CacheConfig>,
 ) -> StorageResult<Storage> {
+    let invalidation = cache.map(|cache| cache.invalidation);
     match storage {
-        StorageConfig::Memory => Ok(cached(MemoryStore::new(), cache)),
+        StorageConfig::Memory => match invalidation {
+            Some(CacheInvalidation::Postgres) => {
+                Err(StorageError::backend(InvalidationNeedsPostgres))
+            }
+            Some(CacheInvalidation::Local) | None => Ok(cached(MemoryStore::new(), cache, None)),
+        },
         #[cfg(feature = "postgres")]
         StorageConfig::Postgres { url } => {
             let store = PgStore::connect(url.expose()).await?;
             store.migrate().await?;
-            Ok(cached(store, cache))
+            let bus = (invalidation == Some(CacheInvalidation::Postgres)).then(|| {
+                Arc::new(PgInvalidationBus::new(store.pool().clone())) as Arc<dyn InvalidationBus>
+            });
+            Ok(cached(store, cache, bus))
         }
         #[cfg(not(feature = "postgres"))]
-        StorageConfig::Postgres { .. } => Err(kc_storage::StorageError::backend(PostgresDisabled)),
+        StorageConfig::Postgres { .. } => Err(StorageError::backend(PostgresDisabled)),
     }
 }
+
+/// `cache.invalidation = "postgres"` without the postgres storage.
+#[derive(Debug)]
+struct InvalidationNeedsPostgres;
+
+impl fmt::Display for InvalidationNeedsPostgres {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("cache invalidation over PostgreSQL needs the postgres storage")
+    }
+}
+
+impl std::error::Error for InvalidationNeedsPostgres {}
 
 /// The server was built without the `postgres` feature.
 #[cfg(not(feature = "postgres"))]
@@ -166,7 +192,7 @@ impl std::fmt::Display for PostgresDisabled {
 #[cfg(not(feature = "postgres"))]
 impl std::error::Error for PostgresDisabled {}
 
-/// Like [`open_storage`], without the cache statistics.
+/// Like [`open_storage`], without the cache statistics and invalidations.
 pub async fn open_store(
     storage: &StorageConfig,
     cache: Option<CacheConfig>,
@@ -176,18 +202,30 @@ pub async fn open_store(
         .map(|storage| storage.store)
 }
 
-fn cached<S: Store>(store: S, cache: Option<CacheConfig>) -> Storage {
+/// `store` behind the cache when enabled, publishing on `bus` when other instances follow.
+fn cached<S: Store>(
+    store: S,
+    cache: Option<CacheConfig>,
+    bus: Option<Arc<dyn InvalidationBus>>,
+) -> Storage {
     match cache {
         Some(config) => {
-            let cached = Arc::new(CachedStore::new(store, config.into()));
+            let followed = bus.is_some();
+            let cached = Arc::new(match bus {
+                Some(bus) => CachedStore::with_bus(store, config.into(), bus),
+                None => CachedStore::new(store, config.into()),
+            });
+            let invalidations: Arc<dyn FollowsInvalidations> = cached.clone();
             Storage {
                 store: cached.clone(),
                 cache: Some(cached),
+                invalidations: followed.then_some(invalidations),
             }
         }
         None => Storage {
             store: Arc::new(store),
             cache: None,
+            invalidations: None,
         },
     }
 }

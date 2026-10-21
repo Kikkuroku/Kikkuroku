@@ -167,7 +167,9 @@ pub enum StorageConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CacheConfig {
     pub max_entries: u64,
+    /// Upper bound for staleness when an invalidation from another instance is lost.
     pub ttl_secs: u64,
+    pub invalidation: CacheInvalidation,
 }
 
 impl Default for CacheConfig {
@@ -175,8 +177,20 @@ impl Default for CacheConfig {
         Self {
             max_entries: defaults::CACHE_MAX_ENTRIES,
             ttl_secs: defaults::CACHE_TTL_SECS,
+            invalidation: CacheInvalidation::default(),
         }
     }
+}
+
+/// How the instances sharing a storage tell each other about committed configuration changes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CacheInvalidation {
+    /// Within this process only: a single instance.
+    #[default]
+    Local,
+    /// PostgreSQL `LISTEN/NOTIFY` on the storage database; needs the `postgres` storage.
+    Postgres,
 }
 
 impl From<CacheConfig> for kc_cache::CacheConfig {
@@ -367,6 +381,40 @@ mod tests {
                 Some("http://collector:4317/")
             );
             assert_eq!(ServerConfig::default().management.bind.port(), 9000);
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "figment::Jail returns figment errors"
+    )]
+    fn cache_invalidation_is_configurable() {
+        Jail::expect_with(|jail| {
+            jail.create_file(
+                "kc.toml",
+                "[cache]
+max_entries = 10
+",
+            )?;
+            jail.set_env("KC_CACHE__INVALIDATION", "postgres");
+            let config: ServerConfig =
+                ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
+            assert_eq!(
+                config.cache,
+                Some(CacheConfig {
+                    max_entries: 10,
+                    invalidation: CacheInvalidation::Postgres,
+                    ..CacheConfig::default()
+                })
+            );
+            assert_eq!(
+                ServerConfig::default()
+                    .cache
+                    .map(|cache| cache.invalidation),
+                Some(CacheInvalidation::Local)
+            );
             Ok(())
         });
     }

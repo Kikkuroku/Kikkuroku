@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
-use futures::{StreamExt, TryStreamExt, stream};
+use futures::future::BoxFuture;
+use futures::{FutureExt, StreamExt, TryStreamExt, stream};
+use kc_cache::CachedStore;
 use kc_model::{Realm, Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store, TenantTransaction};
 use tokio::task::JoinHandle;
@@ -36,6 +38,31 @@ pub fn spawn_metrics_upkeep(
         metrics.run_upkeep();
         std::future::ready(())
     })
+}
+
+/// A cache that follows the invalidations of other instances.
+pub trait FollowsInvalidations: Send + Sync {
+    /// Applies invalidations until the bus ends the subscription.
+    fn follow(&self) -> BoxFuture<'static, ()>;
+}
+
+impl<S: Store> FollowsInvalidations for CachedStore<S> {
+    fn follow(&self) -> BoxFuture<'static, ()> {
+        self.apply_invalidations().boxed()
+    }
+}
+
+/// Applies the invalidations other instances publish to `cache` until `shutdown` is
+/// cancelled.
+pub fn spawn_invalidations(
+    cache: &dyn FollowsInvalidations,
+    shutdown: CancellationToken,
+) -> JoinHandle<()> {
+    tokio::spawn(
+        shutdown
+            .run_until_cancelled_owned(cache.follow())
+            .map(|_| ()),
+    )
 }
 
 fn spawn_every<F, Fut>(every: Duration, shutdown: CancellationToken, run: F) -> JoinHandle<()>
