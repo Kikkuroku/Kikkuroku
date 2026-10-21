@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
+    Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
     ResponseMode,
 };
 use url::Url;
@@ -99,6 +99,9 @@ pub fn validate(
         ui_locales: space_delimited(params.get(param::UI_LOCALES))
             .filter_map(|locale| Locale::parse(locale).ok())
             .collect(),
+        idp_hint: params
+            .get(param::IDP_HINT)
+            .and_then(|alias| Alias::parse(alias).ok()),
         ..AuthorizationRequest::new(redirect_uri)
     })
 }
@@ -289,6 +292,7 @@ mod tests {
                 (param::UI_LOCALES, "pl en"),
                 (param::RESPONSE_MODE, response_mode::FORM_POST),
                 (param::STATE, "xyz"),
+                (param::IDP_HINT, "corp"),
             ]),
         )
         .unwrap();
@@ -297,5 +301,6 @@ mod tests {
         assert_eq!(request.ui_locales.len(), 2);
         assert_eq!(request.response_mode, ResponseMode::FormPost);
         assert_eq!(request.state.as_deref(), Some("xyz"));
+        assert_eq!(request.idp_hint, Some("corp".parse().unwrap()));
     }
 }

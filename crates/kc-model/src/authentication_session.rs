@@ -86,6 +86,8 @@ pub struct AuthorizationRequest {
     pub login_hint: Option<String>,
     pub acr_values: Vec<String>,
     pub ui_locales: Vec<Locale>,
+    /// The identity provider to sign in with (`kc_idp_hint`).
+    pub idp_hint: Option<Alias>,
 }
 
 impl AuthorizationRequest {
@@ -103,6 +105,7 @@ impl AuthorizationRequest {
             login_hint: None,
             acr_values: Vec::new(),
             ui_locales: Vec::new(),
+            idp_hint: None,
         }
     }
 }

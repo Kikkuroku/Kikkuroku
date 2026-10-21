@@ -40,6 +40,8 @@ pub mod param {
     pub const USER_CODE: &str = "user_code";
     /// The form parameter carrying a logout token to a client's back-channel logout URL.
     pub const LOGOUT_TOKEN: &str = "logout_token";
+    /// The alias of the identity provider to sign in with.
+    pub const IDP_HINT: &str = "kc_idp_hint";
 }
 
 /// `response_type` values; only the authorization code flow is supported.
