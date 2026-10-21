@@ -1,0 +1,2 @@
+
+client_id=app&client_secret=secret&scope=openid+profile&grant_type=refresh_token

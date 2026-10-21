@@ -1,0 +1,67 @@
+[package]
+name = "kc-fuzz"
+description = "cargo-fuzz targets for the keycloak-rs parsers"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+kc-core = { path = "../crates/kc-core" }
+kc-crypto = { path = "../crates/kc-crypto" }
+kc-model = { path = "../crates/kc-model" }
+kc-oidc = { path = "../crates/kc-oidc" }
+kc-storage = { path = "../crates/kc-storage" }
+kc-storage-memory = { path = "../crates/kc-storage-memory" }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+tokio = { version = "1", features = ["rt"] }
+url = "2.5"
+
+[dev-dependencies]
+proptest = { version = "1.11", default-features = false, features = ["std"] }
+
+[lints.rust]
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+missing_panics_doc = "allow"
+
+[[bin]]
+name = "jws"
+path = "fuzz_targets/jws.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "form"
+path = "fuzz_targets/form.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "claim_path"
+path = "fuzz_targets/claim_path.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "token"
+path = "fuzz_targets/token.rs"
+test = false
+doc = false
+bench = false
