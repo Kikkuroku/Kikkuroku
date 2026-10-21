@@ -207,7 +207,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       session, authorization code in M6's format; the authentication session is deleted
 - [ ] Events: `Login`/`LoginError` with typed errors, `Logout`, `UpdatePassword`,
       `UpdateCredential`, `UpdateProfile`, `GrantConsent`, `RestartAuthentication`,
-      `PushedAuthorizationRequest`, dispatched after commit
+      `PushedAuthorizationRequest`, dispatched after commit *(`Logout` done)*
 - [x] Provider registry: authenticators, conditions, required actions, mappers, grants and
       listeners assembled once at startup (closes the M4 open item)
 
@@ -230,20 +230,19 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       client request is valid, else an expiry page; parallel tabs finish via SSO
 - [x] Response modes: query, fragment, `form_post` (auto-submit page with a CSP hash)
 - [ ] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
-- [ ] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
+- [x] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint
-      *(validation and confirmation decision done in `kc_oidc::logout`; HTTP open)*
-- [ ] Back-channel logout: logout tokens (`typ=logout+jwt`, `events`, `sid`/`sub`) sent after
-      commit with timeout and retry; `revoke_offline_sessions` *(session ending, logout tokens
-      and the `BackchannelNotifier` port done; HTTP adapter open)*
-- [ ] Front-channel logout: page with one iframe per `frontchannel_logout_url` (`iss`, `sid`),
-      then redirect; third-party cookie limits documented *(URLs and docs done; page open)*
+- [x] Back-channel logout: logout tokens (`typ=logout+jwt`, `events`, `sid`/`sub`) sent after
+      commit with timeout and retry; `revoke_offline_sessions`
+- [x] Front-channel logout: page with one iframe per `frontchannel_logout_url` (`iss`, `sid`),
+      then redirect; third-party cookie limits documented
 - [x] CORS for browser clients (token, userinfo, revocation) from `WebOrigins`, preflight, no
       wildcards (moved from M6)
 - [ ] Security headers on HTML from `SecurityHeaders` (CSP with nonces, `frame-ancestors`, HSTS,
       `Referrer-Policy`), `Cache-Control: no-store`
 - [ ] Discovery: authorization, PAR and end-session endpoints, `prompt_values_supported`,
       `acr_values_supported`, `claims_parameter_supported`, logout and `iss` capabilities
+      *(all but `acr_values_supported` and `claims_parameter_supported`)*
 
 **UI templates** (`kc-theme`)
 - [ ] `PageRenderer` port + built-in renderer (decision 4): typed view model per `Page`, base
@@ -251,7 +250,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] Pages: login, identity-first username and password, OTP with credential choice, configure
       TOTP (server-side QR code as SVG)
 - [ ] Pages: update password, update profile, terms, consent, logout confirmation, error/info,
-      "try another way"
+      "try another way" *(logout confirmation and the front-channel logout page done)*
 - [ ] i18n: catalogs (English + one more locale), pure locale resolution (`ui_locales` → user
       locale → cookie → `Accept-Language` → realm default), `LocalizedTexts` overrides,
       locale switcher

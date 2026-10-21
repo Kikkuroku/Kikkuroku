@@ -1,4 +1,4 @@
-# M7 — Logout (`kc-oidc`)
+# M7 — Logout (`kc-oidc`, `kc-login`, `kc-server`)
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
@@ -9,11 +9,56 @@
 | `LogoutToken` (`JsonWebToken` with a `typ` claim) | `LogoutToken` claims, `typ` header `logout+jwt`, `LogoutEvents` for `events` |
 | `DefaultTokenManager.initLogoutToken` | `BackchannelTarget::delivery` → `BackchannelDelivery` with a `Signed<LogoutToken>` |
 | `ResourceAdminManager.sendBackChannelLogoutRequestToClientUri` | `BackchannelNotifier` port, `notify_backchannel` → one `BackchannelReport` per client |
-| `FrontChannelLogoutHandler` | `FrontchannelTarget::logout_url`, `LoggedOut::frontchannel_urls` |
+| `FrontChannelLogoutHandler` | `FrontchannelTarget::logout_url`, `LoggedOut::frontchannel_urls`, the `frontchannel-logout` page |
+| `LogoutEndpoint` (`/protocol/openid-connect/logout`) | `LoginService::log_out` / `confirm_log_out` → `Logout` with a `LogoutOutcome`, served by `kc-server` |
+| `logout-confirm.ftl`, `frontchannel-logout.ftl` | `View::ConfirmLogout`, `View::FrontchannelLogout` (`logout-confirm.html`, `frontchannel-logout.html`) |
+| `HttpClientProvider` back-channel `POST` | `HttpBackchannelNotifier` (`kc-server`), configured by `[backchannel_logout]` |
 
-The HTTP side (`kc-server`) wires these up: it validates the request, decides from the SSO
-cookie, ends the session, commits, then sends the logout tokens and renders the front-channel
-page or redirects.
+## HTTP
+
+- `GET` and `POST …/protocol/openid-connect/logout` take the parameters from the query or the
+  form. A repeated or invalid parameter shows the error page (400); nothing is redirected.
+- The confirmation page posts to `POST …/login-actions/logout`. Keycloak keeps the logout in an
+  authentication session and posts its `session_code` to `…/logout/logout-confirm`; here the
+  form carries a signed token (HS512, `typ` `logout-confirmation+jwt`, valid for the realm's
+  login timeout) with the request's parameters and the session to end. The answer is accepted
+  only from the realm's origin (`Origin`, as on the login pages) and only while the browser's
+  identity cookie still names that session; the parameters are validated again. A browser
+  signed in with another session gets the error page; one already signed out goes on as if
+  logged out.
+- After the logout committed, the identity cookie is cleared (`Max-Age=0`), also when there was
+  no session to end. With front-channel clients the browser gets the front-channel page; else
+  it is redirected to the post-logout redirect URI (with `state`), else shown the logged-out
+  page.
+- The front-channel page loads every client's logout URL in a hidden iframe and links to the
+  post-logout redirect URI; a fixed script, allowed by its CSP hash, follows the link once the
+  iframes loaded, and without JavaScript the user follows it. Without a redirect URI the page
+  says the user is logged out. The realm's Content Security Policy gets the iframes' origins in
+  its `frame-src` directive (added when missing, replacing `'none'`), like Keycloak's
+  `allowFrameSrc`.
+- `ui_locales` chooses the page language before `Accept-Language`.
+- Logout tokens are sent in a background task after the commit, so the browser never waits for
+  slow or unreachable clients; Keycloak sends them within the request. The outcome of each
+  delivery is logged with client and session, never with the token.
+- Every ended session records a `Logout` event (user, session, the request's client when one
+  was identified, `redirect_uri` detail) through the login service's event publisher, stored
+  as the realm configures and sent to listeners after commit, and counted in
+  `kc_login_events_total{event="logout"}`.
+- Discovery advertises `end_session_endpoint`, `frontchannel_logout_supported`,
+  `frontchannel_logout_session_supported`, `backchannel_logout_supported` and
+  `backchannel_logout_session_supported` (all `true`; the session variants because `iss` and
+  `sid` are always sent to front-channel clients and `sid` whenever a client asks for it).
+
+## Back-channel delivery (`HttpBackchannelNotifier`)
+
+- A `POST` with the form parameter `logout_token`, without following redirects, within
+  `timeout_secs` per attempt. 200 and 204 count as delivered; unreachable clients and 5xx
+  answers are retried up to `attempts` in all, waiting `backoff_millis` before the first retry
+  and twice as long before each further one; any other status is final.
+- Only `https` URLs, unless `allow_http` is set (development); Keycloak posts to any URL.
+- Configuration (`[backchannel_logout]`, `KC_BACKCHANNEL_LOGOUT__*`): `allow_http = false`,
+  `timeout_secs = 5`, `attempts = 3`, `backoff_millis = 500`. `OidcServices::default()` sends
+  nothing (`NoBackchannel`); `OidcServices::for_config` builds the HTTP notifier.
 
 ## RP-initiated logout
 
@@ -60,9 +105,10 @@ page or redirects.
 - Signed like the client's ID tokens: the client's `signature_algorithm`, else the realm's.
 - Logout token mappers (`LogoutTokenMapper`, e.g. pairwise `sub`) are not ported.
 - Delivery goes through the `BackchannelNotifier` port: POST of the form parameter
-  `logout_token`, with timeout and retry policy in the adapter. Outcomes are `Delivered`
-  (200 or 204), `Rejected { status }` and `Unreachable`. Up to `BACKCHANNEL_CONCURRENCY` tokens
-  are sent at once; Keycloak sends them one by one inside the request.
+  `logout_token`, with timeout and retry policy in the adapter (see above). Outcomes are
+  `Delivered` (200 or 204), `Rejected { status }` and `Unreachable`. Up to
+  `BACKCHANNEL_CONCURRENCY` tokens are sent at once; Keycloak sends them one by one inside the
+  request.
 
 ## Front-channel logout (Front-Channel Logout 1.0)
 
