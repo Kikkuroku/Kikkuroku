@@ -160,3 +160,6 @@ pub mod logout_event {
 
 /// Seconds a logout token stays valid.
 pub const LOGOUT_TOKEN_LIFESPAN_SECS: i64 = 120;
+
+/// Logout tokens sent at the same time.
+pub const BACKCHANNEL_CONCURRENCY: usize = 8;

@@ -5,7 +5,10 @@ mod session;
 
 use url::Url;
 
-pub use self::backchannel::BackchannelTarget;
+pub use self::backchannel::{
+    BackchannelDelivery, BackchannelNotifier, BackchannelOutcome, BackchannelReport,
+    BackchannelTarget, notify_backchannel,
+};
 pub use self::frontchannel::FrontchannelTarget;
 pub use self::request::{IdTokenHint, LogoutDecision, LogoutRequest, PostLogoutRedirect};
 pub use self::session::{LoggedOut, SessionScope, log_out_session, log_out_user};

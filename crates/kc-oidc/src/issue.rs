@@ -5,7 +5,8 @@ use kc_crypto::{KeyRing, SigningKey, token_hash};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::claim;
 use kc_model::{
-    AccessTokenFormat, ClientSession, KeyAlgorithm, ProtocolMapper, Realm, Timestamp, TokenTarget,
+    AccessTokenFormat, Client, ClientSession, KeyAlgorithm, ProtocolMapper, Realm, Timestamp,
+    TokenTarget,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -185,22 +186,29 @@ impl Issuer<'_> {
     }
 
     fn signing_key(&self, issuance: &Issuance<'_>) -> OAuthResult<&SigningKey> {
-        let algorithm: SignatureAlgorithm = issuance
-            .subject
-            .client
+        self.client_signing_key(issuance.realm, &issuance.subject.client)
+    }
+
+    /// The key for the client's signature algorithm, else the realm's.
+    pub(crate) fn client_signing_key(
+        &self,
+        realm: &Realm,
+        client: &Client,
+    ) -> OAuthResult<&SigningKey> {
+        let algorithm: SignatureAlgorithm = client
             .oidc()
             .and_then(|settings| settings.signature_algorithm)
-            .unwrap_or(issuance.realm.tokens.signature_algorithm);
+            .unwrap_or(realm.tokens.signature_algorithm);
         self.keys
             .signer(algorithm.into())
             .ok_or_else(|| OAuthError::from(Reason::NoSigningKey))
     }
 }
 
-fn signed<T: TokenClaims>(claims: T, key: &SigningKey) -> OAuthResult<Signed<T>> {
+pub(crate) fn signed<T: TokenClaims>(claims: T, key: &SigningKey) -> OAuthResult<Signed<T>> {
     sign(&claims, key).map(|token| Signed { token, claims })
 }
 
-fn new_jti() -> String {
+pub(crate) fn new_jti() -> String {
     Uuid::now_v7().to_string()
 }
