@@ -21,9 +21,10 @@ pub(crate) struct AuthTimeMapper;
 impl ClaimMapper for AuthTimeMapper {
     fn map(&self, token: MappedToken, subject: &TokenSubject) -> MappedToken {
         match &subject.session {
-            Some(session) => {
-                token.with_value(claim::AUTH_TIME, session.started_at.timestamp().into())
-            }
+            Some(session) => token.with_value(
+                claim::AUTH_TIME,
+                session.authenticated_at.timestamp().into(),
+            ),
             None => token,
         }
     }
@@ -84,6 +85,24 @@ impl ClaimMapper for AcrMapper {
         match &subject.acr {
             Some(acr) => token.with_value(claim::ACR, Value::String(acr.clone())),
             None => token,
+        }
+    }
+}
+
+pub(crate) struct AmrMapper;
+
+impl ClaimMapper for AmrMapper {
+    fn map(&self, token: MappedToken, subject: &TokenSubject) -> MappedToken {
+        let methods: Vec<Value> = subject
+            .session
+            .iter()
+            .flat_map(|session| &session.assurance.methods)
+            .map(|method| Value::String(method.as_str().to_owned()))
+            .collect();
+        if methods.is_empty() {
+            token
+        } else {
+            token.with_value(claim::AMR, Value::Array(methods))
         }
     }
 }

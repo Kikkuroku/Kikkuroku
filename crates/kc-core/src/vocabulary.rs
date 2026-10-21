@@ -36,6 +36,7 @@ pub(crate) mod mapper {
     pub(crate) const AUDIENCE_RESOLVE: &str = "audience resolve";
     pub(crate) const ALLOWED_WEB_ORIGINS: &str = "allowed web origins";
     pub(crate) const ACR_LOA_LEVEL: &str = "acr loa level";
+    pub(crate) const AMR: &str = "amr";
     pub(crate) const ADDRESS: &str = "address";
     pub(crate) const PHONE_NUMBER: &str = "phone number";
     pub(crate) const PHONE_NUMBER_VERIFIED: &str = "phone number verified";

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use kc_model::{Mapping, ProtocolMapper, ProviderId, RoleId, RoleName, StringMap, TokenTarget};
 
 use super::builtin::{
-    AcrMapper, AddressMapper, AllowedWebOriginsMapper, AudienceResolveMapper, AuthTimeMapper,
-    FullNameMapper, SubjectMapper,
+    AcrMapper, AddressMapper, AllowedWebOriginsMapper, AmrMapper, AudienceResolveMapper,
+    AuthTimeMapper, FullNameMapper, SubjectMapper,
 };
 use super::mapped::MappedToken;
 use super::subject::TokenSubject;
@@ -104,6 +104,7 @@ fn claim_mapper(mapping: &Mapping) -> Option<&dyn ClaimMapper> {
         Mapping::AudienceResolve => Some(&AudienceResolveMapper),
         Mapping::AllowedWebOrigins => Some(&AllowedWebOriginsMapper),
         Mapping::Acr => Some(&AcrMapper),
+        Mapping::Amr => Some(&AmrMapper),
         Mapping::User(mapper) => Some(mapper),
         Mapping::SessionNote(mapper) => Some(mapper),
         Mapping::Hardcoded(mapper) => Some(mapper),

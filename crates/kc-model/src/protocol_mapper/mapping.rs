@@ -12,7 +12,7 @@ use crate::names::{AttributeName, ProviderId, RoleName};
 pub enum Mapping {
     /// `sub`.
     Subject,
-    /// `auth_time` of the user session.
+    /// `auth_time`: when the user of the session last authenticated.
     AuthTime,
     /// `name`, from first and last name.
     FullName,
@@ -25,6 +25,8 @@ pub enum Mapping {
     AllowedWebOrigins,
     /// `acr` of the authentication.
     Acr,
+    /// `amr`: the authentication methods of the user session.
+    Amr,
     User(UserClaim),
     SessionNote(SessionNoteClaim),
     Hardcoded(HardcodedClaim),

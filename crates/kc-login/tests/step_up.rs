@@ -18,6 +18,7 @@ use kc_model::{
 };
 use kc_oidc::vocabulary::{param, prompt};
 use kc_storage::Store;
+use serde_json::json;
 
 const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
 const OTP_PERIOD: Duration = Duration::from_secs(30);
@@ -167,14 +168,38 @@ async fn step_up_asks_only_for_the_missing_level() {
     assert!(matches!(shows(&stepping_up), Page::Otp { .. }));
     let done = f.submit(&jar, &stepping_up, otp_code()).await;
     let code = query_value(&done, param::CODE).unwrap();
-    assert_eq!(f.exchange("other", &code).await.claims["acr"], "gold");
+    let stepped_up = f.tokens("other", &code).await;
+    assert_eq!(stepped_up.access.claims["acr"], "gold");
+    let id_token = stepped_up.id.expect("an ID token for openid");
+    assert_eq!(id_token.claims["acr"], "gold");
+    assert_eq!(id_token.claims["amr"], json!(["otp", "pwd"]));
     let jar = jar.absorb(&done);
 
     let reused = f
         .authorize(&jar, "spa", &[(param::ACR_VALUES, "gold")])
         .await;
     let code = query_value(&reused, param::CODE).expect("the session holds gold");
-    assert_eq!(f.exchange("spa", &code).await.claims["acr"], "gold");
+    let tokens = f.tokens("spa", &code).await;
+    assert_eq!(tokens.access.claims["acr"], "gold");
+    let reused_id = tokens.id.unwrap();
+    assert_eq!(
+        reused_id.claims["auth_time"], id_token.claims["auth_time"],
+        "single sign-on does not authenticate"
+    );
+    assert_eq!(reused_id.claims["amr"], json!(["otp", "pwd"]));
+}
+
+#[tokio::test]
+async fn passwords_alone_are_reported_as_such() {
+    let f = step_up_realm(&SILVER_GOLD).await;
+    let started = f.authorize(&Jar::default(), "spa", &[]).await;
+    let jar = Jar::default().absorb(&started);
+    let done = f.answer(&jar, &started, PASSWORD).await;
+    let code = query_value(&done, param::CODE).unwrap();
+    let id_token = f.tokens("spa", &code).await.id.unwrap();
+    assert_eq!(id_token.claims["amr"], json!(["pwd"]));
+    let auth_time = id_token.claims["auth_time"].as_i64().unwrap();
+    assert!((Utc::now().timestamp() - auth_time).abs() <= 5);
 }
 
 #[tokio::test]

@@ -6,5 +6,5 @@ mod roles;
 pub use self::audience::allowed_origins;
 pub(crate) use self::audience::{AllowedWebOriginsMapper, AudienceResolveMapper};
 pub(crate) use self::identity::{
-    AcrMapper, AddressMapper, AuthTimeMapper, FullNameMapper, SubjectMapper,
+    AcrMapper, AddressMapper, AmrMapper, AuthTimeMapper, FullNameMapper, SubjectMapper,
 };

@@ -202,14 +202,17 @@ fn specs() -> Vec<Spec> {
         },
         Spec {
             name: scope::ACR,
-            description: "Authentication context class reference",
+            description: "Authentication context class reference and methods",
             binding: ScopeBinding::Default,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
-            mappers: vec![(
-                mapper::ACR_LOA_LEVEL,
-                plain(Mapping::Acr, ID_AND_ACCESS_TOKEN),
-            )],
+            mappers: vec![
+                (
+                    mapper::ACR_LOA_LEVEL,
+                    plain(Mapping::Acr, ID_AND_ACCESS_TOKEN),
+                ),
+                (mapper::AMR, plain(Mapping::Amr, ID_AND_ACCESS_TOKEN)),
+            ],
         },
         Spec {
             name: scope::ADDRESS,
