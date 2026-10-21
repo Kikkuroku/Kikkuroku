@@ -72,7 +72,7 @@ server-rendered pages in M7.
 - [x] Passes the conformance suite (testcontainers) + RLS tests
 - [x] `kc-cache`: store decorator, epoch-keyed entries invalidated on commit, read-your-writes,
       no stale population from old snapshots
-- [ ] Cluster invalidation (`LISTEN/NOTIFY`); until then a TTL bounds cross-process staleness
+- [x] Cluster invalidation (`LISTEN/NOTIFY`, M21); the TTL bounds staleness of lost messages
 
 ### M3 — Crypto & keys
 - [x] Typed `RealmKey` aggregate + repository (memory, PostgreSQL, cache); statuses for rotation
@@ -668,7 +668,7 @@ Goal: several stateless instances behind a load balancer share one store with bo
 staleness, measured capacity and per-tenant fairness.
 Needs: M10; ideally M7–M13 in place.
 
-- [ ] Cross-instance cache invalidation (closes the M2 open item, decision 15): `InvalidationBus`
+- [x] Cross-instance cache invalidation (closes the M2 open item, decision 15): `InvalidationBus`
       trait, PostgreSQL `LISTEN/NOTIFY` publishing epochs after commit, full flush on reconnect
 - [ ] Key ring and JWKS caches invalidated through the same bus
 - [ ] Single-runner jobs (purge, outbox, LDAP sync, key rotation): `JobLock` trait, advisory-lock
@@ -778,7 +778,8 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
 14. LDAP (M16): import mode only vs also no-import (live proxy). Proposal: import only for 1.0;
     the storage contract and queries stay local.
 15. Cross-instance invalidation (M21): PostgreSQL `LISTEN/NOTIFY` vs Redis pub/sub vs NATS.
-    Proposal: `InvalidationBus` trait, `LISTEN/NOTIFY` first (no extra infrastructure).
+    Decided for now: `InvalidationBus` trait with `LISTEN/NOTIFY` sent after commit (no extra
+    infrastructure); other transports can implement the same trait.
 16. Extensions beyond compiled-in Rust: none vs WASM components (the scripts provider's
     successor). Proposal: compiled-in only until 1.0.
 17. Metrics (M10): `metrics` + Prometheus exporter vs OpenTelemetry metrics only; tenant label

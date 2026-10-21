@@ -16,6 +16,8 @@ Notes:
   reveal whether a tenant exists.
 - Issuer URLs follow the resolution mode (`TenantResolution::issuer`).
 - Storage: `storage.kind = "memory" | "postgres"`; the cache (`[cache]`) wraps either.
+  `cache.invalidation = "postgres"` keeps the caches of several instances in step
+  ([m2-cache.md](m2-cache.md#several-instances)).
 - Errors use the OAuth shape `{"error", "error_description"}`.
 
 Not done yet: provider registry (introduced with the first pluggable providers in M6/M7).

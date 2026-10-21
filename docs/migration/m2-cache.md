@@ -9,7 +9,8 @@ decorator over any `Store`.
 | Infinispan local + distributed caches | `moka` in-process cache |
 | Per-entity invalidation events, dependency tracking (e.g. role removal invalidating clients) | epoch per tenant and per realm, part of every cache key; a commit bumps the epochs of everything it wrote |
 | Users cached by default | only configuration is cached; users, credentials, sessions-like data go to storage |
-| Cluster invalidation via Infinispan | not yet (planned: `LISTEN/NOTIFY`); `time_to_live` bounds staleness |
+| Cluster invalidation via Infinispan (JGroups, `work` cache) | `InvalidationBus` port: PostgreSQL `LISTEN/NOTIFY` (`PgInvalidationBus`) or in-process `LocalBus`; `time_to_live` bounds the staleness of lost messages |
+| `ClearRealmCacheResource` / `ClearUserCacheResource` | `Invalidation::All` on the bus flushes every instance (no admin endpoint yet) |
 
 How it stays correct:
 
@@ -18,8 +19,54 @@ How it stays correct:
   epoch it is keyed under.
 - A transaction that wrote to a realm reads that realm from storage (read-your-writes) and bumps
   its epoch on commit; rollbacks invalidate nothing.
+- Epochs are read **before** the storage snapshot is taken, so a snapshot always contains every
+  commit the epochs reflect; reading them afterwards could key an old snapshot under a new
+  epoch.
 - Contexts of other tenants never reach the cache; storage rejects them.
 - Coarse invalidation is deliberate: configuration changes are rare, and a realm-wide bump
   cannot miss a cascade.
 
 The decorator passes the full conformance suite on top of the memory backend.
+
+## Several instances
+
+Instances that share one storage tell each other which scopes a commit outdated:
+
+- `Invalidation` names a scope: `All`, `Tenants` (tenant lookups), `Tenant(t)` (realm list and
+  realms by name), `Realm(t, r)` (everything configured in a realm). After a commit,
+  `CachedStore` bumps the epochs of its dirty scopes locally (read-your-writes) and publishes
+  the same scopes on the bus; transactions without configuration writes publish nothing.
+- `CachedStore::apply_invalidations` subscribes and bumps the epochs of every scope it hears
+  of, including the instance's own (one redundant bump, no echo filtering). `All` moves an
+  outermost epoch that every key starts with and clears the entries, so nothing cached before
+  stays reachable, also not for transactions already running.
+- Every subscription starts with `All`, and the bus repeats it whenever messages may have been
+  lost: after each PostgreSQL reconnect (100 ms doubling up to 30 s), for unreadable payloads
+  (e.g. during a rolling upgrade with a new format) and for `LocalBus` subscribers that fell
+  behind. Entries cached while the listener was down are therefore dropped once it is back.
+- Server: `[cache] invalidation = "local" | "postgres"` (`KC_CACHE__INVALIDATION`); `postgres`
+  needs the PostgreSQL storage and runs the subscription as a background task until shutdown.
+  A single instance needs no subscription.
+
+### Publishing after commit, not inside the transaction
+
+`NOTIFY` inside the writing transaction would be delivered exactly when the commit succeeds.
+It is sent right after the commit instead, on a pool connection, because:
+
+- the storage contract stays unchanged: a transactional notification needs a way to hand the
+  message to the backend's transaction (a new `TenantTransaction`/`SystemTransaction` method
+  implemented by every backend and the testkit), while `CachedStore` works over any `Store`;
+- the bus stays independent of the storage: Redis or NATS (decision 15) can never join a
+  PostgreSQL transaction, so every bus would need the after-commit path anyway;
+- PostgreSQL serializes the commits of notifying transactions on a global lock; after commit
+  that lock covers a tiny autocommit statement, not the configuration write itself.
+
+The price: when the process dies or the database becomes unreachable between `COMMIT` and
+`NOTIFY`, the invalidation is lost (the failure is logged) and other instances serve their
+cached entries until `time_to_live` (default 5 minutes) expires them — which is why the TTL
+stays on with `postgres` invalidation. Delivery is asynchronous in both designs: another
+instance may answer from its cache for the few milliseconds until the notification arrives.
+
+Not covered: a listener connection that dies silently (no TCP reset) is only noticed by TCP
+keepalive; the TTL bounds staleness there too. Key rings and fetched JWKS are cached outside
+`kc-cache` and do not follow the bus yet.

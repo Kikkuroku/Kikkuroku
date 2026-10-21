@@ -19,4 +19,6 @@ Operational notes:
 - The application role must own the schema and must not be superuser or `BYPASSRLS`.
 - RLS protects against application bugs; it is not a boundary against arbitrary SQL from the
   application role.
-- Not done yet: caching (`kc-cache`), pool tuning options, query-driven indexes.
+- Cache invalidation between instances uses `LISTEN/NOTIFY` on the store's database
+  (`PgInvalidationBus`, see [m2-cache.md](m2-cache.md#several-instances)).
+- Not done yet: pool tuning options, query-driven indexes.
