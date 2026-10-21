@@ -279,7 +279,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 **Model / storage**
 - [ ] Blueprint (decision 8): built-in `realm-management` client with typed admin roles
       (`view-*`, `manage-*`, `query-*`, `impersonation`, composite `realm-admin`); tenant and
-      operator roles
+      operator roles — the client with `view-`/`manage-` realm, clients, users and
+      `realm-admin` exists; `query-*`, `impersonation`, events and IdP roles are open
 - [ ] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
       resource set, scopes, policies — model, contract, testkit, backends
 - [ ] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
@@ -291,29 +292,36 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       affirmative/unanimous/consensus strategies — built for reuse by M20
 - [ ] `AdminAuthorizer` (pure): effective admin roles + permissions, target tenant/realm,
       operation → decision; tenant admins from the admin realm, operators from the system tenant
+      — the trait and the role-based decision with realm/tenant/operator reach are done;
+      permissions wait for `kc-authz`
 - [ ] Permission-filtered listings (e.g. users visible through managed groups)
-- [ ] Admin events for every mutation (operation, resource path, optional representation,
+- [x] Admin events for every mutation (operation, resource path, optional representation,
       caller realm/client/user/IP) in the mutating transaction
 
 **HTTP**
-- [ ] `kc-admin-api` crate: router under `…/admin/v1`, both tenancy modes, path vocabulary
+- [x] `kc-admin-api` crate: router under `…/admin/v1`, both tenancy modes, path vocabulary
 - [ ] Authentication: bearer access tokens of the admin realm with the `admin-api` audience,
-      verified against cached key rings
-- [ ] Representations: own JSON DTOs, validated into model values, `deny_unknown_fields`,
+      verified against cached key rings — verified tokens of the realm, the tenant's or the
+      system tenant's admin realm; the audience is not checked yet
+- [x] Representations: own JSON DTOs, validated into model values, `deny_unknown_fields`,
       write-only secrets
-- [ ] Errors: RFC 9457 problem details with typed kinds and field errors
-- [ ] Pagination and filters: opaque cursors, page-size limit, `next` links
+- [x] Errors: RFC 9457 problem details with typed kinds and field errors
+- [ ] Pagination and filters: opaque cursors, page-size limit, `next` links — offsets
+      (`first`/`max`, limit 1000, `next`) are done, cursors are open
 - [ ] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, committed and diffed in CI
-- [ ] Realms: create (blueprint + default keys), read, update per setting group, delete
+- [ ] Realms: create (blueprint + default keys), read, update per setting group, delete —
+      read, update and seven setting groups are done
 - [ ] Clients: CRUD, secret rotation (shown once), service account, scope bindings, scope
-      mappings, typed protocol mappers; client initial access tokens
-- [ ] Client scopes: CRUD, mappers, realm default and optional scopes
-- [ ] Roles: realm and client roles, composites, users and groups holding a role
-- [ ] Groups: tree CRUD, move, paged children, members, role mappings
-- [ ] Users: CRUD with user profile validation, search, count, groups, role mappings
+      mappings, typed protocol mappers; client initial access tokens — CRUD, rotation,
+      automatic service accounts and scope bindings by id are done
+- [ ] Client scopes: CRUD, mappers, realm default and optional scopes — CRUD is done
+- [ ] Roles: realm and client roles, composites, users and groups holding a role — all but
+      the holders are done
+- [x] Groups: tree CRUD, move, paged children, members, role mappings
+- [x] Users: CRUD with user profile validation, search, count, groups, role mappings
       (direct/effective), required actions
 - [ ] User credentials: metadata, delete, set (temporary) password, reset OTP; brute-force
-      status and unlock per user and realm
+      status and unlock per user and realm — setting passwords is done
 - [ ] Sessions and consents: list, end user sessions (with back-channel logout), revoke all
       (`revoked_before`), offline sessions, revoke consents
 - [ ] Authentication: flows CRUD validated against the registry, copy, bindings, required
@@ -330,7 +338,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Authorization matrix: every endpoint × role → expected status; cross-tenant and
       cross-realm ids answer 404
 - [ ] Responses validated against the generated OpenAPI in integration tests
-- [ ] `docs/migration/m8-admin-api.md` (resource map, FGAP differences)
+- [ ] `docs/migration/m8-admin-api.md` (resource map, FGAP differences) — resource map,
+      authentication and authorization are written; FGAP comes with the permissions
 
 ### M9 — Export / import
 

@@ -1,0 +1,159 @@
+# M8 — Admin API (`kc-admin-api`)
+
+Keycloak's admin REST API (`/admin/realms/{realm}/...`, `RealmsAdminResource` and friends,
+`AdminAuth`, `AdminPermissions`) is replaced by an own, versioned JSON API. Its
+representations are not compatible with Keycloak's.
+
+## Paths and mounting
+
+Every route lives below `/admin/v1/realms/{realm}`, next to the realm's protocol routes:
+`/t/{tenant}/admin/v1/realms/{realm}/...` when tenants are resolved from the path,
+`{tenant}.{domain}/admin/v1/realms/{realm}/...` in host mode. The version segment follows
+decision 9. The crate exposes `kc_admin_api::router(AdminState) -> Router<S>`; the server
+builds the `AdminState` from its store, its cached key rings and a `Tenancy` port (tenant
+resolution, issuer URLs, system tenant, admin realm name) and merges the router into its
+tenant routes.
+
+| Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}`) |
+|----------|-----------------------------------------------|
+| `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events}` |
+| `/clients`, `/clients/{id}` | same, ids are internal client ids; `client_id` filter |
+| `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret?grace_period_seconds=` |
+| `/clients/{id}/roles/{role-name}`, `/roles/{role-name}`, `/roles-by-id/{id}` | `/clients/{id}/roles/{role}` and `/roles/{role}` by role id |
+| `/roles-by-id/{id}/composites` (bodies with role lists) | `GET .../composites`, `PUT/DELETE .../composites/{role}` one role at a time |
+| `/client-scopes` | same |
+| `/groups`, `/groups/{id}/children`, `/groups/{id}/members` | same; moving a group is a `PUT` with another `parent_id` |
+| `/groups/{id}/role-mappings/realm`, `.../clients/{client}` | `/groups/{id}/role-mappings`, `PUT/DELETE .../role-mappings/{role}` |
+| `/users`, `/users/count` | same filters (`search`, `username`, `email`, `first_name`, `last_name`, `exact`, `enabled`, `email_verified`, `service_accounts`) |
+| `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |
+| `/users/{id}/groups/{group}` | same |
+| `PUT /users/{id}/reset-password` (`CredentialRepresentation`) | `PUT /users/{id}/password` (`{"password", "temporary"}`) |
+
+Collection items, role mappings and memberships are added with `PUT` and removed with
+`DELETE` on their own path; no `DELETE` carries a body.
+
+## Authentication
+
+Callers send an access token as `Authorization: Bearer`. The token's `iss` (read before
+verification only to choose the keys) must be one of three realms; the token is then verified
+by `kc_oidc::endpoint::active_access_token` with that realm's keys (signature, `typ`, expiry,
+revocation, enabled client and user, `revoked_before` of realm, client and user):
+
+| Issuer | Reach |
+|--------|-------|
+| the addressed realm | that realm |
+| the realm `master` of the addressed tenant (the tenant's admin realm) | every realm of the tenant |
+| the realm `master` of the system tenant (operators) | every realm of every tenant |
+
+This settles decision 1 for the admin API: Keycloak's `master` realm becomes the system
+tenant's admin realm, and each tenant may have its own admin realm called `master`. Tokens of
+any other realm are invalid (401), so a caller cannot reach another tenant, and nobody learns
+whether a tenant or realm exists before presenting a valid token; afterwards unknown tenants
+and realms answer 404.
+
+The caller's admin roles are read from storage on every request: the user's effective roles
+(direct, groups, default role, composites), limited to what the token's client may carry
+(`granted_roles`: everything with full scope, otherwise its role scope), filtered to the roles
+of the issuing realm's `realm-management` client. Keycloak reads them from the token's
+`resource_access` claim; here revoking a role takes effect immediately and does not depend on
+the client's mappers. The `admin-api` audience restriction of the roadmap is not enforced yet.
+
+## Authorization
+
+`AdminAuthorizer` is the extension point (`authorize(actor, action, target) -> Result<(),
+Denied>`); `RoleAuthorizer` is the built-in, pure implementation: the target realm must be
+within the actor's reach and one of its roles must grant the action. Fine-grained permissions
+(FGAP v2) will implement the same trait.
+
+| Role of `realm-management` | Grants |
+|---------------------------|--------|
+| `view-realm` / `manage-realm` | realm settings, realm roles, client scopes |
+| `view-clients` / `manage-clients` | clients, client roles, secrets |
+| `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords |
+| `realm-admin` | everything (composite of all of the above) |
+
+`manage-*` implies `view-*` of the same area. Handlers declare their action in their
+signature (`AdminRequest<ManageClients>`), so no route runs unauthorized. Keycloak's `query-*`,
+`view-events`/`manage-events`, `view-identity-providers`, `view-authorization`,
+`impersonation` and `create-client` roles come with the endpoints that need them. The
+bootstrap administrator gets `realm-admin` of the system tenant's `master` realm.
+
+Protected built-ins: the `realm-management` client cannot be deleted or renamed, its roles and
+the realm's default role cannot be deleted or renamed, service accounts are deleted only with
+their client and have no password.
+
+## Representations
+
+- Own serde types in `kc_admin_api::representation`, each with `From<&Model>` and a pure
+  `apply(self, base) -> Result<Model, FieldErrors>`; inputs reject unknown members.
+- Read-only members (`id`, `created_at`, `origin`, `path`, `composite`, `client`) may be sent
+  back unchanged and are ignored; a different realm `name` is an error (renames would change
+  every issuer).
+- Durations are whole seconds in members ending in `_seconds`; interdependent settings are
+  tagged enums (`{"method": "client_secret"}`, `{"protection": "enabled", ...}`,
+  `{"policy": "rotating", "max_reuse": 1}`), not flags.
+- Client secrets are generated by the server, stored hashed and returned once (on creation,
+  when a client switches to secret authentication, on rotation). Rotation with a grace period
+  keeps the previous secret valid until `previous_secret_expires_at`. A client using the
+  client credentials grant gets its service account (`service-account-<client_id>`)
+  automatically; it stays when the grant is removed.
+- New clients get the realm's default client scopes unless `client_scopes` is sent. Protocol
+  mappers and scope mappings are not part of the client and client scope representations
+  yet and are kept on updates.
+- Users: username, e-mail, names and `attributes` are the user profile and are validated by
+  `kc_core::user_profile` in the admin context (permissions, requirements, validations,
+  e-mail as username, unmanaged attribute policy). Its errors keep Keycloak's message keys and
+  arguments (`{"field": "username", "message": "error-invalid-length", "parameters": [...]}`)
+  at the JSON path of the attribute (`attributes.<name>` for others). `email_verified`,
+  `enabled` and `required_actions` (aliases of enabled actions) are set by the admin. New users
+  get the realm's default required actions and join its default groups.
+- Passwords are checked against the realm's password policy (history is not checked yet) and
+  hashed with Argon2id on the blocking pool; `temporary` adds `update-password`, a permanent
+  password removes it, as in Keycloak.
+
+## Errors
+
+Every error is an RFC 9457 problem (`application/problem+json`):
+`{"type": "about:blank", "title", "status", "kind", "detail", "errors": [{"field", "message",
+"parameters"}]}`.
+
+| `kind` | Status | Cause |
+|--------|--------|-------|
+| `invalid_request` | 400 | malformed JSON or query, validation errors (with `errors`), references to missing entities |
+| `unauthenticated` | 401 | missing or invalid bearer token (`WWW-Authenticate: Bearer`) |
+| `forbidden` | 403 | the actor's roles or reach do not cover the action |
+| `not_found` | 404 | unknown or malformed ids, entities of other realms, unknown tenants or realms |
+| `conflict` | 409 | duplicates, cycles, entities in use, protected built-ins, concurrent modification |
+| `unsupported_media_type` | 415 | request bodies that are not `application/json` |
+| `unavailable` / `internal` | 503 / 500 | backend failures (details are logged, not returned) |
+
+JSON type errors name their path (`oidc.redirect_uris[0]`) through `serde_path_to_error`;
+semantic checks report every failing field at once.
+
+## Pagination
+
+Listings take `first` (offset, default 0) and `max` (default 100, at most 1000; anything else
+is a 400 on `max`) and answer `{"items": [...], "next": <first of the next page> | null}`.
+Storage is asked for one item more than requested to know whether a next page exists. Keyset
+cursors for users, events and sessions (decision 9) are open.
+
+## Admin events
+
+Every mutation records an `AdminEvent` through `EventPublisher::record_admin` in the mutating
+transaction (operation, resource, resource path below the realm such as
+`clients/{id}/secret`, the actor's issuing realm, client, user and IP); listeners get it after
+the commit. The representation is the normalized response body, never a secret or password,
+and is dropped unless the realm stores representations. Role mappings and group memberships
+have their own resources (`RoleMapping`, `GroupMembership`).
+
+## Not done yet
+
+- Realm creation and deletion, the tenant API, the remaining setting groups (SMTP,
+  localization, security headers, WebAuthn, OAuth policies, user profile configuration, flow
+  bindings, realm default scopes and groups).
+- Protocol mappers, scope mappings, client scope bindings by name, client initial access,
+  credentials metadata, OTP reset, brute-force status, sessions and consents, flows, keys,
+  event queries, users and groups holding a role.
+- `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
+  Patch for setting groups, keyset cursors, OpenAPI (decision 10), FGAP and
+  permission-filtered listings, the `admin-api` audience, password history.
