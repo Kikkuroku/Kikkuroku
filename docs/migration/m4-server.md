@@ -7,7 +7,7 @@
 | One realm namespace per installation | tenant resolution: `path` (`/t/{tenant}/realms/...`) or `host` (`{tenant}.{domain}`) |
 | `master` realm | `master` realm inside the *system* tenant (`tenancy.system_tenant`) |
 | `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD` | `KC_BOOTSTRAP__ADMIN_USERNAME/PASSWORD`, idempotent |
-| `/health/live`, `/health/ready` on the management port | same paths on the main port (management port later) |
+| `/health/live`, `/health/ready` on the management port | same paths on the management listener since M10 ([m10-observability.md](m10-observability.md)) |
 | Scheduled tasks (`ClearExpiredEvents`, ...) | `jobs::spawn_purge` over all tenants, stops on shutdown |
 
 Notes:
@@ -18,5 +18,5 @@ Notes:
 - Storage: `storage.kind = "memory" | "postgres"`; the cache (`[cache]`) wraps either.
 - Errors use the OAuth shape `{"error", "error_description"}`.
 
-Not done yet: Prometheus metrics, OpenTelemetry, separate management port, provider registry
-(introduced with the first pluggable providers in M6/M7).
+Not done yet: provider registry (introduced with the first pluggable providers in M6/M7).
+Prometheus metrics, OpenTelemetry and the management port came with M10.

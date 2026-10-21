@@ -40,6 +40,11 @@ curl localhost:8080/t/system/realms/master/protocol/openid-connect/certs
 With PostgreSQL: `KC_STORAGE__KIND=postgres KC_STORAGE__URL=postgres://kc_app:...@host/kc` (the
 role must own the schema and must not be superuser or `BYPASSRLS`).
 
+Health and Prometheus metrics are on the management port (`KC_MANAGEMENT__BIND`, default 9000):
+`curl localhost:9000/health/ready`, `curl localhost:9000/metrics`. Traces go to an OTLP/gRPC
+collector with `cargo run -p kc-server --features otel` and
+`KC_TELEMETRY__OTLP_ENDPOINT=http://localhost:4317`.
+
 ```sh
 cargo test --workspace     # PostgreSQL tests start a container (Docker required)
 cargo clippy --workspace --all-targets --all-features -- -D warnings

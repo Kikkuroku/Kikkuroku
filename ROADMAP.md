@@ -89,7 +89,7 @@ server-rendered pages in M7.
 - [x] Health endpoints, JWKS endpoint, OAuth-shaped errors, no tenant enumeration
 - [x] Bootstrap of the system tenant (`master` realm, initial admin), idempotent
 - [x] Purge job over all tenants, graceful shutdown; smoke-tested against PostgreSQL with RLS
-- [ ] Metrics (Prometheus), OpenTelemetry, management port
+- [x] Metrics (Prometheus), OpenTelemetry, management port (M10)
 - [ ] Provider registry — together with the first pluggable providers (M6/M7)
 
 ### M5 — Sessions, state & events
@@ -359,22 +359,28 @@ Needs: M8 (representations).
 
 Goal: operators see what every instance does — metrics, traces, health — on a separate
 management port (closes the M4 open item).
-Needs: M7; M8 for admin metrics.
+Needs: M7; M8 for admin metrics. In progress: management listener, metrics and request traces
+are in place.
 
-- [ ] Management listener (`management.port`): health and metrics move there
+- [x] Management listener (`management.bind`, default port 9000): health and metrics move
+      there; `management.health_on_public_port` keeps health on the public port
 - [ ] Health: liveness, readiness (storage, migrations, key rings), startup; `HealthCheck` trait
       for later dependencies (SMTP, LDAP)
-- [ ] Metrics (decision 17): HTTP (route template, status, latency), storage (latency, pool,
-      retries), cache (hits, misses, evictions), purge runs
-- [ ] Metrics: login, token and admin event counters by kind and error, lockouts; tenant/realm
-      labels opt-in
-- [ ] OpenTelemetry tracing: OTLP export, W3C trace context in and out (JWKS fetch, back-channel
-      logout), storage spans with tenant/realm attributes, sampling config
+- [x] Metrics (decision 17): HTTP (route template, status class, latency), cache (hits, misses),
+      purge runs
+- [ ] Metrics: storage (latency, pool, retries), cache evictions
+- [x] Metrics: token endpoint, introspection, revocation and userinfo calls as login events by
+      kind and error; tokens issued per grant type
+- [ ] Metrics: browser login and admin event counters, lockouts; tenant/realm labels opt-in
+- [x] OpenTelemetry tracing: request spans (method, route, status, latency, tenant, realm), OTLP
+      export behind the `otel` feature (`telemetry.otlp_endpoint`)
+- [ ] OpenTelemetry tracing: W3C trace context in and out (JWKS fetch, back-channel logout),
+      storage spans with tenant/realm attributes, sampling config
 - [ ] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
       enforced by types and tested
 - [ ] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
 - [ ] Graceful shutdown: readiness flips first, configurable drain delay
-- [ ] `docs/migration/m10-observability.md` (metric names vs Keycloak's)
+- [x] `docs/migration/m10-observability.md` (metric names vs Keycloak's)
 
 ### M11 — E-mail, registration & credential recovery
 
@@ -763,8 +769,8 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
 16. Extensions beyond compiled-in Rust: none vs WASM components (the scripts provider's
     successor). Proposal: compiled-in only until 1.0.
 17. Metrics (M10): `metrics` + Prometheus exporter vs OpenTelemetry metrics only; tenant label
-    cardinality. Proposal: Prometheus on the management port, OTLP for traces, tenant labels
-    opt-in.
+    cardinality. Decided: Prometheus on the management port, OTLP for traces; no tenant, realm,
+    client or user labels for now, tenant/realm labels become an opt-in.
 18. Keycloak realm converter: an offline, one-way tool from Keycloak exports to our format (not
     runtime compatibility). Proposal: after 1.0, only on demand.
 19. Rate limiting (M21): per-instance buckets vs shared state. Proposal: per instance; brute

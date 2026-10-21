@@ -18,6 +18,7 @@ Code stays free of these explanations; this is where they live.
 | M7 — authenticators and conditions | [m7-authenticators.md](m7-authenticators.md) |
 | M7 — logout | [m7-logout.md](m7-logout.md) |
 | M11 — e-mail | [m11-email.md](m11-email.md) |
+| M10 — observability & operations | [m10-observability.md](m10-observability.md) |
 
 Ground rules for every stage:
 

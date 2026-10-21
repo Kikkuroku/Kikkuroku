@@ -1,0 +1,94 @@
+# M10 — observability & operations (`kc-server::telemetry`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| Management interface, `http-management-port` (default `9000`), `http-management-host` | `[management] bind` (default `0.0.0.0:9000`); always on |
+| `metrics-enabled`, `health-enabled` (both off by default) | always served on the management listener; no switches |
+| `http-management-health-enabled=false` (health on the main port) | `management.health_on_public_port = true` (default `false`) |
+| `legacy-observability-interface` | not ported (deprecated) |
+| `/health`, `/health/live`, `/health/ready`, `/health/started` | `/health/live`, `/health/ready` (`/health` and `/health/started` later) |
+| Micrometer + Quarkus Prometheus registry | `metrics` facade + `metrics-exporter-prometheus`, rendered on scrape |
+| `tracing-enabled`, `tracing-endpoint` (default `http://localhost:4317`), `tracing-protocol=grpc` | cargo feature `otel` + `[telemetry] otlp_endpoint` (unset: no export); OTLP/gRPC only |
+| `tracing-service-name` (default `keycloak`) | fixed `service.name = keycloak-rs` |
+| `tracing-sampler-type`, `tracing-sampler-ratio`, `tracing-compression`, `tracing-header-*`, `tracing-resource-attributes` | not yet: every span is sampled, no compression, headers or extra resource attributes |
+| `telemetry-*` (OTLP logs and metrics) | not planned: logs stay on stdout, metrics on Prometheus (decision 17) |
+| `event-metrics-user-enabled`, `event-metrics-user-tags`, `event-metrics-user-events` | always on, fixed labels `event` and `error`; tenant/realm/client labels opt-in later |
+
+## Management listener
+
+- A second `axum` listener on `management.bind` serves `/metrics`, `/health/live` and
+  `/health/ready`; the public listener serves neither unless `health_on_public_port` is set
+  (`/metrics` never). Neither listener has its own TLS: put the management port on a private
+  network (Keycloak can inherit the main interface's HTTPS settings).
+- Both listeners share one `CancellationToken`: SIGINT/SIGTERM cancels it, either listener
+  stopping on its own cancels it too, and the purge and metrics upkeep jobs end with it.
+- Readiness checks that storage accepts a transaction, as in M4. It does not yet flip to
+  "down" when shutdown starts, and there is no drain delay.
+- Requests to the management listener are neither traced nor counted, so scrapes and probes do
+  not show up in HTTP metrics or exported traces.
+
+## Metrics
+
+`/metrics` is the Prometheus text format (`text/plain; version=0.0.4`). The recorder is
+process-wide (`Metrics::install` installs it once and hands out handles); histogram samples are
+drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the buckets
+0.005 … 10 s of the OpenTelemetry HTTP semantic conventions.
+
+| keycloak-rs | Labels | Keycloak |
+|-------------|--------|----------|
+| `http_server_requests_total` | `method`, `route`, `status` | `http_server_requests_seconds_count` (`method`, `uri`, `status`, `outcome`) |
+| `http_server_request_duration_seconds` (histogram) | `method`, `route`, `status` | `http_server_requests_seconds_sum`/`_bucket` (buckets only with `http-metrics-histograms-enabled`) |
+| `kc_tokens_issued_total` | `grant_type` | — |
+| `kc_login_events_total` | `event`, `error` | `keycloak_user_events_total` (`realm`, `client_id`, `idp`, `event`, `error`) |
+| `kc_purge_runs_total` | `outcome` = `success`/`failure` | — (scheduled tasks are not measured) |
+| `kc_purge_removed_entries_total` | — | — |
+| `kc_purge_duration_seconds` (histogram) | — | — |
+| `kc_cache_hits_total`, `kc_cache_misses_total` | — | `vendor_statistics_hit_times_seconds_count`, `vendor_statistics_miss_times_seconds_count` (per Infinispan cache) |
+
+Label rules — bounded cardinality, no identifiers:
+
+- `route` is the matched route template (`/t/{tenant}/realms/{realm}/protocol/openid-connect/token`),
+  never the requested path; requests no route matches share `route="unmatched"`. Keycloak's
+  `uri` is a template too.
+- `method` is one of the nine standard methods or `_OTHER`; `status` is the class (`2xx`, `4xx`,
+  …; `other` for codes ≥ 600) instead of the exact code, and there is no `outcome` label (it
+  would repeat the class).
+- Tenant, realm, client and user identifiers are never labels. Per-tenant breakdowns are an
+  opt-in for later (decision 17); traces carry the tenant and realm instead.
+- `error` is an OAuth error code (`invalid_client`, `invalid_grant`, …) or the server's own
+  (`not_found`, `server_error`, `temporarily_unavailable`), empty on success — the empty value
+  follows Keycloak.
+
+Login events are counted where Keycloak emits them on the OIDC endpoints, whether or not the
+realm stores events: token requests per grant (`code_to_token`, `refresh_token`,
+`client_login`, `token_exchange`; device code and CIBA have no event kind yet),
+`introspect_token`, `revoke_token` and `user_info_request`. Requests that do not reach a realm
+(unknown tenant or realm) are not events. `kc_tokens_issued_total` counts successful token
+responses only; failures appear as login events with their error. The counters move into event
+publishing once the endpoints record `LoginEvent`s (browser login in M7, admin events in M8).
+
+Cache statistics are the cumulative hit/miss counters of the configuration cache
+(`kc_cache::CachedStore::stats`), sampled when `/metrics` is rendered; with the cache disabled
+they are absent. Evictions, entry counts and per-entity breakdowns are not exposed by the cache
+yet. Storage metrics (latency, pool, retries) are still missing.
+
+## Tracing
+
+- Every public request runs in an `INFO` span `request` with `method` and `route` (template), then
+  `status` and `latency_ms` when the response is ready, and `tenant` and `realm` (names) once a
+  realm route resolved them. Keycloak puts `kc.realmName`, `kc.clientId`, … on its spans; client,
+  session and token attributes are still missing here.
+- Logs keep going through the non-blocking writer (plain or JSON); a `DEBUG` event
+  `request finished` carries the span fields.
+- With the `otel` feature and `telemetry.otlp_endpoint` set, a `tracing-opentelemetry` layer sends
+  spans in batches over OTLP/gRPC (`tonic`, plain HTTP/2; TLS to the collector is not enabled).
+  The span is named `{method} {route}` with kind `server` and status `error` on 5xx; status and
+  latency are recorded as signed integers because the exporter turns unsigned ones into strings.
+  At shutdown the provider is flushed on a blocking thread. Without the feature a configured
+  endpoint only produces a warning.
+- The `tracing` filter (`log.filter`) also decides which spans are exported.
+
+Not done yet: W3C trace context propagation (incoming `traceparent`, outgoing JWKS fetches and
+back-channel calls), storage spans, sampling configuration, trace and request ids in JSON logs,
+`/health/started` and a `HealthCheck` trait, readiness flip and drain delay on shutdown, event
+sinks (log and webhook listeners), admin event metrics, lockout counters.
