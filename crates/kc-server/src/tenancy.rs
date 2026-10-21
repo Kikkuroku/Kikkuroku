@@ -1,0 +1,100 @@
+use kc_model::{DomainName, RealmName, TenantName};
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+/// How a request names its tenant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case")]
+pub enum TenantResolution {
+    /// `/t/{tenant}/realms/{realm}/...`
+    Path,
+    /// `{tenant}.{domain}/realms/{realm}/...`
+    Host { domain: DomainName },
+}
+
+impl TenantResolution {
+    /// The tenant addressed by the `Host` header or the `{tenant}` path segment.
+    pub fn tenant_name(&self, host: Option<&str>, path_tenant: Option<&str>) -> Option<TenantName> {
+        match self {
+            Self::Path => path_tenant.and_then(|tenant| TenantName::parse(tenant).ok()),
+            Self::Host { domain } => host
+                .map(|host| host.split(':').next().unwrap_or(host))
+                .and_then(|host| host.strip_suffix(domain.as_str()))
+                .and_then(|prefix| prefix.strip_suffix('.'))
+                .filter(|label| !label.contains('.'))
+                .and_then(|label| TenantName::parse(label).ok()),
+        }
+    }
+
+    /// Issuer (base URL) of a realm.
+    pub fn issuer(&self, public_url: &Url, tenant: &TenantName, realm: &RealmName) -> String {
+        let base = public_url.as_str().trim_end_matches('/');
+        match self {
+            Self::Path => format!("{base}/t/{tenant}/realms/{realm}"),
+            Self::Host { domain } => {
+                let port = public_url
+                    .port()
+                    .map(|port| format!(":{port}"))
+                    .unwrap_or_default();
+                format!(
+                    "{}://{tenant}.{domain}{port}/realms/{realm}",
+                    public_url.scheme()
+                )
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host_mode() -> TenantResolution {
+        TenantResolution::Host {
+            domain: DomainName::parse("auth.example.com").unwrap(),
+        }
+    }
+
+    #[test]
+    fn host_mode_takes_the_first_label() {
+        let resolve = |host| host_mode().tenant_name(Some(host), None).map(String::from);
+        assert_eq!(resolve("acme.auth.example.com").as_deref(), Some("acme"));
+        assert_eq!(
+            resolve("acme.auth.example.com:8443").as_deref(),
+            Some("acme")
+        );
+        assert_eq!(resolve("auth.example.com"), None);
+        assert_eq!(resolve("a.b.auth.example.com"), None);
+        assert_eq!(resolve("acme.evil.com"), None);
+    }
+
+    #[test]
+    fn path_mode_uses_the_path_segment() {
+        assert_eq!(
+            TenantResolution::Path
+                .tenant_name(Some("x"), Some("acme"))
+                .map(String::from)
+                .as_deref(),
+            Some("acme")
+        );
+        assert_eq!(
+            TenantResolution::Path.tenant_name(None, Some("Not Valid")),
+            None
+        );
+    }
+
+    #[test]
+    fn issuers_identify_tenant_and_realm() {
+        let tenant = TenantName::parse("acme").unwrap();
+        let realm = RealmName::parse("main").unwrap();
+        let public = Url::parse("https://auth.example.com:8443/").unwrap();
+        assert_eq!(
+            TenantResolution::Path.issuer(&public, &tenant, &realm),
+            "https://auth.example.com:8443/t/acme/realms/main"
+        );
+        assert_eq!(
+            host_mode().issuer(&public, &tenant, &realm),
+            "https://acme.auth.example.com:8443/realms/main"
+        );
+    }
+}

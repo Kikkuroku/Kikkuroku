@@ -1,0 +1,262 @@
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::HOST;
+use axum::http::{Request, StatusCode};
+use chrono::{Duration, Utc};
+use http_body_util::BodyExt;
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::verify_password;
+use kc_model::{CredentialData, RealmId, RevokedToken, Secret, Tenant, TenantId};
+use kc_server::bootstrap::bootstrap;
+use kc_server::config::{BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig};
+use kc_server::tenancy::TenantResolution;
+use kc_server::{AppState, ServerConfig, app, jobs, open_store};
+use kc_storage::{Page, Store, UserQuery};
+use serde_json::Value;
+use tower::ServiceExt;
+
+struct Server {
+    app: Router,
+    store: Arc<dyn Store>,
+    config: ServerConfig,
+}
+
+async fn server(resolution: TenantResolution) -> Server {
+    let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
+        .await
+        .unwrap();
+    let config = ServerConfig {
+        tenancy: TenancyConfig {
+            resolution,
+            ..TenancyConfig::default()
+        },
+        bootstrap: BootstrapConfig {
+            admin_username: Some("admin".parse().unwrap()),
+            admin_password: Some(Secret::new("admin-password")),
+        },
+        ..ServerConfig::default()
+    };
+    bootstrap(
+        store.as_ref(),
+        &config.tenancy.system_tenant,
+        &config.bootstrap,
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), Utc::now()).unwrap();
+    provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        "main".parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    Server {
+        app: app(AppState::new(store.clone(), config.clone())),
+        store,
+        config,
+    }
+}
+
+impl Server {
+    async fn get(&self, uri: &str, host: Option<&str>) -> (StatusCode, Value) {
+        let request = host
+            .into_iter()
+            .fold(Request::get(uri), |request, host| {
+                request.header(HOST, host)
+            })
+            .body(Body::empty())
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+}
+
+const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
+
+#[tokio::test]
+async fn health_endpoints_report_up() {
+    let server = server(TenantResolution::Path).await;
+    assert_eq!(server.get("/health/live", None).await.0, StatusCode::OK);
+    let (status, body) = server.get("/health/ready", None).await;
+    assert_eq!(
+        (status, body["status"].as_str()),
+        (StatusCode::OK, Some("UP"))
+    );
+}
+
+#[tokio::test]
+async fn path_mode_serves_realm_keys_per_tenant() {
+    let server = server(TenantResolution::Path).await;
+    let (status, jwks) = server.get(&format!("/t/acme{CERTS}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let keys = jwks["keys"].as_array().unwrap();
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0]["kty"], "RSA");
+    assert_eq!(keys[0]["alg"], "RS256");
+
+    let (status, master) = server
+        .get(
+            "/t/system/realms/master/protocol/openid-connect/certs",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(master["keys"][0]["kid"], keys[0]["kid"]);
+
+    for uri in [
+        format!("/t/unknown{CERTS}"),
+        "/t/acme/realms/nope/protocol/openid-connect/certs".into(),
+        format!("/t/ACME!{CERTS}"),
+    ] {
+        let (status, error) = server.get(&uri, None).await;
+        assert_eq!(
+            (status, error["error"].as_str()),
+            (StatusCode::NOT_FOUND, Some("not_found")),
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn disabled_tenants_are_invisible() {
+    let server = server(TenantResolution::Path).await;
+    assert_eq!(
+        server.get(&format!("/t/acme{CERTS}"), None).await.0,
+        StatusCode::OK
+    );
+    let sys = server.store.begin_system().await.unwrap();
+    let acme = sys
+        .tenants()
+        .get_by_name(&"acme".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    sys.tenants()
+        .update(Tenant {
+            enabled: false,
+            ..acme
+        })
+        .await
+        .unwrap();
+    sys.commit().await.unwrap();
+    assert_eq!(
+        server.get(&format!("/t/acme{CERTS}"), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn host_mode_resolves_tenants_from_the_host() {
+    let server = server(TenantResolution::Host {
+        domain: "auth.example.com".parse().unwrap(),
+    })
+    .await;
+    assert_eq!(
+        server.get(CERTS, Some("acme.auth.example.com")).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        server
+            .get(CERTS, Some("acme.auth.example.com:8443"))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        server.get(CERTS, Some("acme.evil.example.org")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(server.get(CERTS, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        server
+            .get(&format!("/t/acme{CERTS}"), Some("acme.auth.example.com"))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn bootstrap_is_idempotent_and_creates_a_working_admin() {
+    let server = server(TenantResolution::Path).await;
+    let (tenant, realm) = bootstrap(
+        server.store.as_ref(),
+        &server.config.tenancy.system_tenant,
+        &server.config.bootstrap,
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    let tx = server.store.begin(tenant.context()).await.unwrap();
+    let users = tx
+        .users()
+        .search(realm.context(), &UserQuery::default(), Page::ALL)
+        .await
+        .unwrap();
+    assert_eq!(users.len(), 1);
+    let credentials = tx
+        .credentials()
+        .list_for_user(realm.context(), users[0].id)
+        .await
+        .unwrap();
+    let CredentialData::Password(hash) = &credentials[0].data else {
+        panic!("password credential expected")
+    };
+    assert!(verify_password(hash, "admin-password"));
+}
+
+#[tokio::test]
+async fn purge_removes_expired_state_in_every_tenant() {
+    let server = server(TenantResolution::Path).await;
+    let sys = server.store.begin_system().await.unwrap();
+    let acme = sys
+        .tenants()
+        .get_by_name(&"acme".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    sys.rollback().await.unwrap();
+    let tx = server.store.begin(acme.context()).await.unwrap();
+    let realm = tx
+        .realms()
+        .get_by_name(&"main".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    tx.revoked_tokens()
+        .revoke(RevokedToken::new(
+            realm.context(),
+            "expired",
+            Utc::now() - Duration::minutes(1),
+        ))
+        .await
+        .unwrap();
+    tx.revoked_tokens()
+        .revoke(RevokedToken::new(
+            realm.context(),
+            "live",
+            Utc::now() + Duration::hours(1),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(jobs::purge_all(server.store.as_ref()).await.unwrap(), 1);
+    let tx = server.store.begin(acme.context()).await.unwrap();
+    assert!(
+        tx.revoked_tokens()
+            .is_revoked(realm.context(), "live", Utc::now())
+            .await
+            .unwrap()
+    );
+}

@@ -30,7 +30,7 @@ server-rendered pages in M7.
 | `kc-storage-postgres` | `sqlx` backend with RLS | M2 ✅ |
 | `kc-cache` | Tenant-aware read-through cache | M2 ✅ |
 | `kc-crypto` | Keys, JOSE, password hashing, OTP | M3 ✅ |
-| `kc-runtime`, `kc-server` | Provider registry, request context, config, `axum` server | M4 |
+| `kc-server` | Config, request context, tenant resolution, `axum` server | M4 ✅ |
 | `kc-sessions`, `kc-events` | Sessions, single-use objects, login failures, events | M5 |
 | `kc-protocol-oidc` | OAuth 2.1 / OIDC endpoints, token building, typed protocol mappers | M6 |
 | `kc-authn` | Flow engine, authenticators, required actions, login pages | M7 |
@@ -76,10 +76,13 @@ server-rendered pages in M7.
 - [ ] Key material encryption at rest, X.509 certificates, key import, JWE
 
 ### M4 — Runtime & server
-- [ ] Config, `tracing`, OpenTelemetry, metrics, health
-- [ ] Provider registry (compile-time providers), request context
-- [ ] `TenantResolver` (host / path / custom domain), bootstrap of the system tenant
-- [ ] Background jobs on `tokio` (expiry, cleanup), graceful shutdown
+- [x] `kc-server` on `axum`: layered config (defaults, TOML, `KC_*` env), `tracing` (plain/JSON)
+- [x] Tenant resolution (path or host) and issuer URLs; `RealmRequest` per-request context
+- [x] Health endpoints, JWKS endpoint, OAuth-shaped errors, no tenant enumeration
+- [x] Bootstrap of the system tenant (`master` realm, initial admin), idempotent
+- [x] Purge job over all tenants, graceful shutdown; smoke-tested against PostgreSQL with RLS
+- [ ] Metrics (Prometheus), OpenTelemetry, management port
+- [ ] Provider registry — together with the first pluggable providers (M6/M7)
 
 ### M5 — Sessions, state & events
 - [ ] User/client/offline sessions, authentication sessions, single-use objects, login failures
@@ -118,8 +121,6 @@ server-rendered pages in M7.
 
 ## Open decisions
 
-1. Tenant resolution and issuer URL: host-based, path-based or both (proposal: both via
-   `TenantResolver`, path-based by default).
-2. Administration: system tenant with an operator realm + admin realm per tenant (proposal: yes).
-3. Hot session state: PostgreSQL only vs. Redis.
-4. Project license (port of Apache-2.0 code: keep attribution).
+1. Administration: system tenant with an operator realm + admin realm per tenant (proposal: yes).
+2. Hot session state: PostgreSQL only vs. Redis.
+3. Project license (port of Apache-2.0 code: keep attribution).

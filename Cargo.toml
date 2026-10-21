@@ -13,6 +13,7 @@ kc-cache = { path = "crates/kc-cache" }
 kc-crypto = { path = "crates/kc-crypto" }
 kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
+kc-server = { path = "crates/kc-server" }
 kc-storage = { path = "crates/kc-storage" }
 kc-storage-memory = { path = "crates/kc-storage-memory" }
 kc-storage-postgres = { path = "crates/kc-storage-postgres" }
@@ -21,7 +22,11 @@ arc-swap = "1.9"
 argon2 = "0.6"
 aws-lc-rs = { version = "1.18", features = ["ring-io"] }
 async-trait = "0.1"
+axum = "0.8"
 data-encoding = "2.11"
+futures = "0.3"
+figment = { version = "0.10", features = ["env", "toml"] }
+http-body-util = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 imbl = "7"
 moka = { version = "0.12", features = ["sync"] }
@@ -29,8 +34,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false }
 testcontainers-modules = { version = "0.15", default-features = false }
-thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = "0.1"
+tokio-util = "0.7"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = { version = "2.5", features = ["serde"] }
 uuid = { version = "1", features = ["v5", "v7", "serde"] }
 

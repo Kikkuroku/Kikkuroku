@@ -11,6 +11,7 @@ Code stays free of these explanations; this is where they live.
 | M2 — PostgreSQL | [m2-postgres.md](m2-postgres.md) |
 | M2 — cache | [m2-cache.md](m2-cache.md) |
 | M3 — crypto & keys | [m3-crypto.md](m3-crypto.md) |
+| M4 — server | [m4-server.md](m4-server.md) |
 
 Ground rules for every stage:
 

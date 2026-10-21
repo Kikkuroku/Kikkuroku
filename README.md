@@ -13,6 +13,7 @@ crates/
   kc-cache             read-through cache decorator for any store
   kc-crypto            password/secret hashing, OTP, realm keys, JWK/JWKS, JWS
   kc-core              effective roles, realm blueprint, tenant provisioning
+  kc-server            HTTP server: config, tenant resolution, bootstrap, jobs
 ```
 
 ```rust
@@ -28,6 +29,16 @@ let alice = User::new(UserId::generate(), realm.context(), "alice".parse()?, Utc
 tx.users().create(alice).await?;
 tx.commit().await?;
 ```
+
+Run the server (in-memory storage, path-based tenants):
+
+```sh
+KC_BOOTSTRAP__ADMIN_USERNAME=admin KC_BOOTSTRAP__ADMIN_PASSWORD=change-me cargo run -p kc-server
+curl localhost:8080/t/system/realms/master/protocol/openid-connect/certs
+```
+
+With PostgreSQL: `KC_STORAGE__KIND=postgres KC_STORAGE__URL=postgres://kc_app:...@host/kc` (the
+role must own the schema and must not be superuser or `BYPASSRLS`).
 
 ```sh
 cargo test --workspace     # PostgreSQL tests start a container (Docker required)
