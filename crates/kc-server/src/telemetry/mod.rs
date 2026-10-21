@@ -1,9 +1,12 @@
-//! Metrics and the hooks handlers call to count domain events. Metric labels have bounded
-//! values: never tenant, realm, client or user identifiers.
+//! Metrics, request tracing and the hooks handlers call to count domain events. Metric labels
+//! have bounded values: never tenant, realm, client or user identifiers.
 
 pub(crate) mod http;
 mod names;
+#[cfg(feature = "otel")]
+mod otel;
 mod prometheus;
+mod trace;
 
 use std::error::Error;
 use std::fmt;
@@ -14,6 +17,8 @@ use serde_json::Value;
 
 use self::names::{label, metric, value};
 pub use self::prometheus::{CacheStatistics, Metrics};
+pub use self::trace::{Tracing, init_tracing};
+pub(crate) use self::trace::{record_realm, record_response, request_span};
 
 /// Records a token endpoint call: an issued token on success, and a login event when the grant
 /// has one. `error` is the error code of a failed call.
@@ -79,6 +84,10 @@ pub struct TelemetryError {
 pub enum TelemetryErrorKind {
     /// Another `metrics` recorder is installed, or the Prometheus recorder is misconfigured.
     Recorder,
+    /// Another `tracing` subscriber is installed.
+    Subscriber,
+    /// The OTLP span exporter failed to start or to flush.
+    Exporter,
 }
 
 impl TelemetryError {
@@ -95,6 +104,15 @@ impl TelemetryError {
 
     pub(crate) fn recorder(message: String) -> Self {
         Self::new(TelemetryErrorKind::Recorder, message)
+    }
+
+    pub(crate) fn subscriber(err: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+        Self::new(TelemetryErrorKind::Subscriber, err)
+    }
+
+    #[cfg(feature = "otel")]
+    pub(crate) fn exporter(err: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+        Self::new(TelemetryErrorKind::Exporter, err)
     }
 }
 

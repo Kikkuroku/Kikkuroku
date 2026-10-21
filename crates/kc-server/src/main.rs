@@ -6,13 +6,11 @@ use std::time::Duration;
 use axum::Router;
 use chrono::Utc;
 use kc_server::bootstrap::bootstrap;
-use kc_server::config::{LogConfig, LogFormat};
-use kc_server::telemetry::Metrics;
+use kc_server::telemetry::{Metrics, init_tracing};
 use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing_appender::non_blocking::NonBlocking;
-use tracing_subscriber::EnvFilter;
 
 type BoxError = Box<dyn Error + Send + Sync>;
 
@@ -21,10 +19,9 @@ fn main() -> ExitCode {
         .map_err(|err| Box::new(err) as BoxError)
         .and_then(|config| {
             let (writer, _guard) = tracing_appender::non_blocking(std::io::stdout());
-            init_tracing(&config.log, writer);
             tokio::runtime::Runtime::new()
                 .map_err(|err| Box::new(err) as BoxError)
-                .and_then(|runtime| runtime.block_on(run(config)))
+                .and_then(|runtime| runtime.block_on(run(config, writer)))
         });
     match started {
         Ok(()) => ExitCode::SUCCESS,
@@ -35,7 +32,14 @@ fn main() -> ExitCode {
     }
 }
 
-async fn run(config: ServerConfig) -> Result<(), BoxError> {
+async fn run(config: ServerConfig, writer: NonBlocking) -> Result<(), BoxError> {
+    let tracing = init_tracing(&config.log, &config.telemetry, writer)?;
+    let served = serve(config).await;
+    tracing.shutdown().await?;
+    served
+}
+
+async fn serve(config: ServerConfig) -> Result<(), BoxError> {
     let metrics = Metrics::install()?;
     let storage = open_storage(&config.storage, config.cache).await?;
     bootstrap(
@@ -92,16 +96,6 @@ async fn listen(
         .await;
     shutdown.cancel();
     served
-}
-
-fn init_tracing(config: &LogConfig, writer: NonBlocking) {
-    let builder = tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::new(&config.filter))
-        .with_writer(writer);
-    match config.format {
-        LogFormat::Plain => builder.init(),
-        LogFormat::Json => builder.json().init(),
-    }
 }
 
 async fn cancel_on_signal(shutdown: CancellationToken) {

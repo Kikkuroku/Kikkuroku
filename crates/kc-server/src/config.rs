@@ -55,6 +55,7 @@ pub struct ServerConfig {
     pub bootstrap: BootstrapConfig,
     pub jobs: JobsConfig,
     pub log: LogConfig,
+    pub telemetry: TelemetryConfig,
     /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
     pub client_jwks: Option<ClientJwksConfig>,
 }
@@ -92,6 +93,7 @@ impl Default for ServerConfig {
             bootstrap: BootstrapConfig::default(),
             jobs: JobsConfig::default(),
             log: LogConfig::default(),
+            telemetry: TelemetryConfig::default(),
             client_jwks: Some(ClientJwksConfig::default()),
         }
     }
@@ -246,6 +248,12 @@ pub enum LogFormat {
     Json,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryConfig {
+    /// OTLP/gRPC collector receiving spans; requires the `otel` feature.
+    pub otlp_endpoint: Option<Url>,
+}
+
 #[derive(Debug)]
 pub struct ConfigError(Box<figment::Error>);
 
@@ -298,9 +306,12 @@ mod tests {
         clippy::result_large_err,
         reason = "figment::Jail returns figment errors"
     )]
-    fn management_is_configurable() {
+    fn management_and_telemetry_are_configurable() {
         Jail::expect_with(|jail| {
-            jail.create_file("kc.toml", "[management]\nbind = \"127.0.0.1:9100\"\n")?;
+            jail.create_file(
+                "kc.toml",
+                "[management]\nbind = \"127.0.0.1:9100\"\n[telemetry]\notlp_endpoint = \"http://collector:4317\"\n",
+            )?;
             jail.set_env("KC_MANAGEMENT__HEALTH_ON_PUBLIC_PORT", "true");
             let config: ServerConfig =
                 ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
@@ -310,6 +321,10 @@ mod tests {
                     bind: SocketAddr::from(([127, 0, 0, 1], 9100)),
                     health_on_public_port: true,
                 }
+            );
+            assert_eq!(
+                config.telemetry.otlp_endpoint.map(String::from).as_deref(),
+                Some("http://collector:4317/")
             );
             assert_eq!(ServerConfig::default().management.bind.port(), 9000);
             Ok(())

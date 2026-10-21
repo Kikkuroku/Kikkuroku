@@ -10,6 +10,7 @@ use kc_storage::TenantTransaction;
 use crate::error::ApiError;
 use crate::paths::param;
 use crate::state::AppState;
+use crate::telemetry;
 
 /// A request addressed to an enabled realm of an enabled tenant, with a transaction bound to
 /// that tenant — the per-request context (Keycloak's `KeycloakSession`).
@@ -48,6 +49,7 @@ impl FromRequestParts<AppState> for RealmRequest {
             .await?
             .filter(|realm| realm.enabled)
             .ok_or_else(ApiError::not_found)?;
+        telemetry::record_realm(&tenant.name, &realm.name);
         Ok(Self { tenant, realm, tx })
     }
 }

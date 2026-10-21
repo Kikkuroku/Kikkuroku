@@ -83,7 +83,11 @@ pub fn app(state: AppState) -> Router {
     };
     routes
         .layer(from_fn(telemetry::http::track))
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(telemetry::request_span)
+                .on_response(telemetry::record_response),
+        )
         .with_state(state)
 }
 
