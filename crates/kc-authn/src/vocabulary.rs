@@ -37,6 +37,7 @@ pub mod message {
     pub const EMAIL_VERIFIED: &str = "emailVerifiedMessage";
     pub const ACCOUNT_UPDATED: &str = "accountUpdatedMessage";
     pub const EXPIRED_LINK: &str = "expiredActionTokenMessage";
+    pub const IDENTITY_PROVIDER_FAILED: &str = "identityProviderAuthenticationFailedMessage";
 }
 
 /// Authentication session notes.

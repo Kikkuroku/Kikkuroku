@@ -105,5 +105,6 @@
   "error-invalid-date": "Pole {0} nie zawiera prawidłowej daty.",
   "error-invalid-value": "Pole {0} ma nieprawidłową wartość.",
   "error-person-name-invalid-character": "Pole {0} zawiera niedozwolony znak.",
-  "error-username-invalid-character": "Pole {0} zawiera niedozwolony znak."
+  "error-username-invalid-character": "Pole {0} zawiera niedozwolony znak.",
+  "identityProviderAuthenticationFailedMessage": "Logowanie przez dostawcę tożsamości nie powiodło się."
 }

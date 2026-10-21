@@ -4,8 +4,8 @@ use std::net::IpAddr;
 use chrono::TimeDelta;
 use kc_core::{client_session_expiry, user_session_expiry};
 use kc_model::{
-    AuthenticationSession, Client, ClientSession, Realm, Secret, SessionKind, StringMap, Timestamp,
-    User, UserSession, UserSessionId,
+    AuthenticationSession, BrokerSession, Client, ClientSession, Realm, Secret, SessionKind,
+    StringMap, Timestamp, User, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -28,6 +28,8 @@ pub struct Completion<'a> {
     pub ip_address: Option<IpAddr>,
     pub remember_me: bool,
     pub acr: Option<&'a str>,
+    /// The identity provider session the user signed in through.
+    pub broker: Option<&'a BrokerSession>,
     pub now: Timestamp,
 }
 
@@ -64,7 +66,10 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
             user_session_expiry(settings, sso.kind, sso.remember_me, sso.started_at, now);
         Ok(tx
             .user_sessions()
-            .update(sso.clone().refreshed(now, expires_at))
+            .update(UserSession {
+                broker: completion.broker.cloned().or_else(|| sso.broker.clone()),
+                ..sso.clone().refreshed(now, expires_at)
+            })
             .await?)
     } else {
         let remember_me = completion.remember_me;
@@ -74,6 +79,7 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
             .create(UserSession {
                 remember_me,
                 ip_address: completion.ip_address,
+                broker: completion.broker.cloned(),
                 ..UserSession::new(
                     UserSessionId::generate(),
                     realm.context(),

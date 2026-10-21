@@ -78,6 +78,7 @@ pub mod event_error {
     pub const CREDENTIAL_SETUP_REQUIRED: &str = "credential_setup_required";
     pub const NOT_AUTHENTICATED: &str = "not_authenticated";
     pub const ACCESS_DENIED: &str = "access_denied";
+    pub const IDENTITY_PROVIDER_ERROR: &str = "identity_provider_error";
 }
 
 /// Random bytes in the browser binding secret.

@@ -5,8 +5,9 @@ use chrono::TimeDelta;
 use kc_authn::vocabulary::field;
 use kc_authn::{
     ActionsResult, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message,
-    Notification, Page, RequiredActions, Run,
+    Notification, Page, Redirect, RequiredActions, Run,
 };
+use kc_broker::{Broker, broker_session, pending_link, reauthentication_flow};
 use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
@@ -109,6 +110,8 @@ pub enum Outcome {
     /// Ask whether to open the action link carrying `key` in this browser; the answer posts
     /// `key` back.
     Confirm { key: String },
+    /// Send the browser to an identity provider to sign in there.
+    Redirect(Url),
 }
 
 /// Cookies to set alongside the outcome.
@@ -212,6 +215,7 @@ pub struct LoginService {
     actions: RequiredActions,
     events: EventPublisher,
     pub(crate) links: ActionTokens,
+    pub(crate) broker: Broker,
 }
 
 impl LoginService {
@@ -222,7 +226,14 @@ impl LoginService {
             actions,
             events: EventPublisher::default(),
             links: ActionTokens::built_in(),
+            broker: Broker::default(),
         }
+    }
+
+    /// Signs users in through identity providers with `broker`.
+    #[must_use]
+    pub fn with_broker(self, broker: Broker) -> Self {
+        Self { broker, ..self }
     }
 
     #[must_use]
@@ -271,7 +282,7 @@ impl LoginService {
     }
 
     /// A failed login event for `client`.
-    async fn failed(
+    pub(crate) async fn failed(
         &self,
         browser: Browser<'_>,
         client: &Client,
@@ -519,7 +530,7 @@ impl LoginService {
 
     /// The live session `id` of this browser and its enabled client; otherwise the login the
     /// browser goes on with: a fresh one from the restart cookie, or the expiry page.
-    async fn resume(
+    pub(crate) async fn resume(
         &self,
         browser: Browser<'_>,
         id: AuthenticationSessionId,
@@ -649,9 +660,11 @@ impl LoginService {
             });
         }
         let login_flow = LoginFlow::of(&session);
-        let flow = match login_flow.flow_id(browser.realm, ctx.client) {
-            Some(id) => browser.tx.authentication_flows().get(context, id).await?,
-            None => None,
+        let linking = pending_link(&session);
+        let flow = match (&linking, login_flow.flow_id(browser.realm, ctx.client)) {
+            (Some(_), _) => Some(reauthentication_flow(context)),
+            (None, Some(id)) => browser.tx.authentication_flows().get(context, id).await?,
+            (None, None) => None,
         }
         .ok_or_else(|| LoginError::internal("the realm lacks the session's flow"))?;
         let Run {
@@ -659,8 +672,19 @@ impl LoginService {
             result,
             notifications,
         } = self.engine.run(ctx, &flow, session, answer).await?;
-        match result {
-            FlowResult::Authenticated(user) => {
+        match (result, linking) {
+            (FlowResult::Authenticated(user), Some(identity)) => {
+                match Box::pin(self.link(browser, session, &identity, &user)).await? {
+                    Ok((session, user)) => Ok(Ok(Identified {
+                        session,
+                        user,
+                        answer: None,
+                        event: None,
+                    })),
+                    Err(login) => Ok(Err(login)),
+                }
+            }
+            (FlowResult::Authenticated(user), None) => {
                 let event = match login_flow.event() {
                     Some(kind) => Some(
                         self.event(
@@ -682,14 +706,19 @@ impl LoginService {
                     event,
                 }))
             }
-            FlowResult::Challenge(page) => self
+            (FlowResult::Challenge(page), _) => self
                 .show(browser, ctx.client, session, page, notifications)
                 .await
                 .map(Err),
-            FlowResult::Redirect(_) => Ok(Err(Login::shown(Outcome::Error(
+            (FlowResult::Redirect(Redirect::IdentityProvider(alias)), _) => {
+                Box::pin(self.redirect_to_provider(browser, ctx.client, session, &alias))
+                    .await
+                    .map(Err)
+            }
+            (FlowResult::Redirect(_), _) => Ok(Err(Login::shown(Outcome::Error(
                 Message::AuthenticationFailed,
             )))),
-            FlowResult::Failed(failure) => self
+            (FlowResult::Failed(failure), _) => self
                 .fail(browser, ctx.client, session, failure)
                 .await
                 .map(Err),
@@ -804,6 +833,7 @@ impl LoginService {
         sso: Option<&UserSession>,
     ) -> LoginResult<Login> {
         let reused = sso.is_some() && !session.notes.contains_key(note::INTERACTED);
+        let broker = broker_session(session);
         let completion = Completion {
             tx: browser.tx,
             realm: browser.realm,
@@ -814,6 +844,7 @@ impl LoginService {
             ip_address: browser.ip_address,
             remember_me: session.notes.contains_key(note::REMEMBER_ME),
             acr: Some(if reused { acr::SSO } else { acr::AUTHENTICATED }),
+            broker: broker.as_ref(),
             now: browser.issuer.now,
         };
         if let Some(user_code) = session.notes.get(note::DEVICE_USER_CODE) {
@@ -894,7 +925,7 @@ fn rejection(page: &Page) -> Option<&'static str> {
     }
 }
 
-fn failure_code(failure: &Failure) -> &'static str {
+pub(crate) fn failure_code(failure: &Failure) -> &'static str {
     match failure {
         Failure::UnknownUser => event_error::UNKNOWN_USER,
         Failure::CredentialSetupRequired => event_error::CREDENTIAL_SETUP_REQUIRED,
@@ -923,7 +954,7 @@ fn with_value(session: AuthenticationSession, key: &str, value: &str) -> Authent
     }
 }
 
-fn with_note(session: AuthenticationSession, key: &str) -> AuthenticationSession {
+pub(crate) fn with_note(session: AuthenticationSession, key: &str) -> AuthenticationSession {
     AuthenticationSession {
         notes: session
             .notes

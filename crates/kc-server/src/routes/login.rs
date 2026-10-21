@@ -662,7 +662,9 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
                 },
             )
         }
-        Outcome::Respond(AuthorizationResponse::Redirect(url)) => redirect(url),
+        Outcome::Respond(AuthorizationResponse::Redirect(url)) | Outcome::Redirect(url) => {
+            redirect(url)
+        }
         Outcome::Respond(AuthorizationResponse::FormPost { action, fields }) => with_headers(
             page(StatusCode::OK, View::FormPost { action, fields }),
             csp::script_policy(kc_theme::FORM_POST_SCRIPT_HASH),

@@ -105,5 +105,6 @@
   "error-invalid-date": "{0} is not a valid date.",
   "error-invalid-value": "{0} has an invalid value.",
   "error-person-name-invalid-character": "{0} contains an invalid character.",
-  "error-username-invalid-character": "{0} contains an invalid character."
+  "error-username-invalid-character": "{0} contains an invalid character.",
+  "identityProviderAuthenticationFailedMessage": "Signing in with the identity provider failed."
 }

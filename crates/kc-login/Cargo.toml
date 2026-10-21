@@ -11,6 +11,7 @@ async-trait.workspace = true
 chrono.workspace = true
 futures.workspace = true
 kc-authn.workspace = true
+kc-broker.workspace = true
 kc-core.workspace = true
 kc-crypto.workspace = true
 kc-email.workspace = true
@@ -22,6 +23,8 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+kc-broker = { workspace = true, features = ["testkit"] }
+serde_json.workspace = true
 kc-storage-memory.workspace = true
 tokio.workspace = true
 

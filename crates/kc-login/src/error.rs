@@ -2,6 +2,7 @@ use std::error::Error;
 use std::fmt;
 
 use kc_authn::AuthError;
+use kc_broker::BrokerError;
 use kc_crypto::CryptoError;
 use kc_oidc::OAuthError;
 use kc_storage::StorageError;
@@ -19,6 +20,8 @@ pub enum LoginErrorKind {
     Storage,
     Protocol,
     Authentication,
+    /// Brokering failed on the server's side.
+    Brokering,
     Crypto,
     Internal,
 }
@@ -77,6 +80,12 @@ impl From<OAuthError> for LoginError {
 impl From<AuthError> for LoginError {
     fn from(err: AuthError) -> Self {
         Self::new(LoginErrorKind::Authentication, err)
+    }
+}
+
+impl From<BrokerError> for LoginError {
+    fn from(err: BrokerError) -> Self {
+        Self::new(LoginErrorKind::Brokering, err)
     }
 }
 

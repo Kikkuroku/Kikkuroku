@@ -191,6 +191,8 @@ pub enum Message {
     AccountUpdated,
     /// An e-mail link expired, was used already or is not valid.
     ExpiredLink,
+    /// Signing in through an identity provider failed.
+    IdentityProviderFailed,
 }
 
 impl Message {
@@ -214,6 +216,7 @@ impl Message {
             Self::EmailVerified => message::EMAIL_VERIFIED,
             Self::AccountUpdated => message::ACCOUNT_UPDATED,
             Self::ExpiredLink => message::EXPIRED_LINK,
+            Self::IdentityProviderFailed => message::IDENTITY_PROVIDER_FAILED,
         }
     }
 }
