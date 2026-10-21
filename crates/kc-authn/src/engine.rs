@@ -13,7 +13,7 @@ use kc_storage::TenantTransaction;
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::notification::Notification;
-use crate::outcome::{Failure, FormError, Outcome, Page};
+use crate::outcome::{Failure, FormError, Outcome, Page, Redirect};
 use crate::provider::{Authenticator, FormPage, LoginRequest, Provider, Registry, StepContext};
 use crate::vocabulary::note;
 
@@ -43,6 +43,8 @@ pub enum FlowResult {
     Authenticated(User),
     /// Waiting for the user's answer to the page.
     Challenge(Page),
+    /// Waiting for the browser to come back from where it was sent.
+    Redirect(Redirect),
     Failed(Failure),
 }
 
@@ -173,18 +175,24 @@ impl State {
     }
 }
 
+/// Why a run waits for the browser.
+enum Pause {
+    Page(Page),
+    Redirect(Redirect),
+}
+
 /// How a level of a flow ended.
 enum Level {
     Succeeded,
     Unsuccessful,
-    Paused(Page),
+    Paused(Pause),
     Failed(Failure),
 }
 
 /// How a single step ended.
 enum Next {
     Continue,
-    Paused(Page),
+    Paused(Pause),
     Failed(Failure),
 }
 
@@ -226,7 +234,8 @@ impl FlowEngine {
                 FlowResult::Authenticated,
             ),
             Level::Unsuccessful => FlowResult::Failed(Failure::NotAuthenticated),
-            Level::Paused(page) => FlowResult::Challenge(page),
+            Level::Paused(Pause::Page(page)) => FlowResult::Challenge(page),
+            Level::Paused(Pause::Redirect(redirect)) => FlowResult::Redirect(redirect),
             Level::Failed(failure) => FlowResult::Failed(failure),
         };
         Ok(Run {
@@ -288,7 +297,7 @@ impl FlowEngine {
                 return self.required(ctx, siblings, rest, state, ran_any).await;
             }
             match self.step(ctx, siblings, step, state).await? {
-                (state, Next::Paused(page)) => Ok((state, Level::Paused(page))),
+                (state, Next::Paused(pause)) => Ok((state, Level::Paused(pause))),
                 (state, Next::Failed(failure)) => Ok((state, Level::Failed(failure))),
                 (state, Next::Continue) if !state.satisfied(step) => {
                     Ok((state, Level::Unsuccessful))
@@ -312,7 +321,7 @@ impl FlowEngine {
             let step = &remaining[index];
             let rest = &remaining[index + 1..];
             match self.step(ctx, siblings, step, state).await? {
-                (state, Next::Paused(page)) => Ok((state, Level::Paused(page))),
+                (state, Next::Paused(pause)) => Ok((state, Level::Paused(pause))),
                 (state, Next::Continue) if state.satisfied(step) => Ok((state, Level::Succeeded)),
                 (state, Next::Failed(_)) => {
                     let state = state.with_status(step, StepStatus::Attempted);
@@ -358,9 +367,9 @@ impl FlowEngine {
                     Level::Unsuccessful => {
                         (state.with_status(step, StepStatus::Failed), Next::Continue)
                     }
-                    Level::Paused(page) => (
+                    Level::Paused(pause) => (
                         state.with_status(step, StepStatus::Challenged),
-                        Next::Paused(page),
+                        Next::Paused(pause),
                     ),
                     Level::Failed(failure) => (
                         state.with_status(step, StepStatus::Failed),
@@ -535,6 +544,12 @@ impl FlowEngine {
                     .waiting_at(None),
                 Next::Continue,
             ),
+            Outcome::Redirect(redirect) => (
+                state
+                    .with_status(step, StepStatus::Challenged)
+                    .waiting_at(Some(step)),
+                Next::Paused(Pause::Redirect(redirect)),
+            ),
             Outcome::Failure(failure) => (
                 state.with_status(step, StepStatus::Failed),
                 Next::Failed(failure),
@@ -647,7 +662,7 @@ fn challenged(state: State, step: &FlowStep, page: Page) -> (State, Next) {
         state
             .with_status(step, StepStatus::Challenged)
             .waiting_at(Some(step)),
-        Next::Paused(page),
+        Next::Paused(Pause::Page(page)),
     )
 }
 

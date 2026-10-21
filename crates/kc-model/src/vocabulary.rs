@@ -201,6 +201,8 @@ pub mod authenticator {
         pub const CHECK_RESULT: &str = "check_result";
         /// `deny-access-authenticator`: the key of the message shown instead of the default.
         pub const ERROR_MESSAGE: &str = "error_message";
+        /// `identity-provider-redirector`: the alias of the provider to use without a hint.
+        pub const DEFAULT_PROVIDER: &str = "default_provider";
     }
 
     /// Values of [`config::CHECK_RESULT`].

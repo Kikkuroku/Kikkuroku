@@ -686,6 +686,9 @@ impl LoginService {
                 .show(browser, ctx.client, session, page, notifications)
                 .await
                 .map(Err),
+            FlowResult::Redirect(_) => Ok(Err(Login::shown(Outcome::Error(
+                Message::AuthenticationFailed,
+            )))),
             FlowResult::Failed(failure) => self
                 .fail(browser, ctx.client, session, failure)
                 .await

@@ -24,10 +24,20 @@ pub enum Outcome {
     },
     /// Succeeded; the user completes the required action before the login finishes.
     Require(Alias),
+    /// Send the browser elsewhere and wait for it to come back.
+    Redirect(Redirect),
     /// Failed in a way the user cannot fix in this flow.
     Failure(Failure),
     /// Did not apply; the flow goes on without it.
     Attempted,
+}
+
+/// Where a step sends the browser instead of showing a page.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Redirect {
+    /// To sign in at the identity provider with this alias.
+    IdentityProvider(Alias),
 }
 
 /// Why a flow cannot complete.

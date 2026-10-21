@@ -5,6 +5,7 @@ mod conditional;
 mod cookie;
 mod credential;
 mod identity_first;
+mod identity_provider;
 mod otp;
 mod password;
 mod registration;
@@ -25,6 +26,7 @@ pub use self::conditional::UserConfigured;
 pub use self::cookie::CookieAuthenticator;
 pub use self::credential::CredentialPresence;
 pub use self::identity_first::{PasswordForm, UsernameForm};
+pub use self::identity_provider::IdentityProviderRedirector;
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
 pub use self::registration::{RegistrationPage, RegistrationPassword, RegistrationUserCreation};
@@ -93,7 +95,7 @@ pub fn built_in() -> Registry {
         )
         .with(
             id(authenticator::IDENTITY_PROVIDER_REDIRECTOR),
-            Provider::Authenticator(Arc::new(Unavailable)),
+            Provider::Authenticator(Arc::new(IdentityProviderRedirector)),
         )
         .with(
             id(authenticator::ORGANIZATION),
