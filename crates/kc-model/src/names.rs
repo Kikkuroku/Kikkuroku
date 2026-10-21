@@ -25,6 +25,7 @@ mod max_len {
     pub(super) const ROLE_NAME: usize = 255;
     pub(super) const GROUP_NAME: usize = 255;
     pub(super) const USERNAME: usize = 255;
+    pub(super) const MESSAGE_KEY: usize = 128;
 }
 
 const HYPHEN: char = '-';
@@ -176,6 +177,13 @@ name_types! {
         field: "attribute name",
         normalize: trimmed,
         validate: |field, v| bounded(field, v, max_len::ATTRIBUTE_NAME).and_then(|()| identifier(field, v)),
+    }
+
+    /// The key of a localizable text, e.g. `access-denied`.
+    MessageKey {
+        field: "message key",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::MESSAGE_KEY).and_then(|()| identifier(field, v)),
     }
 
     RoleName {
@@ -380,6 +388,8 @@ mod tests {
         assert!(GroupName::parse("a/b").is_err());
         assert!(ScopeName::parse("open id").is_err());
         assert!(Alias::parse("browser-flow_v2").is_ok());
+        assert!(MessageKey::parse("deny.admins_v2").is_ok());
+        assert!(MessageKey::parse("access denied").is_err());
         assert!(DomainName::parse("Example.COM.").is_ok_and(|d| d == "example.com"));
         assert!(DomainName::parse("exa_mple.com").is_err());
     }

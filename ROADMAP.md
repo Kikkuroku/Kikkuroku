@@ -181,7 +181,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] Conditions: user role, user attribute, client scope, credential, sub-flow executed, level
       of authentication *(all but level of authentication, which waits for the LoA model)*
 - [ ] Allow/deny access authenticators; user session limits authenticator (deny new or end
-      oldest; deferred from M5)
+      oldest; deferred from M5) *(allow/deny done)*
 - [ ] Brute force applied: lockout messages, permanent lockout disables the user and emits
       `UserDisabledBy*Lockout`, success resets failures, second-factor failure limit
       *(lockout check in progress)*

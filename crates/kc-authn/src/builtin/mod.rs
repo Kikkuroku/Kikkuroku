@@ -1,3 +1,4 @@
+mod access;
 mod attribute;
 mod client_scope;
 mod conditional;
@@ -15,6 +16,7 @@ use std::sync::Arc;
 use kc_model::ProviderId;
 use kc_model::vocabulary::authenticator;
 
+pub use self::access::{AllowAccess, DenyAccess};
 pub use self::attribute::UserAttribute;
 pub use self::client_scope::ClientScopeRequested;
 pub use self::conditional::UserConfigured;
@@ -76,6 +78,14 @@ pub fn built_in() -> Registry {
         .with(
             id(authenticator::CONDITIONAL_SUB_FLOW_EXECUTED),
             Provider::Condition(Arc::new(SubFlowExecuted)),
+        )
+        .with(
+            id(authenticator::ALLOW_ACCESS),
+            Provider::Authenticator(Arc::new(AllowAccess)),
+        )
+        .with(
+            id(authenticator::DENY_ACCESS),
+            Provider::Authenticator(Arc::new(DenyAccess)),
         )
         .with(
             id(authenticator::IDENTITY_PROVIDER_REDIRECTOR),

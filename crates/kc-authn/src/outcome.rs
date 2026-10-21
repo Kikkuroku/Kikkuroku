@@ -1,5 +1,5 @@
 use kc_core::PolicyViolation;
-use kc_model::{Secret, User};
+use kc_model::{MessageKey, Secret, User};
 
 /// What a step reports back to the flow.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,7 +21,7 @@ pub enum Outcome {
 }
 
 /// Why a flow cannot complete.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Failure {
     /// No step identified a user.
@@ -32,6 +32,18 @@ pub enum Failure {
     UserLocked,
     /// No combination of steps succeeded.
     NotAuthenticated,
+    /// A step denied access; `Some` names the message to show instead of the default.
+    AccessDenied(Option<MessageKey>),
+}
+
+impl Failure {
+    /// The key of the text to show.
+    pub fn message_key(&self) -> &str {
+        match self {
+            Self::AccessDenied(Some(key)) => key.as_str(),
+            _ => Message::from(self.clone()).key(),
+        }
+    }
 }
 
 /// A page shown to the user, rendered by the server's theme.
@@ -89,6 +101,7 @@ pub enum Message {
     SessionExpired,
     AuthenticationFailed,
     InvalidRequest,
+    AccessDenied,
 }
 
 impl Message {
@@ -106,6 +119,7 @@ impl Message {
             Self::SessionExpired => message::SESSION_EXPIRED,
             Self::AuthenticationFailed => message::AUTHENTICATION_FAILED,
             Self::InvalidRequest => message::INVALID_REQUEST,
+            Self::AccessDenied => message::ACCESS_DENIED,
         }
     }
 }
@@ -115,6 +129,7 @@ impl From<Failure> for Message {
         match failure {
             Failure::UserDisabled => Self::AccountDisabled,
             Failure::UserLocked => Self::AccountTemporarilyLocked,
+            Failure::AccessDenied(_) => Self::AccessDenied,
             Failure::UnknownUser | Failure::CredentialSetupRequired | Failure::NotAuthenticated => {
                 Self::AuthenticationFailed
             }

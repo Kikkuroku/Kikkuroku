@@ -25,6 +25,7 @@ pub mod message {
     pub const SESSION_EXPIRED: &str = "expiredActionMessage";
     pub const AUTHENTICATION_FAILED: &str = "authenticationFailedMessage";
     pub const INVALID_REQUEST: &str = "invalidRequestMessage";
+    pub const ACCESS_DENIED: &str = "access-denied";
 }
 
 /// Authentication session notes.

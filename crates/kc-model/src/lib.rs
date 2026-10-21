@@ -56,8 +56,8 @@ pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
 pub use localized_texts::LocalizedTexts;
 pub use names::{
-    Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale, ProviderId,
-    RealmName, RoleName, ScopeName, TenantName, Username, WebOrigin,
+    Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale, MessageKey,
+    ProviderId, RealmName, RoleName, ScopeName, TenantName, Username, WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, MembershipType, Organization, OrganizationDomain,

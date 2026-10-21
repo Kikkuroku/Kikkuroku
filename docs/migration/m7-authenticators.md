@@ -46,3 +46,14 @@ remember-me (HTTP layer).
 Not ported yet: `include_group_attributes` (attributes inherited from groups) and
 `conditional-level-of-authentication`, which needs the level-of-authentication model (ACR
 mapping, achieved levels on the user session).
+
+## Allow and deny access
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `allow-access-authenticator` | `AllowAccess`: always succeeds without identifying anyone |
+| `deny-access-authenticator` (`denyErrorMessage`: a message key or literal text, default `access-denied`) | `DenyAccess`: fails the flow with `Failure::AccessDenied`; `error_message` is a `MessageKey` (realm localization texts give it a text), `Failure::message_key` yields it or `access-denied` |
+| `ACCESS_DENIED` flow error with a 401 error page | `FlowResult::Failed(Failure::AccessDenied(_))`; the HTTP layer renders the error page |
+
+Keycloak limits both to `REQUIRED`/`DISABLED`; the engine does not restrict requirements (flow
+validation belongs to the admin API, M8).

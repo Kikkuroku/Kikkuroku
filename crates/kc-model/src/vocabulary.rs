@@ -138,6 +138,8 @@ pub mod authenticator {
     pub const CONDITIONAL_USER_ATTRIBUTE: &str = "conditional-user-attribute";
     pub const CONDITIONAL_CLIENT_SCOPE: &str = "conditional-client-scope";
     pub const CONDITIONAL_SUB_FLOW_EXECUTED: &str = "conditional-sub-flow-executed";
+    pub const ALLOW_ACCESS: &str = "allow-access-authenticator";
+    pub const DENY_ACCESS: &str = "deny-access-authenticator";
     pub const USERNAME_PASSWORD_FORM: &str = "auth-username-password-form";
     pub const USERNAME_FORM: &str = "auth-username-form";
     pub const PASSWORD_FORM: &str = "auth-password-form";
@@ -181,6 +183,8 @@ pub mod authenticator {
         /// `conditional-sub-flow-executed`: one of the [`check_result`](super::check_result)
         /// values.
         pub const CHECK_RESULT: &str = "check_result";
+        /// `deny-access-authenticator`: the key of the message shown instead of the default.
+        pub const ERROR_MESSAGE: &str = "error_message";
     }
 
     /// Values of [`config::CHECK_RESULT`].
