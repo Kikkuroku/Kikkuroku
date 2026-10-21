@@ -27,8 +27,122 @@ Decisions:
   server. The `EHLO` name is the address literal `[127.0.0.1]` (no host name lookup).
 - Bundles overlay as fallback (`en`) → language (`pl` for `pl-PL`) → full locale → realm texts.
   Missing keys fail rendering (strict undefined) instead of producing empty text.
-- `RecordingSender` (feature `testkit`) records e-mails for tests of code that sends them.
+- `RecordingSender` (feature `testkit`) records e-mails for tests of code that sends them; it is
+  also a `SenderSource`, so a server can send every realm's e-mails to it.
 
-Not done yet: outbox, action tokens, the remaining notices (execute actions, update e-mail,
-organization invite, event notifications), templates shared with the login theme, XOAUTH2,
-custom trust anchors, tests against a real SMTP server with TLS (Mailpit).
+## Action tokens (`kc_login::action`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `DefaultActionToken` (`typ` = token type id, `iss`, `aud`, `sub`, `azp`, `exp`, `nonce`, `asid`/`oasid`) | `ActionToken<K>`: `LinkClaims` (`iss`, `sub`, `azp`, `iat`, `exp`, `jti`, optional `asid`) flattened with the kind's claims `K` |
+| `typ` claim inside the token | JOSE `typ` header per kind: `verify-email+jwt`, `reset-credentials+jwt`, `execute-actions+jwt`; verified with the realm's HS512 key like every other internal token |
+| `VerifyEmailActionToken` (`eml`) | `VerifyEmailLink { eml }` |
+| `ResetCredentialsActionToken` | `ResetCredentialsLink { eml }`: bound to the address it was sent to as well |
+| `ExecuteActionsActionToken` (`rqac`, `reduri`) | `ExecuteActionsLink { rqac, reduri }`; `execute_actions_link` refuses a `reduri` that is not one of the client's redirect URIs |
+| `ActionTokenHandler` SPI, `ActionTokenHandlerFactory` by token type | `ActionKind` trait (claims, lifespan, `needs_login`, `apply`) + `ActionTokens` registry keyed by `typ`; `apply` returns a typed `Continuation` (`Done`, `Resume`, `RunActions`) that the login service carries out |
+| `SingleUseObjectProvider.putIfAbsent(userId.tokenId.exp)`; `canUseTokenRepeatedly` per handler | every kind is single-use: a `SingleUseEntry` under `action-token:<jti>` lives until `exp`; there is no reusable kind |
+| `actionTokenGeneratedByUserLifespan`, per-action overrides, `actionTokenGeneratedByAdminLifespan` | `ActionTokenLifespans::user_issued_for(kind)` for verification and reset, `admin_issued` for execute-actions |
+| `GET …/login-actions/action-token?key=…` | same; `POST` with the `key` form field answers the confirmation page |
+
+The module lives in `kc-login`: applying a link continues authentication sessions, which only
+the login service drives. Steps and required actions stay free of tokens and links; they ask
+for e-mails with `kc_authn::Notification` values and the login service mints the tokens.
+
+Opening a link (`LoginService::open_link`):
+
+1. The token's `typ` picks the kind; signature, issuer and expiry are checked, the user must
+   exist and be enabled. A token used before is refused before anything else.
+2. When the login the token names (`asid`) runs in this browser (its binding cookie matches),
+   the link is applied at once. Otherwise the browser first gets a confirmation page whose form
+   posts the key back: programs that follow links in e-mails (mail scanners) cannot use a link
+   up. Keycloak asks only for verification links opened in another browser.
+3. The token is used up, then applied: verification marks the address verified (only while it
+   is still the user's) and drops a pending `verify-email`; reset marks the address verified
+   and notes the user on the login; execute-actions starts a session that only runs the chosen
+   required actions and ends on an "account updated" page linking back to `reduri`, without
+   signing the user in.
+4. A reset link continues the login it was sent from even in another browser: the session is
+   rebound to the opening browser (its binding hash replaced, a new binding cookie set) and the
+   original browser loses it. Keycloak starts a fresh session for the token's client instead;
+   here the user ends up at the client the login was started for, with its original request.
+
+Invalid, expired and used links all show the same page (`expiredActionTokenMessage`).
+
+## Verify e-mail (`kc_authn::required_action::VerifyEmail`)
+
+- Due when the realm has `verify_email` and the user's address is unverified (the new
+  `RequiredActionProvider::triggered`), or when the user has the action. Without an address the
+  action is skipped for the login and stays on the user (`ActionOutcome::Skipped`, Keycloak's
+  `context.ignore()`).
+- The first page sends the e-mail once per login (session note `verify-email-sent-at`);
+  answering the page asks for another one, at most one per `RESEND_COOLDOWN` (30 s), else the
+  page says to wait. Keycloak re-sends on every click.
+- The page re-checks the address on every answer, so a login whose link was opened in another
+  browser goes on with the next submit.
+- Events: `SendVerifyEmail` when the e-mail is produced, `VerifyEmail` when the link is applied.
+
+## Credential reset (`kc_authn::builtin::reset`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `reset-credentials-choose-user` (`ResetCredentialChooseUser`) | `ResetCredentialsChooseUser`: `Page::ResetCredentials`; unknown and disabled users go on as nobody (`Outcome::Identified { user: None }`) |
+| `reset-credential-email` (`ResetCredentialEmail`): sends, then `forkWithSuccessMessage` back to the login page | `ResetCredentialEmail`: shows `Page::EmailSent` to everybody and asks for the e-mail (`Outcome::Notify`) only for known users with an address, once per login; succeeds once the link was opened for the login (session note `link-user`) |
+| `reset-password` (`ResetPassword`): adds `UPDATE_PASSWORD` to the session | `ResetPassword`: `Outcome::Require(update-password)`; the password is set by the `update-password` required action |
+| `reset-otp` (`ResetOTP`, "remove one" / "remove all") | `ResetOtp`: removes all OTP credentials and requires `configure-totp`; "remove one" is not ported (the user cannot say which device was lost) |
+
+- The reset flow ends like a login: required actions, consent, user session and code.
+- Responses for known and unknown users are identical; e-mails are sent in the background after
+  the commit, so the response time does not depend on SMTP either. Known users cost one more
+  user lookup (for the e-mail's locale) and one HMAC.
+- Events: `SendResetPassword` when the e-mail is produced, `ResetPassword` when the flow
+  identified the user (the link was opened).
+
+## Registration (`kc_authn::builtin::registration`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `FormAuthenticator` + `FormAction` (`buildPage`, `validate`, `success`) under a form flow | `FormPage` (`page`) and `FormAction` (`validate`, `success`) providers (`Provider::Form`, `Provider::FormAction`); the engine runs a sub-flow with `SubFlow::form` as one page: every required action validates, errors of all of them are shown together, then all act in step order |
+| `registration-page-form` | `RegistrationPage`: `Page::Register` with the attributes the realm's user profile lets new users edit (`ProfileContext::Registration`), their submitted values and the errors |
+| `registration-user-creation` (`RegistrationUserCreation`) with `DuplicateUsernameValidator` / `DuplicateEmailValidator` | `RegistrationUserCreation`: `kc_core::UserProfile::validate`, then uniqueness checks reported as `FieldErrorKind::AlreadyInUse` on `username` and `email` (on `email` when it is the username); creates the user with the realm's default required actions and groups |
+| `registration-password-action` (`RegistrationPassword`) | `RegistrationPassword`: presence and confirmation, then the password policy once the profile is valid (so `not_username` / `not_email` see the real values); stores the Argon2 hash |
+| Generated user id | derived from the authentication session (`UserId::derived(session, "registered-user")`), so validation and creation agree without randomness |
+
+- The registration flow ends like a login; `Register` is recorded when it creates the user.
+- Not ported: `registration-recaptcha-action` (a bot protection port is planned) and
+  `registration-terms-and-conditions` as form actions (both are disabled in the blueprint and
+  not registered), `prompt=create`.
+
+## Flows of a login (`kc_login::LoginFlow`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `/login-actions/registration`, `/login-actions/reset-credentials` (GET starts the flow), `/login-actions/authenticate` (GET re-renders or restarts) | `GET …/login-actions/{registration,reset-credentials,authenticate}?session=…` (`LoginService::switch`): shows the current page when the session runs that flow, else starts the flow over for the session (progress, user, pending actions and notes reset); forms of every flow post to `POST …/login-actions/authenticate?session=…` |
+| `realm.isRegistrationAllowed()`, `realm.isResetPasswordAllowed()` | `LoginFlow::allowed`: switching to a flow the realm does not offer shows the invalid-request page; the login pages link to the offered flows only |
+| Auth session's flow path (client note) | session note `flow` (`browser`, `registration`, `reset-credentials`); the client's browser flow override applies to the browser flow only |
+
+## Sending (`kc-server`)
+
+- The login service returns `Login::mails` (`kc_login::Mail`: recipient, the user's `locale`
+  attribute, link, lifespan, kind) next to its events. Before the commit the server renders
+  them with `EmailRenderer` in the user's locale when the realm supports it, else in the page's
+  locale, with the realm's texts for that locale; after the commit it hands them to the sender
+  the `SenderSource` port gives for the realm's mail settings (`SmtpSenders` by default) in a
+  background task.
+- A realm without mail settings drops its e-mails with a warning; the user still sees the
+  "check your e-mail" pages. Keycloak shows an error page when sending fails.
+- Background delivery is not durable: e-mails of a request whose task has not finished are lost
+  when the process stops. The outbox (decision 11) replaces it.
+
+## Pages (`kc-theme`)
+
+`register.html` (errors next to their fields, `autocomplete` tokens), `reset-credentials.html`,
+`email-sent.html`, `verify-email.html` (address and resend form), `info.html` (message and a
+link back to the application), `confirm-link.html`; login, username and password pages link to
+the offered flows (`View::Flow::links`), registration and reset pages back to the login form.
+Texts in English and Polish, using Keycloak's message keys where they exist; profile errors
+render their key with the attribute's label as `{0}` (`fill` filter, single pass).
+
+Not done yet: outbox, the remaining notices (update e-mail, organization invite, event
+notifications), templates shared with the login theme, XOAUTH2, custom trust anchors, tests
+against a real SMTP server with TLS (Mailpit), the admin endpoints that send execute-actions
+and verification e-mails (M8), `update-email`, bot protection.

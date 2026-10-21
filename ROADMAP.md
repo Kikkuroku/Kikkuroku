@@ -40,7 +40,7 @@ server-rendered pages in M7.
 | `kc-theme` | Page and e-mail templates, message catalogs, locale resolution | M7 |
 | `kc-admin-api` | Admin REST API (own JSON), tenant admin API, OpenAPI | M8 |
 | `kc-authz` | Policy core: admin permissions, later Authorization Services | M8, M20 |
-| `kc-email` | Sender port, SMTP adapter, outbox, action tokens | M11 |
+| `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 |
 | `kc-account-api` | Account self-service API | M12 |
 | `kc-broker` | IdP connectors, first broker login, IdP mappers | M14 |
 | `kc-federation-ldap` | LDAP/AD federation | M16 |
@@ -401,7 +401,8 @@ Needs: M7; M8 for admin-triggered e-mails.
       testkit, backends
 - [ ] Action tokens: typed claims per kind (verify e-mail, reset credentials, execute actions,
       update e-mail, organization invite, IdP e-mail verification), realm HS512 signature,
-      single use via `SingleUseEntry`, lifespans per kind in realm settings
+      single use via `SingleUseEntry`, lifespans per kind in realm settings *(verify e-mail,
+      reset credentials and execute actions done)*
 - [ ] `SmtpAuth` gains OAuth 2.0 (XOAUTH2) next to password
 
 **Core**
@@ -409,26 +410,33 @@ Needs: M7; M8 for admin-triggered e-mails.
       `SmtpEncryption`, timeouts, test-connection operation
 - [ ] Outbox job: back-off, attempt limit, failure event, per-tenant concurrency limit
 - [ ] E-mail templates (HTML + text) per kind, user locale, shared engine and catalogs with M7
-- [ ] `ActionTokenHandler` trait + registry; handlers resume or start an authentication session
-- [ ] `verify-email` required action: send, throttled resend, verify; `SendVerifyEmail`,
+- [x] `ActionTokenHandler` trait + registry; handlers resume or start an authentication session
+      (`ActionKind` + `ActionTokens`)
+- [x] `verify-email` required action: send, throttled resend, verify; `SendVerifyEmail`,
       `VerifyEmail` events
-- [ ] Reset-credentials flow: choose user by username or e-mail without enumeration, e-mail
+- [x] Reset-credentials flow: choose user by username or e-mail without enumeration, e-mail
       link, reset password and reset OTP authenticators; `SendResetPassword`, `ResetPassword`
 - [ ] `update-email` required action with verification of the new address
 - [ ] Registration flow: user creation with profile validation, password policy, terms,
-      e-mail as username, duplicate checks, `prompt=create`; `Register` event
+      e-mail as username, duplicate checks, `prompt=create`; `Register` event *(form
+      sub-flows, user creation, password, duplicates and `Register` done; terms and
+      `prompt=create` open)*
 - [ ] Bot protection port (`HumanCheck` trait) on registration and reset; no vendor built in
 - [ ] E-mail event listener: notify users of failed logins and credential changes (opt-in)
 
 **HTTP / UI**
-- [ ] Action token endpoint `…/login-actions/action-token`
+- [x] Action token endpoint `…/login-actions/action-token` (confirmation in other browsers)
+- [x] Registration and credential reset entry points `…/login-actions/{registration,
+      reset-credentials}`; e-mails sent after commit
 - [ ] Admin: execute-actions e-mail for a user, SMTP test, resend verification
 - [ ] Pages: registration, choose user, "check your e-mail", verify-email, update-email, expired
-      link
+      link *(all but update-email done)*
 
 **Tests / docs**
 - [ ] Tests with a capturing `EmailSender`; SMTP adapter against a Mailpit container
-- [ ] `docs/migration/m11-email-registration.md`
+      *(verification, reset and registration journeys over HTTP done)*
+- [ ] `docs/migration/m11-email.md` *(e-mail, action tokens, verification, reset and
+      registration so far)*
 
 ### M12 — Account API
 
