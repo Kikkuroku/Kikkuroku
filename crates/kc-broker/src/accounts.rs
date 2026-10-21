@@ -1,4 +1,7 @@
-use kc_model::{FederatedIdentity, Realm, User, Username};
+use std::collections::BTreeSet;
+
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_model::{FederatedIdentity, Realm, User, UserId, Username};
 use kc_storage::{ErrorKind, TenantTransaction};
 
 use crate::error::BrokerResult;
@@ -35,11 +38,43 @@ pub(crate) async fn candidates(
         Some(username) => tx.users().get_by_username(context, username).await?,
         None => None,
     };
+    let linked_elsewhere = linked_to_provider(
+        tx,
+        realm,
+        identity,
+        [&same_email, &same_username].into_iter().flatten(),
+    )
+    .await?;
     Ok(Candidates {
         linked,
         same_email,
         same_username,
+        linked_elsewhere,
     })
+}
+
+/// Those of `users` linked to another identity of the identity's provider.
+async fn linked_to_provider<'a>(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    identity: &BrokeredIdentity,
+    users: impl IntoIterator<Item = &'a User>,
+) -> BrokerResult<BTreeSet<UserId>> {
+    let ids: BTreeSet<UserId> = users.into_iter().map(|user| user.id).collect();
+    stream::iter(ids)
+        .then(|id| async move {
+            tx.federated_identities()
+                .get(realm.context(), id, &identity.provider)
+                .await
+                .map(|link| {
+                    link.filter(|link| link.subject != identity.subject)
+                        .map(|_| id)
+                })
+        })
+        .try_filter_map(|id| async move { Ok(id) })
+        .try_collect()
+        .await
+        .map_err(Into::into)
 }
 
 /// Stores `user` as a member of the realm's default groups, with the mapped roles, linked to

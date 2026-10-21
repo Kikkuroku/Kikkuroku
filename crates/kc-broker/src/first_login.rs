@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use kc_model::{Email, RealmContext, Timestamp, User, UserEmail, UserId, Username};
 
 use crate::identity::BrokeredIdentity;
@@ -12,6 +14,8 @@ pub struct Candidates {
     pub same_email: Option<User>,
     /// The user with the username a new account would get.
     pub same_username: Option<User>,
+    /// Matching users already linked to another identity of the same provider.
+    pub linked_elsewhere: BTreeSet<UserId>,
 }
 
 /// What a brokered login leads to.
@@ -35,19 +39,25 @@ pub enum Decision {
 pub enum Refusal {
     /// The matching account is disabled.
     UserDisabled,
+    /// The matching account is linked to another identity of the same provider.
+    AlreadyLinked,
     /// No valid username can be derived for a new account.
     InvalidUsername,
 }
 
 /// First broker login: an existing link signs in; an account with the same verified e-mail is
 /// linked only when `mapped` holds a trusted, verified e-mail; any other match needs the
-/// account's owner; otherwise `new_user` is created.
+/// account's owner; otherwise `new_user` is created. Disabled accounts and accounts linked to
+/// another identity of the provider are refused.
 pub fn decide(candidates: Candidates, mapped: &MappedUser, new_user: Option<User>) -> Decision {
+    let linked_elsewhere = candidates.linked_elsewhere.clone();
     let enabled = |user: User, decision: fn(User) -> Decision| {
-        if user.enabled {
-            decision(user)
-        } else {
+        if !user.enabled {
             Decision::Refused(Refusal::UserDisabled)
+        } else if linked_elsewhere.contains(&user.id) {
+            Decision::Refused(Refusal::AlreadyLinked)
+        } else {
+            decision(user)
         }
     };
     match candidates {
@@ -240,6 +250,20 @@ mod tests {
         assert_eq!(
             decide(Candidates::default(), &mapped(true), Some(new.clone())),
             Decision::Create(new)
+        );
+    }
+
+    #[test]
+    fn accounts_linked_to_another_identity_are_refused() {
+        let jane = user("jane", None);
+        let candidates = Candidates {
+            same_username: Some(jane.clone()),
+            linked_elsewhere: [jane.id].into(),
+            ..Candidates::default()
+        };
+        assert_eq!(
+            decide(candidates, &mapped(true), None),
+            Decision::Refused(Refusal::AlreadyLinked)
         );
     }
 

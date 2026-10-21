@@ -285,3 +285,20 @@ async fn answers_that_do_not_verify_are_rejected() {
     let error = f.identify(first, &without_issuer).await.unwrap_err();
     assert_eq!(error.kind(), BrokerErrorKind::InvalidResponse);
 }
+
+#[tokio::test]
+async fn accounts_linked_to_another_identity_of_the_provider_are_refused() {
+    let f = Fixture::new(
+        [
+            jane(),
+            json!({ "sub": "u-9", "preferred_username": "jane", "email": "j@corp.example" }),
+        ],
+        |provider| provider,
+    )
+    .await;
+    signed_in(f.log_in("u-1").await);
+    assert_eq!(
+        f.log_in("u-9").await,
+        Arrival::Refused(Refusal::AlreadyLinked)
+    );
+}
