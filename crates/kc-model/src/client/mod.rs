@@ -11,12 +11,14 @@ pub use self::oidc::{
     AccessTokenFormat, BackchannelLogout, GrantType, HeadlessLogin, OidcSettings, WebOrigins,
 };
 use crate::Timestamp;
+use crate::acr::AcrLevels;
 use crate::client_scope::ScopeBinding;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::error::ValidationError;
 use crate::ids::{AuthenticationFlowId, ClientId, ClientScopeId, RealmId, RoleId, TenantId};
-use crate::names::ClientIdentifier;
+use crate::names::{AcrValue, ClientIdentifier};
 use crate::protocol_mapper::{ProtocolMapper, ProtocolMappers};
+use crate::realm::Realm;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Client {
@@ -121,6 +123,20 @@ impl Client {
         }
     }
 
+    /// The client's own `acr` mapping, else the realm's.
+    pub fn acr_levels<'a>(&'a self, realm: &'a Realm) -> &'a AcrLevels {
+        self.oidc()
+            .map(|settings| &settings.acr_levels)
+            .filter(|levels| !levels.is_empty())
+            .unwrap_or(&realm.acr_levels)
+    }
+
+    /// The `acr` values asked for when a request names none.
+    pub fn default_acr_values(&self) -> &[AcrValue] {
+        self.oidc()
+            .map_or(&[], |settings| settings.default_acr_values.as_slice())
+    }
+
     pub fn scopes_bound_as(
         &self,
         binding: ScopeBinding,
@@ -150,6 +166,7 @@ pub enum ClientProtocol {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assurance::AuthenticationLevel;
     use crate::context::TenantContext;
 
     fn client() -> Client {
@@ -172,6 +189,37 @@ mod tests {
             [scope]
         );
         assert!(client.is_public());
+    }
+
+    #[test]
+    fn clients_map_acr_values_or_use_the_realms_mapping() {
+        let client = client();
+        let gold = AcrValue::parse("gold").unwrap();
+        let realm = Realm {
+            acr_levels: [(gold.clone(), AuthenticationLevel::new(2))]
+                .into_iter()
+                .collect(),
+            ..Realm::new(
+                client.realm_id,
+                TenantContext::new(client.tenant_id),
+                "main".parse().unwrap(),
+            )
+        };
+        assert_eq!(
+            client.acr_levels(&realm).level_of(&gold),
+            Some(AuthenticationLevel::new(2))
+        );
+        let own = client.clone().with_oidc(OidcSettings {
+            acr_levels: [(gold.clone(), AuthenticationLevel::new(3))]
+                .into_iter()
+                .collect(),
+            ..OidcSettings::default()
+        });
+        assert_eq!(
+            own.acr_levels(&realm).level_of(&gold),
+            Some(AuthenticationLevel::new(3))
+        );
+        assert_eq!(client.default_acr_values(), Vec::<AcrValue>::new());
     }
 
     #[test]

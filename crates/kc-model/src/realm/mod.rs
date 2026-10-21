@@ -41,6 +41,7 @@ pub use self::webauthn::{
     AttestationConveyance, AuthenticatorAttachment, CoseAlgorithm, SignCountRegression,
     WebAuthnPolicy, WebAuthnRequirement,
 };
+use crate::acr::AcrLevels;
 use crate::client_scope::ScopeBinding;
 use crate::context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};
 use crate::ids::{ClientScopeId, GroupId, RealmId, RoleId, TenantId};
@@ -67,6 +68,8 @@ pub struct Realm {
     pub flows: FlowBindings,
     pub defaults: RealmDefaults,
     pub user_profile: UserProfileConfig,
+    /// The `acr` values of the realm's levels of authentication; clients may map their own.
+    pub acr_levels: AcrLevels,
     pub organizations_enabled: bool,
 }
 
@@ -95,6 +98,7 @@ impl Realm {
             flows: FlowBindings::default(),
             defaults: RealmDefaults::default(),
             user_profile: UserProfileConfig::default(),
+            acr_levels: AcrLevels::default(),
             organizations_enabled: false,
         }
     }

@@ -4,8 +4,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::acr::AcrLevels;
 use crate::error::ValidationError;
-use crate::names::WebOrigin;
+use crate::names::{AcrValue, WebOrigin};
 use crate::realm::SignatureAlgorithm;
 use crate::serde_util;
 use crate::vocabulary::grant_type;
@@ -32,6 +33,10 @@ pub struct OidcSettings {
     #[serde(with = "serde_util::option_secs")]
     pub access_token_lifespan: Option<Duration>,
     pub signature_algorithm: Option<SignatureAlgorithm>,
+    /// Replaces the realm's `acr` mapping when not empty.
+    pub acr_levels: AcrLevels,
+    /// Asked for when a request names no `acr` values.
+    pub default_acr_values: Vec<AcrValue>,
 }
 
 impl OidcSettings {
@@ -94,6 +99,8 @@ impl Default for OidcSettings {
             backchannel_logout: None,
             access_token_lifespan: None,
             signature_algorithm: None,
+            acr_levels: AcrLevels::default(),
+            default_acr_values: Vec::new(),
         }
     }
 }

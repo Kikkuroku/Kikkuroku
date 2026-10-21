@@ -5,6 +5,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::assurance::AuthenticationLevel;
 use crate::error::ValidationError;
 use crate::vocabulary::separator::{DOMAIN_LABEL, EMAIL_DOMAIN, GROUP_PATH};
 use crate::vocabulary::url_scheme;
@@ -26,6 +27,7 @@ mod max_len {
     pub(super) const GROUP_NAME: usize = 255;
     pub(super) const USERNAME: usize = 255;
     pub(super) const MESSAGE_KEY: usize = 128;
+    pub(super) const ACR_VALUE: usize = 255;
 }
 
 const HYPHEN: char = '-';
@@ -152,12 +154,16 @@ name_types! {
         field: "scope name",
         normalize: trimmed,
         validate: |field, v| {
-            bounded(field, v, max_len::SCOPE_NAME).and_then(|()| {
-                only(field, v, "visible ASCII characters except '\"' and '\\'", |c| {
-                    c.is_ascii_graphic() && !SCOPE_NAME_EXCLUDED.contains(&c)
-                })
-            })
+            bounded(field, v, max_len::SCOPE_NAME).and_then(|()| scope_token(field, v))
         },
+    }
+
+    /// An authentication context class reference (`acr`), e.g. `gold` or
+    /// `urn:mace:incommon:iap:silver`.
+    AcrValue {
+        field: "acr value",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::ACR_VALUE).and_then(|()| scope_token(field, v)),
     }
 
     Alias {
@@ -333,6 +339,23 @@ fn only(
         .all(predicate)
         .then_some(())
         .ok_or(ValidationError::characters(field, allowed))
+}
+
+/// A token of a space-delimited parameter such as `scope` (RFC 6749 `NQCHAR`).
+fn scope_token(field: &'static str, v: &str) -> Result<(), ValidationError> {
+    only(
+        field,
+        v,
+        "visible ASCII characters except '\"' and '\\'",
+        |c| c.is_ascii_graphic() && !SCOPE_NAME_EXCLUDED.contains(&c),
+    )
+}
+
+/// The level written as a number, for levels no mapping names.
+impl From<AuthenticationLevel> for AcrValue {
+    fn from(level: AuthenticationLevel) -> Self {
+        Self(level.to_string())
+    }
 }
 
 fn identifier(field: &'static str, v: &str) -> Result<(), ValidationError> {

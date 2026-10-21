@@ -4,7 +4,10 @@ use kc_model::realm::{
     AttributeDefinition, ProfileRole, RealmDefaults, UnmanagedAttributes, UserProfileConfig,
     Validation,
 };
-use kc_model::{GroupId, Locale, LocalizedTexts, Realm, RealmId, Role, RoleId};
+use kc_model::{
+    AcrLevels, AcrValue, AuthenticationLevel, GroupId, Locale, LocalizedTexts, OidcSettings, Realm,
+    RealmId, Role, RoleId,
+};
 
 use super::{Fixture, assert_kind, parse};
 use crate::{ErrorKind, Store};
@@ -135,6 +138,42 @@ pub async fn user_profile_round_trips(store: &dyn Store) {
     let stored = tx.realms().get(f.realm).await.unwrap().unwrap();
     assert_eq!(stored.user_profile, profile);
     assert_eq!(stored, updated);
+}
+
+pub async fn acr_mappings_round_trip(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let level = AuthenticationLevel::new;
+    let realm_levels: AcrLevels = [(parse("silver"), level(1)), (parse("gold"), level(2))]
+        .into_iter()
+        .collect();
+    let realm = tx.realms().get(f.realm).await.unwrap().unwrap();
+    let realm = tx
+        .realms()
+        .update(Realm {
+            acr_levels: realm_levels.clone(),
+            ..realm
+        })
+        .await
+        .unwrap();
+    let client = f.client("app").with_oidc(OidcSettings {
+        acr_levels: [(parse("platinum"), level(3))].into_iter().collect(),
+        default_acr_values: vec![parse("gold"), parse("platinum")],
+        ..OidcSettings::default()
+    });
+    let client = tx.clients().create(client).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let tx = f.tx(store).await;
+    let stored = tx.realms().get(f.realm).await.unwrap().unwrap();
+    assert_eq!(stored.acr_levels, realm_levels);
+    assert_eq!(stored, realm);
+    let stored_client = tx.clients().get(f.realm, client.id).await.unwrap().unwrap();
+    assert_eq!(stored_client, client);
+    assert_eq!(
+        stored_client.default_acr_values(),
+        [parse::<AcrValue>("gold"), parse("platinum")]
+    );
 }
 
 pub async fn localized_texts(store: &dyn Store) {

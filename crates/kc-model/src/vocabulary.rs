@@ -19,6 +19,7 @@ pub mod claim {
     pub const CODE_HASH: &str = "c_hash";
     pub const AUTH_TIME: &str = "auth_time";
     pub const ACR: &str = "acr";
+    pub const AMR: &str = "amr";
     pub const NAME: &str = "name";
     pub const GIVEN_NAME: &str = "given_name";
     pub const FAMILY_NAME: &str = "family_name";
@@ -154,6 +155,7 @@ pub mod authenticator {
     pub const CONDITIONAL_USER_ATTRIBUTE: &str = "conditional-user-attribute";
     pub const CONDITIONAL_CLIENT_SCOPE: &str = "conditional-client-scope";
     pub const CONDITIONAL_SUB_FLOW_EXECUTED: &str = "conditional-sub-flow-executed";
+    pub const CONDITIONAL_LEVEL_OF_AUTHENTICATION: &str = "conditional-level-of-authentication";
     pub const ALLOW_ACCESS: &str = "allow-access-authenticator";
     pub const DENY_ACCESS: &str = "deny-access-authenticator";
     pub const USERNAME_PASSWORD_FORM: &str = "auth-username-password-form";
@@ -204,6 +206,11 @@ pub mod authenticator {
         pub const ERROR_MESSAGE: &str = "error_message";
         /// `identity-provider-redirector`: the alias of the provider to use without a hint.
         pub const DEFAULT_PROVIDER: &str = "default_provider";
+        /// `conditional-level-of-authentication`: the level its sub-flow authenticates at.
+        pub const LEVEL: &str = "level";
+        /// `conditional-level-of-authentication`: seconds the level stays valid for later
+        /// logins; `0` counts it for the current login only.
+        pub const MAX_AGE: &str = "max_age";
     }
 
     /// Values of [`config::CHECK_RESULT`].
@@ -211,6 +218,30 @@ pub mod authenticator {
         pub const EXECUTED: &str = "executed";
         pub const NOT_EXECUTED: &str = "not-executed";
     }
+}
+
+/// Authentication method reference values (RFC 8176).
+pub mod amr {
+    pub const FACE: &str = "face";
+    pub const FINGERPRINT: &str = "fpt";
+    pub const GEOLOCATION: &str = "geo";
+    pub const HARDWARE_KEY: &str = "hwk";
+    pub const IRIS: &str = "iris";
+    pub const KNOWLEDGE_BASED: &str = "kba";
+    pub const MULTIPLE_CHANNELS: &str = "mca";
+    pub const MULTIPLE_FACTORS: &str = "mfa";
+    pub const ONE_TIME_PASSWORD: &str = "otp";
+    pub const PIN: &str = "pin";
+    pub const PASSWORD: &str = "pwd";
+    pub const RISK_BASED: &str = "rba";
+    pub const RETINA: &str = "retina";
+    pub const SMART_CARD: &str = "sc";
+    pub const SMS: &str = "sms";
+    pub const SOFTWARE_KEY: &str = "swk";
+    pub const TELEPHONE: &str = "tel";
+    pub const USER_PRESENCE: &str = "user";
+    pub const VOICE: &str = "vbm";
+    pub const WINDOWS_INTEGRATED: &str = "wia";
 }
 
 /// Aliases (and provider ids) of the built-in required actions.

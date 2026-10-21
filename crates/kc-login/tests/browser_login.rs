@@ -206,7 +206,9 @@ impl Fixture {
             panic!("a page was expected, got {:?}", login.outcome)
         };
         self.with_browser(jar, async |browser| {
-            self.service.answer(browser, *session, form).await.unwrap()
+            Box::pin(self.service.answer(browser, *session, form))
+                .await
+                .unwrap()
         })
         .await
     }

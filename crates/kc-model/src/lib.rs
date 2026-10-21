@@ -1,3 +1,5 @@
+mod acr;
+mod assurance;
 mod authentication;
 mod authentication_session;
 mod client;
@@ -31,6 +33,10 @@ pub mod vocabulary;
 
 use std::collections::BTreeMap;
 
+pub use acr::{AcrLevels, RequestedAcr, RequestedLevel};
+pub use assurance::{
+    Assurance, AuthenticationLevel, AuthenticationLevels, AuthenticationMethod, UnknownMethod,
+};
 pub use authentication::{
     AuthenticationFlow, FlowKind, FlowStep, Requirement, StepAction, SubFlow,
 };
@@ -62,8 +68,8 @@ pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
 pub use localized_texts::LocalizedTexts;
 pub use names::{
-    Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale, MessageKey,
-    ProviderId, RealmName, RoleName, ScopeName, TenantName, Username, WebOrigin,
+    AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
+    MessageKey, ProviderId, RealmName, RoleName, ScopeName, TenantName, Username, WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, MembershipType, Organization, OrganizationDomain,

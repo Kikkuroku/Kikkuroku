@@ -86,6 +86,7 @@ macro_rules! conformance_tests {
             required_actions,
             components,
             user_profile_round_trips,
+            acr_mappings_round_trip,
             localized_texts,
             client_initial_access,
             revoked_tokens,

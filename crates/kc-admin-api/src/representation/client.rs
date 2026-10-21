@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kc_crypto::JwkSet;
 use kc_model::{
-    AccessTokenFormat, AuthenticationFlowId, BackchannelLogout, Client, ClientAuthentication,
-    ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType, HeadlessLogin, JwksSource,
-    OidcSettings, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
+    AccessTokenFormat, AcrLevels, AcrValue, AuthenticationFlowId, BackchannelLogout, Client,
+    ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType,
+    HeadlessLogin, JwksSource, OidcSettings, ScopeBinding, Secret, SecretHash, StoredSecret,
+    Timestamp, WebOrigin, WebOrigins,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -117,6 +118,10 @@ pub struct OidcRepresentation {
     pub access_token_lifespan_seconds: Option<u64>,
     /// `None`: the realm's algorithm.
     pub signature_algorithm: Option<SigningAlgorithm>,
+    /// `acr` values and the levels of authentication they stand for; empty: the realm's.
+    pub acr_levels: AcrLevels,
+    /// Asked for when a request names no `acr` values.
+    pub default_acr_values: Vec<AcrValue>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -272,6 +277,8 @@ impl From<&OidcSettings> for OidcRepresentation {
             }),
             access_token_lifespan_seconds: oidc.access_token_lifespan.map(seconds),
             signature_algorithm: oidc.signature_algorithm.map(Into::into),
+            acr_levels: oidc.acr_levels.clone(),
+            default_acr_values: oidc.default_acr_values.clone(),
         }
     }
 }
@@ -321,6 +328,8 @@ impl OidcRepresentation {
             }),
             access_token_lifespan: self.access_token_lifespan_seconds.map(from_seconds),
             signature_algorithm: self.signature_algorithm.map(Into::into),
+            acr_levels: self.acr_levels,
+            default_acr_values: self.default_acr_values,
         };
         validated(settings, errors)
     }
