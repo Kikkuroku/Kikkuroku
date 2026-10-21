@@ -1640,6 +1640,7 @@ dependencies = [
  "chrono",
  "data-encoding",
  "kc-model",
+ "proptest",
  "serde",
  "serde_json",
  "url",
