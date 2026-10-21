@@ -161,6 +161,7 @@ pub mod authenticator {
     pub const PASSWORD_FORM: &str = "auth-password-form";
     pub const OTP_FORM: &str = "auth-otp-form";
     pub const WEBAUTHN: &str = "webauthn-authenticator";
+    pub const WEBAUTHN_PASSWORDLESS: &str = "webauthn-authenticator-passwordless";
     pub const RECOVERY_CODE_FORM: &str = "auth-recovery-authn-code-form";
     pub const REGISTRATION_PAGE_FORM: &str = "registration-page-form";
     pub const REGISTRATION_USER_CREATION: &str = "registration-user-creation";

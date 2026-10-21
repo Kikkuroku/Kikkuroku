@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::context::{RealmContext, impl_realm_scoped};
+use crate::credential::CredentialKind;
 use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantId, UserId};
 use crate::names::{Alias, Locale};
 use crate::secret::SecretHash;
@@ -138,6 +139,9 @@ pub struct FlowProgress {
     pub statuses: BTreeMap<FlowStepId, StepStatus>,
     /// The step whose page is shown, when the flow waits for the user.
     pub current: Option<FlowStepId>,
+    /// The kinds of credentials the user proved to have in this session.
+    #[serde(default)]
+    pub verified: BTreeSet<CredentialKind>,
 }
 
 impl FlowProgress {
@@ -158,6 +162,14 @@ impl FlowProgress {
     pub fn waiting_at(self, step: Option<FlowStepId>) -> Self {
         Self {
             current: step,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_verified(self, kind: CredentialKind) -> Self {
+        Self {
+            verified: self.verified.into_iter().chain([kind]).collect(),
             ..self
         }
     }

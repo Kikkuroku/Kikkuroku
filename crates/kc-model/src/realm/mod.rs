@@ -38,8 +38,8 @@ pub use self::user_profile::{
     ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
 };
 pub use self::webauthn::{
-    AttestationConveyance, AuthenticatorAttachment, CoseAlgorithm, WebAuthnPolicy,
-    WebAuthnRequirement,
+    AttestationConveyance, AuthenticatorAttachment, CoseAlgorithm, SignCountRegression,
+    WebAuthnPolicy, WebAuthnRequirement,
 };
 use crate::client_scope::ScopeBinding;
 use crate::context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};

@@ -27,6 +27,7 @@ pub struct WebAuthnPolicy {
     /// Empty: any authenticator model.
     pub acceptable_aaguids: BTreeSet<Uuid>,
     pub extra_origins: BTreeSet<Url>,
+    pub sign_count_regression: SignCountRegression,
 }
 
 impl WebAuthnPolicy {
@@ -54,6 +55,7 @@ impl Default for WebAuthnPolicy {
             avoid_same_authenticator: false,
             acceptable_aaguids: BTreeSet::new(),
             extra_origins: BTreeSet::new(),
+            sign_count_regression: SignCountRegression::default(),
         }
     }
 }
@@ -96,4 +98,16 @@ pub enum WebAuthnRequirement {
     Required,
     Preferred,
     Discouraged,
+}
+
+/// What a signature counter that did not increase means: authenticators with counters count
+/// every signature, so a counter at or below the stored one hints at a cloned authenticator.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignCountRegression {
+    /// The assertion is rejected.
+    #[default]
+    Reject,
+    /// The assertion is accepted and the regression logged.
+    Accept,
 }

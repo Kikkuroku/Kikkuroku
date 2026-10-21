@@ -124,8 +124,51 @@ pub struct WebAuthnCredential {
     pub credential_id: String,
     /// COSE key, base64url.
     pub public_key: String,
+    /// `None` when the authenticator does not name its model (all-zero AAGUID).
     pub aaguid: Option<Uuid>,
     pub sign_count: u32,
-    pub transports: BTreeSet<String>,
+    pub transports: BTreeSet<AuthenticatorTransport>,
+    pub backup: BackupState,
+    pub attestation: AttestationFormat,
     pub passkey: bool,
+}
+
+/// How the browser can reach an authenticator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AuthenticatorTransport {
+    Usb,
+    Nfc,
+    Ble,
+    SmartCard,
+    Hybrid,
+    Internal,
+}
+
+/// Whether a credential's key can leave its authenticator (WebAuthn backup eligibility and
+/// backup state).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupState {
+    /// Bound to one authenticator.
+    SingleDevice,
+    /// May be synced, but is not yet.
+    NotBackedUp,
+    BackedUp,
+}
+
+impl BackupState {
+    /// The key may be synced to other devices.
+    pub const fn is_eligible(self) -> bool {
+        !matches!(self, Self::SingleDevice)
+    }
+}
+
+/// The attestation statement the authenticator gave at registration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AttestationFormat {
+    None,
+    Packed,
+    FidoU2f,
 }

@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use kc_model::realm::{EmailUsage, LoginSettings};
 use kc_model::{
-    Credential, CredentialData, CredentialId, FederatedIdentity, MembershipType,
-    OrganizationMember, OtpCredential, OtpMode, Realm, RoleId, Secret, SecretHash, User,
-    UserConsent, UserId, UserOrigin, WebAuthnCredential,
+    AttestationFormat, AuthenticatorTransport, BackupState, Credential, CredentialData,
+    CredentialId, FederatedIdentity, MembershipType, OrganizationMember, OtpCredential, OtpMode,
+    Realm, RoleId, Secret, SecretHash, User, UserConsent, UserId, UserOrigin, WebAuthnCredential,
 };
 
 use super::{Fixture, assert_kind, at, expect_err, parse};
@@ -368,7 +368,9 @@ pub async fn credentials(store: &dyn Store) {
                 public_key: "a2V5".into(),
                 aaguid: None,
                 sign_count: 0,
-                transports: BTreeSet::from(["internal".to_owned()]),
+                transports: BTreeSet::from([AuthenticatorTransport::Internal]),
+                backup: BackupState::BackedUp,
+                attestation: AttestationFormat::None,
                 passkey: true,
             }),
         ))
