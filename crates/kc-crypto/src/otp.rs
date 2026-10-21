@@ -47,7 +47,8 @@ pub fn totp_step(now: Timestamp, period: Duration) -> u64 {
 }
 
 /// The credential to store after `code` was accepted, or `None` when it is rejected. TOTP codes
-/// of already used steps are rejected unless `reusable`; HOTP counters move past the match.
+/// of already used steps are rejected unless `reusable`; HOTP counters move past the match, and
+/// a code that would leave no counter to move to is rejected.
 pub fn verify(
     credential: &OtpCredential,
     code: &str,
@@ -80,10 +81,9 @@ pub fn verify(
         }
         OtpMode::Hotp { counter } => (counter..=counter.saturating_add(window))
             .find(|&candidate| matches(candidate))
-            .map(|accepted| OtpCredential {
-                mode: OtpMode::Hotp {
-                    counter: accepted + 1,
-                },
+            .and_then(|accepted| accepted.checked_add(1))
+            .map(|next| OtpCredential {
+                mode: OtpMode::Hotp { counter: next },
                 ..credential.clone()
             }),
     })
@@ -226,6 +226,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(next.map(|c| c.mode), Some(OtpMode::Hotp { counter: 3 }));
+    }
+
+    #[test]
+    fn hotp_rejects_the_last_counter() {
+        let last = hotp(RFC_SECRET, u64::MAX, OtpDigits::Six, OtpAlgorithm::Sha1);
+        let credential = credential(OtpMode::Hotp {
+            counter: u64::MAX - 1,
+        });
+        assert_eq!(verify(&credential, &last, at(0), 1, false).unwrap(), None);
+        let before = hotp(RFC_SECRET, u64::MAX - 1, OtpDigits::Six, OtpAlgorithm::Sha1);
+        assert_eq!(
+            verify(&credential, &before, at(0), 1, false)
+                .unwrap()
+                .map(|c| c.mode),
+            Some(OtpMode::Hotp { counter: u64::MAX })
+        );
     }
 
     #[test]
