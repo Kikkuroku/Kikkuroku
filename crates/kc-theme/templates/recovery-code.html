@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert %}
+{% block content %}
+<h2>{{ msg.recoveryCodeTitle }}</h2>
+{{ alert(page.message) }}
+<form method="post" action="{{ action }}">
+<label for="recoveryCodeInput">{{ msg.recoveryCodePrompt }}</label>
+<input id="recoveryCodeInput" name="recoveryCodeInput" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autofocus required>
+<button type="submit">{{ msg.doLogIn }}</button>
+</form>
+{% endblock %}

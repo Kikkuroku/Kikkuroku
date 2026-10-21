@@ -1,6 +1,8 @@
 use kc_authn::{Message, Page};
-use kc_model::{Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
-use kc_theme::{Audience, Links, PageRenderer, Theme, View};
+use kc_crypto::webauthn::{Challenge, CreationOptions, RelyingParty, RequestOptions, UserEntity};
+use kc_model::realm::WebAuthnPolicy;
+use kc_model::{Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId};
+use kc_theme::{Audience, Links, PageRenderer, Theme, View, WEBAUTHN_SCRIPT, WEBAUTHN_SCRIPT_HASH};
 use url::Url;
 
 const ACTION: &str = "/t/acme/realms/main/login-actions/authenticate?session=1";
@@ -174,6 +176,146 @@ fn script_hashes_match_the_scripts() {
         kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT_HASH,
         script_hash(kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT)
     );
+    assert_eq!(WEBAUTHN_SCRIPT_HASH, script_hash(WEBAUTHN_SCRIPT));
+}
+
+fn relying_party() -> RelyingParty {
+    RelyingParty::new(
+        &WebAuthnPolicy::default(),
+        &Url::parse("https://idp.example").unwrap(),
+    )
+    .unwrap()
+}
+
+fn request_options() -> RequestOptions {
+    RequestOptions::new(
+        &WebAuthnPolicy::default(),
+        &relying_party(),
+        &Challenge::generate().unwrap(),
+        Vec::new(),
+    )
+}
+
+/// The decoded value of the `data-options` attribute.
+fn data_options(html: &str) -> serde_json::Value {
+    let start = html.find(r#"data-options=""#).unwrap() + r#"data-options=""#.len();
+    let end = start + html[start..].find('"').unwrap();
+    let decoded = html[start..end]
+        .replace("&quot;", "\"")
+        .replace("&#x27;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    serde_json::from_str(&decoded).unwrap()
+}
+
+fn flow(page: &Page) -> String {
+    render(
+        View::Flow {
+            page,
+            action: ACTION,
+            links: Links::default(),
+        },
+        "en",
+        &StringMap::new(),
+    )
+}
+
+#[test]
+fn webauthn_pages_carry_their_options_and_the_hashed_script() {
+    let options = request_options();
+    let authenticate = Page::SecurityKey {
+        options: options.clone(),
+        message: Some(Message::InvalidWebAuthn),
+    };
+    let html = flow(&authenticate);
+    assert!(html.contains("Use your security key"));
+    assert!(html.contains("could not be verified"));
+    assert!(html.contains(r#"data-mode="get""#));
+    assert_eq!(data_options(&html), serde_json::to_value(&options).unwrap());
+    assert!(html.contains(WEBAUTHN_SCRIPT));
+
+    let creation = CreationOptions::new(
+        &WebAuthnPolicy::passwordless(),
+        &relying_party(),
+        UserEntity::new(b"user", "jane", "Jane \"<Doe>\""),
+        &Challenge::generate().unwrap(),
+        Vec::new(),
+    );
+    let register = Page::RegisterPasskey {
+        options: Box::new(creation.clone()),
+        message: None,
+    };
+    let html = flow(&register);
+    assert!(html.contains("Create a passkey"));
+    assert!(html.contains(r#"data-mode="create""#));
+    assert!(html.contains(r#"name="attestationObject""#));
+    assert_eq!(
+        data_options(&html),
+        serde_json::to_value(&creation).unwrap()
+    );
+    assert!(!html.contains("<Doe>"));
+}
+
+#[test]
+fn login_pages_offer_passkey_autofill_only_when_asked() {
+    let with = Page::Login {
+        username: None,
+        message: None,
+        passkey: Some(request_options()),
+    };
+    let html = flow(&with);
+    assert!(html.contains(r#"autocomplete="username webauthn""#));
+    assert!(html.contains(r#"data-mode="conditional""#));
+    let without = Page::Username {
+        username: None,
+        message: None,
+        passkey: None,
+    };
+    let html = flow(&without);
+    assert!(!html.contains("webauthn"));
+    assert!(!html.contains("<script>"));
+
+    let theme = Theme::built_in().unwrap();
+    let hash = |page: &Page| {
+        theme.script_hash(View::Flow {
+            page,
+            action: ACTION,
+            links: Links::default(),
+        })
+    };
+    assert_eq!(hash(&with), Some(WEBAUTHN_SCRIPT_HASH));
+    assert_eq!(hash(&without), None);
+    assert_eq!(hash(&Page::Otp { message: None }), None);
+}
+
+#[test]
+fn recovery_codes_are_listed_with_a_confirmation() {
+    let page = Page::ConfigureRecoveryCodes {
+        codes: vec![
+            Secret::new("ABCD-EFGH-IJKL-MNOP"),
+            Secret::new("QRST-UVWX-YZ23-4567"),
+        ],
+        message: Some(Message::RecoveryCodesNotSaved),
+    };
+    let html = render(
+        View::Flow {
+            page: &page,
+            action: ACTION,
+            links: Links::default(),
+        },
+        "pl",
+        &StringMap::new(),
+    );
+    assert!(html.contains("<code>ABCD-EFGH-IJKL-MNOP</code>"));
+    assert!(html.contains("<code>QRST-UVWX-YZ23-4567</code>"));
+    assert!(html.contains(r#"name="recoveryCodesSaved""#));
+    assert!(html.contains("Potwierdź, że zapisałeś kody."));
+    let input = flow(&Page::RecoveryCode {
+        message: Some(Message::InvalidRecoveryCode),
+    });
+    assert!(input.contains(r#"name="recoveryCodeInput""#));
+    assert!(input.contains("Invalid recovery code."));
 }
 
 #[test]

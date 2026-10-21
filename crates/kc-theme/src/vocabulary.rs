@@ -19,6 +19,10 @@ pub mod template {
     pub const VERIFY_EMAIL: &str = "verify-email.html";
     pub const INFO: &str = "info.html";
     pub const CONFIRM_LINK: &str = "confirm-link.html";
+    pub const WEBAUTHN_AUTHENTICATE: &str = "webauthn-authenticate.html";
+    pub const WEBAUTHN_REGISTER: &str = "webauthn-register.html";
+    pub const RECOVERY_CODE: &str = "recovery-code.html";
+    pub const CONFIGURE_RECOVERY_CODES: &str = "configure-recovery-codes.html";
     pub const ERROR: &str = "error.html";
     pub const LOGOUT_CONFIRM: &str = "logout-confirm.html";
     pub const FRONTCHANNEL_LOGOUT: &str = "frontchannel-logout.html";

@@ -2,7 +2,7 @@ use std::iter;
 
 use kc_authn::{FormError, FormField, Message, Page};
 use kc_core::PolicyViolation;
-use kc_model::StringMap;
+use kc_model::{Secret, StringMap};
 use serde::Serialize;
 
 use crate::vocabulary::{autocomplete, violation};
@@ -13,6 +13,18 @@ use crate::vocabulary::{autocomplete, violation};
 pub(crate) enum PageModel<'a> {
     Login {
         username: Option<&'a str>,
+        message: Option<&'static str>,
+        /// WebAuthn request options for passkey autofill, as JSON.
+        passkey: Option<String>,
+    },
+    /// A WebAuthn ceremony; `options` as JSON.
+    WebAuthn {
+        passkey: bool,
+        options: String,
+        message: Option<&'static str>,
+    },
+    RecoveryCodes {
+        codes: Vec<&'a str>,
         message: Option<&'static str>,
     },
     Message {
@@ -97,20 +109,54 @@ impl<'a> PageModel<'a> {
     pub(crate) fn of(page: &'a Page, messages: &StringMap) -> Self {
         match page {
             Page::Login {
-                username, message, ..
+                username,
+                message,
+                passkey,
             }
             | Page::Username {
-                username, message, ..
-            }
-            | Page::ResetCredentials { username, message } => Self::Login {
+                username,
+                message,
+                passkey,
+            } => Self::Login {
                 username: username.as_deref(),
                 message: key(*message),
+                passkey: passkey.as_ref().map(json),
+            },
+            Page::ResetCredentials { username, message } => Self::Login {
+                username: username.as_deref(),
+                message: key(*message),
+                passkey: None,
             },
             Page::Password { username, message } => Self::Login {
                 username: Some(username),
                 message: key(*message),
+                passkey: None,
             },
-            Page::Otp { message } => Self::Message {
+            Page::Otp { message } | Page::RecoveryCode { message } => Self::Message {
+                message: key(*message),
+            },
+            Page::SecurityKey { options, message } => Self::WebAuthn {
+                passkey: false,
+                options: json(options),
+                message: key(*message),
+            },
+            Page::Passkey { options, message } => Self::WebAuthn {
+                passkey: true,
+                options: json(options),
+                message: key(*message),
+            },
+            Page::RegisterSecurityKey { options, message } => Self::WebAuthn {
+                passkey: false,
+                options: json(options),
+                message: key(*message),
+            },
+            Page::RegisterPasskey { options, message } => Self::WebAuthn {
+                passkey: true,
+                options: json(options),
+                message: key(*message),
+            },
+            Page::ConfigureRecoveryCodes { codes, message } => Self::RecoveryCodes {
+                codes: codes.iter().map(Secret::expose).collect(),
                 message: key(*message),
             },
             Page::UpdatePassword {
@@ -154,6 +200,11 @@ impl<'a> PageModel<'a> {
             },
         }
     }
+}
+
+/// WebAuthn options as the browser script reads them.
+fn json(options: &impl Serialize) -> String {
+    serde_json::to_string(options).unwrap_or_default()
 }
 
 /// Smallest QR module size in pixels.

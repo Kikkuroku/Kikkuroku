@@ -1,15 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert, flow_links %}
+{% from "macros.html" import alert, flow_links, passkey_autofill %}
 {% block content %}
 <h2>{{ msg.loginTitle }}</h2>
 {{ alert(page.message) }}
 <form method="post" action="{{ action }}">
 <label for="username">{{ msg.usernameOrEmail }}</label>
-<input id="username" name="username" value="{{ page.username or "" }}" autocomplete="username" autofocus required>
+<input id="username" name="username" value="{{ page.username or "" }}" autocomplete="username{% if page.passkey %} webauthn{% endif %}" autofocus required>
 <label for="password">{{ msg.password }}</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required>
 {% if realm.remember_me %}<label><input type="checkbox" name="rememberMe" value="on"> {{ msg.rememberMe }}</label>{% endif %}
 <button type="submit">{{ msg.doLogIn }}</button>
 </form>
 {{ flow_links(links) }}
+{{ passkey_autofill(page.passkey) }}
 {% endblock %}

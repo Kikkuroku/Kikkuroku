@@ -32,6 +32,13 @@ pub const FRONTCHANNEL_LOGOUT_SCRIPT: &str =
 /// The CSP source expression of [`FRONTCHANNEL_LOGOUT_SCRIPT`]'s SHA-256 hash.
 pub const FRONTCHANNEL_LOGOUT_SCRIPT_HASH: &str =
     "'sha256-UNpsYhwAOl06syYlOScn+8CXkYBKvohokdbMrOs1AUc='";
+/// Runs WebAuthn ceremonies (`navigator.credentials`) for the security key, passkey and
+/// passkey autofill pages; pages that embed it need `script-src` to allow
+/// [`WEBAUTHN_SCRIPT_HASH`].
+pub const WEBAUTHN_SCRIPT: &str = include_str!("../static/webauthn.js");
+
+/// The CSP source expression of [`WEBAUTHN_SCRIPT`]'s SHA-256 hash.
+pub const WEBAUTHN_SCRIPT_HASH: &str = "'sha256-QDYvev08bhFEPkv1V/XhuzeIQ0GGXYINeEfuoTSvx2E='";
 
 /// A page the server shows in the browser.
 #[derive(Debug, Clone, Copy)]
@@ -108,6 +115,9 @@ pub trait PageRenderer: Send + Sync {
 
     /// Locales the renderer has texts for.
     fn locales(&self) -> Vec<&str>;
+
+    /// The CSP source expression of the script `view` embeds, if it embeds one.
+    fn script_hash(&self, view: View<'_>) -> Option<&'static str>;
 }
 
 /// The built-in theme: minijinja templates with HTML auto-escaping and JSON message bundles.
@@ -127,7 +137,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 23] = [
+const TEMPLATES: [(&str, &str); 27] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -175,6 +185,22 @@ const TEMPLATES: [(&str, &str); 23] = [
     (
         template::DEVICE_APPROVED,
         include_str!("../templates/device-approved.html"),
+    ),
+    (
+        template::WEBAUTHN_AUTHENTICATE,
+        include_str!("../templates/webauthn-authenticate.html"),
+    ),
+    (
+        template::WEBAUTHN_REGISTER,
+        include_str!("../templates/webauthn-register.html"),
+    ),
+    (
+        template::RECOVERY_CODE,
+        include_str!("../templates/recovery-code.html"),
+    ),
+    (
+        template::CONFIGURE_RECOVERY_CODES,
+        include_str!("../templates/configure-recovery-codes.html"),
     ),
     (template::ERROR, include_str!("../templates/error.html")),
     (
@@ -274,6 +300,7 @@ impl PageRenderer for Theme {
                     action => action,
                     links => Value::from(Serde(&links)),
                     script => script_of(view),
+                    webauthn_script => WEBAUTHN_SCRIPT,
                 })
             })
             .map_err(|err| ThemeError(Box::new(err)))
@@ -282,6 +309,33 @@ impl PageRenderer for Theme {
     fn locales(&self) -> Vec<&str> {
         self.bundles.keys().copied().collect()
     }
+
+    fn script_hash(&self, view: View<'_>) -> Option<&'static str> {
+        match view {
+            View::FormPost { .. } => Some(FORM_POST_SCRIPT_HASH),
+            View::FrontchannelLogout { .. } => Some(FRONTCHANNEL_LOGOUT_SCRIPT_HASH),
+            View::Flow { page, .. } if runs_webauthn(page) => Some(WEBAUTHN_SCRIPT_HASH),
+            _ => None,
+        }
+    }
+}
+
+fn runs_webauthn(page: &Page) -> bool {
+    matches!(
+        page,
+        Page::SecurityKey { .. }
+            | Page::Passkey { .. }
+            | Page::RegisterSecurityKey { .. }
+            | Page::RegisterPasskey { .. }
+            | Page::Login {
+                passkey: Some(_),
+                ..
+            }
+            | Page::Username {
+                passkey: Some(_),
+                ..
+            }
+    )
 }
 
 /// The template of `view`, what it sees as `page`, and where its form posts to.
@@ -382,6 +436,12 @@ fn template_of(page: &Page) -> &'static str {
         Page::ResetCredentials { .. } => template::RESET_CREDENTIALS,
         Page::EmailSent => template::EMAIL_SENT,
         Page::VerifyEmail { .. } => template::VERIFY_EMAIL,
+        Page::SecurityKey { .. } | Page::Passkey { .. } => template::WEBAUTHN_AUTHENTICATE,
+        Page::RegisterSecurityKey { .. } | Page::RegisterPasskey { .. } => {
+            template::WEBAUTHN_REGISTER
+        }
+        Page::RecoveryCode { .. } => template::RECOVERY_CODE,
+        Page::ConfigureRecoveryCodes { .. } => template::CONFIGURE_RECOVERY_CODES,
         _ => template::ERROR,
     }
 }

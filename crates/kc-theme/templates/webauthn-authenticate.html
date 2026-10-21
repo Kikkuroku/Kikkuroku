@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert, assertion_fields %}
+{% block content %}
+<h2>{% if page.passkey %}{{ msg.passkeyLoginTitle }}{% else %}{{ msg.securityKeyLoginTitle }}{% endif %}</h2>
+{{ alert(page.message) }}
+<p>{% if page.passkey %}{{ msg.passkeyLoginHint }}{% else %}{{ msg.securityKeyLoginHint }}{% endif %}</p>
+<form id="webauthn" method="post" action="{{ action }}" data-mode="get" data-options="{{ page.options }}">
+{{ assertion_fields() }}
+<button type="submit" autofocus>{% if page.passkey %}{{ msg.passkeyDoAuthenticate }}{% else %}{{ msg.securityKeyDoAuthenticate }}{% endif %}</button>
+</form>
+<noscript><p class="alert">{{ msg.webauthnNeedsScript }}</p></noscript>
+<script>{{ webauthn_script | safe }}</script>
+{% endblock %}
