@@ -8,10 +8,10 @@ use kc_model::{
     ClientInitialAccessId, ClientScope, ClientScopeId, Component, ComponentId, Credential,
     CredentialData, CredentialId, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider,
     IdentityProviderId, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
-    LocalizedTexts, MembershipType, Organization, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, Realm, RealmId, RequiredAction,
-    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, SecretHash, Tenant, TenantId,
-    Timestamp, User, UserConsent, UserId, UserOrigin,
+    KeyAlgorithm, KeyMaterial, LocalizedTexts, MembershipType, Organization, OrganizationDomain,
+    OrganizationId, OrganizationInvitation, OrganizationInvitationId, Realm, RealmId, RealmKey,
+    RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret,
+    SecretHash, Tenant, TenantId, Timestamp, User, UserConsent, UserId, UserOrigin,
 };
 use kc_storage::Store;
 use sqlx::error::DatabaseError;
@@ -238,6 +238,17 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             context,
             "jti-1",
             at() + Duration::days(1),
+        ))
+        .await
+        .unwrap();
+    tx.keys()
+        .create(RealmKey::new(
+            RealmKeyId::generate(),
+            context,
+            "rs-1",
+            KeyAlgorithm::Rs256,
+            KeyMaterial::Pkcs8(Secret::new("pkcs8")),
+            at(),
         ))
         .await
         .unwrap();

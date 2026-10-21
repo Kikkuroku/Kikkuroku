@@ -1,16 +1,33 @@
 use std::future::Future;
 
-use kc_model::{Realm, RealmId, RealmName, Tenant, TenantContext};
+use kc_crypto::{CryptoResult, generate_key};
+use kc_model::{
+    KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey, RealmKeyId, RealmName, Tenant,
+    TenantContext, Timestamp,
+};
 use kc_storage::{StorageResult, Store, TenantTransaction};
 
 use crate::blueprint::RealmBlueprint;
 
-/// Creates the realm and its built-in entities within `tx`.
+/// Fresh signing keys for a new realm: RS256 for tokens, HS512 for internal tokens.
+pub fn default_keys(realm: RealmContext, created_at: Timestamp) -> CryptoResult<Vec<RealmKey>> {
+    [KeyAlgorithm::Rs256, KeyAlgorithm::Hs512]
+        .into_iter()
+        .map(|algorithm| {
+            generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
+                .map(|key| key.with_priority(100))
+        })
+        .collect()
+}
+
+/// Creates the realm, its built-in entities and `keys` within `tx`.
 pub async fn create_realm(
     tx: &dyn TenantTransaction,
     blueprint: RealmBlueprint,
+    keys: Vec<RealmKey>,
 ) -> StorageResult<Realm> {
     tx.realms().create(blueprint.unwired_realm()).await?;
+    create_each(keys, |key| tx.keys().create(key)).await?;
     create_each(blueprint.roles, |role| tx.roles().create(role)).await?;
     create_each(blueprint.client_scopes, |scope| {
         tx.client_scopes().create(scope)
@@ -34,12 +51,13 @@ pub async fn provision_tenant(
     tenant: Tenant,
     realm_id: RealmId,
     realm_name: RealmName,
+    keys: Vec<RealmKey>,
 ) -> StorageResult<(Tenant, Realm)> {
     let sys = store.begin_system().await?;
     let tenant = sys.tenants().create(tenant).await?;
     sys.commit().await?;
     let blueprint = RealmBlueprint::new(Realm::new(realm_id, tenant.context(), realm_name));
-    match create_committed(store, tenant.context(), blueprint).await {
+    match create_committed(store, tenant.context(), blueprint, keys).await {
         Ok(realm) => Ok((tenant, realm)),
         Err(err) => {
             let _compensated = delete_tenant(store, &tenant).await;
@@ -52,9 +70,10 @@ async fn create_committed(
     store: &dyn Store,
     tenant: TenantContext,
     blueprint: RealmBlueprint,
+    keys: Vec<RealmKey>,
 ) -> StorageResult<Realm> {
     let tx = store.begin(tenant).await?;
-    let realm = create_realm(tx.as_ref(), blueprint).await?;
+    let realm = create_realm(tx.as_ref(), blueprint, keys).await?;
     tx.commit().await?;
     Ok(realm)
 }

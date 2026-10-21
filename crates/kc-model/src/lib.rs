@@ -9,6 +9,7 @@ mod error;
 mod group;
 mod identity_provider;
 mod ids;
+mod key;
 mod localized_texts;
 mod names;
 mod organization;
@@ -42,6 +43,7 @@ pub use error::ValidationError;
 pub use group::Group;
 pub use identity_provider::{IdentityProvider, IdentityProviderMapper, LoginVisibility, SyncMode};
 pub use ids::*;
+pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
 pub use localized_texts::LocalizedTexts;
 pub use names::{
     Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale, ProviderId,

@@ -5,7 +5,7 @@ use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId};
 use kc_storage::{
     AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
     ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
-    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository,
+    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
     RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
     StorageError, StorageResult, SystemTransaction, TenantRepository, TenantTransaction,
@@ -168,6 +168,10 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn localizations(&self) -> &dyn LocalizationRepository {
+        self
+    }
+
+    fn keys(&self) -> &dyn KeyRepository {
         self
     }
 

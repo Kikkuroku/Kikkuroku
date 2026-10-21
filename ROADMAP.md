@@ -29,7 +29,7 @@ server-rendered pages in M7.
 | `kc-core` | Effective roles, realm blueprint, tenant provisioning | M1 ✅ |
 | `kc-storage-postgres` | `sqlx` backend with RLS | M2 ✅ |
 | `kc-cache` | Tenant-aware read-through cache | M2 ✅ |
-| `kc-crypto` | Keys, JOSE, password hashing, OTP | M3 |
+| `kc-crypto` | Keys, JOSE, password hashing, OTP | M3 ✅ |
 | `kc-runtime`, `kc-server` | Provider registry, request context, config, `axum` server | M4 |
 | `kc-sessions`, `kc-events` | Sessions, single-use objects, login failures, events | M5 |
 | `kc-protocol-oidc` | OAuth 2.1 / OIDC endpoints, token building, typed protocol mappers | M6 |
@@ -67,9 +67,13 @@ server-rendered pages in M7.
 - [ ] Cluster invalidation (`LISTEN/NOTIFY`); until then a TTL bounds cross-process staleness
 
 ### M3 — Crypto & keys
-- [ ] Key providers as components (generated RSA/EC/EdDSA/HMAC/AES), rotation, JWKS
-- [ ] JOSE (JWS/JWE/JWK) on `aws-lc-rs` or RustCrypto
-- [ ] Argon2id password hashing, SHA-256 client secret hashing, TOTP/HOTP, recovery codes
+- [x] Typed `RealmKey` aggregate + repository (memory, PostgreSQL, cache); statuses for rotation
+- [x] `kc-crypto` on `aws-lc-rs`: key generation (RSA/EC/Ed25519/HMAC), JWK/JWKS with RFC 7638
+      `kid`, JWS sign/verify with algorithm pinning, `KeyRing`
+- [x] Argon2id password hashing with rehash detection; SHA-256 client secret hashing
+- [x] TOTP/HOTP (RFC test vectors), single-use codes, provisioning URIs
+- [x] Default realm keys (RS256, HS512) at provisioning
+- [ ] Key material encryption at rest, X.509 certificates, key import, JWE
 
 ### M4 — Runtime & server
 - [ ] Config, `tracing`, OpenTelemetry, metrics, health
@@ -118,5 +122,4 @@ server-rendered pages in M7.
    `TenantResolver`, path-based by default).
 2. Administration: system tenant with an operator realm + admin realm per tenant (proposal: yes).
 3. Hot session state: PostgreSQL only vs. Redis.
-4. Crypto stack: `aws-lc-rs` vs. RustCrypto.
-5. Project license (port of Apache-2.0 code: keep attribution).
+4. Project license (port of Apache-2.0 code: keep attribution).

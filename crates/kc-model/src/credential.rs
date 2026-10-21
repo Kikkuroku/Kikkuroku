@@ -95,6 +95,7 @@ pub enum CredentialKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OtpCredential {
+    /// Base32, as shown to the user.
     pub secret: Secret,
     pub algorithm: OtpAlgorithm,
     pub digits: OtpDigits,
@@ -107,6 +108,10 @@ pub enum OtpMode {
     Totp {
         #[serde(with = "serde_util::secs")]
         period: Duration,
+        /// The last accepted time step; codes of this or earlier steps are rejected unless the
+        /// realm allows reusing codes.
+        #[serde(default)]
+        last_used_step: Option<u64>,
     },
     Hotp {
         counter: u64,

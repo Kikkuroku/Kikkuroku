@@ -8,6 +8,7 @@ mod federated_identity;
 mod group;
 mod identity_provider;
 mod invitation;
+mod key;
 mod localization;
 mod organization;
 mod realm;

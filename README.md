@@ -11,13 +11,16 @@ crates/
   kc-storage-memory    persistent-data-structure backend (tests, development)
   kc-storage-postgres  PostgreSQL backend with row-level security
   kc-cache             read-through cache decorator for any store
+  kc-crypto            password/secret hashing, OTP, realm keys, JWK/JWKS, JWS
   kc-core              effective roles, realm blueprint, tenant provisioning
 ```
 
 ```rust
 let store = MemoryStore::new();
 let tenant = Tenant::new(TenantId::generate(), "acme".parse()?, Utc::now());
-let (tenant, realm) = provision_tenant(&store, tenant, RealmId::generate(), "main".parse()?).await?;
+let realm_id = RealmId::generate();
+let keys = default_keys(tenant.context().realm(realm_id), Utc::now())?;
+let (tenant, realm) = provision_tenant(&store, tenant, realm_id, "main".parse()?, keys).await?;
 
 let tx = store.begin(tenant.context()).await?;
 let alice = User::new(UserId::generate(), realm.context(), "alice".parse()?, Utc::now())

@@ -7,7 +7,7 @@ use crate::error::StorageResult;
 use crate::repository::{
     AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
     ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
-    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository,
+    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
     RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
     TenantRepository, UserConsentRepository, UserRepository,
@@ -46,6 +46,7 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn client_initial_access(&self) -> &dyn ClientInitialAccessRepository;
     fn revoked_tokens(&self) -> &dyn RevokedTokenRepository;
     fn localizations(&self) -> &dyn LocalizationRepository;
+    fn keys(&self) -> &dyn KeyRepository;
 
     /// Fails with `Conflict` when a concurrent transaction committed conflicting changes.
     async fn commit(self: Box<Self>) -> StorageResult<()>;

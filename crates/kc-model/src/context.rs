@@ -76,6 +76,7 @@ pub enum EntityKind {
     ClientInitialAccess,
     RevokedToken,
     LocalizedTexts,
+    RealmKey,
 }
 
 impl fmt::Display for EntityKind {
@@ -102,6 +103,7 @@ impl fmt::Display for EntityKind {
             Self::ClientInitialAccess => "client initial access",
             Self::RevokedToken => "revoked token",
             Self::LocalizedTexts => "localized texts",
+            Self::RealmKey => "realm key",
         })
     }
 }

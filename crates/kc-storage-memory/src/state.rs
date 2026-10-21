@@ -10,8 +10,9 @@ use kc_model::{
     CredentialId, EntityKind, FederatedIdentity, Group, GroupId, IdentityProvider,
     IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts,
     MembershipType, Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
-    OrganizationInvitationId, Realm, RealmId, RealmScoped, RequiredAction, RequiredActionId,
-    RevokedToken, Role, RoleContainer, RoleId, TenantScoped, User, UserConsent, UserId, UserOrigin,
+    OrganizationInvitationId, Realm, RealmId, RealmKey, RealmKeyId, RealmScoped, RequiredAction,
+    RequiredActionId, RevokedToken, Role, RoleContainer, RoleId, TenantScoped, User, UserConsent,
+    UserId, UserOrigin,
 };
 use kc_storage::{StorageError, StorageResult};
 
@@ -41,6 +42,7 @@ pub(crate) struct TenantState {
     pub(crate) client_initial_access: OrdMap<ClientInitialAccessId, ClientInitialAccess>,
     pub(crate) revoked_tokens: OrdMap<(RealmId, String), RevokedToken>,
     pub(crate) localizations: OrdMap<(RealmId, Locale), LocalizedTexts>,
+    pub(crate) keys: OrdMap<RealmKeyId, RealmKey>,
 }
 
 impl TenantState {
@@ -138,6 +140,7 @@ impl TenantState {
             client_initial_access: keep(&self.client_initial_access, |_, a| live(a.realm_id)),
             revoked_tokens: keep(&self.revoked_tokens, |(realm, _), _| live(*realm)),
             localizations: keep(&self.localizations, |(realm, _), _| live(*realm)),
+            keys: keep(&self.keys, |_, k| live(k.realm_id)),
             identity_providers,
             components,
             clients,

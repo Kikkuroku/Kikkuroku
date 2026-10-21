@@ -3,6 +3,7 @@ mod brokering;
 mod client;
 mod component;
 mod group;
+mod key;
 mod localization;
 mod organization;
 mod realm;

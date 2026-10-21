@@ -23,6 +23,7 @@ otherwise row-level security silently does not apply.
   bound flow fails). Mappers and federated identities reference identity providers by alias.
 - Constraint names end in `__<label>` (referenced entity, unique field or check rule);
   `src/error.rs` maps SQLSTATE + label to `StorageError` kinds.
+- Realm key material is stored unencrypted (JSONB) for now; encryption at rest comes later.
 - Lists sort with `COLLATE "C"` to match Rust's byte-wise string order. E-mail uniqueness uses
   `users.email_key`, set only while the realm requires unique e-mails.
 

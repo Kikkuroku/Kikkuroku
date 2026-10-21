@@ -14,6 +14,7 @@ mod clients;
 mod components;
 mod flows;
 mod groups;
+mod keys;
 mod organizations;
 mod realms;
 mod roles;
@@ -37,6 +38,7 @@ pub use self::clients::*;
 pub use self::components::*;
 pub use self::flows::*;
 pub use self::groups::*;
+pub use self::keys::*;
 pub use self::organizations::*;
 pub use self::realms::*;
 pub use self::roles::*;
@@ -78,6 +80,7 @@ macro_rules! conformance_tests {
             localized_texts,
             client_initial_access,
             revoked_tokens,
+            realm_keys,
         );
     };
     (@each (async $store:expr); $($test:ident),* $(,)?) => {$(

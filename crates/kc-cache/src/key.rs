@@ -1,8 +1,8 @@
 use kc_model::{
     Alias, AuthenticationFlowId, ClientId, ClientIdentifier, ClientScopeId, ComponentId,
     DomainName, GroupId, IdentityProviderId, IdentityProviderMapperId, Locale, OrganizationId,
-    RealmId, RealmName, RequiredActionId, RoleContainer, RoleId, RoleName, ScopeName, TenantId,
-    TenantName,
+    RealmId, RealmKeyId, RealmName, RequiredActionId, RoleContainer, RoleId, RoleName, ScopeName,
+    TenantId, TenantName,
 };
 use kc_storage::ComponentQuery;
 
@@ -41,6 +41,9 @@ pub(crate) enum Lookup {
     Components(ComponentQuery),
     Texts(Locale),
     Locales,
+    Key(RealmKeyId),
+    KeyByKid(String),
+    Keys,
 }
 
 /// A lookup within a scope at fixed epochs; the value type is determined by `lookup`.

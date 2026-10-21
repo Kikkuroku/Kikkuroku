@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 kc-cache = { path = "crates/kc-cache" }
+kc-crypto = { path = "crates/kc-crypto" }
 kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
 kc-storage = { path = "crates/kc-storage" }
@@ -17,7 +18,10 @@ kc-storage-memory = { path = "crates/kc-storage-memory" }
 kc-storage-postgres = { path = "crates/kc-storage-postgres" }
 
 arc-swap = "1.9"
+argon2 = "0.6"
+aws-lc-rs = { version = "1.18", features = ["ring-io"] }
 async-trait = "0.1"
+data-encoding = "2.11"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 imbl = "7"
 moka = { version = "0.12", features = ["sync"] }

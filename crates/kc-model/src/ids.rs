@@ -81,6 +81,7 @@ define_ids! {
     ComponentId;
     OrganizationInvitationId;
     ClientInitialAccessId;
+    RealmKeyId;
 }
 
 #[cfg(test)]

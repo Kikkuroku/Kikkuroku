@@ -347,6 +347,7 @@ pub async fn credentials(store: &dyn Store) {
                 digits: kc_model::realm::OtpDigits::Six,
                 mode: OtpMode::Totp {
                     period: Duration::from_secs(30),
+                    last_used_step: None,
                 },
             }),
         ))

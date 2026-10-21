@@ -1,0 +1,25 @@
+# M3 — crypto & keys (`kc-crypto`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| Key providers as components (`rsa-generated`, `hmac-generated-hs512`, ...) with PEM in component config | typed `RealmKey` aggregate with its own repository (`kid` unique per realm) |
+| `active` / `enabled` flags | `KeyStatus::{Active, Passive, Disabled}` |
+| Random `kid` | RFC 7638 thumbprint for asymmetric keys |
+| PBKDF2 / Argon2 password hashing providers | Argon2id only (OWASP parameters), PHC strings, `needs_rehash` |
+| Client secrets stored in plain text | SHA-256 hash, shown once; rotation keeps the previous hash until it expires |
+| `HmacOTP` / `TimeBasedOTP`, single-use codes via a cache | pure `otp::verify` returning the updated credential (`last_used_step` / counter) |
+| Nimbus / Keycloak `JWSBuilder` | own JWS compact implementation on `aws-lc-rs` |
+
+Decisions:
+
+- **`aws-lc-rs`** (with `argon2` for passwords): ring-compatible API, FIPS-capable build, one
+  dependency for RSA, ECDSA, Ed25519, HMAC, digests and randomness.
+- Verification always requires the token's `alg` to match the key (own keys and JWKs), rejects
+  `none` and `crit` headers — no algorithm confusion.
+- `KeyRing` loads a realm's keys once: the highest-priority active key per algorithm signs,
+  active and passive keys verify, the JWKS lists active and passive asymmetric keys.
+- New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
+  happens at the edge, the realm blueprint stays pure.
+
+Not done yet: encryption of key material at rest (envelope encryption / KMS), X.509
+certificates (`x5c`), JWE, key import.

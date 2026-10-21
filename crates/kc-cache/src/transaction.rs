@@ -9,7 +9,7 @@ use kc_model::{RealmContext, RealmId, TenantContext};
 use kc_storage::{
     AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
     ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
-    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository,
+    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
     RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
     StorageResult, TenantTransaction, UserConsentRepository, UserRepository,
@@ -281,6 +281,10 @@ impl TenantTransaction for CachedTenantTransaction {
     }
 
     fn localizations(&self) -> &dyn LocalizationRepository {
+        self
+    }
+
+    fn keys(&self) -> &dyn KeyRepository {
         self
     }
 

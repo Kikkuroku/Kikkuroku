@@ -1,0 +1,302 @@
+use std::fmt;
+
+use aws_lc_rs::encoding::{AsDer, Pkcs8V1Der};
+use aws_lc_rs::hmac;
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::rsa::KeySize;
+use aws_lc_rs::signature::{
+    self, EcdsaKeyPair, EcdsaSigningAlgorithm, Ed25519KeyPair, KeyPair, RsaEncoding, RsaKeyPair,
+    UnparsedPublicKey,
+};
+use kc_model::{
+    KeyAlgorithm, KeyMaterial, KeyStatus, RealmContext, RealmKey, RealmKeyId, Secret, Timestamp,
+};
+
+use crate::encoding::{base64url, from_base64url};
+use crate::error::{CryptoError, CryptoResult};
+use crate::jwk::{EcCurve, Jwk, JwkParams, OkpCurve, ec_verification, rsa_parameters};
+use crate::jws::VerificationKey;
+use crate::random::{random_bytes, random_token};
+
+/// A realm key parsed for use. Loading is comparatively expensive: keep loaded keys around
+/// (see [`KeyRing`](crate::KeyRing)).
+pub struct SigningKey {
+    kid: String,
+    algorithm: KeyAlgorithm,
+    status: KeyStatus,
+    private: PrivateKey,
+}
+
+enum PrivateKey {
+    Rsa(RsaKeyPair),
+    Ecdsa(EcdsaKeyPair, EcCurve),
+    Ed25519(Ed25519KeyPair),
+    Hmac(Box<hmac::Key>),
+}
+
+impl SigningKey {
+    pub fn load(key: &RealmKey) -> CryptoResult<Self> {
+        let private = match (&key.material, key.algorithm) {
+            (KeyMaterial::Symmetric(secret), algorithm) if algorithm.is_symmetric() => {
+                from_base64url(secret.expose()).map(|bytes| {
+                    PrivateKey::Hmac(Box::new(hmac::Key::new(hmac_algorithm(algorithm), &bytes)))
+                })
+            }
+            (KeyMaterial::Pkcs8(der), algorithm) if !algorithm.is_symmetric() => {
+                from_base64url(der.expose()).and_then(|der| load_pkcs8(algorithm, &der))
+            }
+            _ => Err(CryptoError::invalid_key(
+                "the key material does not fit the algorithm",
+            )),
+        }?;
+        Ok(Self {
+            kid: key.kid.clone(),
+            algorithm: key.algorithm,
+            status: key.status,
+            private,
+        })
+    }
+
+    pub fn kid(&self) -> &str {
+        &self.kid
+    }
+
+    pub fn algorithm(&self) -> KeyAlgorithm {
+        self.algorithm
+    }
+
+    pub fn status(&self) -> KeyStatus {
+        self.status
+    }
+
+    pub fn sign(&self, message: &[u8]) -> CryptoResult<Vec<u8>> {
+        let failed = |_| CryptoError::internal("signing failed");
+        match &self.private {
+            PrivateKey::Rsa(pair) => {
+                let mut signature = vec![0; pair.public_modulus_len()];
+                pair.sign(
+                    rsa_encoding(self.algorithm)?,
+                    &SystemRandom::new(),
+                    message,
+                    &mut signature,
+                )
+                .map_err(failed)?;
+                Ok(signature)
+            }
+            PrivateKey::Ecdsa(pair, _) => pair
+                .sign(&SystemRandom::new(), message)
+                .map(|s| s.as_ref().to_vec())
+                .map_err(failed),
+            PrivateKey::Ed25519(pair) => Ok(pair.sign(message).as_ref().to_vec()),
+            PrivateKey::Hmac(key) => Ok(hmac::sign(key, message).as_ref().to_vec()),
+        }
+    }
+
+    /// The public key, or `None` for symmetric keys.
+    pub fn public_jwk(&self) -> Option<Jwk> {
+        let params = match &self.private {
+            PrivateKey::Rsa(pair) => Some(JwkParams::Rsa {
+                n: base64url(
+                    pair.public_key()
+                        .modulus()
+                        .big_endian_without_leading_zero(),
+                ),
+                e: base64url(
+                    pair.public_key()
+                        .exponent()
+                        .big_endian_without_leading_zero(),
+                ),
+            }),
+            PrivateKey::Ecdsa(pair, curve) => {
+                let point = pair.public_key().as_ref();
+                let (x, y) = point
+                    .get(1..)
+                    .unwrap_or_default()
+                    .split_at(curve.coordinate_len());
+                Some(JwkParams::Ec {
+                    crv: *curve,
+                    x: base64url(x),
+                    y: base64url(y),
+                })
+            }
+            PrivateKey::Ed25519(pair) => Some(JwkParams::Okp {
+                crv: OkpCurve::Ed25519,
+                x: base64url(pair.public_key().as_ref()),
+            }),
+            PrivateKey::Hmac(_) => None,
+        };
+        params.map(|params| Jwk {
+            params,
+            kid: Some(self.kid.clone()),
+            alg: Some(self.algorithm),
+            usage: Some("sig".to_owned()),
+        })
+    }
+}
+
+impl VerificationKey for SigningKey {
+    fn verify_signature(
+        &self,
+        algorithm: KeyAlgorithm,
+        message: &[u8],
+        signature: &[u8],
+    ) -> CryptoResult<()> {
+        if algorithm != self.algorithm {
+            return Err(CryptoError::algorithm_mismatch(
+                "the token names another algorithm than the key",
+            ));
+        }
+        let verified = match &self.private {
+            PrivateKey::Rsa(pair) => rsa_parameters(algorithm).map(|params| {
+                UnparsedPublicKey::new(params, pair.public_key().as_ref())
+                    .verify(message, signature)
+            })?,
+            PrivateKey::Ecdsa(pair, curve) => {
+                ec_verification(*curve, algorithm).map(|verification| {
+                    UnparsedPublicKey::new(verification, pair.public_key().as_ref())
+                        .verify(message, signature)
+                })?
+            }
+            PrivateKey::Ed25519(pair) => {
+                UnparsedPublicKey::new(&signature::ED25519, pair.public_key().as_ref())
+                    .verify(message, signature)
+            }
+            PrivateKey::Hmac(key) => hmac::verify(key, message, signature),
+        };
+        verified.map_err(|_| CryptoError::invalid_signature())
+    }
+}
+
+impl fmt::Debug for SigningKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SigningKey")
+            .field("kid", &self.kid)
+            .field("algorithm", &self.algorithm)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A new realm key with fresh key material; asymmetric keys get their RFC 7638 thumbprint as
+/// `kid`.
+pub fn generate_key(
+    id: RealmKeyId,
+    realm: RealmContext,
+    algorithm: KeyAlgorithm,
+    created_at: Timestamp,
+) -> CryptoResult<RealmKey> {
+    let material = generate_material(algorithm)?;
+    let kid = match &material {
+        KeyMaterial::Symmetric(_) => random_token(16)?.expose().to_owned(),
+        KeyMaterial::Pkcs8(_) => {
+            let probe = RealmKey::new(
+                id,
+                realm,
+                String::new(),
+                algorithm,
+                material.clone(),
+                created_at,
+            );
+            SigningKey::load(&probe)?
+                .public_jwk()
+                .map(|jwk| jwk.thumbprint())
+                .ok_or_else(|| CryptoError::internal("asymmetric key without public key"))?
+        }
+    };
+    Ok(RealmKey::new(
+        id, realm, kid, algorithm, material, created_at,
+    ))
+}
+
+fn generate_material(algorithm: KeyAlgorithm) -> CryptoResult<KeyMaterial> {
+    let failed = |_| CryptoError::internal("key generation failed");
+    let pkcs8 = |der: &[u8]| KeyMaterial::Pkcs8(Secret::new(base64url(der)));
+    match algorithm {
+        KeyAlgorithm::Rs256 | KeyAlgorithm::Ps256 => {
+            rsa_pkcs8(KeySize::Rsa2048).map(|der| pkcs8(&der))
+        }
+        KeyAlgorithm::Rs384 | KeyAlgorithm::Ps384 => {
+            rsa_pkcs8(KeySize::Rsa3072).map(|der| pkcs8(&der))
+        }
+        KeyAlgorithm::Rs512 | KeyAlgorithm::Ps512 => {
+            rsa_pkcs8(KeySize::Rsa4096).map(|der| pkcs8(&der))
+        }
+        KeyAlgorithm::Es256 | KeyAlgorithm::Es384 | KeyAlgorithm::Es512 => {
+            EcdsaKeyPair::generate(ecdsa_signing(algorithm)?.0)
+                .and_then(|pair| pair.to_pkcs8v1())
+                .map(|document| pkcs8(document.as_ref()))
+                .map_err(failed)
+        }
+        KeyAlgorithm::EdDsa => Ed25519KeyPair::generate()
+            .and_then(|pair| pair.to_pkcs8())
+            .map(|document| pkcs8(document.as_ref()))
+            .map_err(failed),
+        KeyAlgorithm::Hs256 => {
+            random_bytes(32).map(|bytes| KeyMaterial::Symmetric(Secret::new(base64url(&bytes))))
+        }
+        KeyAlgorithm::Hs384 => {
+            random_bytes(48).map(|bytes| KeyMaterial::Symmetric(Secret::new(base64url(&bytes))))
+        }
+        KeyAlgorithm::Hs512 => {
+            random_bytes(64).map(|bytes| KeyMaterial::Symmetric(Secret::new(base64url(&bytes))))
+        }
+    }
+}
+
+fn rsa_pkcs8(size: KeySize) -> CryptoResult<Vec<u8>> {
+    RsaKeyPair::generate(size)
+        .and_then(|pair| AsDer::<Pkcs8V1Der<'static>>::as_der(&pair))
+        .map(|der| der.as_ref().to_vec())
+        .map_err(|_| CryptoError::internal("RSA key generation failed"))
+}
+
+fn load_pkcs8(algorithm: KeyAlgorithm, der: &[u8]) -> CryptoResult<PrivateKey> {
+    let rejected = |e: aws_lc_rs::error::KeyRejected| {
+        CryptoError::invalid_key(format!("invalid private key: {e}"))
+    };
+    match algorithm {
+        KeyAlgorithm::Es256 | KeyAlgorithm::Es384 | KeyAlgorithm::Es512 => {
+            let (signing, curve) = ecdsa_signing(algorithm)?;
+            EcdsaKeyPair::from_pkcs8(signing, der)
+                .map(|pair| PrivateKey::Ecdsa(pair, curve))
+                .map_err(rejected)
+        }
+        KeyAlgorithm::EdDsa => Ed25519KeyPair::from_pkcs8(der)
+            .map(PrivateKey::Ed25519)
+            .map_err(rejected),
+        _ => RsaKeyPair::from_pkcs8(der)
+            .map(PrivateKey::Rsa)
+            .map_err(rejected),
+    }
+}
+
+fn ecdsa_signing(
+    algorithm: KeyAlgorithm,
+) -> CryptoResult<(&'static EcdsaSigningAlgorithm, EcCurve)> {
+    match algorithm {
+        KeyAlgorithm::Es256 => Ok((&signature::ECDSA_P256_SHA256_FIXED_SIGNING, EcCurve::P256)),
+        KeyAlgorithm::Es384 => Ok((&signature::ECDSA_P384_SHA384_FIXED_SIGNING, EcCurve::P384)),
+        KeyAlgorithm::Es512 => Ok((&signature::ECDSA_P521_SHA512_FIXED_SIGNING, EcCurve::P521)),
+        _ => Err(CryptoError::algorithm_mismatch("not an ECDSA algorithm")),
+    }
+}
+
+fn rsa_encoding(algorithm: KeyAlgorithm) -> CryptoResult<&'static dyn RsaEncoding> {
+    match algorithm {
+        KeyAlgorithm::Rs256 => Ok(&signature::RSA_PKCS1_SHA256),
+        KeyAlgorithm::Rs384 => Ok(&signature::RSA_PKCS1_SHA384),
+        KeyAlgorithm::Rs512 => Ok(&signature::RSA_PKCS1_SHA512),
+        KeyAlgorithm::Ps256 => Ok(&signature::RSA_PSS_SHA256),
+        KeyAlgorithm::Ps384 => Ok(&signature::RSA_PSS_SHA384),
+        KeyAlgorithm::Ps512 => Ok(&signature::RSA_PSS_SHA512),
+        _ => Err(CryptoError::algorithm_mismatch("not an RSA algorithm")),
+    }
+}
+
+fn hmac_algorithm(algorithm: KeyAlgorithm) -> hmac::Algorithm {
+    match algorithm {
+        KeyAlgorithm::Hs384 => hmac::HMAC_SHA384,
+        KeyAlgorithm::Hs512 => hmac::HMAC_SHA512,
+        _ => hmac::HMAC_SHA256,
+    }
+}

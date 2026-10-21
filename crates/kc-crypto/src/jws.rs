@@ -1,0 +1,106 @@
+use kc_model::KeyAlgorithm;
+use serde::{Deserialize, Serialize};
+
+use crate::encoding::{base64url, from_base64url};
+use crate::error::{CryptoError, CryptoResult};
+use crate::key::SigningKey;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JwsHeader {
+    pub alg: KeyAlgorithm,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typ: Option<String>,
+}
+
+impl JwsHeader {
+    #[must_use]
+    pub fn for_key(key: &SigningKey) -> Self {
+        Self {
+            alg: key.algorithm(),
+            kid: Some(key.kid().to_owned()),
+            typ: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_typ(self, typ: impl Into<String>) -> Self {
+        Self {
+            typ: Some(typ.into()),
+            ..self
+        }
+    }
+}
+
+pub trait VerificationKey {
+    /// Fails unless `signature` over `message` verifies with this key under `algorithm`.
+    fn verify_signature(
+        &self,
+        algorithm: KeyAlgorithm,
+        message: &[u8],
+        signature: &[u8],
+    ) -> CryptoResult<()>;
+}
+
+/// JWS compact serialization of `payload`. The header must name the key's algorithm.
+pub fn sign(header: &JwsHeader, payload: &[u8], key: &SigningKey) -> CryptoResult<String> {
+    if header.alg != key.algorithm() {
+        return Err(CryptoError::algorithm_mismatch(
+            "the header names another algorithm than the key",
+        ));
+    }
+    let header = serde_json::to_vec(header).map_err(|e| CryptoError::malformed(e.to_string()))?;
+    let signing_input = format!("{}.{}", base64url(&header), base64url(payload));
+    key.sign(signing_input.as_bytes())
+        .map(|signature| format!("{signing_input}.{}", base64url(&signature)))
+}
+
+/// A parsed but not yet verified JWS. Only [`UnverifiedJws::verify`] yields the payload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnverifiedJws {
+    header: JwsHeader,
+    signing_input: String,
+    payload: Vec<u8>,
+    signature: Vec<u8>,
+}
+
+impl UnverifiedJws {
+    /// Rejects anything but three parts, unknown algorithms (including `none`) and critical
+    /// header extensions.
+    pub fn parse(compact: &str) -> CryptoResult<Self> {
+        let parts: Vec<&str> = compact.split('.').collect();
+        let [header, payload, signature] = parts.as_slice() else {
+            return Err(CryptoError::malformed("a JWS has exactly three parts"));
+        };
+        let header_json = from_base64url(header)?;
+        let raw: serde_json::Value = serde_json::from_slice(&header_json)
+            .map_err(|e| CryptoError::malformed(format!("invalid header: {e}")))?;
+        if raw.get("crit").is_some() {
+            return Err(CryptoError::malformed(
+                "critical header extensions are not supported",
+            ));
+        }
+        Ok(Self {
+            header: serde_json::from_value(raw)
+                .map_err(|e| CryptoError::malformed(format!("invalid header: {e}")))?,
+            signing_input: format!("{header}.{payload}"),
+            payload: from_base64url(payload)?,
+            signature: from_base64url(signature)?,
+        })
+    }
+
+    pub fn header(&self) -> &JwsHeader {
+        &self.header
+    }
+
+    /// The payload, if the signature verifies with `key` under the header's algorithm.
+    pub fn verify(self, key: &dyn VerificationKey) -> CryptoResult<Vec<u8>> {
+        key.verify_signature(
+            self.header.alg,
+            self.signing_input.as_bytes(),
+            &self.signature,
+        )
+        .map(|()| self.payload)
+    }
+}

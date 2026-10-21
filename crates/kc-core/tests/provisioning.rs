@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use chrono::{TimeZone, Utc};
-use kc_core::{effective_roles, provision_tenant};
+use kc_core::{default_keys, effective_roles, provision_tenant};
+use kc_crypto::KeyRing;
 use kc_model::{
     Group, GroupId, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding, Tenant, TenantId,
     Timestamp, User, UserId,
@@ -17,7 +18,9 @@ fn at() -> Timestamp {
 
 async fn provisioned(store: &MemoryStore) -> (Tenant, Realm) {
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), at());
-    provision_tenant(store, tenant, RealmId::generate(), "main".parse().unwrap())
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), at()).unwrap();
+    provision_tenant(store, tenant, realm_id, "main".parse().unwrap(), keys)
         .await
         .unwrap()
 }
@@ -72,6 +75,12 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
             .as_deref(),
         Some("terms-and-conditions")
     );
+    let ring = KeyRing::load(&tx.keys().list(ctx).await.unwrap()).unwrap();
+    assert!(
+        ring.signer(realm.tokens.signature_algorithm.into())
+            .is_some()
+    );
+    assert_eq!(ring.jwks().keys.len(), 1);
     assert_eq!(
         tx.groups()
             .list_children(ctx, GroupParent::Realm, None, Page::ALL)

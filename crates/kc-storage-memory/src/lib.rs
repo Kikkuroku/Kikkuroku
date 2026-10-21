@@ -10,6 +10,7 @@ mod consent;
 mod credential;
 mod group;
 mod invitation;
+mod key;
 mod localization;
 mod organization;
 mod realm;
