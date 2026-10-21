@@ -1707,6 +1707,7 @@ dependencies = [
  "kc-storage",
  "kc-storage-memory",
  "percent-encoding",
+ "proptest",
  "serde",
  "serde_json",
  "tokio",

@@ -24,6 +24,7 @@ uuid.workspace = true
 [dev-dependencies]
 data-encoding.workspace = true
 kc-storage-memory.workspace = true
+proptest.workspace = true
 tokio.workspace = true
 
 [lints]
