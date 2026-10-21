@@ -5,10 +5,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
+use futures::stream::BoxStream;
 use kc_model::duration::minutes;
 use kc_storage::StorageResult;
 use moka::sync::Cache;
 
+use crate::bus::{Invalidation, InvalidationBus};
 use crate::epochs::{EpochScope, Epochs};
 use crate::key::CacheKey;
 
@@ -20,7 +22,7 @@ const DEFAULT_TIME_TO_LIVE: Duration = minutes(5);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CacheConfig {
     pub max_entries: u64,
-    /// Upper bound for staleness when other processes write to the same storage.
+    /// Upper bound for staleness when an invalidation from another instance is lost.
     pub time_to_live: Option<Duration>,
 }
 
@@ -42,12 +44,13 @@ pub struct CacheStats {
 pub(crate) struct Shared {
     cache: Cache<CacheKey, Value>,
     epochs: ArcSwap<Epochs>,
+    bus: Arc<dyn InvalidationBus>,
     hits: AtomicU64,
     misses: AtomicU64,
 }
 
 impl Shared {
-    pub(crate) fn new(config: CacheConfig) -> Self {
+    pub(crate) fn new(config: CacheConfig, bus: Arc<dyn InvalidationBus>) -> Self {
         let cache = config
             .time_to_live
             .into_iter()
@@ -59,6 +62,7 @@ impl Shared {
         Self {
             cache,
             epochs: ArcSwap::from_pointee(Epochs::default()),
+            bus,
             hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
         }
@@ -68,9 +72,37 @@ impl Shared {
         self.epochs.load_full()
     }
 
-    pub(crate) fn bump(&self, scopes: &[EpochScope]) {
+    fn bump(&self, scopes: &[EpochScope]) {
         self.epochs
             .rcu(|epochs| epochs.bumped(scopes.iter().copied()));
+    }
+
+    /// Outdates the scopes a transaction committed to, here and, through the bus, on the
+    /// other instances. A failed publication cannot undo the commit; it is logged, and
+    /// [`CacheConfig::time_to_live`] bounds the staleness it causes elsewhere.
+    pub(crate) async fn committed(&self, scopes: &[EpochScope]) {
+        self.bump(scopes);
+        let published = match scopes {
+            [] => Ok(()),
+            scopes => self.bus.publish(scopes).await,
+        };
+        if let Err(error) = published {
+            tracing::warn!(%error, "cache invalidation not published");
+        }
+    }
+
+    pub(crate) fn invalidate(&self, invalidation: Invalidation) {
+        match invalidation {
+            Invalidation::All => {
+                self.epochs.rcu(|epochs| epochs.flushed());
+                self.cache.invalidate_all();
+            }
+            scope => self.bump(&[scope]),
+        }
+    }
+
+    pub(crate) fn subscribe(&self) -> BoxStream<'static, Invalidation> {
+        self.bus.subscribe()
     }
 
     pub(crate) fn stats(&self) -> CacheStats {

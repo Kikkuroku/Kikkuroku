@@ -9,16 +9,19 @@ publish.workspace = true
 [dependencies]
 arc-swap.workspace = true
 async-trait.workspace = true
+futures.workspace = true
 imbl.workspace = true
 kc-model.workspace = true
 kc-storage.workspace = true
 moka.workspace = true
+tokio.workspace = true
+tokio-stream = { workspace = true, features = ["sync"] }
+tracing.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
 kc-storage = { workspace = true, features = ["testkit"] }
 kc-storage-memory.workspace = true
-tokio.workspace = true
 
 [lints]
 workspace = true

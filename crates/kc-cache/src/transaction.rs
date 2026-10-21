@@ -52,25 +52,8 @@ impl CachedTenantTransaction {
         }
     }
 
-    /// Key of `lookup` in `scopes` (outermost first), or `None` when the cache must be
-    /// bypassed: another transaction committed to the scope since this one began, so cached
-    /// entries could be older than this transaction's snapshot.
-    fn key(&self, scopes: &[EpochScope], lookup: Lookup) -> Option<CacheKey> {
-        let current = self.shared.epochs();
-        let epochs: Vec<u64> = scopes
-            .iter()
-            .map(|&scope| self.begin_epochs.of(scope))
-            .collect();
-        let unchanged = scopes
-            .iter()
-            .zip(&epochs)
-            .all(|(&scope, &epoch)| current.of(scope) == epoch);
-        let scope = *scopes.last()?;
-        unchanged.then_some(CacheKey {
-            scope,
-            epochs,
-            lookup,
-        })
+    fn key(&self, scope: EpochScope, lookup: Lookup) -> Option<CacheKey> {
+        CacheKey::at(&self.begin_epochs, &self.shared.epochs(), scope, lookup)
     }
 
     pub(crate) async fn tenant_level<T>(
@@ -84,7 +67,7 @@ impl CachedTenantTransaction {
         let tenant = self.inner.tenant().tenant_id();
         match Some(())
             .filter(|()| !self.dirty.load().tenant)
-            .and_then(|()| self.key(&[EpochScope::Tenant(tenant)], lookup))
+            .and_then(|()| self.key(EpochScope::Tenant(tenant), lookup))
         {
             Some(key) => self.shared.get_or_load(key, load).await,
             None => load.await,
@@ -98,14 +81,10 @@ impl CachedTenantTransaction {
 
     fn realm_key(&self, realm: RealmContext, lookup: Lookup) -> Option<CacheKey> {
         let tenant = self.inner.tenant().tenant_id();
-        let scopes = [
-            EpochScope::Tenant(tenant),
-            EpochScope::Realm(tenant, realm.realm_id()),
-        ];
         Some(realm)
             .filter(|realm| realm.tenant_id() == tenant)
             .filter(|realm| !self.dirty.load().realms.contains(&realm.realm_id()))
-            .and_then(|_| self.key(&scopes, lookup))
+            .and_then(|realm| self.key(EpochScope::Realm(tenant, realm.realm_id()), lookup))
     }
 
     pub(crate) async fn realm_level<T>(
@@ -322,7 +301,7 @@ impl TenantTransaction for CachedTenantTransaction {
     async fn commit(self: Box<Self>) -> StorageResult<()> {
         let scopes = self.written_scopes();
         self.inner.commit().await?;
-        self.shared.bump(&scopes);
+        self.shared.committed(&scopes).await;
         Ok(())
     }
 

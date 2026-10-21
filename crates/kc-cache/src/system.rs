@@ -39,18 +39,19 @@ impl CachedSystemTransaction {
         lookup: Lookup,
         load: impl Future<Output = StorageResult<T>>,
     ) -> StorageResult<T> {
-        let epoch = self.begin_epochs.of(EpochScope::Tenants);
-        let usable =
-            self.written.load().is_none() && self.shared.epochs().of(EpochScope::Tenants) == epoch;
-        if usable {
-            let key = CacheKey {
-                scope: EpochScope::Tenants,
-                epochs: vec![epoch],
-                lookup,
-            };
-            self.shared.get_or_load(key, load).await
-        } else {
-            load.await
+        let key = Some(())
+            .filter(|()| self.written.load().is_none())
+            .and_then(|()| {
+                CacheKey::at(
+                    &self.begin_epochs,
+                    &self.shared.epochs(),
+                    EpochScope::Tenants,
+                    lookup,
+                )
+            });
+        match key {
+            Some(key) => self.shared.get_or_load(key, load).await,
+            None => load.await,
         }
     }
 
@@ -83,7 +84,7 @@ impl SystemTransaction for CachedSystemTransaction {
             .map(|&tenant| EpochScope::Tenant(tenant))
             .chain(written.is_some().then_some(EpochScope::Tenants))
             .collect();
-        self.shared.bump(&scopes);
+        self.shared.committed(&scopes).await;
         Ok(())
     }
 

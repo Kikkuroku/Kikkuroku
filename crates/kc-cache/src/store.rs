@@ -1,10 +1,14 @@
 use std::fmt;
+use std::future::{self, Future};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures::StreamExt;
 use kc_model::TenantContext;
 use kc_storage::{StorageResult, Store, SystemTransaction, TenantTransaction};
 
+use crate::bus::InvalidationBus;
+use crate::local::LocalBus;
 use crate::shared::{CacheConfig, CacheStats, Shared};
 use crate::system::CachedSystemTransaction;
 use crate::transaction::CachedTenantTransaction;
@@ -14,7 +18,8 @@ use crate::transaction::CachedTenantTransaction;
 ///
 /// Cached reads observe the latest committed state of this process: a transaction that wrote
 /// to a realm reads that realm from storage, and a transaction that began before another one
-/// committed to a realm bypasses the cache for it. Writes from other processes become visible
+/// committed to a realm bypasses the cache for it. Writes of other instances become visible
+/// once their invalidations arrive (see [`CachedStore::apply_invalidations`]), at the latest
 /// after [`CacheConfig::time_to_live`].
 #[derive(Clone)]
 pub struct CachedStore<S> {
@@ -23,11 +28,27 @@ pub struct CachedStore<S> {
 }
 
 impl<S: Store> CachedStore<S> {
+    /// A cache for a single instance: invalidations stay within this process.
     pub fn new(inner: S, config: CacheConfig) -> Self {
+        Self::with_bus(inner, config, Arc::new(LocalBus::new()))
+    }
+
+    /// A cache that publishes the invalidations of its commits on `bus`.
+    pub fn with_bus(inner: S, config: CacheConfig, bus: Arc<dyn InvalidationBus>) -> Self {
         Self {
             inner,
-            shared: Arc::new(Shared::new(config)),
+            shared: Arc::new(Shared::new(config, bus)),
         }
+    }
+
+    /// Applies the invalidations published on the bus, by any instance, until the bus ends the
+    /// subscription. Run it in the background while other instances write to the storage.
+    pub fn apply_invalidations(&self) -> impl Future<Output = ()> + Send + 'static {
+        let shared = Arc::clone(&self.shared);
+        self.shared.subscribe().for_each(move |invalidation| {
+            shared.invalidate(invalidation);
+            future::ready(())
+        })
     }
 
     pub fn stats(&self) -> CacheStats {

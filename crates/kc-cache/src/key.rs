@@ -6,7 +6,7 @@ use kc_model::{
 };
 use kc_storage::ComponentQuery;
 
-use crate::epochs::EpochScope;
+use crate::epochs::{EpochScope, Epochs};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Lookup {
@@ -49,7 +49,31 @@ pub(crate) enum Lookup {
 /// A lookup within a scope at fixed epochs; the value type is determined by `lookup`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CacheKey {
-    pub(crate) scope: EpochScope,
-    pub(crate) epochs: Vec<u64>,
-    pub(crate) lookup: Lookup,
+    scope: EpochScope,
+    epochs: Vec<u64>,
+    lookup: Lookup,
+}
+
+impl CacheKey {
+    /// The key of `lookup` in `scope` for a transaction that began at `begin`, or `None` when
+    /// the cache must be bypassed: an epoch of the scope moved since, so cached entries could
+    /// be older than the transaction's snapshot.
+    pub(crate) fn at(
+        begin: &Epochs,
+        current: &Epochs,
+        scope: EpochScope,
+        lookup: Lookup,
+    ) -> Option<Self> {
+        let chain = scope.chain();
+        let epochs: Vec<u64> = chain.iter().map(|&scope| begin.of(scope)).collect();
+        chain
+            .iter()
+            .zip(&epochs)
+            .all(|(&scope, &epoch)| current.of(scope) == epoch)
+            .then_some(Self {
+                scope,
+                epochs,
+                lookup,
+            })
+    }
 }

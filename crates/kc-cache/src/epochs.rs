@@ -1,11 +1,19 @@
 use imbl::OrdMap;
-use kc_model::{RealmId, TenantId};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) enum EpochScope {
-    Tenants,
-    Tenant(TenantId),
-    Realm(TenantId, RealmId),
+use crate::bus::Invalidation;
+
+/// Epochs are kept per invalidation scope.
+pub(crate) type EpochScope = Invalidation;
+
+impl EpochScope {
+    /// The scopes whose epochs entries of this scope are keyed under, outermost first.
+    pub(crate) fn chain(self) -> Vec<EpochScope> {
+        match self {
+            Self::All => vec![Self::All],
+            Self::Tenants | Self::Tenant(_) => vec![Self::All, self],
+            Self::Realm(tenant, _) => vec![Self::All, Self::Tenant(tenant), self],
+        }
+    }
 }
 
 /// Versions of every cache scope. A commit that changed data in a scope bumps its epoch, which
@@ -25,10 +33,19 @@ impl Epochs {
             epochs.update(scope, next)
         }))
     }
+
+    /// A new epoch of [`EpochScope::All`] with every other scope back at zero: every key
+    /// starts with the epoch of `All`, so no earlier key stays reachable.
+    #[must_use]
+    pub(crate) fn flushed(&self) -> Self {
+        Self(OrdMap::unit(EpochScope::All, self.of(EpochScope::All) + 1))
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use kc_model::{RealmId, TenantId};
+
     use super::*;
 
     #[test]
@@ -40,5 +57,32 @@ mod tests {
         assert_eq!(again.of(EpochScope::Realm(tenant, realm)), 2);
         assert_eq!(again.of(EpochScope::Tenants), 1);
         assert_eq!(again.of(EpochScope::Tenant(tenant)), 0);
+    }
+
+    #[test]
+    fn flushing_moves_the_outermost_epoch_and_forgets_the_others() {
+        let tenant = TenantId::generate();
+        let flushed = Epochs::default()
+            .bumped([EpochScope::Tenant(tenant), EpochScope::All])
+            .flushed();
+        assert_eq!(flushed.of(EpochScope::All), 2);
+        assert_eq!(flushed.of(EpochScope::Tenant(tenant)), 0);
+    }
+
+    #[test]
+    fn realm_entries_depend_on_their_tenant_and_everything() {
+        let (tenant, realm) = (TenantId::generate(), RealmId::generate());
+        assert_eq!(
+            EpochScope::Realm(tenant, realm).chain(),
+            [
+                EpochScope::All,
+                EpochScope::Tenant(tenant),
+                EpochScope::Realm(tenant, realm)
+            ]
+        );
+        assert_eq!(
+            EpochScope::Tenants.chain(),
+            [EpochScope::All, EpochScope::Tenants]
+        );
     }
 }
