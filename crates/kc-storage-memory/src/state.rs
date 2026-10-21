@@ -5,14 +5,15 @@ use std::fmt::Display;
 use imbl::{OrdMap, OrdSet};
 use kc_model::realm::RealmDefaults;
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationFlowId, Client, ClientId, ClientInitialAccess,
-    ClientInitialAccessId, ClientScope, ClientScopeId, Component, ComponentId, Credential,
-    CredentialId, EntityKind, FederatedIdentity, Group, GroupId, IdentityProvider,
-    IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts,
-    MembershipType, Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
+    AdminEvent, Alias, AuthenticationFlow, AuthenticationFlowId, Client, ClientId,
+    ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId, ClientSession,
+    Component, ComponentId, Credential, CredentialId, EntityKind, EventId, FederatedIdentity,
+    Group, GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
+    IdentityProviderMapperId, Locale, LocalizedTexts, LoginEvent, LoginFailures, MembershipType,
+    Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
     OrganizationInvitationId, Realm, RealmId, RealmKey, RealmKeyId, RealmScoped, RequiredAction,
-    RequiredActionId, RevokedToken, Role, RoleContainer, RoleId, TenantScoped, User, UserConsent,
-    UserId, UserOrigin,
+    RequiredActionId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped,
+    User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::{StorageError, StorageResult};
 
@@ -43,6 +44,12 @@ pub(crate) struct TenantState {
     pub(crate) revoked_tokens: OrdMap<(RealmId, String), RevokedToken>,
     pub(crate) localizations: OrdMap<(RealmId, Locale), LocalizedTexts>,
     pub(crate) keys: OrdMap<RealmKeyId, RealmKey>,
+    pub(crate) user_sessions: OrdMap<UserSessionId, UserSession>,
+    pub(crate) client_sessions: OrdMap<(UserSessionId, ClientId), ClientSession>,
+    pub(crate) single_use: OrdMap<(RealmId, String), SingleUseEntry>,
+    pub(crate) login_failures: OrdMap<UserId, LoginFailures>,
+    pub(crate) login_events: OrdMap<EventId, LoginEvent>,
+    pub(crate) admin_events: OrdMap<EventId, AdminEvent>,
 }
 
 impl TenantState {
@@ -105,6 +112,7 @@ impl TenantState {
                 })
             },
         );
+        let user_sessions = keep(&self.user_sessions, |_, s| users.contains_key(&s.user_id));
         let identity_providers = keep(&self.identity_providers, |_, p| live(p.realm_id));
         let aliases: BTreeSet<(RealmId, &Alias)> = identity_providers
             .values()
@@ -141,6 +149,14 @@ impl TenantState {
             revoked_tokens: keep(&self.revoked_tokens, |(realm, _), _| live(*realm)),
             localizations: keep(&self.localizations, |(realm, _), _| live(*realm)),
             keys: keep(&self.keys, |_, k| live(k.realm_id)),
+            client_sessions: keep(&self.client_sessions, |(user_session, client), _| {
+                user_sessions.contains_key(user_session) && clients.contains_key(client)
+            }),
+            login_failures: keep(&self.login_failures, |user, _| users.contains_key(user)),
+            single_use: keep(&self.single_use, |(realm, _), _| live(*realm)),
+            login_events: keep(&self.login_events, |_, e| live(e.realm_id)),
+            admin_events: keep(&self.admin_events, |_, e| live(e.realm_id)),
+            user_sessions,
             identity_providers,
             components,
             clients,

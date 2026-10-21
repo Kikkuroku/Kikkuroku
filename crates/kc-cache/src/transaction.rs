@@ -8,11 +8,13 @@ use imbl::OrdSet;
 use kc_model::{RealmContext, RealmId, TenantContext};
 use kc_storage::{
     AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
-    ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
-    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
-    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
-    StorageResult, TenantTransaction, UserConsentRepository, UserRepository,
+    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
+    EventRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
+    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
+    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
+    RoleRepository, SingleUseRepository, StorageResult, TenantTransaction, UserConsentRepository,
+    UserRepository, UserSessionRepository,
 };
 
 use crate::epochs::{EpochScope, Epochs};
@@ -286,6 +288,26 @@ impl TenantTransaction for CachedTenantTransaction {
 
     fn keys(&self) -> &dyn KeyRepository {
         self
+    }
+
+    fn user_sessions(&self) -> &dyn UserSessionRepository {
+        self.inner.user_sessions()
+    }
+
+    fn client_sessions(&self) -> &dyn ClientSessionRepository {
+        self.inner.client_sessions()
+    }
+
+    fn single_use(&self) -> &dyn SingleUseRepository {
+        self.inner.single_use()
+    }
+
+    fn login_failures(&self) -> &dyn LoginFailureRepository {
+        self.inner.login_failures()
+    }
+
+    fn events(&self) -> &dyn EventRepository {
+        self.inner.events()
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

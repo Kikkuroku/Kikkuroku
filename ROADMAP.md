@@ -31,7 +31,7 @@ server-rendered pages in M7.
 | `kc-cache` | Tenant-aware read-through cache | M2 ✅ |
 | `kc-crypto` | Keys, JOSE, password hashing, OTP | M3 ✅ |
 | `kc-server` | Config, request context, tenant resolution, `axum` server | M4 ✅ |
-| `kc-sessions`, `kc-events` | Sessions, single-use objects, login failures, events | M5 |
+| `kc-model` / `kc-storage` / `kc-core` | Sessions, single-use entries, login failures, brute force, events (no separate crates) | M5 |
 | `kc-protocol-oidc` | OAuth 2.1 / OIDC endpoints, token building, typed protocol mappers | M6 |
 | `kc-authn` | Flow engine, authenticators, required actions, login pages | M7 |
 | `kc-admin-api` | Admin REST API (own JSON), tenant admin API | M8 |
@@ -85,8 +85,13 @@ server-rendered pages in M7.
 - [ ] Provider registry — together with the first pluggable providers (M6/M7)
 
 ### M5 — Sessions, state & events
-- [ ] User/client/offline sessions, authentication sessions, single-use objects, login failures
-- [ ] Events (login, admin) with typed event types, storage with expiration, listener SPI
+- [x] User/client/offline sessions with stored expiry, single-use entries, login failures
+      (persistent in storage, as Keycloak 26 does by default)
+- [x] Brute-force detection as a pure function
+- [x] Events (login, admin) with typed kinds, storage with per-realm retention, async listeners
+      dispatched after commit
+- [x] Purge job: sessions, single-use entries, events
+- Authentication sessions moved to M7 (shaped by the flow engine)
 
 ### M6 — OAuth 2.1 / OpenID Connect
 - [ ] Discovery, JWKS, authorize (code + PKCE S256, PAR), token (code, refresh, client
@@ -122,5 +127,6 @@ server-rendered pages in M7.
 ## Open decisions
 
 1. Administration: system tenant with an operator realm + admin realm per tenant (proposal: yes).
-2. Hot session state: PostgreSQL only vs. Redis.
+2. Hot session state: PostgreSQL only vs. Redis. Decided for now: sessions live in the storage
+   backend (M5); a Redis backend for the session repositories can be added behind the same traits.
 3. Project license (port of Apache-2.0 code: keep attribution).

@@ -12,12 +12,15 @@
 mod brokering;
 mod clients;
 mod components;
+mod ephemeral;
+mod events;
 mod flows;
 mod groups;
 mod keys;
 mod organizations;
 mod realms;
 mod roles;
+mod sessions;
 mod tenancy;
 mod tokens;
 mod transactions;
@@ -36,12 +39,15 @@ use kc_model::{
 pub use self::brokering::*;
 pub use self::clients::*;
 pub use self::components::*;
+pub use self::ephemeral::*;
+pub use self::events::*;
 pub use self::flows::*;
 pub use self::groups::*;
 pub use self::keys::*;
 pub use self::organizations::*;
 pub use self::realms::*;
 pub use self::roles::*;
+pub use self::sessions::*;
 pub use self::tenancy::*;
 pub use self::tokens::*;
 pub use self::transactions::*;
@@ -81,6 +87,12 @@ macro_rules! conformance_tests {
             client_initial_access,
             revoked_tokens,
             realm_keys,
+            user_sessions,
+            client_sessions,
+            single_use_entries,
+            login_failures,
+            login_events,
+            admin_events,
         );
     };
     (@each (async $store:expr); $($test:ident),* $(,)?) => {$(

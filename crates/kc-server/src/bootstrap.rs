@@ -30,7 +30,7 @@ pub async fn bootstrap(
             let tenant = Tenant::new(TenantId::generate(), system_tenant.clone(), now)
                 .with_display_name("System");
             let realm_id = RealmId::generate();
-            let keys = default_keys(tenant.context().realm(realm_id), now)?;
+            let keys = default_keys(tenant.context().realm(realm_id), now).await?;
             tracing::info!(tenant = %system_tenant, "provisioning the system tenant");
             provision_tenant(store, tenant, realm_id, master, keys).await?
         }

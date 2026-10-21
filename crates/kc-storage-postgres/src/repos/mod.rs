@@ -4,6 +4,8 @@ mod client_scope;
 mod component;
 mod consent;
 mod credential;
+mod ephemeral;
+mod event;
 mod federated_identity;
 mod group;
 mod identity_provider;
@@ -15,6 +17,7 @@ mod realm;
 mod registration;
 mod revocation;
 mod role;
+mod session;
 mod tenant;
 mod user;
 

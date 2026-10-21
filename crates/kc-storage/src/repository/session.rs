@@ -1,0 +1,68 @@
+use async_trait::async_trait;
+use kc_model::{
+    ClientId, ClientSession, RealmContext, SessionKind, Timestamp, UserId, UserSession,
+    UserSessionId,
+};
+
+use crate::error::StorageResult;
+
+/// Sessions past their `expires_at` behave as missing, before and after they are purged.
+#[async_trait]
+pub trait UserSessionRepository: Send + Sync {
+    /// The user must exist.
+    async fn create(&self, session: UserSession) -> StorageResult<UserSession>;
+    async fn get(
+        &self,
+        realm: RealmContext,
+        id: UserSessionId,
+        now: Timestamp,
+    ) -> StorageResult<Option<UserSession>>;
+    /// Oldest first.
+    async fn list_for_user(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        now: Timestamp,
+    ) -> StorageResult<Vec<UserSession>>;
+    /// The user of a session cannot change.
+    async fn update(&self, session: UserSession) -> StorageResult<UserSession>;
+    /// Also deletes the session's client sessions.
+    async fn delete(&self, realm: RealmContext, id: UserSessionId) -> StorageResult<bool>;
+    /// Deletes the user's sessions, only those of `kind` when given; returns how many.
+    async fn delete_for_user(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        kind: Option<SessionKind>,
+    ) -> StorageResult<u64>;
+    /// Deletes expired user and client sessions of every realm of the tenant; returns how many
+    /// user sessions were removed.
+    async fn purge(&self, now: Timestamp) -> StorageResult<u64>;
+}
+
+#[async_trait]
+pub trait ClientSessionRepository: Send + Sync {
+    /// Creates or replaces the client's part of a user session; the user session and the
+    /// client must exist.
+    async fn put(&self, session: ClientSession) -> StorageResult<ClientSession>;
+    async fn get(
+        &self,
+        realm: RealmContext,
+        user_session: UserSessionId,
+        client: ClientId,
+        now: Timestamp,
+    ) -> StorageResult<Option<ClientSession>>;
+    /// Sorted by client id.
+    async fn list_for_session(
+        &self,
+        realm: RealmContext,
+        user_session: UserSessionId,
+        now: Timestamp,
+    ) -> StorageResult<Vec<ClientSession>>;
+    async fn delete(
+        &self,
+        realm: RealmContext,
+        user_session: UserSessionId,
+        client: ClientId,
+    ) -> StorageResult<bool>;
+}

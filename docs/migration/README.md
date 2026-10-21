@@ -12,6 +12,7 @@ Code stays free of these explanations; this is where they live.
 | M2 — cache | [m2-cache.md](m2-cache.md) |
 | M3 — crypto & keys | [m3-crypto.md](m3-crypto.md) |
 | M4 — server | [m4-server.md](m4-server.md) |
+| M5 — sessions, state & events | [m5-sessions-events.md](m5-sessions-events.md) |
 
 Ground rules for every stage:
 

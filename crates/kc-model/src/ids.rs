@@ -82,6 +82,8 @@ define_ids! {
     OrganizationInvitationId;
     ClientInitialAccessId;
     RealmKeyId;
+    UserSessionId;
+    EventId;
 }
 
 #[cfg(test)]

@@ -8,12 +8,16 @@ use chrono::{Duration, Utc};
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::verify_password;
-use kc_model::{CredentialData, RealmId, RevokedToken, Secret, Tenant, TenantId};
+use kc_model::realm::{EventSettings, LoginEventStorage};
+use kc_model::{
+    CredentialData, EventId, EventKind, LoginEvent, Realm, RealmId, RevokedToken, Secret,
+    SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
+};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig};
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, ServerConfig, app, jobs, open_store};
-use kc_storage::{Page, Store, UserQuery};
+use kc_storage::{LoginEventQuery, Page, Store, UserQuery};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -48,7 +52,9 @@ async fn server(resolution: TenantResolution) -> Server {
     .unwrap();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), Utc::now()).unwrap();
+    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+        .await
+        .unwrap();
     provision_tenant(
         store.as_ref(),
         tenant,
@@ -258,5 +264,94 @@ async fn purge_removes_expired_state_in_every_tenant() {
             .is_revoked(realm.context(), "live", Utc::now())
             .await
             .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn purge_removes_expired_sessions_and_events_past_retention() {
+    let server = server(TenantResolution::Path).await;
+    let sys = server.store.begin_system().await.unwrap();
+    let acme = sys
+        .tenants()
+        .get_by_name(&"acme".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    sys.rollback().await.unwrap();
+    let now = Utc::now();
+    let tx = server.store.begin(acme.context()).await.unwrap();
+    let realm = tx
+        .realms()
+        .get_by_name(&"main".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let realm = tx
+        .realms()
+        .update(Realm {
+            events: EventSettings {
+                login_events: Some(LoginEventStorage {
+                    expiration: Some(std::time::Duration::from_secs(24 * 60 * 60)),
+                }),
+                ..realm.events.clone()
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    let ctx = realm.context();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            ctx,
+            "jane".parse().unwrap(),
+            now,
+        ))
+        .await
+        .unwrap();
+    let session = |expires_at| {
+        UserSession::new(
+            UserSessionId::generate(),
+            ctx,
+            user.id,
+            SessionKind::Online,
+            now - Duration::hours(2),
+            expires_at,
+        )
+    };
+    tx.user_sessions()
+        .create(session(now - Duration::minutes(1)))
+        .await
+        .unwrap();
+    let live = tx
+        .user_sessions()
+        .create(session(now + Duration::minutes(30)))
+        .await
+        .unwrap();
+    let event = |time| LoginEvent::new(EventId::generate(), ctx, EventKind::Login, time);
+    tx.events()
+        .store_login(event(now - Duration::days(2)))
+        .await
+        .unwrap();
+    let recent = event(now - Duration::hours(1));
+    tx.events().store_login(recent.clone()).await.unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(jobs::purge_all(server.store.as_ref()).await.unwrap(), 2);
+    let tx = server.store.begin(acme.context()).await.unwrap();
+    assert_eq!(
+        tx.user_sessions()
+            .list_for_user(ctx, user.id, Utc::now())
+            .await
+            .unwrap(),
+        [live]
+    );
+    assert_eq!(
+        tx.events()
+            .login_events(ctx, &LoginEventQuery::default(), Page::ALL)
+            .await
+            .unwrap(),
+        [recent]
     );
 }

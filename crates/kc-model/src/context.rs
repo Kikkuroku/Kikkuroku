@@ -77,6 +77,12 @@ pub enum EntityKind {
     RevokedToken,
     LocalizedTexts,
     RealmKey,
+    UserSession,
+    ClientSession,
+    SingleUseEntry,
+    LoginFailures,
+    LoginEvent,
+    AdminEvent,
 }
 
 impl fmt::Display for EntityKind {
@@ -104,6 +110,12 @@ impl fmt::Display for EntityKind {
             Self::RevokedToken => "revoked token",
             Self::LocalizedTexts => "localized texts",
             Self::RealmKey => "realm key",
+            Self::UserSession => "user session",
+            Self::ClientSession => "client session",
+            Self::SingleUseEntry => "single-use entry",
+            Self::LoginFailures => "login failures",
+            Self::LoginEvent => "login event",
+            Self::AdminEvent => "admin event",
         })
     }
 }

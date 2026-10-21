@@ -8,23 +8,29 @@ use kc_server::config::{LogConfig, LogFormat};
 use kc_server::{AppState, ServerConfig, app, jobs, open_store};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
+use tracing_appender::non_blocking::NonBlocking;
 use tracing_subscriber::EnvFilter;
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    match run().await {
+fn main() -> ExitCode {
+    let started = ServerConfig::load()
+        .map_err(|err| Box::new(err) as Box<dyn Error + Send + Sync>)
+        .and_then(|config| {
+            let (writer, _guard) = tracing_appender::non_blocking(std::io::stdout());
+            init_tracing(&config.log, writer);
+            tokio::runtime::Runtime::new()
+                .map_err(|err| Box::new(err) as Box<dyn Error + Send + Sync>)
+                .and_then(|runtime| runtime.block_on(run(config)))
+        });
+    match started {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            tracing::error!(error = %err, "server stopped");
             eprintln!("{err}");
             ExitCode::FAILURE
         }
     }
 }
 
-async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
-    let config = ServerConfig::load()?;
-    init_tracing(&config.log);
+async fn run(config: ServerConfig) -> Result<(), Box<dyn Error + Send + Sync>> {
     let store = open_store(&config.storage, config.cache).await?;
     bootstrap(
         store.as_ref(),
@@ -50,8 +56,10 @@ async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     Ok(())
 }
 
-fn init_tracing(config: &LogConfig) {
-    let builder = tracing_subscriber::fmt().with_env_filter(EnvFilter::new(&config.filter));
+fn init_tracing(config: &LogConfig, writer: NonBlocking) {
+    let builder = tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::new(&config.filter))
+        .with_writer(writer);
     match config.format {
         LogFormat::Plain => builder.init(),
         LogFormat::Json => builder.json().init(),

@@ -20,6 +20,9 @@ to Keycloak per stage: `docs/migration/` (update it with every stage).
   iterator chains, `Option`/`Result` combinators and `?`, pure functions (ids and time passed
   in), side effects at the edges.
 - Types over flags and sentinels; validated newtypes; opaque error types with `kind()`.
+- Non-blocking I/O only: everything that touches the network, disk or database is async on
+  tokio; CPU-heavy work (Argon2, key generation) runs in `spawn_blocking`; logs go through a
+  non-blocking writer. No `std::sync::Mutex` held across work, no blocking calls in async code.
 - Small modules; Rust API guidelines; default rustfmt; `clippy::pedantic` clean, using
   `#[expect(lint, reason = "...")]` when a lint must be silenced.
 - **Comments:** doc comments only for contracts or genuinely non-obvious behaviour. Keycloak

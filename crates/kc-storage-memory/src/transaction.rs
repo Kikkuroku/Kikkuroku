@@ -5,11 +5,13 @@ use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmId, TenantContext, TenantScoped};
 use kc_storage::{
     AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
-    ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
-    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
-    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
-    StorageError, StorageResult, TenantTransaction, UserConsentRepository, UserRepository,
+    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
+    EventRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
+    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
+    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
+    RoleRepository, SingleUseRepository, StorageError, StorageResult, TenantTransaction,
+    UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
 use crate::atomic::transition;
@@ -185,6 +187,26 @@ impl TenantTransaction for MemoryTenantTransaction {
     }
 
     fn keys(&self) -> &dyn KeyRepository {
+        self
+    }
+
+    fn user_sessions(&self) -> &dyn UserSessionRepository {
+        self
+    }
+
+    fn client_sessions(&self) -> &dyn ClientSessionRepository {
+        self
+    }
+
+    fn single_use(&self) -> &dyn SingleUseRepository {
+        self
+    }
+
+    fn login_failures(&self) -> &dyn LoginFailureRepository {
+        self
+    }
+
+    fn events(&self) -> &dyn EventRepository {
         self
     }
 

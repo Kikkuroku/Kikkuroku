@@ -14,6 +14,8 @@
 mod authentication;
 mod client;
 mod component;
+mod ephemeral;
+mod event;
 mod group;
 mod identity_provider;
 mod invitation;
@@ -24,12 +26,15 @@ mod realm;
 mod registration;
 mod revocation;
 mod role;
+mod session;
 mod tenant;
 mod user;
 
 pub use self::authentication::{AuthenticationFlowRepository, RequiredActionRepository};
 pub use self::client::{ClientRepository, ClientScopeRepository};
 pub use self::component::ComponentRepository;
+pub use self::ephemeral::{LoginFailureRepository, SingleUseRepository};
+pub use self::event::EventRepository;
 pub use self::group::GroupRepository;
 pub use self::identity_provider::{IdentityProviderMapperRepository, IdentityProviderRepository};
 pub use self::invitation::OrganizationInvitationRepository;
@@ -40,6 +45,7 @@ pub use self::realm::RealmRepository;
 pub use self::registration::ClientInitialAccessRepository;
 pub use self::revocation::RevokedTokenRepository;
 pub use self::role::RoleRepository;
+pub use self::session::{ClientSessionRepository, UserSessionRepository};
 pub use self::tenant::TenantRepository;
 pub use self::user::{
     CredentialRepository, FederatedIdentityRepository, UserConsentRepository, UserRepository,

@@ -4,14 +4,17 @@ use std::num::NonZeroU32;
 use chrono::{Duration, TimeZone, Utc};
 use kc_model::realm::RealmDefaults;
 use kc_model::{
-    AuthenticationFlow, AuthenticationFlowId, Client, ClientId, ClientInitialAccess,
-    ClientInitialAccessId, ClientScope, ClientScopeId, Component, ComponentId, Credential,
-    CredentialData, CredentialId, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider,
-    IdentityProviderId, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
-    KeyAlgorithm, KeyMaterial, LocalizedTexts, MembershipType, Organization, OrganizationDomain,
-    OrganizationId, OrganizationInvitation, OrganizationInvitationId, Realm, RealmId, RealmKey,
-    RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret,
-    SecretHash, Tenant, TenantId, Timestamp, User, UserConsent, UserId, UserOrigin,
+    AdminActor, AdminEvent, AdminOperation, AdminResource, AuthenticationFlow,
+    AuthenticationFlowId, Client, ClientId, ClientInitialAccess, ClientInitialAccessId,
+    ClientScope, ClientScopeId, ClientSession, Component, ComponentId, Credential, CredentialData,
+    CredentialId, EventId, EventKind, FederatedIdentity, FlowKind, Group, GroupId,
+    IdentityProvider, IdentityProviderId, IdentityProviderLink, IdentityProviderMapper,
+    IdentityProviderMapperId, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures,
+    MembershipType, Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
+    OrganizationInvitationId, Realm, RealmId, RealmKey, RealmKeyId, RequiredAction,
+    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
+    SingleUseEntry, Tenant, TenantId, Timestamp, User, UserConsent, UserId, UserOrigin,
+    UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use sqlx::error::DatabaseError;
@@ -250,6 +253,64 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             KeyMaterial::Pkcs8(Secret::new("pkcs8")),
             at(),
         ))
+        .await
+        .unwrap();
+    let session = tx
+        .user_sessions()
+        .create(UserSession::new(
+            UserSessionId::generate(),
+            context,
+            user.id,
+            SessionKind::Online,
+            at(),
+            at() + Duration::days(1),
+        ))
+        .await
+        .unwrap();
+    tx.client_sessions()
+        .put(ClientSession::new(
+            &session,
+            client.id,
+            at(),
+            at() + Duration::days(1),
+        ))
+        .await
+        .unwrap();
+    tx.single_use()
+        .put_if_absent(
+            SingleUseEntry::new(context, "code-1", at() + Duration::days(1)),
+            at(),
+        )
+        .await
+        .unwrap();
+    tx.login_failures()
+        .put(LoginFailures::none(context, user.id))
+        .await
+        .unwrap();
+    tx.events()
+        .store_login(
+            LoginEvent::new(EventId::generate(), context, EventKind::Login, at()).for_user(user.id),
+        )
+        .await
+        .unwrap();
+    tx.events()
+        .store_admin(AdminEvent {
+            id: EventId::generate(),
+            tenant_id: tenant.id,
+            realm_id: context.realm_id(),
+            time: at(),
+            operation: AdminOperation::Create,
+            resource: AdminResource::Client,
+            resource_path: "clients/app".to_owned(),
+            representation: None,
+            actor: AdminActor {
+                realm_id: context.realm_id(),
+                client_id: None,
+                user_id: Some(user.id),
+                ip_address: None,
+            },
+            error: None,
+        })
         .await
         .unwrap();
     tx.localizations()

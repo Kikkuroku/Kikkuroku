@@ -19,7 +19,9 @@ fn at() -> Timestamp {
 async fn provisioned(store: &MemoryStore) -> (Tenant, Realm) {
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), at());
     let realm_id = RealmId::generate();
-    let keys = default_keys(tenant.context().realm(realm_id), at()).unwrap();
+    let keys = default_keys(tenant.context().realm(realm_id), at())
+        .await
+        .unwrap();
     provision_tenant(store, tenant, realm_id, "main".parse().unwrap(), keys)
         .await
         .unwrap()

@@ -4,12 +4,14 @@ use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId};
 use kc_storage::{
     AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
-    ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
-    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
-    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
-    StorageError, StorageResult, SystemTransaction, TenantRepository, TenantTransaction,
-    UserConsentRepository, UserRepository,
+    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
+    EventRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
+    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
+    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
+    RoleRepository, SingleUseRepository, StorageError, StorageResult, SystemTransaction,
+    TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
+    UserSessionRepository,
 };
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -172,6 +174,26 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn keys(&self) -> &dyn KeyRepository {
+        self
+    }
+
+    fn user_sessions(&self) -> &dyn UserSessionRepository {
+        self
+    }
+
+    fn client_sessions(&self) -> &dyn ClientSessionRepository {
+        self
+    }
+
+    fn single_use(&self) -> &dyn SingleUseRepository {
+        self
+    }
+
+    fn login_failures(&self) -> &dyn LoginFailureRepository {
+        self
+    }
+
+    fn events(&self) -> &dyn EventRepository {
         self
     }
 

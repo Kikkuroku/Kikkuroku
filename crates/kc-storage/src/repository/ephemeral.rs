@@ -1,0 +1,34 @@
+use async_trait::async_trait;
+use kc_model::{LoginFailures, RealmContext, SingleUseEntry, Timestamp, UserId};
+
+use crate::error::StorageResult;
+
+/// Concurrent transactions consuming the same entry cannot both commit.
+#[async_trait]
+pub trait SingleUseRepository: Send + Sync {
+    /// Stores `entry` unless an unexpired entry with the same key exists (`false` then).
+    async fn put_if_absent(&self, entry: SingleUseEntry, now: Timestamp) -> StorageResult<bool>;
+    /// Removes and returns the unexpired entry.
+    async fn take(
+        &self,
+        realm: RealmContext,
+        key: &str,
+        now: Timestamp,
+    ) -> StorageResult<Option<SingleUseEntry>>;
+    async fn get(
+        &self,
+        realm: RealmContext,
+        key: &str,
+        now: Timestamp,
+    ) -> StorageResult<Option<SingleUseEntry>>;
+    /// Deletes expired entries of every realm of the tenant; returns how many.
+    async fn purge(&self, now: Timestamp) -> StorageResult<u64>;
+}
+
+#[async_trait]
+pub trait LoginFailureRepository: Send + Sync {
+    async fn get(&self, realm: RealmContext, user: UserId) -> StorageResult<Option<LoginFailures>>;
+    /// Creates or replaces; the user must exist.
+    async fn put(&self, failures: LoginFailures) -> StorageResult<LoginFailures>;
+    async fn delete(&self, realm: RealmContext, user: UserId) -> StorageResult<bool>;
+}

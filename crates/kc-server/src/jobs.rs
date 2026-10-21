@@ -1,16 +1,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::Tenant;
-use kc_storage::{Page, StorageResult, Store};
+use kc_model::{Realm, Tenant, Timestamp};
+use kc_storage::{Page, StorageResult, Store, TenantTransaction};
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
-/// Periodically removes expired revocations and used-up or expired initial access tokens in
-/// every tenant until `shutdown` is cancelled.
+/// Periodically removes expired sessions, single-use entries, revocations, initial access
+/// tokens and events past their realm's retention, in every tenant, until `shutdown` is
+/// cancelled.
 pub fn spawn_purge(
     store: Arc<dyn Store>,
     every: Duration,
@@ -42,11 +43,43 @@ pub async fn purge_all(store: &dyn Store) -> StorageResult<u64> {
 async fn purge_tenant(store: &dyn Store, tenant: &Tenant) -> StorageResult<u64> {
     let now = Utc::now();
     let tx = store.begin(tenant.context()).await?;
-    let removed =
-        tx.revoked_tokens().purge(now).await? + tx.client_initial_access().purge(now).await?;
+    let expired = tx.revoked_tokens().purge(now).await?
+        + tx.client_initial_access().purge(now).await?
+        + tx.user_sessions().purge(now).await?
+        + tx.single_use().purge(now).await?;
+    let realms = tx.realms().list().await?;
+    let scoped = tx.as_ref();
+    let events = stream::iter(realms)
+        .then(|realm| async move { purge_events(scoped, &realm, now).await })
+        .try_fold(0, |total, removed| async move { Ok(total + removed) })
+        .await?;
     tx.commit().await?;
+    let removed = expired + events;
     if removed > 0 {
         tracing::debug!(tenant = %tenant.name, removed, "purged expired entries");
     }
     Ok(removed)
+}
+
+/// Removes events older than the realm's retention.
+async fn purge_events(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    now: Timestamp,
+) -> StorageResult<u64> {
+    let cutoff = |retention: Option<Duration>| {
+        retention
+            .and_then(|retention| TimeDelta::from_std(retention).ok())
+            .map(|retention| now - retention)
+    };
+    let settings = &realm.events;
+    let login = match cutoff(settings.login_events.as_ref().and_then(|s| s.expiration)) {
+        Some(before) => tx.events().purge_login(realm.context(), before).await?,
+        None => 0,
+    };
+    let admin = match cutoff(settings.admin_events.as_ref().and_then(|s| s.expiration)) {
+        Some(before) => tx.events().purge_admin(realm.context(), before).await?,
+        None => 0,
+    };
+    Ok(login + admin)
 }

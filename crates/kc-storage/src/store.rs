@@ -6,11 +6,13 @@ use kc_model::TenantContext;
 use crate::error::StorageResult;
 use crate::repository::{
     AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
-    ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
-    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
-    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
-    TenantRepository, UserConsentRepository, UserRepository,
+    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
+    EventRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
+    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
+    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
+    RoleRepository, SingleUseRepository, TenantRepository, UserConsentRepository, UserRepository,
+    UserSessionRepository,
 };
 
 #[async_trait]
@@ -47,6 +49,11 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn revoked_tokens(&self) -> &dyn RevokedTokenRepository;
     fn localizations(&self) -> &dyn LocalizationRepository;
     fn keys(&self) -> &dyn KeyRepository;
+    fn user_sessions(&self) -> &dyn UserSessionRepository;
+    fn client_sessions(&self) -> &dyn ClientSessionRepository;
+    fn single_use(&self) -> &dyn SingleUseRepository;
+    fn login_failures(&self) -> &dyn LoginFailureRepository;
+    fn events(&self) -> &dyn EventRepository;
 
     /// Fails with `Conflict` when a concurrent transaction committed conflicting changes.
     async fn commit(self: Box<Self>) -> StorageResult<()>;

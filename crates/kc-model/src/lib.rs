@@ -6,6 +6,7 @@ mod component;
 mod context;
 mod credential;
 mod error;
+mod event;
 mod group;
 mod identity_provider;
 mod ids;
@@ -20,6 +21,8 @@ mod revoked_token;
 mod role;
 mod secret;
 mod serde_util;
+mod session;
+mod state;
 mod tenant;
 mod user;
 
@@ -40,6 +43,7 @@ pub use credential::{
     Credential, CredentialData, CredentialKind, OtpCredential, OtpMode, WebAuthnCredential,
 };
 pub use error::ValidationError;
+pub use event::{AdminActor, AdminEvent, AdminOperation, AdminResource, EventKind, LoginEvent};
 pub use group::Group;
 pub use identity_provider::{IdentityProvider, IdentityProviderMapper, LoginVisibility, SyncMode};
 pub use ids::*;
@@ -59,6 +63,8 @@ pub use required_action::RequiredAction;
 pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use secret::{Secret, SecretHash};
+pub use session::{BrokerSession, ClientSession, SessionKind, UserSession};
+pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::Tenant;
 pub use user::{FederatedIdentity, User, UserConsent, UserEmail, UserOrigin};
 

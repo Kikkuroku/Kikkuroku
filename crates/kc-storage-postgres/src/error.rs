@@ -72,7 +72,7 @@ pub(crate) fn from_sql(
                     pg.and_then(PgDatabaseError::detail).unwrap_or_default(),
                 )),
                 ("23514", _) => Some(StorageError::constraint(entity, label.replace('_', " "))),
-                ("40001" | "40P01", _) => Some(StorageError::conflict(db.message())),
+                ("40001" | "40P01" | "55P03", _) => Some(StorageError::conflict(db.message())),
                 _ => None,
             }
         })
@@ -100,6 +100,7 @@ fn referenced_kind(label: &str) -> Option<EntityKind> {
         "organization" => EntityKind::Organization,
         "authentication_flow" => EntityKind::AuthenticationFlow,
         "component" => EntityKind::Component,
+        "user_session" => EntityKind::UserSession,
         _ => return None,
     })
 }

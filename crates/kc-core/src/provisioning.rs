@@ -9,15 +9,23 @@ use kc_storage::{StorageResult, Store, TenantTransaction};
 
 use crate::blueprint::RealmBlueprint;
 
-/// Fresh signing keys for a new realm: RS256 for tokens, HS512 for internal tokens.
-pub fn default_keys(realm: RealmContext, created_at: Timestamp) -> CryptoResult<Vec<RealmKey>> {
-    [KeyAlgorithm::Rs256, KeyAlgorithm::Hs512]
-        .into_iter()
-        .map(|algorithm| {
-            generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
-                .map(|key| key.with_priority(100))
-        })
-        .collect()
+/// Fresh signing keys for a new realm: RS256 for tokens, HS512 for internal tokens. Key
+/// generation is CPU-bound and runs on the blocking thread pool.
+pub async fn default_keys(
+    realm: RealmContext,
+    created_at: Timestamp,
+) -> CryptoResult<Vec<RealmKey>> {
+    tokio::task::spawn_blocking(move || {
+        [KeyAlgorithm::Rs256, KeyAlgorithm::Hs512]
+            .into_iter()
+            .map(|algorithm| {
+                generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
+                    .map(|key| key.with_priority(100))
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
 }
 
 /// Creates the realm, its built-in entities and `keys` within `tx`.

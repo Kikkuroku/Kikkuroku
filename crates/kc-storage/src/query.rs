@@ -1,4 +1,9 @@
-use kc_model::{ComponentId, GroupId, OrganizationId, ProviderId};
+use std::collections::BTreeSet;
+
+use kc_model::{
+    AdminOperation, AdminResource, ClientIdentifier, ComponentId, EventKind, GroupId,
+    OrganizationId, ProviderId, Timestamp, UserId,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Page {
@@ -84,6 +89,26 @@ pub enum ComponentParent {
 pub struct ComponentQuery {
     pub parent: ComponentParent,
     pub provider_type: Option<ProviderId>,
+}
+
+/// Empty sets match everything; `from` and `to` are inclusive.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoginEventQuery {
+    pub kinds: BTreeSet<EventKind>,
+    pub user: Option<UserId>,
+    pub client: Option<ClientIdentifier>,
+    pub from: Option<Timestamp>,
+    pub to: Option<Timestamp>,
+}
+
+/// Empty sets match everything; `from` and `to` are inclusive.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AdminEventQuery {
+    pub operations: BTreeSet<AdminOperation>,
+    pub resources: BTreeSet<AdminResource>,
+    pub actor: Option<UserId>,
+    pub from: Option<Timestamp>,
+    pub to: Option<Timestamp>,
 }
 
 #[cfg(test)]
