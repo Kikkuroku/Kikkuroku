@@ -6,6 +6,7 @@ pub mod endpoint;
 mod error;
 pub mod grant;
 mod issue;
+pub mod logout;
 mod params;
 mod scope;
 mod single_use;

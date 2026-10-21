@@ -30,6 +30,8 @@ pub mod param {
     pub const ERROR: &str = "error";
     pub const ERROR_DESCRIPTION: &str = "error_description";
     pub const ISSUER: &str = "iss";
+    pub const ID_TOKEN_HINT: &str = "id_token_hint";
+    pub const POST_LOGOUT_REDIRECT_URI: &str = "post_logout_redirect_uri";
 }
 
 /// `response_type` values; only the authorization code flow is supported.

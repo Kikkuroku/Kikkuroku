@@ -33,6 +33,11 @@ pub enum Reason {
     ConsentRequired,
     AccessDenied,
 
+    InvalidIdTokenHint,
+    LogoutClientMismatch,
+    PostLogoutRedirectWithoutClient,
+    PostLogoutRedirectUriMismatch,
+
     ClientAuthenticationRequired,
     UnknownClient,
     MalformedBasicCredentials,
@@ -98,7 +103,11 @@ impl Reason {
             | Self::InvalidPrompt
             | Self::InvalidMaxAge
             | Self::RequestUriInPushedRequest
-            | Self::PushedRequestRequired => OAuthErrorKind::InvalidRequest,
+            | Self::PushedRequestRequired
+            | Self::InvalidIdTokenHint
+            | Self::LogoutClientMismatch
+            | Self::PostLogoutRedirectWithoutClient
+            | Self::PostLogoutRedirectUriMismatch => OAuthErrorKind::InvalidRequest,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
             Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
             Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
@@ -187,6 +196,16 @@ impl fmt::Display for Reason {
             Self::InteractionRequired => f.write_str("the user must interact"),
             Self::ConsentRequired => f.write_str("the user must consent"),
             Self::AccessDenied => f.write_str("access denied"),
+            Self::InvalidIdTokenHint => f.write_str("invalid id_token_hint"),
+            Self::LogoutClientMismatch => {
+                f.write_str("client_id differs from the client the ID token was issued to")
+            }
+            Self::PostLogoutRedirectWithoutClient => {
+                f.write_str("post_logout_redirect_uri requires client_id or id_token_hint")
+            }
+            Self::PostLogoutRedirectUriMismatch => {
+                f.write_str("post_logout_redirect_uri is not registered for the client")
+            }
             Self::ClientAuthenticationRequired => f.write_str("client authentication required"),
             Self::UnknownClient => f.write_str("unknown client"),
             Self::MalformedBasicCredentials => f.write_str("malformed basic credentials"),
