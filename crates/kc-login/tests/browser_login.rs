@@ -1,0 +1,373 @@
+use std::collections::BTreeSet;
+
+use chrono::Utc;
+use kc_authn::vocabulary::field;
+use kc_authn::{Form, Message, Page};
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
+use kc_login::{Browser, Login, LoginService, Outcome};
+use kc_model::{
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Realm,
+    RealmId, Secret, Tenant, TenantId, User, UserId,
+};
+use kc_oidc::authorize::AuthorizationResponse;
+use kc_oidc::grant::{GrantContext, TokenEndpoint};
+use kc_oidc::vocabulary::{param, pkce, prompt, response_type};
+use kc_oidc::{AccessToken, Issuer, KeySource, MapperRegistry, Params, StoredKeys, verify};
+use kc_storage::Store;
+use kc_storage_memory::MemoryStore;
+use url::Url;
+
+const ISSUER: &str = "https://idp.example/realms/main";
+const REDIRECT_URI: &str = "https://app.example/cb";
+const PASSWORD: &str = "correct horse battery staple";
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
+struct Fixture {
+    store: MemoryStore,
+    tenant: Tenant,
+    realm: Realm,
+    service: LoginService,
+}
+
+/// What the browser keeps between requests.
+#[derive(Default, Clone)]
+struct Jar {
+    binding: Option<Secret>,
+    identity: Option<String>,
+}
+
+impl Jar {
+    fn absorb(self, login: &Login) -> Self {
+        Self {
+            binding: login.cookies.binding.clone().or(self.binding),
+            identity: login
+                .cookies
+                .identity
+                .as_ref()
+                .map(|identity| identity.value.clone())
+                .or(self.identity),
+        }
+    }
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let store = MemoryStore::new();
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let (tenant, realm) =
+            provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+                .await
+                .unwrap();
+        let tx = store.begin(tenant.context()).await.unwrap();
+        for client_id in ["spa", "other"] {
+            let client = realm.defaults.client_scopes.iter().fold(
+                Client::new(
+                    ClientId::generate(),
+                    realm.context(),
+                    client_id.parse().unwrap(),
+                )
+                .with_oidc(OidcSettings {
+                    grant_types: [GrantType::AuthorizationCode, GrantType::RefreshToken].into(),
+                    redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
+                    ..OidcSettings::default()
+                }),
+                |client, (id, binding)| client.with_scope(*id, *binding),
+            );
+            tx.clients().create(client).await.unwrap();
+        }
+        let user = tx
+            .users()
+            .create(User::new(
+                UserId::generate(),
+                realm.context(),
+                "jane".parse().unwrap(),
+                now,
+            ))
+            .await
+            .unwrap();
+        tx.credentials()
+            .create(Credential::new(
+                CredentialId::generate(),
+                realm.context(),
+                user.id,
+                CredentialData::Password(PasswordHashing::default().hash(PASSWORD).unwrap()),
+                now,
+            ))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        Self {
+            store,
+            tenant,
+            realm,
+            service: LoginService::new(
+                kc_authn::FlowEngine::new(kc_authn::builtin::built_in()),
+                kc_authn::RequiredActions::built_in(),
+            ),
+        }
+    }
+
+    async fn keys(&self) -> std::sync::Arc<KeyRing> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let keys = StoredKeys
+            .key_ring(tx.as_ref(), self.realm.context())
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        keys
+    }
+
+    async fn with_browser<T>(&self, jar: &Jar, run: impl AsyncFnOnce(Browser<'_>) -> T) -> T {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let keys = self.keys().await;
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let result = run(Browser {
+            tx: tx.as_ref(),
+            realm: &realm,
+            issuer: Issuer {
+                url: ISSUER,
+                keys: &keys,
+                now: Utc::now(),
+            },
+            ip_address: None,
+            binding: jar.binding.as_ref(),
+            identity: jar.identity.as_deref(),
+        })
+        .await;
+        tx.commit().await.unwrap();
+        result
+    }
+
+    async fn authorize(&self, jar: &Jar, client_id: &str, extra: &[(&str, &str)]) -> Login {
+        let challenge = s256_challenge(VERIFIER);
+        let params = Params::parse(
+            [
+                (param::CLIENT_ID, client_id),
+                (param::RESPONSE_TYPE, response_type::CODE),
+                (param::REDIRECT_URI, REDIRECT_URI),
+                (param::SCOPE, "openid"),
+                (param::STATE, "st"),
+                (param::CODE_CHALLENGE, &challenge),
+                (param::CODE_CHALLENGE_METHOD, pkce::S256),
+            ]
+            .into_iter()
+            .chain(extra.iter().copied())
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+        .unwrap();
+        self.with_browser(jar, async |browser| {
+            self.service.authorize(browser, &params).await.unwrap()
+        })
+        .await
+    }
+
+    async fn answer(&self, jar: &Jar, login: &Login, password: &str) -> Login {
+        let Outcome::Page { session, .. } = &login.outcome else {
+            panic!("a page was expected, got {:?}", login.outcome)
+        };
+        let form = Form::new([
+            (field::USERNAME.to_owned(), "jane".to_owned()),
+            (field::PASSWORD.to_owned(), password.to_owned()),
+        ]);
+        self.with_browser(jar, async |browser| {
+            self.service.answer(browser, *session, form).await.unwrap()
+        })
+        .await
+    }
+
+    async fn exchange(&self, client_id: &str, code: &str) -> AccessToken {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let client = tx
+            .clients()
+            .get_by_client_id(realm.context(), &client_id.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let keys = self.keys().await;
+        let registry = MapperRegistry::default();
+        let params = Params::parse(
+            [
+                (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
+                (param::CODE, code),
+                (param::REDIRECT_URI, REDIRECT_URI),
+                (param::CODE_VERIFIER, VERIFIER),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+        .unwrap();
+        let response = TokenEndpoint::standard()
+            .exchange(
+                &GrantContext {
+                    tx: tx.as_ref(),
+                    realm: &realm,
+                    client: &client,
+                    issuer: Issuer {
+                        url: ISSUER,
+                        keys: &keys,
+                        now: Utc::now(),
+                    },
+                    registry: &registry,
+                },
+                &params,
+            )
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        verify(&response.access_token, &keys).unwrap()
+    }
+}
+
+/// The value of `name` in the redirect's query.
+fn query_value(login: &Login, name: &str) -> Option<String> {
+    match &login.outcome {
+        Outcome::Respond(AuthorizationResponse::Redirect(url)) => url
+            .query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.into_owned()),
+        other => panic!("a redirect was expected, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn passwords_lead_to_codes_and_single_sign_on() {
+    let f = Fixture::new().await;
+    let started = f.authorize(&Jar::default(), "spa", &[]).await;
+    let jar = Jar::default().absorb(&started);
+    assert!(jar.binding.is_some());
+    assert!(matches!(
+        started.outcome,
+        Outcome::Page {
+            page: Page::Login { message: None, .. },
+            ..
+        }
+    ));
+
+    let retried = f.answer(&jar, &started, "nope").await;
+    assert!(matches!(
+        retried.outcome,
+        Outcome::Page {
+            page: Page::Login {
+                message: Some(Message::InvalidCredentials),
+                ..
+            },
+            ..
+        }
+    ));
+    let done = f.answer(&jar, &retried, PASSWORD).await;
+    assert_eq!(query_value(&done, param::STATE).as_deref(), Some("st"));
+    assert_eq!(query_value(&done, param::ISSUER).as_deref(), Some(ISSUER));
+    let code = query_value(&done, param::CODE).unwrap();
+    let token = f.exchange("spa", &code).await;
+    assert_eq!(token.claims["acr"], "1");
+    let jar = jar.absorb(&done);
+    assert!(jar.identity.is_some());
+
+    let sso = f.authorize(&jar, "other", &[]).await;
+    let code = query_value(&sso, param::CODE).expect("single sign-on issues a code at once");
+    let token = f.exchange("other", &code).await;
+    assert_eq!(token.claims["acr"], "0");
+
+    let relogin = f
+        .authorize(&jar, "other", &[(param::PROMPT, prompt::LOGIN)])
+        .await;
+    assert!(matches!(relogin.outcome, Outcome::Page { .. }));
+}
+
+#[tokio::test]
+async fn prompt_none_without_a_session_reports_login_required() {
+    let f = Fixture::new().await;
+    let login = f
+        .authorize(&Jar::default(), "spa", &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert_eq!(
+        query_value(&login, param::ERROR).as_deref(),
+        Some("login_required")
+    );
+}
+
+#[tokio::test]
+async fn answers_from_another_browser_are_refused() {
+    let f = Fixture::new().await;
+    let started = f.authorize(&Jar::default(), "spa", &[]).await;
+    let stranger = Jar {
+        binding: Some(Secret::new("not-the-browser")),
+        identity: None,
+    };
+    let refused = f.answer(&stranger, &started, PASSWORD).await;
+    assert_eq!(refused.outcome, Outcome::Error(Message::SessionExpired));
+}
+
+#[tokio::test]
+async fn untrusted_redirects_are_never_followed() {
+    let f = Fixture::new().await;
+    let params = Params::parse(
+        [
+            (param::CLIENT_ID, "spa"),
+            (param::RESPONSE_TYPE, response_type::CODE),
+            (param::REDIRECT_URI, "https://evil.example/cb"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    )
+    .unwrap();
+    let login = f
+        .with_browser(&Jar::default(), async |browser| {
+            f.service.authorize(browser, &params).await.unwrap()
+        })
+        .await;
+    assert_eq!(login.outcome, Outcome::Error(Message::InvalidRequest));
+}
+
+#[tokio::test]
+async fn failed_and_successful_logins_are_recorded() {
+    let f = Fixture::new().await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            events: kc_model::realm::EventSettings {
+                login_events: Some(kc_model::realm::LoginEventStorage::default()),
+                ..realm.events.clone()
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let started = f.authorize(&Jar::default(), "spa", &[]).await;
+    let jar = Jar::default().absorb(&started);
+    let retried = f.answer(&jar, &started, "nope").await;
+    assert_eq!(retried.events.len(), 1);
+    let done = f.answer(&jar, &retried, PASSWORD).await;
+    assert_eq!(done.events.len(), 1);
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let events = tx
+        .events()
+        .login_events(
+            f.realm.context(),
+            &kc_storage::LoginEventQuery::default(),
+            kc_storage::Page::ALL,
+        )
+        .await
+        .unwrap();
+    let errors: Vec<_> = events.iter().map(|event| event.error.as_deref()).collect();
+    assert_eq!(errors, [None, Some("invalid_user_credentials")]);
+}

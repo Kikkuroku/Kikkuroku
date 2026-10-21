@@ -1,0 +1,26 @@
+[package]
+name = "kc-login"
+description = "Browser login: authorization requests through flows and required actions to codes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+kc-authn.workspace = true
+kc-core.workspace = true
+kc-crypto.workspace = true
+kc-model.workspace = true
+kc-oidc.workspace = true
+kc-storage.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+kc-storage-memory.workspace = true
+tokio.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

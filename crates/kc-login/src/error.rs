@@ -1,0 +1,89 @@
+use std::error::Error;
+use std::fmt;
+
+use kc_authn::AuthError;
+use kc_crypto::CryptoError;
+use kc_oidc::OAuthError;
+use kc_storage::StorageError;
+
+/// An infrastructure failure during a login; what the user did wrong is an outcome instead.
+#[derive(Debug)]
+pub struct LoginError {
+    kind: LoginErrorKind,
+    source: Box<dyn Error + Send + Sync>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum LoginErrorKind {
+    Storage,
+    Protocol,
+    Authentication,
+    Crypto,
+    Internal,
+}
+
+impl LoginError {
+    pub fn kind(&self) -> LoginErrorKind {
+        self.kind
+    }
+
+    pub(crate) fn internal(message: &'static str) -> Self {
+        Self {
+            kind: LoginErrorKind::Internal,
+            source: message.into(),
+        }
+    }
+
+    fn new(kind: LoginErrorKind, source: impl Error + Send + Sync + 'static) -> Self {
+        Self {
+            kind,
+            source: Box::new(source),
+        }
+    }
+
+    /// Retrying the request may succeed (concurrent modification).
+    pub fn is_retryable(&self) -> bool {
+        self.source
+            .downcast_ref::<StorageError>()
+            .is_some_and(StorageError::is_retryable)
+    }
+}
+
+impl fmt::Display for LoginError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.source.fmt(f)
+    }
+}
+
+impl Error for LoginError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(self.source.as_ref())
+    }
+}
+
+impl From<StorageError> for LoginError {
+    fn from(err: StorageError) -> Self {
+        Self::new(LoginErrorKind::Storage, err)
+    }
+}
+
+impl From<OAuthError> for LoginError {
+    fn from(err: OAuthError) -> Self {
+        Self::new(LoginErrorKind::Protocol, err)
+    }
+}
+
+impl From<AuthError> for LoginError {
+    fn from(err: AuthError) -> Self {
+        Self::new(LoginErrorKind::Authentication, err)
+    }
+}
+
+impl From<CryptoError> for LoginError {
+    fn from(err: CryptoError) -> Self {
+        Self::new(LoginErrorKind::Crypto, err)
+    }
+}
+
+pub type LoginResult<T> = Result<T, LoginError>;

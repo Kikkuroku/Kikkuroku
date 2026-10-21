@@ -21,6 +21,7 @@ pub mod message {
     pub const PASSWORD_POLICY: &str = "invalidPasswordGenericMessage";
     pub const SESSION_EXPIRED: &str = "expiredActionMessage";
     pub const AUTHENTICATION_FAILED: &str = "authenticationFailedMessage";
+    pub const INVALID_REQUEST: &str = "invalidRequestMessage";
 }
 
 /// Authentication session notes.

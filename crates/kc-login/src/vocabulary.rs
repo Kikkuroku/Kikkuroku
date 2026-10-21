@@ -1,0 +1,32 @@
+//! Notes and token types of browser logins.
+
+/// Authentication session notes.
+pub mod note {
+    /// Set once the flow succeeded and required actions run.
+    pub const ACTIONS_PHASE: &str = "actions-phase";
+    /// Set once the session showed the user a page.
+    pub const INTERACTED: &str = "interacted";
+    pub const SET: &str = "true";
+}
+
+/// `typ` of the identity cookie's token.
+pub const IDENTITY_TOKEN_TYPE: &str = "identity+jwt";
+
+/// `acr` values: a reused single sign-on session, or an authentication in this request.
+pub mod acr {
+    pub const SSO: &str = "0";
+    pub const AUTHENTICATED: &str = "1";
+}
+
+/// `error` values of failed login events.
+pub mod event_error {
+    pub const INVALID_CREDENTIALS: &str = "invalid_user_credentials";
+    pub const USER_DISABLED: &str = "user_disabled";
+    pub const USER_LOCKED: &str = "user_temporarily_disabled";
+    pub const UNKNOWN_USER: &str = "user_not_found";
+    pub const CREDENTIAL_SETUP_REQUIRED: &str = "credential_setup_required";
+    pub const NOT_AUTHENTICATED: &str = "not_authenticated";
+}
+
+/// Random bytes in the browser binding secret.
+pub const BINDING_BYTES: usize = 32;

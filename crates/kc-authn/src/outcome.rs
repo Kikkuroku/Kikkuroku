@@ -67,6 +67,7 @@ pub enum Message {
     PasswordPolicy,
     SessionExpired,
     AuthenticationFailed,
+    InvalidRequest,
 }
 
 impl Message {
@@ -83,6 +84,7 @@ impl Message {
             Self::PasswordPolicy => message::PASSWORD_POLICY,
             Self::SessionExpired => message::SESSION_EXPIRED,
             Self::AuthenticationFailed => message::AUTHENTICATION_FAILED,
+            Self::InvalidRequest => message::INVALID_REQUEST,
         }
     }
 }
