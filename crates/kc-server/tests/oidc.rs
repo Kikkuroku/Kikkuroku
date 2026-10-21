@@ -160,6 +160,11 @@ async fn discovery_describes_the_realm() {
     let scopes = response.body["scopes_supported"].as_array().unwrap();
     assert!(scopes.iter().any(|s| s == scope::OPENID));
     assert!(scopes.iter().any(|s| s == scope::OFFLINE_ACCESS));
+    assert_eq!(
+        response.body["acr_values_supported"],
+        serde_json::json!(["0", "1"])
+    );
+    assert_eq!(response.body["claims_parameter_supported"], true);
 }
 
 #[tokio::test]

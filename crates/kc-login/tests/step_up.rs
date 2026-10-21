@@ -190,6 +190,23 @@ async fn step_up_asks_only_for_the_missing_level() {
 }
 
 #[tokio::test]
+async fn supported_acr_values_name_mapped_values_and_levels() {
+    let f = step_up_realm(&SILVER_GOLD).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
+    let supported: Vec<String> = f
+        .service
+        .supported_acr_values(tx.as_ref(), &realm)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(supported, ["gold", "silver", "0", "1", "2"]);
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
 async fn passwords_alone_are_reported_as_such() {
     let f = step_up_realm(&SILVER_GOLD).await;
     let started = f.authorize(&Jar::default(), "spa", &[]).await;

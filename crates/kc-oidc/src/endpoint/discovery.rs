@@ -1,6 +1,6 @@
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::scope::OPENID;
-use kc_model::{ClientScope, GrantType, KeyAlgorithm};
+use kc_model::{AcrValue, ClientScope, GrantType, KeyAlgorithm};
 use serde::Serialize;
 
 use crate::vocabulary::{metadata, pkce, prompt, response_mode};
@@ -69,6 +69,10 @@ pub struct ProviderMetadata {
     pub code_challenge_methods_supported: Vec<&'static str>,
     pub response_modes_supported: Vec<&'static str>,
     pub prompt_values_supported: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub acr_values_supported: Vec<AcrValue>,
+    /// Only the ID token's `acr` member of the `claims` parameter is read.
+    pub claims_parameter_supported: bool,
     pub authorization_response_iss_parameter_supported: bool,
     pub frontchannel_logout_supported: bool,
     pub frontchannel_logout_session_supported: bool,
@@ -122,11 +126,21 @@ impl ProviderMetadata {
                 response_mode::FORM_POST,
             ],
             prompt_values_supported: vec![prompt::NONE, prompt::LOGIN],
+            acr_values_supported: Vec::new(),
+            claims_parameter_supported: true,
             authorization_response_iss_parameter_supported: true,
             frontchannel_logout_supported: true,
             frontchannel_logout_session_supported: true,
             backchannel_logout_supported: true,
             backchannel_logout_session_supported: true,
+        }
+    }
+
+    #[must_use]
+    pub fn with_acr_values(self, acr_values: impl IntoIterator<Item = AcrValue>) -> Self {
+        Self {
+            acr_values_supported: acr_values.into_iter().collect(),
+            ..self
         }
     }
 }

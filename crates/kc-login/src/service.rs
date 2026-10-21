@@ -13,9 +13,10 @@ use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
 use kc_model::{
-    AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
-    Client, ClientIdentifier, EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash,
-    Timestamp, User, UserId, UserSession, UserSessionId,
+    AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
+    AuthenticationSessionId, AuthorizationRequest, Client, ClientIdentifier, EventId, EventKind,
+    LoginEvent, Prompt, Realm, Secret, SecretHash, Timestamp, User, UserId, UserSession,
+    UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -250,6 +251,46 @@ impl LoginService {
     /// Where login and logout events go.
     pub(crate) fn publisher(&self) -> &EventPublisher {
         &self.events
+    }
+
+    /// The `acr` values clients can ask `realm` for: its mapped values, then the levels its
+    /// browser flow guards as numbers, single sign-on included.
+    pub async fn supported_acr_values(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+    ) -> LoginResult<Vec<AcrValue>> {
+        let flow = match realm.flows.browser {
+            Some(id) => tx.authentication_flows().get(realm.context(), id).await?,
+            None => None,
+        };
+        let levels = flow
+            .map(|flow| self.levels(&flow))
+            .transpose()?
+            .unwrap_or_default();
+        let guarded: Vec<AuthenticationLevel> = levels.levels().collect();
+        let numbered = if guarded.is_empty() {
+            vec![AuthenticationLevel::AUTHENTICATED]
+        } else {
+            guarded
+        };
+        Ok(realm
+            .acr_levels
+            .values()
+            .cloned()
+            .chain(
+                [AuthenticationLevel::SINGLE_SIGN_ON]
+                    .into_iter()
+                    .chain(numbered)
+                    .map(AcrValue::from),
+            )
+            .fold(Vec::new(), |values, acr| {
+                if values.contains(&acr) {
+                    values
+                } else {
+                    values.into_iter().chain([acr]).collect()
+                }
+            }))
     }
 
     /// Stores a `kind` event for `client` and `user` within the request's transaction.

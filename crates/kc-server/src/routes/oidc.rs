@@ -181,13 +181,21 @@ pub(crate) async fn discovery(
         jwks: protocol.endpoint(oidc::CERTS),
         end_session: protocol.endpoint(oidc::LOGOUT),
     };
-    Ok(Json(ProviderMetadata::new(
-        &protocol.issuer,
-        endpoints,
-        state.oidc().tokens.grant_types(),
-        &protocol.keys,
-        &scopes,
-    )))
+    let acr_values = state
+        .oidc()
+        .login
+        .supported_acr_values(request.tx.as_ref(), &request.realm)
+        .await?;
+    Ok(Json(
+        ProviderMetadata::new(
+            &protocol.issuer,
+            endpoints,
+            state.oidc().tokens.grant_types(),
+            &protocol.keys,
+            &scopes,
+        )
+        .with_acr_values(acr_values),
+    ))
 }
 
 pub(crate) async fn token(
