@@ -1,6 +1,6 @@
 [package]
 name = "kc-crypto"
-description = "Password and secret hashing, OTP, realm keys, JWK and JWS"
+description = "Password and secret hashing, OTP, realm keys, JWK and JWS, WebAuthn ceremonies"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,9 +12,15 @@ aws-lc-rs.workspace = true
 chrono.workspace = true
 data-encoding.workspace = true
 kc-model.workspace = true
+rustls-pki-types.workspace = true
+rustls-webpki.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
+uuid.workspace = true
+
+[features]
+testkit = []
 
 [dev-dependencies]
 chrono.workspace = true
