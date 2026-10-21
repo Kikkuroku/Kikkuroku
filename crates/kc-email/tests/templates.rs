@@ -1,0 +1,206 @@
+use std::time::Duration;
+
+use kc_email::{Audience, Content, EmailRenderer, EmailTemplates, Notice};
+use kc_model::duration::{days, hours, minutes, seconds};
+use kc_model::{Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
+use url::Url;
+
+const LINK: &str =
+    "https://id.example/realms/main/login-actions/action-token?key=abc&client_id=app";
+/// The link as an HTML attribute value; minijinja also escapes slashes.
+const ESCAPED_LINK: &str = "https:&#x2f;&#x2f;id.example&#x2f;realms&#x2f;main&#x2f;login-actions&#x2f;action-token?key=abc&amp;client_id=app";
+
+fn realm() -> Realm {
+    Realm::new(
+        RealmId::generate(),
+        TenantContext::new(TenantId::generate()),
+        "main".parse().unwrap(),
+    )
+}
+
+fn render_for(realm: &Realm, notice: Notice<'_>, locale: &str, texts: &StringMap) -> Content {
+    let locale = Locale::parse(locale).unwrap();
+    EmailTemplates::built_in()
+        .unwrap()
+        .render(
+            notice,
+            Audience {
+                realm,
+                locale: &locale,
+                texts,
+            },
+        )
+        .unwrap()
+}
+
+fn render(notice: Notice<'_>, locale: &str) -> Content {
+    render_for(&realm(), notice, locale, &StringMap::new())
+}
+
+fn reset_expiration(lifespan: Duration, locale: &str) -> String {
+    let link = Url::parse(LINK).unwrap();
+    let text = render(
+        Notice::PasswordReset {
+            link: &link,
+            lifespan,
+        },
+        locale,
+    )
+    .text;
+    text.lines()
+        .find(|line| line.starts_with("This link") || line.starts_with("Link"))
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn verification_emails_are_localized() {
+    let link = Url::parse(LINK).unwrap();
+    let content = render(
+        Notice::VerifyEmail {
+            link: &link,
+            lifespan: hours(12),
+        },
+        "pl",
+    );
+
+    assert_eq!(content.subject.as_str(), "Potwierdź adres e-mail");
+    assert!(
+        content
+            .text
+            .contains("Ktoś utworzył konto main z tym adresem e-mail.")
+    );
+    assert!(content.text.contains(LINK));
+    assert!(content.text.contains("Link wygaśnie za 12 godzin."));
+    assert!(content.html.contains(r#"<html lang="pl">"#));
+    assert!(
+        content
+            .html
+            .contains(&format!(r#"<a href="{ESCAPED_LINK}""#))
+    );
+    assert!(content.html.contains("Potwierdź adres e-mail</a>"));
+}
+
+#[test]
+fn password_reset_emails_carry_the_link() {
+    let link = Url::parse(LINK).unwrap();
+    let content = render(
+        Notice::PasswordReset {
+            link: &link,
+            lifespan: minutes(5),
+        },
+        "en",
+    );
+
+    assert_eq!(content.subject.as_str(), "Reset your password");
+    assert!(content.text.contains(LINK));
+    assert!(
+        content
+            .text
+            .contains("This link will expire within 5 minutes.")
+    );
+    assert!(
+        content
+            .html
+            .contains(&format!(r#"<a href="{ESCAPED_LINK}""#))
+    );
+    assert!(content.html.contains("<title>Reset your password</title>"));
+}
+
+#[test]
+fn realm_names_are_escaped_in_html_only() {
+    let realm = Realm {
+        display_name: Some("<b>ACME</b> & Co".to_owned()),
+        ..realm()
+    };
+    let content = render_for(&realm, Notice::TestConnection, "en", &StringMap::new());
+
+    assert_eq!(
+        content.subject.as_str(),
+        "[<b>ACME</b> & Co] SMTP test message"
+    );
+    assert!(
+        content
+            .text
+            .contains("This is a test message from <b>ACME</b> & Co.")
+    );
+    assert!(!content.html.contains("<b>ACME"));
+    assert!(
+        content
+            .html
+            .contains("&lt;b&gt;ACME&lt;&#x2f;b&gt; &amp; Co")
+    );
+    assert!(
+        content
+            .html
+            .contains("<title>[&lt;b&gt;ACME&lt;&#x2f;b&gt; &amp; Co] SMTP test message</title>")
+    );
+}
+
+#[test]
+fn realm_texts_override_the_bundles() {
+    let texts = StringMap::from([
+        (
+            "emailTestSubject".to_owned(),
+            "Mail from {0}\r\nBcc: victim@example.com".to_owned(),
+        ),
+        ("emailTestBody".to_owned(), "<i>It works</i>".to_owned()),
+    ]);
+    let content = render_for(&realm(), Notice::TestConnection, "en", &texts);
+
+    assert_eq!(
+        content.subject.as_str(),
+        "Mail from main Bcc: victim@example.com"
+    );
+    assert_eq!(content.text, "<i>It works</i>");
+    assert!(
+        content
+            .html
+            .contains("<p>&lt;i&gt;It works&lt;&#x2f;i&gt;</p>")
+    );
+}
+
+#[test]
+fn unknown_locales_fall_back_to_english() {
+    let content = render(Notice::TestConnection, "de");
+
+    assert_eq!(content.subject.as_str(), "[main] SMTP test message");
+    assert!(content.html.contains(r#"<html lang="de">"#));
+}
+
+#[test]
+fn regional_locales_use_their_language() {
+    let content = render(Notice::TestConnection, "pl-PL");
+
+    assert_eq!(content.subject.as_str(), "[main] Wiadomość testowa SMTP");
+}
+
+#[test]
+fn lifespans_use_the_largest_exact_unit_and_plural_forms() {
+    let cases = [
+        (seconds(30), "en", "This link will expire within 1 minute."),
+        (
+            minutes(90),
+            "en",
+            "This link will expire within 90 minutes.",
+        ),
+        (hours(2), "en", "This link will expire within 2 hours."),
+        (days(1), "en", "This link will expire within 1 day."),
+        (minutes(1), "pl", "Link wygaśnie za 1 minutę."),
+        (minutes(3), "pl", "Link wygaśnie za 3 minuty."),
+        (minutes(12), "pl", "Link wygaśnie za 12 minut."),
+        (minutes(22), "pl", "Link wygaśnie za 22 minuty."),
+        (hours(1), "pl", "Link wygaśnie za 1 godzinę."),
+        (days(2), "pl", "Link wygaśnie za 2 dni."),
+    ];
+
+    assert_eq!(
+        cases.map(|(lifespan, locale, _)| reset_expiration(lifespan, locale)),
+        cases.map(|(_, _, expected)| expected.to_owned())
+    );
+}
+
+#[test]
+fn bundles_cover_english_and_polish() {
+    assert_eq!(EmailTemplates::built_in().unwrap().locales(), ["en", "pl"]);
+}

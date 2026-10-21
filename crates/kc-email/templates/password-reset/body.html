@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p>{{ msg.passwordResetBody | fill(realm.title) }}</p>
+<p><a href="{{ link }}" rel="nofollow">{{ msg.passwordResetAction }}</a></p>
+<p>{{ msg.linkExpiration | fill(expiration) }}</p>
+<p>{{ msg.passwordResetIgnore }}</p>
+{% endblock %}

@@ -1,0 +1,22 @@
+{
+  "emailVerificationSubject": "Potwierdź adres e-mail",
+  "emailVerificationBody": "Ktoś utworzył konto {0} z tym adresem e-mail. Jeśli to Ty, otwórz poniższy link, aby potwierdzić adres e-mail.",
+  "emailVerificationAction": "Potwierdź adres e-mail",
+  "emailVerificationIgnore": "Jeśli to nie Ty, zignoruj tę wiadomość.",
+  "passwordResetSubject": "Zresetuj hasło",
+  "passwordResetBody": "Ktoś poprosił o zmianę danych logowania do Twojego konta {0}. Jeśli to Ty, otwórz poniższy link, aby je zresetować.",
+  "passwordResetAction": "Zresetuj dane logowania",
+  "passwordResetIgnore": "Jeśli nie chcesz zmieniać danych logowania, zignoruj tę wiadomość – nic się nie zmieni.",
+  "emailTestSubject": "[{0}] Wiadomość testowa SMTP",
+  "emailTestBody": "To jest wiadomość testowa od {0}. Ustawienia poczty działają.",
+  "linkExpiration": "Link wygaśnie za {0}.",
+  "timePeriodUnit.minutes.one": "{0} minutę",
+  "timePeriodUnit.minutes.few": "{0} minuty",
+  "timePeriodUnit.minutes.many": "{0} minut",
+  "timePeriodUnit.hours.one": "{0} godzinę",
+  "timePeriodUnit.hours.few": "{0} godziny",
+  "timePeriodUnit.hours.many": "{0} godzin",
+  "timePeriodUnit.days.one": "{0} dzień",
+  "timePeriodUnit.days.few": "{0} dni",
+  "timePeriodUnit.days.many": "{0} dni"
+}

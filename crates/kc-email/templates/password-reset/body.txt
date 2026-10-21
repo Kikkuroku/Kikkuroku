@@ -1,0 +1,7 @@
+{{ msg.passwordResetBody | fill(realm.title) }}
+
+{{ link }}
+
+{{ msg.linkExpiration | fill(expiration) }}
+
+{{ msg.passwordResetIgnore }}

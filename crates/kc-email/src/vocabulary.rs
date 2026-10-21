@@ -1,6 +1,66 @@
-//! Separators of this crate.
+//! Template names, message keys, locales and separators of the built-in e-mails.
+
+/// Templates of the built-in e-mails; those ending in [`HTML_EXTENSION`](template::HTML_EXTENSION)
+/// are HTML-escaped.
+pub mod template {
+    pub const HTML_EXTENSION: &str = ".html";
+    pub const BASE: &str = "base.html";
+
+    pub mod verify_email {
+        pub const SUBJECT: &str = "verify-email/subject.txt";
+        pub const TEXT: &str = "verify-email/body.txt";
+        pub const HTML: &str = "verify-email/body.html";
+    }
+
+    pub mod password_reset {
+        pub const SUBJECT: &str = "password-reset/subject.txt";
+        pub const TEXT: &str = "password-reset/body.txt";
+        pub const HTML: &str = "password-reset/body.html";
+    }
+
+    pub mod test_connection {
+        pub const SUBJECT: &str = "test-connection/subject.txt";
+        pub const TEXT: &str = "test-connection/body.txt";
+        pub const HTML: &str = "test-connection/body.html";
+    }
+}
+
+/// Message keys of time periods; the full key appends a [`plural`] category, the value
+/// replaces `{0}`.
+pub mod time_period {
+    pub const MINUTES: &str = "timePeriodUnit.minutes";
+    pub const HOURS: &str = "timePeriodUnit.hours";
+    pub const DAYS: &str = "timePeriodUnit.days";
+}
+
+/// CLDR plural categories used in message keys.
+pub mod plural {
+    pub const ONE: &str = "one";
+    pub const FEW: &str = "few";
+    pub const MANY: &str = "many";
+    pub const OTHER: &str = "other";
+}
+
+/// Locales with a built-in message bundle.
+pub mod locale {
+    pub const ENGLISH: &str = "en";
+    pub const POLISH: &str = "pl";
+    /// Used for keys missing in the requested bundle.
+    pub const FALLBACK: &str = ENGLISH;
+}
+
+pub(crate) mod filter {
+    /// Replaces `{0}`, `{1}`, ... of a message with the filter's arguments.
+    pub(crate) const FILL: &str = "fill";
+}
 
 pub(crate) mod separator {
     /// Between the words of a header field.
     pub(crate) const WORD: &str = " ";
+    /// Between the language and the further subtags of a locale.
+    pub(crate) const LOCALE_SUBTAG: char = '-';
+    /// Between a message key and its plural category.
+    pub(crate) const PLURAL_CATEGORY: char = '.';
+    pub(crate) const PLACEHOLDER_OPEN: char = '{';
+    pub(crate) const PLACEHOLDER_CLOSE: char = '}';
 }

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p>{{ msg.emailVerificationBody | fill(realm.title) }}</p>
+<p><a href="{{ link }}" rel="nofollow">{{ msg.emailVerificationAction }}</a></p>
+<p>{{ msg.linkExpiration | fill(expiration) }}</p>
+<p>{{ msg.emailVerificationIgnore }}</p>
+{% endblock %}

@@ -1,0 +1,19 @@
+{
+  "emailVerificationSubject": "Verify your email",
+  "emailVerificationBody": "Someone has created a {0} account with this email address. If this was you, open the link below to verify your email address.",
+  "emailVerificationAction": "Verify email address",
+  "emailVerificationIgnore": "If you didn't create this account, just ignore this message.",
+  "passwordResetSubject": "Reset your password",
+  "passwordResetBody": "Someone just asked to change the credentials of your {0} account. If this was you, open the link below to reset them.",
+  "passwordResetAction": "Reset credentials",
+  "passwordResetIgnore": "If you don't want to reset your credentials, just ignore this message and nothing will be changed.",
+  "emailTestSubject": "[{0}] SMTP test message",
+  "emailTestBody": "This is a test message from {0}. The mail settings work.",
+  "linkExpiration": "This link will expire within {0}.",
+  "timePeriodUnit.minutes.one": "{0} minute",
+  "timePeriodUnit.minutes.other": "{0} minutes",
+  "timePeriodUnit.hours.one": "{0} hour",
+  "timePeriodUnit.hours.other": "{0} hours",
+  "timePeriodUnit.days.one": "{0} day",
+  "timePeriodUnit.days.other": "{0} days"
+}

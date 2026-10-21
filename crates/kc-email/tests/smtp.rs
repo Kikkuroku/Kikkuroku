@@ -3,10 +3,11 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::ready;
 use kc_email::{
-    Content, Email, EmailErrorKind, EmailSender, HeaderText, Mailbox, SmtpSender, Timeouts,
+    Audience, Content, Email, EmailErrorKind, EmailRenderer, EmailSender, EmailTemplates,
+    HeaderText, Mailbox, Notice, SmtpSender, Timeouts,
 };
-use kc_model::Secret;
 use kc_model::realm::{SmtpAuth, SmtpEncryption, SmtpSettings};
+use kc_model::{Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
@@ -185,6 +186,48 @@ async fn delivers_the_message_with_envelope_headers_and_both_bodies() {
         "<p>Open the link to verify your email.</p>"
     ));
     assert!(has_line(&transcript, "QUIT"));
+}
+
+#[tokio::test]
+async fn sends_rendered_templates() {
+    let (listener, port) = listener().await;
+    let server = tokio::spawn(fake::serve(listener, fake::ACCEPT_ALL));
+    let settings = settings(port);
+    let realm = Realm::new(
+        RealmId::generate(),
+        TenantContext::new(TenantId::generate()),
+        "main".parse().unwrap(),
+    );
+    let content = EmailTemplates::built_in()
+        .unwrap()
+        .render(
+            Notice::TestConnection,
+            Audience {
+                realm: &realm,
+                locale: &Locale::parse("en").unwrap(),
+                texts: &StringMap::new(),
+            },
+        )
+        .unwrap();
+    let email = Email::from_realm(
+        &settings,
+        Mailbox::new(address("admin@example.com")),
+        content,
+    );
+
+    SmtpSender::new(&settings)
+        .unwrap()
+        .send(&email)
+        .await
+        .unwrap();
+
+    let transcript = server.await.unwrap();
+    assert!(has_line(&transcript, "RCPT TO:<admin@example.com>"));
+    assert!(has_line(&transcript, "Subject: [main] SMTP test message"));
+    assert!(has_line(
+        &transcript,
+        "This is a test message from main. The mail settings work."
+    ));
 }
 
 #[tokio::test]
