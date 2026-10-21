@@ -5,19 +5,36 @@ const FIRST_DELAY: Duration = Duration::from_millis(100);
 const MAX_DELAY: Duration = Duration::from_secs(30);
 const GROWTH: u32 = 2;
 
-/// The first attempt after a lost connection.
-pub(crate) const FIRST_RETRY: u32 = 1;
+/// A connection attempt, counted since the last successful connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Attempt(u32);
 
-/// The wait before connection attempt `attempt`; the initial attempt (0) does not wait.
-pub(crate) fn delay(attempt: u32) -> Duration {
-    attempt
-        .checked_sub(FIRST_RETRY)
-        .map_or(Duration::ZERO, |retry| {
-            GROWTH
-                .checked_pow(retry)
-                .and_then(|factor| FIRST_DELAY.checked_mul(factor))
-                .map_or(MAX_DELAY, |delay| delay.min(MAX_DELAY))
-        })
+impl Attempt {
+    /// The initial connection, which does not wait.
+    pub(crate) const INITIAL: Self = Self(0);
+    /// The first attempt after a lost connection.
+    pub(crate) const RECONNECT: Self = Self(1);
+
+    #[must_use]
+    pub(crate) fn next(self) -> Self {
+        Self(self.0.saturating_add(1))
+    }
+
+    pub(crate) fn number(self) -> u32 {
+        self.0
+    }
+
+    /// The wait before this attempt.
+    pub(crate) fn delay(self) -> Duration {
+        self.0
+            .checked_sub(Self::RECONNECT.0)
+            .map_or(Duration::ZERO, |retry| {
+                GROWTH
+                    .checked_pow(retry)
+                    .and_then(|factor| FIRST_DELAY.checked_mul(factor))
+                    .map_or(MAX_DELAY, |delay| delay.min(MAX_DELAY))
+            })
+    }
 }
 
 #[cfg(test)]
@@ -26,10 +43,11 @@ mod tests {
 
     #[test]
     fn delays_double_up_to_the_maximum() {
-        assert_eq!(delay(0), Duration::ZERO);
-        assert_eq!(delay(FIRST_RETRY), FIRST_DELAY);
-        assert_eq!(delay(FIRST_RETRY + 1), FIRST_DELAY * GROWTH);
-        assert_eq!(delay(FIRST_RETRY + 20), MAX_DELAY);
-        assert_eq!(delay(u32::MAX), MAX_DELAY);
+        assert_eq!(Attempt::INITIAL.delay(), Duration::ZERO);
+        assert_eq!(Attempt::INITIAL.next(), Attempt::RECONNECT);
+        assert_eq!(Attempt::RECONNECT.delay(), FIRST_DELAY);
+        assert_eq!(Attempt::RECONNECT.next().delay(), FIRST_DELAY * GROWTH);
+        assert_eq!(Attempt(20).delay(), MAX_DELAY);
+        assert_eq!(Attempt(u32::MAX).next().delay(), MAX_DELAY);
     }
 }

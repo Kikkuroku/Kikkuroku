@@ -10,6 +10,7 @@ use sea_query::{Func, Query, SelectStatement};
 use sqlx::PgPool;
 use sqlx::postgres::PgListener;
 
+use crate::invalidation::reconnect::Attempt;
 use crate::schema::Function;
 use crate::sql::Run;
 use crate::vocabulary::channel;
@@ -51,7 +52,7 @@ impl InvalidationBus for PgInvalidationBus {
 
     fn subscribe(&self) -> BoxStream<'static, Invalidation> {
         let pool = self.pool.clone();
-        stream::unfold(Subscription::Disconnected { attempt: 0 }, move |state| {
+        stream::unfold(Subscription::Disconnected(Attempt::INITIAL), move |state| {
             state.next(pool.clone())
         })
         .filter_map(future::ready)
@@ -78,10 +79,7 @@ fn bus_error(error: sqlx::Error) -> BusError {
 }
 
 enum Subscription {
-    /// The next connection attempt waits [`reconnect::delay`] of `attempt`.
-    Disconnected {
-        attempt: u32,
-    },
+    Disconnected(Attempt),
     Listening(Box<PgListener>),
 }
 
@@ -89,19 +87,18 @@ impl Subscription {
     /// The next state and what it yields, or `None` once the pool is closed.
     async fn next(self, pool: PgPool) -> Option<(Option<Invalidation>, Self)> {
         match self {
-            Self::Disconnected { attempt } => {
-                tokio::time::sleep(reconnect::delay(attempt)).await;
+            Self::Disconnected(attempt) => {
+                tokio::time::sleep(attempt.delay()).await;
                 match listen(&pool).await {
                     Ok(listener) => Some((Some(Invalidation::All), Self::Listening(listener))),
                     Err(sqlx::Error::PoolClosed) => None,
                     Err(error) => {
-                        tracing::warn!(%error, attempt, "cannot listen for cache invalidations");
-                        Some((
-                            None,
-                            Self::Disconnected {
-                                attempt: attempt.saturating_add(1),
-                            },
-                        ))
+                        tracing::warn!(
+                            %error,
+                            attempt = attempt.number(),
+                            "cannot listen for cache invalidations"
+                        );
+                        Some((None, Self::Disconnected(attempt.next())))
                     }
                 }
             }
@@ -111,9 +108,7 @@ impl Subscription {
 }
 
 async fn received(mut listener: Box<PgListener>) -> Option<(Option<Invalidation>, Subscription)> {
-    let lost = Subscription::Disconnected {
-        attempt: reconnect::FIRST_RETRY,
-    };
+    let lost = Subscription::Disconnected(Attempt::RECONNECT);
     match listener.try_recv().await {
         Ok(Some(notification)) => {
             let invalidation = payload::decode(notification.payload()).unwrap_or_else(|error| {
