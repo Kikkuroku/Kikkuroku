@@ -2,9 +2,19 @@
 //! validation of submitted changes against the realm's
 //! [`UserProfileConfig`](kc_model::realm::UserProfileConfig). Pure; nothing is stored.
 
+mod access;
+mod changes;
+mod context;
 mod error;
+mod profile;
+mod resolve;
 mod rules;
+mod values;
 mod vocabulary;
 
+pub use self::access::Access;
+pub use self::changes::AttributeChanges;
+pub use self::context::{NewUser, ProfileContext, ProfileTarget};
 pub use self::error::{CustomViolation, FieldError, FieldErrorKind};
+pub use self::profile::{ProfileAttribute, ProfileUpdate, UserProfile, validate_profile};
 pub use self::rules::{CustomValidator, ValidatorRegistry, ValueRule};

@@ -29,6 +29,10 @@ pub(crate) mod message {
 }
 
 pub(crate) mod limit {
+    /// Maximum length of values whose attribute has no length validation.
+    pub(crate) const DEFAULT_MAX_LENGTH: u32 = 2048;
+    /// Values a single-valued attribute may have.
+    pub(crate) const SINGLE_VALUE: usize = 1;
     /// Characters before the last `@` of an e-mail address.
     pub(crate) const EMAIL_LOCAL_PART: usize = 64;
     /// Characters after the last `@` of an e-mail address.
@@ -81,3 +85,6 @@ pub(crate) mod format {
     /// ISO 8601 calendar date.
     pub(crate) const LOCAL_DATE: &str = "%Y-%m-%d";
 }
+
+/// Display name of the implicit `locale` attribute.
+pub(crate) const LOCALE_DISPLAY_NAME: &str = "Locale";
