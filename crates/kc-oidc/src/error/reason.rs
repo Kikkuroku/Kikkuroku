@@ -28,6 +28,10 @@ pub enum Reason {
     RequestUriInPushedRequest,
     InvalidRequestUri,
     PushedRequestRequired,
+    UnsupportedTokenType,
+    InvalidSubjectToken,
+    SubjectTokenNotForClient,
+    InvalidAudience,
     LoginRequired,
     InteractionRequired,
     ConsentRequired,
@@ -104,18 +108,21 @@ impl Reason {
             | Self::InvalidMaxAge
             | Self::RequestUriInPushedRequest
             | Self::PushedRequestRequired
+            | Self::UnsupportedTokenType
+            | Self::InvalidSubjectToken
             | Self::InvalidIdTokenHint
             | Self::LogoutClientMismatch
             | Self::PostLogoutRedirectWithoutClient
             | Self::PostLogoutRedirectUriMismatch => OAuthErrorKind::InvalidRequest,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
+            Self::InvalidAudience => OAuthErrorKind::InvalidTarget,
             Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
             Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
             Self::RequestUriUnsupported => OAuthErrorKind::RequestUriNotSupported,
             Self::LoginRequired => OAuthErrorKind::LoginRequired,
             Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
             Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
-            Self::AccessDenied => OAuthErrorKind::AccessDenied,
+            Self::AccessDenied | Self::SubjectTokenNotForClient => OAuthErrorKind::AccessDenied,
             Self::ClientAuthenticationRequired
             | Self::UnknownClient
             | Self::MalformedBasicCredentials
@@ -193,6 +200,12 @@ impl fmt::Display for Reason {
             Self::PushedRequestRequired => {
                 f.write_str("the client must push its authorization requests")
             }
+            Self::UnsupportedTokenType => f.write_str("unsupported token type"),
+            Self::InvalidSubjectToken => f.write_str("invalid subject_token"),
+            Self::SubjectTokenNotForClient => {
+                f.write_str("the client is not an audience of the subject token")
+            }
+            Self::InvalidAudience => f.write_str("unknown or disabled audience"),
             Self::LoginRequired => f.write_str("the user must sign in"),
             Self::InteractionRequired => f.write_str("the user must interact"),
             Self::ConsentRequired => f.write_str("the user must consent"),

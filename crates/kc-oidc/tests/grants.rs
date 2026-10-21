@@ -505,3 +505,87 @@ async fn offline_access_binds_refresh_tokens_to_an_offline_session() {
             .any(|s| s == scope::OFFLINE_ACCESS)
     );
 }
+
+#[tokio::test]
+async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audience() {
+    use kc_model::{Audience, AudienceClaim, Mapping, ProtocolMapper, TokenTarget};
+    use kc_oidc::vocabulary::exchanged_token_type;
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (backend, _) = backend(&f, now).await;
+    let backend = f
+        .create(async |tx| {
+            tx.clients()
+                .update(Client {
+                    protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+                        grant_types: [GrantType::TokenExchange].into(),
+                        ..backend.oidc().unwrap().clone()
+                    }),
+                    ..backend.clone()
+                })
+                .await
+                .unwrap()
+        })
+        .await;
+    let login = login(&f, now, &[]).await;
+    let spa = f
+        .create(async |tx| {
+            tx.clients()
+                .update(login.client.clone().with_mapper(
+                    "backend audience",
+                    ProtocolMapper::new(
+                        Mapping::Audience(AudienceClaim {
+                            audience: Audience::Client(backend.id),
+                        }),
+                        [TokenTarget::AccessToken],
+                    ),
+                ))
+                .await
+                .unwrap()
+        })
+        .await;
+    let login = Login {
+        client: spa,
+        ..login
+    };
+    let code = issue_code(&f, &login, now).await;
+    let subject = f
+        .token(&login.client, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap()
+        .access_token;
+
+    let exchange = |token: &str| {
+        [
+            (param::GRANT_TYPE, GrantType::TokenExchange.as_str()),
+            (param::SUBJECT_TOKEN, token),
+            (
+                param::SUBJECT_TOKEN_TYPE,
+                exchanged_token_type::ACCESS_TOKEN,
+            ),
+        ]
+        .map(|(name, value)| (name, value.to_owned()))
+    };
+    let params = exchange(&subject);
+    let refs: Vec<(&str, &str)> = params.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    let exchanged = f.token(&backend, &refs, now).await.unwrap();
+    assert_eq!(
+        exchanged.issued_token_type,
+        Some(exchanged_token_type::ACCESS_TOKEN)
+    );
+    let token: AccessToken = verify(&exchanged.access_token, f.keys().await.as_ref()).unwrap();
+    assert_eq!(token.client_id, "backend");
+    assert_eq!(token.sid, Some(login.session.id));
+    assert_eq!(
+        token.claims[claim::SUBJECT],
+        Value::String(login.user.id.to_string())
+    );
+
+    let bogus = exchange("not-a-token");
+    let refs: Vec<(&str, &str)> = bogus.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    assert_eq!(
+        reason(f.token(&backend, &refs, now).await),
+        Reason::InvalidSubjectToken
+    );
+}

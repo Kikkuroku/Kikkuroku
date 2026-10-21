@@ -3,6 +3,7 @@ mod client_credentials;
 pub(crate) mod pipeline;
 mod refresh_token;
 mod rotation;
+mod token_exchange;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -16,6 +17,7 @@ pub use self::authorization_code::{AuthorizationCode, AuthorizationCodeGrant};
 pub use self::client_credentials::ClientCredentialsGrant;
 pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
+pub use self::token_exchange::TokenExchangeGrant;
 use crate::claims::MapperRegistry;
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuer, TokenResponse};
@@ -63,6 +65,7 @@ impl TokenEndpoint {
             .with_grant(Arc::new(AuthorizationCodeGrant))
             .with_grant(Arc::new(RefreshTokenGrant))
             .with_grant(Arc::new(ClientCredentialsGrant))
+            .with_grant(Arc::new(TokenExchangeGrant))
     }
 
     #[must_use]

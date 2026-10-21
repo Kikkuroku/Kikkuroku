@@ -599,6 +599,8 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 - [ ] CIBA ping mode
 - [ ] Token exchange (RFC 8693, moved from M6): access token → token for another audience,
       scope narrowing, optional refresh token, per-client allowed audiences, `act` delegation
+      *(internal exchange with audience and scope narrowing done; refresh tokens, allowed
+      audiences and `act` open)*
 - [ ] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
 - [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
 - [ ] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per

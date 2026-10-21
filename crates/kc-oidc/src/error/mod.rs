@@ -31,6 +31,8 @@ pub enum OAuthErrorKind {
     RequestNotSupported,
     RequestUriNotSupported,
     InvalidRequestUri,
+    /// The requested audience is unknown or not allowed (RFC 8693 section 2.2.2).
+    InvalidTarget,
     /// The bearer token is invalid (RFC 6750).
     InvalidToken,
     /// The bearer token lacks a required scope (RFC 6750).
@@ -57,6 +59,7 @@ impl OAuthErrorKind {
             Self::RequestNotSupported => "request_not_supported",
             Self::RequestUriNotSupported => "request_uri_not_supported",
             Self::InvalidRequestUri => "invalid_request_uri",
+            Self::InvalidTarget => "invalid_target",
             Self::InvalidToken => "invalid_token",
             Self::InsufficientScope => "insufficient_scope",
             Self::ServerError => "server_error",

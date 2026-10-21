@@ -57,6 +57,9 @@ pub struct TokenResponse {
     pub id_token: Option<String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub scope: String,
+    /// The type of the issued token, for token exchange (RFC 8693 section 2.2.1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issued_token_type: Option<&'static str>,
 }
 
 impl Issuer<'_> {
@@ -166,6 +169,7 @@ impl Issuer<'_> {
                 .map(|token| seconds_left(token.claims.exp)),
             refresh_token: refresh_token.map(|token| token.token),
             id_token: id_token.map(|token| token.token),
+            issued_token_type: None,
         }
     }
 

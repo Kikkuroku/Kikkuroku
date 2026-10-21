@@ -20,6 +20,7 @@ Code stays free of these explanations; this is where they live.
 | M7 — user profile validation | [m7-user-profile.md](m7-user-profile.md) |
 | M10 — observability & operations | [m10-observability.md](m10-observability.md) |
 | M11 — e-mail | [m11-email.md](m11-email.md) |
+| M18 — additional grants | [m18-grants.md](m18-grants.md) |
 
 Ground rules for every stage:
 

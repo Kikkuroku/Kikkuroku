@@ -32,6 +32,10 @@ pub mod param {
     pub const ISSUER: &str = "iss";
     pub const ID_TOKEN_HINT: &str = "id_token_hint";
     pub const POST_LOGOUT_REDIRECT_URI: &str = "post_logout_redirect_uri";
+    pub const SUBJECT_TOKEN: &str = "subject_token";
+    pub const SUBJECT_TOKEN_TYPE: &str = "subject_token_type";
+    pub const REQUESTED_TOKEN_TYPE: &str = "requested_token_type";
+    pub const AUDIENCE: &str = "audience";
 }
 
 /// `response_type` values; only the authorization code flow is supported.
@@ -58,6 +62,11 @@ pub mod prompt {
 pub const JWT_BEARER_ASSERTION: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
 /// `token_type_hint` values (RFC 7009 section 2.1).
+/// Token type identifiers of token exchange (RFC 8693 section 3).
+pub mod exchanged_token_type {
+    pub const ACCESS_TOKEN: &str = "urn:ietf:params:oauth:token-type:access_token";
+}
+
 pub mod token_type_hint {
     pub const ACCESS_TOKEN: &str = "access_token";
     pub const REFRESH_TOKEN: &str = "refresh_token";
