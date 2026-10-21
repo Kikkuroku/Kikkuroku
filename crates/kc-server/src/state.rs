@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_authn::{FlowEngine, RequiredActions, builtin};
+use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
 use kc_model::{Realm, Tenant, TenantName};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
@@ -37,6 +38,10 @@ pub struct OidcServices {
     pub login: LoginService,
     pub theme: Arc<dyn PageRenderer>,
     pub backchannel: Arc<dyn BackchannelNotifier>,
+    /// Renders the e-mails logins send.
+    pub emails: Arc<dyn EmailRenderer>,
+    /// Sends them through each realm's mail settings.
+    pub senders: Arc<dyn SenderSource>,
 }
 
 impl Default for OidcServices {
@@ -52,6 +57,10 @@ impl Default for OidcServices {
             ),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
             backchannel: Arc::new(NoBackchannel),
+            emails: Arc::new(
+                EmailTemplates::built_in().expect("the built-in e-mail templates are valid"),
+            ),
+            senders: Arc::new(SmtpSenders::default()),
         }
     }
 }

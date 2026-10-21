@@ -2,6 +2,7 @@ pub(crate) mod cors;
 mod csp;
 pub(crate) mod login;
 pub(crate) mod logout;
+mod mail;
 pub(crate) mod oidc;
 
 use axum::extract::{FromRef, State};

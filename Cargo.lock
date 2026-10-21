@@ -1837,6 +1837,7 @@ dependencies = [
  "kc-cache",
  "kc-core",
  "kc-crypto",
+ "kc-email",
  "kc-login",
  "kc-model",
  "kc-oidc",

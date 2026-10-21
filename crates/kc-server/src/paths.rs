@@ -44,6 +44,8 @@ pub(crate) mod login_actions {
     pub(crate) const AUTHENTICATE: &str = "/authenticate";
     /// Confirms an RP-initiated logout.
     pub(crate) const LOGOUT: &str = "/logout";
+    pub(crate) const REGISTRATION: &str = "/registration";
+    pub(crate) const RESET_CREDENTIALS: &str = "/reset-credentials";
     /// Query parameter naming the authentication session.
     pub(crate) const SESSION: &str = "session";
 }

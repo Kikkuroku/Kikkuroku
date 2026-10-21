@@ -74,7 +74,22 @@ pub fn app(state: AppState) -> Router {
         )
         .route(
             &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::AUTHENTICATE]),
-            post(login::authenticate),
+            get(login::login_form).post(login::authenticate),
+        )
+        .route(
+            &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::REGISTRATION]),
+            get(login::registration),
+        )
+        .route(
+            &realm_route(&[
+                paths::LOGIN_ACTIONS,
+                paths::login_actions::RESET_CREDENTIALS,
+            ]),
+            get(login::reset_credentials),
+        )
+        .route(
+            &realm_route(&[kc_login::vocabulary::link::PATH]),
+            get(login::action_token).post(login::action_token_confirmed),
         )
         .route(
             &protocol(paths::oidc::LOGOUT),

@@ -13,18 +13,19 @@ use cookie::{Cookie, CookieBuilder, SameSite};
 use kc_authn::{Form, Message};
 use kc_core::Dispatch;
 use kc_crypto::KeyRing;
-use kc_login::{Browser, Cookies, Identity, Login, Outcome};
+use kc_login::vocabulary::link;
+use kc_login::{Browser, Cookies, Identity, Login, LoginFlow, Outcome};
 use kc_model::{AuthenticationSessionId, Locale, Realm, Secret, StringMap, Timestamp};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
 use kc_storage::TenantTransaction;
-use kc_theme::{Audience, View};
+use kc_theme::{Audience, Links, View};
 use url::Url;
 use url::form_urlencoded;
 
 use super::cors::with_headers;
-use super::csp;
+use super::{csp, mail};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{DEVICE, LOGIN_ACTIONS, login_actions, separator};
@@ -155,19 +156,46 @@ impl Site {
         [self.issuer.as_str(), LOGIN_ACTIONS, login_actions::LOGOUT].concat()
     }
 
-    /// Where the forms of `session`'s pages post to.
-    fn action(&self, session: AuthenticationSessionId) -> String {
+    /// The login action at `path` for `session`.
+    fn login_action(&self, path: &str, session: AuthenticationSessionId) -> String {
         let query = form_urlencoded::Serializer::new(String::new())
             .append_pair(login_actions::SESSION, &session.to_string())
             .finish();
         [
             self.issuer.as_str(),
             LOGIN_ACTIONS,
-            login_actions::AUTHENTICATE,
+            path,
             QUERY_START,
             &query,
         ]
         .concat()
+    }
+
+    /// Where the forms of `session`'s pages post to; opening it shows the login form.
+    fn action(&self, session: AuthenticationSessionId) -> String {
+        self.login_action(login_actions::AUTHENTICATE, session)
+    }
+
+    /// The links of `session`'s pages: back to the login form, and to the flows the realm
+    /// offers.
+    fn links(&self, session: AuthenticationSessionId) -> FlowLinks {
+        let offered = |flow: LoginFlow, path: &str| {
+            flow.allowed(&self.realm)
+                .then(|| self.login_action(path, session))
+        };
+        FlowLinks {
+            login: self.action(session),
+            registration: offered(LoginFlow::Registration, login_actions::REGISTRATION),
+            reset_credentials: offered(
+                LoginFlow::ResetCredentials,
+                login_actions::RESET_CREDENTIALS,
+            ),
+        }
+    }
+
+    /// Where action links lead.
+    fn action_token_endpoint(&self) -> String {
+        [self.issuer.as_str(), link::PATH].concat()
     }
 
     /// Cookies are scoped to the realm's path.
@@ -277,13 +305,9 @@ async fn authorize(
                 .authorize(site.browser(request.tx.as_ref(), &cookies), &params)
                 .await?
         }
-        Err(_) => error_login(Message::InvalidRequest),
+        Err(_) => Login::error(Message::InvalidRequest),
     };
-    let texts = texts(&state, &request, &headers, &[]).await?;
-    request.tx.commit().await?;
-    let response = render(&state, &site, &texts, &login);
-    futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
-    Ok(response)
+    respond(&state, request, &headers, &site, login).await
 }
 
 /// The device verification page: asks for the user code, then signs the user in to approve
@@ -346,10 +370,7 @@ pub(crate) async fn authenticate(
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
     let site = Site::load(&state, &request).await?;
-    let session = form_urlencoded::parse(query.unwrap_or_default().as_bytes())
-        .find(|(name, _)| name == login_actions::SESSION)
-        .and_then(|(_, value)| AuthenticationSessionId::from_str(&value).ok());
-    let login = match (session, body, site.same_origin(&headers)) {
+    let login = match (session_of(query), body, site.same_origin(&headers)) {
         (Some(session), Ok(RawForm(bytes)), true) => {
             let form = Form::new(form_urlencoded::parse(&bytes).into_owned());
             let cookies = BrowserCookies::of(&headers);
@@ -359,17 +380,173 @@ pub(crate) async fn authenticate(
                 .answer(site.browser(request.tx.as_ref(), &cookies), session, form)
                 .await?
         }
-        _ => error_login(Message::InvalidRequest),
+        _ => Login::error(Message::InvalidRequest),
     };
-    let texts = texts(&state, &request, &headers, &[]).await?;
+    respond(&state, request, &headers, &site, login).await
+}
+
+/// Shows the login form of a session (back from registration or credential reset).
+pub(crate) async fn login_form(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    Box::pin(switch(state, request, headers, query, LoginFlow::Browser)).await
+}
+
+pub(crate) async fn registration(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    Box::pin(switch(
+        state,
+        request,
+        headers,
+        query,
+        LoginFlow::Registration,
+    ))
+    .await
+}
+
+pub(crate) async fn reset_credentials(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    Box::pin(switch(
+        state,
+        request,
+        headers,
+        query,
+        LoginFlow::ResetCredentials,
+    ))
+    .await
+}
+
+async fn switch(
+    state: AppState,
+    request: RealmRequest,
+    headers: HeaderMap,
+    query: Option<String>,
+    flow: LoginFlow,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let login = match session_of(query) {
+        Some(session) => {
+            let cookies = BrowserCookies::of(&headers);
+            state
+                .oidc()
+                .login
+                .switch(site.browser(request.tx.as_ref(), &cookies), session, flow)
+                .await?
+        }
+        None => Login::error(Message::InvalidRequest),
+    };
+    respond(&state, request, &headers, &site, login).await
+}
+
+/// Opens an e-mailed action link.
+pub(crate) async fn action_token(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    let key = form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+        .find(|(name, _)| name == link::KEY)
+        .map(|(_, value)| value.into_owned());
+    Box::pin(open_link(state, request, headers, key, false)).await
+}
+
+/// Opens an action link the user confirmed to open in this browser.
+pub(crate) async fn action_token_confirmed(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    body: Result<RawForm, RawFormRejection>,
+) -> Result<Response, ApiError> {
+    let key = body.ok().and_then(|RawForm(bytes)| {
+        form_urlencoded::parse(&bytes)
+            .find(|(name, _)| name == link::KEY)
+            .map(|(_, value)| value.into_owned())
+    });
+    Box::pin(open_link(state, request, headers, key, true)).await
+}
+
+async fn open_link(
+    state: AppState,
+    request: RealmRequest,
+    headers: HeaderMap,
+    key: Option<String>,
+    confirmed: bool,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let allowed = !confirmed || site.same_origin(&headers);
+    let login = match key.filter(|_| allowed) {
+        Some(key) => {
+            let cookies = BrowserCookies::of(&headers);
+            state
+                .oidc()
+                .login
+                .open_link(site.browser(request.tx.as_ref(), &cookies), &key, confirmed)
+                .await?
+        }
+        None => Login::error(Message::ExpiredLink),
+    };
+    respond(&state, request, &headers, &site, login).await
+}
+
+/// The session a login action names in its query.
+fn session_of(query: Option<String>) -> Option<AuthenticationSessionId> {
+    form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+        .find(|(name, _)| name == login_actions::SESSION)
+        .and_then(|(_, value)| AuthenticationSessionId::from_str(&value).ok())
+}
+
+/// Commits the request, renders `login`, then hands its events to listeners and its e-mails to
+/// the realm's mail server.
+async fn respond(
+    state: &AppState,
+    request: RealmRequest,
+    headers: &HeaderMap,
+    site: &Site,
+    login: Login,
+) -> Result<Response, ApiError> {
+    let texts = texts(state, &request, headers, &[]).await?;
+    let emails = mail::compose(
+        state,
+        request.tx.as_ref(),
+        &request.realm,
+        &login.mails,
+        &texts.locale,
+    )
+    .await?;
     request.tx.commit().await?;
-    let response = render(&state, &site, &texts, &login);
+    let response = render(state, site, &texts, &login);
+    mail::deliver(state, request.realm.email.as_ref(), emails);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
     Ok(response)
 }
 
-fn error_login(message: Message) -> Login {
-    Login::error(message)
+/// The links of a flow page.
+struct FlowLinks {
+    login: String,
+    registration: Option<String>,
+    reset_credentials: Option<String>,
+}
+
+impl FlowLinks {
+    fn view(&self) -> Links<'_> {
+        Links {
+            login: Some(&self.login),
+            registration: self.registration.as_deref(),
+            reset_credentials: self.reset_credentials.as_deref(),
+        }
+    }
 }
 
 /// The negotiated locale and the realm's texts for it.
@@ -474,12 +651,13 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
             session,
         } => {
             let action = site.action(*session);
+            let links = site.links(*session);
             page(
                 StatusCode::OK,
                 View::Flow {
                     page: shown,
                     action: &action,
-                    links: kc_theme::Links::default(),
+                    links: links.view(),
                 },
             )
         }
@@ -496,13 +674,23 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
                 key: failure.message_key(),
             },
         ),
-        Outcome::Info { message, .. } => page(StatusCode::OK, View::Error { message: *message }),
-        Outcome::Confirm { .. } => page(
-            StatusCode::BAD_REQUEST,
-            View::Error {
-                message: Message::InvalidRequest,
+        Outcome::Info { message, link } => page(
+            StatusCode::OK,
+            View::Info {
+                message: *message,
+                link: link.as_ref(),
             },
         ),
+        Outcome::Confirm { key } => {
+            let action = site.action_token_endpoint();
+            page(
+                StatusCode::OK,
+                View::ConfirmLink {
+                    action: &action,
+                    key,
+                },
+            )
+        }
     };
     let headers = site
         .set_cookies(&login.cookies)
