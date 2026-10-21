@@ -82,6 +82,9 @@ server-rendered pages in M7.
 - [x] TOTP/HOTP (RFC test vectors), single-use codes, provisioning URIs
 - [x] Default realm keys (RS256, HS512) at provisioning
 - [ ] Key material encryption at rest, X.509 certificates, key import, JWE
+- [ ] Password verifier registry: Argon2id stays the only encoder; verify-only adapters behind
+      Cargo features (Keycloak pbkdf2 hashes for imports, legacy salted SHA-256); rehash on
+      successful login (`needs_rehash` is not called yet); metric of credentials per algorithm
 
 ### M4 — Runtime & server
 - [x] `kc-server` on `axum`: layered config (defaults, TOML, `KC_*` env), `tracing` (plain/JSON)
@@ -91,6 +94,9 @@ server-rendered pages in M7.
 - [x] Purge job over all tenants, graceful shutdown; smoke-tested against PostgreSQL with RLS
 - [x] Metrics (Prometheus), OpenTelemetry, management port (M10)
 - [ ] Provider registry — together with the first pluggable providers (M6/M7)
+- [ ] Extension wiring: an `Extensions` bundle passed into `kc_server::app` (event listeners,
+      protocol and IdP mappers, authenticators, admin authorizer), extra realm routes with public
+      tenant/realm and bearer extractors, one namespaced config section per extension
 
 ### M5 — Sessions, state & events
 - [x] User/client/offline sessions with stored expiry, single-use entries, login failures
@@ -344,6 +350,23 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Responses validated against the generated OpenAPI in integration tests
 - [ ] `docs/migration/m8-admin-api.md` (resource map, FGAP differences) — resource map,
       authentication and authorization are written; FGAP comes with the permissions
+- [ ] `realm-admin` composite includes `impersonation`, `view-events` and the `query-*` roles
+- [ ] Structured password policy violations (rule key + parameters) when setting passwords;
+      validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
+      before the lookup (no account-existence oracle); `history` and `expire_after` enforced
+- [ ] Missing admin endpoints: users holding a role (client and realm), credential metadata,
+      attribute search, admin event query, a client's service-account user, group paths in
+      memberships and lookup by path, user profile metadata (`readOnly`) and configuration
+- [ ] Subtree admin delegation: resource set `Subtree(GroupId)` bound by id, `AdminTarget` with
+      the addressed group or user, `GroupRepository::ancestors` (contract, testkit, backends),
+      escalation guards (no granting roles the actor lacks, moves need both subtrees, membership
+      changes only inside), escalation test matrix
+- [ ] Subgroup attribute inheritance on create, opt-in per realm, also for organization groups
+- [ ] Rich user queries: typed role (effective/direct), credential, federation, group-subtree and
+      organization filters; `POST …/users/query` and `/count` with keyset cursors and strict
+      limits (over-broad queries answer 400)
+- [ ] OpenAPI shaped for client generation: one error schema per endpoint, no `oneOf`/`anyOf`,
+      closed enums, explicit absent-vs-null, spec per enabled Cargo features
 
 ### M9 — Export / import
 
@@ -393,6 +416,11 @@ are in place.
 - [ ] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
 - [ ] Graceful shutdown: readiness flips first, configurable drain delay
 - [x] `docs/migration/m10-observability.md` (metric names vs Keycloak's)
+- [ ] Event outbox and `EventSink` port: retryable/permanent errors, at-least-once delivery with
+      the event id as idempotency key, versioned payload with tenant, realm and admin actor; Kafka
+      adapter behind a Cargo feature (`acks=all`, idempotent producer, mTLS, record key
+      `tenant/realm`, optional topic per tenant, optional AES-GCM sealing); never blocks startup;
+      outbox lag metric
 
 ### M11 — E-mail, registration & credential recovery
 
@@ -533,6 +561,10 @@ logout follow.
 - [ ] End to end with a second tenant of our own server as upstream OP: first login, link,
       logout
 - [x] `docs/migration/m14-brokering.md`
+- [ ] Brokering hardening: extra token request parameters per provider (reserved OAuth names
+      rejected), IdP mappers may not grant `realm-management` roles unless the provider allows it,
+      ownership-scoped revocation (implies sync mode Force), `GroupName` rejects Unicode format
+      characters and NBSP, `MappedUser` carries groups, async custom IdP mappers
 
 ### M15 — Organizations
 
@@ -551,6 +583,10 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8.
 - [ ] Member e-mail domain validation in the user profile
 - [ ] Account API: my organizations; organization membership events
 - [ ] Tests and `docs/migration/m15-organizations.md`
+- [ ] Organization extras: home IdP routing options (local credentials, single linked IdP, user
+      attribute, excluded logins; verified domains only), organization attribute condition,
+      branding resolved from the organization over the client, membership events,
+      `CustomMapper::needs()`; open decision on a typed organization hierarchy
 
 ### M16 — User profile & LDAP federation
 
@@ -580,6 +616,8 @@ Needs: M8, M11, M12; M7's validation engine.
 - [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
 - [ ] Tests against an OpenLDAP container
 - [ ] `docs/migration/m16-user-profile-ldap.md`
+- [ ] Membership mapper name translation: exact table, anchored pattern + template; realm role,
+      client role or group as target
 
 ### M17 — Client registration, client policies & FAPI 2.0
 
@@ -639,6 +677,9 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       client
 - [ ] Introspection enrichment for lightweight tokens (moved from M6 deferred)
 - [ ] Tests and `docs/migration/m18-grants.md`
+- [ ] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonation`, a
+      new impersonation revokes the previous one, targeting oneself stops it, unknown and
+      forbidden targets answer alike
 
 ### M19 — SAML 2.0
 
@@ -735,6 +776,31 @@ Needs: everything planned for 1.0.
 - [ ] Stability policy: semver for `/v1` APIs, configuration and the export format
 - [ ] Release automation: changelog, tagged binaries and images
 - [ ] OpenID certification of the passing profiles
+- [ ] Server guarantees: no 3xx on token, userinfo, JWKS, admin and extension endpoints; NUL and
+      other hostile input rejected in validated newtypes; JWKS keeps passive keys during rotation;
+      secure defaults (full scope off, exchange and impersonation off per client, verified e-mail
+      before linking, delegated admins within their scope)
+
+### M23 — Keycloak compatibility profile (optional)
+
+Goal: existing Keycloak-based applications run against keycloak-rs without code changes, through
+an opt-in profile at the edges; the core and the own APIs stay as they are.
+Needs: M8 (admin services), M9 (import), M18 (impersonation).
+
+- [ ] Compatibility token profile per realm or client: `azp` in every access token and a
+      `typ: "Bearer"` claim, as Keycloak's adapters expect
+- [ ] `post_logout_redirect_uris` value `+` reuses the client's redirect URIs
+- [ ] Crate `kc-admin-compat` behind a Cargo feature (off by default): Keycloak's admin REST paths
+      and representations for users, groups, clients, client roles by name, role mappings,
+      composites, credentials, admin events and the user profile; Keycloak semantics (`Location`
+      on create, bare arrays, `first`/`max` without cap, partial `PUT`, `DELETE` with a body,
+      OAuth-style errors)
+- [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
+      responses compared
+- [ ] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles
+      with attributes and composites, groups, service-account role mappings, user profile)
+- [ ] Migration guide for applications: password grant → headless login or client credentials,
+      wildcard redirect URIs → a fixed callback, polling admin events → event sinks
 
 ## Not ported
 

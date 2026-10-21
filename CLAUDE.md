@@ -12,7 +12,8 @@ to Keycloak per stage: `docs/migration/` (update it with every stage).
   `SystemTransaction`.
 - The storage contract lives in the trait docs of `kc-storage/src/repository` and in
   `kc-storage/src/testkit`. Changing it = docs + testkit + every backend.
-- No backward compatibility with Keycloak, no deprecated/legacy features, no GUI.
+- No backward compatibility with Keycloak, no deprecated/legacy features, no GUI. The only
+  exception is the optional compatibility profile (M23) at the edges; the core never bends to it.
 
 ## Style (mandatory)
 
