@@ -2,12 +2,14 @@ use std::fmt;
 use std::net::IpAddr;
 
 use chrono::TimeDelta;
+use kc_authn::vocabulary::field;
 use kc_authn::{
     ActionsResult, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message, Page,
     RequiredActions, Run,
 };
 use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token};
+use kc_model::realm::RememberMe;
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, Client, ClientIdentifier, EventId, EventKind,
     LoginEvent, Prompt, Realm, Secret, User, UserId, UserSession, UserSessionId,
@@ -79,6 +81,8 @@ pub struct Cookies {
 pub struct Identity {
     pub value: String,
     pub expires_at: kc_model::Timestamp,
+    /// Kept beyond the browser session (remember me); otherwise a session cookie.
+    pub persistent: bool,
 }
 
 #[derive(Debug)]
@@ -110,7 +114,11 @@ impl Login {
     fn with_restart(self, (value, expires_at): (String, kc_model::Timestamp)) -> Self {
         Self {
             cookies: Cookies {
-                restart: Some(Identity { value, expires_at }),
+                restart: Some(Identity {
+                    value,
+                    expires_at,
+                    persistent: true,
+                }),
                 ..self.cookies
             },
             ..self
@@ -314,6 +322,13 @@ impl LoginService {
             return expired();
         };
         let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let remember = matches!(browser.realm.sessions.remember_me, RememberMe::Enabled(_))
+            && form.get(field::REMEMBER_ME) == Some(field::CHECKED);
+        let session = if remember {
+            with_note(session, note::REMEMBER_ME)
+        } else {
+            session
+        };
         self.proceed(browser, &client, session, sso, Some(form))
             .await
     }
@@ -490,7 +505,7 @@ impl LoginService {
             user,
             sso,
             ip_address: browser.ip_address,
-            remember_me: false,
+            remember_me: session.notes.contains_key(note::REMEMBER_ME),
             acr: Some(if reused { acr::SSO } else { acr::AUTHENTICATED }),
             now: browser.issuer.now,
         })
@@ -498,6 +513,7 @@ impl LoginService {
         let identity = Identity {
             value: identity_cookie(&browser.issuer, &completed.user_session)?,
             expires_at: completed.user_session.expires_at,
+            persistent: completed.user_session.remember_me,
         };
         let event = self
             .event(

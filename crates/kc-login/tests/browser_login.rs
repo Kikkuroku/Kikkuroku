@@ -455,3 +455,38 @@ async fn expired_logins_start_over_from_the_restart_cookie() {
     let expired = f.answer(&without_cookie, &started, PASSWORD).await;
     assert_eq!(expired.outcome, Outcome::Error(Message::SessionExpired));
 }
+
+#[tokio::test]
+async fn remembered_users_get_a_persistent_identity_cookie() {
+    let f = Fixture::new().await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            sessions: kc_model::realm::SessionSettings {
+                remember_me: kc_model::realm::RememberMe::Enabled(realm.sessions.sso),
+                ..realm.sessions.clone()
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let f = &f;
+    let login = |remember: bool| async move {
+        let started = f.authorize(&Jar::default(), "spa", &[]).await;
+        let jar = Jar::default().absorb(&started);
+        let fields = [
+            Some((field::USERNAME.to_owned(), "jane".to_owned())),
+            Some((field::PASSWORD.to_owned(), PASSWORD.to_owned())),
+            remember.then(|| (field::REMEMBER_ME.to_owned(), field::CHECKED.to_owned())),
+        ];
+        let done = f
+            .submit(&jar, &started, Form::new(fields.into_iter().flatten()))
+            .await;
+        done.cookies.identity.map(|identity| identity.persistent)
+    };
+    assert_eq!(login(true).await, Some(true));
+    assert_eq!(login(false).await, Some(false));
+}

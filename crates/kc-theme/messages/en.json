@@ -43,5 +43,6 @@
   "consentIntro": "{0} wants to access:",
   "doAccept": "Allow",
   "doDeny": "Deny",
-  "access-denied": "Access denied."
+  "access-denied": "Access denied.",
+  "rememberMe": "Remember me"
 }

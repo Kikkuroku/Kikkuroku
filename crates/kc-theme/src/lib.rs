@@ -6,6 +6,7 @@ use std::error::Error;
 use std::fmt;
 
 use kc_authn::{Message, Page};
+use kc_model::realm::RememberMe;
 use kc_model::{Locale, Realm, StringMap};
 use minijinja::value::Serde;
 use minijinja::{AutoEscape, Environment, Value, context};
@@ -196,7 +197,11 @@ impl PageRenderer for Theme {
             .get_template(name)
             .and_then(|template| {
                 template.render(context! {
-                    realm => context! { name => realm.name.as_str(), title => title },
+                    realm => context! {
+                        name => realm.name.as_str(),
+                        title => title,
+                        remember_me => matches!(realm.sessions.remember_me, RememberMe::Enabled(_)),
+                    },
                     locale => audience.locale.as_str(),
                     msg => self.messages(audience.locale, audience.texts),
                     page => Value::from(Serde(&page)),

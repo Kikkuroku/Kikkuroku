@@ -43,5 +43,6 @@
   "consentIntro": "{0} prosi o dostęp do:",
   "doAccept": "Zezwól",
   "doDeny": "Odmów",
-  "access-denied": "Odmowa dostępu."
+  "access-denied": "Odmowa dostępu.",
+  "rememberMe": "Zapamiętaj mnie"
 }

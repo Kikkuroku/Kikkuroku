@@ -4,6 +4,8 @@
 pub mod note {
     /// Set once the flow succeeded and required actions run.
     pub const ACTIONS_PHASE: &str = "actions-phase";
+    /// Set when the user asked to be remembered.
+    pub const REMEMBER_ME: &str = "remember-me";
     /// Set once the consent page was shown.
     pub const CONSENT_PHASE: &str = "consent-phase";
     /// Set once the session showed the user a page.

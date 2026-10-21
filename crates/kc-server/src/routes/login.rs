@@ -177,9 +177,14 @@ impl Site {
             .map(|secret| base(cookie_name::BINDING, secret.expose().to_owned()).build());
         let expiring = |name: &'static str, identity: &Identity| {
             let max_age = (identity.expires_at - self.now).num_seconds().max(0);
-            base(name, identity.value.clone())
-                .max_age(cookie::time::Duration::seconds(max_age))
-                .build()
+            let cookie = base(name, identity.value.clone());
+            if identity.persistent {
+                cookie
+                    .max_age(cookie::time::Duration::seconds(max_age))
+                    .build()
+            } else {
+                cookie.build()
+            }
         };
         let identity = cookies
             .identity
