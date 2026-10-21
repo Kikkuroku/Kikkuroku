@@ -30,7 +30,9 @@ use super::cors::with_headers;
 use super::{csp, mail};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths::{DEVICE, LOGIN_ACTIONS, login_actions, param as path_param, separator};
+use crate::paths::{
+    DEVICE, LOGIN_ACTIONS, fetch_metadata, login_actions, param as path_param, separator,
+};
 use crate::state::AppState;
 
 mod cookie_name {
@@ -142,15 +144,20 @@ impl Site {
         Url::parse(&self.issuer).ok()
     }
 
-    /// The request comes from the realm's own pages, or does not say where from.
+    /// The request comes from the realm's own pages, or does not say where from. An opaque
+    /// `Origin` (sent when the referrer policy hides it) is trusted only when the browser's fetch
+    /// metadata says the request is same-origin.
     pub(super) fn same_origin(&self, headers: &HeaderMap) -> bool {
-        headers
-            .get(ORIGIN)
-            .and_then(|origin| origin.to_str().ok())
-            .is_none_or(|origin| {
-                self.url()
-                    .is_some_and(|url| url.origin().ascii_serialization() == origin)
-            })
+        let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+        match header(ORIGIN.as_str()) {
+            None => true,
+            Some(fetch_metadata::OPAQUE_ORIGIN) => {
+                header(fetch_metadata::SITE) == Some(fetch_metadata::SAME_ORIGIN)
+            }
+            Some(origin) => self
+                .url()
+                .is_some_and(|url| url.origin().ascii_serialization() == origin),
+        }
     }
 
     /// Where the logout confirmation form posts to.

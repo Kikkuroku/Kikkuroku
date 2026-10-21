@@ -18,7 +18,7 @@ mod defaults {
     pub(super) const X_FRAME_OPTIONS: &str = "SAMEORIGIN";
     pub(super) const X_CONTENT_TYPE_OPTIONS: &str = "nosniff";
     pub(super) const X_ROBOTS_TAG: &str = "none";
-    pub(super) const REFERRER_POLICY: &str = "no-referrer";
+    pub(super) const REFERRER_POLICY: &str = "same-origin";
 }
 
 /// `None`: the header is not sent.

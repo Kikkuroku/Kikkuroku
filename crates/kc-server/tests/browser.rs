@@ -191,6 +191,8 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
         &app,
         Request::post(form_action(&page.body))
             .header(CONTENT_TYPE, FORM)
+            .header("origin", "null")
+            .header("sec-fetch-site", "same-origin")
             .header(COOKIE, jar.join("; "))
             .body(Body::from(encoded(&[
                 ("username", "jane"),
@@ -284,6 +286,17 @@ async fn answers_from_other_origins_are_refused() {
     )
     .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    let framed = send(
+        &app,
+        Request::post("/t/acme/realms/main/login-actions/authenticate?session=00000000-0000-7000-8000-000000000000")
+            .header(CONTENT_TYPE, FORM)
+            .header("origin", "null")
+            .header("sec-fetch-site", "cross-site")
+            .body(Body::from(encoded(&[("username", "jane")])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(framed.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

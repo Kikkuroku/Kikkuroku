@@ -55,6 +55,14 @@ pub(crate) mod login_actions {
     pub(crate) const SESSION: &str = "session";
 }
 
+/// Fetch metadata the browser attaches to requests.
+pub(crate) mod fetch_metadata {
+    pub(crate) const SITE: &str = "sec-fetch-site";
+    pub(crate) const SAME_ORIGIN: &str = "same-origin";
+    /// The `Origin` of requests whose referrer policy hides it.
+    pub(crate) const OPAQUE_ORIGIN: &str = "null";
+}
+
 pub(crate) mod separator {
     pub(crate) const PATH: &str = "/";
     pub(crate) const PORT: char = ':';

@@ -34,7 +34,11 @@
   screens and not consented to before (all of them with `prompt=consent`); denial answers
   `access_denied`, `prompt=none` answers `consent_required`.
 - CSRF: cookies are `SameSite=Lax`, answers must come from the realm's origin, and answers are
-  accepted only from the browser whose binding secret the session stores.
+  accepted only from the browser whose binding secret the session stores. An opaque `Origin`
+  (`null`) is accepted only with `Sec-Fetch-Site: same-origin`.
+- The default `Referrer-Policy` is `same-origin` (Keycloak: `no-referrer`): with `no-referrer`
+  browsers send `Origin: null` on the login forms, and the realm's pages never leak a referrer to
+  other sites either way.
 - CORS on token, userinfo and revocation is granted only to the client's web origins, never
   with wildcards.
 - Login events (`Login`, failed logins with typed error codes) are stored with the request's
