@@ -1,8 +1,10 @@
 mod client_scopes;
 mod clients;
+mod credentials;
 mod realm;
 mod roles;
 mod settings;
+mod users;
 
 use axum::Router;
 
@@ -18,6 +20,7 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
         .merge(clients::routes())
         .merge(client_scopes::routes())
         .merge(roles::routes())
+        .merge(users::routes())
         .with_state(state)
 }
 

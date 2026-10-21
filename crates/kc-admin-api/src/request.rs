@@ -40,6 +40,8 @@ permissions! {
     ManageRealm => AdminAction::Manage(AdminArea::Realm);
     ViewClients => AdminAction::View(AdminArea::Clients);
     ManageClients => AdminAction::Manage(AdminArea::Clients);
+    ViewUsers => AdminAction::View(AdminArea::Users);
+    ManageUsers => AdminAction::Manage(AdminArea::Users);
 }
 
 /// An authenticated admin request allowed to perform `P` on the addressed realm, with a

@@ -1,0 +1,297 @@
+use std::collections::BTreeSet;
+
+use axum::http::StatusCode;
+use axum::routing::{get, put};
+use axum::{Json, Router};
+use kc_core::effective_roles;
+use kc_model::{AdminResource, Alias, User, UserId};
+use kc_storage::UserQuery;
+use serde::Deserialize;
+
+use super::realm_route;
+use super::roles::{RolePath, find_any as find_role};
+use crate::error::AdminError;
+use crate::extract::{Body, Ids, Params};
+use crate::paging::{PageParams, Paged};
+use crate::representation::{Count, RoleRepresentation, UserRepresentation};
+use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::state::AdminState;
+use crate::vocabulary::{capture, segment};
+
+const SERVICE_ACCOUNT: &str = "service accounts are deleted with their client";
+
+#[derive(Debug, Deserialize)]
+pub(super) struct UserPath {
+    pub(super) user: UserId,
+}
+
+/// Text filters match case-insensitive substrings, or whole values with `exact`.
+#[derive(Debug, Default, Deserialize)]
+struct UserFilter {
+    /// Matches username, e-mail, first or last name.
+    search: Option<String>,
+    username: Option<String>,
+    email: Option<String>,
+    first_name: Option<String>,
+    last_name: Option<String>,
+    exact: Option<bool>,
+    enabled: Option<bool>,
+    email_verified: Option<bool>,
+    service_accounts: Option<bool>,
+}
+
+impl From<UserFilter> for UserQuery {
+    fn from(filter: UserFilter) -> Self {
+        Self {
+            search: filter.search,
+            username: filter.username,
+            email: filter.email,
+            first_name: filter.first_name,
+            last_name: filter.last_name,
+            exact: filter.exact.unwrap_or_default(),
+            enabled: filter.enabled,
+            email_verified: filter.email_verified,
+            attributes: Vec::new(),
+            include_service_accounts: filter.service_accounts.unwrap_or_default(),
+        }
+    }
+}
+
+pub(super) fn routes() -> Router<AdminState> {
+    let user = |rest: &[&str]| realm_route(&[&[segment::USERS, capture::USER], rest].concat());
+    Router::new()
+        .route(&realm_route(&[segment::USERS]), get(list).post(create))
+        .route(&realm_route(&[segment::USERS, segment::COUNT]), get(count))
+        .route(&user(&[]), get(read).put(update).delete(remove))
+        .route(&user(&[segment::ROLE_MAPPINGS]), get(role_mappings))
+        .route(
+            &user(&[segment::ROLE_MAPPINGS, segment::EFFECTIVE]),
+            get(effective_role_mappings),
+        )
+        .route(
+            &user(&[segment::ROLE_MAPPINGS, capture::ROLE]),
+            put(grant_role).delete(revoke_role),
+        )
+        .route(
+            &user(&[segment::PASSWORD]),
+            put(super::credentials::set_password),
+        )
+}
+
+/// The user `id` of the request's realm.
+pub(super) async fn find<P>(request: &AdminRequest<P>, id: UserId) -> Result<User, AdminError> {
+    request
+        .tx
+        .users()
+        .get(request.context(), id)
+        .await?
+        .ok_or_else(AdminError::not_found)
+}
+
+/// Aliases of the realm's enabled required actions.
+async fn enabled_actions<P>(request: &AdminRequest<P>) -> Result<BTreeSet<Alias>, AdminError> {
+    Ok(request
+        .tx
+        .required_actions()
+        .list(request.context())
+        .await?
+        .into_iter()
+        .filter(|action| action.enabled)
+        .map(|action| action.alias)
+        .collect())
+}
+
+async fn list(
+    request: AdminRequest<ViewUsers>,
+    Params(filter): Params<UserFilter>,
+    Params(page): Params<PageParams>,
+) -> Result<Json<Paged<UserRepresentation>>, AdminError> {
+    let paging = page.paging()?;
+    let users = request
+        .tx
+        .users()
+        .search(request.context(), &filter.into(), paging.probe())
+        .await?;
+    request.close().await?;
+    Ok(Json(
+        paging.finish(users, |user| UserRepresentation::from(&user)),
+    ))
+}
+
+async fn count(
+    request: AdminRequest<ViewUsers>,
+    Params(filter): Params<UserFilter>,
+) -> Result<Json<Count>, AdminError> {
+    let count = request
+        .tx
+        .users()
+        .count(request.context(), &filter.into())
+        .await?;
+    request.close().await?;
+    Ok(Json(Count { count }))
+}
+
+/// New users get the realm's default required actions and join its default groups.
+async fn create(
+    request: AdminRequest<ManageUsers>,
+    Body(body): Body<UserRepresentation>,
+) -> Result<(StatusCode, Json<UserRepresentation>), AdminError> {
+    let actions = request
+        .tx
+        .required_actions()
+        .list(request.context())
+        .await?;
+    let enabled: BTreeSet<Alias> = actions
+        .iter()
+        .filter(|action| action.enabled)
+        .map(|action| action.alias.clone())
+        .collect();
+    let base = User::new(
+        UserId::generate(),
+        request.context(),
+        body.username.clone(),
+        request.now,
+    );
+    let applied = body.apply(base, &request.realm, &enabled)?;
+    let defaults = actions
+        .into_iter()
+        .filter(|action| action.enabled && action.default_action)
+        .map(|action| action.alias);
+    let user = request
+        .tx
+        .users()
+        .create(defaults.fold(applied, User::with_required_action))
+        .await?;
+    for group in &request.realm.defaults.group_ids {
+        request
+            .tx
+            .users()
+            .join_group(request.context(), user.id, *group)
+            .await?;
+    }
+    let representation = UserRepresentation::from(&user);
+    let id = user.id.to_string();
+    let change = Change::create(AdminResource::User, &[segment::USERS, &id])
+        .with_representation(&representation);
+    request.commit([change]).await?;
+    Ok((StatusCode::CREATED, Json(representation)))
+}
+
+async fn read(
+    request: AdminRequest<ViewUsers>,
+    Ids(path): Ids<UserPath>,
+) -> Result<Json<UserRepresentation>, AdminError> {
+    let user = find(&request, path.user).await?;
+    request.close().await?;
+    Ok(Json(UserRepresentation::from(&user)))
+}
+
+async fn update(
+    request: AdminRequest<ManageUsers>,
+    Ids(path): Ids<UserPath>,
+    Body(body): Body<UserRepresentation>,
+) -> Result<Json<UserRepresentation>, AdminError> {
+    let existing = find(&request, path.user).await?;
+    let actions = enabled_actions(&request).await?;
+    let applied = body.apply(existing, &request.realm, &actions)?;
+    let user = request.tx.users().update(applied).await?;
+    let representation = UserRepresentation::from(&user);
+    let id = user.id.to_string();
+    let change = Change::update(AdminResource::User, &[segment::USERS, &id])
+        .with_representation(&representation);
+    request.commit([change]).await?;
+    Ok(Json(representation))
+}
+
+/// Also deletes credentials, sessions, consents and memberships.
+async fn remove(
+    request: AdminRequest<ManageUsers>,
+    Ids(path): Ids<UserPath>,
+) -> Result<StatusCode, AdminError> {
+    let existing = find(&request, path.user).await?;
+    if existing.is_service_account() {
+        return Err(AdminError::conflict(SERVICE_ACCOUNT));
+    }
+    request
+        .tx
+        .users()
+        .delete(request.context(), existing.id)
+        .await?;
+    let id = existing.id.to_string();
+    let change = Change::delete(AdminResource::User, &[segment::USERS, &id]);
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Roles granted directly.
+async fn role_mappings(
+    request: AdminRequest<ViewUsers>,
+    Ids(path): Ids<UserPath>,
+) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
+    let user = find(&request, path.user).await?;
+    let ids = request
+        .tx
+        .users()
+        .role_mappings(request.context(), user.id)
+        .await?;
+    let roles = request.tx.roles().get_many(request.context(), &ids).await?;
+    request.close().await?;
+    Ok(Json(roles.iter().map(RoleRepresentation::from).collect()))
+}
+
+/// Direct roles, roles of the user's groups and the realm's default role, with composites.
+async fn effective_role_mappings(
+    request: AdminRequest<ViewUsers>,
+    Ids(path): Ids<UserPath>,
+) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
+    let user = find(&request, path.user).await?;
+    let ids = effective_roles(request.tx.as_ref(), request.context(), user.id).await?;
+    let roles = request.tx.roles().get_many(request.context(), &ids).await?;
+    request.close().await?;
+    Ok(Json(roles.iter().map(RoleRepresentation::from).collect()))
+}
+
+/// Idempotent.
+async fn grant_role(
+    request: AdminRequest<ManageUsers>,
+    Ids(path): Ids<UserPath>,
+    Ids(role): Ids<RolePath>,
+) -> Result<StatusCode, AdminError> {
+    let user = find(&request, path.user).await?;
+    let role = find_role(&request, role.role).await?;
+    request
+        .tx
+        .users()
+        .grant_role(request.context(), user.id, role.id)
+        .await?;
+    let (user_id, role_id) = (user.id.to_string(), role.id.to_string());
+    let change = Change::create(
+        AdminResource::RoleMapping,
+        &[segment::USERS, &user_id, segment::ROLE_MAPPINGS, &role_id],
+    );
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn revoke_role(
+    request: AdminRequest<ManageUsers>,
+    Ids(path): Ids<UserPath>,
+    Ids(role): Ids<RolePath>,
+) -> Result<StatusCode, AdminError> {
+    let user = find(&request, path.user).await?;
+    if !request
+        .tx
+        .users()
+        .revoke_role(request.context(), user.id, role.role)
+        .await?
+    {
+        return Err(AdminError::not_found());
+    }
+    let (user_id, role_id) = (user.id.to_string(), role.role.to_string());
+    let change = Change::delete(
+        AdminResource::RoleMapping,
+        &[segment::USERS, &user_id, segment::ROLE_MAPPINGS, &role_id],
+    );
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

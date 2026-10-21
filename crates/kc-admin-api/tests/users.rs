@@ -1,0 +1,314 @@
+mod common;
+
+use axum::http::StatusCode;
+use common::{Harness, REALM, TENANT, admin_path};
+use kc_crypto::verify_password;
+use kc_model::vocabulary::management;
+use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
+use kc_model::{AdminOperation, AdminResource, CredentialData, UserId};
+use kc_storage::{AdminEventQuery, Page};
+use serde_json::{Value, json};
+
+fn usernames(page: &Value) -> Vec<String> {
+    page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|user| user["username"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn create(harness: &Harness, admin: &str, body: Value) -> String {
+    let created = harness.post(&admin_path("/users"), admin, body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    created.body["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn users_are_created_read_updated_and_deleted() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(
+            &admin_path("/users"),
+            &admin,
+            json!({
+                "username": "Jane",
+                "email": "jane@example.com",
+                "email_verified": true,
+                "first_name": "Jane",
+                "attributes": {"department": ["it"]},
+                "required_actions": ["verify-email"],
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    assert_eq!(created.body["username"], "jane");
+    assert_eq!(created.body["origin"], json!({"type": "local"}));
+    assert!(created.body["created_at"].is_string());
+    let path = admin_path(&format!("/users/{}", created.body["id"].as_str().unwrap()));
+
+    let sent = Value::Object(
+        created
+            .body
+            .as_object()
+            .unwrap()
+            .clone()
+            .into_iter()
+            .chain([("last_name".to_owned(), json!("Doe"))])
+            .collect(),
+    );
+    let updated = harness.put(&path, &admin, sent).await;
+    assert_eq!(updated.status, StatusCode::OK);
+    assert_eq!(updated.body["last_name"], "Doe");
+    assert_eq!(updated.body["created_at"], created.body["created_at"]);
+    assert_eq!(harness.get(&path, &admin).await.body, updated.body);
+
+    assert_eq!(
+        harness.delete(&path, &admin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.get(&path, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn invalid_users_are_rejected_with_field_paths() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let path = admin_path("/users");
+    let spaced = harness
+        .post(&path, &admin, json!({"username": "jane doe"}))
+        .await;
+    assert_eq!(spaced.fields(), ["username"]);
+    let invalid = harness
+        .post(
+            &path,
+            &admin,
+            json!({"username": "jane", "email_verified": true, "required_actions": ["fly"]}),
+        )
+        .await;
+    assert_eq!(invalid.fields(), ["email_verified", "required_actions"]);
+    let bad_email = harness
+        .post(&path, &admin, json!({"username": "jane", "email": "nope"}))
+        .await;
+    assert_eq!(bad_email.fields(), ["email"]);
+
+    create(&harness, &admin, json!({"username": "jane"})).await;
+    let duplicate = harness
+        .post(&path, &admin, json!({"username": "JANE"}))
+        .await;
+    assert_eq!(duplicate.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn users_are_searched_counted_and_paged() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    for (username, enabled) in [("alice", true), ("albert", false), ("bob", true)] {
+        create(
+            &harness,
+            &admin,
+            json!({"username": username, "enabled": enabled}),
+        )
+        .await;
+    }
+    let all = harness.get(&admin_path("/users"), &admin).await;
+    assert_eq!(usernames(&all.body), ["albert", "alice", "bob"]);
+    let page = harness
+        .get(&admin_path("/users?search=AL&max=1&first=1"), &admin)
+        .await;
+    assert_eq!(usernames(&page.body), ["alice"]);
+    assert_eq!(page.body["next"], Value::Null);
+    let enabled = harness
+        .get(&admin_path("/users?search=al&enabled=true"), &admin)
+        .await;
+    assert_eq!(usernames(&enabled.body), ["alice"]);
+    let exact = harness
+        .get(&admin_path("/users?username=al&exact=true"), &admin)
+        .await;
+    assert_eq!(usernames(&exact.body), Vec::<String>::new());
+    let count = harness
+        .get(&admin_path("/users/count?search=al"), &admin)
+        .await;
+    assert_eq!(count.body, json!({"count": 2}));
+    let with_service_accounts = harness
+        .get(&admin_path("/users/count?service_accounts=true"), &admin)
+        .await;
+    assert_eq!(with_service_accounts.body["count"], 4);
+}
+
+#[tokio::test]
+async fn service_accounts_are_deleted_with_their_client_only() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let accounts = harness
+        .get(&admin_path("/users?service_accounts=true"), &admin)
+        .await;
+    let account = accounts.body["items"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        accounts.body["items"][0]["origin"]["type"],
+        "service_account"
+    );
+    assert_eq!(
+        harness
+            .delete(&admin_path(&format!("/users/{account}")), &admin)
+            .await
+            .status,
+        StatusCode::CONFLICT
+    );
+}
+
+#[tokio::test]
+async fn roles_are_granted_and_revoked() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let user = create(&harness, &admin, json!({"username": "jane"})).await;
+    let role = harness
+        .post(&admin_path("/roles"), &admin, json!({"name": "auditor"}))
+        .await
+        .body["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mapping = admin_path(&format!("/users/{user}/role-mappings/{role}"));
+    assert_eq!(
+        harness.put(&mapping, &admin, json!(null)).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let direct = harness
+        .get(&admin_path(&format!("/users/{user}/role-mappings")), &admin)
+        .await;
+    assert_eq!(direct.body[0]["name"], "auditor");
+    let effective = harness
+        .get(
+            &admin_path(&format!("/users/{user}/role-mappings/effective")),
+            &admin,
+        )
+        .await;
+    let names: Vec<&str> = effective
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["auditor", "default-roles-main", "offline_access"]);
+
+    assert_eq!(
+        harness.delete(&mapping, &admin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.delete(&mapping, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let unknown = admin_path(&format!(
+        "/users/{user}/role-mappings/{}",
+        kc_model::RoleId::generate()
+    ));
+    assert_eq!(
+        harness.put(&unknown, &admin, json!(null)).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    harness
+        .put(
+            &admin_path("/settings/password-policy"),
+            &admin,
+            json!({"min_length": 10, "not_username": true}),
+        )
+        .await;
+    harness
+        .put(
+            &admin_path("/settings/events"),
+            &admin,
+            json!({"admin_events": {"include_representation": true}}),
+        )
+        .await;
+    let user = create(&harness, &admin, json!({"username": "jane"})).await;
+    let path = admin_path(&format!("/users/{user}/password"));
+
+    let weak = harness
+        .put(&path, &admin, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(weak.status, StatusCode::BAD_REQUEST);
+    assert_eq!(weak.fields(), ["password", "password"]);
+
+    let set = harness
+        .put(
+            &path,
+            &admin,
+            json!({"password": "correct horse battery", "temporary": true}),
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT);
+    let read = harness
+        .get(&admin_path(&format!("/users/{user}")), &admin)
+        .await;
+    assert_eq!(read.body["required_actions"], json!([UPDATE_PASSWORD]));
+
+    harness
+        .put(&path, &admin, json!({"password": "another horse battery"}))
+        .await;
+    let read = harness
+        .get(&admin_path(&format!("/users/{user}")), &admin)
+        .await;
+    assert_eq!(read.body["required_actions"], json!([]));
+
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let credentials = tx
+        .credentials()
+        .list_for_user(realm.context(), user.parse::<UserId>().unwrap())
+        .await
+        .unwrap();
+    let [credential] = credentials.as_slice() else {
+        panic!("expected one password credential");
+    };
+    let CredentialData::Password(hash) = &credential.data else {
+        panic!("expected a password");
+    };
+    assert!(verify_password(hash, "another horse battery"));
+    assert_eq!(credential.version, 1);
+    let events = tx
+        .events()
+        .admin_events(realm.context(), &AdminEventQuery::default(), Page::first(1))
+        .await
+        .unwrap();
+    assert_eq!(events[0].operation, AdminOperation::Action);
+    assert_eq!(events[0].resource, AdminResource::User);
+    assert_eq!(events[0].resource_path, format!("users/{user}/password"));
+    assert_eq!(events[0].representation, None);
+}
+
+#[tokio::test]
+async fn user_viewers_cannot_change_users() {
+    let harness = Harness::new().await;
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_USERS])
+        .await;
+    assert_eq!(
+        harness.get(&admin_path("/users"), &viewer).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        harness
+            .post(&admin_path("/users"), &viewer, json!({"username": "jane"}))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    let manager = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_USERS])
+        .await;
+    create(&harness, &manager, json!({"username": "jane"})).await;
+}

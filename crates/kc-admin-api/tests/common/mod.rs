@@ -11,7 +11,7 @@ use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_admin_api::{AdminState, Tenancy, router};
 use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
-use kc_crypto::{KeyRing, hash_secret};
+use kc_crypto::{KeyRing, PasswordHashing, hash_secret};
 use kc_model::vocabulary::management;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, RealmId,
@@ -29,6 +29,11 @@ pub const TENANT: &str = "acme";
 pub const REALM: &str = "main";
 const PUBLIC_URL: &str = "https://auth.test";
 const TOKEN_LIFESPAN: TimeDelta = TimeDelta::minutes(5);
+pub const TEST_HASHING: PasswordHashing = PasswordHashing {
+    memory_kib: 64,
+    iterations: 1,
+    parallelism: 1,
+};
 
 /// Path-mode tenancy: `/t/{tenant}/...`.
 #[derive(Debug)]
@@ -96,7 +101,8 @@ impl Harness {
             system: SYSTEM.parse().unwrap(),
             admin_realm: ADMIN_REALM.parse().unwrap(),
         });
-        let state = AdminState::new(Arc::clone(&store), tenancy.clone(), Arc::new(StoredKeys));
+        let state = AdminState::new(Arc::clone(&store), tenancy.clone(), Arc::new(StoredKeys))
+            .with_password_hashing(TEST_HASHING);
         let harness = Self {
             app: Router::new().nest("/t/{tenant}", router(state)),
             store,

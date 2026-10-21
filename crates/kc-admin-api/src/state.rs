@@ -3,6 +3,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_core::EventPublisher;
+use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName};
 use kc_oidc::KeySource;
 use kc_storage::Store;
@@ -38,10 +39,11 @@ pub struct AdminState {
     keys: Arc<dyn KeySource>,
     authorizer: Arc<dyn AdminAuthorizer>,
     events: EventPublisher,
+    hashing: PasswordHashing,
 }
 
 impl AdminState {
-    /// Role-based authorization and no event listeners.
+    /// Role-based authorization, no event listeners and the default password hashing.
     pub fn new(store: Arc<dyn Store>, tenancy: Arc<dyn Tenancy>, keys: Arc<dyn KeySource>) -> Self {
         Self {
             store,
@@ -49,6 +51,7 @@ impl AdminState {
             keys,
             authorizer: Arc::new(RoleAuthorizer),
             events: EventPublisher::default(),
+            hashing: PasswordHashing::default(),
         }
     }
 
@@ -60,6 +63,11 @@ impl AdminState {
     #[must_use]
     pub fn with_events(self, events: EventPublisher) -> Self {
         Self { events, ..self }
+    }
+
+    #[must_use]
+    pub fn with_password_hashing(self, hashing: PasswordHashing) -> Self {
+        Self { hashing, ..self }
     }
 
     pub(crate) fn store(&self) -> &dyn Store {
@@ -80,6 +88,10 @@ impl AdminState {
 
     pub(crate) fn events(&self) -> &EventPublisher {
         &self.events
+    }
+
+    pub(crate) const fn hashing(&self) -> PasswordHashing {
+        self.hashing
     }
 
     /// The enabled tenant called `name`.
