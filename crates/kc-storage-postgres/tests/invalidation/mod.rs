@@ -11,19 +11,20 @@ use kc_model::{Realm, RealmContext, RealmId, Tenant, TenantId, Timestamp};
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::channel;
 use kc_storage_postgres::{PgInvalidationBus, PgStore};
-use sqlx::PgPool;
+use sea_query::{
+    Asterisk, Condition, Expr, ExprTrait, Func, Iden, PostgresQueryBuilder, Query, SelectStatement,
+};
+use sea_query_sqlx::SqlxBinder;
 use sqlx::postgres::PgPoolOptions;
+use sqlx::{AssertSqlSafe, PgPool};
 
 use crate::support::fresh_store;
 
 const ATTEMPTS: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(100);
 const INSTANCE_CONNECTIONS: u32 = 3;
-const LISTENERS: &str = "SELECT count(*) FROM pg_stat_activity \
-     WHERE datname = current_database() AND query LIKE 'LISTEN%'";
-const TERMINATE_LISTENERS: &str = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
-     WHERE datname = current_database() AND query LIKE 'LISTEN%'";
-const NOTIFY: &str = "SELECT pg_notify($1, $2)";
+/// The last statement of a listening connection.
+const LISTEN_STATEMENT: &str = "LISTEN%";
 const UNREADABLE: &str = "{\"scope\":\"user\"}";
 const RENAMED: &str = "Main";
 
@@ -67,8 +68,43 @@ async fn eventually<T: PartialEq, F: Future<Output = T>>(
         .await
 }
 
+#[derive(Iden)]
+enum PgStatActivity {
+    Table,
+    Pid,
+    Datname,
+    Query,
+}
+
+#[derive(Iden)]
+enum Function {
+    CurrentDatabase,
+    PgTerminateBackend,
+    PgNotify,
+}
+
+/// Connections of the test database listening for notifications.
+fn listening() -> Condition {
+    Condition::all()
+        .add(Expr::col(PgStatActivity::Datname).eq(Func::cust(Function::CurrentDatabase)))
+        .add(Expr::col(PgStatActivity::Query).like(LISTEN_STATEMENT))
+}
+
+async fn run(pool: &PgPool, statement: &SelectStatement) {
+    let (sql, values) = statement.build_sqlx(PostgresQueryBuilder);
+    sqlx::query_with(AssertSqlSafe(sql), values)
+        .execute(pool)
+        .await
+        .expect("run statement");
+}
+
 async fn listeners(pool: &PgPool) -> i64 {
-    sqlx::query_scalar(LISTENERS)
+    let (sql, values) = Query::select()
+        .expr(Expr::col(Asterisk).count())
+        .from(PgStatActivity::Table)
+        .cond_where(listening())
+        .build_sqlx(PostgresQueryBuilder);
+    sqlx::query_scalar_with(AssertSqlSafe(sql), values)
         .fetch_one(pool)
         .await
         .expect("count listeners")
@@ -148,10 +184,14 @@ async fn a_reconnect_flushes_what_was_missed_meanwhile() {
 
     rename(&database, realm, RENAMED).await;
     assert_eq!(display_name(&cached, realm).await, None);
-    sqlx::query(TERMINATE_LISTENERS)
-        .execute(database.pool())
-        .await
-        .expect("terminate the listener");
+    run(
+        database.pool(),
+        Query::select()
+            .expr(Func::cust(Function::PgTerminateBackend).arg(Expr::col(PgStatActivity::Pid)))
+            .from(PgStatActivity::Table)
+            .cond_where(listening()),
+    )
+    .await;
     assert!(eventually(&Some(RENAMED.to_owned()), || display_name(&cached, realm)).await);
     assert!(eventually(&1, || listeners(database.pool())).await);
 }
@@ -166,11 +206,14 @@ async fn unreadable_notifications_flush_the_cache() {
 
     rename(&database, realm, RENAMED).await;
     assert_eq!(display_name(&cached, realm).await, None);
-    sqlx::query(NOTIFY)
-        .bind(channel::CACHE_INVALIDATION)
-        .bind(UNREADABLE)
-        .execute(database.pool())
-        .await
-        .expect("notify");
+    run(
+        database.pool(),
+        Query::select().expr(
+            Func::cust(Function::PgNotify)
+                .arg(channel::CACHE_INVALIDATION)
+                .arg(UNREADABLE),
+        ),
+    )
+    .await;
     assert!(eventually(&Some(RENAMED.to_owned()), || display_name(&cached, realm)).await);
 }

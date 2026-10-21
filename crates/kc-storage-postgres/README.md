@@ -17,8 +17,7 @@ table, generic helpers in `src/sql.rs`) and run through `sea-query-sqlx`; every 
 parameter. Hand-written SQL exists only in `migrations/` and in `BEGIN ISOLATION LEVEL
 REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction statements and
 `sqlx` takes the opening statement as text. The test setup (`tests/support`) creates the
-`kc_app` role and the per-test database with raw DDL for the same reason, and
-`tests/invalidation` inspects `pg_stat_activity` with raw SQL.
+`kc_app` role and the per-test database with raw DDL for the same reason.
 
 ## Schema
 
