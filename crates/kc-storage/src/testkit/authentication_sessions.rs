@@ -1,11 +1,12 @@
 use chrono::Duration;
 use kc_model::{
-    AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, ClientId, FlowStepId,
-    SecretHash, StepStatus, UserId,
+    Assurance, AuthenticationLevel, AuthenticationMethod, AuthenticationSession,
+    AuthenticationSessionId, AuthorizationRequest, ClientId, FlowStepId, RequestedAcr,
+    RequestedLevel, SecretHash, StepStatus, UserId,
 };
 use url::Url;
 
-use super::{Fixture, assert_kind, at};
+use super::{Fixture, assert_kind, at, parse};
 use crate::{ErrorKind, Store};
 
 const REDIRECT_URI: &str = "https://app.example/callback";
@@ -56,6 +57,7 @@ pub async fn authentication_sessions(store: &dyn Store) {
     );
 
     let step = FlowStepId::generate();
+    let gold = AuthenticationLevel::new(2);
     let advanced = sessions
         .update(AuthenticationSession {
             user_id: Some(alice.id),
@@ -63,7 +65,16 @@ pub async fn authentication_sessions(store: &dyn Store) {
                 .progress
                 .clone()
                 .with_status(step, StepStatus::Success),
-            ..created.clone()
+            request: AuthorizationRequest {
+                acr: RequestedAcr::essential(vec![parse("gold")]),
+                ..created.request.clone()
+            },
+            assurance: Assurance::default()
+                .with_level(gold, at())
+                .with_method(AuthenticationMethod::OneTimePassword),
+            ..created
+                .clone()
+                .with_requested_level(Some(RequestedLevel::Essential(gold)))
         })
         .await
         .unwrap();
@@ -75,6 +86,10 @@ pub async fn authentication_sessions(store: &dyn Store) {
             .unwrap()
             .map(|s| s.progress.status(step)),
         Some(Some(StepStatus::Success))
+    );
+    assert_eq!(
+        sessions.get(f.realm, created.id, now).await.unwrap(),
+        Some(advanced.clone())
     );
     assert_kind(
         sessions.update(created.clone()).await,

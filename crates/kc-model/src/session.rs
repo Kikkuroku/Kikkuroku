@@ -4,6 +4,7 @@ use std::net::IpAddr;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::assurance::Assurance;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{ClientId, ClientScopeId, RealmId, TenantId, UserId, UserSessionId};
 use crate::names::Alias;
@@ -20,6 +21,10 @@ pub struct UserSession {
     pub kind: SessionKind,
     pub remember_me: bool,
     pub started_at: Timestamp,
+    /// When the user last authenticated; signing in with the session alone does not count.
+    pub authenticated_at: Timestamp,
+    /// The levels of authentication the user reached in this session and the methods used.
+    pub assurance: Assurance,
     pub last_refresh: Timestamp,
     pub expires_at: Timestamp,
     pub ip_address: Option<IpAddr>,
@@ -45,6 +50,8 @@ impl UserSession {
             kind,
             remember_me: false,
             started_at,
+            authenticated_at: started_at,
+            assurance: Assurance::default(),
             last_refresh: started_at,
             expires_at,
             ip_address: None,
@@ -62,12 +69,41 @@ impl UserSession {
         }
     }
 
+    /// The session after a login at `now` that ended in it.
+    #[must_use]
+    pub fn signed_in(self, sign_in: SignIn, now: Timestamp) -> Self {
+        match sign_in {
+            SignIn::SingleSignOn => self,
+            SignIn::StepUp(assurance) => Self {
+                authenticated_at: now,
+                assurance: self.assurance.merged(assurance),
+                ..self
+            },
+            SignIn::Fresh(assurance) => Self {
+                authenticated_at: now,
+                assurance,
+                ..self
+            },
+        }
+    }
+
     pub fn is_expired(&self, now: Timestamp) -> bool {
         now >= self.expires_at
     }
 }
 
 impl_realm_scoped!(UserSession => UserSession);
+
+/// How a login used the user session it ended in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignIn {
+    /// Signed in with the session alone.
+    SingleSignOn,
+    /// Authenticated on top of the session: what it proved before still counts.
+    StepUp(Assurance),
+    /// Authenticated afresh: only what this login proved counts.
+    Fresh(Assurance),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -150,4 +186,48 @@ pub struct RefreshTokenState {
 pub struct PresentedToken {
     pub id: String,
     pub uses: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeDelta, Utc};
+
+    use super::*;
+    use crate::assurance::{AuthenticationLevel, AuthenticationMethod};
+    use crate::context::TenantContext;
+
+    #[test]
+    fn step_up_adds_to_what_the_session_proved_and_fresh_logins_replace_it() {
+        let start = Utc::now();
+        let later = start + TimeDelta::minutes(5);
+        let password = Assurance::default()
+            .with_level(AuthenticationLevel::new(1), start)
+            .with_method(AuthenticationMethod::Password);
+        let otp = Assurance::default()
+            .with_level(AuthenticationLevel::new(2), later)
+            .with_method(AuthenticationMethod::OneTimePassword);
+        let session = UserSession::new(
+            UserSessionId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            UserId::generate(),
+            SessionKind::Online,
+            start,
+            start + TimeDelta::hours(1),
+        )
+        .signed_in(SignIn::Fresh(password.clone()), start);
+        assert_eq!(session.authenticated_at, start);
+        assert_eq!(
+            session.clone().signed_in(SignIn::SingleSignOn, later),
+            session
+        );
+
+        let stepped_up = session
+            .clone()
+            .signed_in(SignIn::StepUp(otp.clone()), later);
+        assert_eq!(stepped_up.authenticated_at, later);
+        assert_eq!(stepped_up.assurance, password.merged(otp.clone()));
+
+        let fresh = session.signed_in(SignIn::Fresh(otp.clone()), later);
+        assert_eq!(fresh.assurance, otp);
+    }
 }

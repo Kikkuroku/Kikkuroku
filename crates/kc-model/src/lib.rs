@@ -87,7 +87,8 @@ pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use secret::{Secret, SecretHash};
 pub use session::{
-    BrokerSession, ClientSession, PresentedToken, RefreshTokenState, SessionKind, UserSession,
+    BrokerSession, ClientSession, PresentedToken, RefreshTokenState, SessionKind, SignIn,
+    UserSession,
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::Tenant;

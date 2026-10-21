@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
-    ResponseMode,
+    AcrValue, Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings,
+    Prompt, RequestedAcr, ResponseMode,
 };
 use url::Url;
 
@@ -93,9 +93,11 @@ pub fn validate(
             .transpose()
             .map_err(|_| fail(Reason::InvalidMaxAge))?,
         login_hint: params.get(param::LOGIN_HINT).map(str::to_owned),
-        acr_values: space_delimited(params.get(param::ACR_VALUES))
-            .map(str::to_owned)
-            .collect(),
+        acr: RequestedAcr::voluntary(
+            space_delimited(params.get(param::ACR_VALUES))
+                .filter_map(|acr| AcrValue::parse(acr).ok())
+                .collect(),
+        ),
         ui_locales: space_delimited(params.get(param::UI_LOCALES))
             .filter_map(|locale| Locale::parse(locale).ok())
             .collect(),
@@ -293,9 +295,17 @@ mod tests {
                 (param::RESPONSE_MODE, response_mode::FORM_POST),
                 (param::STATE, "xyz"),
                 (param::IDP_HINT, "corp"),
+                (param::ACR_VALUES, "gold  urn:silver"),
             ]),
         )
         .unwrap();
+        assert_eq!(
+            request.acr,
+            RequestedAcr::Voluntary(vec![
+                AcrValue::parse("gold").unwrap(),
+                AcrValue::parse("urn:silver").unwrap()
+            ])
+        );
         assert_eq!(request.prompt, [Prompt::Login, Prompt::Consent].into());
         assert_eq!(request.max_age, Some(Duration::from_secs(300)));
         assert_eq!(request.ui_locales.len(), 2);

@@ -4,6 +4,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::acr::{RequestedAcr, RequestedLevel};
+use crate::assurance::Assurance;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::credential::CredentialKind;
 use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantId, UserId};
@@ -23,7 +25,11 @@ pub struct AuthenticationSession {
     pub browser: SecretHash,
     pub client_id: ClientId,
     pub request: AuthorizationRequest,
+    /// The level the login has to reach, from the request's `acr` values.
+    pub requested_level: Option<RequestedLevel>,
     pub progress: FlowProgress,
+    /// What the steps that ran so far proved: levels reached and methods used.
+    pub assurance: Assurance,
     /// The user once an authenticator identified them.
     pub user_id: Option<UserId>,
     /// Required actions the user still has to complete in this session.
@@ -53,13 +59,23 @@ impl AuthenticationSession {
             browser,
             client_id,
             request,
+            requested_level: None,
             progress: FlowProgress::default(),
+            assurance: Assurance::default(),
             user_id: None,
             required_actions: BTreeSet::new(),
             notes: StringMap::new(),
             created_at,
             expires_at,
             version: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn with_requested_level(self, requested_level: Option<RequestedLevel>) -> Self {
+        Self {
+            requested_level,
+            ..self
         }
     }
 
@@ -85,7 +101,8 @@ pub struct AuthorizationRequest {
     #[serde(with = "serde_util::option_secs")]
     pub max_age: Option<Duration>,
     pub login_hint: Option<String>,
-    pub acr_values: Vec<String>,
+    /// From `acr_values` and the `acr` claim of `claims`.
+    pub acr: RequestedAcr,
     pub ui_locales: Vec<Locale>,
     /// The identity provider to sign in with (`kc_idp_hint`).
     pub idp_hint: Option<Alias>,
@@ -104,7 +121,7 @@ impl AuthorizationRequest {
             prompt: BTreeSet::new(),
             max_age: None,
             login_hint: None,
-            acr_values: Vec::new(),
+            acr: RequestedAcr::Unspecified,
             ui_locales: Vec::new(),
             idp_hint: None,
         }

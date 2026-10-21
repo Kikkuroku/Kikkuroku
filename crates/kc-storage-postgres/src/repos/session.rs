@@ -3,7 +3,7 @@ use std::net::IpAddr;
 
 use async_trait::async_trait;
 use kc_model::{
-    BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind, RealmContext,
+    Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind, RealmContext,
     RefreshTokenState, SessionKind, StringMap, Timestamp, UserId, UserSession, UserSessionId,
 };
 use kc_storage::{ClientSessionRepository, StorageError, StorageResult, UserSessionRepository};
@@ -26,13 +26,14 @@ use crate::vocabulary::message;
 const USER_SESSION: EntityKind = EntityKind::UserSession;
 const CLIENT_SESSION: EntityKind = EntityKind::ClientSession;
 
-const USER_SESSION_COLUMNS: [UserSessions; 8] = [
+const USER_SESSION_COLUMNS: [UserSessions; 9] = [
     UserSessions::TenantId,
     UserSessions::RealmId,
     UserSessions::Id,
     UserSessions::UserId,
     UserSessions::Kind,
     UserSessions::StartedAt,
+    UserSessions::AuthenticatedAt,
     UserSessions::ExpiresAt,
     UserSessions::State,
 ];
@@ -50,6 +51,7 @@ const CLIENT_SESSION_COLUMNS: [ClientSessions; 7] = [
 #[derive(Serialize, Deserialize)]
 struct UserSessionState {
     remember_me: bool,
+    assurance: Assurance,
     last_refresh: Timestamp,
     ip_address: Option<IpAddr>,
     broker: Option<BrokerSession>,
@@ -60,6 +62,7 @@ impl From<&UserSession> for UserSessionState {
     fn from(session: &UserSession) -> Self {
         Self {
             remember_me: session.remember_me,
+            assurance: session.assurance.clone(),
             last_refresh: session.last_refresh,
             ip_address: session.ip_address,
             broker: session.broker.clone(),
@@ -99,6 +102,8 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
         kind: json(row, UserSessions::Kind)?,
         remember_me: state.remember_me,
         started_at: value(row, UserSessions::StartedAt)?,
+        authenticated_at: value(row, UserSessions::AuthenticatedAt)?,
+        assurance: state.assurance,
         last_refresh: state.last_refresh,
         expires_at: value(row, UserSessions::ExpiresAt)?,
         ip_address: state.ip_address,
@@ -111,6 +116,10 @@ fn user_session_fields(session: &UserSession) -> OpResult<Fields<UserSessions>> 
     Ok(vec![
         (UserSessions::Kind, Expr::val(to_json(&session.kind)?)),
         (UserSessions::StartedAt, Expr::val(session.started_at)),
+        (
+            UserSessions::AuthenticatedAt,
+            Expr::val(session.authenticated_at),
+        ),
         (UserSessions::ExpiresAt, Expr::val(session.expires_at)),
         (
             UserSessions::State,

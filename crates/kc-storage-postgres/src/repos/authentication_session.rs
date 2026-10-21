@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_model::{
-    Alias, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, EntityKind,
-    FlowProgress, RealmContext, StringMap, Timestamp,
+    Alias, Assurance, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
+    EntityKind, FlowProgress, RealmContext, RequestedLevel, StringMap, Timestamp,
 };
 use kc_storage::{AuthenticationSessionRepository, StorageError, StorageResult};
 use sea_query::{Expr, ExprTrait, SelectStatement};
@@ -42,7 +42,9 @@ const COLUMNS: [Table; 10] = [
 #[derive(Serialize, Deserialize)]
 struct State {
     request: AuthorizationRequest,
+    requested_level: Option<RequestedLevel>,
     progress: FlowProgress,
+    assurance: Assurance,
     required_actions: BTreeSet<Alias>,
     notes: StringMap,
 }
@@ -56,7 +58,9 @@ fn session(row: &PgRow) -> OpResult<AuthenticationSession> {
         browser: converted(row, Table::Browser)?,
         client_id: id(row, Table::ClientId)?,
         request: state.request,
+        requested_level: state.requested_level,
         progress: state.progress,
+        assurance: state.assurance,
         user_id: optional_id(row, Table::UserId)?,
         required_actions: state.required_actions,
         notes: state.notes,
@@ -75,7 +79,9 @@ fn fields(session: &AuthenticationSession) -> OpResult<Fields<Table>> {
             Table::State,
             Expr::val(to_json(&State {
                 request: session.request.clone(),
+                requested_level: session.requested_level,
                 progress: session.progress.clone(),
+                assurance: session.assurance.clone(),
                 required_actions: session.required_actions.clone(),
                 notes: session.notes.clone(),
             })?),

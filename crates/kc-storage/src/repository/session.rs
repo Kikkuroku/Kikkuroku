@@ -7,6 +7,8 @@ use kc_model::{
 use crate::error::StorageResult;
 
 /// Sessions past their `expires_at` behave as missing, before and after they are purged.
+/// Sessions are stored as given, `authenticated_at` and `assurance` (levels with their times,
+/// methods) included.
 #[async_trait]
 pub trait UserSessionRepository: Send + Sync {
     /// The user must exist.

@@ -212,6 +212,8 @@ async fn offline_session(
         let expires_at = user_session_expiry(settings, SessionKind::Offline, false, now, now);
         sessions
             .create(UserSession {
+                authenticated_at: online.authenticated_at,
+                assurance: online.assurance.clone(),
                 ip_address: online.ip_address,
                 broker: online.broker.clone(),
                 notes: online.notes.clone(),

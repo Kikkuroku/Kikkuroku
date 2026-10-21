@@ -125,7 +125,7 @@ realm_tables! {
     RevokedTokens { TokenId, ExpiresAt }
     LocalizedTexts { Locale, Texts }
     RealmKeys { Id, Kid, Algorithm, Status, Priority, Material, CreatedAt }
-    UserSessions { Id, UserId, Kind, StartedAt, ExpiresAt, State }
+    UserSessions { Id, UserId, Kind, StartedAt, AuthenticatedAt, ExpiresAt, State }
     ClientSessions { UserSessionId, ClientId, StartedAt, ExpiresAt, State }
     SingleUseEntries { Key, Value, ExpiresAt }
     LoginFailures { UserId, State }

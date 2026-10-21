@@ -1,7 +1,7 @@
 use chrono::Duration;
 use kc_model::{
-    ClientId, ClientSession, PresentedToken, RefreshTokenState, SessionKind, UserId, UserSession,
-    UserSessionId,
+    Assurance, AuthenticationLevel, AuthenticationMethod, ClientId, ClientSession, PresentedToken,
+    RefreshTokenState, SessionKind, SignIn, UserId, UserSession, UserSessionId,
 };
 
 use super::{Fixture, assert_kind, at};
@@ -31,8 +31,14 @@ pub async fn user_sessions(store: &dyn Store) {
     let alice = tx.users().create(f.user("alice")).await.unwrap();
     let bob = tx.users().create(f.user("bob")).await.unwrap();
 
+    let password = Assurance::default()
+        .with_level(AuthenticationLevel::new(1), at())
+        .with_method(AuthenticationMethod::Password);
     let first = sessions
-        .create(session(&f, alice.id, SessionKind::Online, 0, 30))
+        .create(
+            session(&f, alice.id, SessionKind::Online, 0, 30)
+                .signed_in(SignIn::Fresh(password), at() + Duration::minutes(1)),
+        )
         .await
         .unwrap();
     let second = sessions
@@ -75,17 +81,26 @@ pub async fn user_sessions(store: &dyn Store) {
         .collect();
     assert_eq!(listed, [first.id, second.id, offline.id]);
 
+    let otp = Assurance::default()
+        .with_level(AuthenticationLevel::new(2), now)
+        .with_method(AuthenticationMethod::OneTimePassword);
     let refreshed = sessions
-        .update(first.clone().refreshed(now, now + Duration::minutes(30)))
+        .update(
+            first
+                .clone()
+                .refreshed(now, now + Duration::minutes(30))
+                .signed_in(SignIn::StepUp(otp), now),
+        )
         .await
         .unwrap();
-    assert!(
+    assert_eq!(
         sessions
             .get(f.realm, first.id, at() + Duration::minutes(40))
             .await
-            .unwrap()
-            .is_some()
+            .unwrap(),
+        Some(refreshed.clone())
     );
+    assert_eq!(refreshed.assurance.methods.len(), 2);
     assert_kind(
         sessions
             .update(UserSession {
