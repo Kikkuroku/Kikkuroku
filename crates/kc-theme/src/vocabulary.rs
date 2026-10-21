@@ -10,6 +10,7 @@ pub mod template {
     pub const UPDATE_PASSWORD: &str = "update-password.html";
     pub const CONFIGURE_TOTP: &str = "configure-totp.html";
     pub const CONSENT: &str = "consent.html";
+    pub const TERMS: &str = "terms.html";
     pub const ERROR: &str = "error.html";
     pub const LOGGED_OUT: &str = "logged-out.html";
     pub const FORM_POST: &str = "form-post.html";

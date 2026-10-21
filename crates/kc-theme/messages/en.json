@@ -44,5 +44,8 @@
   "doAccept": "Allow",
   "doDeny": "Deny",
   "access-denied": "Access denied.",
-  "rememberMe": "Remember me"
+  "rememberMe": "Remember me",
+  "termsTitle": "Terms and conditions",
+  "termsText": "Please read and accept the terms and conditions to continue.",
+  "doDecline": "Decline"
 }

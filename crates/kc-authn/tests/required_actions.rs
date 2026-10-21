@@ -29,7 +29,9 @@ fn passwords(new: &str, confirm: &str) -> Form {
 fn challenge(result: ActionsResult) -> (AuthenticationSession, Page) {
     match result {
         ActionsResult::Challenge { session, page } => (session, page),
-        ActionsResult::Done { .. } => panic!("a page was expected"),
+        ActionsResult::Done { .. } | ActionsResult::Failed { .. } => {
+            panic!("a page was expected")
+        }
     }
 }
 
@@ -166,4 +168,53 @@ async fn configure_totp_stores_the_offered_secret_once_a_code_verifies() {
         .filter(|credential| matches!(credential.data, CredentialData::Otp(_)))
         .count();
     assert_eq!(otp, 1);
+}
+
+#[tokio::test]
+async fn declining_the_terms_ends_the_login() {
+    let f = Fixture::new(|realm| realm).await;
+    let user = f.user(false).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let terms = tx
+        .required_actions()
+        .get_by_alias(
+            f.realm.context(),
+            &alias(required_action::TERMS_AND_CONDITIONS),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    tx.required_actions()
+        .update(kc_model::RequiredAction {
+            enabled: true,
+            ..terms
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let session = AuthenticationSession {
+        required_actions: [alias(required_action::TERMS_AND_CONDITIONS)].into(),
+        ..f.session(&[])
+    };
+    let (session, page) = challenge(f.actions(session, user.clone(), None).await);
+    assert_eq!(page, Page::Terms);
+    let declined = f
+        .actions(
+            session.clone(),
+            user.clone(),
+            Some(Form::new([(field::TERMS.to_owned(), "decline".to_owned())])),
+        )
+        .await;
+    assert!(matches!(declined, ActionsResult::Failed { .. }));
+    let accepted = f
+        .actions(
+            session,
+            user,
+            Some(Form::new([(
+                field::TERMS.to_owned(),
+                field::TERMS_ACCEPT.to_owned(),
+            )])),
+        )
+        .await;
+    assert!(matches!(accepted, ActionsResult::Done { .. }));
 }

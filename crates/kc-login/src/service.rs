@@ -403,6 +403,14 @@ impl LoginService {
                     return self.show(browser, client, session, page).await;
                 }
                 ActionsResult::Done { session, user } => (session, user, None),
+                ActionsResult::Failed { session, failure } => {
+                    let user = session.user_id;
+                    browser.tx.authentication_sessions().update(session).await?;
+                    let event = self
+                        .event(browser, client, user, None, Some(failure_code(&failure)))
+                        .await?;
+                    return Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)));
+                }
             }
         };
         self.conclude(browser, client, session, user, sso, consent_answer)

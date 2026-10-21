@@ -1,4 +1,5 @@
 mod password;
+mod terms;
 mod totp;
 
 use std::collections::BTreeMap;
@@ -12,11 +13,12 @@ use kc_model::vocabulary::required_action;
 use kc_model::{Alias, AuthenticationSession, ProviderId, RequiredAction, StringMap, User};
 
 pub use self::password::UpdatePassword;
+pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;
 use crate::engine::FlowContext;
 use crate::error::AuthResult;
 use crate::form::Form;
-use crate::outcome::Page;
+use crate::outcome::{Failure, Page};
 use crate::vocabulary::note;
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -46,6 +48,8 @@ pub enum ActionOutcome {
         page: Page,
         notes: StringMap,
     },
+    /// The user declined; the login cannot complete.
+    Refused(Failure),
 }
 
 impl ActionOutcome {
@@ -78,6 +82,10 @@ pub enum ActionsResult {
         session: AuthenticationSession,
         page: Page,
     },
+    Failed {
+        session: AuthenticationSession,
+        failure: Failure,
+    },
 }
 
 /// Required action providers by id; runs the actions pending for a user in priority order.
@@ -96,6 +104,10 @@ impl RequiredActions {
                 Arc::new(UpdatePassword),
             )
             .with(id(required_action::CONFIGURE_TOTP), Arc::new(ConfigureTotp))
+            .with(
+                id(required_action::TERMS_AND_CONDITIONS),
+                Arc::new(TermsAndConditions),
+            )
     }
 
     #[must_use]
@@ -164,6 +176,7 @@ impl RequiredActions {
                     session: showing(session, &action.alias, notes),
                     page,
                 }),
+                ActionOutcome::Refused(failure) => Ok(ActionsResult::Failed { session, failure }),
             }
         })
     }

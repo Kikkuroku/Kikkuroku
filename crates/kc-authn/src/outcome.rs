@@ -81,6 +81,8 @@ pub enum Page {
         client: String,
         scopes: Vec<String>,
     },
+    /// Asks the user to accept the realm's terms and conditions.
+    Terms,
     Error {
         message: Message,
     },

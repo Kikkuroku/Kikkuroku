@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ msg.termsTitle }}</h2>
+<p>{{ msg.termsText }}</p>
+<form method="post" action="{{ action }}">
+<button type="submit" name="terms" value="accept">{{ msg.doAccept }}</button>
+<button type="submit" name="terms" value="decline">{{ msg.doDecline }}</button>
+</form>
+{% endblock %}
