@@ -4,9 +4,9 @@ use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmId, TenantContext, TenantScoped};
 use kc_storage::{
-    AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
-    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
-    EventRepository, FederatedIdentityRepository, GroupRepository,
+    AuthenticationFlowRepository, AuthenticationSessionRepository, ClientInitialAccessRepository,
+    ClientRepository, ClientScopeRepository, ClientSessionRepository, ComponentRepository,
+    CredentialRepository, EventRepository, FederatedIdentityRepository, GroupRepository,
     IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
     OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
@@ -207,6 +207,10 @@ impl TenantTransaction for MemoryTenantTransaction {
     }
 
     fn events(&self) -> &dyn EventRepository {
+        self
+    }
+
+    fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository {
         self
     }
 

@@ -5,15 +5,16 @@ use std::fmt::Display;
 use imbl::{OrdMap, OrdSet};
 use kc_model::realm::RealmDefaults;
 use kc_model::{
-    AdminEvent, Alias, AuthenticationFlow, AuthenticationFlowId, Client, ClientId,
-    ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId, ClientSession,
-    Component, ComponentId, Credential, CredentialId, EntityKind, EventId, FederatedIdentity,
-    Group, GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
-    IdentityProviderMapperId, Locale, LocalizedTexts, LoginEvent, LoginFailures, MembershipType,
-    Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
-    OrganizationInvitationId, Realm, RealmId, RealmKey, RealmKeyId, RealmScoped, RequiredAction,
-    RequiredActionId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped,
-    User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
+    AdminEvent, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationSession,
+    AuthenticationSessionId, Client, ClientId, ClientInitialAccess, ClientInitialAccessId,
+    ClientScope, ClientScopeId, ClientSession, Component, ComponentId, Credential, CredentialId,
+    EntityKind, EventId, FederatedIdentity, Group, GroupId, IdentityProvider, IdentityProviderId,
+    IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts, LoginEvent,
+    LoginFailures, MembershipType, Organization, OrganizationDomain, OrganizationId,
+    OrganizationInvitation, OrganizationInvitationId, Realm, RealmId, RealmKey, RealmKeyId,
+    RealmScoped, RequiredAction, RequiredActionId, RevokedToken, Role, RoleContainer, RoleId,
+    SingleUseEntry, TenantScoped, User, UserConsent, UserId, UserOrigin, UserSession,
+    UserSessionId,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{StorageError, StorageResult};
@@ -51,6 +52,7 @@ pub(crate) struct TenantState {
     pub(crate) login_failures: OrdMap<UserId, LoginFailures>,
     pub(crate) login_events: OrdMap<EventId, LoginEvent>,
     pub(crate) admin_events: OrdMap<EventId, AdminEvent>,
+    pub(crate) authentication_sessions: OrdMap<AuthenticationSessionId, AuthenticationSession>,
 }
 
 impl TenantState {
@@ -157,6 +159,10 @@ impl TenantState {
             single_use: keep(&self.single_use, |(realm, _), _| live(*realm)),
             login_events: keep(&self.login_events, |_, e| live(e.realm_id)),
             admin_events: keep(&self.admin_events, |_, e| live(e.realm_id)),
+            authentication_sessions: keep(&self.authentication_sessions, |_, session| {
+                clients.contains_key(&session.client_id)
+                    && session.user_id.is_none_or(|user| users.contains_key(&user))
+            }),
             user_sessions,
             identity_providers,
             components,

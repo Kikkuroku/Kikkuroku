@@ -12,6 +12,7 @@
 //! - Lists are sorted as documented (byte-wise string order), then paged.
 
 mod authentication;
+mod authentication_session;
 mod client;
 mod component;
 mod ephemeral;
@@ -31,6 +32,7 @@ mod tenant;
 mod user;
 
 pub use self::authentication::{AuthenticationFlowRepository, RequiredActionRepository};
+pub use self::authentication_session::AuthenticationSessionRepository;
 pub use self::client::{ClientRepository, ClientScopeRepository};
 pub use self::component::ComponentRepository;
 pub use self::ephemeral::{LoginFailureRepository, SingleUseRepository};

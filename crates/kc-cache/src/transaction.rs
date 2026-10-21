@@ -7,9 +7,9 @@ use async_trait::async_trait;
 use imbl::OrdSet;
 use kc_model::{RealmContext, RealmId, TenantContext};
 use kc_storage::{
-    AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
-    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
-    EventRepository, FederatedIdentityRepository, GroupRepository,
+    AuthenticationFlowRepository, AuthenticationSessionRepository, ClientInitialAccessRepository,
+    ClientRepository, ClientScopeRepository, ClientSessionRepository, ComponentRepository,
+    CredentialRepository, EventRepository, FederatedIdentityRepository, GroupRepository,
     IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
     OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
@@ -308,6 +308,10 @@ impl TenantTransaction for CachedTenantTransaction {
 
     fn events(&self) -> &dyn EventRepository {
         self.inner.events()
+    }
+
+    fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository {
+        self.inner.authentication_sessions()
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

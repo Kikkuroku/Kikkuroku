@@ -9,6 +9,7 @@
     reason = "conformance scenarios assert by panicking and read best as one story"
 )]
 
+mod authentication_sessions;
 mod brokering;
 mod clients;
 mod components;
@@ -36,6 +37,7 @@ use kc_model::{
     Tenant, TenantContext, TenantId, Timestamp, User, UserId,
 };
 
+pub use self::authentication_sessions::*;
 pub use self::brokering::*;
 pub use self::clients::*;
 pub use self::components::*;
@@ -93,6 +95,7 @@ macro_rules! conformance_tests {
             login_failures,
             login_events,
             admin_events,
+            authentication_sessions,
         );
     };
     (@each (async $store:expr); $($test:ident),* $(,)?) => {$(
