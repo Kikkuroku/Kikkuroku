@@ -15,6 +15,7 @@ use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
+use crate::vocabulary::note;
 use crate::webauthn::{Answer, Role, Verifier, assertion, new_challenge, stored_challenge};
 
 /// A security key of the user an earlier step identified: WebAuthn as a second factor.
@@ -80,8 +81,9 @@ async fn security_key_page(ctx: &StepContext<'_>, message: Option<Message>) -> A
     })
 }
 
-/// A passkey: a discoverable credential that tells who the user is, or one of the passkeys of
-/// the user an earlier step identified.
+/// A passkey: a discoverable credential that tells who the user is. After an earlier step
+/// identified the user it must be theirs; after a name nobody has, no passkey is accepted. The
+/// page never lists credentials, so it looks the same for every name.
 #[derive(Clone)]
 pub struct PasskeyForm {
     verifier: Verifier,
@@ -115,6 +117,11 @@ impl Authenticator for PasskeyForm {
     }
 
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
+        let named_nobody =
+            ctx.user.is_none() && ctx.session.notes.contains_key(note::ATTEMPTED_USERNAME);
+        if named_nobody {
+            return passkey_page(ctx, Some(Message::InvalidWebAuthn)).await;
+        }
         match verify_assertion(ctx, self.verifier.as_ref(), Role::Passkey, ctx.user, form).await? {
             Ok(user) => Ok(passkey_verified(user)),
             Err(message) => passkey_page(ctx, Some(message)).await,
@@ -123,7 +130,7 @@ impl Authenticator for PasskeyForm {
 }
 
 async fn passkey_page(ctx: &StepContext<'_>, message: Option<Message>) -> AuthResult<Outcome> {
-    let (options, notes) = request(ctx, Role::Passkey, ctx.user).await?;
+    let (options, notes) = request(ctx, Role::Passkey, None).await?;
     Ok(Outcome::Challenge {
         page: Page::Passkey { options, message },
         notes,

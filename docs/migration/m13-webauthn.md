@@ -28,7 +28,7 @@ inline, not in `spawn_blocking`.
 | Keycloak | keycloak-rs |
 |----------|-------------|
 | `webauthn-authenticator` (`WebAuthnAuthenticator`) | `SecurityKeyForm`: `Page::SecurityKey` with the user's security keys as `allowCredentials`; setup action `webauthn-register` |
-| `webauthn-authenticator-passwordless` | `PasskeyForm`: `Page::Passkey`; discoverable (empty `allowCredentials`) unless an earlier step identified the user; setup action `webauthn-register-passwordless` |
+| `webauthn-authenticator-passwordless` | `PasskeyForm`: `Page::Passkey`, always discoverable (no `allowCredentials`, so the page is the same for every name an identity-first form took); after an identified user the passkey must be theirs, after a name nobody has no passkey is accepted; setup action `webauthn-register-passwordless` |
 | Passkeys on `auth-username-password-form` / `auth-username-form` (`WebAuthnConditionalUIAuthenticator`, realm setting "passkeys enabled") | same: with `CredentialPolicies::passkeys_enabled` the login and username pages carry request options (`Page::Login/Username { passkey }`), the username field gets `autocomplete="username webauthn"` and the forms accept the assertion instead of a username; the password forms are skipped after a passkey, as in Keycloak |
 | `webauthn-register`, `webauthn-register-passwordless` (`WebAuthnRegister`, `WebAuthnPasswordlessRegister`) | `RegisterWebAuthn::security_key` / `::passkey`, each under its policy: `credentials.webauthn` and `credentials.passwordless` |
 | `auth-recovery-authn-code-form` | `RecoveryCodeForm`, setup action `configure-recovery-codes` |

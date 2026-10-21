@@ -8,7 +8,7 @@ use crate::form::Form;
 use crate::outcome::{Message, Page};
 use crate::vocabulary::{CONFIG_LIST_SEPARATOR, field, note};
 
-/// Codes generated at a time, as in Keycloak.
+/// Codes generated at a time.
 const RECOVERY_CODE_COUNT: usize = 12;
 
 /// Shows a new set of recovery codes once and stores their hashes when the user confirms

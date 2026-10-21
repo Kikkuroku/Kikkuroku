@@ -357,6 +357,53 @@ async fn the_login_form_offers_passkeys_that_skip_the_second_factor() {
 }
 
 #[tokio::test]
+async fn passkey_pages_after_a_username_look_the_same_for_every_name() {
+    let f = Fixture::new(|realm| realm).await.with_flow(vec![
+        step(auth::USERNAME_FORM, Required),
+        step(auth::WEBAUTHN_PASSWORDLESS, Required),
+    ]);
+    let user = f.user(false).await;
+    let authenticator = SoftwareAuthenticator::new();
+    register(
+        &f,
+        &user,
+        required_action::WEBAUTHN_REGISTER_PASSWORDLESS,
+        &authenticator,
+    )
+    .await;
+    let named = async |name: &str| {
+        let start = f.run(f.session(&[]), None, None).await;
+        let form = Form::new([(field::USERNAME.to_owned(), name.to_owned())]);
+        f.run(start.session, Some(form), None).await
+    };
+    let known = named("jane").await;
+    let unknown = named("nobody").await;
+    let members = |run: &Run| {
+        serde_json::to_value(passkey_options(run))
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(members(&known), members(&unknown));
+    assert!(!members(&known).contains(&ALLOW_CREDENTIALS.to_owned()));
+
+    let handle = user_handle(user.id);
+    let response = authenticator.assert(passkey_options(&unknown), ORIGIN, Some(&handle));
+    let refused = f
+        .run(unknown.session, Some(assertion_form(&response)), None)
+        .await;
+    assert_eq!(message(&refused), Some(Message::InvalidWebAuthn));
+    let response = authenticator.assert(passkey_options(&known), ORIGIN, Some(&handle));
+    let done = f
+        .run(known.session, Some(assertion_form(&response)), None)
+        .await;
+    assert_eq!(done.result, FlowResult::Authenticated(user));
+}
+
+#[tokio::test]
 async fn registration_rejects_duplicates_and_reports_browser_errors() {
     let f = Fixture::new(|realm| realm).await;
     let user = f.user(false).await;
