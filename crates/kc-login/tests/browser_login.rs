@@ -4,7 +4,11 @@ use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, Message, Page};
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
+use kc_crypto::webauthn::testkit::SoftwareAuthenticator;
+use kc_crypto::webauthn::{
+    Ceremony, Challenge, CreationOptions, RelyingParty, UserEntity, register, user_handle,
+};
+use kc_crypto::{KeyRing, PasswordHashing, base64url, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Logout, LogoutOutcome, Outcome};
 use kc_model::{
     Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
@@ -19,6 +23,7 @@ use kc_storage_memory::MemoryStore;
 use url::Url;
 
 const ISSUER: &str = "https://idp.example/realms/main";
+const ORIGIN: &str = "https://idp.example";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -618,4 +623,94 @@ async fn remembered_users_get_a_persistent_identity_cookie() {
     };
     assert_eq!(Box::pin(login(true)).await, Some(true));
     assert_eq!(Box::pin(login(false)).await, Some(false));
+}
+
+#[tokio::test]
+async fn passkeys_offered_on_the_login_page_lead_to_codes() {
+    let f = Fixture::new().await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
+    let realm = tx
+        .realms()
+        .update(Realm {
+            credentials: kc_model::realm::CredentialPolicies {
+                passkeys_enabled: true,
+                ..realm.credentials.clone()
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    let user = tx
+        .users()
+        .get_by_username(realm.context(), &"jane".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let authenticator = SoftwareAuthenticator::new();
+    let policy = &realm.credentials.passwordless;
+    let rp = RelyingParty::new(policy, &Url::parse(ISSUER).unwrap()).unwrap();
+    let challenge = Challenge::generate().unwrap();
+    let options = CreationOptions::new(
+        policy,
+        &rp,
+        UserEntity::new(&user_handle(user.id), "jane", "jane"),
+        &challenge,
+        Vec::new(),
+    );
+    let passkey = register(
+        Ceremony {
+            policy,
+            relying_party: &rp,
+            challenge: &challenge,
+        },
+        &authenticator.register(&options, ORIGIN),
+    )
+    .unwrap();
+    tx.credentials()
+        .create(Credential::new(
+            CredentialId::generate(),
+            realm.context(),
+            user.id,
+            CredentialData::WebAuthn(kc_model::WebAuthnCredential {
+                passkey: true,
+                ..passkey
+            }),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let started = f.authorize(&Jar::default(), "spa", &[]).await;
+    let jar = Jar::default().absorb(&started);
+    let Outcome::Page {
+        page: Page::Login {
+            passkey: Some(options),
+            ..
+        },
+        ..
+    } = &started.outcome
+    else {
+        panic!(
+            "the login page should offer passkeys, got {:?}",
+            started.outcome
+        );
+    };
+    let assertion = authenticator.assert(options, ORIGIN, Some(&user_handle(user.id)));
+    let handle = assertion.user_handle.clone().unwrap();
+    let form = Form::new(
+        [
+            (field::CREDENTIAL_ID, assertion.credential_id),
+            (field::CLIENT_DATA_JSON, assertion.client_data_json),
+            (field::AUTHENTICATOR_DATA, assertion.authenticator_data),
+            (field::SIGNATURE, assertion.signature),
+            (field::USER_HANDLE, handle),
+        ]
+        .map(|(name, bytes)| (name.to_owned(), base64url(&bytes))),
+    );
+    let done = f.submit(&jar, &started, form).await;
+    let code = query_value(&done, param::CODE).unwrap();
+    let token = f.exchange("spa", &code).await;
+    assert_eq!(token.claims["sub"], user.id.to_string());
 }
