@@ -4,6 +4,8 @@ use std::fmt;
 use kc_crypto::CryptoError;
 use kc_storage::StorageError;
 
+use crate::config::ConfigError;
+
 /// An infrastructure failure while running a flow; authentication failures are outcomes, not
 /// errors.
 #[derive(Debug)]
@@ -19,6 +21,8 @@ pub enum AuthErrorKind {
     Crypto,
     /// A flow step names a provider that is not registered.
     UnknownProvider,
+    /// A flow step's configuration cannot be read by its provider.
+    InvalidConfig,
     Internal,
 }
 
@@ -53,6 +57,12 @@ impl Error for AuthError {
 impl From<StorageError> for AuthError {
     fn from(err: StorageError) -> Self {
         Self::new(AuthErrorKind::Storage, err)
+    }
+}
+
+impl From<ConfigError> for AuthError {
+    fn from(err: ConfigError) -> Self {
+        Self::new(AuthErrorKind::InvalidConfig, err)
     }
 }
 

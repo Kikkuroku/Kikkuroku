@@ -1,4 +1,5 @@
 pub mod builtin;
+mod config;
 mod engine;
 mod error;
 mod form;
@@ -7,6 +8,7 @@ mod provider;
 pub mod required_action;
 pub mod vocabulary;
 
+pub use config::{ConfigEntries, ConfigError, ConfigErrorKind, StepConfig};
 pub use engine::{FlowContext, FlowEngine, FlowResult, Run};
 pub use error::{AuthError, AuthErrorKind, AuthResult};
 pub use form::Form;

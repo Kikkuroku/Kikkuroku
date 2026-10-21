@@ -5,8 +5,8 @@ use std::time::Duration;
 use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::field;
 use kc_authn::{
-    ActionsResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message, Page,
-    RequiredActions, Run, builtin,
+    ActionsResult, AuthResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message,
+    Page, RequiredActions, Run, builtin,
 };
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::otp::{hotp, totp_step};
@@ -14,8 +14,9 @@ use kc_crypto::{PasswordHashing, from_base32};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
-    Client, ClientId, Credential, CredentialData, CredentialId, OtpCredential, OtpMode, Prompt,
-    Realm, RealmId, Secret, SecretHash, Tenant, TenantId, Timestamp, User, UserId, UserSession,
+    Client, ClientId, Credential, CredentialData, CredentialId, FlowStep, FlowStepId,
+    OtpCredential, OtpMode, Prompt, ProviderId, Realm, RealmId, Requirement, Secret, SecretHash,
+    StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User, UserId, UserSession,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -138,12 +139,30 @@ impl Fixture {
         }
     }
 
+    /// The fixture running `steps` instead of the realm's browser flow.
+    pub(crate) fn with_flow(self, steps: Vec<FlowStep>) -> Self {
+        Self {
+            flow: AuthenticationFlow { steps, ..self.flow },
+            ..self
+        }
+    }
+
     pub(crate) async fn run(
         &self,
         session: AuthenticationSession,
         answer: Option<Form>,
         sso: Option<UserSession>,
     ) -> Run {
+        self.try_run(session, answer, sso).await.unwrap()
+    }
+
+    /// Runs the flow; the transaction is committed only when the run succeeds.
+    pub(crate) async fn try_run(
+        &self,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+        sso: Option<UserSession>,
+    ) -> AuthResult<Run> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = tx
             .realms()
@@ -162,13 +181,21 @@ impl Fixture {
             client: &self.client,
             request: &request,
         };
-        let run = self
-            .engine
-            .run(ctx, &self.flow, session, answer)
-            .await
-            .unwrap();
+        let run = self.engine.run(ctx, &self.flow, session, answer).await?;
         tx.commit().await.unwrap();
-        run
+        Ok(run)
+    }
+
+    /// Signs `jane` in through the flow's username and password form.
+    pub(crate) async fn sign_in(&self, session: AuthenticationSession) -> Run {
+        self.try_sign_in(session).await.unwrap()
+    }
+
+    /// Like [`Fixture::sign_in`], for flows that may fail to run.
+    pub(crate) async fn try_sign_in(&self, session: AuthenticationSession) -> AuthResult<Run> {
+        let login = self.try_run(session, None, None).await?;
+        self.try_run(login.session, Some(credentials(PASSWORD)), None)
+            .await
     }
 }
 
@@ -204,6 +231,37 @@ impl Fixture {
         tx.commit().await.unwrap();
         result
     }
+}
+
+pub(crate) fn provider(id: &str) -> ProviderId {
+    ProviderId::parse(id).unwrap()
+}
+
+pub(crate) fn step(id: &str, requirement: Requirement) -> FlowStep {
+    FlowStep::authenticator(FlowStepId::generate(), requirement, provider(id))
+}
+
+pub(crate) fn configured(id: &str, requirement: Requirement, config: &[(&str, &str)]) -> FlowStep {
+    let config: StringMap = config
+        .iter()
+        .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+    FlowStep::new(
+        FlowStepId::generate(),
+        requirement,
+        StepAction::Authenticator {
+            provider: provider(id),
+            config: Some(config),
+        },
+    )
+}
+
+pub(crate) fn sub_flow(name: &str, requirement: Requirement, steps: Vec<FlowStep>) -> FlowStep {
+    FlowStep::sub_flow(
+        FlowStepId::generate(),
+        requirement,
+        SubFlow::new(name, steps),
+    )
 }
 
 pub(crate) fn credentials(password: &str) -> Form {

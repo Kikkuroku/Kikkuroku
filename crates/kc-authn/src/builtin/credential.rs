@@ -1,9 +1,11 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
-use kc_model::CredentialKind;
 use kc_model::vocabulary::authenticator::config;
-use kc_model::vocabulary::config_value;
+use kc_model::{CredentialKind, StringMap};
 use serde_json::Value;
 
+use crate::config::{ConfigEntries, ConfigError, StepConfig};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 use crate::vocabulary::CONFIG_LIST_SEPARATOR;
@@ -13,26 +15,42 @@ use crate::vocabulary::CONFIG_LIST_SEPARATOR;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CredentialPresence;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CredentialConfig {
+    kinds: BTreeSet<CredentialKind>,
+    included: bool,
+}
+
+impl StepConfig for CredentialConfig {
+    fn parse(config: Option<&StringMap>) -> Result<Self, ConfigError> {
+        let entries = ConfigEntries::of(config);
+        let kinds = entries
+            .required(config::CREDENTIALS)?
+            .split(CONFIG_LIST_SEPARATOR)
+            .map(|kind| {
+                serde_json::from_value(Value::String(kind.trim().to_owned()))
+                    .map_err(|_| ConfigError::invalid(config::CREDENTIALS))
+            })
+            .collect::<Result<_, _>>()?;
+        let included = entries.flag(config::INCLUDED, true)?;
+        Ok(Self { kinds, included })
+    }
+}
+
 #[async_trait]
 impl Condition for CredentialPresence {
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
+        let config = CredentialConfig::parse(ctx.config)?;
         let Some(user) = ctx.user else {
             return Ok(false);
         };
-        let setting = |key: &str| ctx.config.and_then(|config| config.get(key));
-        let kinds: Vec<CredentialKind> = setting(config::CREDENTIALS)
-            .into_iter()
-            .flat_map(|kinds| kinds.split(CONFIG_LIST_SEPARATOR))
-            .filter_map(|kind| serde_json::from_value(Value::String(kind.to_owned())).ok())
-            .collect();
-        let included = setting(config::INCLUDED).is_none_or(|value| value == config_value::TRUE);
         let has = ctx
             .tx
             .credentials()
             .list_for_user(ctx.realm.context(), user.id)
             .await?
             .iter()
-            .any(|credential| kinds.contains(&credential.data.kind()));
-        Ok(has == included)
+            .any(|credential| config.kinds.contains(&credential.data.kind()));
+        Ok(has == config.included)
     }
 }
