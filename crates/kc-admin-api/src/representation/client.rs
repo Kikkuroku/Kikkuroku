@@ -22,7 +22,7 @@ const INVALID_JWKS: &str = "not a JWK Set";
 /// A client. `authentication` never contains secrets: a secret is generated when a client
 /// starts using secret authentication and returned once, next to the representation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientRepresentation {
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -60,7 +60,12 @@ pub struct ClientRepresentation {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "method",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
 pub enum ClientAuthenticationRepresentation {
     /// A public client: no credentials, PKCE required.
     #[default]
@@ -91,7 +96,7 @@ pub enum ScopeBindingRepresentation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent switches of the JSON representation"
@@ -134,7 +139,7 @@ pub enum AccessTokenFormatRepresentation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BackchannelLogoutRepresentation {
     pub url: Url,
     /// Include `sid` in logout tokens.
@@ -154,6 +159,7 @@ pub struct AppliedClient {
 
 /// A client's newly generated secret, shown once.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ClientSecretResponse {
     pub secret: Secret,
     /// When the replaced secret stops being accepted; `None`: it is no longer accepted.
@@ -162,6 +168,7 @@ pub struct ClientSecretResponse {
 
 /// A created or updated client, with its secret when one was generated.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ClientResponse {
     #[serde(flatten)]
     pub client: ClientRepresentation,
@@ -463,9 +470,9 @@ mod tests {
     fn switching_to_secrets_issues_the_fresh_secret_once() {
         let fresh = hash_secret("fresh");
         let confidential = representation(json!({
-            "client_id": "backend",
+            "clientId": "backend",
             "authentication": {"method": "client_secret"},
-            "oidc": {"grant_types": ["client_credentials"]},
+            "oidc": {"grantTypes": ["client_credentials"]},
         }));
         let applied = confidential.clone().apply(base(), &fresh).unwrap();
         assert!(applied.secret_issued);
@@ -486,9 +493,9 @@ mod tests {
     #[test]
     fn invalid_fields_are_reported_together() {
         let invalid = representation(json!({
-            "client_id": "web",
+            "clientId": "web",
             "authentication": {"method": "private_key_jwt"},
-            "oidc": {"grant_types": ["password"], "access_token_lifespan_seconds": 0},
+            "oidc": {"grantTypes": ["password"], "accessTokenLifespanSeconds": 0},
         }));
         let fields: Vec<String> = invalid
             .apply(base(), &hash_secret("x"))
@@ -500,8 +507,8 @@ mod tests {
             fields,
             [
                 "authentication",
-                "oidc.grant_types",
-                "oidc.access_token_lifespan_seconds"
+                "oidc.grantTypes",
+                "oidc.accessTokenLifespanSeconds"
             ]
         );
     }
@@ -509,8 +516,8 @@ mod tests {
     #[test]
     fn model_invariants_are_reported_on_the_oidc_settings() {
         let public_service = representation(json!({
-            "client_id": "web",
-            "oidc": {"grant_types": ["client_credentials"]},
+            "clientId": "web",
+            "oidc": {"grantTypes": ["client_credentials"]},
         }));
         let errors = public_service.apply(base(), &hash_secret("x")).unwrap_err();
         assert_eq!(errors[0].field, "oidc");
@@ -519,9 +526,9 @@ mod tests {
     #[test]
     fn inline_key_sets_must_be_jwk_sets() {
         let invalid = representation(json!({
-            "client_id": "web",
+            "clientId": "web",
             "authentication": {"method": "private_key_jwt", "jwks": {"no": "keys"}},
-            "oidc": {"grant_types": ["client_credentials"]},
+            "oidc": {"grantTypes": ["client_credentials"]},
         }));
         assert_eq!(
             invalid.apply(base(), &hash_secret("x")).unwrap_err()[0].field,
@@ -534,7 +541,7 @@ mod tests {
         let scope = ClientScopeId::generate();
         let client = base().with_scope(scope, ScopeBinding::Optional);
         let applied = representation(
-            json!({"client_id": "web", "oidc": {"redirect_uris": ["https://app.example.com/cb"]}}),
+            json!({"clientId": "web", "oidc": {"redirectUris": ["https://app.example.com/cb"]}}),
         )
         .apply(client, &hash_secret("x"))
         .unwrap();

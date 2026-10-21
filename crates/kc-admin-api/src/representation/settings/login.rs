@@ -8,7 +8,7 @@ use crate::representation::yes;
 use crate::vocabulary::settings;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 #[expect(clippy::struct_excessive_bools, reason = "independent feature toggles")]
 pub struct LoginSettingsRepresentation {
     pub user_registration: bool,
@@ -19,7 +19,12 @@ pub struct LoginSettingsRepresentation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "usage", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "usage",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
 pub enum EmailUsageRepresentation {
     /// The e-mail is the username.
     AsUsername,

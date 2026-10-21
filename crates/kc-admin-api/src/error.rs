@@ -37,6 +37,7 @@ mod challenge {
 /// A request field that failed validation: its JSON path (`oidc.redirect_uris[0]`) and why.
 /// User profile errors carry a message key (Keycloak's) and its arguments instead of text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FieldError {
     pub field: String,
     pub message: String,
@@ -145,6 +146,7 @@ struct Repr {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Problem<'a> {
     #[serde(rename = "type")]
     type_uri: &'static str,

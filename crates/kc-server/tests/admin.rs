@@ -200,7 +200,7 @@ async fn operators_administer_tenants_through_the_server_in_path_mode() {
         .admin_get("/t/acme/admin/v1/realms/main/clients", None, &token)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(clients["items"][0]["client_id"], management::CLIENT_ID);
+    assert_eq!(clients["items"][0]["clientId"], management::CLIENT_ID);
     let (status, _) = server
         .admin_get("/t/acme/admin/v1/realms/main", None, "invalid")
         .await;

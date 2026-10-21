@@ -11,7 +11,7 @@ const DIGITS: [(u8, OtpDigits); 2] = [(6, OtpDigits::Six), (8, OtpDigits::Eight)
 const UNSUPPORTED_DIGITS: &str = "must be 6 or 8";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct OtpPolicyRepresentation {
     pub algorithm: OtpAlgorithmRepresentation,
     /// 6 or 8.
@@ -31,7 +31,12 @@ pub enum OtpAlgorithmRepresentation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
 pub enum OtpKindRepresentation {
     Totp {
         period_seconds: u64,

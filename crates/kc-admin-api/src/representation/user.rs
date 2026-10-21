@@ -18,7 +18,7 @@ const UNKNOWN_ACTION: &str = "unknown or disabled required action";
 /// A user, without credentials. Username, e-mail, names and `attributes` are the user's
 /// profile and are validated against the realm's user profile in the admin context.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UserRepresentation {
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -53,7 +53,12 @@ pub struct UserRepresentation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
 pub enum UserOriginRepresentation {
     Local,
     /// Imported from a user storage component.
@@ -68,7 +73,7 @@ pub enum UserOriginRepresentation {
 
 /// A new password for a user.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PasswordReset {
     pub password: Secret,
     /// The user must change the password at the next login.
@@ -78,6 +83,7 @@ pub struct PasswordReset {
 
 /// A number of matching entities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Count {
     pub count: u64,
 }
@@ -233,14 +239,14 @@ mod tests {
         let invalid = representation(json!({
             "username": "x",
             "email": "nope",
-            "email_verified": true,
-            "required_actions": ["fly"],
+            "emailVerified": true,
+            "requiredActions": ["fly"],
         }));
         assert_eq!(
             fields(invalid.apply(new_user(&realm), &realm, &BTreeSet::new())),
-            ["username", "email", "required_actions"]
+            ["username", "email", "requiredActions"]
         );
-        let missing = representation(json!({"first_name": "Jane"}));
+        let missing = representation(json!({"firstName": "Jane"}));
         let errors = missing
             .apply(new_user(&realm), &realm, &BTreeSet::new())
             .unwrap_err();
@@ -251,13 +257,13 @@ mod tests {
     #[test]
     fn verified_emails_need_an_email() {
         let realm = realm(EmailUsage::default());
-        let unverifiable = representation(json!({"username": "jane", "email_verified": true}));
+        let unverifiable = representation(json!({"username": "jane", "emailVerified": true}));
         assert_eq!(
             fields(unverifiable.apply(new_user(&realm), &realm, &BTreeSet::new())),
-            ["email_verified"]
+            ["emailVerified"]
         );
         let verified = representation(
-            json!({"username": "jane", "email": "Jane@Example.com", "email_verified": true}),
+            json!({"username": "jane", "email": "Jane@Example.com", "emailVerified": true}),
         )
         .apply(new_user(&realm), &realm, &BTreeSet::new())
         .unwrap();

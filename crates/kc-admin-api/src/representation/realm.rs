@@ -10,7 +10,7 @@ const RENAMED: &str = "realms cannot be renamed";
 
 /// A realm's identity and switches; its settings are separate groups.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RealmRepresentation {
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]

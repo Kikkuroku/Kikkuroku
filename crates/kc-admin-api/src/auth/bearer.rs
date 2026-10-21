@@ -91,6 +91,7 @@ fn candidates<'a>(tenancy: &'a dyn Tenancy, addressed: Addressed<'a>) -> [Candid
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct UntrustedClaims {
     iss: String,
 }

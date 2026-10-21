@@ -28,6 +28,7 @@ pub(super) struct UserPath {
 
 /// Text filters match case-insensitive substrings, or whole values with `exact`.
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct UserFilter {
     /// Matches username, e-mail, first or last name.
     search: Option<String>,

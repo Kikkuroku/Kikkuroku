@@ -11,7 +11,11 @@ use crate::representation::{from_seconds, seconds};
 use crate::vocabulary::settings;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "protection", rename_all = "snake_case")]
+#[serde(
+    tag = "protection",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum BruteForceRepresentation {
     #[default]
     Disabled,
@@ -19,7 +23,7 @@ pub enum BruteForceRepresentation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct BruteForcePolicyRepresentation {
     pub lockout: LockoutRepresentation,
     pub backoff: BackoffRepresentation,
@@ -38,7 +42,12 @@ pub struct BruteForcePolicyRepresentation {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "mode",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
 pub enum LockoutRepresentation {
     #[default]
     Temporary,
@@ -145,7 +154,7 @@ mod tests {
     #[test]
     fn the_tag_selects_the_policy_and_unknown_members_are_rejected() {
         let enabled: BruteForceRepresentation =
-            serde_json::from_str(r#"{"protection": "enabled", "failure_factor": 5}"#).unwrap();
+            serde_json::from_str(r#"{"protection": "enabled", "failureFactor": 5}"#).unwrap();
         let BruteForceRepresentation::Enabled(policy) = &enabled else {
             panic!("expected an enabled policy");
         };
@@ -159,7 +168,7 @@ mod tests {
         );
         assert!(
             serde_json::from_str::<BruteForceRepresentation>(
-                r#"{"protection": "enabled", "failure_factr": 5}"#
+                r#"{"protection": "enabled", "failureFactr": 5}"#
             )
             .is_err()
         );

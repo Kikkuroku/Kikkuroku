@@ -64,7 +64,7 @@ async fn roles_decide_what_a_caller_may_do() {
         StatusCode::OK
     );
     let denied = harness
-        .put(&admin_path(""), &viewer, json!({"display_name": "Main"}))
+        .put(&admin_path(""), &viewer, json!({"displayName": "Main"}))
         .await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
     assert_eq!(denied.kind(), "forbidden");
@@ -77,10 +77,10 @@ async fn roles_decide_what_a_caller_may_do() {
 
     let manager = harness.token(TENANT, REALM, &[role::MANAGE_REALM]).await;
     let updated = harness
-        .put(&admin_path(""), &manager, json!({"display_name": "Main"}))
+        .put(&admin_path(""), &manager, json!({"displayName": "Main"}))
         .await;
     assert_eq!(updated.status, StatusCode::OK);
-    assert_eq!(updated.body["display_name"], "Main");
+    assert_eq!(updated.body["displayName"], "Main");
 }
 
 #[tokio::test]

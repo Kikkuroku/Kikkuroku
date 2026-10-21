@@ -42,6 +42,7 @@ pub(super) enum RealmRoles {}
 pub(super) enum ClientRoles {}
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct NoOwner {}
 
 impl Owner for RealmRoles {
@@ -83,6 +84,7 @@ struct CompositePath {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RoleFilter {
     /// Case-insensitive substring of name or description.
     search: Option<String>,

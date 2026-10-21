@@ -13,18 +13,18 @@ async fn the_realm_can_be_read_and_updated() {
     let realm = harness.get(&admin_path(""), &admin).await;
     assert_eq!(realm.status, StatusCode::OK);
     assert_eq!(realm.body["name"], REALM);
-    assert_eq!(realm.body["tls_required"], "external");
+    assert_eq!(realm.body["tlsRequired"], "external");
 
     let sent = json!({
         "id": realm.body["id"],
         "name": REALM,
-        "display_name": "Main realm",
-        "tls_required": "all",
+        "displayName": "Main realm",
+        "tlsRequired": "all",
     });
     let updated = harness.put(&admin_path(""), &admin, sent).await;
     assert_eq!(updated.status, StatusCode::OK);
-    assert_eq!(updated.body["display_name"], "Main realm");
-    assert_eq!(updated.body["tls_required"], "all");
+    assert_eq!(updated.body["displayName"], "Main realm");
+    assert_eq!(updated.body["tlsRequired"], "all");
     assert_eq!(
         harness.get(&admin_path(""), &admin).await.body,
         updated.body
@@ -42,11 +42,11 @@ async fn bodies_are_checked_strictly() {
     let harness = Harness::new().await;
     let admin = harness.admin().await;
     let unknown = harness
-        .put(&admin_path(""), &admin, json!({"displayName": "x"}))
+        .put(&admin_path(""), &admin, json!({"display_name": "x"}))
         .await;
     assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
     assert_eq!(unknown.kind(), "invalid_request");
-    assert_eq!(unknown.fields(), ["displayName"]);
+    assert_eq!(unknown.fields(), ["display_name"]);
 
     let wrong_type = harness
         .put(&admin_path(""), &admin, json!({"enabled": "yes"}))
@@ -66,41 +66,41 @@ async fn setting_groups_are_replaced_as_a_whole() {
     let path = admin_path("/settings/sessions");
     let sessions = harness.get(&path, &admin).await;
     assert_eq!(sessions.status, StatusCode::OK);
-    assert_eq!(sessions.body["sso"]["idle_seconds"], 1800);
-    assert_eq!(sessions.body["remember_me"], json!(null));
+    assert_eq!(sessions.body["sso"]["idleSeconds"], 1800);
+    assert_eq!(sessions.body["rememberMe"], json!(null));
 
     let updated = harness
         .put(
             &path,
             &admin,
-            json!({"remember_me": {"idle_seconds": 3600, "max_lifespan_seconds": 86400}}),
+            json!({"rememberMe": {"idleSeconds": 3600, "maxLifespanSeconds": 86400}}),
         )
         .await;
     assert_eq!(updated.status, StatusCode::OK);
-    assert_eq!(updated.body["remember_me"]["idle_seconds"], 3600);
-    assert_eq!(updated.body["sso"]["idle_seconds"], 1800);
+    assert_eq!(updated.body["rememberMe"]["idleSeconds"], 3600);
+    assert_eq!(updated.body["sso"]["idleSeconds"], 1800);
 
     let invalid = harness
         .put(
             &path,
             &admin,
-            json!({"sso": {"idle_seconds": 0, "max_lifespan_seconds": 0}}),
+            json!({"sso": {"idleSeconds": 0, "maxLifespanSeconds": 0}}),
         )
         .await;
     assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
     assert_eq!(
         invalid.fields(),
-        ["sso.idle_seconds", "sso.max_lifespan_seconds"]
+        ["sso.idleSeconds", "sso.maxLifespanSeconds"]
     );
 
     let policy = harness
         .put(
             &admin_path("/settings/password-policy"),
             &admin,
-            json!({"min_length": 12, "max_length": 8, "pattern": "("}),
+            json!({"minLength": 12, "maxLength": 8, "pattern": "("}),
         )
         .await;
-    assert_eq!(policy.fields(), ["max_length", "pattern"]);
+    assert_eq!(policy.fields(), ["maxLength", "pattern"]);
 
     let brute_force = harness
         .put(
@@ -111,23 +111,23 @@ async fn setting_groups_are_replaced_as_a_whole() {
         .await;
     assert_eq!(brute_force.status, StatusCode::OK);
     assert_eq!(brute_force.body["lockout"]["mode"], "permanent");
-    assert_eq!(brute_force.body["failure_factor"], 30);
+    assert_eq!(brute_force.body["failureFactor"], 30);
 
     let acr_path = admin_path("/settings/acr-levels");
     let acr = harness
         .put(
             &acr_path,
             &admin,
-            json!({"acr_levels": {"silver": 1, "gold": 2}}),
+            json!({"acrLevels": {"silver": 1, "gold": 2}}),
         )
         .await;
     assert_eq!(acr.status, StatusCode::OK);
     assert_eq!(
-        harness.get(&acr_path, &admin).await.body["acr_levels"],
+        harness.get(&acr_path, &admin).await.body["acrLevels"],
         json!({"gold": 2, "silver": 1})
     );
     let spaced = harness
-        .put(&acr_path, &admin, json!({"acr_levels": {"not valid": 1}}))
+        .put(&acr_path, &admin, json!({"acrLevels": {"not valid": 1}}))
         .await;
     assert!(spaced.status.is_client_error());
 }
@@ -140,12 +140,12 @@ async fn changes_are_recorded_as_admin_events_when_the_realm_stores_them() {
         .put(
             &admin_path("/settings/events"),
             &admin,
-            json!({"admin_events": {"include_representation": true}}),
+            json!({"adminEvents": {"includeRepresentation": true}}),
         )
         .await;
     assert_eq!(events.status, StatusCode::OK);
     harness
-        .put(&admin_path(""), &admin, json!({"display_name": "Main"}))
+        .put(&admin_path(""), &admin, json!({"displayName": "Main"}))
         .await;
 
     let realm = harness.realm(TENANT, REALM).await;
@@ -169,7 +169,7 @@ async fn changes_are_recorded_as_admin_events_when_the_realm_stores_them() {
         newest
             .representation
             .as_deref()
-            .is_some_and(|r| r.contains("\"display_name\":\"Main\""))
+            .is_some_and(|r| r.contains("\"displayName\":\"Main\""))
     );
     assert!(newest.actor.client_id.is_some());
 }

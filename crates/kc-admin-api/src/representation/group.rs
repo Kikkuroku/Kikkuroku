@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 /// A realm group. Role mappings and members are managed through their own endpoints.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupRepresentation {
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]

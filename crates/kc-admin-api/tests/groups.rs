@@ -35,7 +35,7 @@ async fn groups_form_a_tree() {
         .post(
             &admin_path("/groups"),
             &admin,
-            json!({"name": "backend", "parent_id": engineering}),
+            json!({"name": "backend", "parentId": engineering}),
         )
         .await;
     assert_eq!(backend.body["path"], "/engineering/backend");
@@ -57,7 +57,7 @@ async fn groups_form_a_tree() {
         .put(
             &admin_path(&format!("/groups/{engineering}")),
             &admin,
-            json!({"name": "engineering", "parent_id": backend}),
+            json!({"name": "engineering", "parentId": backend}),
         )
         .await;
     assert_eq!(cycle.status, StatusCode::CONFLICT);
@@ -94,10 +94,10 @@ async fn invalid_groups_are_rejected() {
         .post(
             &admin_path("/groups"),
             &admin,
-            json!({"name": "orphan", "parent_id": kc_model::GroupId::generate()}),
+            json!({"name": "orphan", "parentId": kc_model::GroupId::generate()}),
         )
         .await;
-    assert_eq!(orphan.fields(), ["parent_id"]);
+    assert_eq!(orphan.fields(), ["parentId"]);
     created_id(&harness, &admin, "/groups", json!({"name": "staff"})).await;
     let duplicate = harness
         .post(&admin_path("/groups"), &admin, json!({"name": "staff"}))

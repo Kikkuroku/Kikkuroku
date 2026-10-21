@@ -124,7 +124,7 @@ async fn client_roles_live_below_their_client() {
         .post(
             &admin_path("/clients"),
             &admin,
-            json!({"client_id": "api", "oidc": {"grant_types": []}}),
+            json!({"clientId": "api", "oidc": {"grantTypes": []}}),
         )
         .await;
     let client_id = client.body["id"].as_str().unwrap();
@@ -199,7 +199,7 @@ async fn built_in_roles_cannot_be_deleted_or_renamed() {
 
     let clients = harness
         .get(
-            &admin_path(&format!("/clients?client_id={}", management::CLIENT_ID)),
+            &admin_path(&format!("/clients?clientId={}", management::CLIENT_ID)),
             &admin,
         )
         .await;

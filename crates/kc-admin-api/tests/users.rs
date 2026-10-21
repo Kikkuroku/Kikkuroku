@@ -35,16 +35,16 @@ async fn users_are_created_read_updated_and_deleted() {
             json!({
                 "username": "Jane",
                 "email": "jane@example.com",
-                "email_verified": true,
-                "first_name": "Jane",
-                "required_actions": ["verify-email"],
+                "emailVerified": true,
+                "firstName": "Jane",
+                "requiredActions": ["verify-email"],
             }),
         )
         .await;
     assert_eq!(created.status, StatusCode::CREATED);
     assert_eq!(created.body["username"], "jane");
     assert_eq!(created.body["origin"], json!({"type": "local"}));
-    assert!(created.body["created_at"].is_string());
+    assert!(created.body["createdAt"].is_string());
     let path = admin_path(&format!("/users/{}", created.body["id"].as_str().unwrap()));
 
     let sent = Value::Object(
@@ -54,13 +54,13 @@ async fn users_are_created_read_updated_and_deleted() {
             .unwrap()
             .clone()
             .into_iter()
-            .chain([("last_name".to_owned(), json!("Doe"))])
+            .chain([("lastName".to_owned(), json!("Doe"))])
             .collect(),
     );
     let updated = harness.put(&path, &admin, sent).await;
     assert_eq!(updated.status, StatusCode::OK);
-    assert_eq!(updated.body["last_name"], "Doe");
-    assert_eq!(updated.body["created_at"], created.body["created_at"]);
+    assert_eq!(updated.body["lastName"], "Doe");
+    assert_eq!(updated.body["createdAt"], created.body["createdAt"]);
     assert_eq!(harness.get(&path, &admin).await.body, updated.body);
 
     assert_eq!(
@@ -86,10 +86,10 @@ async fn invalid_users_are_rejected_with_field_paths() {
         .post(
             &path,
             &admin,
-            json!({"username": "jane", "email_verified": true, "required_actions": ["fly"]}),
+            json!({"username": "jane", "emailVerified": true, "requiredActions": ["fly"]}),
         )
         .await;
-    assert_eq!(invalid.fields(), ["email_verified", "required_actions"]);
+    assert_eq!(invalid.fields(), ["emailVerified", "requiredActions"]);
     let bad_email = harness
         .post(&path, &admin, json!({"username": "jane", "email": "nope"}))
         .await;
@@ -149,7 +149,7 @@ async fn users_are_searched_counted_and_paged() {
         .await;
     assert_eq!(count.body, json!({"count": 2}));
     let with_service_accounts = harness
-        .get(&admin_path("/users/count?service_accounts=true"), &admin)
+        .get(&admin_path("/users/count?serviceAccounts=true"), &admin)
         .await;
     assert_eq!(with_service_accounts.body["count"], 4);
 }
@@ -159,7 +159,7 @@ async fn service_accounts_are_deleted_with_their_client_only() {
     let harness = Harness::new().await;
     let admin = harness.admin().await;
     let accounts = harness
-        .get(&admin_path("/users?service_accounts=true"), &admin)
+        .get(&admin_path("/users?serviceAccounts=true"), &admin)
         .await;
     let account = accounts.body["items"][0]["id"].as_str().unwrap().to_owned();
     assert_eq!(
@@ -237,14 +237,14 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         .put(
             &admin_path("/settings/password-policy"),
             &admin,
-            json!({"min_length": 10, "not_username": true}),
+            json!({"minLength": 10, "notUsername": true}),
         )
         .await;
     harness
         .put(
             &admin_path("/settings/events"),
             &admin,
-            json!({"admin_events": {"include_representation": true}}),
+            json!({"adminEvents": {"includeRepresentation": true}}),
         )
         .await;
     let user = create(&harness, &admin, json!({"username": "jane"})).await;
@@ -267,7 +267,7 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     let read = harness
         .get(&admin_path(&format!("/users/{user}")), &admin)
         .await;
-    assert_eq!(read.body["required_actions"], json!([UPDATE_PASSWORD]));
+    assert_eq!(read.body["requiredActions"], json!([UPDATE_PASSWORD]));
 
     harness
         .put(&path, &admin, json!({"password": "another horse battery"}))
@@ -275,7 +275,7 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     let read = harness
         .get(&admin_path(&format!("/users/{user}")), &admin)
         .await;
-    assert_eq!(read.body["required_actions"], json!([]));
+    assert_eq!(read.body["requiredActions"], json!([]));
 
     let tenant = harness.find_tenant(TENANT).await;
     let realm = harness.realm(TENANT, REALM).await;

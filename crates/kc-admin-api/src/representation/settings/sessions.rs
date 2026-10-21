@@ -10,7 +10,7 @@ use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct SessionSettingsRepresentation {
     pub sso: SessionLimitsRepresentation,
     /// `None`: remember-me is disabled.
@@ -23,14 +23,14 @@ pub struct SessionSettingsRepresentation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionLimitsRepresentation {
     pub idle_seconds: u64,
     pub max_lifespan_seconds: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OfflineSessionLimitsRepresentation {
     pub idle_seconds: u64,
     /// `None`: offline sessions live as long as they are used.
@@ -39,7 +39,7 @@ pub struct OfflineSessionLimitsRepresentation {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ClientSessionLimitsRepresentation {
     pub idle_seconds: Option<u64>,
     pub max_lifespan_seconds: Option<u64>,
@@ -209,7 +209,7 @@ mod tests {
             .collect();
         assert_eq!(
             fields,
-            ["remember_me.idle_seconds", "client.max_lifespan_seconds"]
+            ["rememberMe.idleSeconds", "client.maxLifespanSeconds"]
         );
     }
 }

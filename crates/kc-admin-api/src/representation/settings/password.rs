@@ -14,7 +14,7 @@ const BELOW_MIN_LENGTH: &str = "must not be below min_length";
 
 /// `None`: no such rule.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct PasswordPolicyRepresentation {
     pub min_length: Option<NonZeroU32>,
     pub max_length: Option<NonZeroU32>,

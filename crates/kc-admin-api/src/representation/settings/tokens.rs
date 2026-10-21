@@ -10,7 +10,7 @@ use crate::representation::{SigningAlgorithm, from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct TokenSettingsRepresentation {
     pub signature_algorithm: SigningAlgorithm,
     pub access_token_lifespan_seconds: u64,
@@ -24,7 +24,12 @@ pub struct TokenSettingsRepresentation {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "policy", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "policy",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
 pub enum RefreshTokensRepresentation {
     #[default]
     Reusable,
@@ -37,7 +42,7 @@ pub enum RefreshTokensRepresentation {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ActionTokensRepresentation {
     pub admin_issued_seconds: u64,
     pub user_issued_seconds: u64,

@@ -5,7 +5,7 @@ use super::yes;
 
 /// A client scope. Protocol mappers and scope mappings are not part of it and stay unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientScopeRepresentation {
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -22,7 +22,12 @@ pub struct ClientScopeRepresentation {
 
 /// How the scope appears on the consent screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "display", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(
+    tag = "display",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
 pub enum ConsentRepresentation {
     Hidden,
     /// Shown with `text`, or with the scope's name.

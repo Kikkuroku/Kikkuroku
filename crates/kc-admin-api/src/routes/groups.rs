@@ -23,6 +23,7 @@ pub(super) struct GroupPath {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct GroupFilter {
     /// Case-insensitive substring of the name.
     search: Option<String>,

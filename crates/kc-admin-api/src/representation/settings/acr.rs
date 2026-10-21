@@ -8,7 +8,7 @@ use crate::vocabulary::settings;
 /// The realm's `acr` values and the levels of authentication they stand for; clients may map
 /// their own.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct AcrLevelsRepresentation {
     pub acr_levels: AcrLevels,
 }

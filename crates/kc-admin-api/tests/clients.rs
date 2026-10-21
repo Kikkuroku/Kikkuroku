@@ -9,16 +9,16 @@ use serde_json::{Value, json};
 
 fn public_client(client_id: &str) -> Value {
     json!({
-        "client_id": client_id,
-        "oidc": {"redirect_uris": ["https://app.example.com/callback"]},
+        "clientId": client_id,
+        "oidc": {"redirectUris": ["https://app.example.com/callback"]},
     })
 }
 
 fn confidential_client(client_id: &str) -> Value {
     json!({
-        "client_id": client_id,
+        "clientId": client_id,
         "authentication": {"method": "client_secret"},
-        "oidc": {"grant_types": ["client_credentials"]},
+        "oidc": {"grantTypes": ["client_credentials"]},
     })
 }
 
@@ -41,12 +41,12 @@ async fn public_clients_get_the_realm_default_scopes_and_no_secret() {
         .post(&admin_path("/clients"), &admin, public_client("web"))
         .await;
     assert_eq!(created.status, StatusCode::CREATED);
-    assert_eq!(created.body["client_id"], "web");
+    assert_eq!(created.body["clientId"], "web");
     assert_eq!(created.body["authentication"]["method"], "none");
     assert_eq!(created.body["secret"], Value::Null);
     let realm = harness.realm(TENANT, REALM).await;
     assert_eq!(
-        created.body["client_scopes"].as_object().unwrap().len(),
+        created.body["clientScopes"].as_object().unwrap().len(),
         realm.defaults.client_scopes.len()
     );
     let id = created.body["id"].as_str().unwrap();
@@ -55,10 +55,10 @@ async fn public_clients_get_the_realm_default_scopes_and_no_secret() {
         .await;
     assert_eq!(read.status, StatusCode::OK);
     assert_eq!(
-        read.body["oidc"]["grant_types"],
+        read.body["oidc"]["grantTypes"],
         json!(["authorization_code", "refresh_token"])
     );
-    assert_eq!(read.body["oidc"]["acr_levels"], json!({}));
+    assert_eq!(read.body["oidc"]["acrLevels"], json!({}));
 }
 
 #[tokio::test]
@@ -70,11 +70,11 @@ async fn clients_map_their_own_acr_values() {
             &admin_path("/clients"),
             &admin,
             json!({
-                "client_id": "bank",
+                "clientId": "bank",
                 "oidc": {
-                    "redirect_uris": ["https://bank.example.com/callback"],
-                    "acr_levels": {"strong": 2},
-                    "default_acr_values": ["strong"],
+                    "redirectUris": ["https://bank.example.com/callback"],
+                    "acrLevels": {"strong": 2},
+                    "defaultAcrValues": ["strong"],
                 },
             }),
         )
@@ -134,10 +134,10 @@ async fn confidential_clients_get_a_secret_once_and_a_service_account() {
             &admin_path(&format!("/clients/{id}")),
             &admin,
             json!({
-                "client_id": "backend",
+                "clientId": "backend",
                 "name": "Backend",
                 "authentication": {"method": "client_secret"},
-                "oidc": {"grant_types": ["client_credentials"]},
+                "oidc": {"grantTypes": ["client_credentials"]},
             }),
         )
         .await;
@@ -162,7 +162,7 @@ async fn secrets_rotate_with_an_optional_grace_period() {
 
     let rotated = harness
         .post(
-            &admin_path(&format!("/clients/{id}/secret?grace_period_seconds=3600")),
+            &admin_path(&format!("/clients/{id}/secret?gracePeriodSeconds=3600")),
             &admin,
             json!({}),
         )
@@ -170,7 +170,7 @@ async fn secrets_rotate_with_an_optional_grace_period() {
     assert_eq!(rotated.status, StatusCode::OK);
     let new = rotated.body["secret"].as_str().unwrap().to_owned();
     assert_ne!(new, old);
-    assert!(rotated.body["previous_secret_expires_at"].is_string());
+    assert!(rotated.body["previousSecretExpiresAt"].is_string());
     let stored = stored_client(&harness, &id).await;
     let ClientAuthentication::ClientSecret(secret) = &stored.authentication else {
         panic!("expected secret authentication");
@@ -185,17 +185,15 @@ async fn secrets_rotate_with_an_optional_grace_period() {
             json!({}),
         )
         .await;
-    assert_eq!(immediate.body["previous_secret_expires_at"], Value::Null);
+    assert_eq!(immediate.body["previousSecretExpiresAt"], Value::Null);
     let too_long = harness
         .post(
-            &admin_path(&format!(
-                "/clients/{id}/secret?grace_period_seconds=99999999"
-            )),
+            &admin_path(&format!("/clients/{id}/secret?gracePeriodSeconds=99999999")),
             &admin,
             json!({}),
         )
         .await;
-    assert_eq!(too_long.fields(), ["grace_period_seconds"]);
+    assert_eq!(too_long.fields(), ["gracePeriodSeconds"]);
 
     let public = harness
         .post(&admin_path("/clients"), &admin, public_client("web"))
@@ -220,31 +218,31 @@ async fn invalid_clients_are_rejected_with_field_paths() {
         .post(&path, &admin, public_client("has space"))
         .await;
     assert_eq!(bad_id.status, StatusCode::BAD_REQUEST);
-    assert_eq!(bad_id.fields(), ["client_id"]);
+    assert_eq!(bad_id.fields(), ["clientId"]);
 
     let bad_uri = harness
         .post(
             &path,
             &admin,
-            json!({"client_id": "web", "oidc": {"redirect_uris": ["not a url"]}}),
+            json!({"clientId": "web", "oidc": {"redirectUris": ["not a url"]}}),
         )
         .await;
-    assert_eq!(bad_uri.fields(), ["oidc.redirect_uris[0]"]);
+    assert_eq!(bad_uri.fields(), ["oidc.redirectUris[0]"]);
 
     let public_service = harness
         .post(
             &path,
             &admin,
-            json!({"client_id": "web", "oidc": {"grant_types": ["client_credentials", "password"]}}),
+            json!({"clientId": "web", "oidc": {"grantTypes": ["client_credentials", "password"]}}),
         )
         .await;
-    assert_eq!(public_service.fields(), ["oidc.grant_types"]);
+    assert_eq!(public_service.fields(), ["oidc.grantTypes"]);
 
     let invariant = harness
         .post(
             &path,
             &admin,
-            json!({"client_id": "web", "oidc": {"grant_types": ["client_credentials"]}}),
+            json!({"clientId": "web", "oidc": {"grantTypes": ["client_credentials"]}}),
         )
         .await;
     assert_eq!(invariant.fields(), ["oidc"]);
@@ -259,9 +257,9 @@ async fn invalid_clients_are_rejected_with_field_paths() {
             &path,
             &admin,
             json!({
-                "client_id": "other",
-                "client_scopes": {ClientId::generate().to_string(): "default"},
-                "oidc": {"grant_types": []},
+                "clientId": "other",
+                "clientScopes": {ClientId::generate().to_string(): "default"},
+                "oidc": {"grantTypes": []},
             }),
         )
         .await;
@@ -278,21 +276,21 @@ async fn clients_are_listed_in_pages() {
             .await;
     }
     let first = harness
-        .get(&admin_path("/clients?client_id=app-&max=2"), &admin)
+        .get(&admin_path("/clients?clientId=app-&max=2"), &admin)
         .await;
     assert_eq!(first.status, StatusCode::OK);
     let ids: Vec<&str> = first.body["items"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|c| c["client_id"].as_str().unwrap())
+        .map(|c| c["clientId"].as_str().unwrap())
         .collect();
     assert_eq!(ids, ["app-a", "app-b"]);
     assert_eq!(first.body["next"], 2);
     let last = harness
-        .get(&admin_path("/clients?client_id=app-&first=2&max=2"), &admin)
+        .get(&admin_path("/clients?clientId=app-&first=2&max=2"), &admin)
         .await;
-    assert_eq!(last.body["items"][0]["client_id"], "app-c");
+    assert_eq!(last.body["items"][0]["clientId"], "app-c");
     assert_eq!(last.body["next"], Value::Null);
     let oversized = harness
         .get(&admin_path("/clients?max=100000"), &admin)
@@ -329,7 +327,7 @@ async fn deleting_removes_the_client_but_not_the_management_client() {
 
     let listed = harness
         .get(
-            &admin_path(&format!("/clients?client_id={}", management::CLIENT_ID)),
+            &admin_path(&format!("/clients?clientId={}", management::CLIENT_ID)),
             &admin,
         )
         .await;
@@ -343,7 +341,7 @@ async fn deleting_removes_the_client_but_not_the_management_client() {
         .put(
             &management_path,
             &admin,
-            json!({"client_id": "renamed", "oidc": {"grant_types": []}}),
+            json!({"clientId": "renamed", "oidc": {"grantTypes": []}}),
         )
         .await;
     assert_eq!(renamed.status, StatusCode::CONFLICT);
@@ -414,7 +412,7 @@ async fn client_scopes_are_managed_with_the_realm() {
         .await;
     assert_eq!(created.status, StatusCode::CREATED);
     assert_eq!(created.body["consent"]["text"], "Access the API");
-    assert_eq!(created.body["include_in_token_scope"], true);
+    assert_eq!(created.body["includeInTokenScope"], true);
     let path = admin_path(&format!(
         "/client-scopes/{}",
         created.body["id"].as_str().unwrap()
@@ -423,7 +421,7 @@ async fn client_scopes_are_managed_with_the_realm() {
         .put(
             &path,
             &admin,
-            json!({"name": "api", "consent": {"display": "hidden"}, "include_in_token_scope": false}),
+            json!({"name": "api", "consent": {"display": "hidden"}, "includeInTokenScope": false}),
         )
         .await;
     assert_eq!(updated.body["consent"], json!({"display": "hidden"}));

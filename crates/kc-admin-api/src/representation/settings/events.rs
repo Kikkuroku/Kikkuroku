@@ -10,7 +10,7 @@ use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct EventSettingsRepresentation {
     /// Listeners receive every event, stored or not.
     pub listeners: BTreeSet<ProviderId>,
@@ -21,14 +21,14 @@ pub struct EventSettingsRepresentation {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct LoginEventStorageRepresentation {
     /// `None`: kept forever.
     pub expiration_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct AdminEventStorageRepresentation {
     pub include_representation: bool,
     /// `None`: kept forever.

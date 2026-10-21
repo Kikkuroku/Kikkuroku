@@ -31,12 +31,14 @@ pub(super) struct ClientPath {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ClientFilter {
     /// Case-insensitive substring of the `client_id`.
     client_id: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Rotation {
     /// How long the replaced secret stays valid; unset or 0: not at all.
     grace_period_seconds: Option<u64>,
