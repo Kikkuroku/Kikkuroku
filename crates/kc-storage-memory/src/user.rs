@@ -5,6 +5,7 @@ use kc_model::{
     ClientId, Email, EntityKind, GroupId, RealmContext, RealmId, RoleId, User, UserId, UserOrigin,
     Username,
 };
+use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
 
 use crate::state::{
@@ -25,13 +26,13 @@ impl TenantState {
                 .filter(|u| u.realm_id == realm_id && u.id != user.id)
         };
         ensure(!others().any(|u| u.username == user.username), || {
-            StorageError::duplicate(kind, "username", &user.username)
+            StorageError::duplicate(kind, field::USERNAME, &user.username)
         })?;
         user.email_address()
             .filter(|_| realm.login.email.requires_unique_email())
             .map_or(Ok(()), |email| {
                 ensure(!others().any(|u| u.email_address() == Some(email)), || {
-                    StorageError::duplicate(kind, "email", email)
+                    StorageError::duplicate(kind, field::EMAIL, email)
                 })
             })?;
         match user.origin {
@@ -42,7 +43,7 @@ impl TenantState {
             UserOrigin::ServiceAccount(client) => require(&self.clients, kind, realm_id, &client)
                 .and_then(|()| {
                     ensure(!others().any(|u| u.origin == user.origin), || {
-                        StorageError::duplicate(kind, "service account client", client)
+                        StorageError::duplicate(kind, field::SERVICE_ACCOUNT_CLIENT, client)
                     })
                 }),
         }
@@ -228,7 +229,11 @@ impl UserRepository for MemoryTenantTransaction {
             match found.as_slice() {
                 [] => Ok(None),
                 [user] => Ok(Some((*user).clone())),
-                _ => Err(StorageError::duplicate(EntityKind::User, "email", email)),
+                _ => Err(StorageError::duplicate(
+                    EntityKind::User,
+                    field::EMAIL,
+                    email,
+                )),
             }
         })
     }

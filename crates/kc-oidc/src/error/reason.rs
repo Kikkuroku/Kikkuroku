@@ -1,0 +1,195 @@
+use std::fmt;
+
+use super::OAuthErrorKind;
+
+const LIST_SEPARATOR: &str = ", ";
+
+/// Why a request failed; determines the error kind and description.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Reason {
+    RepeatedParameter(String),
+    MissingParameter(&'static str),
+    UnsupportedAuthorizationScheme,
+    MultipleClientAuthentications,
+    ClientIdMismatch,
+    UnsupportedAssertionType,
+    MalformedForm,
+    MissingBearerToken,
+
+    ClientAuthenticationRequired,
+    UnknownClient,
+    MalformedBasicCredentials,
+    InvalidClientCredentials,
+    ClientSecretRequired,
+    PublicClientCredentials,
+    AssertionRequired,
+    MalformedAssertion,
+    InvalidClientKeys,
+    NoMatchingClientKey,
+    InvalidAssertionSignature,
+    AssertionSubjectMismatch,
+    AssertionAudienceMismatch,
+    AssertionExpired,
+    AssertionReplayed,
+    RemoteKeysUnsupported,
+    RemoteKeysUnavailable,
+
+    InvalidRefreshToken,
+    StaleRefreshToken,
+    SessionExpired,
+    UserInactive,
+    TokenRevoked,
+    InvalidCode,
+    RedirectUriMismatch,
+    PkceRequired,
+    MissingCodeVerifier,
+    InvalidCodeVerifier,
+    UnexpectedCodeVerifier,
+
+    GrantTypeNotAllowed,
+    PublicClientCredentialsGrant,
+    PublicClientIntrospection,
+    TokenNotIssuedToClient,
+    NoServiceAccount,
+    UnsupportedGrantType,
+
+    UnknownScopes(Vec<String>),
+    ScopesOutsideGrant(Vec<String>),
+
+    InvalidToken,
+    OpenIdScopeRequired,
+
+    NoSigningKey,
+    Internal,
+    ConcurrentRequest,
+}
+
+impl Reason {
+    pub const fn kind(&self) -> OAuthErrorKind {
+        match self {
+            Self::RepeatedParameter(_)
+            | Self::MissingParameter(_)
+            | Self::UnsupportedAuthorizationScheme
+            | Self::MultipleClientAuthentications
+            | Self::ClientIdMismatch
+            | Self::UnsupportedAssertionType
+            | Self::MalformedForm => OAuthErrorKind::InvalidRequest,
+            Self::ClientAuthenticationRequired
+            | Self::UnknownClient
+            | Self::MalformedBasicCredentials
+            | Self::InvalidClientCredentials
+            | Self::ClientSecretRequired
+            | Self::PublicClientCredentials
+            | Self::AssertionRequired
+            | Self::MalformedAssertion
+            | Self::InvalidClientKeys
+            | Self::NoMatchingClientKey
+            | Self::InvalidAssertionSignature
+            | Self::AssertionSubjectMismatch
+            | Self::AssertionAudienceMismatch
+            | Self::AssertionExpired
+            | Self::AssertionReplayed
+            | Self::RemoteKeysUnsupported
+            | Self::RemoteKeysUnavailable => OAuthErrorKind::InvalidClient,
+            Self::InvalidRefreshToken
+            | Self::StaleRefreshToken
+            | Self::SessionExpired
+            | Self::UserInactive
+            | Self::TokenRevoked
+            | Self::InvalidCode
+            | Self::RedirectUriMismatch
+            | Self::PkceRequired
+            | Self::MissingCodeVerifier
+            | Self::InvalidCodeVerifier
+            | Self::UnexpectedCodeVerifier => OAuthErrorKind::InvalidGrant,
+            Self::GrantTypeNotAllowed
+            | Self::PublicClientCredentialsGrant
+            | Self::PublicClientIntrospection
+            | Self::TokenNotIssuedToClient
+            | Self::NoServiceAccount => OAuthErrorKind::UnauthorizedClient,
+            Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
+            Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) => OAuthErrorKind::InvalidScope,
+            Self::InvalidToken | Self::MissingBearerToken => OAuthErrorKind::InvalidToken,
+            Self::OpenIdScopeRequired => OAuthErrorKind::InsufficientScope,
+            Self::NoSigningKey | Self::Internal => OAuthErrorKind::ServerError,
+            Self::ConcurrentRequest => OAuthErrorKind::TemporarilyUnavailable,
+        }
+    }
+}
+
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::RepeatedParameter(name) => write!(f, "parameter {name} is repeated"),
+            Self::MissingParameter(name) => write!(f, "missing parameter {name}"),
+            Self::UnsupportedAuthorizationScheme => f.write_str("unsupported authorization scheme"),
+            Self::MultipleClientAuthentications => {
+                f.write_str("more than one client authentication method")
+            }
+            Self::ClientIdMismatch => {
+                f.write_str("client_id differs from the authenticated client")
+            }
+            Self::UnsupportedAssertionType => f.write_str("unsupported client_assertion_type"),
+            Self::MalformedForm => {
+                f.write_str("expected an application/x-www-form-urlencoded body")
+            }
+            Self::MissingBearerToken => f.write_str("bearer token required"),
+            Self::ClientAuthenticationRequired => f.write_str("client authentication required"),
+            Self::UnknownClient => f.write_str("unknown client"),
+            Self::MalformedBasicCredentials => f.write_str("malformed basic credentials"),
+            Self::InvalidClientCredentials => f.write_str("invalid client credentials"),
+            Self::ClientSecretRequired => f.write_str("client secret required"),
+            Self::PublicClientCredentials => {
+                f.write_str("public clients do not present credentials")
+            }
+            Self::AssertionRequired => f.write_str("client assertion required"),
+            Self::MalformedAssertion => f.write_str("malformed client assertion"),
+            Self::InvalidClientKeys => f.write_str("the client's JWK Set is invalid"),
+            Self::NoMatchingClientKey => f.write_str("no matching client key"),
+            Self::InvalidAssertionSignature => f.write_str("invalid client assertion signature"),
+            Self::AssertionSubjectMismatch => {
+                f.write_str("client assertion issuer and subject must be the client")
+            }
+            Self::AssertionAudienceMismatch => f.write_str("client assertion audience mismatch"),
+            Self::AssertionExpired => f.write_str("client assertion expired"),
+            Self::AssertionReplayed => f.write_str("client assertion replayed"),
+            Self::RemoteKeysUnsupported => f.write_str("remote JWK Sets are not supported"),
+            Self::RemoteKeysUnavailable => f.write_str("the client's JWK Set is unavailable"),
+            Self::InvalidRefreshToken => f.write_str("invalid refresh token"),
+            Self::StaleRefreshToken => f.write_str("stale refresh token"),
+            Self::SessionExpired => f.write_str("session expired"),
+            Self::UserInactive => f.write_str("user disabled or deleted"),
+            Self::TokenRevoked => f.write_str("token revoked"),
+            Self::InvalidCode => f.write_str("invalid authorization code"),
+            Self::RedirectUriMismatch => f.write_str("redirect_uri mismatch"),
+            Self::PkceRequired => f.write_str("PKCE is required"),
+            Self::MissingCodeVerifier => f.write_str("missing code_verifier"),
+            Self::InvalidCodeVerifier => f.write_str("invalid code_verifier"),
+            Self::UnexpectedCodeVerifier => f.write_str("code_verifier without a code challenge"),
+            Self::GrantTypeNotAllowed => f.write_str("the client may not use this grant type"),
+            Self::PublicClientCredentialsGrant => {
+                f.write_str("public clients cannot use client credentials")
+            }
+            Self::NoServiceAccount => f.write_str("the client has no service account"),
+            Self::PublicClientIntrospection => f.write_str("public clients cannot introspect"),
+            Self::TokenNotIssuedToClient => f.write_str("the token was issued to another client"),
+            Self::UnsupportedGrantType => f.write_str("unsupported grant type"),
+            Self::UnknownScopes(scopes) => {
+                write!(f, "unknown scope: {}", scopes.join(LIST_SEPARATOR))
+            }
+            Self::ScopesOutsideGrant(scopes) => {
+                write!(
+                    f,
+                    "scope outside the original grant: {}",
+                    scopes.join(LIST_SEPARATOR)
+                )
+            }
+            Self::InvalidToken => f.write_str("invalid token"),
+            Self::OpenIdScopeRequired => f.write_str("the token lacks the openid scope"),
+            Self::NoSigningKey => f.write_str("no active key for the signature algorithm"),
+            Self::Internal => f.write_str("internal error"),
+            Self::ConcurrentRequest => f.write_str("concurrent request, retry"),
+        }
+    }
+}

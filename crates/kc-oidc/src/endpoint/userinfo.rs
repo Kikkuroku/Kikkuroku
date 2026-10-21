@@ -1,0 +1,65 @@
+use kc_model::TokenTarget;
+use kc_model::vocabulary::claim;
+use kc_model::vocabulary::scope::OPENID;
+use kc_model::vocabulary::separator::SPACE_DELIMITED;
+use serde_json::Value;
+
+use super::EndpointContext;
+use super::bearer::active_access_token;
+use crate::claims::Claims;
+use crate::error::{OAuthResult, Reason};
+use crate::grant::pipeline::{load_subject, mappers, realm_scopes};
+use crate::scope::{GrantedScopes, ScopeRequest};
+use crate::token::unreserved;
+use crate::vocabulary::note;
+
+/// Claims about the user an access token with the `openid` scope was issued for.
+pub async fn userinfo(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Claims> {
+    let active = active_access_token(ctx, token).await?;
+    if !active
+        .claims
+        .scope
+        .split(SPACE_DELIMITED)
+        .any(|scope| scope == OPENID)
+    {
+        return Err(Reason::OpenIdScopeRequired.into());
+    }
+    let grant = ctx.for_client(&active.client);
+    let realm_scopes = realm_scopes(&grant).await?;
+    let scopes = match &active.session {
+        Some((_, client_session)) => {
+            GrantedScopes::restore(true, &client_session.scopes, realm_scopes)
+        }
+        None => GrantedScopes::grant(
+            &active.client,
+            realm_scopes,
+            &ScopeRequest::parse(Some(OPENID)),
+        )?,
+    };
+    let mappers = mappers(&active.client, &scopes);
+    let acr = active
+        .session
+        .as_ref()
+        .and_then(|(_, client_session)| client_session.notes.get(note::ACR))
+        .map(String::as_str);
+    let subject = load_subject(
+        &grant,
+        &active.user,
+        active.session.as_ref().map(|(session, _)| session),
+        &scopes,
+        &mappers,
+        acr,
+    )
+    .await?;
+    let (claims, _) = ctx
+        .registry
+        .map_claims(mappers.iter().copied(), TokenTarget::UserInfo, &subject)
+        .into_parts();
+    Ok(unreserved(claims, &[claim::SUBJECT])
+        .into_iter()
+        .chain([(
+            claim::SUBJECT.to_owned(),
+            Value::String(active.user.id.to_string()),
+        )])
+        .collect())
+}

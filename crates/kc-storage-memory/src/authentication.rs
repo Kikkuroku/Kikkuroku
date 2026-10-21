@@ -3,6 +3,7 @@ use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, EntityKind, RealmContext, RealmId,
     RequiredAction, RequiredActionId,
 };
+use kc_storage::vocabulary::field;
 use kc_storage::{
     AuthenticationFlowRepository, RequiredActionRepository, StorageError, StorageResult,
 };
@@ -19,7 +20,7 @@ impl TenantState {
                 .flows
                 .values()
                 .any(|f| f.realm_id == realm && f.id != flow.id && f.alias == flow.alias),
-            || StorageError::duplicate(kind, "alias", &flow.alias),
+            || StorageError::duplicate(kind, field::ALIAS, &flow.alias),
         )
     }
 
@@ -106,7 +107,7 @@ impl TenantState {
                 .required_actions
                 .values()
                 .any(|a| a.realm_id == realm && a.id != action.id && a.alias == action.alias),
-            || StorageError::duplicate(kind, "alias", &action.alias),
+            || StorageError::duplicate(kind, field::ALIAS, &action.alias),
         )
     }
 

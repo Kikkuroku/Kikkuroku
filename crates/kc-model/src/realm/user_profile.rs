@@ -4,6 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::StringMap;
 use crate::names::{AttributeName, ProviderId, ScopeName};
+use crate::vocabulary::attribute;
+
+const MAX_ATTRIBUTE_LENGTH: u32 = 255;
+const MIN_USERNAME_LENGTH: u32 = 3;
+const USER_METADATA_GROUP: &str = "user-metadata";
 
 /// Declarative user profile: which attributes users have, who may see and edit them, and how
 /// they are validated.
@@ -25,33 +30,33 @@ impl UserProfileConfig {
 
 impl Default for UserProfileConfig {
     fn default() -> Self {
-        let max_255 = Validation::Length {
+        let bounded = Validation::Length {
             min: None,
-            max: Some(255),
+            max: Some(MAX_ATTRIBUTE_LENGTH),
         };
         let person_name = |name: &str, display: &str| {
             AttributeDefinition::new(name, display)
                 .required_for([ProfileRole::User])
-                .validated_by([max_255.clone(), Validation::PersonNameProhibitedCharacters])
+                .validated_by([bounded.clone(), Validation::PersonNameProhibitedCharacters])
         };
         Self {
             attributes: vec![
-                AttributeDefinition::new("username", "Username").validated_by([
+                AttributeDefinition::new(attribute::USERNAME, "Username").validated_by([
                     Validation::Length {
-                        min: Some(3),
-                        max: Some(255),
+                        min: Some(MIN_USERNAME_LENGTH),
+                        max: Some(MAX_ATTRIBUTE_LENGTH),
                     },
                     Validation::UsernameProhibitedCharacters,
                     Validation::UsernameNotIdnHomograph,
                 ]),
-                AttributeDefinition::new("email", "Email")
+                AttributeDefinition::new(attribute::EMAIL, "Email")
                     .required_for([ProfileRole::User])
-                    .validated_by([Validation::Email, max_255.clone()]),
-                person_name("firstName", "First name"),
-                person_name("lastName", "Last name"),
+                    .validated_by([Validation::Email, bounded.clone()]),
+                person_name(attribute::FIRST_NAME, "First name"),
+                person_name(attribute::LAST_NAME, "Last name"),
             ],
             groups: vec![AttributeGroup {
-                name: "user-metadata".to_owned(),
+                name: USER_METADATA_GROUP.to_owned(),
                 display_header: Some("User metadata".to_owned()),
                 display_description: Some("Attributes, which refer to user metadata".to_owned()),
                 annotations: StringMap::new(),
@@ -207,15 +212,23 @@ mod tests {
     fn default_profile_matches_the_standard_attributes() {
         let profile = UserProfileConfig::default();
         let names: Vec<&str> = profile.attributes.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["username", "email", "firstName", "lastName"]);
+        assert_eq!(
+            names,
+            [
+                attribute::USERNAME,
+                attribute::EMAIL,
+                attribute::FIRST_NAME,
+                attribute::LAST_NAME
+            ]
+        );
         assert!(
             profile
-                .attribute("username")
+                .attribute(attribute::USERNAME)
                 .is_some_and(|a| a.required.is_none())
         );
         assert!(
             profile
-                .attribute("email")
+                .attribute(attribute::EMAIL)
                 .is_some_and(|a| a.validations.contains(&Validation::Email))
         );
         assert_eq!(profile.unmanaged_attributes, UnmanagedAttributes::Disabled);

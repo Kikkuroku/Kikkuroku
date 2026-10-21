@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use kc_model::realm::RealmDefaults;
+use kc_model::vocabulary::role::DEFAULT_ROLES_PREFIX;
 use kc_model::{ClientScope, Realm, Role, RoleContainer, RoleId, RoleName};
 
 use super::{Fixture, assert_kind, parse};
@@ -42,7 +43,7 @@ pub async fn roles(store: &dyn Store) {
 
     let composite = roles
         .create(
-            f.realm_role("default-roles-main")
+            f.realm_role(&format!("{DEFAULT_ROLES_PREFIX}main"))
                 .with_composites([admin.id, client_admin.id]),
         )
         .await

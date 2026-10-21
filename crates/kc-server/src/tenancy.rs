@@ -2,6 +2,8 @@ use kc_model::{DomainName, RealmName, TenantName};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::paths::{REALMS_SEGMENT, TENANT_SEGMENT, separator};
+
 /// How a request names its tenant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "mode", rename_all = "snake_case")]
@@ -18,28 +20,49 @@ impl TenantResolution {
         match self {
             Self::Path => path_tenant.and_then(|tenant| TenantName::parse(tenant).ok()),
             Self::Host { domain } => host
-                .map(|host| host.split(':').next().unwrap_or(host))
+                .map(|host| host.split(separator::PORT).next().unwrap_or(host))
                 .and_then(|host| host.strip_suffix(domain.as_str()))
-                .and_then(|prefix| prefix.strip_suffix('.'))
-                .filter(|label| !label.contains('.'))
+                .and_then(|prefix| prefix.strip_suffix(separator::HOST_LABEL))
+                .filter(|label| !label.contains(separator::HOST_LABEL))
                 .and_then(|label| TenantName::parse(label).ok()),
         }
     }
 
     /// Issuer (base URL) of a realm.
     pub fn issuer(&self, public_url: &Url, tenant: &TenantName, realm: &RealmName) -> String {
-        let base = public_url.as_str().trim_end_matches('/');
+        let base = public_url.as_str().trim_end_matches(separator::PATH);
+        let realm_path = [
+            separator::PATH,
+            REALMS_SEGMENT,
+            separator::PATH,
+            realm.as_str(),
+        ]
+        .concat();
         match self {
-            Self::Path => format!("{base}/t/{tenant}/realms/{realm}"),
+            Self::Path => [
+                base,
+                separator::PATH,
+                TENANT_SEGMENT,
+                separator::PATH,
+                tenant.as_str(),
+                &realm_path,
+            ]
+            .concat(),
             Self::Host { domain } => {
                 let port = public_url
                     .port()
-                    .map(|port| format!(":{port}"))
+                    .map(|port| [separator::PORT.to_string(), port.to_string()].concat())
                     .unwrap_or_default();
-                format!(
-                    "{}://{tenant}.{domain}{port}/realms/{realm}",
-                    public_url.scheme()
-                )
+                [
+                    public_url.scheme(),
+                    separator::SCHEME,
+                    tenant.as_str(),
+                    &separator::HOST_LABEL.to_string(),
+                    domain.as_str(),
+                    &port,
+                    &realm_path,
+                ]
+                .concat()
             }
         }
     }

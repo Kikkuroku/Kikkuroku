@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use kc_model::realm::RealmDefaults;
+use kc_model::vocabulary::scope::{EMAIL, PROFILE};
 use kc_model::{
-    ClientAuthentication, ClientScopeId, ClientSecret, ProtocolMapper, Realm, Role, RoleId,
-    ScopeBinding, SecretHash, StoredSecret, UserConsent, UserOrigin,
+    ClientAuthentication, ClientScopeId, ClientSecret, Mapping, ProtocolMapper, Realm, Role,
+    RoleId, ScopeBinding, SecretHash, StoredSecret, TokenTarget, UserConsent, UserOrigin,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -17,7 +18,7 @@ pub async fn clients(store: &dyn Store) {
     let web = clients
         .create(f.client("web-app").with_mapper(
             "email",
-            ProtocolMapper::new(parse("oidc-usermodel-property-mapper")),
+            ProtocolMapper::new(Mapping::Subject, [TokenTarget::AccessToken]),
         ))
         .await
         .unwrap();
@@ -132,9 +133,9 @@ pub async fn client_scopes(store: &dyn Store) {
     let tx = f.tx(store).await;
     let scopes = tx.client_scopes();
 
-    let profile = scopes.create(f.scope("profile")).await.unwrap();
-    let email = scopes.create(f.scope("email")).await.unwrap();
-    assert_kind(scopes.create(f.scope("email")).await, ErrorKind::Duplicate);
+    let profile = scopes.create(f.scope(PROFILE)).await.unwrap();
+    let email = scopes.create(f.scope(EMAIL)).await.unwrap();
+    assert_kind(scopes.create(f.scope(EMAIL)).await, ErrorKind::Duplicate);
     let names: Vec<String> = scopes
         .list(f.realm)
         .await
@@ -142,10 +143,10 @@ pub async fn client_scopes(store: &dyn Store) {
         .into_iter()
         .map(|s| s.name.into())
         .collect();
-    assert_eq!(names, ["email", "profile"]);
+    assert_eq!(names, [EMAIL, PROFILE]);
     assert_eq!(
         scopes
-            .get_by_name(f.realm, &parse("email"))
+            .get_by_name(f.realm, &parse(EMAIL))
             .await
             .unwrap()
             .map(|s| s.id),

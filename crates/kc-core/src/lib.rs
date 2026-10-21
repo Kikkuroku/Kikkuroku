@@ -4,10 +4,11 @@ pub mod events;
 pub mod provisioning;
 pub mod roles;
 pub mod sessions;
+mod vocabulary;
 
-pub use blueprint::RealmBlueprint;
+pub use blueprint::{RealmBlueprint, built_in_role};
 pub use brute_force::{Factor, Verdict, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
 pub use provisioning::{create_realm, default_keys, provision_tenant};
-pub use roles::{effective_roles, expand_composites};
+pub use roles::{effective_roles, expand_composites, expand_roles};
 pub use sessions::{client_session_expiry, user_session_expiry};

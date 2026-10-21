@@ -3,6 +3,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use async_trait::async_trait;
+use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{Group, GroupId, RealmContext};
 
 use crate::error::StorageResult;
@@ -58,7 +59,7 @@ fn path_from<'a, G: GroupRepository + ?Sized>(
         match groups.get(realm, id).await? {
             None => Ok(None),
             Some(group) => {
-                let path = format!("/{}{suffix}", group.name);
+                let path = format!("{GROUP_PATH}{}{suffix}", group.name);
                 match group.parent_id {
                     Some(parent) => path_from(groups, realm, parent, path).await,
                     None => Ok(Some(path)),

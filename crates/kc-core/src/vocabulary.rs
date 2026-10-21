@@ -1,0 +1,57 @@
+//! Names of built-in realm entities that only this crate uses.
+
+/// Namespaces of the names that built-in entity ids are derived from.
+pub(crate) mod id_namespace {
+    pub(crate) const ROLE: &str = "role";
+    pub(crate) const CLIENT_SCOPE: &str = "client-scope";
+    pub(crate) const FLOW: &str = "flow";
+    pub(crate) const REQUIRED_ACTION: &str = "required-action";
+}
+
+/// Protocol mappers of the built-in client scopes.
+pub(crate) mod mapper {
+    pub(crate) const SUBJECT: &str = "sub";
+    pub(crate) const AUTH_TIME: &str = "auth_time";
+    pub(crate) const FULL_NAME: &str = "full name";
+    pub(crate) const USERNAME: &str = "username";
+    pub(crate) const GIVEN_NAME: &str = "given name";
+    pub(crate) const FAMILY_NAME: &str = "family name";
+    pub(crate) const MIDDLE_NAME: &str = "middle name";
+    pub(crate) const NICKNAME: &str = "nickname";
+    pub(crate) const PROFILE: &str = "profile";
+    pub(crate) const PICTURE: &str = "picture";
+    pub(crate) const WEBSITE: &str = "website";
+    pub(crate) const GENDER: &str = "gender";
+    pub(crate) const BIRTHDATE: &str = "birthdate";
+    pub(crate) const ZONEINFO: &str = "zoneinfo";
+    pub(crate) const LOCALE: &str = "locale";
+    pub(crate) const UPDATED_AT: &str = "updated at";
+    pub(crate) const EMAIL: &str = "email";
+    pub(crate) const EMAIL_VERIFIED: &str = "email verified";
+    pub(crate) const REALM_ROLES: &str = "realm roles";
+    pub(crate) const CLIENT_ROLES: &str = "client roles";
+    pub(crate) const AUDIENCE_RESOLVE: &str = "audience resolve";
+    pub(crate) const ALLOWED_WEB_ORIGINS: &str = "allowed web origins";
+    pub(crate) const ACR_LOA_LEVEL: &str = "acr loa level";
+    pub(crate) const ADDRESS: &str = "address";
+    pub(crate) const PHONE_NUMBER: &str = "phone number";
+    pub(crate) const PHONE_NUMBER_VERIFIED: &str = "phone number verified";
+    pub(crate) const ORGANIZATION: &str = "organization";
+}
+
+/// Sub-flows of the built-in authentication flows.
+pub(crate) mod sub_flow {
+    pub(crate) const ORGANIZATION: &str = "organization";
+    pub(crate) const CONDITIONAL_ORGANIZATION: &str = "conditional organization";
+    pub(crate) const FORMS: &str = "forms";
+    pub(crate) const CONDITIONAL_SECOND_FACTOR: &str = "conditional 2fa";
+    pub(crate) const REGISTRATION_FORM: &str = "registration form";
+    pub(crate) const CONDITIONAL_OTP: &str = "conditional otp";
+}
+
+pub(crate) mod separator {
+    /// Between namespace and name in the name a built-in entity id is derived from.
+    pub(crate) const ID_NAMESPACE: &str = ":";
+    /// Between the segments of a flow step's path.
+    pub(crate) const STEP_PATH: &str = "/";
+}

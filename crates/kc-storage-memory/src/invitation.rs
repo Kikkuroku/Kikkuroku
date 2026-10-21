@@ -3,6 +3,7 @@ use kc_model::{
     Email, EntityKind, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
     RealmContext, RealmId,
 };
+use kc_storage::vocabulary::field;
 use kc_storage::{OrganizationInvitationRepository, Page, StorageError, StorageResult};
 
 use crate::state::{TenantState, ensure, existing, in_realm, inserted, require, sorted_by};
@@ -24,7 +25,7 @@ impl TenantState {
                     && i.organization_id == invitation.organization_id
                     && i.email == invitation.email
             }),
-            || StorageError::duplicate(kind, "email", &invitation.email),
+            || StorageError::duplicate(kind, field::EMAIL, &invitation.email),
         )
     }
 

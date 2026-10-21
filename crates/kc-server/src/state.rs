@@ -1,16 +1,63 @@
 use std::fmt;
 use std::sync::Arc;
 
-use kc_model::{Tenant, TenantName};
+use kc_model::{Realm, Tenant, TenantName};
+use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
+use kc_oidc::grant::TokenEndpoint;
+use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
 
 use crate::config::ServerConfig;
 use crate::error::ApiError;
+use crate::jwks::HttpJwks;
+use crate::keys::CachedKeys;
+
+/// Realms whose parsed keys are kept in memory.
+const KEY_RING_CAPACITY: u64 = 10_000;
 
 #[derive(Clone)]
 pub struct AppState {
     store: Arc<dyn Store>,
     config: Arc<ServerConfig>,
+    oidc: Arc<OidcServices>,
+}
+
+/// The pluggable parts of the OpenID Connect endpoints.
+#[derive(Clone)]
+pub struct OidcServices {
+    pub tokens: TokenEndpoint,
+    pub mappers: MapperRegistry,
+    pub keys: Arc<dyn KeySource>,
+    pub jwks: Arc<dyn JwksResolver>,
+}
+
+impl Default for OidcServices {
+    fn default() -> Self {
+        Self {
+            tokens: TokenEndpoint::standard(),
+            mappers: MapperRegistry::default(),
+            keys: Arc::new(CachedKeys::new(KEY_RING_CAPACITY)),
+            jwks: Arc::new(NoRemoteJwks),
+        }
+    }
+}
+
+impl OidcServices {
+    /// The defaults, with remote client JWK Sets fetched over HTTP when configured.
+    pub fn for_config(config: &ServerConfig) -> reqwest::Result<Self> {
+        config
+            .client_jwks
+            .clone()
+            .map(HttpJwks::new)
+            .transpose()
+            .map(|remote| match remote {
+                Some(remote) => Self {
+                    jwks: Arc::new(remote),
+                    ..Self::default()
+                },
+                None => Self::default(),
+            })
+    }
 }
 
 impl AppState {
@@ -18,6 +65,15 @@ impl AppState {
         Self {
             store,
             config: Arc::new(config),
+            oidc: Arc::new(OidcServices::default()),
+        }
+    }
+
+    #[must_use]
+    pub fn with_oidc(self, oidc: OidcServices) -> Self {
+        Self {
+            oidc: Arc::new(oidc),
+            ..self
         }
     }
 
@@ -27,6 +83,19 @@ impl AppState {
 
     pub fn config(&self) -> &ServerConfig {
         &self.config
+    }
+
+    pub fn oidc(&self) -> &OidcServices {
+        &self.oidc
+    }
+
+    /// The issuer identifier of `realm`.
+    pub fn issuer(&self, tenant: &Tenant, realm: &Realm) -> String {
+        self.config.tenancy.resolution.issuer(
+            &self.config.http.public_url,
+            &tenant.name,
+            &realm.name,
+        )
     }
 
     /// The enabled tenant called `name`.
@@ -44,6 +113,15 @@ impl fmt::Debug for AppState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AppState")
             .field("store", &self.store)
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for OidcServices {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OidcServices")
+            .field("tokens", &self.tokens)
+            .field("mappers", &self.mappers)
             .finish_non_exhaustive()
     }
 }

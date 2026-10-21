@@ -1,14 +1,17 @@
 use std::collections::BTreeSet;
 
+use kc_model::vocabulary::{attribute, claim, scope};
 use kc_model::{
-    ClientScope, ClientScopeId, ConsentScreen, ProtocolMapper, RealmContext, RoleId, ScopeBinding,
-    ScopeName,
+    ClaimType, ClientScope, ClientScopeId, ConsentScreen, Mapping, ProtocolMapper, RealmContext,
+    RoleId, ScopeBinding, ScopeName, UserField,
 };
 
+use super::derivation_name;
 use super::mappers::{
-    ACCESS_TOKEN, ALL_TOKENS, ID_AND_ACCESS_TOKEN, plain, role_mappings, session_note,
-    user_attribute, user_property,
+    ACCESS_TOKEN, ALL_TOKENS, ID_AND_ACCESS_TOKEN, client_roles, organizations, plain, realm_roles,
+    user, user_attribute,
 };
+use crate::vocabulary::{id_namespace, mapper};
 
 pub(super) struct BuiltInScope {
     pub(super) scope: ClientScope,
@@ -32,7 +35,7 @@ pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Ve
                 description: Some(spec.description.to_owned()),
                 consent_screen: spec.consent,
                 include_in_token_scope: spec.include_in_token_scope,
-                scope_mappings: if spec.name == "offline_access" {
+                scope_mappings: if spec.name == scope::OFFLINE_ACCESS {
                     BTreeSet::from([offline_access])
                 } else {
                     BTreeSet::new()
@@ -40,7 +43,7 @@ pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Ve
                 ..ClientScope::new(
                     ClientScopeId::derived(
                         realm.realm_id(),
-                        &format!("client-scope:{}", spec.name),
+                        &derivation_name(id_namespace::CLIENT_SCOPE, spec.name),
                     ),
                     realm,
                     ScopeName::parse(spec.name).expect("built-in scope names are valid"),
@@ -67,147 +70,182 @@ pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Ve
 fn specs() -> Vec<Spec> {
     vec![
         Spec {
-            name: "basic",
+            name: scope::BASIC,
             description: "Subject and authentication time",
             binding: ScopeBinding::Default,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
             mappers: vec![
-                ("sub", plain("oidc-sub-mapper", ACCESS_TOKEN)),
+                (mapper::SUBJECT, plain(Mapping::Subject, ACCESS_TOKEN)),
                 (
-                    "auth_time",
-                    session_note("AUTH_TIME", "auth_time", "long", ID_AND_ACCESS_TOKEN),
+                    mapper::AUTH_TIME,
+                    plain(Mapping::AuthTime, ID_AND_ACCESS_TOKEN),
                 ),
             ],
         },
         Spec {
-            name: "profile",
+            name: scope::PROFILE,
             description: "OpenID Connect standard profile claims",
             binding: ScopeBinding::Default,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![
-                ("full name", plain("oidc-full-name-mapper", ALL_TOKENS)),
+                (mapper::FULL_NAME, plain(Mapping::FullName, ALL_TOKENS)),
                 (
-                    "username",
-                    user_attribute("username", "preferred_username", "String"),
+                    mapper::USERNAME,
+                    user(
+                        UserField::Username,
+                        claim::PREFERRED_USERNAME,
+                        ClaimType::String,
+                    ),
                 ),
                 (
-                    "given name",
-                    user_attribute("firstName", "given_name", "String"),
+                    mapper::GIVEN_NAME,
+                    user(UserField::FirstName, claim::GIVEN_NAME, ClaimType::String),
                 ),
                 (
-                    "family name",
-                    user_attribute("lastName", "family_name", "String"),
+                    mapper::FAMILY_NAME,
+                    user(UserField::LastName, claim::FAMILY_NAME, ClaimType::String),
                 ),
                 (
-                    "middle name",
-                    user_attribute("middleName", "middle_name", "String"),
+                    mapper::MIDDLE_NAME,
+                    user_attribute(
+                        attribute::MIDDLE_NAME,
+                        claim::MIDDLE_NAME,
+                        ClaimType::String,
+                    ),
                 ),
-                ("nickname", user_attribute("nickname", "nickname", "String")),
-                ("profile", user_attribute("profile", "profile", "String")),
-                ("picture", user_attribute("picture", "picture", "String")),
-                ("website", user_attribute("website", "website", "String")),
-                ("gender", user_attribute("gender", "gender", "String")),
                 (
-                    "birthdate",
-                    user_attribute("birthdate", "birthdate", "String"),
+                    mapper::NICKNAME,
+                    user_attribute(attribute::NICKNAME, claim::NICKNAME, ClaimType::String),
                 ),
-                ("zoneinfo", user_attribute("zoneinfo", "zoneinfo", "String")),
-                ("locale", user_attribute("locale", "locale", "String")),
                 (
-                    "updated at",
-                    user_attribute("updatedAt", "updated_at", "long"),
+                    mapper::PROFILE,
+                    user_attribute(attribute::PROFILE, claim::PROFILE, ClaimType::String),
+                ),
+                (
+                    mapper::PICTURE,
+                    user_attribute(attribute::PICTURE, claim::PICTURE, ClaimType::String),
+                ),
+                (
+                    mapper::WEBSITE,
+                    user_attribute(attribute::WEBSITE, claim::WEBSITE, ClaimType::String),
+                ),
+                (
+                    mapper::GENDER,
+                    user_attribute(attribute::GENDER, claim::GENDER, ClaimType::String),
+                ),
+                (
+                    mapper::BIRTHDATE,
+                    user_attribute(attribute::BIRTHDATE, claim::BIRTHDATE, ClaimType::String),
+                ),
+                (
+                    mapper::ZONEINFO,
+                    user_attribute(attribute::ZONEINFO, claim::ZONEINFO, ClaimType::String),
+                ),
+                (
+                    mapper::LOCALE,
+                    user_attribute(attribute::LOCALE, claim::LOCALE, ClaimType::String),
+                ),
+                (
+                    mapper::UPDATED_AT,
+                    user_attribute(attribute::UPDATED_AT, claim::UPDATED_AT, ClaimType::Long),
                 ),
             ],
         },
         Spec {
-            name: "email",
+            name: scope::EMAIL,
             description: "OpenID Connect standard e-mail claims",
             binding: ScopeBinding::Default,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![
-                ("email", user_attribute("email", "email", "String")),
                 (
-                    "email verified",
-                    user_property("emailVerified", "email_verified", "boolean"),
+                    mapper::EMAIL,
+                    user(UserField::Email, claim::EMAIL, ClaimType::String),
+                ),
+                (
+                    mapper::EMAIL_VERIFIED,
+                    user(
+                        UserField::EmailVerified,
+                        claim::EMAIL_VERIFIED,
+                        ClaimType::Boolean,
+                    ),
                 ),
             ],
         },
         Spec {
-            name: "roles",
+            name: scope::ROLES,
             description: "User roles in the access token",
             binding: ScopeBinding::Default,
             consent: ConsentScreen::Shown,
             include_in_token_scope: false,
             mappers: vec![
+                (mapper::REALM_ROLES, realm_roles()),
+                (mapper::CLIENT_ROLES, client_roles()),
                 (
-                    "realm roles",
-                    role_mappings("oidc-usermodel-realm-role-mapper", "realm_access.roles"),
-                ),
-                (
-                    "client roles",
-                    role_mappings(
-                        "oidc-usermodel-client-role-mapper",
-                        "resource_access.${client_id}.roles",
-                    ),
-                ),
-                (
-                    "audience resolve",
-                    plain("oidc-audience-resolve-mapper", ACCESS_TOKEN),
+                    mapper::AUDIENCE_RESOLVE,
+                    plain(Mapping::AudienceResolve, ACCESS_TOKEN),
                 ),
             ],
         },
         Spec {
-            name: "web-origins",
+            name: scope::WEB_ORIGINS,
             description: "Allowed web origins in the access token",
             binding: ScopeBinding::Default,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
             mappers: vec![(
-                "allowed web origins",
-                plain("oidc-allowed-origins-mapper", ACCESS_TOKEN),
+                mapper::ALLOWED_WEB_ORIGINS,
+                plain(Mapping::AllowedWebOrigins, ACCESS_TOKEN),
             )],
         },
         Spec {
-            name: "acr",
+            name: scope::ACR,
             description: "Authentication context class reference",
             binding: ScopeBinding::Default,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
             mappers: vec![(
-                "acr loa level",
-                plain("oidc-acr-mapper", ID_AND_ACCESS_TOKEN),
+                mapper::ACR_LOA_LEVEL,
+                plain(Mapping::Acr, ID_AND_ACCESS_TOKEN),
             )],
         },
         Spec {
-            name: "address",
+            name: scope::ADDRESS,
             description: "OpenID Connect standard address claim",
             binding: ScopeBinding::Optional,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
-            mappers: vec![("address", plain("oidc-address-mapper", ALL_TOKENS))],
+            mappers: vec![(mapper::ADDRESS, plain(Mapping::Address, ALL_TOKENS))],
         },
         Spec {
-            name: "phone",
+            name: scope::PHONE,
             description: "OpenID Connect standard phone claims",
             binding: ScopeBinding::Optional,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![
                 (
-                    "phone number",
-                    user_attribute("phoneNumber", "phone_number", "String"),
+                    mapper::PHONE_NUMBER,
+                    user_attribute(
+                        attribute::PHONE_NUMBER,
+                        claim::PHONE_NUMBER,
+                        ClaimType::String,
+                    ),
                 ),
                 (
-                    "phone number verified",
-                    user_attribute("phoneNumberVerified", "phone_number_verified", "boolean"),
+                    mapper::PHONE_NUMBER_VERIFIED,
+                    user_attribute(
+                        attribute::PHONE_NUMBER_VERIFIED,
+                        claim::PHONE_NUMBER_VERIFIED,
+                        ClaimType::Boolean,
+                    ),
                 ),
             ],
         },
         Spec {
-            name: "offline_access",
+            name: scope::OFFLINE_ACCESS,
             description: "Offline tokens",
             binding: ScopeBinding::Optional,
             consent: ConsentScreen::Shown,
@@ -215,15 +253,12 @@ fn specs() -> Vec<Spec> {
             mappers: vec![],
         },
         Spec {
-            name: "organization",
+            name: scope::ORGANIZATION,
             description: "Organizations the subject belongs to",
             binding: ScopeBinding::Optional,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
-            mappers: vec![(
-                "organization",
-                plain("oidc-organization-membership-mapper", ID_AND_ACCESS_TOKEN),
-            )],
+            mappers: vec![(mapper::ORGANIZATION, organizations())],
         },
     ]
 }

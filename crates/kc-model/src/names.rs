@@ -6,11 +6,42 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::error::ValidationError;
+use crate::vocabulary::separator::{DOMAIN_LABEL, EMAIL_DOMAIN, GROUP_PATH};
+use crate::vocabulary::url_scheme;
+
+/// Maximum lengths, in characters.
+mod max_len {
+    pub(super) const DNS_LABEL: usize = 63;
+    pub(super) const DOMAIN: usize = 253;
+    pub(super) const EMAIL: usize = 254;
+    pub(super) const LOCALE: usize = 35;
+    pub(super) const TENANT_NAME: usize = DNS_LABEL;
+    pub(super) const REALM_NAME: usize = 64;
+    pub(super) const CLIENT_ID: usize = 255;
+    pub(super) const SCOPE_NAME: usize = 128;
+    pub(super) const ALIAS: usize = 64;
+    pub(super) const PROVIDER_ID: usize = 128;
+    pub(super) const ATTRIBUTE_NAME: usize = 64;
+    pub(super) const ROLE_NAME: usize = 255;
+    pub(super) const GROUP_NAME: usize = 255;
+    pub(super) const USERNAME: usize = 255;
+}
+
+const HYPHEN: char = '-';
+const IDENTIFIER_PUNCTUATION: [char; 3] = ['.', '_', HYPHEN];
+const SCOPE_NAME_EXCLUDED: [char; 2] = ['"', '\\'];
+const WEB_SCHEMES: [&str; 2] = [url_scheme::HTTP, url_scheme::HTTPS];
+const ROOT_PATH: &str = "/";
+const DOMAIN_LABEL_FIELD: &str = "domain label";
 
 macro_rules! name_types {
     ($(
         $(#[$meta:meta])*
-        $name:ident { normalize: $normalize:expr, validate: $validate:expr $(,)? }
+        $name:ident {
+            field: $field:literal,
+            normalize: $normalize:expr,
+            validate: $validate:expr $(,)?
+        }
     )*) => {$(
         $(#[$meta])*
         #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -20,9 +51,9 @@ macro_rules! name_types {
         impl $name {
             pub fn parse(raw: &str) -> Result<Self, ValidationError> {
                 let normalize: fn(&str) -> String = $normalize;
-                let validate: fn(&str) -> Result<(), ValidationError> = $validate;
+                let validate: fn(&'static str, &str) -> Result<(), ValidationError> = $validate;
                 let value = normalize(raw);
-                validate(&value).map(|()| Self(value))
+                validate($field, &value).map(|()| Self(value))
             }
 
             #[must_use]
@@ -96,117 +127,123 @@ macro_rules! name_types {
 name_types! {
     /// RFC 1123 DNS label, lower-cased.
     TenantName {
+        field: "tenant name",
         normalize: trimmed_lowercase,
-        validate: |v| {
-            bounded("tenant name", v, 63)
-                .and_then(|()| only("tenant name", v, "a-z, 0-9 and '-'", |c| {
-                    c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'
-                }))
-                .and_then(|()| no_edge_hyphen("tenant name", v))
-        },
+        validate: |field, v| bounded(field, v, max_len::TENANT_NAME).and_then(|()| dns_label(field, v)),
     }
 
     RealmName {
+        field: "realm name",
         normalize: trimmed,
-        validate: |v| bounded("realm name", v, 64).and_then(|()| identifier("realm name", v)),
+        validate: |field, v| bounded(field, v, max_len::REALM_NAME).and_then(|()| identifier(field, v)),
     }
 
     ClientIdentifier {
+        field: "client id",
         normalize: trimmed,
-        validate: |v| {
-            bounded("client id", v, 255)
-                .and_then(|()| only("client id", v, "visible ASCII characters", |c| c.is_ascii_graphic()))
+        validate: |field, v| {
+            bounded(field, v, max_len::CLIENT_ID)
+                .and_then(|()| only(field, v, "visible ASCII characters", |c| c.is_ascii_graphic()))
         },
     }
 
     ScopeName {
+        field: "scope name",
         normalize: trimmed,
-        validate: |v| {
-            bounded("scope name", v, 128).and_then(|()| {
-                only("scope name", v, "visible ASCII characters except '\"' and '\\'", |c| {
-                    c.is_ascii_graphic() && c != '"' && c != '\\'
+        validate: |field, v| {
+            bounded(field, v, max_len::SCOPE_NAME).and_then(|()| {
+                only(field, v, "visible ASCII characters except '\"' and '\\'", |c| {
+                    c.is_ascii_graphic() && !SCOPE_NAME_EXCLUDED.contains(&c)
                 })
             })
         },
     }
 
     Alias {
+        field: "alias",
         normalize: trimmed,
-        validate: |v| bounded("alias", v, 64).and_then(|()| identifier("alias", v)),
+        validate: |field, v| bounded(field, v, max_len::ALIAS).and_then(|()| identifier(field, v)),
     }
 
     ProviderId {
+        field: "provider id",
         normalize: trimmed,
-        validate: |v| bounded("provider id", v, 128).and_then(|()| identifier("provider id", v)),
+        validate: |field, v| bounded(field, v, max_len::PROVIDER_ID).and_then(|()| identifier(field, v)),
     }
 
     /// A user profile attribute name, e.g. `firstName`.
     AttributeName {
+        field: "attribute name",
         normalize: trimmed,
-        validate: |v| bounded("attribute name", v, 64).and_then(|()| identifier("attribute name", v)),
+        validate: |field, v| bounded(field, v, max_len::ATTRIBUTE_NAME).and_then(|()| identifier(field, v)),
     }
 
     RoleName {
+        field: "role name",
         normalize: trimmed,
-        validate: |v| bounded("role name", v, 255).and_then(|()| printable("role name", v)),
+        validate: |field, v| bounded(field, v, max_len::ROLE_NAME).and_then(|()| printable(field, v)),
     }
 
     /// `/` is reserved as the path separator.
     GroupName {
+        field: "group name",
         normalize: trimmed,
-        validate: |v| {
-            bounded("group name", v, 255)
-                .and_then(|()| printable("group name", v))
-                .and_then(|()| only("group name", v, "characters other than '/'", |c| c != '/'))
+        validate: |field, v| {
+            bounded(field, v, max_len::GROUP_NAME)
+                .and_then(|()| printable(field, v))
+                .and_then(|()| only(field, v, "characters other than '/'", |c| c != GROUP_PATH))
         },
     }
 
     /// Lower-cased.
     Username {
+        field: "username",
         normalize: trimmed_lowercase,
-        validate: |v| {
-            bounded("username", v, 255)
-                .and_then(|()| only("username", v, "non-whitespace characters", |c| !c.is_whitespace()))
-                .and_then(|()| printable("username", v))
+        validate: |field, v| {
+            bounded(field, v, max_len::USERNAME)
+                .and_then(|()| only(field, v, "non-whitespace characters", |c| !c.is_whitespace()))
+                .and_then(|()| printable(field, v))
         },
     }
 
     /// Lower-cased; only the `local@domain` shape is checked.
     Email {
+        field: "email",
         normalize: trimmed_lowercase,
-        validate: |v| {
-            bounded("email", v, 254)
-                .and_then(|()| only("email", v, "non-whitespace characters", |c| !c.is_whitespace()))
+        validate: |field, v| {
+            bounded(field, v, max_len::EMAIL)
+                .and_then(|()| only(field, v, "non-whitespace characters", |c| !c.is_whitespace()))
                 .and_then(|()| {
-                    v.split_once('@')
-                        .filter(|(local, domain)| !local.is_empty() && !domain.is_empty() && !domain.contains('@'))
+                    v.split_once(EMAIL_DOMAIN)
+                        .filter(|(local, domain)| {
+                            !local.is_empty() && !domain.is_empty() && !domain.contains(EMAIL_DOMAIN)
+                        })
                         .map(|_| ())
-                        .ok_or_else(|| ValidationError::malformed("email", "expected local@domain"))
+                        .ok_or_else(|| ValidationError::malformed(field, "expected local@domain"))
                 })
         },
     }
 
     DomainName {
-        normalize: |v| v.trim().trim_end_matches('.').to_lowercase(),
-        validate: |v| {
-            bounded("domain", v, 253).and_then(|()| {
-                v.split('.').try_for_each(|label| {
-                    bounded("domain label", label, 63)
-                        .and_then(|()| only("domain label", label, "a-z, 0-9 and '-'", |c| {
-                            c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'
-                        }))
-                        .and_then(|()| no_edge_hyphen("domain label", label))
+        field: "domain",
+        normalize: |v| v.trim().trim_end_matches(DOMAIN_LABEL).to_lowercase(),
+        validate: |field, v| {
+            bounded(field, v, max_len::DOMAIN).and_then(|()| {
+                v.split(DOMAIN_LABEL).try_for_each(|label| {
+                    bounded(DOMAIN_LABEL_FIELD, label, max_len::DNS_LABEL)
+                        .and_then(|()| dns_label(DOMAIN_LABEL_FIELD, label))
                 })
             })
         },
     }
 
     Locale {
+        field: "locale",
         normalize: trimmed,
-        validate: |v| {
-            bounded("locale", v, 35)
-                .and_then(|()| only("locale", v, "letters, digits and '-'", |c| c.is_ascii_alphanumeric() || c == '-'))
-                .and_then(|()| no_edge_hyphen("locale", v))
+        validate: |field, v| {
+            bounded(field, v, max_len::LOCALE)
+                .and_then(|()| only(field, v, "letters, digits and '-'", |c| c.is_ascii_alphanumeric() || c == HYPHEN))
+                .and_then(|()| no_edge_hyphen(field, v))
         },
     }
 }
@@ -221,9 +258,9 @@ impl WebOrigin {
         let url =
             Url::parse(raw.trim()).map_err(|e| ValidationError::malformed(FIELD, e.to_string()))?;
         Some(&url)
-            .filter(|u| matches!(u.scheme(), "http" | "https"))
+            .filter(|u| is_web(u))
             .filter(|u| u.host().is_some() && u.username().is_empty() && u.password().is_none())
-            .filter(|u| u.path() == "/" && u.query().is_none() && u.fragment().is_none())
+            .filter(|u| u.path() == ROOT_PATH && u.query().is_none() && u.fragment().is_none())
             .map(|u| Self(u.origin().ascii_serialization()))
             .ok_or_else(|| ValidationError::malformed(FIELD, "expected scheme://host[:port]"))
     }
@@ -234,7 +271,7 @@ impl WebOrigin {
     }
 
     pub fn of(url: &Url) -> Option<Self> {
-        matches!(url.scheme(), "http" | "https").then(|| Self(url.origin().ascii_serialization()))
+        is_web(url).then(|| Self(url.origin().ascii_serialization()))
     }
 }
 
@@ -256,6 +293,10 @@ impl fmt::Display for WebOrigin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
+}
+
+fn is_web(url: &Url) -> bool {
+    WEB_SCHEMES.contains(&url.scheme())
 }
 
 fn trimmed(v: &str) -> String {
@@ -288,8 +329,15 @@ fn only(
 
 fn identifier(field: &'static str, v: &str) -> Result<(), ValidationError> {
     only(field, v, "letters, digits, '.', '_' and '-'", |c| {
-        c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')
+        c.is_ascii_alphanumeric() || IDENTIFIER_PUNCTUATION.contains(&c)
     })
+}
+
+fn dns_label(field: &'static str, v: &str) -> Result<(), ValidationError> {
+    only(field, v, "a-z, 0-9 and '-'", |c| {
+        c.is_ascii_lowercase() || c.is_ascii_digit() || c == HYPHEN
+    })
+    .and_then(|()| no_edge_hyphen(field, v))
 }
 
 fn printable(field: &'static str, v: &str) -> Result<(), ValidationError> {
@@ -297,7 +345,7 @@ fn printable(field: &'static str, v: &str) -> Result<(), ValidationError> {
 }
 
 fn no_edge_hyphen(field: &'static str, v: &str) -> Result<(), ValidationError> {
-    (!v.starts_with('-') && !v.ends_with('-'))
+    (!v.starts_with(HYPHEN) && !v.ends_with(HYPHEN))
         .then_some(())
         .ok_or_else(|| ValidationError::malformed(field, "must not start or end with '-'"))
 }

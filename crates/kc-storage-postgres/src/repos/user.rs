@@ -6,6 +6,7 @@ use kc_model::{
     ClientId, Email, EntityKind, GroupId, RealmContext, RoleId, User, UserEmail, UserId,
     UserOrigin, Username,
 };
+use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
 use sqlx::postgres::{PgArguments, PgRow};
 use sqlx::query::Query;
@@ -257,7 +258,7 @@ impl UserRepository for PgTenantTransaction {
                 .fetch_all(conn)
                 .await?;
             ensure(rows.len() < 2, || {
-                StorageError::duplicate(KIND, "email", email)
+                StorageError::duplicate(KIND, field::EMAIL, email)
             })?;
             rows.first().map(user).transpose()
         })

@@ -8,6 +8,10 @@ use crate::error::ValidationError;
 use crate::names::WebOrigin;
 use crate::realm::SignatureAlgorithm;
 use crate::serde_util;
+use crate::vocabulary::grant_type;
+
+const GRANT_TYPES_FIELD: &str = "grant types";
+const REDIRECT_URIS_FIELD: &str = "redirect uris";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OidcSettings {
@@ -20,6 +24,7 @@ pub struct OidcSettings {
     pub require_pkce: bool,
     pub require_par: bool,
     pub require_dpop: bool,
+    pub access_token_format: AccessTokenFormat,
     pub frontchannel_logout_url: Option<Url>,
     pub backchannel_logout: Option<BackchannelLogout>,
     #[serde(with = "serde_util::option_secs")]
@@ -37,12 +42,12 @@ impl OidcSettings {
                 .any(|grant| self.grant_types.contains(grant))
         {
             Err(ValidationError::malformed(
-                "grant types",
+                GRANT_TYPES_FIELD,
                 "public clients cannot use client credentials or token exchange",
             ))
         } else if needs_redirect && self.redirect_uris.is_empty() {
             Err(ValidationError::malformed(
-                "redirect uris",
+                REDIRECT_URIS_FIELD,
                 "the authorization code grant needs a redirect URI",
             ))
         } else if self
@@ -51,7 +56,7 @@ impl OidcSettings {
             .any(|uri| uri.fragment().is_some())
         {
             Err(ValidationError::malformed(
-                "redirect uris",
+                REDIRECT_URIS_FIELD,
                 "redirect URIs must not contain a fragment",
             ))
         } else {
@@ -81,12 +86,23 @@ impl Default for OidcSettings {
             require_pkce: true,
             require_par: false,
             require_dpop: false,
+            access_token_format: AccessTokenFormat::Full,
             frontchannel_logout_url: None,
             backchannel_logout: None,
             access_token_lifespan: None,
             signature_algorithm: None,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessTokenFormat {
+    #[default]
+    Full,
+    /// Only claims of mappers that target lightweight access tokens; clients introspect the
+    /// token for the rest.
+    Lightweight,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -103,6 +119,33 @@ pub enum GrantType {
     Ciba,
     #[serde(rename = "urn:ietf:params:oauth:grant-type:token-exchange")]
     TokenExchange,
+}
+
+impl GrantType {
+    pub const ALL: [Self; 6] = [
+        Self::AuthorizationCode,
+        Self::RefreshToken,
+        Self::ClientCredentials,
+        Self::DeviceCode,
+        Self::Ciba,
+        Self::TokenExchange,
+    ];
+
+    /// The `grant_type` parameter value.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AuthorizationCode => grant_type::AUTHORIZATION_CODE,
+            Self::RefreshToken => grant_type::REFRESH_TOKEN,
+            Self::ClientCredentials => grant_type::CLIENT_CREDENTIALS,
+            Self::DeviceCode => grant_type::DEVICE_CODE,
+            Self::Ciba => grant_type::CIBA,
+            Self::TokenExchange => grant_type::TOKEN_EXCHANGE,
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|grant| grant.as_str() == value)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,9 +187,10 @@ mod tests {
 
     #[test]
     fn grant_types_use_wire_names() {
-        assert_eq!(
-            serde_json::to_string(&GrantType::DeviceCode).unwrap(),
-            "\"urn:ietf:params:oauth:grant-type:device_code\""
-        );
+        for grant in GrantType::ALL {
+            assert_eq!(serde_json::to_value(grant).unwrap(), grant.as_str());
+            assert_eq!(GrantType::parse(grant.as_str()), Some(grant));
+        }
+        assert_eq!(GrantType::DeviceCode.as_str(), grant_type::DEVICE_CODE);
     }
 }

@@ -1,0 +1,103 @@
+use std::collections::BTreeSet;
+
+use async_trait::async_trait;
+use chrono::DateTime;
+use kc_crypto::{Jwk, JwkSet, UnverifiedJws};
+use kc_model::{Client, JwksSource, SingleUseEntry};
+use serde::Deserialize;
+
+use super::{AuthContext, ClientCredentials, CredentialCheck};
+use crate::error::{OAuthResult, Reason};
+use crate::single_use;
+use crate::vocabulary::single_use::CLIENT_ASSERTION;
+
+#[derive(Deserialize)]
+struct AssertionClaims {
+    iss: String,
+    sub: String,
+    #[serde(deserialize_with = "audiences")]
+    aud: BTreeSet<String>,
+    exp: i64,
+    jti: String,
+}
+
+fn audiences<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeSet<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Audience {
+        One(String),
+        Many(BTreeSet<String>),
+    }
+    Audience::deserialize(deserializer).map(|audience| match audience {
+        Audience::One(single) => BTreeSet::from([single]),
+        Audience::Many(all) => all,
+    })
+}
+
+/// The key named by `kid`, or the only key when the assertion names none.
+fn select(keys: &JwkSet, kid: Option<&str>) -> Option<Jwk> {
+    match (kid, keys.keys.as_slice()) {
+        (Some(kid), _) => keys.find(kid).cloned(),
+        (None, [only]) => Some(only.clone()),
+        (None, _) => None,
+    }
+}
+
+/// `private_key_jwt`: an assertion signed with one of the client's keys, for this server, not
+/// expired and never seen before.
+#[async_trait]
+impl CredentialCheck for JwksSource {
+    async fn check(
+        &self,
+        client: &Client,
+        presented: &ClientCredentials,
+        ctx: &AuthContext<'_>,
+    ) -> OAuthResult<()> {
+        let ClientCredentials::Assertion { assertion, .. } = presented else {
+            return Err(Reason::AssertionRequired.into());
+        };
+        let jws = UnverifiedJws::parse(assertion).map_err(|_| Reason::MalformedAssertion)?;
+        let kid = jws.header().kid.as_deref();
+        let key = match self {
+            Self::Inline(document) => serde_json::from_str::<JwkSet>(document)
+                .map_err(|_| Reason::InvalidClientKeys)
+                .map(|keys| select(&keys, kid))?,
+            Self::Url(url) => match select(&ctx.jwks.resolve(url).await?, kid) {
+                Some(key) => Some(key),
+                None => select(&ctx.jwks.refresh(url).await?, kid),
+            },
+        }
+        .ok_or(Reason::NoMatchingClientKey)?;
+        let payload = jws
+            .verify(&key)
+            .map_err(|_| Reason::InvalidAssertionSignature)?;
+        let claims: AssertionClaims =
+            serde_json::from_slice(&payload).map_err(|_| Reason::MalformedAssertion)?;
+        let client_id = client.client_id.as_str();
+        if claims.iss != client_id || claims.sub != client_id {
+            return Err(Reason::AssertionSubjectMismatch.into());
+        }
+        if !ctx
+            .audiences
+            .iter()
+            .any(|audience| claims.aud.contains(*audience))
+        {
+            return Err(Reason::AssertionAudienceMismatch.into());
+        }
+        let expires_at = DateTime::from_timestamp(claims.exp, 0)
+            .filter(|expires_at| *expires_at > ctx.now)
+            .ok_or(Reason::AssertionExpired)?;
+        let entry = SingleUseEntry::new(
+            ctx.realm,
+            single_use::key(CLIENT_ASSERTION, &[&client.id.to_string(), &claims.jti]),
+            expires_at,
+        );
+        if ctx.tx.single_use().put_if_absent(entry, ctx.now).await? {
+            Ok(())
+        } else {
+            Err(Reason::AssertionReplayed.into())
+        }
+    }
+}

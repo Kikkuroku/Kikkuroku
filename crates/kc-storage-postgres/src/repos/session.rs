@@ -3,8 +3,8 @@ use std::net::IpAddr;
 
 use async_trait::async_trait;
 use kc_model::{
-    BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind, RealmContext, SessionKind,
-    StringMap, Timestamp, UserId, UserSession, UserSessionId,
+    BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind, RealmContext,
+    RefreshTokenState, SessionKind, StringMap, Timestamp, UserId, UserSession, UserSessionId,
 };
 use kc_storage::{ClientSessionRepository, StorageError, StorageResult, UserSessionRepository};
 use serde::{Deserialize, Serialize};
@@ -55,8 +55,7 @@ struct ClientSessionState {
     last_refresh: Timestamp,
     redirect_uri: Option<Url>,
     scopes: BTreeSet<ClientScopeId>,
-    refresh_token_id: Option<String>,
-    refresh_token_uses: u32,
+    refresh_tokens: RefreshTokenState,
     notes: StringMap,
 }
 
@@ -100,8 +99,7 @@ fn client_session(row: &PgRow) -> OpResult<ClientSession> {
         expires_at: row.try_get("expires_at")?,
         redirect_uri: state.redirect_uri,
         scopes: state.scopes,
-        refresh_token_id: state.refresh_token_id,
-        refresh_token_uses: state.refresh_token_uses,
+        refresh_tokens: state.refresh_tokens,
         notes: state.notes,
     })
 }
@@ -111,8 +109,7 @@ fn client_session_state(session: &ClientSession) -> Json<ClientSessionState> {
         last_refresh: session.last_refresh,
         redirect_uri: session.redirect_uri.clone(),
         scopes: session.scopes.clone(),
-        refresh_token_id: session.refresh_token_id.clone(),
-        refresh_token_uses: session.refresh_token_uses,
+        refresh_tokens: session.refresh_tokens.clone(),
         notes: session.notes.clone(),
     })
 }

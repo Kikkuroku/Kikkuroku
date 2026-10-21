@@ -83,6 +83,7 @@ pub enum EntityKind {
     LoginFailures,
     LoginEvent,
     AdminEvent,
+    AuthenticationSession,
 }
 
 impl fmt::Display for EntityKind {
@@ -116,6 +117,7 @@ impl fmt::Display for EntityKind {
             Self::LoginFailures => "login failures",
             Self::LoginEvent => "login event",
             Self::AdminEvent => "admin event",
+            Self::AuthenticationSession => "authentication session",
         })
     }
 }

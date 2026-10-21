@@ -9,6 +9,15 @@ use url::Url;
 use crate::encoding::{base32, from_base32};
 use crate::error::{CryptoError, CryptoResult};
 use crate::random::random_bytes;
+use crate::vocabulary::encoding::{FORM_SPACE, PERCENT_ENCODED_SPACE};
+use crate::vocabulary::otpauth;
+
+/// RFC 4226 dynamic truncation: the low nibble of the last byte is the offset ...
+const OFFSET_MASK: u8 = 0x0f;
+/// ... of four bytes read as a 31-bit big-endian number.
+const SIGN_BIT_MASK: u8 = 0x7f;
+const DECIMAL_BASE: u32 = 10;
+const SECRET_BYTES: usize = 20;
 
 /// RFC 4226 HOTP value of `counter`.
 pub fn hotp(secret: &[u8], counter: u64, digits: OtpDigits, algorithm: OtpAlgorithm) -> String {
@@ -17,9 +26,9 @@ pub fn hotp(secret: &[u8], counter: u64, digits: OtpDigits, algorithm: OtpAlgori
         &counter.to_be_bytes(),
     );
     let bytes = tag.as_ref();
-    let offset = usize::from(bytes[bytes.len() - 1] & 0x0f);
+    let offset = usize::from(bytes[bytes.len() - 1] & OFFSET_MASK);
     let truncated = u32::from_be_bytes([
-        bytes[offset] & 0x7f,
+        bytes[offset] & SIGN_BIT_MASK,
         bytes[offset + 1],
         bytes[offset + 2],
         bytes[offset + 3],
@@ -27,7 +36,7 @@ pub fn hotp(secret: &[u8], counter: u64, digits: OtpDigits, algorithm: OtpAlgori
     let width = digits.count();
     format!(
         "{:0width$}",
-        truncated % 10_u32.pow(width),
+        truncated % DECIMAL_BASE.pow(width),
         width = width as usize
     )
 }
@@ -82,7 +91,7 @@ pub fn verify(
 
 /// A new 160-bit OTP secret, base32-encoded.
 pub fn generate_secret() -> CryptoResult<Secret> {
-    random_bytes(20).map(|bytes| Secret::new(base32(&bytes)))
+    random_bytes(SECRET_BYTES).map(|bytes| Secret::new(base32(&bytes)))
 }
 
 /// The `otpauth://` URI authenticator apps scan as a QR code.
@@ -92,23 +101,32 @@ pub fn provisioning_uri(
     account: &str,
 ) -> CryptoResult<String> {
     let (kind, moving_factor) = match credential.mode {
-        OtpMode::Totp { period, .. } => ("totp", ("period", period.as_secs().to_string())),
-        OtpMode::Hotp { counter } => ("hotp", ("counter", counter.to_string())),
+        OtpMode::Totp { period, .. } => (
+            otpauth::TOTP,
+            (otpauth::PERIOD, period.as_secs().to_string()),
+        ),
+        OtpMode::Hotp { counter } => (otpauth::HOTP, (otpauth::COUNTER, counter.to_string())),
     };
     let algorithm = match credential.algorithm {
-        OtpAlgorithm::Sha1 => "SHA1",
-        OtpAlgorithm::Sha256 => "SHA256",
-        OtpAlgorithm::Sha512 => "SHA512",
+        OtpAlgorithm::Sha1 => otpauth::SHA1,
+        OtpAlgorithm::Sha256 => otpauth::SHA256,
+        OtpAlgorithm::Sha512 => otpauth::SHA512,
     };
     let digits = credential.digits.count().to_string();
-    let base = format!("otpauth://{kind}/{}", label(issuer, account));
+    let base = [
+        otpauth::URI_PREFIX,
+        kind,
+        otpauth::PATH_SEPARATOR,
+        &label(issuer, account),
+    ]
+    .concat();
     Url::parse_with_params(
         &base,
         [
-            ("secret", credential.secret.expose()),
-            ("issuer", issuer),
-            ("algorithm", algorithm),
-            ("digits", &digits),
+            (otpauth::SECRET, credential.secret.expose()),
+            (otpauth::ISSUER, issuer),
+            (otpauth::ALGORITHM, algorithm),
+            (otpauth::DIGITS, &digits),
             (moving_factor.0, &moving_factor.1),
         ],
     )
@@ -117,9 +135,13 @@ pub fn provisioning_uri(
 }
 
 fn label(issuer: &str, account: &str) -> String {
-    url::form_urlencoded::byte_serialize(format!("{issuer}:{account}").as_bytes())
-        .collect::<String>()
-        .replace('+', "%20")
+    url::form_urlencoded::byte_serialize(
+        [issuer, otpauth::LABEL_SEPARATOR, account]
+            .concat()
+            .as_bytes(),
+    )
+    .collect::<String>()
+    .replace(FORM_SPACE, PERCENT_ENCODED_SPACE)
 }
 
 fn hmac_algorithm(algorithm: OtpAlgorithm) -> hmac::Algorithm {

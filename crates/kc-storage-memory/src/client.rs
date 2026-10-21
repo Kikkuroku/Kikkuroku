@@ -3,6 +3,7 @@ use kc_model::{
     Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId, EntityKind, RealmContext,
     RealmId, ScopeName,
 };
+use kc_storage::vocabulary::field;
 use kc_storage::{
     ClientQuery, ClientRepository, ClientScopeRepository, Page, StorageError, StorageResult,
 };
@@ -21,7 +22,7 @@ impl TenantState {
             !self.clients.values().any(|c| {
                 c.realm_id == realm && c.id != client.id && c.client_id == client.client_id
             }),
-            || StorageError::duplicate(kind, "client_id", &client.client_id),
+            || StorageError::duplicate(kind, field::CLIENT_ID, &client.client_id),
         )?;
         require_all(
             &self.client_scopes,
@@ -75,7 +76,7 @@ impl TenantState {
                 .client_scopes
                 .values()
                 .any(|s| s.realm_id == realm && s.id != scope.id && s.name == scope.name),
-            || StorageError::duplicate(kind, "name", &scope.name),
+            || StorageError::duplicate(kind, field::NAME, &scope.name),
         )?;
         require_all(&self.roles, kind, realm, &scope.scope_mappings)
     }

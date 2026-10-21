@@ -3,6 +3,7 @@ use std::num::NonZeroU32;
 
 use chrono::{Duration, TimeZone, Utc};
 use kc_model::realm::RealmDefaults;
+use kc_model::vocabulary::{flow, scope};
 use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, AuthenticationFlow,
     AuthenticationFlowId, Client, ClientId, ClientInitialAccess, ClientInitialAccessId,
@@ -17,6 +18,7 @@ use kc_model::{
     UserSession, UserSessionId,
 };
 use kc_storage::Store;
+use kc_storage_postgres::vocabulary::setting;
 use sqlx::error::DatabaseError;
 use sqlx::{AssertSqlSafe, PgConnection};
 use uuid::Uuid;
@@ -63,7 +65,7 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .create(AuthenticationFlow::new(
             AuthenticationFlowId::generate(),
             context,
-            parse("browser"),
+            parse(flow::BROWSER),
             FlowKind::User,
         ))
         .await
@@ -99,7 +101,7 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .client_scopes()
         .create(ClientScope {
             scope_mappings: BTreeSet::from([role.id]),
-            ..ClientScope::new(ClientScopeId::generate(), context, parse("profile"))
+            ..ClientScope::new(ClientScopeId::generate(), context, parse(scope::PROFILE))
         })
         .await
         .unwrap();
@@ -322,7 +324,8 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
 }
 
 async fn bind_tenant(conn: &mut PgConnection, tenant: TenantId) {
-    sqlx::query("SELECT set_config('kc.tenant_id', $1, true)")
+    sqlx::query("SELECT set_config($1, $2, true)")
+        .bind(setting::TENANT_ID)
         .bind(tenant.to_string())
         .execute(conn)
         .await

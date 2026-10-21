@@ -168,6 +168,8 @@ pub enum Requirement {
 mod tests {
     use super::*;
     use crate::context::TenantContext;
+    use crate::vocabulary::authenticator::{COOKIE, OTP_FORM, USERNAME_PASSWORD_FORM};
+    use crate::vocabulary::flow::BROWSER;
 
     #[test]
     fn walk_visits_nested_steps_depth_first() {
@@ -183,18 +185,15 @@ mod tests {
         let flow = AuthenticationFlow::new(
             AuthenticationFlowId::generate(),
             realm,
-            Alias::parse("browser").unwrap(),
+            Alias::parse(BROWSER).unwrap(),
             FlowKind::User,
         )
         .with_steps([
-            step("auth-cookie"),
+            step(COOKIE),
             FlowStep::sub_flow(
                 FlowStepId::generate(),
                 Requirement::Alternative,
-                SubFlow::new(
-                    "forms",
-                    [step("auth-username-password-form"), step("auth-otp-form")],
-                ),
+                SubFlow::new("forms", [step(USERNAME_PASSWORD_FORM), step(OTP_FORM)]),
             ),
         ]);
         let visited: Vec<String> = flow
@@ -204,14 +203,6 @@ mod tests {
                 StepAction::SubFlow(sub_flow) => sub_flow.name.clone(),
             })
             .collect();
-        assert_eq!(
-            visited,
-            [
-                "auth-cookie",
-                "forms",
-                "auth-username-password-form",
-                "auth-otp-form"
-            ]
-        );
+        assert_eq!(visited, [COOKIE, "forms", USERNAME_PASSWORD_FORM, OTP_FORM]);
     }
 }

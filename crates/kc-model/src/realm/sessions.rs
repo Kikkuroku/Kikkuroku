@@ -2,7 +2,12 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::duration::{days, hours, minutes};
 use crate::serde_util;
+
+const DEFAULT_SSO_IDLE: Duration = minutes(30);
+const DEFAULT_SSO_MAX_LIFESPAN: Duration = hours(10);
+const DEFAULT_OFFLINE_IDLE: Duration = days(30);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionSettings {
@@ -27,8 +32,8 @@ pub struct SessionLimits {
 impl Default for SessionLimits {
     fn default() -> Self {
         Self {
-            idle: Duration::from_secs(30 * 60),
-            max_lifespan: Duration::from_secs(10 * 60 * 60),
+            idle: DEFAULT_SSO_IDLE,
+            max_lifespan: DEFAULT_SSO_MAX_LIFESPAN,
         }
     }
 }
@@ -53,7 +58,7 @@ pub struct OfflineSessionLimits {
 impl Default for OfflineSessionLimits {
     fn default() -> Self {
         Self {
-            idle: Duration::from_secs(30 * 24 * 60 * 60),
+            idle: DEFAULT_OFFLINE_IDLE,
             max_lifespan: None,
         }
     }

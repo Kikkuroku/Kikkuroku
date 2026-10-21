@@ -2,7 +2,11 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::duration::seconds;
 use crate::serde_util;
+
+const DEFAULT_LOOK_AHEAD_WINDOW: u32 = 1;
+const DEFAULT_TOTP_PERIOD: Duration = seconds(30);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OtpPolicy {
@@ -18,7 +22,7 @@ impl Default for OtpPolicy {
         Self {
             algorithm: OtpAlgorithm::default(),
             digits: OtpDigits::default(),
-            look_ahead_window: 1,
+            look_ahead_window: DEFAULT_LOOK_AHEAD_WINDOW,
             kind: OtpKind::default(),
         }
     }
@@ -40,7 +44,7 @@ pub enum OtpKind {
 impl Default for OtpKind {
     fn default() -> Self {
         Self::Totp {
-            period: Duration::from_secs(30),
+            period: DEFAULT_TOTP_PERIOD,
             code_reusable: false,
         }
     }

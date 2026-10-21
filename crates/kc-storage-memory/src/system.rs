@@ -3,6 +3,7 @@ use std::sync::Arc;
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use kc_model::{EntityKind, Tenant, TenantId, TenantName};
+use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, SystemTransaction, TenantRepository};
 
 use crate::atomic::transition;
@@ -48,13 +49,13 @@ fn check(tenants: &Tenants, tenant: &Tenant) -> StorageResult<()> {
         !tenants
             .values()
             .any(|t| t.id != tenant.id && t.name == tenant.name),
-        || StorageError::duplicate(EntityKind::Tenant, "name", &tenant.name),
+        || StorageError::duplicate(EntityKind::Tenant, field::NAME, &tenant.name),
     )
 }
 
 fn created(tenants: &Tenants, tenant: Tenant) -> StorageResult<(Tenants, Tenant)> {
     ensure(!tenants.contains_key(&tenant.id), || {
-        StorageError::duplicate(EntityKind::Tenant, "id", tenant.id)
+        StorageError::duplicate(EntityKind::Tenant, field::ID, tenant.id)
     })?;
     check(tenants, &tenant)?;
     Ok((tenants.update(tenant.id, tenant.clone()), tenant))

@@ -1,5 +1,26 @@
 use serde::{Deserialize, Serialize};
 
+mod header {
+    pub(super) const CONTENT_SECURITY_POLICY: &str = "Content-Security-Policy";
+    pub(super) const CONTENT_SECURITY_POLICY_REPORT_ONLY: &str =
+        "Content-Security-Policy-Report-Only";
+    pub(super) const STRICT_TRANSPORT_SECURITY: &str = "Strict-Transport-Security";
+    pub(super) const X_FRAME_OPTIONS: &str = "X-Frame-Options";
+    pub(super) const X_CONTENT_TYPE_OPTIONS: &str = "X-Content-Type-Options";
+    pub(super) const X_ROBOTS_TAG: &str = "X-Robots-Tag";
+    pub(super) const REFERRER_POLICY: &str = "Referrer-Policy";
+}
+
+mod defaults {
+    pub(super) const CONTENT_SECURITY_POLICY: &str =
+        "frame-src 'self'; frame-ancestors 'self'; object-src 'none';";
+    pub(super) const STRICT_TRANSPORT_SECURITY: &str = "max-age=31536000; includeSubDomains";
+    pub(super) const X_FRAME_OPTIONS: &str = "SAMEORIGIN";
+    pub(super) const X_CONTENT_TYPE_OPTIONS: &str = "nosniff";
+    pub(super) const X_ROBOTS_TAG: &str = "none";
+    pub(super) const REFERRER_POLICY: &str = "no-referrer";
+}
+
 /// `None`: the header is not sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecurityHeaders {
@@ -15,16 +36,22 @@ pub struct SecurityHeaders {
 impl SecurityHeaders {
     pub fn iter(&self) -> impl Iterator<Item = (&'static str, &str)> {
         [
-            ("Content-Security-Policy", &self.content_security_policy),
             (
-                "Content-Security-Policy-Report-Only",
+                header::CONTENT_SECURITY_POLICY,
+                &self.content_security_policy,
+            ),
+            (
+                header::CONTENT_SECURITY_POLICY_REPORT_ONLY,
                 &self.content_security_policy_report_only,
             ),
-            ("Strict-Transport-Security", &self.strict_transport_security),
-            ("X-Frame-Options", &self.x_frame_options),
-            ("X-Content-Type-Options", &self.x_content_type_options),
-            ("X-Robots-Tag", &self.x_robots_tag),
-            ("Referrer-Policy", &self.referrer_policy),
+            (
+                header::STRICT_TRANSPORT_SECURITY,
+                &self.strict_transport_security,
+            ),
+            (header::X_FRAME_OPTIONS, &self.x_frame_options),
+            (header::X_CONTENT_TYPE_OPTIONS, &self.x_content_type_options),
+            (header::X_ROBOTS_TAG, &self.x_robots_tag),
+            (header::REFERRER_POLICY, &self.referrer_policy),
         ]
         .into_iter()
         .filter_map(|(name, value)| value.as_deref().map(|value| (name, value)))
@@ -34,15 +61,13 @@ impl SecurityHeaders {
 impl Default for SecurityHeaders {
     fn default() -> Self {
         Self {
-            content_security_policy: Some(
-                "frame-src 'self'; frame-ancestors 'self'; object-src 'none';".to_owned(),
-            ),
+            content_security_policy: Some(defaults::CONTENT_SECURITY_POLICY.to_owned()),
             content_security_policy_report_only: None,
-            strict_transport_security: Some("max-age=31536000; includeSubDomains".to_owned()),
-            x_frame_options: Some("SAMEORIGIN".to_owned()),
-            x_content_type_options: Some("nosniff".to_owned()),
-            x_robots_tag: Some("none".to_owned()),
-            referrer_policy: Some("no-referrer".to_owned()),
+            strict_transport_security: Some(defaults::STRICT_TRANSPORT_SECURITY.to_owned()),
+            x_frame_options: Some(defaults::X_FRAME_OPTIONS.to_owned()),
+            x_content_type_options: Some(defaults::X_CONTENT_TYPE_OPTIONS.to_owned()),
+            x_robots_tag: Some(defaults::X_ROBOTS_TAG.to_owned()),
+            referrer_policy: Some(defaults::REFERRER_POLICY.to_owned()),
         }
     }
 }

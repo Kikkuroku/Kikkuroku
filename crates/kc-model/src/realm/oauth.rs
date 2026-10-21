@@ -2,7 +2,14 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::duration::{minutes, seconds};
 use crate::serde_util;
+
+const DEFAULT_CIBA_EXPIRES_IN: Duration = minutes(2);
+const DEFAULT_CIBA_INTERVAL: Duration = seconds(5);
+const DEFAULT_PAR_REQUEST_URI_LIFESPAN: Duration = minutes(1);
+const DEFAULT_DEVICE_CODE_LIFESPAN: Duration = minutes(10);
+const DEFAULT_DEVICE_POLLING_INTERVAL: Duration = seconds(5);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OAuthPolicies {
@@ -24,8 +31,8 @@ impl Default for CibaPolicy {
     fn default() -> Self {
         Self {
             delivery_mode: CibaDeliveryMode::default(),
-            expires_in: Duration::from_secs(120),
-            interval: Duration::from_secs(5),
+            expires_in: DEFAULT_CIBA_EXPIRES_IN,
+            interval: DEFAULT_CIBA_INTERVAL,
         }
     }
 }
@@ -47,7 +54,7 @@ pub struct ParPolicy {
 impl Default for ParPolicy {
     fn default() -> Self {
         Self {
-            request_uri_lifespan: Duration::from_secs(60),
+            request_uri_lifespan: DEFAULT_PAR_REQUEST_URI_LIFESPAN,
         }
     }
 }
@@ -63,8 +70,8 @@ pub struct DeviceGrantPolicy {
 impl Default for DeviceGrantPolicy {
     fn default() -> Self {
         Self {
-            code_lifespan: Duration::from_secs(600),
-            polling_interval: Duration::from_secs(5),
+            code_lifespan: DEFAULT_DEVICE_CODE_LIFESPAN,
+            polling_interval: DEFAULT_DEVICE_POLLING_INTERVAL,
         }
     }
 }

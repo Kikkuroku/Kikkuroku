@@ -1,0 +1,100 @@
+mod reason;
+
+use std::error::Error;
+use std::fmt;
+
+use kc_crypto::CryptoError;
+use kc_storage::StorageError;
+
+pub use self::reason::Reason;
+
+/// An OAuth error response (RFC 6749 section 5.2 and its extensions).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OAuthError {
+    reason: Reason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum OAuthErrorKind {
+    InvalidRequest,
+    InvalidClient,
+    InvalidGrant,
+    UnauthorizedClient,
+    UnsupportedGrantType,
+    InvalidScope,
+    /// The bearer token is invalid (RFC 6750).
+    InvalidToken,
+    /// The bearer token lacks a required scope (RFC 6750).
+    InsufficientScope,
+    ServerError,
+    TemporarilyUnavailable,
+}
+
+impl OAuthErrorKind {
+    /// The `error` value of the response.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::InvalidClient => "invalid_client",
+            Self::InvalidGrant => "invalid_grant",
+            Self::UnauthorizedClient => "unauthorized_client",
+            Self::UnsupportedGrantType => "unsupported_grant_type",
+            Self::InvalidScope => "invalid_scope",
+            Self::InvalidToken => "invalid_token",
+            Self::InsufficientScope => "insufficient_scope",
+            Self::ServerError => "server_error",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+        }
+    }
+}
+
+impl OAuthError {
+    pub fn kind(&self) -> OAuthErrorKind {
+        self.reason.kind()
+    }
+
+    pub fn reason(&self) -> &Reason {
+        &self.reason
+    }
+
+    /// The `error_description` value of the response.
+    pub fn description(&self) -> String {
+        self.reason.to_string()
+    }
+}
+
+impl From<Reason> for OAuthError {
+    fn from(reason: Reason) -> Self {
+        Self { reason }
+    }
+}
+
+impl fmt::Display for OAuthError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.kind().code(), self.reason)
+    }
+}
+
+impl Error for OAuthError {}
+
+/// Storage failures are logged here and reach clients without details.
+impl From<StorageError> for OAuthError {
+    fn from(err: StorageError) -> Self {
+        if err.is_retryable() {
+            Reason::ConcurrentRequest.into()
+        } else {
+            tracing::error!(error = %err, "storage failure");
+            Reason::Internal.into()
+        }
+    }
+}
+
+impl From<CryptoError> for OAuthError {
+    fn from(err: CryptoError) -> Self {
+        tracing::error!(error = %err, "crypto failure");
+        Reason::Internal.into()
+    }
+}
+
+pub type OAuthResult<T> = Result<T, OAuthError>;

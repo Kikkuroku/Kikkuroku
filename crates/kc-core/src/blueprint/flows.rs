@@ -1,4 +1,6 @@
 use kc_model::realm::FlowBindings;
+use kc_model::vocabulary::authenticator::{self as auth, config};
+use kc_model::vocabulary::{config_value, credential_type, flow};
 use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, FlowKind, FlowStep, FlowStepId, ProviderId,
     RealmContext, Requirement, StepAction, StringMap, SubFlow,
@@ -6,6 +8,9 @@ use kc_model::{
 
 use Requirement::{Alternative, Conditional, Disabled, Required};
 use Step::{Authenticator, Configured, Sub};
+
+use super::derivation_name;
+use crate::vocabulary::{id_namespace, separator, sub_flow};
 
 enum Step {
     Authenticator(&'static str, Requirement),
@@ -23,8 +28,11 @@ pub(super) struct BuiltInFlows {
 }
 
 pub(super) fn built_in_flows(realm: RealmContext) -> BuiltInFlows {
-    let flow = |alias: &str, kind: FlowKind, steps: Vec<Step>| {
-        let id = AuthenticationFlowId::derived(realm.realm_id(), &format!("flow:{alias}"));
+    let define = |alias: &str, kind: FlowKind, steps: Vec<Step>| {
+        let id = AuthenticationFlowId::derived(
+            realm.realm_id(),
+            &derivation_name(id_namespace::FLOW, alias),
+        );
         AuthenticationFlow::new(
             id,
             realm,
@@ -34,10 +42,10 @@ pub(super) fn built_in_flows(realm: RealmContext) -> BuiltInFlows {
         .with_steps(build(id, alias, steps))
         .built_in()
     };
-    let browser = flow("browser", FlowKind::User, browser());
-    let registration = flow("registration", FlowKind::User, registration());
-    let reset_credentials = flow("reset-credentials", FlowKind::User, reset_credentials());
-    let clients = flow("clients", FlowKind::Client, clients());
+    let browser = define(flow::BROWSER, FlowKind::User, browser());
+    let registration = define(flow::REGISTRATION, FlowKind::User, registration());
+    let reset_credentials = define(flow::RESET_CREDENTIALS, FlowKind::User, reset_credentials());
+    let clients = define(flow::CLIENTS, FlowKind::Client, clients());
     let bindings = FlowBindings {
         browser: Some(browser.id),
         registration: Some(registration.id),
@@ -68,7 +76,7 @@ fn build(flow: AuthenticationFlowId, path: &str, steps: Vec<Step>) -> Vec<FlowSt
                 }
                 Sub(name, form, requirement, children) => {
                     let sub_flow =
-                        SubFlow::new(name, build(flow, &format!("{path}/{name}"), children));
+                        SubFlow::new(name, build(flow, &step_path(path, name), children));
                     let sub_flow = form
                         .map(provider)
                         .into_iter()
@@ -77,12 +85,16 @@ fn build(flow: AuthenticationFlowId, path: &str, steps: Vec<Step>) -> Vec<FlowSt
                 }
             };
             FlowStep::new(
-                FlowStepId::derived(flow, &format!("{path}/{name}")),
+                FlowStepId::derived(flow, &step_path(path, name)),
                 requirement,
                 action,
             )
         })
         .collect()
+}
+
+fn step_path(parent: &str, name: &str) -> String {
+    [parent, separator::STEP_PATH, name].concat()
 }
 
 fn provider(id: &str) -> ProviderId {
@@ -98,42 +110,45 @@ fn authenticator(id: &str, config: Option<StringMap>) -> StepAction {
 
 fn browser() -> Vec<Step> {
     vec![
-        Authenticator("auth-cookie", Alternative),
-        Authenticator("identity-provider-redirector", Alternative),
+        Authenticator(auth::COOKIE, Alternative),
+        Authenticator(auth::IDENTITY_PROVIDER_REDIRECTOR, Alternative),
         Sub(
-            "organization",
+            sub_flow::ORGANIZATION,
             None,
             Alternative,
             vec![Sub(
-                "conditional organization",
+                sub_flow::CONDITIONAL_ORGANIZATION,
                 None,
                 Conditional,
                 vec![
-                    Authenticator("conditional-user-configured", Required),
-                    Authenticator("organization", Alternative),
+                    Authenticator(auth::CONDITIONAL_USER_CONFIGURED, Required),
+                    Authenticator(auth::ORGANIZATION, Alternative),
                 ],
             )],
         ),
         Sub(
-            "forms",
+            sub_flow::FORMS,
             None,
             Alternative,
             vec![
-                Authenticator("auth-username-password-form", Required),
+                Authenticator(auth::USERNAME_PASSWORD_FORM, Required),
                 Sub(
-                    "conditional 2fa",
+                    sub_flow::CONDITIONAL_SECOND_FACTOR,
                     None,
                     Conditional,
                     vec![
-                        Authenticator("conditional-user-configured", Required),
+                        Authenticator(auth::CONDITIONAL_USER_CONFIGURED, Required),
                         Configured(
-                            "conditional-credential",
+                            auth::CONDITIONAL_CREDENTIAL,
                             Required,
-                            &[("credentials", "passkey"), ("included", "false")],
+                            &[
+                                (config::CREDENTIALS, credential_type::PASSKEY),
+                                (config::INCLUDED, config_value::FALSE),
+                            ],
                         ),
-                        Authenticator("auth-otp-form", Alternative),
-                        Authenticator("webauthn-authenticator", Disabled),
-                        Authenticator("auth-recovery-authn-code-form", Disabled),
+                        Authenticator(auth::OTP_FORM, Alternative),
+                        Authenticator(auth::WEBAUTHN, Disabled),
+                        Authenticator(auth::RECOVERY_CODE_FORM, Disabled),
                     ],
                 ),
             ],
@@ -143,30 +158,30 @@ fn browser() -> Vec<Step> {
 
 fn registration() -> Vec<Step> {
     vec![Sub(
-        "registration form",
-        Some("registration-page-form"),
+        sub_flow::REGISTRATION_FORM,
+        Some(auth::REGISTRATION_PAGE_FORM),
         Required,
         vec![
-            Authenticator("registration-user-creation", Required),
-            Authenticator("registration-password-action", Required),
-            Authenticator("registration-recaptcha-action", Disabled),
-            Authenticator("registration-terms-and-conditions", Disabled),
+            Authenticator(auth::REGISTRATION_USER_CREATION, Required),
+            Authenticator(auth::REGISTRATION_PASSWORD, Required),
+            Authenticator(auth::REGISTRATION_RECAPTCHA, Disabled),
+            Authenticator(auth::REGISTRATION_TERMS_AND_CONDITIONS, Disabled),
         ],
     )]
 }
 
 fn reset_credentials() -> Vec<Step> {
     vec![
-        Authenticator("reset-credentials-choose-user", Required),
-        Authenticator("reset-credential-email", Required),
-        Authenticator("reset-password", Required),
+        Authenticator(auth::RESET_CREDENTIALS_CHOOSE_USER, Required),
+        Authenticator(auth::RESET_CREDENTIAL_EMAIL, Required),
+        Authenticator(auth::RESET_PASSWORD, Required),
         Sub(
-            "conditional otp",
+            sub_flow::CONDITIONAL_OTP,
             None,
             Conditional,
             vec![
-                Authenticator("conditional-user-configured", Required),
-                Authenticator("reset-otp", Required),
+                Authenticator(auth::CONDITIONAL_USER_CONFIGURED, Required),
+                Authenticator(auth::RESET_OTP, Required),
             ],
         ),
     ]
@@ -174,7 +189,7 @@ fn reset_credentials() -> Vec<Step> {
 
 fn clients() -> Vec<Step> {
     vec![
-        Authenticator("client-secret", Alternative),
-        Authenticator("client-jwt", Alternative),
+        Authenticator(auth::CLIENT_SECRET, Alternative),
+        Authenticator(auth::CLIENT_JWT, Alternative),
     ]
 }

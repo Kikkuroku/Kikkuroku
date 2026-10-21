@@ -1,5 +1,8 @@
 use chrono::Duration;
-use kc_model::{ClientId, ClientSession, SessionKind, UserId, UserSession, UserSessionId};
+use kc_model::{
+    ClientId, ClientSession, PresentedToken, RefreshTokenState, SessionKind, UserId, UserSession,
+    UserSessionId,
+};
 
 use super::{Fixture, assert_kind, at};
 use crate::{ErrorKind, Store};
@@ -147,8 +150,13 @@ pub async fn client_sessions(store: &dyn Store) {
     clients.put(part(api.id, 1)).await.unwrap();
     let rotated = clients
         .put(ClientSession {
-            refresh_token_id: Some("rt-2".into()),
-            refresh_token_uses: 1,
+            refresh_tokens: RefreshTokenState {
+                latest: Some("rt-2".into()),
+                presented: Some(PresentedToken {
+                    id: "rt-1".into(),
+                    uses: 1,
+                }),
+            },
             ..part(web.id, 30)
         })
         .await

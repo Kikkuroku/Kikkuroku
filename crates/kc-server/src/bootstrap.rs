@@ -12,6 +12,7 @@ use kc_storage::{StorageError, Store};
 use crate::config::BootstrapConfig;
 
 pub const MASTER_REALM: &str = "master";
+const SYSTEM_TENANT_DISPLAY_NAME: &str = "System";
 
 /// Ensures the system tenant with its `master` realm exists and, when configured, creates the
 /// initial administrator. Idempotent.
@@ -28,7 +29,7 @@ pub async fn bootstrap(
     } else {
         {
             let tenant = Tenant::new(TenantId::generate(), system_tenant.clone(), now)
-                .with_display_name("System");
+                .with_display_name(SYSTEM_TENANT_DISPLAY_NAME);
             let realm_id = RealmId::generate();
             let keys = default_keys(tenant.context().realm(realm_id), now).await?;
             tracing::info!(tenant = %system_tenant, "provisioning the system tenant");

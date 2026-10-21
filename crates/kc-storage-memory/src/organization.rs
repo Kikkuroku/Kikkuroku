@@ -5,6 +5,7 @@ use kc_model::{
     Alias, DomainName, EntityKind, MembershipType, Organization, OrganizationId,
     OrganizationMember, RealmContext, RealmId, UserId,
 };
+use kc_storage::vocabulary::field;
 use kc_storage::{OrganizationRepository, Page, StorageError, StorageResult};
 
 use crate::state::{
@@ -23,17 +24,17 @@ impl TenantState {
                 .filter(|o| o.realm_id == realm && o.id != organization.id)
         };
         ensure(!others().any(|o| o.name == organization.name), || {
-            StorageError::duplicate(kind, "name", &organization.name)
+            StorageError::duplicate(kind, field::NAME, &organization.name)
         })?;
         ensure(!others().any(|o| o.alias == organization.alias), || {
-            StorageError::duplicate(kind, "alias", &organization.alias)
+            StorageError::duplicate(kind, field::ALIAS, &organization.alias)
         })?;
         organization
             .domains
             .keys()
             .find(|domain| others().any(|o| o.domains.contains_key(*domain)))
             .map_or(Ok(()), |domain| {
-                Err(StorageError::duplicate(kind, "domain", domain))
+                Err(StorageError::duplicate(kind, field::DOMAIN, domain))
             })?;
         require_all(
             &self.identity_providers,

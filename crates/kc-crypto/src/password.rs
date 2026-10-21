@@ -1,8 +1,17 @@
-use argon2::{Algorithm, Argon2, Params, PasswordHasher, PasswordVerifier, Version};
+use argon2::{
+    ARGON2ID_IDENT, Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier,
+    Version,
+};
 use kc_model::SecretHash;
 
 use crate::error::{CryptoError, CryptoResult};
 use crate::random::random_bytes;
+
+const VERSION: Version = Version::V0x13;
+const DEFAULT_MEMORY_KIB: u32 = 19_456;
+const DEFAULT_ITERATIONS: u32 = 2;
+const DEFAULT_PARALLELISM: u32 = 1;
+const SALT_BYTES: usize = 16;
 
 /// Argon2id parameters. Hashing is deliberately slow: run it on a blocking thread
 /// (`tokio::task::spawn_blocking`) in async code.
@@ -16,9 +25,9 @@ pub struct PasswordHashing {
 impl Default for PasswordHashing {
     fn default() -> Self {
         Self {
-            memory_kib: 19_456,
-            iterations: 2,
-            parallelism: 1,
+            memory_kib: DEFAULT_MEMORY_KIB,
+            iterations: DEFAULT_ITERATIONS,
+            parallelism: DEFAULT_PARALLELISM,
         }
     }
 }
@@ -37,25 +46,25 @@ impl PasswordHashing {
 
     /// Hashes with a fresh random salt.
     pub fn hash(self, password: &str) -> CryptoResult<SecretHash> {
-        random_bytes(16).and_then(|salt| self.hash_with_salt(password, &salt))
+        random_bytes(SALT_BYTES).and_then(|salt| self.hash_with_salt(password, &salt))
     }
 
     /// Whether `hash` was produced with other parameters and should be replaced after the next
     /// successful login.
     pub fn needs_rehash(self, hash: &SecretHash) -> bool {
-        !hash.as_phc().starts_with(&self.phc_prefix())
-    }
-
-    fn phc_prefix(self) -> String {
-        format!(
-            "$argon2id$v=19$m={},t={},p={}$",
-            self.memory_kib, self.iterations, self.parallelism
-        )
+        PasswordHash::new(hash.as_phc())
+            .ok()
+            .filter(|phc| phc.algorithm == ARGON2ID_IDENT && phc.version == Some(VERSION.into()))
+            .and_then(|phc| Params::try_from(&phc).ok())
+            .is_none_or(|params| {
+                (params.m_cost(), params.t_cost(), params.p_cost())
+                    != (self.memory_kib, self.iterations, self.parallelism)
+            })
     }
 
     fn argon2(self) -> CryptoResult<Argon2<'static>> {
         Params::new(self.memory_kib, self.iterations, self.parallelism, None)
-            .map(|params| Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
+            .map(|params| Argon2::new(Algorithm::Argon2id, VERSION, params))
             .map_err(|e| CryptoError::malformed(format!("invalid Argon2 parameters: {e}")))
     }
 }

@@ -1,0 +1,507 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use chrono::{TimeDelta, Utc};
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::{KeyRing, hash_secret, s256_challenge};
+use kc_model::realm::RefreshTokenPolicy;
+use kc_model::vocabulary::separator::SPACE_DELIMITED;
+use kc_model::vocabulary::{claim, scope};
+use kc_model::{
+    Client, ClientAuthentication, ClientId, ClientSecret, ClientSession, GrantType, OidcSettings,
+    Realm, RealmId, Role, RoleId, ScopeBinding, SessionKind, StoredSecret, Tenant, TenantId,
+    Timestamp, User, UserId, UserOrigin, UserSession, UserSessionId,
+};
+use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
+use kc_oidc::grant::{AuthorizationCode, GrantContext, TokenEndpoint};
+use kc_oidc::vocabulary::param;
+use kc_oidc::{
+    AccessToken, IdToken, KeySource, MapperRegistry, OAuthResult, Params, Reason, RefreshToken,
+    StoredKeys, TokenResponse, verify,
+};
+use kc_storage::Store;
+use kc_storage_memory::MemoryStore;
+use serde_json::{Value, json};
+use url::Url;
+
+const ISSUER: &str = "https://idp.example/realms/main";
+const REDIRECT_URI: &str = "https://app.example/callback";
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const SECRET: &str = "backend-secret";
+
+struct Fixture {
+    store: MemoryStore,
+    tenant: Tenant,
+    realm: Realm,
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let store = MemoryStore::new();
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let (tenant, realm) =
+            provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+                .await
+                .unwrap();
+        Self {
+            store,
+            tenant,
+            realm,
+        }
+    }
+
+    async fn update_realm(&self, change: impl FnOnce(Realm) -> Realm) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.realms().update(change(realm)).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    fn client(&self, client_id: &str, grants: impl IntoIterator<Item = GrantType>) -> Client {
+        let settings = OidcSettings {
+            grant_types: grants.into_iter().collect(),
+            redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
+            ..OidcSettings::default()
+        };
+        let client = Client::new(
+            ClientId::generate(),
+            self.realm.context(),
+            client_id.parse().unwrap(),
+        )
+        .with_oidc(settings);
+        self.realm
+            .defaults
+            .client_scopes
+            .iter()
+            .fold(client, |client, (id, binding)| {
+                client.with_scope(*id, *binding)
+            })
+    }
+
+    async fn create<T>(&self, f: impl AsyncFnOnce(&dyn kc_storage::TenantTransaction) -> T) -> T {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let created = f(tx.as_ref()).await;
+        tx.commit().await.unwrap();
+        created
+    }
+
+    async fn keys(&self) -> Arc<KeyRing> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let ring = StoredKeys
+            .key_ring(tx.as_ref(), self.realm.context())
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        ring
+    }
+
+    async fn token(
+        &self,
+        client: &Client,
+        params: &[(&str, &str)],
+        now: Timestamp,
+    ) -> OAuthResult<TokenResponse> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let keys = StoredKeys
+            .key_ring(tx.as_ref(), realm.context())
+            .await
+            .unwrap();
+        let registry = MapperRegistry::default();
+        let ctx = GrantContext {
+            tx: tx.as_ref(),
+            realm: &realm,
+            client,
+            issuer: kc_oidc::Issuer {
+                url: ISSUER,
+                keys: &keys,
+                now,
+            },
+            registry: &registry,
+        };
+        let params = Params::parse(
+            params
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+        )?;
+        let response = TokenEndpoint::standard().exchange(&ctx, &params).await;
+        if response.is_ok() {
+            tx.commit().await.unwrap();
+        } else {
+            tx.rollback().await.unwrap();
+        }
+        response
+    }
+}
+
+impl Fixture {
+    async fn refresh(
+        &self,
+        client: &Client,
+        token: &str,
+        at: Timestamp,
+    ) -> OAuthResult<TokenResponse> {
+        let params = [
+            (param::GRANT_TYPE, GrantType::RefreshToken.as_str()),
+            (param::REFRESH_TOKEN, token),
+        ];
+        self.token(client, &params, at).await
+    }
+}
+
+fn reason<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
+    result.unwrap_err().reason().clone()
+}
+
+async fn backend(f: &Fixture, now: Timestamp) -> (Client, User) {
+    let client = f
+        .client("backend", [GrantType::ClientCredentials])
+        .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+            StoredSecret {
+                hash: hash_secret(SECRET),
+                expires_at: None,
+            },
+        )));
+    let reader = Role::realm_role(
+        RoleId::generate(),
+        f.realm.context(),
+        "reader".parse().unwrap(),
+    );
+    f.create(async |tx| {
+        let client = tx.clients().create(client.clone()).await.unwrap();
+        tx.roles().create(reader.clone()).await.unwrap();
+        let account = tx
+            .users()
+            .create(
+                User::new(
+                    UserId::generate(),
+                    f.realm.context(),
+                    "service-account-backend".parse().unwrap(),
+                    now,
+                )
+                .with_origin(UserOrigin::ServiceAccount(client.id)),
+            )
+            .await
+            .unwrap();
+        tx.users()
+            .grant_role(f.realm.context(), account.id, reader.id)
+            .await
+            .unwrap();
+        (client, account)
+    })
+    .await
+}
+
+async fn authenticate(f: &Fixture, secret: &str, now: Timestamp) -> OAuthResult<Client> {
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let posted = Params::parse([
+        (param::CLIENT_ID.to_owned(), "backend".to_owned()),
+        (param::CLIENT_SECRET.to_owned(), secret.to_owned()),
+    ])?;
+    let ctx = AuthContext {
+        tx: tx.as_ref(),
+        realm: f.realm.context(),
+        audiences: &[ISSUER],
+        jwks: &NoRemoteJwks,
+        now,
+    };
+    let client = authenticate_client(&ClientCredentials::extract(None, &posted)?, &ctx).await;
+    tx.rollback().await.unwrap();
+    client
+}
+
+#[tokio::test]
+async fn client_secrets_are_verified() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    assert_eq!(authenticate(&f, SECRET, now).await.unwrap().id, client.id);
+    assert_eq!(
+        reason(authenticate(&f, "nope", now).await),
+        Reason::InvalidClientCredentials
+    );
+}
+
+#[tokio::test]
+async fn client_credentials_issue_an_access_token_for_the_service_account() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, account) = backend(&f, now).await;
+    let response = f
+        .token(
+            &client,
+            &[
+                (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+                (param::SCOPE, scope::PHONE),
+            ],
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.refresh_token, None);
+    assert_eq!(response.id_token, None);
+    let token: AccessToken = verify(&response.access_token, f.keys().await.as_ref()).unwrap();
+    assert_eq!(token.iss, ISSUER);
+    assert_eq!(token.client_id, "backend");
+    assert_eq!(token.sid, None);
+    assert_eq!(
+        token.claims[claim::SUBJECT],
+        Value::String(account.id.to_string())
+    );
+    assert_eq!(token.scope, "email phone profile");
+    let roles = token.claims["realm_access"]["roles"].as_array().unwrap();
+    assert!(roles.contains(&json!("reader")));
+    assert!(roles.contains(&json!("offline_access")));
+}
+
+#[tokio::test]
+async fn client_credentials_reject_unknown_scopes_and_foreign_grants() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    let request = |grant: GrantType, scope: &'static str| {
+        [(param::GRANT_TYPE, grant.as_str()), (param::SCOPE, scope)]
+    };
+    assert_eq!(
+        reason(
+            f.token(
+                &client,
+                &request(GrantType::ClientCredentials, "unknown"),
+                now
+            )
+            .await
+        ),
+        Reason::UnknownScopes(vec!["unknown".to_owned()])
+    );
+    assert_eq!(
+        reason(
+            f.token(
+                &client,
+                &request(GrantType::RefreshToken, scope::PHONE),
+                now
+            )
+            .await
+        ),
+        Reason::GrantTypeNotAllowed
+    );
+}
+
+struct Login {
+    client: Client,
+    user: User,
+    session: UserSession,
+}
+
+async fn login(f: &Fixture, now: Timestamp, extra_scopes: &[&str]) -> Login {
+    let client = f.client(
+        "spa",
+        [GrantType::AuthorizationCode, GrantType::RefreshToken],
+    );
+    f.create(async |tx| {
+        let ctx = f.realm.context();
+        let client = tx.clients().create(client.clone()).await.unwrap();
+        let user = tx
+            .users()
+            .create(
+                User::new(UserId::generate(), ctx, "jane".parse().unwrap(), now)
+                    .with_email("jane@example.com".parse().unwrap(), true)
+                    .with_name("Jane", "Doe"),
+            )
+            .await
+            .unwrap();
+        let session = tx
+            .user_sessions()
+            .create(UserSession::new(
+                UserSessionId::generate(),
+                ctx,
+                user.id,
+                SessionKind::Online,
+                now,
+                now + TimeDelta::minutes(30),
+            ))
+            .await
+            .unwrap();
+        let scopes = tx.client_scopes().list(ctx).await.unwrap();
+        let granted = scopes
+            .iter()
+            .filter(|scope| {
+                client.client_scopes.get(&scope.id) == Some(&ScopeBinding::Default)
+                    || extra_scopes.contains(&scope.name.as_str())
+            })
+            .map(|scope| scope.id)
+            .collect();
+        tx.client_sessions()
+            .put(ClientSession {
+                scopes: granted,
+                ..ClientSession::new(&session, client.id, now, now + TimeDelta::minutes(30))
+            })
+            .await
+            .unwrap();
+        Login {
+            client,
+            user,
+            session,
+        }
+    })
+    .await
+}
+
+async fn issue_code(f: &Fixture, login: &Login, now: Timestamp) -> String {
+    f.create(async |tx| {
+        AuthorizationCode {
+            client_id: login.client.id,
+            user_session_id: login.session.id,
+            redirect_uri: Url::parse(REDIRECT_URI).unwrap(),
+            openid: true,
+            nonce: Some("n-0S6_WzA2Mj".to_owned()),
+            code_challenge: Some(s256_challenge(VERIFIER)),
+            acr: Some("1".to_owned()),
+        }
+        .store(tx, f.realm.context(), now + TimeDelta::minutes(1), now)
+        .await
+        .unwrap()
+        .expose()
+        .to_owned()
+    })
+    .await
+}
+
+fn code_params<'a>(code: &'a str, verifier: &'a str) -> [(&'static str, &'a str); 4] {
+    [
+        (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
+        (param::CODE, code),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::CODE_VERIFIER, verifier),
+    ]
+}
+
+#[tokio::test]
+async fn authorization_code_is_exchanged_once_with_pkce() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    let code = issue_code(&f, &login, now).await;
+
+    assert_eq!(
+        reason(
+            f.token(
+                &login.client,
+                &code_params(&code, &format!("{VERIFIER}x")),
+                now
+            )
+            .await
+        ),
+        Reason::InvalidCodeVerifier
+    );
+    let code = issue_code(&f, &login, now).await;
+    let response = f
+        .token(&login.client, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap();
+    assert_eq!(
+        reason(
+            f.token(&login.client, &code_params(&code, VERIFIER), now)
+                .await
+        ),
+        Reason::InvalidCode
+    );
+
+    let keys = f.keys().await;
+    let access: AccessToken = verify(&response.access_token, &keys).unwrap();
+    let id: IdToken = verify(response.id_token.as_deref().unwrap(), &keys).unwrap();
+    let refresh: RefreshToken = verify(response.refresh_token.as_deref().unwrap(), &keys).unwrap();
+    assert_eq!(access.sid, Some(login.session.id));
+    assert_eq!(access.claims[claim::ACR], json!("1"));
+    assert_eq!(id.sub, login.user.id);
+    assert_eq!(id.nonce.as_deref(), Some("n-0S6_WzA2Mj"));
+    assert!(id.at_hash.is_some());
+    assert_eq!(id.claims[claim::EMAIL], json!("jane@example.com"));
+    assert_eq!(id.claims[claim::NAME], json!("Jane Doe"));
+    assert!(!id.claims.contains_key("realm_access"));
+    assert_eq!(refresh.sid, login.session.id);
+    assert!(access.exp <= (now + TimeDelta::minutes(30)).timestamp());
+    assert!(verify::<AccessToken>(response.id_token.as_deref().unwrap(), &keys).is_err());
+}
+
+#[tokio::test]
+async fn rotated_refresh_tokens_are_single_use() {
+    let f = Fixture::new().await;
+    f.update_realm(|realm| Realm {
+        tokens: kc_model::realm::TokenSettings {
+            refresh_tokens: RefreshTokenPolicy::Rotating { max_reuse: 0 },
+            ..realm.tokens
+        },
+        ..realm
+    })
+    .await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    let code = issue_code(&f, &login, now).await;
+    let first = f
+        .token(&login.client, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap()
+        .refresh_token
+        .unwrap();
+    let later = now + TimeDelta::seconds(5);
+    let second = f.refresh(&login.client, &first, later).await.unwrap();
+    assert!(second.id_token.is_some());
+    assert_eq!(
+        reason(f.refresh(&login.client, &first, later).await),
+        Reason::StaleRefreshToken
+    );
+    f.refresh(
+        &login.client,
+        second.refresh_token.as_deref().unwrap(),
+        later,
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn offline_access_binds_refresh_tokens_to_an_offline_session() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[scope::OFFLINE_ACCESS]).await;
+    let code = issue_code(&f, &login, now).await;
+    let response = f
+        .token(&login.client, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap();
+    let refresh: RefreshToken = verify(
+        response.refresh_token.as_deref().unwrap(),
+        f.keys().await.as_ref(),
+    )
+    .unwrap();
+    assert_ne!(refresh.sid, login.session.id);
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let offline = tx
+        .user_sessions()
+        .get(f.realm.context(), refresh.sid, now)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(offline.kind, SessionKind::Offline);
+    assert!(
+        response
+            .scope
+            .split(SPACE_DELIMITED)
+            .any(|s| s == scope::OFFLINE_ACCESS)
+    );
+}

@@ -1,81 +1,76 @@
-use kc_model::{ProtocolMapper, ProviderId};
-
-#[derive(Clone, Copy)]
-pub(super) struct Tokens {
-    id: bool,
-    access: bool,
-    userinfo: bool,
-}
-
-pub(super) const ALL_TOKENS: Tokens = Tokens {
-    id: true,
-    access: true,
-    userinfo: true,
-};
-pub(super) const ACCESS_TOKEN: Tokens = Tokens {
-    id: false,
-    access: true,
-    userinfo: false,
-};
-pub(super) const ID_AND_ACCESS_TOKEN: Tokens = Tokens {
-    id: true,
-    access: true,
-    userinfo: false,
+use kc_model::vocabulary::claim;
+use kc_model::{
+    Claim, ClaimPath, ClaimType, ClientRolesClaim, Mapping, OrganizationFormat, OrganizationsClaim,
+    ProtocolMapper, RealmRolesClaim, TokenTarget, UserClaim, UserField,
 };
 
-fn mapper(provider: &str, tokens: Tokens) -> ProtocolMapper {
-    ProtocolMapper::new(ProviderId::parse(provider).expect("built-in provider ids are valid"))
-        .with("id.token.claim", tokens.id.to_string())
-        .with("access.token.claim", tokens.access.to_string())
-        .with("userinfo.token.claim", tokens.userinfo.to_string())
-        .with("introspection.token.claim", "true")
+use TokenTarget::{AccessToken, IdToken, Introspection, UserInfo};
+
+pub(super) const ALL_TOKENS: &[TokenTarget] = &[IdToken, AccessToken, UserInfo, Introspection];
+pub(super) const ACCESS_TOKEN: &[TokenTarget] = &[AccessToken, Introspection];
+pub(super) const ID_AND_ACCESS_TOKEN: &[TokenTarget] = &[IdToken, AccessToken, Introspection];
+
+fn path(claim: &str) -> ClaimPath {
+    ClaimPath::parse(claim).expect("built-in claim paths are valid")
 }
 
-fn claim(provider: &str, claim: &str, json_type: &str, tokens: Tokens) -> ProtocolMapper {
-    mapper(provider, tokens)
-        .with("claim.name", claim)
-        .with("jsonType.label", json_type)
+pub(super) fn plain(mapping: Mapping, targets: &[TokenTarget]) -> ProtocolMapper {
+    ProtocolMapper::new(mapping, targets.iter().copied())
 }
 
-pub(super) fn user_attribute(attribute: &str, claim_name: &str, json_type: &str) -> ProtocolMapper {
-    claim(
-        "oidc-usermodel-attribute-mapper",
-        claim_name,
-        json_type,
+pub(super) fn user(field: UserField, claim: &str, claim_type: ClaimType) -> ProtocolMapper {
+    plain(
+        Mapping::User(UserClaim {
+            field,
+            claim: Claim::new(path(claim), claim_type),
+        }),
         ALL_TOKENS,
     )
-    .with("user.attribute", attribute)
 }
 
-pub(super) fn user_property(property: &str, claim_name: &str, json_type: &str) -> ProtocolMapper {
-    claim(
-        "oidc-usermodel-property-mapper",
-        claim_name,
-        json_type,
-        ALL_TOKENS,
-    )
-    .with("user.attribute", property)
-}
-
-pub(super) fn session_note(
-    note: &str,
-    claim_name: &str,
-    json_type: &str,
-    tokens: Tokens,
+pub(super) fn user_attribute(
+    attribute: &str,
+    claim: &str,
+    claim_type: ClaimType,
 ) -> ProtocolMapper {
-    claim(
-        "oidc-usersessionmodel-note-mapper",
-        claim_name,
-        json_type,
-        tokens,
+    user(
+        UserField::Attribute(
+            attribute
+                .parse()
+                .expect("built-in attribute names are valid"),
+        ),
+        claim,
+        claim_type,
     )
-    .with("user.session.note", note)
 }
 
-pub(super) fn role_mappings(provider: &str, claim_name: &str) -> ProtocolMapper {
-    claim(provider, claim_name, "String", ACCESS_TOKEN).with("multivalued", "true")
+pub(super) fn realm_roles() -> ProtocolMapper {
+    plain(
+        Mapping::RealmRoles(RealmRolesClaim {
+            claim: path(claim::REALM_ROLES),
+            prefix: None,
+        }),
+        ACCESS_TOKEN,
+    )
 }
 
-pub(super) fn plain(provider: &str, tokens: Tokens) -> ProtocolMapper {
-    mapper(provider, tokens)
+pub(super) fn client_roles() -> ProtocolMapper {
+    plain(
+        Mapping::ClientRoles(ClientRolesClaim {
+            claim: path(claim::CLIENT_ROLES),
+            client: None,
+            prefix: None,
+        }),
+        ACCESS_TOKEN,
+    )
+}
+
+pub(super) fn organizations() -> ProtocolMapper {
+    plain(
+        Mapping::Organizations(OrganizationsClaim {
+            claim: path(claim::ORGANIZATION),
+            format: OrganizationFormat::Aliases,
+        }),
+        ID_AND_ACCESS_TOKEN,
+    )
 }

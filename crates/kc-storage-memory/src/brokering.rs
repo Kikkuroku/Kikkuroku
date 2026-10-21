@@ -3,6 +3,8 @@ use kc_model::{
     Alias, EntityKind, FederatedIdentity, IdentityProvider, IdentityProviderId,
     IdentityProviderMapper, IdentityProviderMapperId, RealmContext, RealmId, UserId,
 };
+use kc_storage::vocabulary::field;
+use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{
     FederatedIdentityRepository, IdentityProviderMapperRepository, IdentityProviderRepository,
     Page, StorageError, StorageResult,
@@ -23,7 +25,7 @@ impl TenantState {
                 .identity_providers
                 .values()
                 .any(|p| p.realm_id == realm && p.id != provider.id && p.alias == provider.alias),
-            || StorageError::duplicate(kind, "alias", &provider.alias),
+            || StorageError::duplicate(kind, field::ALIAS, &provider.alias),
         )?;
         require_all(
             &self.flows,
@@ -175,7 +177,7 @@ impl TenantState {
                     && fi.identity_provider == identity.identity_provider
                     && fi.subject == identity.subject
             }),
-            || StorageError::duplicate(kind, "subject", &identity.subject),
+            || StorageError::duplicate(kind, field::SUBJECT, &identity.subject),
         )
     }
 
@@ -188,7 +190,7 @@ impl TenantState {
         ensure(!self.federated_identities.contains_key(&key), || {
             StorageError::duplicate(
                 EntityKind::FederatedIdentity,
-                "identity provider",
+                field::IDENTITY_PROVIDER,
                 &identity.identity_provider,
             )
         })?;
@@ -210,7 +212,10 @@ impl TenantState {
         in_realm(&self.federated_identities, identity.realm_id, &key).ok_or_else(|| {
             StorageError::not_found(
                 EntityKind::FederatedIdentity,
-                format!("{}/{}", identity.user_id, identity.identity_provider),
+                format!(
+                    "{}{COMPOSITE_ID}{}",
+                    identity.user_id, identity.identity_provider
+                ),
             )
         })?;
         self.check_federated_identity(&identity)?;

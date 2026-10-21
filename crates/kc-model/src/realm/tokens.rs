@@ -4,8 +4,16 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::Timestamp;
+use crate::duration::{hours, minutes};
 use crate::names::Alias;
 use crate::serde_util;
+
+const DEFAULT_ACCESS_TOKEN_LIFESPAN: Duration = minutes(5);
+const DEFAULT_AUTHORIZATION_CODE_LIFESPAN: Duration = minutes(1);
+const DEFAULT_LOGIN_TIMEOUT: Duration = minutes(30);
+const DEFAULT_USER_ACTION_TIMEOUT: Duration = minutes(5);
+const DEFAULT_ADMIN_ISSUED_ACTION_TOKEN_LIFESPAN: Duration = hours(12);
+const DEFAULT_USER_ISSUED_ACTION_TOKEN_LIFESPAN: Duration = minutes(5);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenSettings {
@@ -28,10 +36,10 @@ impl Default for TokenSettings {
     fn default() -> Self {
         Self {
             signature_algorithm: SignatureAlgorithm::default(),
-            access_token_lifespan: Duration::from_secs(5 * 60),
-            authorization_code_lifespan: Duration::from_secs(60),
-            login_timeout: Duration::from_secs(30 * 60),
-            user_action_timeout: Duration::from_secs(5 * 60),
+            access_token_lifespan: DEFAULT_ACCESS_TOKEN_LIFESPAN,
+            authorization_code_lifespan: DEFAULT_AUTHORIZATION_CODE_LIFESPAN,
+            login_timeout: DEFAULT_LOGIN_TIMEOUT,
+            user_action_timeout: DEFAULT_USER_ACTION_TIMEOUT,
             refresh_tokens: RefreshTokenPolicy::default(),
             action_tokens: ActionTokenLifespans::default(),
             revoked_before: None,
@@ -98,8 +106,8 @@ impl ActionTokenLifespans {
 impl Default for ActionTokenLifespans {
     fn default() -> Self {
         Self {
-            admin_issued: Duration::from_secs(12 * 60 * 60),
-            user_issued: Duration::from_secs(5 * 60),
+            admin_issued: DEFAULT_ADMIN_ISSUED_ACTION_TOKEN_LIFESPAN,
+            user_issued: DEFAULT_USER_ISSUED_ACTION_TOKEN_LIFESPAN,
             per_action: BTreeMap::new(),
         }
     }
@@ -111,7 +119,7 @@ mod tests {
 
     #[test]
     fn per_action_lifespans_override_the_default() {
-        let verify = Alias::parse("verify-email").unwrap();
+        let verify = Alias::parse(crate::vocabulary::required_action::VERIFY_EMAIL).unwrap();
         let lifespans = ActionTokenLifespans {
             per_action: BTreeMap::from([(verify.clone(), Duration::from_secs(60))]),
             ..ActionTokenLifespans::default()

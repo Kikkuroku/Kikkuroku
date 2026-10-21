@@ -1,0 +1,55 @@
+use aws_lc_rs::digest::{SHA256, SHA384, SHA512, digest};
+use kc_model::KeyAlgorithm;
+
+use crate::encoding::base64url;
+
+/// `at_hash` / `c_hash` of `value` for an ID token signed with `algorithm` (OIDC Core 3.1.3.6):
+/// the left half of the hash that matches the algorithm's size, base64url-encoded. `EdDSA`
+/// uses SHA-512.
+pub fn token_hash(algorithm: KeyAlgorithm, value: &str) -> String {
+    let function = match algorithm {
+        KeyAlgorithm::Rs256 | KeyAlgorithm::Ps256 | KeyAlgorithm::Es256 | KeyAlgorithm::Hs256 => {
+            &SHA256
+        }
+        KeyAlgorithm::Rs384 | KeyAlgorithm::Ps384 | KeyAlgorithm::Es384 | KeyAlgorithm::Hs384 => {
+            &SHA384
+        }
+        KeyAlgorithm::Rs512
+        | KeyAlgorithm::Ps512
+        | KeyAlgorithm::Es512
+        | KeyAlgorithm::Hs512
+        | KeyAlgorithm::EdDsa => &SHA512,
+    };
+    let hash = digest(function, value.as_bytes());
+    let bytes = hash.as_ref();
+    base64url(&bytes[..bytes.len() / 2])
+}
+
+/// The PKCE `S256` challenge of `verifier` (RFC 7636 section 4.2).
+pub fn s256_challenge(verifier: &str) -> String {
+    base64url(digest(&SHA256, verifier.as_bytes()).as_ref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_the_oidc_example() {
+        assert_eq!(
+            token_hash(
+                KeyAlgorithm::Rs256,
+                "jHkWEdUXMU1BwAsC4vtUsZwnNvTIxEl0z9K3vx5KF0Y"
+            ),
+            "77QmUPtjPfzWtF2AnpK9RQ"
+        );
+    }
+
+    #[test]
+    fn matches_the_pkce_example() {
+        assert_eq!(
+            s256_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+}

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use aws_lc_rs::digest::{SHA256, digest};
 use aws_lc_rs::signature::{
     self, RsaParameters, RsaPublicKeyComponents, UnparsedPublicKey, VerificationAlgorithm,
@@ -8,6 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::encoding::{base64url, from_base64url};
 use crate::error::{CryptoError, CryptoResult};
 use crate::jws::VerificationKey;
+use crate::vocabulary::jwk::{
+    CURVE, EC, ED25519, EXPONENT, KEY_TYPE, MODULUS, OKP, P256, P384, P521, RSA,
+    UNCOMPRESSED_POINT, X, Y,
+};
 
 /// A public JSON Web Key (RFC 7517). Unknown members are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,27 +67,38 @@ impl JwkSet {
 
 impl Jwk {
     /// RFC 7638 thumbprint (SHA-256, base64url).
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "a map of strings always serializes"
+    )]
     pub fn thumbprint(&self) -> String {
-        let canonical = match &self.params {
-            JwkParams::Rsa { n, e } => format!(r#"{{"e":"{e}","kty":"RSA","n":"{n}"}}"#),
-            JwkParams::Ec { crv, x, y } => {
-                format!(
-                    r#"{{"crv":"{}","kty":"EC","x":"{x}","y":"{y}"}}"#,
-                    crv.name()
-                )
+        let required: BTreeMap<&str, &str> = match &self.params {
+            JwkParams::Rsa { n, e } => BTreeMap::from([
+                (EXPONENT, e.as_str()),
+                (KEY_TYPE, RSA),
+                (MODULUS, n.as_str()),
+            ]),
+            JwkParams::Ec { crv, x, y } => BTreeMap::from([
+                (CURVE, crv.name()),
+                (KEY_TYPE, EC),
+                (X, x.as_str()),
+                (Y, y.as_str()),
+            ]),
+            JwkParams::Okp { crv, x } => {
+                BTreeMap::from([(CURVE, crv.name()), (KEY_TYPE, OKP), (X, x.as_str())])
             }
-            JwkParams::Okp { x, .. } => format!(r#"{{"crv":"Ed25519","kty":"OKP","x":"{x}"}}"#),
         };
-        base64url(digest(&SHA256, canonical.as_bytes()).as_ref())
+        let canonical = serde_json::to_vec(&required).expect("a map of strings serializes");
+        base64url(digest(&SHA256, &canonical).as_ref())
     }
 }
 
 impl EcCurve {
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            Self::P256 => "P-256",
-            Self::P384 => "P-384",
-            Self::P521 => "P-521",
+            Self::P256 => P256,
+            Self::P384 => P384,
+            Self::P521 => P521,
         }
     }
 
@@ -90,6 +107,14 @@ impl EcCurve {
             Self::P256 => 32,
             Self::P384 => 48,
             Self::P521 => 66,
+        }
+    }
+}
+
+impl OkpCurve {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Ed25519 => ED25519,
         }
     }
 }
@@ -116,8 +141,12 @@ impl VerificationKey for Jwk {
             })?,
             (JwkParams::Ec { crv, x, y }, _) => {
                 ec_verification(*crv, algorithm).and_then(|verification| {
-                    let point: Vec<u8> =
-                        [vec![0x04], from_base64url(x)?, from_base64url(y)?].concat();
+                    let point: Vec<u8> = [
+                        vec![UNCOMPRESSED_POINT],
+                        from_base64url(x)?,
+                        from_base64url(y)?,
+                    ]
+                    .concat();
                     Ok(UnparsedPublicKey::new(verification, point).verify(message, signature))
                 })?
             }

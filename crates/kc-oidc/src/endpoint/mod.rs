@@ -1,0 +1,49 @@
+mod bearer;
+mod discovery;
+mod introspection;
+mod revocation;
+mod userinfo;
+
+use std::fmt;
+
+use kc_model::{Client, Realm};
+use kc_storage::TenantTransaction;
+
+pub use self::bearer::{ActiveToken, active_access_token};
+pub use self::discovery::{Endpoints, ProviderMetadata};
+pub use self::introspection::{Introspection, introspect};
+pub use self::revocation::revoke;
+pub use self::userinfo::userinfo;
+use crate::claims::MapperRegistry;
+use crate::grant::GrantContext;
+use crate::issue::Issuer;
+
+/// What the endpoints besides the token endpoint work with.
+#[derive(Clone, Copy)]
+pub struct EndpointContext<'a> {
+    pub tx: &'a dyn TenantTransaction,
+    pub realm: &'a Realm,
+    pub issuer: Issuer<'a>,
+    pub registry: &'a MapperRegistry,
+}
+
+impl<'a> EndpointContext<'a> {
+    /// The context of a request made by (or on behalf of) `client`.
+    pub fn for_client(&self, client: &'a Client) -> GrantContext<'a> {
+        GrantContext {
+            tx: self.tx,
+            realm: self.realm,
+            client,
+            issuer: self.issuer,
+            registry: self.registry,
+        }
+    }
+}
+
+impl fmt::Debug for EndpointContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EndpointContext")
+            .field("realm", &self.realm.name)
+            .finish_non_exhaustive()
+    }
+}

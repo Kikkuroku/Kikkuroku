@@ -1,0 +1,105 @@
+//! OAuth 2.1 / OpenID Connect names, values and separators used by this crate.
+
+/// Request parameter names.
+pub mod param {
+    pub const GRANT_TYPE: &str = "grant_type";
+    pub const SCOPE: &str = "scope";
+    pub const CLIENT_ID: &str = "client_id";
+    pub const CLIENT_SECRET: &str = "client_secret";
+    pub const CLIENT_ASSERTION: &str = "client_assertion";
+    pub const CLIENT_ASSERTION_TYPE: &str = "client_assertion_type";
+    pub const REFRESH_TOKEN: &str = "refresh_token";
+    pub const CODE: &str = "code";
+    pub const REDIRECT_URI: &str = "redirect_uri";
+    pub const CODE_VERIFIER: &str = "code_verifier";
+    pub const TOKEN: &str = "token";
+    pub const TOKEN_TYPE_HINT: &str = "token_type_hint";
+}
+
+/// `client_assertion_type` of `private_key_jwt` (RFC 7523).
+pub const JWT_BEARER_ASSERTION: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+
+/// `token_type_hint` values (RFC 7009 section 2.1).
+pub mod token_type_hint {
+    pub const ACCESS_TOKEN: &str = "access_token";
+    pub const REFRESH_TOKEN: &str = "refresh_token";
+}
+
+/// Members of an introspection response (RFC 7662 section 2.2) this crate adds itself.
+pub mod introspection {
+    pub const ACTIVE: &str = "active";
+    pub const TOKEN_TYPE: &str = "token_type";
+}
+
+/// Values advertised in provider metadata.
+pub mod metadata {
+    pub const RESPONSE_TYPE_CODE: &str = "code";
+    pub const SUBJECT_TYPE_PUBLIC: &str = "public";
+    pub const AUTH_METHOD_NONE: &str = "none";
+    pub const AUTH_METHOD_CLIENT_SECRET_BASIC: &str = "client_secret_basic";
+    pub const AUTH_METHOD_CLIENT_SECRET_POST: &str = "client_secret_post";
+    pub const AUTH_METHOD_PRIVATE_KEY_JWT: &str = "private_key_jwt";
+}
+
+/// `token_type` of issued access tokens.
+pub const BEARER: &str = "Bearer";
+
+/// `typ` headers that tell the issued JWTs apart (RFC 8725 section 3.11).
+pub mod token_type {
+    pub const ACCESS: &str = "at+jwt";
+    pub const ID: &str = "JWT";
+    pub const REFRESH: &str = "refresh+jwt";
+}
+
+/// HTTP `Authorization` schemes, matched case-insensitively.
+pub mod scheme {
+    pub const BASIC: &str = "Basic";
+    pub const BEARER: &str = "Bearer";
+}
+
+/// Client session notes.
+pub mod note {
+    /// The `acr` of the authentication that created the session.
+    pub const ACR: &str = "acr";
+}
+
+/// Namespaces of single-use entries.
+pub mod single_use {
+    pub const AUTHORIZATION_CODE: &str = "code";
+    pub const CLIENT_ASSERTION: &str = "client-assertion";
+    /// The value key that holds an entry's serialized record.
+    pub const RECORD: &str = "record";
+}
+
+pub mod separator {
+    /// Between the parts of a single-use entry key.
+    pub const KEY: &str = ":";
+    /// Between client id and secret in Basic credentials (RFC 6749 section 2.3.1).
+    pub const BASIC_CREDENTIALS: char = ':';
+    /// Between an authorization scheme and its credentials.
+    pub const SCHEME: char = ' ';
+    /// Between first and last name in the `name` claim.
+    pub const NAME_PARTS: &str = " ";
+}
+
+/// `application/x-www-form-urlencoded` details.
+pub mod form_encoding {
+    pub const ENCODED_SPACE: char = '+';
+    pub const SPACE: &str = " ";
+}
+
+/// PKCE code verifier length bounds (RFC 7636 section 4.1).
+pub mod pkce {
+    pub const MIN_VERIFIER_LENGTH: usize = 43;
+    pub const MAX_VERIFIER_LENGTH: usize = 128;
+    /// Characters allowed in a verifier besides ASCII letters and digits.
+    pub const VERIFIER_SYMBOLS: [char; 4] = ['-', '.', '_', '~'];
+    /// The only supported challenge method.
+    pub const S256: &str = "S256";
+}
+
+/// Name an offline session's id is derived under from its online session.
+pub const OFFLINE_SESSION_DERIVATION: &str = "offline";
+
+/// Random bytes in an authorization code.
+pub const AUTHORIZATION_CODE_BYTES: usize = 32;

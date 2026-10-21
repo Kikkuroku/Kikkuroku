@@ -8,6 +8,7 @@ use kc_model::{Realm, RealmName, Tenant};
 use kc_storage::TenantTransaction;
 
 use crate::error::ApiError;
+use crate::paths::param;
 use crate::state::AppState;
 
 /// A request addressed to an enabled realm of an enabled tenant, with a transaction bound to
@@ -33,10 +34,10 @@ impl FromRequestParts<AppState> for RealmRequest {
             .config()
             .tenancy
             .resolution
-            .tenant_name(host, params.get("tenant").map(String::as_str))
+            .tenant_name(host, params.get(param::TENANT).map(String::as_str))
             .ok_or_else(ApiError::not_found)?;
         let realm_name = params
-            .get("realm")
+            .get(param::REALM)
             .and_then(|realm| RealmName::parse(realm).ok())
             .ok_or_else(ApiError::not_found)?;
         let tenant = state.tenant(&tenant_name).await?;

@@ -1,0 +1,108 @@
+mod authorization_code;
+mod client_credentials;
+pub(crate) mod pipeline;
+mod refresh_token;
+mod rotation;
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use kc_model::{Client, GrantType, Realm};
+use kc_storage::TenantTransaction;
+
+pub use self::authorization_code::{AuthorizationCode, AuthorizationCodeGrant};
+pub use self::client_credentials::ClientCredentialsGrant;
+pub use self::refresh_token::RefreshTokenGrant;
+pub use self::rotation::present_refresh_token;
+use crate::claims::MapperRegistry;
+use crate::error::{OAuthResult, Reason};
+use crate::issue::{Issuer, TokenResponse};
+use crate::params::Params;
+use crate::vocabulary::param;
+
+/// What every grant works with: the tenant transaction, the realm, the authenticated client.
+#[derive(Clone, Copy)]
+pub struct GrantContext<'a> {
+    pub tx: &'a dyn TenantTransaction,
+    pub realm: &'a Realm,
+    pub client: &'a Client,
+    pub issuer: Issuer<'a>,
+    pub registry: &'a MapperRegistry,
+}
+
+impl fmt::Debug for GrantContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GrantContext")
+            .field("realm", &self.realm.name)
+            .field("client", &self.client.client_id)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One way of obtaining tokens at the token endpoint.
+#[async_trait]
+pub trait Grant: Send + Sync {
+    fn grant_type(&self) -> GrantType;
+
+    async fn exchange(&self, ctx: &GrantContext<'_>, params: &Params)
+    -> OAuthResult<TokenResponse>;
+}
+
+/// Dispatches token requests to the grants it knows.
+#[derive(Clone, Default)]
+pub struct TokenEndpoint {
+    grants: BTreeMap<GrantType, Arc<dyn Grant>>,
+}
+
+impl TokenEndpoint {
+    /// Authorization code, refresh token and client credentials.
+    pub fn standard() -> Self {
+        Self::default()
+            .with_grant(Arc::new(AuthorizationCodeGrant))
+            .with_grant(Arc::new(RefreshTokenGrant))
+            .with_grant(Arc::new(ClientCredentialsGrant))
+    }
+
+    #[must_use]
+    pub fn with_grant(self, grant: Arc<dyn Grant>) -> Self {
+        Self {
+            grants: self
+                .grants
+                .into_iter()
+                .chain([(grant.grant_type(), grant)])
+                .collect(),
+        }
+    }
+
+    pub fn grant_types(&self) -> impl Iterator<Item = GrantType> + '_ {
+        self.grants.keys().copied()
+    }
+
+    pub async fn exchange(
+        &self,
+        ctx: &GrantContext<'_>,
+        params: &Params,
+    ) -> OAuthResult<TokenResponse> {
+        let grant = GrantType::parse(params.require(param::GRANT_TYPE)?)
+            .and_then(|grant_type| self.grants.get(&grant_type))
+            .ok_or(Reason::UnsupportedGrantType)?;
+        let allowed = ctx
+            .client
+            .oidc()
+            .is_some_and(|settings| settings.grant_types.contains(&grant.grant_type()));
+        if !allowed {
+            return Err(Reason::GrantTypeNotAllowed.into());
+        }
+        grant.exchange(ctx, params).await
+    }
+}
+
+impl fmt::Debug for TokenEndpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TokenEndpoint")
+            .field("grants", &self.grants.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}

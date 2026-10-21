@@ -5,7 +5,7 @@ use std::time::Duration;
 use chrono::Utc;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{LogConfig, LogFormat};
-use kc_server::{AppState, ServerConfig, app, jobs, open_store};
+use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, open_store};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing_appender::non_blocking::NonBlocking;
@@ -46,9 +46,10 @@ async fn run(config: ServerConfig) -> Result<(), Box<dyn Error + Send + Sync>> {
         Duration::from_secs(config.jobs.purge_interval_secs),
         shutdown.clone(),
     );
+    let oidc = OidcServices::for_config(&config)?;
     let listener = TcpListener::bind(config.http.bind).await?;
     tracing::info!(address = %config.http.bind, "listening");
-    axum::serve(listener, app(AppState::new(store, config)))
+    axum::serve(listener, app(AppState::new(store, config).with_oidc(oidc)))
         .with_graceful_shutdown(shutdown_signal(shutdown.clone()))
         .await?;
     shutdown.cancel();

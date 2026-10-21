@@ -13,6 +13,7 @@ Code stays free of these explanations; this is where they live.
 | M3 — crypto & keys | [m3-crypto.md](m3-crypto.md) |
 | M4 — server | [m4-server.md](m4-server.md) |
 | M5 — sessions, state & events | [m5-sessions-events.md](m5-sessions-events.md) |
+| M6 — OAuth 2.1 / OpenID Connect | [m6-oidc.md](m6-oidc.md) |
 
 Ground rules for every stage:
 

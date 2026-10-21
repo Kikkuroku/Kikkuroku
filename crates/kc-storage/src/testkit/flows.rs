@@ -1,4 +1,7 @@
 use kc_model::realm::FlowBindings;
+use kc_model::vocabulary::authenticator::{COOKIE, OTP_FORM, USERNAME_PASSWORD_FORM};
+use kc_model::vocabulary::flow::{BROWSER, CLIENTS};
+use kc_model::vocabulary::required_action::{TERMS_AND_CONDITIONS, UPDATE_PASSWORD, VERIFY_EMAIL};
 use kc_model::{
     AuthenticationFlow, AuthenticationFlowId, Client, FlowKind, FlowStep, FlowStepId,
     IdentityProvider, Realm, RequiredAction, RequiredActionId, Requirement, StepAction, StringMap,
@@ -30,7 +33,7 @@ pub async fn authentication_flows(store: &dyn Store) {
         FlowStepId::generate(),
         Requirement::Required,
         StepAction::Authenticator {
-            provider: parse("auth-otp-form"),
+            provider: parse(OTP_FORM),
             config: Some(StringMap::from([(
                 "otp.policy".to_owned(),
                 "strict".to_owned(),
@@ -39,14 +42,11 @@ pub async fn authentication_flows(store: &dyn Store) {
     );
     let forms = SubFlow::new(
         "forms",
-        [
-            step(Requirement::Required, "auth-username-password-form"),
-            otp,
-        ],
+        [step(Requirement::Required, USERNAME_PASSWORD_FORM), otp],
     );
     let browser = flows
-        .create(flow(&f, "browser").with_steps([
-            step(Requirement::Alternative, "auth-cookie"),
+        .create(flow(&f, BROWSER).with_steps([
+            step(Requirement::Alternative, COOKIE),
             FlowStep::sub_flow(FlowStepId::generate(), Requirement::Alternative, forms),
         ]))
         .await
@@ -54,19 +54,13 @@ pub async fn authentication_flows(store: &dyn Store) {
     let clients = flows
         .create(AuthenticationFlow {
             kind: FlowKind::Client,
-            ..flow(&f, "clients")
+            ..flow(&f, CLIENTS)
         })
         .await
         .unwrap();
-    assert_kind(
-        flows.create(flow(&f, "browser")).await,
-        ErrorKind::Duplicate,
-    );
+    assert_kind(flows.create(flow(&f, BROWSER)).await, ErrorKind::Duplicate);
     assert_eq!(
-        flows
-            .get_by_alias(f.realm, &parse("browser"))
-            .await
-            .unwrap(),
+        flows.get_by_alias(f.realm, &parse(BROWSER)).await.unwrap(),
         Some(browser.clone())
     );
     let aliases: Vec<String> = flows
@@ -76,7 +70,7 @@ pub async fn authentication_flows(store: &dyn Store) {
         .into_iter()
         .map(|fl| fl.alias.into())
         .collect();
-    assert_eq!(aliases, ["browser", "clients"]);
+    assert_eq!(aliases, [BROWSER, CLIENTS]);
     let renamed = flows
         .update(AuthenticationFlow {
             description: Some("default".into()),
@@ -170,23 +164,23 @@ pub async fn required_actions(store: &dyn Store) {
     };
 
     let verify = actions
-        .create(action("VERIFY_EMAIL", "Verify Email").with_priority(50))
+        .create(action(VERIFY_EMAIL, "Verify Email").with_priority(50))
         .await
         .unwrap();
     actions
-        .create(action("UPDATE_PASSWORD", "Update Password").with_priority(30))
+        .create(action(UPDATE_PASSWORD, "Update Password").with_priority(30))
         .await
         .unwrap();
     actions
         .create(
-            action("TERMS_AND_CONDITIONS", "Terms")
+            action(TERMS_AND_CONDITIONS, "Terms")
                 .with_priority(30)
                 .disabled(),
         )
         .await
         .unwrap();
     assert_kind(
-        actions.create(action("VERIFY_EMAIL", "Again")).await,
+        actions.create(action(VERIFY_EMAIL, "Again")).await,
         ErrorKind::Duplicate,
     );
     let aliases: Vec<String> = actions
@@ -198,11 +192,11 @@ pub async fn required_actions(store: &dyn Store) {
         .collect();
     assert_eq!(
         aliases,
-        ["TERMS_AND_CONDITIONS", "UPDATE_PASSWORD", "VERIFY_EMAIL"]
+        [TERMS_AND_CONDITIONS, UPDATE_PASSWORD, VERIFY_EMAIL]
     );
     assert_eq!(
         actions
-            .get_by_alias(f.realm, &parse("VERIFY_EMAIL"))
+            .get_by_alias(f.realm, &parse(VERIFY_EMAIL))
             .await
             .unwrap()
             .map(|a| a.id),

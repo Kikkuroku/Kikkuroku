@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use chrono::{TimeZone, Utc};
 use kc_core::{default_keys, effective_roles, provision_tenant};
 use kc_crypto::KeyRing;
+use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
 use kc_model::{
     Group, GroupId, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding, Tenant, TenantId,
     Timestamp, User, UserId,
@@ -53,14 +54,13 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(default_role.name, "default-roles-main");
+    assert_eq!(
+        default_role.name,
+        format!("{DEFAULT_ROLES_PREFIX}main").as_str()
+    );
     let offline = tx
         .roles()
-        .get_by_name(
-            ctx,
-            RoleContainer::Realm,
-            &"offline_access".parse().unwrap(),
-        )
+        .get_by_name(ctx, RoleContainer::Realm, &OFFLINE_ACCESS.parse().unwrap())
         .await
         .unwrap();
     assert_eq!(
@@ -150,8 +150,8 @@ async fn effective_roles_follow_groups_composites_and_defaults() {
     let expected = [
         "admin",
         "auditor",
-        "default-roles-main",
-        "offline_access",
+        &format!("{DEFAULT_ROLES_PREFIX}main"),
+        OFFLINE_ACCESS,
         "viewer",
     ];
     assert_eq!(names, expected.iter().map(ToString::to_string).collect());

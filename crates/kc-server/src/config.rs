@@ -12,6 +12,35 @@ use url::Url;
 
 use crate::tenancy::TenantResolution;
 
+/// Names of the configuration sources.
+mod source {
+    /// Variable holding the path of the TOML file.
+    pub(super) const FILE_VARIABLE: &str = "KC_CONFIG";
+    pub(super) const ENV_PREFIX: &str = "KC_";
+    /// [`FILE_VARIABLE`] without the prefix, so it is not read as a setting.
+    pub(super) const FILE_KEY: &str = "CONFIG";
+    pub(super) const ENV_SECTION_SEPARATOR: &str = "__";
+}
+
+/// Defaults of the settings.
+mod defaults {
+    use std::net::Ipv4Addr;
+
+    pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
+    pub(super) const PORT: u16 = 8080;
+    pub(super) const PUBLIC_URL: &str = "http://localhost:8080";
+    pub(super) const SYSTEM_TENANT: &str = "system";
+    pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
+    pub(super) const CACHE_TTL_SECS: u64 = 300;
+    pub(super) const PURGE_INTERVAL_SECS: u64 = 300;
+    pub(super) const LOG_FILTER: &str = "info";
+    pub(super) const JWKS_TIMEOUT_SECS: u64 = 5;
+    pub(super) const JWKS_MAX_BYTES: usize = 64 * 1024;
+    pub(super) const JWKS_CACHE_ENTRIES: u64 = 10_000;
+    pub(super) const JWKS_CACHE_TTL_SECS: u64 = 600;
+    pub(super) const JWKS_MIN_REFRESH_INTERVAL_SECS: u64 = 10;
+}
+
 /// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
 /// environment variables with `__` as the section separator (`KC_HTTP__BIND=0.0.0.0:80`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,11 +53,13 @@ pub struct ServerConfig {
     pub bootstrap: BootstrapConfig,
     pub jobs: JobsConfig,
     pub log: LogConfig,
+    /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
+    pub client_jwks: Option<ClientJwksConfig>,
 }
 
 impl ServerConfig {
     pub fn load() -> Result<Self, ConfigError> {
-        let file = std::env::var("KC_CONFIG").ok();
+        let file = std::env::var(source::FILE_VARIABLE).ok();
         Self::figment(file.as_deref().map(Path::new))
             .extract()
             .map_err(|e| ConfigError(Box::new(e)))
@@ -40,7 +71,11 @@ impl ServerConfig {
                 Figment::from(Serialized::defaults(Self::default())),
                 |figment, file| figment.merge(Toml::file(file)),
             )
-            .merge(Env::prefixed("KC_").ignore(&["CONFIG"]).split("__"))
+            .merge(
+                Env::prefixed(source::ENV_PREFIX)
+                    .ignore(&[source::FILE_KEY])
+                    .split(source::ENV_SECTION_SEPARATOR),
+            )
     }
 }
 
@@ -54,6 +89,7 @@ impl Default for ServerConfig {
             bootstrap: BootstrapConfig::default(),
             jobs: JobsConfig::default(),
             log: LogConfig::default(),
+            client_jwks: Some(ClientJwksConfig::default()),
         }
     }
 }
@@ -68,8 +104,8 @@ pub struct HttpConfig {
 impl Default for HttpConfig {
     fn default() -> Self {
         Self {
-            bind: SocketAddr::from(([0, 0, 0, 0], 8080)),
-            public_url: Url::parse("http://localhost:8080").expect("valid default URL"),
+            bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::PORT)),
+            public_url: Url::parse(defaults::PUBLIC_URL).expect("valid default URL"),
         }
     }
 }
@@ -85,7 +121,7 @@ impl Default for TenancyConfig {
     fn default() -> Self {
         Self {
             resolution: TenantResolution::Path,
-            system_tenant: TenantName::parse("system").expect("valid name"),
+            system_tenant: TenantName::parse(defaults::SYSTEM_TENANT).expect("valid name"),
         }
     }
 }
@@ -106,8 +142,8 @@ pub struct CacheConfig {
 impl Default for CacheConfig {
     fn default() -> Self {
         Self {
-            max_entries: 100_000,
-            ttl_secs: 300,
+            max_entries: defaults::CACHE_MAX_ENTRIES,
+            ttl_secs: defaults::CACHE_TTL_SECS,
         }
     }
 }
@@ -129,6 +165,31 @@ pub struct BootstrapConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientJwksConfig {
+    /// Allows `http` URLs besides `https` (for development).
+    pub allow_http: bool,
+    pub timeout_secs: u64,
+    pub max_bytes: usize,
+    pub cache_entries: u64,
+    pub cache_ttl_secs: u64,
+    /// Minimum time between refetches for unknown key ids.
+    pub min_refresh_interval_secs: u64,
+}
+
+impl Default for ClientJwksConfig {
+    fn default() -> Self {
+        Self {
+            allow_http: false,
+            timeout_secs: defaults::JWKS_TIMEOUT_SECS,
+            max_bytes: defaults::JWKS_MAX_BYTES,
+            cache_entries: defaults::JWKS_CACHE_ENTRIES,
+            cache_ttl_secs: defaults::JWKS_CACHE_TTL_SECS,
+            min_refresh_interval_secs: defaults::JWKS_MIN_REFRESH_INTERVAL_SECS,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobsConfig {
     pub purge_interval_secs: u64,
 }
@@ -136,7 +197,7 @@ pub struct JobsConfig {
 impl Default for JobsConfig {
     fn default() -> Self {
         Self {
-            purge_interval_secs: 300,
+            purge_interval_secs: defaults::PURGE_INTERVAL_SECS,
         }
     }
 }
@@ -152,7 +213,7 @@ impl Default for LogConfig {
     fn default() -> Self {
         Self {
             format: LogFormat::Plain,
-            filter: "info".to_owned(),
+            filter: defaults::LOG_FILTER.to_owned(),
         }
     }
 }

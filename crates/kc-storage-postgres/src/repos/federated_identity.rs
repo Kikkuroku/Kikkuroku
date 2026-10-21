@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use kc_model::{Alias, EntityKind, FederatedIdentity, RealmContext, Secret, UserId};
+use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{FederatedIdentityRepository, StorageError, StorageResult};
 use sqlx::Row;
 use sqlx::postgres::PgRow;
@@ -139,7 +140,7 @@ impl FederatedIdentityRepository for PgTenantTransaction {
             .execute(conn)
             .await?;
             touched(&result, || {
-                StorageError::not_found(KIND, format!("{}/{}", identity.user_id, identity.identity_provider))
+                StorageError::not_found(KIND, format!("{}{COMPOSITE_ID}{}", identity.user_id, identity.identity_provider))
             })?;
             Ok(identity)
         })

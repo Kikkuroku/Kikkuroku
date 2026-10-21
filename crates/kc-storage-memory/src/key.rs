@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmId, RealmKey, RealmKeyId};
+use kc_storage::vocabulary::field;
 use kc_storage::{KeyRepository, StorageError, StorageResult};
 
 use crate::state::{TenantState, ensure, existing, in_realm, inserted, sorted_by};
@@ -16,7 +17,7 @@ impl TenantState {
                 .keys
                 .values()
                 .any(|k| k.realm_id == realm && k.id != key.id && k.kid == key.kid),
-            || StorageError::duplicate(kind, "kid", &key.kid),
+            || StorageError::duplicate(kind, field::KID, &key.kid),
         )
     }
 

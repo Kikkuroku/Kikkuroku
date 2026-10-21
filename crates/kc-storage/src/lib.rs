@@ -2,6 +2,7 @@ mod error;
 mod query;
 mod repository;
 mod store;
+pub mod vocabulary;
 
 #[cfg(feature = "testkit")]
 pub mod testkit;

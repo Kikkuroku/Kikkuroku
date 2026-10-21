@@ -1,0 +1,107 @@
+use std::collections::BTreeSet;
+
+use kc_model::vocabulary::claim;
+use kc_model::{ClientIdentifier, UserId, UserSessionId};
+use serde::{Deserialize, Serialize};
+
+use super::codec::TokenClaims;
+use crate::claims::Claims;
+use crate::vocabulary::token_type;
+
+/// Claims the token structures set themselves; mappers cannot override them.
+pub const RESERVED_CLAIMS: [&str; 14] = [
+    claim::ISSUER,
+    claim::AUDIENCE,
+    claim::EXPIRES_AT,
+    claim::ISSUED_AT,
+    claim::NOT_BEFORE,
+    claim::JWT_ID,
+    claim::TYPE,
+    claim::AUTHORIZED_PARTY,
+    claim::CLIENT_ID,
+    claim::SESSION_ID,
+    claim::SCOPE,
+    claim::NONCE,
+    claim::ACCESS_TOKEN_HASH,
+    claim::CODE_HASH,
+];
+
+/// A JWT access token (RFC 9068). `sub` and every other claim come from mappers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccessToken {
+    pub iss: String,
+    #[serde(
+        with = "super::audience",
+        default,
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
+    pub aud: BTreeSet<String>,
+    pub exp: i64,
+    pub iat: i64,
+    pub jti: String,
+    pub client_id: ClientIdentifier,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<UserSessionId>,
+    #[serde(default)]
+    pub scope: String,
+    #[serde(flatten)]
+    pub claims: Claims,
+}
+
+impl TokenClaims for AccessToken {
+    const TYPE: &'static str = token_type::ACCESS;
+}
+
+/// An OpenID Connect ID token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdToken {
+    pub iss: String,
+    pub sub: UserId,
+    #[serde(with = "super::audience")]
+    pub aud: BTreeSet<String>,
+    pub exp: i64,
+    pub iat: i64,
+    pub jti: String,
+    pub azp: ClientIdentifier,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sid: Option<UserSessionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nonce: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c_hash: Option<String>,
+    #[serde(flatten)]
+    pub claims: Claims,
+}
+
+impl TokenClaims for IdToken {
+    const TYPE: &'static str = token_type::ID;
+}
+
+/// A refresh token; only this server reads it. `scope` is the scope of the original grant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefreshToken {
+    pub iss: String,
+    pub sub: UserId,
+    pub exp: i64,
+    pub iat: i64,
+    pub jti: String,
+    pub client_id: ClientIdentifier,
+    pub sid: UserSessionId,
+    pub scope: String,
+}
+
+impl TokenClaims for RefreshToken {
+    const TYPE: &'static str = token_type::REFRESH;
+}
+
+/// `claims` without the reserved ones and `also`.
+pub(crate) fn unreserved(claims: Claims, also: &[&str]) -> Claims {
+    claims
+        .into_iter()
+        .filter(|(name, _)| {
+            !RESERVED_CLAIMS.contains(&name.as_str()) && !also.contains(&name.as_str())
+        })
+        .collect()
+}

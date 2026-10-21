@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub use self::authentication::{ClientAuthentication, ClientSecret, JwksSource, StoredSecret};
-pub use self::oidc::{BackchannelLogout, GrantType, OidcSettings, WebOrigins};
+pub use self::oidc::{AccessTokenFormat, BackchannelLogout, GrantType, OidcSettings, WebOrigins};
 use crate::Timestamp;
 use crate::client_scope::ScopeBinding;
 use crate::context::{RealmContext, impl_realm_scoped};

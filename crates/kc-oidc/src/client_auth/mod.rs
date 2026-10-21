@@ -1,0 +1,130 @@
+mod assertion;
+mod credentials;
+
+use std::fmt;
+
+use async_trait::async_trait;
+use kc_crypto::{JwkSet, verify_secret};
+use kc_model::{Client, ClientAuthentication, ClientSecret, RealmContext, Timestamp};
+use kc_storage::TenantTransaction;
+use url::Url;
+
+pub use self::credentials::ClientCredentials;
+use crate::error::{OAuthResult, Reason};
+
+/// Fetches a client's JWK Set from its `jwks_uri`.
+#[async_trait]
+pub trait JwksResolver: Send + Sync {
+    /// The set, possibly from a cache.
+    async fn resolve(&self, url: &Url) -> OAuthResult<JwkSet>;
+
+    /// The set after the client may have rotated its keys; implementations may rate-limit
+    /// refetching.
+    async fn refresh(&self, url: &Url) -> OAuthResult<JwkSet> {
+        self.resolve(url).await
+    }
+}
+
+/// For deployments without outbound HTTP: clients must register their keys inline.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoRemoteJwks;
+
+#[async_trait]
+impl JwksResolver for NoRemoteJwks {
+    async fn resolve(&self, _: &Url) -> OAuthResult<JwkSet> {
+        Err(Reason::RemoteKeysUnsupported.into())
+    }
+}
+
+/// What client authentication needs besides the credentials.
+#[derive(Clone, Copy)]
+pub struct AuthContext<'a> {
+    pub tx: &'a dyn TenantTransaction,
+    pub realm: RealmContext,
+    /// Values accepted as the `aud` of client assertions: the issuer and the endpoint URL.
+    pub audiences: &'a [&'a str],
+    pub jwks: &'a dyn JwksResolver,
+    pub now: Timestamp,
+}
+
+impl fmt::Debug for AuthContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthContext")
+            .field("realm", &self.realm)
+            .field("audiences", &self.audiences)
+            .field("now", &self.now)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Checks presented credentials against one way of authenticating.
+#[async_trait]
+pub trait CredentialCheck: Send + Sync {
+    async fn check(
+        &self,
+        client: &Client,
+        presented: &ClientCredentials,
+        ctx: &AuthContext<'_>,
+    ) -> OAuthResult<()>;
+}
+
+/// The enabled client the credentials belong to, if they are valid for it.
+pub async fn authenticate_client(
+    presented: &ClientCredentials,
+    ctx: &AuthContext<'_>,
+) -> OAuthResult<Client> {
+    let client = ctx
+        .tx
+        .clients()
+        .get_by_client_id(ctx.realm, presented.client_id())
+        .await?
+        .filter(|client| client.enabled)
+        .ok_or(Reason::UnknownClient)?;
+    check_for(&client.authentication)
+        .check(&client, presented, ctx)
+        .await?;
+    Ok(client)
+}
+
+fn check_for(authentication: &ClientAuthentication) -> &dyn CredentialCheck {
+    match authentication {
+        ClientAuthentication::None => &PublicClient,
+        ClientAuthentication::ClientSecret(secret) => secret,
+        ClientAuthentication::PrivateKeyJwt(jwks) => jwks,
+    }
+}
+
+struct PublicClient;
+
+#[async_trait]
+impl CredentialCheck for PublicClient {
+    async fn check(
+        &self,
+        _: &Client,
+        presented: &ClientCredentials,
+        _: &AuthContext<'_>,
+    ) -> OAuthResult<()> {
+        match presented {
+            ClientCredentials::Identifier(_) => Ok(()),
+            _ => Err(Reason::PublicClientCredentials.into()),
+        }
+    }
+}
+
+#[async_trait]
+impl CredentialCheck for ClientSecret {
+    async fn check(
+        &self,
+        _: &Client,
+        presented: &ClientCredentials,
+        ctx: &AuthContext<'_>,
+    ) -> OAuthResult<()> {
+        let ClientCredentials::Secret { secret, .. } = presented else {
+            return Err(Reason::ClientSecretRequired.into());
+        };
+        self.valid_at(ctx.now)
+            .any(|stored| verify_secret(&stored.hash, secret.expose()))
+            .then_some(())
+            .ok_or_else(|| Reason::InvalidClientCredentials.into())
+    }
+}

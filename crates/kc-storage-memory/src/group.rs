@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_model::{EntityKind, Group, GroupId, RealmContext, RealmId};
+use kc_storage::vocabulary::field;
 use kc_storage::{GroupParent, GroupRepository, Page, StorageError, StorageResult};
 
 use crate::state::{
@@ -40,7 +41,7 @@ impl TenantState {
                     && g.organization_id == group.organization_id
                     && g.name == group.name
             }),
-            || StorageError::duplicate(kind, "name", &group.name),
+            || StorageError::duplicate(kind, field::NAME, &group.name),
         )?;
         require_all(&self.roles, kind, realm, &group.role_mappings)
     }

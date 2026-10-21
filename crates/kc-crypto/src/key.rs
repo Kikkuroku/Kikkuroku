@@ -17,6 +17,9 @@ use crate::error::{CryptoError, CryptoResult};
 use crate::jwk::{EcCurve, Jwk, JwkParams, OkpCurve, ec_verification, rsa_parameters};
 use crate::jws::VerificationKey;
 use crate::random::{random_bytes, random_token};
+use crate::vocabulary::jwk::SIGNATURE_USE;
+
+const SYMMETRIC_KID_BYTES: usize = 16;
 
 /// A realm key parsed for use. Loading is comparatively expensive: keep loaded keys around
 /// (see [`KeyRing`](crate::KeyRing)).
@@ -129,7 +132,7 @@ impl SigningKey {
             params,
             kid: Some(self.kid.clone()),
             alg: Some(self.algorithm),
-            usage: Some("sig".to_owned()),
+            usage: Some(SIGNATURE_USE.to_owned()),
         })
     }
 }
@@ -187,7 +190,7 @@ pub fn generate_key(
 ) -> CryptoResult<RealmKey> {
     let material = generate_material(algorithm)?;
     let kid = match &material {
-        KeyMaterial::Symmetric(_) => random_token(16)?.expose().to_owned(),
+        KeyMaterial::Symmetric(_) => random_token(SYMMETRIC_KID_BYTES)?.expose().to_owned(),
         KeyMaterial::Pkcs8(_) => {
             let probe = RealmKey::new(
                 id,
@@ -231,14 +234,9 @@ fn generate_material(algorithm: KeyAlgorithm) -> CryptoResult<KeyMaterial> {
             .and_then(|pair| pair.to_pkcs8())
             .map(|document| pkcs8(document.as_ref()))
             .map_err(failed),
-        KeyAlgorithm::Hs256 => {
-            random_bytes(32).map(|bytes| KeyMaterial::Symmetric(Secret::new(base64url(&bytes))))
-        }
-        KeyAlgorithm::Hs384 => {
-            random_bytes(48).map(|bytes| KeyMaterial::Symmetric(Secret::new(base64url(&bytes))))
-        }
-        KeyAlgorithm::Hs512 => {
-            random_bytes(64).map(|bytes| KeyMaterial::Symmetric(Secret::new(base64url(&bytes))))
+        KeyAlgorithm::Hs256 | KeyAlgorithm::Hs384 | KeyAlgorithm::Hs512 => {
+            random_bytes(hmac_algorithm(algorithm).digest_algorithm().output_len())
+                .map(|bytes| KeyMaterial::Symmetric(Secret::new(base64url(&bytes))))
         }
     }
 }

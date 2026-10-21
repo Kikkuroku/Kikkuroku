@@ -1,0 +1,98 @@
+use kc_model::{Secret, User};
+
+/// What a step reports back to the flow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// Succeeded; `Some` identifies the user.
+    Success(Option<User>),
+    /// Show the page and wait for the user's answer.
+    Challenge(Page),
+    /// Failed in a way the user cannot fix in this flow.
+    Failure(Failure),
+    /// Did not apply; the flow goes on without it.
+    Attempted,
+}
+
+/// Why a flow cannot complete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Failure {
+    /// No step identified a user.
+    UnknownUser,
+    /// A required credential is missing and cannot be set up.
+    CredentialSetupRequired,
+    UserDisabled,
+    UserLocked,
+    /// No combination of steps succeeded.
+    NotAuthenticated,
+}
+
+/// A page shown to the user, rendered by the server's theme.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Page {
+    Login {
+        username: Option<String>,
+        message: Option<Message>,
+    },
+    Otp {
+        message: Option<Message>,
+    },
+    UpdatePassword {
+        message: Option<Message>,
+    },
+    ConfigureTotp {
+        secret: Secret,
+        provisioning_uri: String,
+        message: Option<Message>,
+    },
+    Error {
+        message: Message,
+    },
+}
+
+/// A message on a page; themes look up its text by [`Message::key`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Message {
+    InvalidCredentials,
+    AccountDisabled,
+    AccountTemporarilyLocked,
+    InvalidOtp,
+    MissingUsername,
+    MissingPassword,
+    PasswordMismatch,
+    PasswordPolicy,
+    SessionExpired,
+    AuthenticationFailed,
+}
+
+impl Message {
+    pub const fn key(self) -> &'static str {
+        use crate::vocabulary::message;
+        match self {
+            Self::InvalidCredentials => message::INVALID_CREDENTIALS,
+            Self::AccountDisabled => message::ACCOUNT_DISABLED,
+            Self::AccountTemporarilyLocked => message::ACCOUNT_TEMPORARILY_LOCKED,
+            Self::InvalidOtp => message::INVALID_OTP,
+            Self::MissingUsername => message::MISSING_USERNAME,
+            Self::MissingPassword => message::MISSING_PASSWORD,
+            Self::PasswordMismatch => message::PASSWORD_MISMATCH,
+            Self::PasswordPolicy => message::PASSWORD_POLICY,
+            Self::SessionExpired => message::SESSION_EXPIRED,
+            Self::AuthenticationFailed => message::AUTHENTICATION_FAILED,
+        }
+    }
+}
+
+impl From<Failure> for Message {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::UserDisabled => Self::AccountDisabled,
+            Failure::UserLocked => Self::AccountTemporarilyLocked,
+            Failure::UnknownUser | Failure::CredentialSetupRequired | Failure::NotAuthenticated => {
+                Self::AuthenticationFailed
+            }
+        }
+    }
+}

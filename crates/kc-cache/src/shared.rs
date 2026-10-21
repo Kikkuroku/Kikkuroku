@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
+use kc_model::duration::minutes;
 use kc_storage::StorageResult;
 use moka::sync::Cache;
 
@@ -12,6 +13,9 @@ use crate::epochs::{EpochScope, Epochs};
 use crate::key::CacheKey;
 
 type Value = Arc<dyn Any + Send + Sync>;
+
+const DEFAULT_MAX_ENTRIES: u64 = 100_000;
+const DEFAULT_TIME_TO_LIVE: Duration = minutes(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CacheConfig {
@@ -23,8 +27,8 @@ pub struct CacheConfig {
 impl Default for CacheConfig {
     fn default() -> Self {
         Self {
-            max_entries: 100_000,
-            time_to_live: Some(Duration::from_secs(300)),
+            max_entries: DEFAULT_MAX_ENTRIES,
+            time_to_live: Some(DEFAULT_TIME_TO_LIVE),
         }
     }
 }

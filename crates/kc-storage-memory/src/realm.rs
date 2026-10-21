@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use kc_model::{EntityKind, Realm, RealmContext, RealmId, RealmName};
+use kc_storage::vocabulary::field;
 use kc_storage::{RealmRepository, StorageError, StorageResult};
 
 use crate::state::{TenantState, ensure, inserted, require, require_all, sorted_by};
@@ -13,7 +14,7 @@ impl TenantState {
                 .realms
                 .values()
                 .any(|r| r.id != id && r.name == realm.name),
-            || StorageError::duplicate(kind, "name", &realm.name),
+            || StorageError::duplicate(kind, field::NAME, &realm.name),
         )?;
         realm
             .defaults

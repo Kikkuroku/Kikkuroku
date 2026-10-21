@@ -19,6 +19,14 @@ to Keycloak per stage: `docs/migration/` (update it with every stage).
 - Functional: immutable values, `with_*` builders and struct update syntax instead of mutation,
   iterator chains, `Option`/`Result` combinators and `?`, pure functions (ids and time passed
   in), side effects at the edges.
+- Abstractions on traits: behaviour behind small traits (one implementation per strategy or
+  variant, registries of `dyn Trait` for extension points, traits as ports for I/O such as
+  key sources or remote JWKS) instead of large functions matching on everything.
+- No inline string literals, magic numbers or separators: protocol vocabulary (parameter and
+  claim names, storage key prefixes, session notes), limits and separators are named
+  constants or enums in dedicated modules (e.g. `kc-oidc/src/vocabulary.rs`).
+- SQL is built with `sea-query` (tables and columns as `#[derive(Iden)]` enums) and run through
+  `sea-query-sqlx`; hand-written SQL only in migrations.
 - Types over flags and sentinels; validated newtypes; opaque error types with `kind()`.
 - Non-blocking I/O only: everything that touches the network, disk or database is async on
   tokio; CPU-heavy work (Argon2, key generation) runs in `spawn_blocking`; logs go through a

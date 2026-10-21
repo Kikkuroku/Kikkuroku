@@ -97,9 +97,7 @@ pub struct ClientSession {
     pub expires_at: Timestamp,
     pub redirect_uri: Option<Url>,
     pub scopes: BTreeSet<ClientScopeId>,
-    /// `jti` of the refresh token that may be used next (refresh token rotation).
-    pub refresh_token_id: Option<String>,
-    pub refresh_token_uses: u32,
+    pub refresh_tokens: RefreshTokenState,
     pub notes: StringMap,
 }
 
@@ -121,8 +119,7 @@ impl ClientSession {
             expires_at,
             redirect_uri: None,
             scopes: BTreeSet::new(),
-            refresh_token_id: None,
-            refresh_token_uses: 0,
+            refresh_tokens: RefreshTokenState::default(),
             notes: StringMap::new(),
         }
     }
@@ -138,3 +135,18 @@ impl ClientSession {
 }
 
 impl_realm_scoped!(ClientSession => ClientSession);
+
+/// Which refresh tokens of a client session are still usable under rotation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RefreshTokenState {
+    /// `jti` of the newest issued refresh token.
+    pub latest: Option<String>,
+    /// The refresh token presented last.
+    pub presented: Option<PresentedToken>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresentedToken {
+    pub id: String,
+    pub uses: u32,
+}

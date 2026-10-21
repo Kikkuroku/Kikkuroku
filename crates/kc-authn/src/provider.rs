@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+use std::fmt;
+use std::net::IpAddr;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use kc_model::{
+    AuthenticationSession, Client, FlowStep, ProviderId, Realm, StringMap, Timestamp, User,
+    UserSession,
+};
+use kc_storage::TenantTransaction;
+
+use crate::error::AuthResult;
+use crate::form::Form;
+use crate::outcome::Outcome;
+
+/// About the browser request a flow runs for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginRequest {
+    pub now: Timestamp,
+    pub ip_address: Option<IpAddr>,
+    /// The browser's live single sign-on session, when its cookie carried one.
+    pub sso: Option<UserSession>,
+}
+
+/// What a step works with.
+#[derive(Clone, Copy)]
+pub struct StepContext<'a> {
+    pub tx: &'a dyn TenantTransaction,
+    pub realm: &'a Realm,
+    pub client: &'a Client,
+    pub request: &'a LoginRequest,
+    pub session: &'a AuthenticationSession,
+    /// The user identified by earlier steps.
+    pub user: Option<&'a User>,
+    pub step: &'a FlowStep,
+    /// The steps of the flow `step` belongs to.
+    pub siblings: &'a [FlowStep],
+    pub config: Option<&'a StringMap>,
+    pub registry: &'a Registry,
+}
+
+impl fmt::Debug for StepContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StepContext")
+            .field("realm", &self.realm.name)
+            .field("client", &self.client.client_id)
+            .field("step", &self.step.id)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A step that checks something about the user.
+#[async_trait]
+pub trait Authenticator: Send + Sync {
+    /// Runs only after an earlier step identified the user.
+    fn requires_user(&self) -> bool;
+
+    /// Whether `user` has what the step checks, e.g. an OTP credential.
+    async fn configured_for(&self, _ctx: &StepContext<'_>, _user: &User) -> AuthResult<bool> {
+        Ok(true)
+    }
+
+    /// The required action that sets the step up for a user who is not configured.
+    fn setup_action(&self) -> Option<&'static str> {
+        None
+    }
+
+    async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome>;
+
+    /// Handles the answer to the page `authenticate` showed.
+    async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome>;
+}
+
+/// Decides whether the conditional sub-flow it belongs to runs.
+#[async_trait]
+pub trait Condition: Send + Sync {
+    async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool>;
+}
+
+#[derive(Clone)]
+pub enum Provider {
+    Authenticator(Arc<dyn Authenticator>),
+    Condition(Arc<dyn Condition>),
+}
+
+/// Flow step providers by id.
+#[derive(Clone, Default)]
+pub struct Registry {
+    providers: BTreeMap<ProviderId, Provider>,
+}
+
+impl Registry {
+    #[must_use]
+    pub fn with(self, id: ProviderId, provider: Provider) -> Self {
+        Self {
+            providers: self.providers.into_iter().chain([(id, provider)]).collect(),
+        }
+    }
+
+    pub fn get(&self, id: &ProviderId) -> Option<&Provider> {
+        self.providers.get(id)
+    }
+
+    pub fn is_condition(&self, id: &ProviderId) -> bool {
+        matches!(self.get(id), Some(Provider::Condition(_)))
+    }
+}
+
+impl fmt::Debug for Provider {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Authenticator(_) => "Authenticator",
+            Self::Condition(_) => "Condition",
+        })
+    }
+}
+
+impl fmt::Debug for Registry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Registry")
+            .field("providers", &self.providers.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}

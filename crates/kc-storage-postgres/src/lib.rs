@@ -3,6 +3,7 @@ mod repos;
 mod rows;
 mod session;
 mod tx;
+pub mod vocabulary;
 
 use async_trait::async_trait;
 use kc_model::{EntityKind, TenantContext};
@@ -12,6 +13,9 @@ use uuid::Uuid;
 
 use crate::session::Session;
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
+use crate::vocabulary::setting;
+
+const SET_LOCAL_SETTING: &str = "SELECT set_config($1, $2, true)";
 
 /// PostgreSQL [`Store`]. Connect as a role that owns the schema but is neither superuser nor
 /// `BYPASSRLS`, otherwise row-level security does not apply.
@@ -53,7 +57,8 @@ impl Store for PgStore {
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
             .await
             .map_err(StorageError::backend)?;
-        sqlx::query("SELECT set_config('kc.tenant_id', $1, true)")
+        sqlx::query(SET_LOCAL_SETTING)
+            .bind(setting::TENANT_ID)
             .bind(tenant_id.to_string())
             .execute(&mut *tx)
             .await
@@ -74,7 +79,9 @@ impl Store for PgStore {
 
     async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
         let mut tx = self.pool.begin().await.map_err(StorageError::backend)?;
-        sqlx::query("SELECT set_config('kc.system', 'on', true)")
+        sqlx::query(SET_LOCAL_SETTING)
+            .bind(setting::SYSTEM)
+            .bind(setting::ON)
             .execute(&mut *tx)
             .await
             .map_err(StorageError::backend)?;

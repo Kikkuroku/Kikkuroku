@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use kc_model::{ClientId, EntityKind, RealmContext, UserConsent, UserId};
+use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{StorageError, StorageResult, UserConsentRepository};
 use sqlx::postgres::PgRow;
 use sqlx::types::Json;
@@ -145,7 +146,10 @@ impl UserConsentRepository for PgTenantTransaction {
             .execute(&mut *conn)
             .await?;
             touched(&result, || {
-                StorageError::not_found(KIND, format!("{}/{}", consent.user_id, consent.client_id))
+                StorageError::not_found(
+                    KIND,
+                    format!("{}{COMPOSITE_ID}{}", consent.user_id, consent.client_id),
+                )
             })?;
             replace_scopes(conn, scope, &consent).await?;
             Ok(consent)

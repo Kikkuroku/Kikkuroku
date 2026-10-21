@@ -1,5 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{ClientId, EntityKind, RealmContext, RealmId, UserConsent, UserId};
+use kc_storage::vocabulary::field;
+use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{StorageError, StorageResult, UserConsentRepository};
 
 use crate::state::{TenantState, ensure, in_realm, require, require_all};
@@ -18,7 +20,7 @@ impl TenantState {
         self.check_consent(&consent)?;
         let key = (consent.user_id, consent.client_id);
         ensure(!self.consents.contains_key(&key), || {
-            StorageError::duplicate(EntityKind::UserConsent, "client", consent.client_id)
+            StorageError::duplicate(EntityKind::UserConsent, field::CLIENT, consent.client_id)
         })?;
         Ok((
             Self {
@@ -34,7 +36,7 @@ impl TenantState {
         in_realm(&self.consents, consent.realm_id, &key).ok_or_else(|| {
             StorageError::not_found(
                 EntityKind::UserConsent,
-                format!("{}/{}", consent.user_id, consent.client_id),
+                format!("{}{COMPOSITE_ID}{}", consent.user_id, consent.client_id),
             )
         })?;
         self.check_consent(&consent)?;

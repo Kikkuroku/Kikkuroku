@@ -58,6 +58,15 @@ pub async fn effective_roles(
     role_closure(tx, realm, BTreeSet::new(), roots).await
 }
 
+/// `roots` together with every role reachable through composites, loaded from storage.
+pub async fn expand_roles(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    roots: BTreeSet<RoleId>,
+) -> StorageResult<BTreeSet<RoleId>> {
+    role_closure(tx, realm, BTreeSet::new(), roots).await
+}
+
 fn role_closure(
     tx: &dyn TenantTransaction,
     realm: RealmContext,

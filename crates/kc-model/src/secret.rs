@@ -3,6 +3,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationError;
+use crate::vocabulary::separator::PHC_FIELD;
+
+const REDACTED: &str = "***";
 
 /// `Debug` output is redacted.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,7 +26,7 @@ impl Secret {
 
 impl fmt::Debug for Secret {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Secret(***)")
+        write!(f, "Secret({REDACTED})")
     }
 }
 
@@ -35,7 +38,7 @@ pub struct SecretHash(String);
 impl SecretHash {
     pub fn from_phc(phc: impl Into<String>) -> Result<Self, ValidationError> {
         Some(phc.into())
-            .filter(|phc| phc.starts_with('$') && phc.len() > 1)
+            .filter(|phc| phc.len() > PHC_FIELD.len() && phc.starts_with(PHC_FIELD))
             .map(Self)
             .ok_or_else(|| ValidationError::malformed("secret hash", "expected a PHC string"))
     }
@@ -62,8 +65,8 @@ impl From<SecretHash> for String {
 
 impl fmt::Debug for SecretHash {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let algorithm = self.0.split('$').nth(1).unwrap_or_default();
-        write!(f, "SecretHash(${algorithm}$***)")
+        let algorithm = self.0.split(PHC_FIELD).nth(1).unwrap_or_default();
+        write!(f, "SecretHash({PHC_FIELD}{algorithm}{PHC_FIELD}{REDACTED})")
     }
 }
 

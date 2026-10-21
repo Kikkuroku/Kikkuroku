@@ -1,0 +1,22 @@
+//! Names shared by the storage backends.
+
+/// Fields named in `Duplicate` errors.
+pub mod field {
+    pub const ID: &str = "id";
+    pub const NAME: &str = "name";
+    pub const ALIAS: &str = "alias";
+    pub const CLIENT_ID: &str = "client_id";
+    pub const CLIENT: &str = "client";
+    pub const DOMAIN: &str = "domain";
+    pub const EMAIL: &str = "email";
+    pub const USERNAME: &str = "username";
+    pub const SERVICE_ACCOUNT_CLIENT: &str = "service account client";
+    pub const KID: &str = "kid";
+    pub const SUBJECT: &str = "subject";
+    pub const IDENTITY_PROVIDER: &str = "identity provider";
+}
+
+pub mod separator {
+    /// Between the parts of a composite id in errors, e.g. `<user id>/<client id>`.
+    pub const COMPOSITE_ID: &str = "/";
+}

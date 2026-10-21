@@ -1,0 +1,41 @@
+//! Route paths and URL pieces.
+
+pub(crate) const HEALTH_LIVE: &str = "/health/live";
+pub(crate) const HEALTH_READY: &str = "/health/ready";
+
+/// Path parameters.
+pub(crate) mod param {
+    pub(crate) const TENANT: &str = "tenant";
+    pub(crate) const REALM: &str = "realm";
+}
+
+/// Prefix of tenant routes in path resolution mode.
+pub(crate) const TENANT_SCOPE: &str = "/t/{tenant}";
+pub(crate) const TENANT_SEGMENT: &str = "t";
+pub(crate) const REALM_SCOPE: &str = "/realms/{realm}";
+pub(crate) const REALMS_SEGMENT: &str = "realms";
+
+/// Relative to a realm.
+pub(crate) const DISCOVERY: &str = "/.well-known/openid-configuration";
+pub(crate) const OIDC: &str = "/protocol/openid-connect";
+
+/// Relative to [`OIDC`].
+pub(crate) mod oidc {
+    pub(crate) const CERTS: &str = "/certs";
+    pub(crate) const TOKEN: &str = "/token";
+    pub(crate) const INTROSPECT: &str = "/token/introspect";
+    pub(crate) const REVOKE: &str = "/revoke";
+    pub(crate) const USERINFO: &str = "/userinfo";
+}
+
+pub(crate) mod separator {
+    pub(crate) const PATH: &str = "/";
+    pub(crate) const PORT: char = ':';
+    pub(crate) const HOST_LABEL: char = '.';
+    pub(crate) const SCHEME: &str = "://";
+}
+
+/// A realm-relative route: `/realms/{realm}` followed by `parts`.
+pub(crate) fn realm_route(parts: &[&str]) -> String {
+    [REALM_SCOPE].iter().chain(parts).copied().collect()
+}

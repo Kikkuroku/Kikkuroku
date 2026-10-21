@@ -1,0 +1,210 @@
+//! Names shared between the domain model, realm bootstrap and the protocols.
+
+/// OpenID Connect and JWT claim names.
+pub mod claim {
+    pub const ISSUER: &str = "iss";
+    pub const SUBJECT: &str = "sub";
+    pub const AUDIENCE: &str = "aud";
+    pub const EXPIRES_AT: &str = "exp";
+    pub const ISSUED_AT: &str = "iat";
+    pub const NOT_BEFORE: &str = "nbf";
+    pub const JWT_ID: &str = "jti";
+    pub const TYPE: &str = "typ";
+    pub const AUTHORIZED_PARTY: &str = "azp";
+    pub const CLIENT_ID: &str = "client_id";
+    pub const SESSION_ID: &str = "sid";
+    pub const SCOPE: &str = "scope";
+    pub const NONCE: &str = "nonce";
+    pub const ACCESS_TOKEN_HASH: &str = "at_hash";
+    pub const CODE_HASH: &str = "c_hash";
+    pub const AUTH_TIME: &str = "auth_time";
+    pub const ACR: &str = "acr";
+    pub const NAME: &str = "name";
+    pub const GIVEN_NAME: &str = "given_name";
+    pub const FAMILY_NAME: &str = "family_name";
+    pub const MIDDLE_NAME: &str = "middle_name";
+    pub const NICKNAME: &str = "nickname";
+    pub const PREFERRED_USERNAME: &str = "preferred_username";
+    pub const PROFILE: &str = "profile";
+    pub const PICTURE: &str = "picture";
+    pub const WEBSITE: &str = "website";
+    pub const GENDER: &str = "gender";
+    pub const BIRTHDATE: &str = "birthdate";
+    pub const ZONEINFO: &str = "zoneinfo";
+    pub const LOCALE: &str = "locale";
+    pub const UPDATED_AT: &str = "updated_at";
+    pub const EMAIL: &str = "email";
+    pub const EMAIL_VERIFIED: &str = "email_verified";
+    pub const PHONE_NUMBER: &str = "phone_number";
+    pub const PHONE_NUMBER_VERIFIED: &str = "phone_number_verified";
+    pub const ADDRESS: &str = "address";
+    pub const ALLOWED_ORIGINS: &str = "allowed-origins";
+    pub const REALM_ROLES: &str = "realm_access.roles";
+    pub const CLIENT_ROLES: &str = "resource_access.${client_id}.roles";
+    pub const ORGANIZATION: &str = "organization";
+    /// Member of a detailed organization claim.
+    pub const ORGANIZATION_ID: &str = "id";
+
+    /// Members of the `address` claim (OIDC Core 5.1.1).
+    pub mod address {
+        pub const FORMATTED: &str = "formatted";
+        pub const STREET_ADDRESS: &str = "street_address";
+        pub const LOCALITY: &str = "locality";
+        pub const REGION: &str = "region";
+        pub const POSTAL_CODE: &str = "postal_code";
+        pub const COUNTRY: &str = "country";
+    }
+}
+
+/// User profile attribute names.
+pub mod attribute {
+    pub const USERNAME: &str = "username";
+    pub const EMAIL: &str = "email";
+    pub const FIRST_NAME: &str = "firstName";
+    pub const LAST_NAME: &str = "lastName";
+    pub const MIDDLE_NAME: &str = "middleName";
+    pub const NICKNAME: &str = "nickname";
+    pub const PROFILE: &str = "profile";
+    pub const PICTURE: &str = "picture";
+    pub const WEBSITE: &str = "website";
+    pub const GENDER: &str = "gender";
+    pub const BIRTHDATE: &str = "birthdate";
+    pub const ZONEINFO: &str = "zoneinfo";
+    pub const LOCALE: &str = "locale";
+    pub const UPDATED_AT: &str = "updatedAt";
+    pub const PHONE_NUMBER: &str = "phoneNumber";
+    pub const PHONE_NUMBER_VERIFIED: &str = "phoneNumberVerified";
+
+    /// Attributes the `address` claim is built from.
+    pub mod address {
+        pub const FORMATTED: &str = "formatted";
+        pub const STREET: &str = "street";
+        pub const LOCALITY: &str = "locality";
+        pub const REGION: &str = "region";
+        pub const POSTAL_CODE: &str = "postal_code";
+        pub const COUNTRY: &str = "country";
+    }
+}
+
+/// Scope values with a protocol meaning, and the built-in client scopes.
+pub mod scope {
+    /// Asks for an ID token; not a client scope.
+    pub const OPENID: &str = "openid";
+    pub const BASIC: &str = "basic";
+    pub const PROFILE: &str = "profile";
+    pub const EMAIL: &str = "email";
+    pub const ROLES: &str = "roles";
+    pub const WEB_ORIGINS: &str = "web-origins";
+    pub const ACR: &str = "acr";
+    pub const ADDRESS: &str = "address";
+    pub const PHONE: &str = "phone";
+    pub const OFFLINE_ACCESS: &str = "offline_access";
+    pub const ORGANIZATION: &str = "organization";
+}
+
+/// Built-in realm roles.
+pub mod role {
+    pub const OFFLINE_ACCESS: &str = "offline_access";
+    /// Followed by the lower-cased realm name.
+    pub const DEFAULT_ROLES_PREFIX: &str = "default-roles-";
+}
+
+/// `grant_type` values (RFC 6749, RFC 8628, RFC 8693, OpenID CIBA).
+pub mod grant_type {
+    pub const AUTHORIZATION_CODE: &str = "authorization_code";
+    pub const REFRESH_TOKEN: &str = "refresh_token";
+    pub const CLIENT_CREDENTIALS: &str = "client_credentials";
+    pub const DEVICE_CODE: &str = "urn:ietf:params:oauth:grant-type:device_code";
+    pub const CIBA: &str = "urn:openid:params:grant-type:ciba";
+    pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
+}
+
+/// Aliases of the built-in authentication flows.
+pub mod flow {
+    pub const BROWSER: &str = "browser";
+    pub const REGISTRATION: &str = "registration";
+    pub const RESET_CREDENTIALS: &str = "reset-credentials";
+    pub const CLIENTS: &str = "clients";
+}
+
+/// Provider ids of the built-in authenticators and forms.
+pub mod authenticator {
+    pub const COOKIE: &str = "auth-cookie";
+    pub const IDENTITY_PROVIDER_REDIRECTOR: &str = "identity-provider-redirector";
+    pub const ORGANIZATION: &str = "organization";
+    pub const CONDITIONAL_USER_CONFIGURED: &str = "conditional-user-configured";
+    pub const CONDITIONAL_CREDENTIAL: &str = "conditional-credential";
+    pub const USERNAME_PASSWORD_FORM: &str = "auth-username-password-form";
+    pub const OTP_FORM: &str = "auth-otp-form";
+    pub const WEBAUTHN: &str = "webauthn-authenticator";
+    pub const RECOVERY_CODE_FORM: &str = "auth-recovery-authn-code-form";
+    pub const REGISTRATION_PAGE_FORM: &str = "registration-page-form";
+    pub const REGISTRATION_USER_CREATION: &str = "registration-user-creation";
+    pub const REGISTRATION_PASSWORD: &str = "registration-password-action";
+    pub const REGISTRATION_RECAPTCHA: &str = "registration-recaptcha-action";
+    pub const REGISTRATION_TERMS_AND_CONDITIONS: &str = "registration-terms-and-conditions";
+    pub const RESET_CREDENTIALS_CHOOSE_USER: &str = "reset-credentials-choose-user";
+    pub const RESET_CREDENTIAL_EMAIL: &str = "reset-credential-email";
+    pub const RESET_PASSWORD: &str = "reset-password";
+    pub const RESET_OTP: &str = "reset-otp";
+    pub const CLIENT_SECRET: &str = "client-secret";
+    pub const CLIENT_JWT: &str = "client-jwt";
+
+    /// Configuration keys of authenticators.
+    pub mod config {
+        /// `conditional-credential`: the credential types the condition looks at.
+        pub const CREDENTIALS: &str = "credentials";
+        /// `conditional-credential`: whether the user must (`true`) or must not (`false`) have
+        /// one of the credentials.
+        pub const INCLUDED: &str = "included";
+    }
+}
+
+/// Aliases (and provider ids) of the built-in required actions.
+pub mod required_action {
+    pub const TERMS_AND_CONDITIONS: &str = "terms-and-conditions";
+    pub const UPDATE_PROFILE: &str = "update-profile";
+    pub const VERIFY_EMAIL: &str = "verify-email";
+    pub const CONFIGURE_TOTP: &str = "configure-totp";
+    pub const UPDATE_PASSWORD: &str = "update-password";
+    pub const DELETE_ACCOUNT: &str = "delete-account";
+    pub const UPDATE_EMAIL: &str = "update-email";
+    pub const WEBAUTHN_REGISTER: &str = "webauthn-register";
+    pub const WEBAUTHN_REGISTER_PASSWORDLESS: &str = "webauthn-register-passwordless";
+    pub const VERIFY_PROFILE: &str = "verify-profile";
+    pub const DELETE_CREDENTIAL: &str = "delete-credential";
+    pub const IDP_LINK: &str = "idp-link";
+    pub const CONFIGURE_RECOVERY_CODES: &str = "configure-recovery-codes";
+    pub const UPDATE_LOCALE: &str = "update-locale";
+}
+
+/// Credential type names in configuration values.
+pub mod credential_type {
+    pub const PASSKEY: &str = "passkey";
+}
+
+/// Boolean values in string configuration maps.
+pub mod config_value {
+    pub const TRUE: &str = "true";
+    pub const FALSE: &str = "false";
+}
+
+/// URL schemes.
+pub mod url_scheme {
+    pub const HTTP: &str = "http";
+    pub const HTTPS: &str = "https";
+}
+
+/// Separators inside names and paths.
+pub mod separator {
+    /// Between the segments of a group path; paths also start with it.
+    pub const GROUP_PATH: char = '/';
+    /// Between the values of a space-delimited parameter such as `scope`.
+    pub const SPACE_DELIMITED: &str = " ";
+    /// Between local part and domain of an e-mail address.
+    pub const EMAIL_DOMAIN: char = '@';
+    /// Between the labels of a domain name.
+    pub const DOMAIN_LABEL: char = '.';
+    /// Before each field of a PHC string (`$<algorithm>$...`).
+    pub const PHC_FIELD: &str = "$";
+}

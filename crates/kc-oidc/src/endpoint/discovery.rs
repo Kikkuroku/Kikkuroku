@@ -1,0 +1,97 @@
+use kc_crypto::KeyRing;
+use kc_model::vocabulary::scope::OPENID;
+use kc_model::{ClientScope, GrantType, KeyAlgorithm};
+use serde::Serialize;
+
+use crate::vocabulary::{metadata, pkce};
+
+/// Algorithms accepted for client assertions.
+const ASSERTION_ALGORITHMS: [KeyAlgorithm; 10] = [
+    KeyAlgorithm::Rs256,
+    KeyAlgorithm::Rs384,
+    KeyAlgorithm::Rs512,
+    KeyAlgorithm::Ps256,
+    KeyAlgorithm::Ps384,
+    KeyAlgorithm::Ps512,
+    KeyAlgorithm::Es256,
+    KeyAlgorithm::Es384,
+    KeyAlgorithm::Es512,
+    KeyAlgorithm::EdDsa,
+];
+
+const AUTHENTICATED_METHODS: [&str; 3] = [
+    metadata::AUTH_METHOD_CLIENT_SECRET_BASIC,
+    metadata::AUTH_METHOD_CLIENT_SECRET_POST,
+    metadata::AUTH_METHOD_PRIVATE_KEY_JWT,
+];
+
+/// URLs of a realm's endpoints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoints {
+    pub token: String,
+    pub introspection: String,
+    pub revocation: String,
+    pub userinfo: String,
+    pub jwks: String,
+}
+
+/// OpenID Provider metadata (OpenID Connect Discovery 1.0, RFC 8414).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProviderMetadata {
+    pub issuer: String,
+    pub token_endpoint: String,
+    pub introspection_endpoint: String,
+    pub revocation_endpoint: String,
+    pub userinfo_endpoint: String,
+    pub jwks_uri: String,
+    pub grant_types_supported: Vec<&'static str>,
+    pub response_types_supported: Vec<&'static str>,
+    pub subject_types_supported: Vec<&'static str>,
+    pub id_token_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    pub token_endpoint_auth_methods_supported: Vec<&'static str>,
+    pub token_endpoint_auth_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    pub introspection_endpoint_auth_methods_supported: Vec<&'static str>,
+    pub revocation_endpoint_auth_methods_supported: Vec<&'static str>,
+    pub scopes_supported: Vec<String>,
+    pub code_challenge_methods_supported: Vec<&'static str>,
+}
+
+impl ProviderMetadata {
+    pub fn new(
+        issuer: &str,
+        endpoints: Endpoints,
+        grant_types: impl IntoIterator<Item = GrantType>,
+        keys: &KeyRing,
+        scopes: &[ClientScope],
+    ) -> Self {
+        let signing: Vec<KeyAlgorithm> =
+            keys.jwks().keys.iter().filter_map(|key| key.alg).collect();
+        Self {
+            issuer: issuer.to_owned(),
+            token_endpoint: endpoints.token,
+            introspection_endpoint: endpoints.introspection,
+            revocation_endpoint: endpoints.revocation,
+            userinfo_endpoint: endpoints.userinfo,
+            jwks_uri: endpoints.jwks,
+            grant_types_supported: grant_types.into_iter().map(GrantType::as_str).collect(),
+            response_types_supported: vec![metadata::RESPONSE_TYPE_CODE],
+            subject_types_supported: vec![metadata::SUBJECT_TYPE_PUBLIC],
+            id_token_signing_alg_values_supported: signing,
+            token_endpoint_auth_methods_supported: AUTHENTICATED_METHODS
+                .into_iter()
+                .chain([metadata::AUTH_METHOD_NONE])
+                .collect(),
+            token_endpoint_auth_signing_alg_values_supported: ASSERTION_ALGORITHMS.to_vec(),
+            introspection_endpoint_auth_methods_supported: AUTHENTICATED_METHODS.to_vec(),
+            revocation_endpoint_auth_methods_supported: AUTHENTICATED_METHODS
+                .into_iter()
+                .chain([metadata::AUTH_METHOD_NONE])
+                .collect(),
+            scopes_supported: [OPENID.to_owned()]
+                .into_iter()
+                .chain(scopes.iter().map(|scope| scope.name.to_string()))
+                .collect(),
+            code_challenge_methods_supported: vec![pkce::S256],
+        }
+    }
+}

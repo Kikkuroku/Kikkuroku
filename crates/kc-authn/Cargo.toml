@@ -1,0 +1,26 @@
+[package]
+name = "kc-authn"
+description = "Authentication flows: the flow engine, authenticators and conditions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+futures.workspace = true
+kc-core.workspace = true
+kc-crypto.workspace = true
+kc-model.workspace = true
+kc-storage.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+url.workspace = true
+kc-storage-memory.workspace = true
+
+[lints]
+workspace = true

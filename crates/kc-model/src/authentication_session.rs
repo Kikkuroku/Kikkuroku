@@ -1,0 +1,195 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+use crate::context::{RealmContext, impl_realm_scoped};
+use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantId, UserId};
+use crate::names::{Alias, Locale};
+use crate::secret::SecretHash;
+use crate::{StringMap, Timestamp, serde_util};
+
+/// A login in progress: one authorization request in one browser, until it yields an
+/// authorization code or expires. Storage treats it as missing once `expires_at` passed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthenticationSession {
+    pub id: AuthenticationSessionId,
+    pub tenant_id: TenantId,
+    pub realm_id: RealmId,
+    /// Hash of the secret in the browser's cookie; requests without it cannot continue the
+    /// session.
+    pub browser: SecretHash,
+    pub client_id: ClientId,
+    pub request: AuthorizationRequest,
+    pub progress: FlowProgress,
+    /// The user once an authenticator identified them.
+    pub user_id: Option<UserId>,
+    /// Required actions the user still has to complete in this session.
+    pub required_actions: BTreeSet<Alias>,
+    pub notes: StringMap,
+    pub created_at: Timestamp,
+    pub expires_at: Timestamp,
+    /// Incremented by storage on every update; updating a stale version fails.
+    pub version: u64,
+}
+
+impl AuthenticationSession {
+    #[must_use]
+    pub fn new(
+        id: AuthenticationSessionId,
+        realm: RealmContext,
+        browser: SecretHash,
+        client_id: ClientId,
+        request: AuthorizationRequest,
+        created_at: Timestamp,
+        expires_at: Timestamp,
+    ) -> Self {
+        Self {
+            id,
+            tenant_id: realm.tenant_id(),
+            realm_id: realm.realm_id(),
+            browser,
+            client_id,
+            request,
+            progress: FlowProgress::default(),
+            user_id: None,
+            required_actions: BTreeSet::new(),
+            notes: StringMap::new(),
+            created_at,
+            expires_at,
+            version: 0,
+        }
+    }
+
+    pub fn is_expired(&self, now: Timestamp) -> bool {
+        now >= self.expires_at
+    }
+}
+
+impl_realm_scoped!(AuthenticationSession => AuthenticationSession);
+
+/// A validated authorization request (RFC 6749 4.1.1, OpenID Connect Core 3.1.2.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthorizationRequest {
+    pub redirect_uri: Url,
+    /// The `scope` parameter as sent.
+    pub scope: Option<String>,
+    pub state: Option<String>,
+    pub nonce: Option<String>,
+    /// PKCE `S256` challenge.
+    pub code_challenge: Option<String>,
+    pub response_mode: ResponseMode,
+    pub prompt: BTreeSet<Prompt>,
+    #[serde(with = "serde_util::option_secs")]
+    pub max_age: Option<Duration>,
+    pub login_hint: Option<String>,
+    pub acr_values: Vec<String>,
+    pub ui_locales: Vec<Locale>,
+}
+
+impl AuthorizationRequest {
+    #[must_use]
+    pub fn new(redirect_uri: Url) -> Self {
+        Self {
+            redirect_uri,
+            scope: None,
+            state: None,
+            nonce: None,
+            code_challenge: None,
+            response_mode: ResponseMode::default(),
+            prompt: BTreeSet::new(),
+            max_age: None,
+            login_hint: None,
+            acr_values: Vec::new(),
+            ui_locales: Vec::new(),
+        }
+    }
+}
+
+/// How the authorization response reaches the client (OAuth 2.0 Multiple Response Types,
+/// Form Post Response Mode).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResponseMode {
+    #[default]
+    Query,
+    Fragment,
+    FormPost,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Prompt {
+    /// Fail instead of showing any page.
+    None,
+    /// Authenticate again even with a live session.
+    Login,
+    Consent,
+    SelectAccount,
+}
+
+/// Where a session is in its authentication flow.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlowProgress {
+    pub statuses: BTreeMap<FlowStepId, StepStatus>,
+    /// The step whose page is shown, when the flow waits for the user.
+    pub current: Option<FlowStepId>,
+}
+
+impl FlowProgress {
+    #[must_use]
+    pub fn with_status(self, step: FlowStepId, status: StepStatus) -> Self {
+        Self {
+            statuses: self
+                .statuses
+                .into_iter()
+                .filter(|(existing, _)| *existing != step)
+                .chain([(step, status)])
+                .collect(),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn waiting_at(self, step: Option<FlowStepId>) -> Self {
+        Self {
+            current: step,
+            ..self
+        }
+    }
+
+    pub fn status(&self, step: FlowStepId) -> Option<StepStatus> {
+        self.statuses.get(&step).copied()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepStatus {
+    Success,
+    Failed,
+    /// Waiting for the user's answer to the step's page.
+    Challenged,
+    /// Tried without success; the flow moved on.
+    Attempted,
+    Skipped,
+    /// Not configured for the user; a required action sets it up.
+    SetupRequired,
+    ConditionTrue,
+    ConditionFalse,
+}
+
+impl StepStatus {
+    /// The step does not run again.
+    pub const fn is_processed(self) -> bool {
+        matches!(
+            self,
+            Self::Success | Self::Failed | Self::Skipped | Self::SetupRequired
+        )
+    }
+
+    pub const fn is_satisfied(self) -> bool {
+        matches!(self, Self::Success | Self::SetupRequired)
+    }
+}

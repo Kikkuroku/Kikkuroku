@@ -1,10 +1,12 @@
 mod authentication;
+mod authentication_session;
 mod client;
 mod client_initial_access;
 mod client_scope;
 mod component;
 mod context;
 mod credential;
+pub mod duration;
 mod error;
 mod event;
 mod group;
@@ -25,15 +27,19 @@ mod session;
 mod state;
 mod tenant;
 mod user;
+pub mod vocabulary;
 
 use std::collections::BTreeMap;
 
 pub use authentication::{
     AuthenticationFlow, FlowKind, FlowStep, Requirement, StepAction, SubFlow,
 };
+pub use authentication_session::{
+    AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt, ResponseMode, StepStatus,
+};
 pub use client::{
-    BackchannelLogout, Client, ClientAuthentication, ClientProtocol, ClientSecret, GrantType,
-    JwksSource, OidcSettings, StoredSecret, WebOrigins,
+    AccessTokenFormat, BackchannelLogout, Client, ClientAuthentication, ClientProtocol,
+    ClientSecret, GrantType, JwksSource, OidcSettings, StoredSecret, WebOrigins,
 };
 pub use client_initial_access::ClientInitialAccess;
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding};
@@ -57,13 +63,20 @@ pub use organization::{
     IdentityProviderLink, InvitationStatus, MembershipType, Organization, OrganizationDomain,
     OrganizationInvitation, OrganizationMember,
 };
-pub use protocol_mapper::{ProtocolMapper, ProtocolMappers};
+pub use protocol_mapper::{
+    Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,
+    GroupsClaim, HardcodedClaim, HardcodedRole, Mapping, OrganizationFormat, OrganizationsClaim,
+    ProtocolMapper, ProtocolMappers, RealmRolesClaim, RoleRename, SessionNoteClaim, TokenTarget,
+    UserClaim, UserField,
+};
 pub use realm::Realm;
 pub use required_action::RequiredAction;
 pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use secret::{Secret, SecretHash};
-pub use session::{BrokerSession, ClientSession, SessionKind, UserSession};
+pub use session::{
+    BrokerSession, ClientSession, PresentedToken, RefreshTokenState, SessionKind, UserSession,
+};
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::Tenant;
 pub use user::{FederatedIdentity, User, UserConsent, UserEmail, UserOrigin};

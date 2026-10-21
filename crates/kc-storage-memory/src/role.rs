@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmId, Role, RoleContainer, RoleId, RoleName};
+use kc_storage::vocabulary::field;
 use kc_storage::{Page, RoleRepository, StorageError, StorageResult};
 
 use crate::state::{
@@ -25,7 +26,7 @@ impl TenantState {
                     && r.container == role.container
                     && r.name == role.name
             }),
-            || StorageError::duplicate(kind, "name", &role.name),
+            || StorageError::duplicate(kind, field::NAME, &role.name),
         )?;
         ensure(!role.composites.contains(&role.id), || {
             StorageError::constraint(kind, "a role cannot be its own composite")

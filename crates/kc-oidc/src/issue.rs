@@ -1,0 +1,206 @@
+use std::collections::BTreeSet;
+
+use chrono::TimeDelta;
+use kc_crypto::{KeyRing, SigningKey, token_hash};
+use kc_model::realm::SignatureAlgorithm;
+use kc_model::vocabulary::claim;
+use kc_model::{
+    AccessTokenFormat, ClientSession, KeyAlgorithm, ProtocolMapper, Realm, Timestamp, TokenTarget,
+};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::claims::{MapperRegistry, TokenSubject};
+use crate::error::{OAuthError, OAuthResult, Reason};
+use crate::scope::GrantedScopes;
+use crate::token::{AccessToken, IdToken, RefreshToken, TokenClaims, sign, unreserved};
+use crate::vocabulary::BEARER;
+
+/// Signs the tokens of one response: the issuer identifier, the realm's keys and the time.
+#[derive(Debug, Clone, Copy)]
+pub struct Issuer<'a> {
+    pub url: &'a str,
+    pub keys: &'a KeyRing,
+    pub now: Timestamp,
+}
+
+/// What a set of tokens is issued for.
+#[derive(Debug, Clone, Copy)]
+pub struct Issuance<'a> {
+    pub realm: &'a Realm,
+    pub subject: &'a TokenSubject,
+    pub scopes: &'a GrantedScopes,
+    pub client_session: Option<&'a ClientSession>,
+    pub mappers: &'a [&'a ProtocolMapper],
+    pub registry: &'a MapperRegistry,
+}
+
+/// A signed token with its claims.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signed<T> {
+    pub token: String,
+    pub claims: T,
+}
+
+/// The tokens of a successful token response (RFC 6749 section 5.1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TokenResponse {
+    pub access_token: String,
+    pub token_type: &'static str,
+    pub expires_in: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_expires_in: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub scope: String,
+}
+
+impl Issuer<'_> {
+    pub fn access_token(&self, issuance: &Issuance<'_>) -> OAuthResult<Signed<AccessToken>> {
+        let subject = issuance.subject;
+        let target = match subject
+            .client
+            .oidc()
+            .map(|settings| settings.access_token_format)
+        {
+            Some(AccessTokenFormat::Lightweight) => TokenTarget::LightweightAccessToken,
+            Some(AccessTokenFormat::Full) | None => TokenTarget::AccessToken,
+        };
+        let (claims, audiences) = issuance
+            .registry
+            .map_claims(issuance.mappers.iter().copied(), target, subject)
+            .into_parts();
+        let claims = AccessToken {
+            iss: self.url.to_owned(),
+            aud: audiences,
+            exp: self.access_token_expiry(issuance).timestamp(),
+            iat: self.now.timestamp(),
+            jti: new_jti(),
+            client_id: subject.client.client_id.clone(),
+            sid: subject.session.as_ref().map(|session| session.id),
+            scope: issuance.scopes.scope_claim(),
+            claims: unreserved(claims, &[]),
+        };
+        signed(claims, self.signing_key(issuance)?)
+    }
+
+    /// An ID token accompanying `access_token` and, from an authorization response, `code`.
+    pub fn id_token(
+        &self,
+        issuance: &Issuance<'_>,
+        nonce: Option<&str>,
+        access_token: Option<&str>,
+        code: Option<&str>,
+    ) -> OAuthResult<Signed<IdToken>> {
+        let subject = issuance.subject;
+        let key = self.signing_key(issuance)?;
+        let (claims, _) = issuance
+            .registry
+            .map_claims(
+                issuance.mappers.iter().copied(),
+                TokenTarget::IdToken,
+                subject,
+            )
+            .into_parts();
+        let hash = |value: &str| token_hash(key.algorithm(), value);
+        let claims = IdToken {
+            iss: self.url.to_owned(),
+            sub: subject.user.id,
+            aud: BTreeSet::from([subject.client.client_id.to_string()]),
+            exp: self.access_token_expiry(issuance).timestamp(),
+            iat: self.now.timestamp(),
+            jti: new_jti(),
+            azp: subject.client.client_id.clone(),
+            sid: subject.session.as_ref().map(|session| session.id),
+            nonce: nonce.map(str::to_owned),
+            at_hash: access_token.map(hash),
+            c_hash: code.map(hash),
+            claims: unreserved(claims, &[claim::SUBJECT]),
+        };
+        signed(claims, key)
+    }
+
+    /// A refresh token valid as long as the client session; `scope` is the original grant's.
+    pub fn refresh_token(
+        &self,
+        issuance: &Issuance<'_>,
+        client_session: &ClientSession,
+        scope: String,
+    ) -> OAuthResult<Signed<RefreshToken>> {
+        let key = self
+            .keys
+            .signer(KeyAlgorithm::Hs512)
+            .ok_or_else(|| OAuthError::from(Reason::NoSigningKey))?;
+        let claims = RefreshToken {
+            iss: self.url.to_owned(),
+            sub: issuance.subject.user.id,
+            exp: client_session.expires_at.timestamp(),
+            iat: self.now.timestamp(),
+            jti: new_jti(),
+            client_id: issuance.subject.client.client_id.clone(),
+            sid: client_session.user_session_id,
+            scope,
+        };
+        signed(claims, key)
+    }
+
+    /// The response for `access_token` and optional companions.
+    pub fn response(
+        &self,
+        access_token: Signed<AccessToken>,
+        refresh_token: Option<Signed<RefreshToken>>,
+        id_token: Option<Signed<IdToken>>,
+    ) -> TokenResponse {
+        let seconds_left = |exp: i64| (exp - self.now.timestamp()).max(0);
+        TokenResponse {
+            expires_in: seconds_left(access_token.claims.exp),
+            scope: access_token.claims.scope,
+            access_token: access_token.token,
+            token_type: BEARER,
+            refresh_expires_in: refresh_token
+                .as_ref()
+                .map(|token| seconds_left(token.claims.exp)),
+            refresh_token: refresh_token.map(|token| token.token),
+            id_token: id_token.map(|token| token.token),
+        }
+    }
+
+    fn access_token_expiry(&self, issuance: &Issuance<'_>) -> Timestamp {
+        let lifespan = issuance
+            .subject
+            .client
+            .oidc()
+            .and_then(|settings| settings.access_token_lifespan)
+            .unwrap_or(issuance.realm.tokens.access_token_lifespan);
+        let expiry = TimeDelta::from_std(lifespan)
+            .ok()
+            .and_then(|lifespan| self.now.checked_add_signed(lifespan))
+            .unwrap_or(self.now);
+        issuance
+            .client_session
+            .map_or(expiry, |session| expiry.min(session.expires_at))
+    }
+
+    fn signing_key(&self, issuance: &Issuance<'_>) -> OAuthResult<&SigningKey> {
+        let algorithm: SignatureAlgorithm = issuance
+            .subject
+            .client
+            .oidc()
+            .and_then(|settings| settings.signature_algorithm)
+            .unwrap_or(issuance.realm.tokens.signature_algorithm);
+        self.keys
+            .signer(algorithm.into())
+            .ok_or_else(|| OAuthError::from(Reason::NoSigningKey))
+    }
+}
+
+fn signed<T: TokenClaims>(claims: T, key: &SigningKey) -> OAuthResult<Signed<T>> {
+    sign(&claims, key).map(|token| Signed { token, claims })
+}
+
+fn new_jti() -> String {
+    Uuid::now_v7().to_string()
+}

@@ -3,7 +3,15 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::duration::{hours, minutes, seconds};
 use crate::serde_util;
+
+const DEFAULT_FAILURE_FACTOR: NonZeroU32 = NonZeroU32::new(30).unwrap();
+const DEFAULT_WAIT_INCREMENT: Duration = minutes(1);
+const DEFAULT_MAX_WAIT: Duration = minutes(15);
+const DEFAULT_QUICK_LOGIN_CHECK: Duration = seconds(1);
+const DEFAULT_MIN_QUICK_LOGIN_WAIT: Duration = minutes(1);
+const DEFAULT_FAILURE_RESET: Duration = hours(12);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -41,12 +49,12 @@ impl Default for BruteForcePolicy {
         Self {
             lockout: Lockout::Temporary,
             backoff: Backoff::Multiplicative,
-            failure_factor: NonZeroU32::new(30).expect("non-zero literal"),
-            wait_increment: Duration::from_secs(60),
-            max_wait: Duration::from_secs(15 * 60),
-            quick_login_check: Duration::from_millis(1000),
-            min_quick_login_wait: Duration::from_secs(60),
-            failure_reset: Duration::from_secs(12 * 60 * 60),
+            failure_factor: DEFAULT_FAILURE_FACTOR,
+            wait_increment: DEFAULT_WAIT_INCREMENT,
+            max_wait: DEFAULT_MAX_WAIT,
+            quick_login_check: DEFAULT_QUICK_LOGIN_CHECK,
+            min_quick_login_wait: DEFAULT_MIN_QUICK_LOGIN_WAIT,
+            failure_reset: DEFAULT_FAILURE_RESET,
             max_second_factor_failures: None,
         }
     }

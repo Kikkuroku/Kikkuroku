@@ -15,6 +15,7 @@ use kc_model::{
     RequiredActionId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped,
     User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
+use kc_storage::vocabulary::field;
 use kc_storage::{StorageError, StorageResult};
 
 /// Everything one tenant owns, as persistent maps: cloning is O(1) and every write produces a
@@ -310,7 +311,7 @@ where
     V: TenantScoped + Clone,
 {
     ensure(!map.contains_key(&key), || {
-        StorageError::duplicate(V::KIND, "id", &key)
+        StorageError::duplicate(V::KIND, field::ID, &key)
     })
     .map(|()| map.update(key, value))
 }

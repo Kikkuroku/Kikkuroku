@@ -5,6 +5,16 @@ use tokio::sync::Mutex;
 
 use crate::error::{OpResult, Operation, from_sql};
 
+macro_rules! savepoint {
+    () => {
+        "kc_operation"
+    };
+}
+
+const SAVEPOINT: &str = concat!("SAVEPOINT ", savepoint!());
+const RELEASE_SAVEPOINT: &str = concat!("RELEASE SAVEPOINT ", savepoint!());
+const ROLLBACK_TO_SAVEPOINT: &str = concat!("ROLLBACK TO SAVEPOINT ", savepoint!());
+
 /// One database transaction shared by all repositories of a storage transaction.
 #[derive(Debug)]
 pub(crate) struct Session {
@@ -37,12 +47,12 @@ impl Session {
     ) -> StorageResult<T> {
         let mut tx = self.tx.lock().await;
         let conn: &mut PgConnection = &mut tx;
-        execute(conn, "SAVEPOINT kc_operation").await?;
+        execute(conn, SAVEPOINT).await?;
         let outcome = op(&mut *conn).await;
         let finish = if outcome.is_ok() {
-            "RELEASE SAVEPOINT kc_operation"
+            RELEASE_SAVEPOINT
         } else {
-            "ROLLBACK TO SAVEPOINT kc_operation"
+            ROLLBACK_TO_SAVEPOINT
         };
         execute(conn, finish).await?;
         outcome.map_err(|failure| failure.into_storage(entity, operation))

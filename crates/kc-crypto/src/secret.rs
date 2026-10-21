@@ -1,10 +1,14 @@
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::digest::{SHA256, digest};
+use kc_model::vocabulary::separator::PHC_FIELD;
 use kc_model::{Secret, SecretHash};
 
 use crate::encoding::base64url;
 use crate::error::CryptoResult;
 use crate::random::random_token;
+use crate::vocabulary::phc;
+
+const SECRET_BYTES: usize = 32;
 
 /// Hash of a high-entropy secret (client secret, recovery code). Unsalted SHA-256 is enough
 /// because such secrets cannot be guessed; never use it for passwords.
@@ -13,11 +17,9 @@ use crate::random::random_token;
     reason = "the PHC string is well-formed by construction"
 )]
 pub fn hash_secret(secret: &str) -> SecretHash {
-    let phc = format!(
-        "$sha256${}",
-        base64url(digest(&SHA256, secret.as_bytes()).as_ref())
-    );
-    SecretHash::from_phc(phc).expect("a $-prefixed digest is a valid PHC string")
+    let encoded = base64url(digest(&SHA256, secret.as_bytes()).as_ref());
+    SecretHash::from_phc([PHC_FIELD, phc::SHA256, PHC_FIELD, &encoded].concat())
+        .expect("a $-prefixed digest is a valid PHC string")
 }
 
 /// Constant-time check of `candidate` against `hash`.
@@ -31,7 +33,7 @@ pub fn verify_secret(hash: &SecretHash, candidate: &str) -> bool {
 
 /// A new client secret (256 bits) and its hash.
 pub fn generate_secret() -> CryptoResult<(Secret, SecretHash)> {
-    random_token(32).map(|secret| {
+    random_token(SECRET_BYTES).map(|secret| {
         let hash = hash_secret(secret.expose());
         (secret, hash)
     })

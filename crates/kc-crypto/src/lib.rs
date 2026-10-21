@@ -8,8 +8,10 @@ pub mod otp;
 mod password;
 mod random;
 mod secret;
+mod token_hash;
+mod vocabulary;
 
-pub use encoding::{base32, base64url, from_base32, from_base64url};
+pub use encoding::{base32, base64url, from_base32, from_base64, from_base64url};
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
 pub use jwk::{EcCurve, Jwk, JwkParams, JwkSet, OkpCurve};
 pub use jws::{JwsHeader, UnverifiedJws, VerificationKey, sign};
@@ -18,3 +20,4 @@ pub use keyring::KeyRing;
 pub use password::{PasswordHashing, verify_password};
 pub use random::{random_bytes, random_token};
 pub use secret::{generate_secret, hash_secret, verify_secret};
+pub use token_hash::{s256_challenge, token_hash};

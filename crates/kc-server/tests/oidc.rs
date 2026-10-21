@@ -1,0 +1,330 @@
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, WWW_AUTHENTICATE};
+use axum::http::{HeaderMap, Request, StatusCode};
+use chrono::Utc;
+use http_body_util::BodyExt;
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
+use kc_model::vocabulary::scope;
+use kc_model::{
+    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, JwksSource, KeyAlgorithm,
+    OidcSettings, RealmId, RealmKeyId, StoredSecret, Tenant, TenantContext, TenantId, User, UserId,
+    UserOrigin,
+};
+use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, param};
+use kc_server::config::ClientJwksConfig;
+use kc_server::config::{CacheConfig, StorageConfig};
+use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
+use serde_json::Value;
+use tower::ServiceExt;
+
+const REALM: &str = "/t/acme/realms/main";
+const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
+const SECRET: &str = "backend-secret";
+const FORM: &str = "application/x-www-form-urlencoded";
+
+fn secret_authentication() -> ClientAuthentication {
+    ClientAuthentication::ClientSecret(ClientSecret::new(StoredSecret {
+        hash: hash_secret(SECRET),
+        expires_at: None,
+    }))
+}
+
+async fn server() -> Router {
+    server_with("backend", secret_authentication(), OidcServices::default()).await
+}
+
+async fn server_with(
+    client_id: &str,
+    authentication: ClientAuthentication,
+    oidc: OidcServices,
+) -> Router {
+    let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
+        .await
+        .unwrap();
+    let now = Utc::now();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), now)
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        "main".parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let client = realm.defaults.client_scopes.iter().fold(
+        Client::new(
+            ClientId::generate(),
+            realm.context(),
+            client_id.parse().unwrap(),
+        )
+        .with_oidc(OidcSettings {
+            grant_types: [GrantType::ClientCredentials].into(),
+            ..OidcSettings::default()
+        })
+        .with_authentication(authentication),
+        |client, (id, binding)| client.with_scope(*id, *binding),
+    );
+    let client = tx.clients().create(client).await.unwrap();
+    tx.users()
+        .create(
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                format!("service-account-{client_id}").parse().unwrap(),
+                now,
+            )
+            .with_origin(UserOrigin::ServiceAccount(client.id)),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    app(AppState::new(store, ServerConfig::default()).with_oidc(oidc))
+}
+
+struct Response {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Value,
+}
+
+async fn send(app: &Router, request: Request<Body>) -> Response {
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    Response {
+        status,
+        headers,
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    }
+}
+
+fn form(path: &str, params: &[(&str, &str)]) -> Request<Body> {
+    let body = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(params)
+        .finish();
+    Request::post(format!("{PROTOCOL}{path}"))
+        .header(CONTENT_TYPE, FORM)
+        .body(Body::from(body))
+        .unwrap()
+}
+
+fn authenticated<'a>(params: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    [
+        (param::CLIENT_ID, "backend"),
+        (param::CLIENT_SECRET, SECRET),
+    ]
+    .into_iter()
+    .chain(params.iter().copied())
+    .collect()
+}
+
+#[tokio::test]
+async fn discovery_describes_the_realm() {
+    let app = server().await;
+    let response = send(
+        &app,
+        Request::get(format!("{REALM}/.well-known/openid-configuration"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(response.status, StatusCode::OK);
+    let issuer = "http://localhost:8080/t/acme/realms/main";
+    assert_eq!(response.body["issuer"], issuer);
+    assert_eq!(
+        response.body["token_endpoint"],
+        format!("{issuer}/protocol/openid-connect/token")
+    );
+    assert_eq!(response.body["code_challenge_methods_supported"][0], "S256");
+    let scopes = response.body["scopes_supported"].as_array().unwrap();
+    assert!(scopes.iter().any(|s| s == scope::OPENID));
+    assert!(scopes.iter().any(|s| s == scope::OFFLINE_ACCESS));
+}
+
+#[tokio::test]
+async fn client_credentials_tokens_can_be_introspected_and_revoked() {
+    let app = server().await;
+    let issued = send(
+        &app,
+        form(
+            "/token",
+            &authenticated(&[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())]),
+        ),
+    )
+    .await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    assert_eq!(issued.headers[CACHE_CONTROL], "no-store");
+    assert_eq!(issued.body["token_type"], "Bearer");
+    let token = issued.body["access_token"].as_str().unwrap().to_owned();
+
+    let introspect = || {
+        form(
+            "/token/introspect",
+            &authenticated(&[(param::TOKEN, &token)]),
+        )
+    };
+    let active = send(&app, introspect()).await;
+    assert_eq!(active.body["active"], true);
+    assert_eq!(active.body["client_id"], "backend");
+
+    let userinfo = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/userinfo"))
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(userinfo.status, StatusCode::FORBIDDEN);
+    assert!(
+        userinfo.headers[WWW_AUTHENTICATE]
+            .to_str()
+            .unwrap()
+            .contains("insufficient_scope")
+    );
+
+    let revoked = send(
+        &app,
+        form("/revoke", &authenticated(&[(param::TOKEN, &token)])),
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::OK);
+    assert_eq!(send(&app, introspect()).await.body["active"], false);
+}
+
+#[tokio::test]
+async fn bad_client_credentials_are_unauthorized() {
+    let app = server().await;
+    let response = send(
+        &app,
+        form(
+            "/token",
+            &[
+                (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+                (param::CLIENT_ID, "backend"),
+                (param::CLIENT_SECRET, "wrong"),
+            ],
+        ),
+    )
+    .await;
+    assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(response.body["error"], "invalid_client");
+    assert!(response.headers.contains_key(WWW_AUTHENTICATE));
+
+    let missing = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/userinfo"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(missing.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(missing.body["error"], "invalid_token");
+}
+
+/// Serves `keys` as a JWK Set on a local port; returns its URL.
+async fn jwks_server(keys: JwkSet) -> url::Url {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let router = Router::new().route(
+        "/jwks",
+        axum::routing::get(move || {
+            let keys = keys.clone();
+            async move { axum::Json(keys) }
+        }),
+    );
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    url::Url::parse(&format!("http://{address}/jwks")).unwrap()
+}
+
+fn assertion(key: &SigningKey, client_id: &str, audience: &str, jti: &str) -> String {
+    let now = Utc::now().timestamp();
+    let claims = serde_json::json!({
+        "iss": client_id,
+        "sub": client_id,
+        "aud": audience,
+        "exp": now + 60,
+        "iat": now,
+        "jti": jti,
+    });
+    sign(
+        &JwsHeader::for_key(key),
+        &serde_json::to_vec(&claims).unwrap(),
+        key,
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn private_key_jwt_clients_authenticate_with_remote_keys() {
+    let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+    let stored = generate_key(
+        RealmKeyId::generate(),
+        realm,
+        KeyAlgorithm::Es256,
+        Utc::now(),
+    )
+    .unwrap();
+    let key = SigningKey::load(&stored).unwrap();
+    let url = jwks_server(JwkSet {
+        keys: vec![key.public_jwk().unwrap()],
+    })
+    .await;
+    let config = ServerConfig {
+        client_jwks: Some(ClientJwksConfig {
+            allow_http: true,
+            ..ClientJwksConfig::default()
+        }),
+        ..ServerConfig::default()
+    };
+    let app = server_with(
+        "signer",
+        ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url)),
+        OidcServices::for_config(&config).unwrap(),
+    )
+    .await;
+    let token_endpoint = "http://localhost:8080/t/acme/realms/main/protocol/openid-connect/token";
+    let signed = assertion(&key, "signer", token_endpoint, "assertion-1");
+    let request = || {
+        form(
+            "/token",
+            &[
+                (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+                (param::CLIENT_ASSERTION_TYPE, JWT_BEARER_ASSERTION),
+                (param::CLIENT_ASSERTION, &signed),
+            ],
+        )
+    };
+    let issued = send(&app, request()).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    let replayed = send(&app, request()).await;
+    assert_eq!(replayed.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        replayed.body["error_description"],
+        "client assertion replayed"
+    );
+
+    let wrong_audience = assertion(&key, "signer", "https://elsewhere", "assertion-2");
+    let rejected = send(
+        &app,
+        form(
+            "/token",
+            &[
+                (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+                (param::CLIENT_ASSERTION_TYPE, JWT_BEARER_ASSERTION),
+                (param::CLIENT_ASSERTION, &wrong_audience),
+            ],
+        ),
+    )
+    .await;
+    assert_eq!(rejected.status, StatusCode::UNAUTHORIZED);
+}

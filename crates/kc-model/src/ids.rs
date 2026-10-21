@@ -83,12 +83,14 @@ define_ids! {
     ClientInitialAccessId;
     RealmKeyId;
     UserSessionId;
+    AuthenticationSessionId;
     EventId;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vocabulary::role::OFFLINE_ACCESS;
 
     #[test]
     fn generated_ids_are_unique() {
@@ -99,11 +101,11 @@ mod tests {
     fn derived_ids_are_deterministic() {
         let realm = RealmId::generate();
         assert_eq!(
-            RoleId::derived(realm, "offline_access"),
-            RoleId::derived(realm, "offline_access")
+            RoleId::derived(realm, OFFLINE_ACCESS),
+            RoleId::derived(realm, OFFLINE_ACCESS)
         );
         assert_ne!(
-            RoleId::derived(realm, "offline_access"),
+            RoleId::derived(realm, OFFLINE_ACCESS),
             RoleId::derived(realm, "admin")
         );
     }

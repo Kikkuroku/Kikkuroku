@@ -4,7 +4,22 @@ mod mappers;
 mod scopes;
 
 use kc_model::realm::{FlowBindings, RealmDefaults};
-use kc_model::{AuthenticationFlow, ClientScope, Realm, RequiredAction, Role, RoleId, RoleName};
+use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
+use kc_model::{
+    AuthenticationFlow, ClientScope, Realm, RealmId, RequiredAction, Role, RoleId, RoleName,
+};
+
+use crate::vocabulary::{id_namespace, separator};
+
+/// Id of the built-in realm role `name` (`offline_access`, `default-roles-<realm>`).
+pub fn built_in_role(realm: RealmId, name: &str) -> RoleId {
+    RoleId::derived(realm, &derivation_name(id_namespace::ROLE, name))
+}
+
+/// The name the id of the built-in entity `name` in `namespace` is derived from.
+fn derivation_name(namespace: &str, name: &str) -> String {
+    [namespace, separator::ID_NAMESPACE, name].concat()
+}
 
 /// Everything a new realm starts with. Pure: ids of built-in entities are derived from the
 /// realm id, so the same realm always yields the same blueprint.
@@ -29,14 +44,14 @@ impl RealmBlueprint {
         let context = realm.context();
         let role = |name: &str| {
             Role::realm_role(
-                RoleId::derived(realm.id, &format!("role:{name}")),
+                built_in_role(realm.id, name),
                 context,
                 RoleName::parse(name).expect("built-in role names are valid"),
             )
         };
-        let offline_access = role("offline_access").with_description("Offline tokens");
+        let offline_access = role(OFFLINE_ACCESS).with_description("Offline tokens");
         let default_roles = role(&format!(
-            "default-roles-{}",
+            "{DEFAULT_ROLES_PREFIX}{}",
             realm.name.as_str().to_lowercase()
         ))
         .with_description("Roles every user of the realm gets")
@@ -79,6 +94,7 @@ impl RealmBlueprint {
 mod tests {
     use std::collections::BTreeSet;
 
+    use kc_model::vocabulary::scope;
     use kc_model::{RealmId, ScopeBinding, TenantContext, TenantId};
 
     use super::*;
@@ -165,17 +181,29 @@ mod tests {
         };
         assert_eq!(
             bound(ScopeBinding::Default),
-            names(&["acr", "basic", "email", "profile", "roles", "web-origins"])
+            names(&[
+                scope::ACR,
+                scope::BASIC,
+                scope::EMAIL,
+                scope::PROFILE,
+                scope::ROLES,
+                scope::WEB_ORIGINS
+            ])
         );
         assert_eq!(
             bound(ScopeBinding::Optional),
-            names(&["address", "offline_access", "organization", "phone"])
+            names(&[
+                scope::ADDRESS,
+                scope::OFFLINE_ACCESS,
+                scope::ORGANIZATION,
+                scope::PHONE
+            ])
         );
         assert!(
             blueprint
                 .roles
                 .iter()
-                .any(|r| r.name == "default-roles-acme")
+                .any(|r| r.name == format!("{DEFAULT_ROLES_PREFIX}acme").as_str())
         );
     }
 }

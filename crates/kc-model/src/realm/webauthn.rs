@@ -8,6 +8,8 @@ use uuid::Uuid;
 use crate::names::DomainName;
 use crate::serde_util;
 
+const DEFAULT_RELYING_PARTY_NAME: &str = "keycloak-rs";
+
 /// WebAuthn registration policy. `None` values mean "let the browser decide".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebAuthnPolicy {
@@ -41,7 +43,7 @@ impl WebAuthnPolicy {
 impl Default for WebAuthnPolicy {
     fn default() -> Self {
         Self {
-            relying_party_name: "keycloak-rs".to_owned(),
+            relying_party_name: DEFAULT_RELYING_PARTY_NAME.to_owned(),
             relying_party_id: None,
             algorithms: vec![CoseAlgorithm::Es256, CoseAlgorithm::Rs256],
             attestation: None,
