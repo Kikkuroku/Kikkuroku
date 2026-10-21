@@ -12,6 +12,7 @@ use kc_storage::TenantTransaction;
 
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
+use crate::notification::Notification;
 use crate::outcome::{Failure, Outcome, Page};
 use crate::provider::{Authenticator, LoginRequest, Provider, Registry, StepContext};
 use crate::vocabulary::note;
@@ -45,11 +46,12 @@ pub enum FlowResult {
     Failed(Failure),
 }
 
-/// The session as the run left it, and how the run ended.
+/// The session as the run left it, how the run ended, and the e-mails its steps asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub session: AuthenticationSession,
     pub result: FlowResult,
+    pub notifications: Vec<Notification>,
 }
 
 /// Interprets flows the way Keycloak does: required and conditional steps all have to succeed;
@@ -67,6 +69,7 @@ struct State {
     user: Option<User>,
     /// The answer to the page of the step the session waits at, until that step takes it.
     answer: Option<Form>,
+    notifications: Vec<Notification>,
 }
 
 impl State {
@@ -142,6 +145,17 @@ impl State {
         }
     }
 
+    fn with_notification(self, notification: Notification) -> Self {
+        Self {
+            notifications: self
+                .notifications
+                .into_iter()
+                .chain([notification])
+                .collect(),
+            ..self
+        }
+    }
+
     /// The answer, when the session waits at `step`.
     fn take_answer(self, step: &FlowStep) -> (Self, Option<Form>) {
         if self.session.progress.current == Some(step.id) {
@@ -202,6 +216,7 @@ impl FlowEngine {
             session,
             user,
             answer,
+            notifications: Vec::new(),
         };
         let scope = Scope { outer: ctx, flow };
         let (state, level) = self.level(scope, &flow.steps, state).await?;
@@ -217,6 +232,7 @@ impl FlowEngine {
         Ok(Run {
             session: state.session,
             result,
+            notifications: state.notifications,
         })
     }
 
@@ -422,11 +438,16 @@ impl FlowEngine {
                     .waiting_at(None),
                 Next::Continue,
             ),
-            Outcome::Challenge(page) => (
+            Outcome::Challenge(page) => challenged(state, step, page),
+            Outcome::Notify { page, notification } => {
+                challenged(state.with_notification(notification), step, page)
+            }
+            Outcome::Require(action) => (
                 state
-                    .with_status(step, StepStatus::Challenged)
-                    .waiting_at(Some(step)),
-                Next::Paused(page),
+                    .with_required_action(action)
+                    .with_status(step, StepStatus::Success)
+                    .waiting_at(None),
+                Next::Continue,
             ),
             Outcome::Failure(failure) => (
                 state.with_status(step, StepStatus::Failed),
@@ -528,6 +549,16 @@ impl FlowEngine {
     fn is_alternative(&self, step: &FlowStep) -> bool {
         step.requirement == Requirement::Alternative && !self.is_condition(step)
     }
+}
+
+/// `state` waiting for the answer to `page`, the page of `step`.
+fn challenged(state: State, step: &FlowStep, page: Page) -> (State, Next) {
+    (
+        state
+            .with_status(step, StepStatus::Challenged)
+            .waiting_at(Some(step)),
+        Next::Paused(page),
+    )
 }
 
 /// What a run works with: the caller's context and the flow it runs.

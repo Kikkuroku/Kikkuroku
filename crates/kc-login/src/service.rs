@@ -482,7 +482,9 @@ impl LoginService {
                 None => None,
             }
             .ok_or_else(|| LoginError::internal("the realm has no browser flow"))?;
-            let Run { session, result } = self
+            let Run {
+                session, result, ..
+            } = self
                 .engine
                 .run(flow_context, &flow, session, answer)
                 .await?;
@@ -511,7 +513,7 @@ impl LoginService {
                 .run(flow_context, session, user, answer)
                 .await?
             {
-                ActionsResult::Challenge { session, page } => {
+                ActionsResult::Challenge { session, page, .. } => {
                     return self.show(browser, client, session, page).await;
                 }
                 ActionsResult::Done { session, user } => (session, user, None),

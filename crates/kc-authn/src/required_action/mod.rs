@@ -2,7 +2,7 @@ mod password;
 mod terms;
 mod totp;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::vocabulary::required_action;
-use kc_model::{Alias, AuthenticationSession, ProviderId, RequiredAction, StringMap, User};
+use kc_model::{Alias, AuthenticationSession, ProviderId, Realm, RequiredAction, StringMap, User};
 
 pub use self::password::UpdatePassword;
 pub use self::terms::TermsAndConditions;
@@ -18,6 +18,7 @@ pub use self::totp::ConfigureTotp;
 use crate::engine::FlowContext;
 use crate::error::AuthResult;
 use crate::form::Form;
+use crate::notification::Notification;
 use crate::outcome::{Failure, Page};
 use crate::vocabulary::note;
 
@@ -43,10 +44,14 @@ impl fmt::Debug for ActionContext<'_> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
     Completed,
-    /// Show the page; `notes` are kept on the authentication session until the answer.
+    /// Does not apply to this login; stays pending for later ones.
+    Skipped,
+    /// Show the page; `notes` are kept on the authentication session until the answer, the
+    /// `notifications` are sent once the request's transaction committed.
     Challenge {
         page: Page,
         notes: StringMap,
+        notifications: Vec<Notification>,
     },
     /// The user declined; the login cannot complete.
     Refused(Failure),
@@ -57,6 +62,7 @@ impl ActionOutcome {
         Self::Challenge {
             page,
             notes: StringMap::new(),
+            notifications: Vec::new(),
         }
     }
 }
@@ -64,6 +70,12 @@ impl ActionOutcome {
 /// Something the user has to do before the login completes.
 #[async_trait]
 pub trait RequiredActionProvider: Send + Sync {
+    /// Whether the action is due for `user` without anybody asking for it, e.g. because of a
+    /// realm setting.
+    fn triggered(&self, _realm: &Realm, _user: &User) -> bool {
+        false
+    }
+
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome>;
 
     /// Handles the answer to the page `challenge` showed.
@@ -81,6 +93,7 @@ pub enum ActionsResult {
     Challenge {
         session: AuthenticationSession,
         page: Page,
+        notifications: Vec<Notification>,
     },
     Failed {
         session: AuthenticationSession,
@@ -117,8 +130,9 @@ impl RequiredActions {
         }
     }
 
-    /// Runs the actions pending for `user` (their own and those the flow added), enabled in the
-    /// realm and known here; `answer` answers the page of the action the session shows.
+    /// Runs the actions pending for `user` (their own, those the flow added and those their
+    /// providers trigger), enabled in the realm and known here; `answer` answers the page of the
+    /// action the session shows.
     pub async fn run(
         &self,
         ctx: FlowContext<'_>,
@@ -127,7 +141,8 @@ impl RequiredActions {
         answer: Option<Form>,
     ) -> AuthResult<ActionsResult> {
         let defined = ctx.tx.required_actions().list(ctx.realm.context()).await?;
-        self.next(ctx, defined, session, user, answer).await
+        self.next(ctx, defined, session, user, answer, BTreeSet::new())
+            .await
     }
 
     fn next<'a>(
@@ -137,19 +152,21 @@ impl RequiredActions {
         session: AuthenticationSession,
         user: User,
         answer: Option<Form>,
+        skipped: BTreeSet<Alias>,
     ) -> BoxFuture<'a, AuthResult<ActionsResult>> {
         Box::pin(async move {
             let pending = defined
                 .iter()
-                .filter(|action| action.enabled)
-                .filter(|action| {
-                    user.required_actions.contains(&action.alias)
-                        || session.required_actions.contains(&action.alias)
-                })
+                .filter(|action| action.enabled && !skipped.contains(&action.alias))
                 .filter_map(|action| {
                     self.providers
                         .get(&action.provider)
                         .map(|provider| (action, provider))
+                })
+                .filter(|(action, provider)| {
+                    user.required_actions.contains(&action.alias)
+                        || session.required_actions.contains(&action.alias)
+                        || provider.triggered(ctx.realm, &user)
                 })
                 .min_by_key(|(action, _)| action.priority);
             let Some((action, provider)) = pending else {
@@ -170,11 +187,20 @@ impl RequiredActions {
             match outcome {
                 ActionOutcome::Completed => {
                     let (session, user) = completed(ctx, session, user, &action.alias).await?;
-                    self.next(ctx, defined, session, user, None).await
+                    self.next(ctx, defined, session, user, None, skipped).await
                 }
-                ActionOutcome::Challenge { page, notes } => Ok(ActionsResult::Challenge {
+                ActionOutcome::Skipped => {
+                    let skipped = skipped.into_iter().chain([action.alias]).collect();
+                    self.next(ctx, defined, session, user, None, skipped).await
+                }
+                ActionOutcome::Challenge {
+                    page,
+                    notes,
+                    notifications,
+                } => Ok(ActionsResult::Challenge {
                     session: showing(session, &action.alias, notes),
                     page,
+                    notifications,
                 }),
                 ActionOutcome::Refused(failure) => Ok(ActionsResult::Failed { session, failure }),
             }

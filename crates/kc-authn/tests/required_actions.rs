@@ -28,7 +28,7 @@ fn passwords(new: &str, confirm: &str) -> Form {
 
 fn challenge(result: ActionsResult) -> (AuthenticationSession, Page) {
     match result {
-        ActionsResult::Challenge { session, page } => (session, page),
+        ActionsResult::Challenge { session, page, .. } => (session, page),
         ActionsResult::Done { .. } | ActionsResult::Failed { .. } => {
             panic!("a page was expected")
         }

@@ -99,5 +99,6 @@ fn offer(
             message,
         },
         notes: StringMap::from([(note::TOTP_SECRET.to_owned(), secret.expose().to_owned())]),
+        notifications: Vec::new(),
     })
 }

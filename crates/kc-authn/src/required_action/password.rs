@@ -1,7 +1,11 @@
 use async_trait::async_trait;
-use kc_core::password_violations;
+use kc_core::{PolicyViolation, password_violations};
 use kc_crypto::PasswordHashing;
-use kc_model::{Credential, CredentialData, CredentialId, SecretHash};
+use kc_model::realm::PasswordPolicy;
+use kc_model::{
+    Credential, CredentialData, CredentialId, RealmScoped, SecretHash, Timestamp, User,
+};
+use kc_storage::TenantTransaction;
 
 use super::{ActionContext, ActionOutcome, RequiredActionProvider};
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
@@ -13,7 +17,78 @@ use crate::vocabulary::field;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UpdatePassword;
 
-fn page(message: Option<Message>, violations: Vec<kc_core::PolicyViolation>) -> ActionOutcome {
+/// Why a new password is not accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PasswordProblem {
+    Missing,
+    /// The confirmation differs.
+    Mismatch,
+    Policy(Vec<PolicyViolation>),
+}
+
+/// The password in the `name` field of `form`, when the confirmation field repeats it and it
+/// satisfies `policy` for `user`.
+pub(crate) fn new_password<'f>(
+    form: &'f Form,
+    name: &str,
+    policy: &PasswordPolicy,
+    user: &User,
+) -> Result<&'f str, PasswordProblem> {
+    let password = form
+        .raw(name)
+        .filter(|value| !value.is_empty())
+        .ok_or(PasswordProblem::Missing)?;
+    if form.raw(field::PASSWORD_CONFIRM) != Some(password) {
+        return Err(PasswordProblem::Mismatch);
+    }
+    let violations = password_violations(policy, password, user);
+    if violations.is_empty() {
+        Ok(password)
+    } else {
+        Err(PasswordProblem::Policy(violations))
+    }
+}
+
+/// Makes `password` the password of `user`, replacing the one they had.
+pub(crate) async fn store_password(
+    tx: &dyn TenantTransaction,
+    user: &User,
+    password: &str,
+    now: Timestamp,
+) -> AuthResult<()> {
+    let hash = hash(password.to_owned()).await?;
+    let realm = user.realm_context();
+    let credentials = tx.credentials();
+    let existing = credentials
+        .list_for_user(realm, user.id)
+        .await?
+        .into_iter()
+        .find(|credential| matches!(credential.data, CredentialData::Password(_)));
+    match existing {
+        Some(credential) => {
+            credentials
+                .update(Credential {
+                    data: CredentialData::Password(hash),
+                    ..credential
+                })
+                .await?
+        }
+        None => {
+            credentials
+                .create(Credential::new(
+                    CredentialId::generate(),
+                    realm,
+                    user.id,
+                    CredentialData::Password(hash),
+                    now,
+                ))
+                .await?
+        }
+    };
+    Ok(())
+}
+
+fn page(message: Option<Message>, violations: Vec<PolicyViolation>) -> ActionOutcome {
     ActionOutcome::page(Page::UpdatePassword {
         message,
         violations,
@@ -27,50 +102,18 @@ impl RequiredActionProvider for UpdatePassword {
     }
 
     async fn process(&self, ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
-        let Some(password) = form
-            .raw(field::PASSWORD_NEW)
-            .filter(|value| !value.is_empty())
-        else {
-            return Ok(page(Some(Message::MissingPassword), Vec::new()));
-        };
-        if form.raw(field::PASSWORD_CONFIRM) != Some(password) {
-            return Ok(page(Some(Message::PasswordMismatch), Vec::new()));
-        }
-        let violations =
-            password_violations(&ctx.flow.realm.credentials.password, password, ctx.user);
-        if !violations.is_empty() {
-            return Ok(page(Some(Message::PasswordPolicy), violations));
-        }
-        let hash = hash(password.to_owned()).await?;
-        let realm = ctx.flow.realm.context();
-        let credentials = ctx.flow.tx.credentials();
-        let existing = credentials
-            .list_for_user(realm, ctx.user.id)
-            .await?
-            .into_iter()
-            .find(|credential| matches!(credential.data, CredentialData::Password(_)));
-        match existing {
-            Some(credential) => {
-                credentials
-                    .update(Credential {
-                        data: CredentialData::Password(hash),
-                        ..credential
-                    })
-                    .await?
+        let policy = &ctx.flow.realm.credentials.password;
+        match new_password(form, field::PASSWORD_NEW, policy, ctx.user) {
+            Ok(password) => {
+                store_password(ctx.flow.tx, ctx.user, password, ctx.flow.request.now).await?;
+                Ok(ActionOutcome::Completed)
             }
-            None => {
-                credentials
-                    .create(Credential::new(
-                        CredentialId::generate(),
-                        realm,
-                        ctx.user.id,
-                        CredentialData::Password(hash),
-                        ctx.flow.request.now,
-                    ))
-                    .await?
+            Err(PasswordProblem::Missing) => Ok(page(Some(Message::MissingPassword), Vec::new())),
+            Err(PasswordProblem::Mismatch) => Ok(page(Some(Message::PasswordMismatch), Vec::new())),
+            Err(PasswordProblem::Policy(violations)) => {
+                Ok(page(Some(Message::PasswordPolicy), violations))
             }
-        };
-        Ok(ActionOutcome::Completed)
+        }
     }
 }
 

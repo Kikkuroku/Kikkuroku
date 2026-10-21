@@ -1,0 +1,12 @@
+use kc_model::{Email, UserId};
+
+/// An e-mail a step or required action asks for; the login sends it once the request's
+/// transaction committed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Notification {
+    /// A link that confirms `address` belongs to `user`.
+    VerifyEmail { user: UserId, address: Email },
+    /// A link that lets `user` choose new credentials.
+    ResetCredentials { user: UserId, address: Email },
+}

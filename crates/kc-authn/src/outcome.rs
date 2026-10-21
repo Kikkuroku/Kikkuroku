@@ -1,5 +1,7 @@
 use kc_core::PolicyViolation;
-use kc_model::{MessageKey, Secret, User};
+use kc_model::{Alias, MessageKey, Secret, User};
+
+use crate::notification::Notification;
 
 /// What a step reports back to the flow.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +16,14 @@ pub enum Outcome {
     },
     /// Show the page and wait for the user's answer.
     Challenge(Page),
+    /// Like [`Outcome::Challenge`], and send `notification` once the request's transaction
+    /// committed.
+    Notify {
+        page: Page,
+        notification: Notification,
+    },
+    /// Succeeded; the user completes the required action before the login finishes.
+    Require(Alias),
     /// Failed in a way the user cannot fix in this flow.
     Failure(Failure),
     /// Did not apply; the flow goes on without it.
