@@ -1,6 +1,6 @@
 [package]
 name = "kc-core"
-description = "Domain services: effective roles, realm blueprints, tenant provisioning"
+description = "Domain services: effective roles, realm blueprints, tenant provisioning, user profiles"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,7 @@ kc-storage.workspace = true
 regex.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 kc-storage-memory.workspace = true

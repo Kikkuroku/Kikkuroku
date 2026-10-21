@@ -5,6 +5,7 @@ pub mod password_policy;
 pub mod provisioning;
 pub mod roles;
 pub mod sessions;
+pub mod user_profile;
 mod vocabulary;
 
 pub use blueprint::{RealmBlueprint, built_in_role};

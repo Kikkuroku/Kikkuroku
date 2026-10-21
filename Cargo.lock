@@ -1702,6 +1702,7 @@ dependencies = [
  "regex",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]
