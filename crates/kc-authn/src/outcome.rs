@@ -1,3 +1,4 @@
+use kc_core::PolicyViolation;
 use kc_model::{Secret, User};
 
 /// What a step reports back to the flow.
@@ -40,6 +41,7 @@ pub enum Page {
     },
     UpdatePassword {
         message: Option<Message>,
+        violations: Vec<PolicyViolation>,
     },
     ConfigureTotp {
         secret: Secret,

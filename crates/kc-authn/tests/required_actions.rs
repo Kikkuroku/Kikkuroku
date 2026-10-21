@@ -1,0 +1,169 @@
+mod common;
+
+use std::num::NonZeroU32;
+
+use common::{Fixture, PASSWORD};
+use kc_authn::vocabulary::field;
+use kc_authn::{ActionsResult, Form, Message, Page};
+use kc_core::PolicyViolation;
+use kc_crypto::otp::{hotp, totp_step};
+use kc_crypto::{from_base32, verify_password};
+use kc_model::realm::{OtpAlgorithm, OtpDigits, PasswordPolicy};
+use kc_model::vocabulary::required_action;
+use kc_model::{Alias, AuthenticationSession, CredentialData, Realm, User};
+use kc_storage::Store;
+
+const NEW_PASSWORD: &str = "Another-Secret-42";
+
+fn alias(raw: &str) -> Alias {
+    Alias::parse(raw).unwrap()
+}
+
+fn passwords(new: &str, confirm: &str) -> Form {
+    Form::new([
+        (field::PASSWORD_NEW.to_owned(), new.to_owned()),
+        (field::PASSWORD_CONFIRM.to_owned(), confirm.to_owned()),
+    ])
+}
+
+fn challenge(result: ActionsResult) -> (AuthenticationSession, Page) {
+    match result {
+        ActionsResult::Challenge { session, page } => (session, page),
+        ActionsResult::Done { .. } => panic!("a page was expected"),
+    }
+}
+
+async fn stored_user(f: &Fixture, user: User) -> User {
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let user = tx.users().update(user).await.unwrap();
+    tx.commit().await.unwrap();
+    user
+}
+
+#[tokio::test]
+async fn update_password_enforces_confirmation_and_policy() {
+    let f = Fixture::new(|realm| Realm {
+        credentials: kc_model::realm::CredentialPolicies {
+            password: PasswordPolicy {
+                min_length: NonZeroU32::new(12),
+                ..PasswordPolicy::default()
+            },
+            ..realm.credentials
+        },
+        ..realm
+    })
+    .await;
+    let user = f.user(false).await;
+    let user = stored_user(
+        &f,
+        User {
+            required_actions: [alias(required_action::UPDATE_PASSWORD)].into(),
+            ..user
+        },
+    )
+    .await;
+
+    let (session, page) = challenge(f.actions(f.session(&[]), user.clone(), None).await);
+    assert!(matches!(page, Page::UpdatePassword { message: None, .. }));
+    let (session, page) = challenge(
+        f.actions(
+            session,
+            user.clone(),
+            Some(passwords(NEW_PASSWORD, "other")),
+        )
+        .await,
+    );
+    assert!(matches!(
+        page,
+        Page::UpdatePassword {
+            message: Some(Message::PasswordMismatch),
+            ..
+        }
+    ));
+    let (session, page) = challenge(
+        f.actions(session, user.clone(), Some(passwords("short", "short")))
+            .await,
+    );
+    assert_eq!(
+        page,
+        Page::UpdatePassword {
+            message: Some(Message::PasswordPolicy),
+            violations: vec![PolicyViolation::TooShort { min: 12 }],
+        }
+    );
+    let ActionsResult::Done { user, session } = f
+        .actions(session, user, Some(passwords(NEW_PASSWORD, NEW_PASSWORD)))
+        .await
+    else {
+        panic!("the action should complete");
+    };
+    assert!(user.required_actions.is_empty());
+    assert!(session.required_actions.is_empty());
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let credentials = tx
+        .credentials()
+        .list_for_user(f.realm.context(), user.id)
+        .await
+        .unwrap();
+    let hashes: Vec<_> = credentials
+        .iter()
+        .filter_map(|credential| match &credential.data {
+            CredentialData::Password(hash) => Some(hash),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hashes.len(), 1);
+    assert!(verify_password(hashes[0], NEW_PASSWORD));
+    assert!(!verify_password(hashes[0], PASSWORD));
+}
+
+#[tokio::test]
+async fn configure_totp_stores_the_offered_secret_once_a_code_verifies() {
+    let f = Fixture::new(|realm| realm).await;
+    let user = f.user(false).await;
+    let session = AuthenticationSession {
+        required_actions: [alias(required_action::CONFIGURE_TOTP)].into(),
+        ..f.session(&[])
+    };
+    let (session, page) = challenge(f.actions(session, user.clone(), None).await);
+    let Page::ConfigureTotp {
+        secret,
+        provisioning_uri,
+        ..
+    } = page
+    else {
+        panic!("TOTP setup expected")
+    };
+    assert!(provisioning_uri.contains(secret.expose()));
+    let (session, again) = challenge(f.actions(session, user.clone(), None).await);
+    assert!(matches!(&again, Page::ConfigureTotp { secret: same, .. } if same == &secret));
+
+    let code = hotp(
+        &from_base32(secret.expose()).unwrap(),
+        totp_step(chrono::Utc::now(), std::time::Duration::from_secs(30)),
+        OtpDigits::Six,
+        OtpAlgorithm::Sha1,
+    );
+    let ActionsResult::Done { session, .. } = f
+        .actions(
+            session,
+            user.clone(),
+            Some(Form::new([(field::OTP.to_owned(), code)])),
+        )
+        .await
+    else {
+        panic!("the action should complete");
+    };
+    assert!(session.required_actions.is_empty());
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let otp = tx
+        .credentials()
+        .list_for_user(f.realm.context(), user.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|credential| matches!(credential.data, CredentialData::Otp(_)))
+        .count();
+    assert_eq!(otp, 1);
+}

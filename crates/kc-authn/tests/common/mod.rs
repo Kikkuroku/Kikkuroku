@@ -1,0 +1,232 @@
+#![allow(dead_code, reason = "shared by several test binaries")]
+
+use std::time::Duration;
+
+use chrono::{TimeDelta, Utc};
+use kc_authn::vocabulary::field;
+use kc_authn::{
+    ActionsResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message, Page,
+    RequiredActions, Run, builtin,
+};
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::otp::{hotp, totp_step};
+use kc_crypto::{PasswordHashing, from_base32};
+use kc_model::realm::{OtpAlgorithm, OtpDigits};
+use kc_model::{
+    AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
+    Client, ClientId, Credential, CredentialData, CredentialId, OtpCredential, OtpMode, Prompt,
+    Realm, RealmId, Secret, SecretHash, Tenant, TenantId, Timestamp, User, UserId, UserSession,
+};
+use kc_storage::Store;
+use kc_storage_memory::MemoryStore;
+use url::Url;
+
+pub(crate) const PASSWORD: &str = "correct horse battery staple";
+pub(crate) const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
+pub(crate) const OTP_PERIOD: Duration = Duration::from_secs(30);
+pub(crate) const BROWSER_BINDING: &str = "$test$browser";
+
+pub(crate) struct Fixture {
+    pub(crate) store: MemoryStore,
+    pub(crate) tenant: Tenant,
+    pub(crate) realm: Realm,
+    pub(crate) client: Client,
+    pub(crate) flow: AuthenticationFlow,
+    pub(crate) engine: FlowEngine,
+}
+
+impl Fixture {
+    pub(crate) async fn new(change: impl FnOnce(Realm) -> Realm) -> Self {
+        let store = MemoryStore::new();
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let (tenant, realm) =
+            provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+                .await
+                .unwrap();
+        let tx = store.begin(tenant.context()).await.unwrap();
+        let realm = tx.realms().update(change(realm)).await.unwrap();
+        let client = tx
+            .clients()
+            .create(Client::new(
+                ClientId::generate(),
+                realm.context(),
+                "app".parse().unwrap(),
+            ))
+            .await
+            .unwrap();
+        let flow = tx
+            .authentication_flows()
+            .get(realm.context(), realm.flows.browser.unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.commit().await.unwrap();
+        Self {
+            store,
+            tenant,
+            realm,
+            client,
+            flow,
+            engine: FlowEngine::new(builtin::built_in()),
+        }
+    }
+
+    pub(crate) async fn user(&self, otp: bool) -> User {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = self.realm.context();
+        let now = Utc::now();
+        let user = tx
+            .users()
+            .create(User::new(
+                UserId::generate(),
+                realm,
+                "jane".parse().unwrap(),
+                now,
+            ))
+            .await
+            .unwrap();
+        let hash = PasswordHashing::default().hash(PASSWORD).unwrap();
+        let password = CredentialData::Password(hash);
+        let second_factor = otp.then(|| {
+            CredentialData::Otp(OtpCredential {
+                secret: Secret::new(OTP_SECRET),
+                algorithm: OtpAlgorithm::Sha1,
+                digits: OtpDigits::Six,
+                mode: OtpMode::Totp {
+                    period: OTP_PERIOD,
+                    last_used_step: None,
+                },
+            })
+        });
+        for data in [Some(password), second_factor].into_iter().flatten() {
+            tx.credentials()
+                .create(Credential::new(
+                    CredentialId::generate(),
+                    realm,
+                    user.id,
+                    data,
+                    now,
+                ))
+                .await
+                .unwrap();
+        }
+        tx.commit().await.unwrap();
+        user
+    }
+
+    pub(crate) fn session(&self, prompt: &[Prompt]) -> AuthenticationSession {
+        let now = Utc::now();
+        AuthenticationSession {
+            request: AuthorizationRequest {
+                prompt: prompt.iter().copied().collect(),
+                ..AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap())
+            },
+            ..AuthenticationSession::new(
+                AuthenticationSessionId::generate(),
+                self.realm.context(),
+                SecretHash::from_phc(BROWSER_BINDING).unwrap(),
+                self.client.id,
+                AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+                now,
+                now + TimeDelta::minutes(30),
+            )
+        }
+    }
+
+    pub(crate) async fn run(
+        &self,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+        sso: Option<UserSession>,
+    ) -> Run {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let request = LoginRequest {
+            now: Utc::now(),
+            ip_address: None,
+            sso,
+        };
+        let ctx = FlowContext {
+            tx: tx.as_ref(),
+            realm: &realm,
+            client: &self.client,
+            request: &request,
+        };
+        let run = self
+            .engine
+            .run(ctx, &self.flow, session, answer)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        run
+    }
+}
+
+impl Fixture {
+    pub(crate) async fn actions(
+        &self,
+        session: AuthenticationSession,
+        user: User,
+        answer: Option<Form>,
+    ) -> ActionsResult {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let request = LoginRequest {
+            now: Utc::now(),
+            ip_address: None,
+            sso: None,
+        };
+        let ctx = FlowContext {
+            tx: tx.as_ref(),
+            realm: &realm,
+            client: &self.client,
+            request: &request,
+        };
+        let result = RequiredActions::built_in()
+            .run(ctx, session, user, answer)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        result
+    }
+}
+
+pub(crate) fn credentials(password: &str) -> Form {
+    Form::new([
+        (field::USERNAME.to_owned(), "jane".to_owned()),
+        (field::PASSWORD.to_owned(), password.to_owned()),
+    ])
+}
+
+pub(crate) fn otp_code(now: Timestamp) -> Form {
+    let secret = from_base32(OTP_SECRET).unwrap();
+    let code = hotp(
+        &secret,
+        totp_step(now, OTP_PERIOD),
+        OtpDigits::Six,
+        OtpAlgorithm::Sha1,
+    );
+    Form::new([(field::OTP.to_owned(), code)])
+}
+
+pub(crate) fn login_message(run: &Run) -> Option<Message> {
+    match &run.result {
+        FlowResult::Challenge(Page::Login { message, .. }) => *message,
+        other => panic!("login page expected, got {other:?}"),
+    }
+}

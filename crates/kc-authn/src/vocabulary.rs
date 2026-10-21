@@ -4,6 +4,7 @@
 pub mod field {
     pub const USERNAME: &str = "username";
     pub const PASSWORD: &str = "password";
+    pub const PASSWORD_NEW: &str = "password-new";
     pub const PASSWORD_CONFIRM: &str = "password-confirm";
     pub const OTP: &str = "otp";
 }
@@ -20,6 +21,14 @@ pub mod message {
     pub const PASSWORD_POLICY: &str = "invalidPasswordGenericMessage";
     pub const SESSION_EXPIRED: &str = "expiredActionMessage";
     pub const AUTHENTICATION_FAILED: &str = "authenticationFailedMessage";
+}
+
+/// Authentication session notes.
+pub mod note {
+    /// Alias of the required action whose page is shown.
+    pub const REQUIRED_ACTION: &str = "required-action";
+    /// The TOTP secret offered while the user sets up a code generator.
+    pub const TOTP_SECRET: &str = "totp-secret";
 }
 
 /// Between the values of a multi-valued step configuration entry.
