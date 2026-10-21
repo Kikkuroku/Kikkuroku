@@ -12,9 +12,18 @@ crates/
   kc-storage-postgres  PostgreSQL backend with row-level security
   kc-cache             read-through cache decorator for any store
   kc-crypto            password/secret hashing, OTP, realm keys, JWK/JWKS, JWS
-  kc-core              effective roles, realm blueprint, tenant provisioning
-  kc-server            HTTP server: config, tenant resolution, bootstrap, jobs
+  kc-core              effective roles, realm blueprint, provisioning, password policy, user profile
+  kc-oidc              OAuth 2.1 / OIDC: mappers, tokens, client auth, grants, endpoints, logout
+  kc-authn             authentication flows: engine, authenticators, conditions, required actions
+  kc-login             browser login: authorization request → flow → consent → code, devices
+  kc-theme             login pages: renderer port, built-in localized theme (en, pl)
+  kc-email             e-mail port, SMTP adapter, localized templates
+  kc-server            HTTP server: config, tenancy, routes, cookies, jobs, metrics, tracing
 ```
+
+Sign in through the browser (after creating a client with a redirect URI):
+`/t/acme/realms/main/protocol/openid-connect/auth?client_id=…&response_type=code&…`; discovery is
+at `/t/acme/realms/main/.well-known/openid-configuration`.
 
 ```rust
 let store = MemoryStore::new();
