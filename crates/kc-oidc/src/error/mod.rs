@@ -35,6 +35,8 @@ pub enum OAuthErrorKind {
     InvalidTarget,
     /// The device grant is not approved yet (RFC 8628 section 3.5).
     AuthorizationPending,
+    /// The device polls faster than its interval allows (RFC 8628 section 3.5).
+    SlowDown,
     ExpiredToken,
     /// The bearer token is invalid (RFC 6750).
     InvalidToken,
@@ -45,6 +47,12 @@ pub enum OAuthErrorKind {
 }
 
 impl OAuthErrorKind {
+    /// Whether the error answers a poll that goes on as usual, so the request's writes (such as
+    /// the poll time) are kept.
+    pub const fn keeps_writes(self) -> bool {
+        matches!(self, Self::AuthorizationPending | Self::SlowDown)
+    }
+
     /// The `error` value of the response.
     pub const fn code(self) -> &'static str {
         match self {
@@ -64,6 +72,7 @@ impl OAuthErrorKind {
             Self::InvalidRequestUri => "invalid_request_uri",
             Self::InvalidTarget => "invalid_target",
             Self::AuthorizationPending => "authorization_pending",
+            Self::SlowDown => "slow_down",
             Self::ExpiredToken => "expired_token",
             Self::InvalidToken => "invalid_token",
             Self::InsufficientScope => "insufficient_scope",

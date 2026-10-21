@@ -37,6 +37,8 @@ pub struct PendingDevice {
     pub client_id: ClientId,
     pub scope: Option<String>,
     pub status: DeviceStatus,
+    /// When the device last polled while the user had not decided yet.
+    pub polled_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +80,7 @@ pub async fn authorize_device(
         client_id: client.id,
         scope: scope.map(str::to_owned),
         status: DeviceStatus::Pending,
+        polled_at: None,
     };
     let context = realm.context();
     let stored = |key: String, value: String| {
@@ -217,22 +220,23 @@ impl Grant for DeviceCodeGrant {
         let now = ctx.issuer.now;
         let context = ctx.realm.context();
         let key = device_key(params.require(param::DEVICE_CODE)?);
-        let record = ctx
+        let entry = ctx
             .tx
             .single_use()
-            .get(context, &key, now)
+            .take(context, &key, now)
             .await?
-            .and_then(|entry| record_of(&entry))
             .ok_or(Reason::ExpiredDeviceCode)?;
+        let record = record_of(&entry).ok_or(Reason::ExpiredDeviceCode)?;
         if record.client_id != ctx.client.id {
             return Err(Reason::DeviceClientMismatch.into());
         }
         let user_session_id = match record.status {
-            DeviceStatus::Pending => return Err(Reason::AuthorizationPending.into()),
+            DeviceStatus::Pending => {
+                return Err(pending(ctx, entry, record).await?.into());
+            }
             DeviceStatus::Denied => return Err(Reason::AccessDenied.into()),
             DeviceStatus::Approved { user_session_id } => user_session_id,
         };
-        ctx.tx.single_use().take(context, &key, now).await?;
         let session = ctx
             .tx
             .user_sessions()
@@ -264,6 +268,34 @@ impl Grant for DeviceCodeGrant {
         .issue(ctx)
         .await
     }
+}
+
+/// Records the poll of a pending device and tells whether it came too early.
+async fn pending(
+    ctx: &GrantContext<'_>,
+    entry: SingleUseEntry,
+    record: PendingDevice,
+) -> OAuthResult<Reason> {
+    let now = ctx.issuer.now;
+    let interval = TimeDelta::from_std(ctx.realm.oauth.device.polling_interval)
+        .map_err(|_| OAuthError::from(Reason::Internal))?;
+    let early = record
+        .polled_at
+        .is_some_and(|polled_at| now - polled_at < interval);
+    let polled = PendingDevice {
+        polled_at: Some(now),
+        ..record
+    };
+    let value = serde_json::to_string(&polled).map_err(|_| Reason::Internal)?;
+    ctx.tx
+        .single_use()
+        .put_if_absent(entry.with(namespace::RECORD, value), now)
+        .await?;
+    Ok(if early {
+        Reason::SlowDown
+    } else {
+        Reason::AuthorizationPending
+    })
 }
 
 async fn realm_scopes_of(

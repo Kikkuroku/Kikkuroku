@@ -33,5 +33,6 @@
 - The login approves the device instead of issuing a code: the device client gets its part of
   the user session, and the next poll returns access, refresh and (with `openid`) ID tokens once.
 - Polling before approval answers `authorization_pending`; a denied device `access_denied`;
-  an unknown, used or expired code `expired_token`. `slow_down` is not sent yet (errors roll back
-  the transaction, so poll times are not recorded).
+  an unknown, used or expired code `expired_token`. A pending device polling again within the
+  realm's interval gets `slow_down`. Token requests roll back on errors, except
+  `authorization_pending` and `slow_down`, which keep the recorded poll time.

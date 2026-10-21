@@ -130,6 +130,10 @@ async fn settle<T>(tx: Box<dyn TenantTransaction>, result: OAuthResult<T>) -> Re
             tx.commit().await?;
             Ok(value)
         }
+        Err(err) if err.kind().keeps_writes() => {
+            tx.commit().await?;
+            Err(err.into())
+        }
         Err(err) => {
             tx.rollback().await?;
             Err(err.into())

@@ -611,10 +611,8 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 Goal: device, CIBA, token exchange and assertion grants, plus resource indicators.
 Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (external tokens).
 
-- [ ] Device authorization grant (RFC 8628, moved from M6): device endpoint, user code
+- [x] Device authorization grant (RFC 8628, moved from M6): device endpoint, user code
       alphabet/length constants, verification page, polling and `slow_down`, consent, events
-      *(endpoint, user codes, verification page with browser login, polling, consent and events
-      done; `slow_down` open)*
 - [ ] CIBA poll mode: backchannel authentication endpoint, hints, `AuthenticationChannel` port,
       approval callback; `CibaPolicy`
 - [ ] CIBA ping mode

@@ -29,6 +29,7 @@ pub enum Reason {
     InvalidRequestUri,
     PushedRequestRequired,
     AuthorizationPending,
+    SlowDown,
     ExpiredDeviceCode,
     DeviceClientMismatch,
     UnsupportedTokenType,
@@ -120,6 +121,7 @@ impl Reason {
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
             Self::InvalidAudience => OAuthErrorKind::InvalidTarget,
             Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
+            Self::SlowDown => OAuthErrorKind::SlowDown,
             Self::ExpiredDeviceCode => OAuthErrorKind::ExpiredToken,
             Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
             Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
@@ -207,6 +209,7 @@ impl fmt::Display for Reason {
                 f.write_str("the client must push its authorization requests")
             }
             Self::AuthorizationPending => f.write_str("the user has not approved the device yet"),
+            Self::SlowDown => f.write_str("the device polls too often"),
             Self::ExpiredDeviceCode => f.write_str("the device code expired"),
             Self::DeviceClientMismatch => f.write_str("the device code belongs to another client"),
             Self::UnsupportedTokenType => f.write_str("unsupported token type"),

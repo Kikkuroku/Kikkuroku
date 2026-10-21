@@ -350,6 +350,8 @@ async fn devices_are_approved_in_the_browser() {
         "{}",
         pending.body
     );
+    let early = send(&app, poll()).await;
+    assert!(early.body.contains("slow_down"), "{}", early.body);
 
     let entry = send(
         &app,
