@@ -24,6 +24,7 @@ pub mod param {
     pub const MAX_AGE: &str = "max_age";
     pub const LOGIN_HINT: &str = "login_hint";
     pub const ACR_VALUES: &str = "acr_values";
+    pub const CLAIMS: &str = "claims";
     pub const UI_LOCALES: &str = "ui_locales";
     pub const REQUEST: &str = "request";
     pub const REQUEST_URI: &str = "request_uri";

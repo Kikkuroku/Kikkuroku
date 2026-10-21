@@ -22,6 +22,7 @@ pub enum Reason {
     UnsupportedChallengeMethod,
     InvalidPrompt,
     InvalidMaxAge,
+    InvalidClaims,
     UnsupportedResponseType,
     RequestObjectUnsupported,
     RequestUriUnsupported,
@@ -110,6 +111,7 @@ impl Reason {
             | Self::UnsupportedChallengeMethod
             | Self::InvalidPrompt
             | Self::InvalidMaxAge
+            | Self::InvalidClaims
             | Self::RequestUriInPushedRequest
             | Self::PushedRequestRequired
             | Self::UnsupportedTokenType
@@ -198,6 +200,9 @@ impl fmt::Display for Reason {
             Self::UnsupportedChallengeMethod => f.write_str("code_challenge_method must be S256"),
             Self::InvalidPrompt => f.write_str("invalid prompt"),
             Self::InvalidMaxAge => f.write_str("invalid max_age"),
+            Self::InvalidClaims => {
+                f.write_str("claims must be a JSON object with valid acr values")
+            }
             Self::UnsupportedResponseType => f.write_str("only response_type=code is supported"),
             Self::RequestObjectUnsupported => f.write_str("request objects are not supported"),
             Self::RequestUriUnsupported => f.write_str("request_uri is not supported"),

@@ -3,11 +3,12 @@ use std::time::Duration;
 
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    AcrValue, Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings,
-    Prompt, RequestedAcr, ResponseMode,
+    Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
+    ResponseMode,
 };
 use url::Url;
 
+use super::acr::requested_acr;
 use super::response::ResponseTarget;
 use crate::error::{OAuthError, Reason};
 use crate::params::Params;
@@ -93,11 +94,11 @@ pub fn validate(
             .transpose()
             .map_err(|_| fail(Reason::InvalidMaxAge))?,
         login_hint: params.get(param::LOGIN_HINT).map(str::to_owned),
-        acr: RequestedAcr::voluntary(
-            space_delimited(params.get(param::ACR_VALUES))
-                .filter_map(|acr| AcrValue::parse(acr).ok())
-                .collect(),
-        ),
+        acr: requested_acr(
+            space_delimited(params.get(param::ACR_VALUES)).map(str::to_owned),
+            params.get(param::CLAIMS),
+        )
+        .map_err(fail)?,
         ui_locales: space_delimited(params.get(param::UI_LOCALES))
             .filter_map(|locale| Locale::parse(locale).ok())
             .collect(),
@@ -170,7 +171,9 @@ fn space_delimited(raw: Option<&str>) -> impl Iterator<Item = &str> {
 
 #[cfg(test)]
 mod tests {
-    use kc_model::{ClientId, OidcSettings, RealmId, TenantContext, TenantId};
+    use kc_model::{
+        AcrValue, ClientId, OidcSettings, RealmId, RequestedAcr, TenantContext, TenantId,
+    };
 
     use super::*;
     use crate::error::OAuthErrorKind;
@@ -262,6 +265,10 @@ mod tests {
         assert_eq!(
             check(&[(param::REQUEST, "eyJ")]),
             OAuthErrorKind::RequestNotSupported
+        );
+        assert_eq!(
+            check(&[(param::CLAIMS, "not json")]),
+            OAuthErrorKind::InvalidRequest
         );
     }
 
