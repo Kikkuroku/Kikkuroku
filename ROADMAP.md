@@ -361,6 +361,13 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       the addressed group or user, `GroupRepository::ancestors` (contract, testkit, backends),
       escalation guards (no granting roles the actor lacks, moves need both subtrees, membership
       changes only inside), escalation test matrix
+- [ ] Role supervision: a typed relation between roles of a realm (stored by id, not as role
+      attributes); an actor's supervised set is the union over its effective roles; granting or
+      revoking a role needs it in that set, and managing a user needs every role the user holds
+      in it (no touching peers or superiors); combined with subtree delegation by AND; listings
+      filtered the same way; only realm admins edit supervision; admin API to read and change
+      it; escalation tests (no self-elevation, no unsupervised grants); open decision:
+      transitive or explicit-only supervision
 - [ ] Subgroup attribute inheritance on create, opt-in per realm, also for organization groups
 - [ ] Rich user queries: typed role (effective/direct), credential, federation, group-subtree and
       organization filters; `POST …/users/query` and `/count` with keyset cursors and strict
