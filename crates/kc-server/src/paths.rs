@@ -29,7 +29,11 @@ pub(crate) mod oidc {
     pub(crate) const USERINFO: &str = "/userinfo";
     pub(crate) const AUTH: &str = "/auth";
     pub(crate) const PUSHED_REQUEST: &str = "/ext/par/request";
+    pub(crate) const DEVICE_AUTHORIZATION: &str = "/auth/device";
 }
+
+/// Relative to a realm: where users enter the code a device shows.
+pub(crate) const DEVICE: &str = "/device";
 
 /// Relative to a realm: answers to login pages.
 pub(crate) const LOGIN_ACTIONS: &str = "/login-actions";

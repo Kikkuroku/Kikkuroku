@@ -487,6 +487,6 @@ async fn remembered_users_get_a_persistent_identity_cookie() {
             .await;
         done.cookies.identity.map(|identity| identity.persistent)
     };
-    assert_eq!(login(true).await, Some(true));
-    assert_eq!(login(false).await, Some(false));
+    assert_eq!(Box::pin(login(true)).await, Some(true));
+    assert_eq!(Box::pin(login(false)).await, Some(false));
 }

@@ -11,6 +11,8 @@ pub mod template {
     pub const CONFIGURE_TOTP: &str = "configure-totp.html";
     pub const CONSENT: &str = "consent.html";
     pub const TERMS: &str = "terms.html";
+    pub const DEVICE: &str = "device.html";
+    pub const DEVICE_APPROVED: &str = "device-approved.html";
     pub const ERROR: &str = "error.html";
     pub const LOGGED_OUT: &str = "logged-out.html";
     pub const FORM_POST: &str = "form-post.html";

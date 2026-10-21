@@ -47,5 +47,9 @@
   "rememberMe": "Zapamiętaj mnie",
   "termsTitle": "Regulamin",
   "termsText": "Zapoznaj się z regulaminem i zaakceptuj go, aby kontynuować.",
-  "doDecline": "Odrzuć"
+  "doDecline": "Odrzuć",
+  "deviceTitle": "Połącz urządzenie",
+  "deviceUserCode": "Kod widoczny na urządzeniu",
+  "deviceApprovedTitle": "Urządzenie połączone",
+  "deviceApprovedMessage": "Możesz wrócić do swojego urządzenia."
 }

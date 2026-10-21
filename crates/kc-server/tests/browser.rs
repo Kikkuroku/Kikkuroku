@@ -59,6 +59,16 @@ async fn server() -> Router {
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
     tx.clients().create(client).await.unwrap();
+    let tv = realm.defaults.client_scopes.iter().fold(
+        Client::new(ClientId::generate(), realm.context(), "tv".parse().unwrap()).with_oidc(
+            OidcSettings {
+                grant_types: [GrantType::DeviceCode, GrantType::RefreshToken].into(),
+                ..OidcSettings::default()
+            },
+        ),
+        |client, (id, binding)| client.with_scope(*id, *binding),
+    );
+    tx.clients().create(tv).await.unwrap();
     let user = tx
         .users()
         .create(User::new(
@@ -289,4 +299,79 @@ async fn pushed_requests_are_used_once() {
         send(&app, authorize()).await.status,
         StatusCode::BAD_REQUEST
     );
+}
+
+#[tokio::test]
+async fn devices_are_approved_in_the_browser() {
+    let app = server().await;
+    let started = send(
+        &app,
+        Request::post(format!("{PROTOCOL}/auth/device"))
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(encoded(&[
+                (param::CLIENT_ID, "tv"),
+                (param::SCOPE, "openid"),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(started.status, StatusCode::OK, "{}", started.body);
+    let authorization: serde_json::Value = serde_json::from_str(&started.body).unwrap();
+    let device_code = authorization["device_code"].as_str().unwrap().to_owned();
+    let user_code = authorization["user_code"].as_str().unwrap().to_owned();
+    let poll = || {
+        Request::post(format!("{PROTOCOL}/token"))
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(encoded(&[
+                (param::GRANT_TYPE, GrantType::DeviceCode.as_str()),
+                (param::CLIENT_ID, "tv"),
+                (param::DEVICE_CODE, &device_code),
+            ])))
+            .unwrap()
+    };
+    let pending = send(&app, poll()).await;
+    assert!(
+        pending.body.contains("authorization_pending"),
+        "{}",
+        pending.body
+    );
+
+    let entry = send(
+        &app,
+        Request::get("/t/acme/realms/main/device")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(entry.body.contains("user_code"));
+    let page = send(
+        &app,
+        Request::get(format!(
+            "/t/acme/realms/main/device?{}",
+            encoded(&[(param::USER_CODE, &user_code)])
+        ))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(page.status, StatusCode::OK);
+    let jar = cookies(&page);
+    let approved = send(
+        &app,
+        Request::post(form_action(&page.body))
+            .header(CONTENT_TYPE, FORM)
+            .header(COOKIE, jar.join("; "))
+            .body(Body::from(encoded(&[
+                ("username", "jane"),
+                ("password", PASSWORD),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.body);
+    assert!(approved.body.contains("Device connected"));
+
+    let tokens = send(&app, poll()).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.body);
+    assert!(tokens.body.contains("refresh_token"));
 }

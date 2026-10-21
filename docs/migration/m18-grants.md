@@ -19,3 +19,19 @@
 - Scopes are the requesting client's default scopes plus requested optional ones; a scope the
   subject token does not carry is `invalid_scope` (narrowing only).
 - The new token keeps the user session (`sid`) and never outlives it.
+
+## Device authorization grant (RFC 8628)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `/protocol/openid-connect/auth/device` | same path; public or confidential clients with the device grant |
+| device verification page `/device` | `…/device`: asks for the user code, then runs the realm's browser flow for the device's client |
+| `OAuth2DeviceCodeModel` in the single-use store | `PendingDevice` in single-use entries (device code stored hashed) |
+
+- User codes have 8 characters from an alphabet without vowels and ambiguous characters,
+  shown as `XXXX-XXXX`; case, spaces and the separator are ignored when typed.
+- The login approves the device instead of issuing a code: the device client gets its part of
+  the user session, and the next poll returns access, refresh and (with `openid`) ID tokens once.
+- Polling before approval answers `authorization_pending`; a denied device `access_denied`;
+  an unknown, used or expired code `expired_token`. `slow_down` is not sent yet (errors roll back
+  the transaction, so poll times are not recorded).

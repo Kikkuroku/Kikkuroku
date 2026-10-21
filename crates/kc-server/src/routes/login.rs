@@ -17,6 +17,7 @@ use kc_crypto::KeyRing;
 use kc_login::{Browser, Cookies, Identity, Login, Outcome};
 use kc_model::{AuthenticationSessionId, Locale, Realm, Secret, StringMap, Timestamp};
 use kc_oidc::authorize::AuthorizationResponse;
+use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
 use kc_storage::TenantTransaction;
 use kc_theme::{Audience, View};
@@ -26,7 +27,7 @@ use url::form_urlencoded;
 use super::cors::with_headers;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths::{LOGIN_ACTIONS, login_actions, separator};
+use crate::paths::{DEVICE, LOGIN_ACTIONS, login_actions, separator};
 use crate::state::AppState;
 
 mod cookie_name {
@@ -253,6 +254,58 @@ async fn authorize(
     Ok(response)
 }
 
+/// The device verification page: asks for the user code, then signs the user in to approve
+/// the device.
+pub(crate) async fn device(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let user_code = form_urlencoded::parse(query.unwrap_or_default().as_bytes())
+        .find(|(name, _)| name == param::USER_CODE)
+        .map(|(_, value)| value.into_owned());
+    let texts = texts(&state, &request, &headers).await?;
+    let Some(user_code) = user_code else {
+        request.tx.rollback().await?;
+        let action = [site.issuer.as_str(), DEVICE].concat();
+        let theme = state.oidc().theme.as_ref();
+        let audience = Audience {
+            realm: &site.realm,
+            locale: &texts.locale,
+            texts: &texts.texts,
+        };
+        return Ok(
+            match theme.render(
+                View::DeviceEntry {
+                    action: &action,
+                    message: None,
+                },
+                audience,
+            ) {
+                Ok(html) => (StatusCode::OK, [(CONTENT_TYPE, content::HTML)], html).into_response(),
+                Err(err) => {
+                    tracing::error!(error = %err, "rendering failed");
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                }
+            },
+        );
+    };
+    let cookies = BrowserCookies::of(&headers);
+    let login = Box::pin(
+        state
+            .oidc()
+            .login
+            .verify_device(site.browser(request.tx.as_ref(), &cookies), &user_code),
+    )
+    .await?;
+    request.tx.commit().await?;
+    let response = render(&state, &site, &texts, &login);
+    futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
+    Ok(response)
+}
+
 pub(crate) async fn authenticate(
     State(state): State<AppState>,
     request: RealmRequest,
@@ -392,6 +445,7 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
             .map(|policy| (CONTENT_SECURITY_POLICY, policy)),
         ),
         Outcome::Error(message) => page(StatusCode::BAD_REQUEST, View::Error { message: *message }),
+        Outcome::DeviceApproved => page(StatusCode::OK, View::DeviceApproved),
         Outcome::Failed(failure) => page(
             StatusCode::BAD_REQUEST,
             View::Problem {

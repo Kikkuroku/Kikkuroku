@@ -48,6 +48,45 @@ pub struct Completed {
     pub target: ResponseTarget,
 }
 
+/// The user session the browser is signed in with after the login: the reused single sign-on
+/// session, refreshed, or a new one.
+pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserSession> {
+    let Completion {
+        tx,
+        realm,
+        user,
+        now,
+        ..
+    } = *completion;
+    let settings = &realm.sessions;
+    if let Some(sso) = completion.sso.filter(|sso| sso.user_id == user.id) {
+        let expires_at =
+            user_session_expiry(settings, sso.kind, sso.remember_me, sso.started_at, now);
+        Ok(tx
+            .user_sessions()
+            .update(sso.clone().refreshed(now, expires_at))
+            .await?)
+    } else {
+        let remember_me = completion.remember_me;
+        let expires_at = user_session_expiry(settings, SessionKind::Online, remember_me, now, now);
+        Ok(tx
+            .user_sessions()
+            .create(UserSession {
+                remember_me,
+                ip_address: completion.ip_address,
+                ..UserSession::new(
+                    UserSessionId::generate(),
+                    realm.context(),
+                    user.id,
+                    SessionKind::Online,
+                    now,
+                    expires_at,
+                )
+            })
+            .await?)
+    }
+}
+
 /// Turns an authenticated session into a user session (or refreshes the reused SSO session),
 /// the client's session with the granted scopes, and a single-use authorization code. The
 /// authentication session is deleted.
@@ -57,36 +96,12 @@ pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
         realm,
         client,
         session,
-        user,
         now,
         ..
     } = completion;
     let context = realm.context();
     let settings = &realm.sessions;
-    let user_session = if let Some(sso) = completion.sso.filter(|sso| sso.user_id == user.id) {
-        let expires_at =
-            user_session_expiry(settings, sso.kind, sso.remember_me, sso.started_at, now);
-        tx.user_sessions()
-            .update(sso.clone().refreshed(now, expires_at))
-            .await?
-    } else {
-        let remember_me = completion.remember_me;
-        let expires_at = user_session_expiry(settings, SessionKind::Online, remember_me, now, now);
-        tx.user_sessions()
-            .create(UserSession {
-                remember_me,
-                ip_address: completion.ip_address,
-                ..UserSession::new(
-                    UserSessionId::generate(),
-                    context,
-                    user.id,
-                    SessionKind::Online,
-                    now,
-                    expires_at,
-                )
-            })
-            .await?
-    };
+    let user_session = establish_session(&completion).await?;
     let request = &session.request;
     let realm_scopes = tx.client_scopes().list(context).await?;
     let scopes = GrantedScopes::grant(

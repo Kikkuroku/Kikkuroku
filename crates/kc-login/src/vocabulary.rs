@@ -6,6 +6,8 @@ pub mod note {
     pub const ACTIONS_PHASE: &str = "actions-phase";
     /// Set when the user asked to be remembered.
     pub const REMEMBER_ME: &str = "remember-me";
+    /// The user code of the device the login approves.
+    pub const DEVICE_USER_CODE: &str = "device-user-code";
     /// Set once the consent page was shown.
     pub const CONSENT_PHASE: &str = "consent-phase";
     /// Set once the session showed the user a page.

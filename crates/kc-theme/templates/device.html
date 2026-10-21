@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert %}
+{% block content %}
+<h2>{{ msg.deviceTitle }}</h2>
+{{ alert(page.message) }}
+<form method="get" action="{{ action }}">
+<label for="user_code">{{ msg.deviceUserCode }}</label>
+<input id="user_code" name="user_code" autocomplete="off" autocapitalize="characters" autofocus required>
+<button type="submit">{{ msg.doSubmit }}</button>
+</form>
+{% endblock %}

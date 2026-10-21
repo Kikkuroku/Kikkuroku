@@ -11,15 +11,19 @@ use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token};
 use kc_model::realm::RememberMe;
 use kc_model::{
-    AuthenticationSession, AuthenticationSessionId, Client, ClientIdentifier, EventId, EventKind,
-    LoginEvent, Prompt, Realm, Secret, User, UserId, UserSession, UserSessionId,
+    AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientIdentifier,
+    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, User, UserId, UserSession,
+    UserSessionId,
 };
 use kc_oidc::authorize::{
-    AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, resolve, validate,
+    AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
+    resolve, validate,
 };
+use kc_oidc::grant::{decide_device, pending_device};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params, Reason};
 use kc_storage::TenantTransaction;
+use url::Url;
 
 use crate::consent;
 use crate::error::{LoginError, LoginResult};
@@ -64,6 +68,8 @@ pub enum Outcome {
     Error(Message),
     /// The flow failed; the failure names the text to show.
     Failed(Failure),
+    /// The user signed in on this browser to approve a device, which can now get its tokens.
+    DeviceApproved,
 }
 
 /// Cookies to set alongside the outcome.
@@ -283,6 +289,106 @@ impl LoginService {
             TimeDelta::from_std(browser.realm.tokens.login_timeout).unwrap_or_default(),
         )?;
         Ok(login.with_binding(new_binding).with_restart(restart))
+    }
+
+    /// Starts a login that approves the device `user_code` names (RFC 8628) instead of
+    /// issuing a code.
+    pub async fn verify_device(&self, browser: Browser<'_>, user_code: &str) -> LoginResult<Login> {
+        let context = browser.realm.context();
+        let now = browser.issuer.now;
+        let invalid = || Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
+        let Some(device) = pending_device(browser.tx, browser.realm, user_code, now).await? else {
+            return invalid();
+        };
+        let Some(client) = browser
+            .tx
+            .clients()
+            .get(context, device.client_id)
+            .await?
+            .filter(|client| client.enabled)
+        else {
+            return invalid();
+        };
+        let new_binding = match browser.binding {
+            Some(_) => None,
+            None => Some(random_token(BINDING_BYTES)?),
+        };
+        let binding = browser
+            .binding
+            .or(new_binding.as_ref())
+            .map(|secret| hash_secret(secret.expose()))
+            .ok_or_else(|| LoginError::internal("no browser binding"))?;
+        let verification = Url::parse(browser.issuer.url)
+            .map_err(|_| LoginError::internal("the issuer is not a URL"))?;
+        let expires_at = TimeDelta::from_std(browser.realm.tokens.login_timeout)
+            .ok()
+            .and_then(|timeout| now.checked_add_signed(timeout))
+            .unwrap_or(now);
+        let request = AuthorizationRequest {
+            scope: device.scope.clone(),
+            ..AuthorizationRequest::new(verification)
+        };
+        let session = AuthenticationSession::new(
+            AuthenticationSessionId::generate(),
+            context,
+            binding,
+            client.id,
+            request,
+            now,
+            expires_at,
+        );
+        let session = browser
+            .tx
+            .authentication_sessions()
+            .create(with_value(session, note::DEVICE_USER_CODE, user_code))
+            .await?;
+        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let login = self.proceed(browser, &client, session, sso, None).await?;
+        Ok(login.with_binding(new_binding))
+    }
+
+    async fn approve_device(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: &AuthenticationSession,
+        user: &User,
+        completion: &Completion<'_>,
+        user_code: &str,
+    ) -> LoginResult<Login> {
+        let user_session = establish_session(completion).await?;
+        let decided = decide_device(
+            browser.tx,
+            browser.realm,
+            user_code,
+            Some(&user_session),
+            browser.issuer.now,
+        )
+        .await?;
+        browser
+            .tx
+            .authentication_sessions()
+            .delete(browser.realm.context(), session.id)
+            .await?;
+        if !decided {
+            return Ok(Login::shown(Outcome::Error(Message::SessionExpired)));
+        }
+        let event = self
+            .event(browser, client, Some(user.id), Some(user_session.id), None)
+            .await?;
+        Ok(Login {
+            outcome: Outcome::DeviceApproved,
+            cookies: Cookies {
+                binding: None,
+                identity: Some(Identity {
+                    value: identity_cookie(&browser.issuer, &user_session)?,
+                    expires_at: user_session.expires_at,
+                    persistent: user_session.remember_me,
+                }),
+                restart: None,
+            },
+            events: vec![event],
+        })
     }
 
     /// Continues `session` with the answer to the page it showed.
@@ -505,7 +611,7 @@ impl LoginService {
         sso: Option<&UserSession>,
     ) -> LoginResult<Login> {
         let reused = sso.is_some() && !session.notes.contains_key(note::INTERACTED);
-        let completed = complete(Completion {
+        let completion = Completion {
             tx: browser.tx,
             realm: browser.realm,
             client,
@@ -516,8 +622,13 @@ impl LoginService {
             remember_me: session.notes.contains_key(note::REMEMBER_ME),
             acr: Some(if reused { acr::SSO } else { acr::AUTHENTICATED }),
             now: browser.issuer.now,
-        })
-        .await?;
+        };
+        if let Some(user_code) = session.notes.get(note::DEVICE_USER_CODE) {
+            return self
+                .approve_device(browser, client, session, user, &completion, user_code)
+                .await;
+        }
+        let completed = complete(completion).await?;
         let identity = Identity {
             value: identity_cookie(&browser.issuer, &completed.user_session)?,
             expires_at: completed.user_session.expires_at,
@@ -595,6 +706,17 @@ fn fresh(sso: &UserSession, session: &AuthenticationSession, now: kc_model::Time
     session.request.max_age.is_none_or(|max_age| {
         TimeDelta::from_std(max_age).is_ok_and(|max_age| now - sso.started_at <= max_age)
     })
+}
+
+fn with_value(session: AuthenticationSession, key: &str, value: &str) -> AuthenticationSession {
+    AuthenticationSession {
+        notes: session
+            .notes
+            .into_iter()
+            .chain([(key.to_owned(), value.to_owned())])
+            .collect(),
+        ..session
+    }
 }
 
 fn with_note(session: AuthenticationSession, key: &str) -> AuthenticationSession {

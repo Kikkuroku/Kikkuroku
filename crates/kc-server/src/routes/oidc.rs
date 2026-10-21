@@ -12,7 +12,7 @@ use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
 use kc_oidc::endpoint::{
     EndpointContext, Endpoints, ProviderMetadata, introspect, revoke, userinfo,
 };
-use kc_oidc::grant::GrantContext;
+use kc_oidc::grant::{GrantContext, authorize_device};
 use kc_oidc::vocabulary::{param, scheme, separator};
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
 use kc_storage::TenantTransaction;
@@ -21,7 +21,7 @@ use serde_json::Value;
 use super::cors::{self, with_headers};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths::{OIDC, oidc};
+use crate::paths::{DEVICE, OIDC, oidc};
 use crate::state::AppState;
 use crate::telemetry;
 
@@ -172,6 +172,7 @@ pub(crate) async fn discovery(
         introspection: protocol.endpoint(oidc::INTROSPECT),
         revocation: protocol.endpoint(oidc::REVOKE),
         pushed_authorization_request: protocol.endpoint(oidc::PUSHED_REQUEST),
+        device_authorization: protocol.endpoint(oidc::DEVICE_AUTHORIZATION),
         userinfo: protocol.endpoint(oidc::USERINFO),
         jwks: protocol.endpoint(oidc::CERTS),
     };
@@ -238,6 +239,42 @@ fn with_cors(
         Err(err) => err.into_response(),
     };
     with_headers(response, cors::grant(headers, &allowed))
+}
+
+/// Device authorization requests (RFC 8628 section 3.1).
+pub(crate) async fn device_authorization(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    body: Result<RawForm, RawFormRejection>,
+) -> Result<impl IntoResponse, ApiError> {
+    let protocol = Protocol::load(&state, &request).await?;
+    let verification_uri = [protocol.issuer.as_str(), DEVICE].concat();
+    let result = async {
+        let params = form(body)?;
+        let client = protocol
+            .client(
+                &state,
+                &request,
+                &headers,
+                &params,
+                oidc::DEVICE_AUTHORIZATION,
+            )
+            .await?;
+        authorize_device(
+            request.tx.as_ref(),
+            &request.realm,
+            &client,
+            &params,
+            &verification_uri,
+            protocol.now,
+        )
+        .await
+    }
+    .await;
+    settle(request.tx, result)
+        .await
+        .map(|authorization| no_store(Json(authorization)))
 }
 
 /// Pushed authorization requests (RFC 9126).

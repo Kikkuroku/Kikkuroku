@@ -39,6 +39,12 @@ pub enum View<'a> {
     Error {
         message: Message,
     },
+    /// Asks for the user code a device shows; the form submits to `action`.
+    DeviceEntry {
+        action: &'a str,
+        message: Option<Message>,
+    },
+    DeviceApproved,
     /// An error whose text the realm names by key (e.g. a deny-access step's message).
     Problem {
         key: &'a str,
@@ -79,7 +85,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 13] = [
+const TEMPLATES: [(&str, &str); 15] = [
     (template::BASE, include_str!("../templates/base.html")),
     (template::MACROS, include_str!("../templates/macros.html")),
     (template::LOGIN, include_str!("../templates/login.html")),
@@ -102,6 +108,11 @@ const TEMPLATES: [(&str, &str); 13] = [
     ),
     (template::CONSENT, include_str!("../templates/consent.html")),
     (template::TERMS, include_str!("../templates/terms.html")),
+    (template::DEVICE, include_str!("../templates/device.html")),
+    (
+        template::DEVICE_APPROVED,
+        include_str!("../templates/device-approved.html"),
+    ),
     (template::ERROR, include_str!("../templates/error.html")),
     (
         template::LOGGED_OUT,
@@ -173,6 +184,18 @@ impl PageRenderer for Theme {
                     action: action.as_str(),
                     fields,
                 },
+                None,
+            ),
+            View::DeviceEntry { action, message } => (
+                template::DEVICE,
+                PageModel::Message {
+                    message: message.map(Message::key),
+                },
+                Some(action),
+            ),
+            View::DeviceApproved => (
+                template::DEVICE_APPROVED,
+                PageModel::Message { message: None },
                 None,
             ),
             View::LoggedOut => (

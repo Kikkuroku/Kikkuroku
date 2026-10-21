@@ -33,6 +33,7 @@ pub struct Endpoints {
     pub introspection: String,
     pub revocation: String,
     pub pushed_authorization_request: String,
+    pub device_authorization: String,
     pub userinfo: String,
     pub jwks: String,
 }
@@ -46,6 +47,7 @@ pub struct ProviderMetadata {
     pub introspection_endpoint: String,
     pub revocation_endpoint: String,
     pub pushed_authorization_request_endpoint: String,
+    pub device_authorization_endpoint: String,
     pub userinfo_endpoint: String,
     pub jwks_uri: String,
     pub grant_types_supported: Vec<&'static str>,
@@ -80,6 +82,7 @@ impl ProviderMetadata {
             introspection_endpoint: endpoints.introspection,
             revocation_endpoint: endpoints.revocation,
             pushed_authorization_request_endpoint: endpoints.pushed_authorization_request,
+            device_authorization_endpoint: endpoints.device_authorization,
             userinfo_endpoint: endpoints.userinfo,
             jwks_uri: endpoints.jwks,
             grant_types_supported: grant_types.into_iter().map(GrantType::as_str).collect(),
