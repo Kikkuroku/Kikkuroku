@@ -509,7 +509,7 @@ async fn logging_out_a_session_ends_it_and_names_the_clients_to_tell() {
     assert!(token.events.revoke_offline_access);
     assert_eq!(token.exp - token.iat, LOGOUT_TOKEN_LIFESPAN_SECS);
 
-    let reports = notify_backchannel(&VerifyingClients { keys }, &deliveries).await;
+    let reports = notify_backchannel(&VerifyingClients { keys }, deliveries).await;
     assert_eq!(
         reports
             .iter()

@@ -128,14 +128,15 @@ impl LoggedOut {
 /// Reports come in the order of `deliveries`.
 pub async fn notify_backchannel(
     notifier: &dyn BackchannelNotifier,
-    deliveries: &[BackchannelDelivery],
+    deliveries: Vec<BackchannelDelivery>,
 ) -> Vec<BackchannelReport> {
     stream::iter(deliveries)
         .map(|delivery| async move {
+            let outcome = notifier.notify(&delivery.url, &delivery.token.token).await;
             BackchannelReport {
-                client: delivery.client.clone(),
+                client: delivery.client,
                 session: delivery.session,
-                outcome: notifier.notify(&delivery.url, &delivery.token.token).await,
+                outcome,
             }
         })
         .buffered(BACKCHANNEL_CONCURRENCY)
@@ -192,7 +193,7 @@ mod tests {
             delivery("b", "https://bad.example/logout"),
             delivery("c", "https://down.example/logout"),
         ];
-        let reports = notify_backchannel(&ByHost, &deliveries).await;
+        let reports = notify_backchannel(&ByHost, deliveries.to_vec()).await;
         let outcomes: Vec<(&str, BackchannelOutcome)> = reports
             .iter()
             .map(|report| (report.client.as_str(), report.outcome))
