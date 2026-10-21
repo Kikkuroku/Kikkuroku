@@ -90,17 +90,6 @@ impl Server {
 const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
 
 #[tokio::test]
-async fn health_endpoints_report_up() {
-    let server = server(TenantResolution::Path).await;
-    assert_eq!(server.get("/health/live", None).await.0, StatusCode::OK);
-    let (status, body) = server.get("/health/ready", None).await;
-    assert_eq!(
-        (status, body["status"].as_str()),
-        (StatusCode::OK, Some("UP"))
-    );
-}
-
-#[tokio::test]
 async fn path_mode_serves_realm_keys_per_tenant() {
     let server = server(TenantResolution::Path).await;
     let (status, jwks) = server.get(&format!("/t/acme{CERTS}"), None).await;

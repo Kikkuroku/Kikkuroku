@@ -28,6 +28,7 @@ mod defaults {
 
     pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
     pub(super) const PORT: u16 = 8080;
+    pub(super) const MANAGEMENT_PORT: u16 = 9000;
     pub(super) const PUBLIC_URL: &str = "http://localhost:8080";
     pub(super) const SYSTEM_TENANT: &str = "system";
     pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
@@ -47,6 +48,7 @@ mod defaults {
 #[serde(default)]
 pub struct ServerConfig {
     pub http: HttpConfig,
+    pub management: ManagementConfig,
     pub tenancy: TenancyConfig,
     pub storage: StorageConfig,
     pub cache: Option<CacheConfig>,
@@ -83,6 +85,7 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             http: HttpConfig::default(),
+            management: ManagementConfig::default(),
             tenancy: TenancyConfig::default(),
             storage: StorageConfig::Memory,
             cache: Some(CacheConfig::default()),
@@ -106,6 +109,23 @@ impl Default for HttpConfig {
         Self {
             bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::PORT)),
             public_url: Url::parse(defaults::PUBLIC_URL).expect("valid default URL"),
+        }
+    }
+}
+
+/// The management listener: metrics and health, kept off the public port.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManagementConfig {
+    pub bind: SocketAddr,
+    /// Also serves the health endpoints on the public port.
+    pub health_on_public_port: bool,
+}
+
+impl Default for ManagementConfig {
+    fn default() -> Self {
+        Self {
+            bind: SocketAddr::from((defaults::BIND_ADDRESS, defaults::MANAGEMENT_PORT)),
+            health_on_public_port: false,
         }
     }
 }
@@ -268,6 +288,30 @@ mod tests {
                 TenantResolution::Host { .. }
             ));
             assert_eq!(config.jobs, JobsConfig::default());
+            assert_eq!(config.management, ManagementConfig::default());
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "figment::Jail returns figment errors"
+    )]
+    fn management_is_configurable() {
+        Jail::expect_with(|jail| {
+            jail.create_file("kc.toml", "[management]\nbind = \"127.0.0.1:9100\"\n")?;
+            jail.set_env("KC_MANAGEMENT__HEALTH_ON_PUBLIC_PORT", "true");
+            let config: ServerConfig =
+                ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
+            assert_eq!(
+                config.management,
+                ManagementConfig {
+                    bind: SocketAddr::from(([127, 0, 0, 1], 9100)),
+                    health_on_public_port: true,
+                }
+            );
+            assert_eq!(ServerConfig::default().management.bind.port(), 9000);
             Ok(())
         });
     }

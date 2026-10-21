@@ -1,24 +1,29 @@
 use std::error::Error;
+use std::io;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use axum::Router;
 use chrono::Utc;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{LogConfig, LogFormat};
-use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, open_store};
+use kc_server::telemetry::Metrics;
+use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_store};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing_appender::non_blocking::NonBlocking;
 use tracing_subscriber::EnvFilter;
 
+type BoxError = Box<dyn Error + Send + Sync>;
+
 fn main() -> ExitCode {
     let started = ServerConfig::load()
-        .map_err(|err| Box::new(err) as Box<dyn Error + Send + Sync>)
+        .map_err(|err| Box::new(err) as BoxError)
         .and_then(|config| {
             let (writer, _guard) = tracing_appender::non_blocking(std::io::stdout());
             init_tracing(&config.log, writer);
             tokio::runtime::Runtime::new()
-                .map_err(|err| Box::new(err) as Box<dyn Error + Send + Sync>)
+                .map_err(|err| Box::new(err) as BoxError)
                 .and_then(|runtime| runtime.block_on(run(config)))
         });
     match started {
@@ -30,7 +35,8 @@ fn main() -> ExitCode {
     }
 }
 
-async fn run(config: ServerConfig) -> Result<(), Box<dyn Error + Send + Sync>> {
+async fn run(config: ServerConfig) -> Result<(), BoxError> {
+    let metrics = Metrics::install()?;
     let store = open_store(&config.storage, config.cache).await?;
     bootstrap(
         store.as_ref(),
@@ -39,22 +45,48 @@ async fn run(config: ServerConfig) -> Result<(), Box<dyn Error + Send + Sync>> {
         Utc::now(),
     )
     .await?;
+    let oidc = OidcServices::for_config(&config)?;
+    let public = TcpListener::bind(config.http.bind).await?;
+    let management = TcpListener::bind(config.management.bind).await?;
+    tracing::info!(
+        address = %config.http.bind,
+        management = %config.management.bind,
+        "listening"
+    );
 
     let shutdown = CancellationToken::new();
+    let signals = tokio::spawn(cancel_on_signal(shutdown.clone()));
     let purge = jobs::spawn_purge(
         store.clone(),
         Duration::from_secs(config.jobs.purge_interval_secs),
         shutdown.clone(),
     );
-    let oidc = OidcServices::for_config(&config)?;
-    let listener = TcpListener::bind(config.http.bind).await?;
-    tracing::info!(address = %config.http.bind, "listening");
-    axum::serve(listener, app(AppState::new(store, config).with_oidc(oidc)))
-        .with_graceful_shutdown(shutdown_signal(shutdown.clone()))
-        .await?;
-    shutdown.cancel();
+    let upkeep =
+        jobs::spawn_metrics_upkeep(metrics.clone(), Metrics::UPKEEP_INTERVAL, shutdown.clone());
+    let state = AppState::new(store, config).with_oidc(oidc);
+    let (public, management) = tokio::join!(
+        listen(public, app(state.clone()), shutdown.clone()),
+        listen(management, management_app(state, metrics), shutdown),
+    );
     purge.await?;
+    upkeep.await?;
+    signals.await?;
+    public?;
+    management?;
     Ok(())
+}
+
+/// Serves until `shutdown` is cancelled, and cancels it when serving stops on its own.
+async fn listen(
+    listener: TcpListener,
+    router: Router,
+    shutdown: CancellationToken,
+) -> io::Result<()> {
+    let served = axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown.clone().cancelled_owned())
+        .await;
+    shutdown.cancel();
+    served
 }
 
 fn init_tracing(config: &LogConfig, writer: NonBlocking) {
@@ -67,7 +99,7 @@ fn init_tracing(config: &LogConfig, writer: NonBlocking) {
     }
 }
 
-async fn shutdown_signal(shutdown: CancellationToken) {
+async fn cancel_on_signal(shutdown: CancellationToken) {
     let terminate = async {
         match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
             Ok(mut signal) => {
@@ -82,4 +114,5 @@ async fn shutdown_signal(shutdown: CancellationToken) {
         () = shutdown.cancelled() => {}
     }
     tracing::info!("shutting down");
+    shutdown.cancel();
 }

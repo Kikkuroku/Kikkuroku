@@ -2,6 +2,7 @@
 
 pub(crate) const HEALTH_LIVE: &str = "/health/live";
 pub(crate) const HEALTH_READY: &str = "/health/ready";
+pub(crate) const METRICS: &str = "/metrics";
 
 /// Path parameters.
 pub(crate) mod param {

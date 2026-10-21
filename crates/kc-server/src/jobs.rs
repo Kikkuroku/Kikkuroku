@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,6 +10,8 @@ use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
+use crate::telemetry::Metrics;
+
 /// Periodically removes expired sessions, authentication sessions, single-use entries, revocations, initial access
 /// tokens and events past their realm's retention, in every tenant, until `shutdown` is
 /// cancelled.
@@ -17,16 +20,40 @@ pub fn spawn_purge(
     every: Duration,
     shutdown: CancellationToken,
 ) -> JoinHandle<()> {
-    tokio::spawn(async move {
+    spawn_every(every, shutdown, move || {
+        let store = Arc::clone(&store);
+        async move { purge_round(store.as_ref()).await }
+    })
+}
+
+/// Periodically drains buffered metric samples until `shutdown` is cancelled.
+pub fn spawn_metrics_upkeep(
+    metrics: Metrics,
+    every: Duration,
+    shutdown: CancellationToken,
+) -> JoinHandle<()> {
+    spawn_every(every, shutdown, move || {
+        metrics.run_upkeep();
+        std::future::ready(())
+    })
+}
+
+fn spawn_every<F, Fut>(every: Duration, shutdown: CancellationToken, run: F) -> JoinHandle<()>
+where
+    F: Fn() -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    tokio::spawn(
         IntervalStream::new(tokio::time::interval(every))
             .take_until(shutdown.cancelled_owned())
-            .for_each(|_| async {
-                if let Err(err) = purge_all(store.as_ref()).await {
-                    tracing::warn!(error = %err, "purge failed");
-                }
-            })
-            .await;
-    })
+            .for_each(move |_| run()),
+    )
+}
+
+async fn purge_round(store: &dyn Store) {
+    if let Err(err) = purge_all(store).await {
+        tracing::warn!(error = %err, "purge failed");
+    }
 }
 
 /// One purge round over all tenants; returns how many entries were removed.

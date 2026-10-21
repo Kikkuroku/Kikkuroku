@@ -24,6 +24,8 @@ kc-storage.workspace = true
 kc-storage-memory.workspace = true
 kc-storage-postgres = { workspace = true, optional = true }
 kc-theme.workspace = true
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
 moka.workspace = true
 reqwest.workspace = true
 serde.workspace = true

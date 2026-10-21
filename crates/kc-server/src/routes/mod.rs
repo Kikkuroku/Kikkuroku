@@ -2,14 +2,27 @@ pub(crate) mod cors;
 pub(crate) mod login;
 pub(crate) mod oidc;
 
-use axum::Json;
-use axum::extract::State;
+use axum::extract::{FromRef, State};
+use axum::routing::get;
+use axum::{Json, Router};
 use kc_crypto::JwkSet;
 use serde::Serialize;
 
 use crate::context::RealmRequest;
 use crate::error::ApiError;
+use crate::paths;
 use crate::state::AppState;
+
+/// Liveness and readiness, for any router whose state contains the [`AppState`].
+pub(crate) fn health<S>() -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+    AppState: FromRef<S>,
+{
+    Router::new()
+        .route(paths::HEALTH_LIVE, get(live))
+        .route(paths::HEALTH_READY, get(ready))
+}
 
 const STORAGE_UNAVAILABLE: &str = "storage unavailable";
 
