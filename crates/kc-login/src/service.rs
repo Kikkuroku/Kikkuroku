@@ -368,7 +368,7 @@ impl LoginService {
                     let user = session.user_id;
                     browser.tx.authentication_sessions().update(session).await?;
                     let event = self
-                        .event(browser, client, user, None, Some(failure_code(failure)))
+                        .event(browser, client, user, None, Some(failure_code(&failure)))
                         .await?;
                     return Ok(Login::shown(Outcome::Error(Message::from(failure)))
                         .with_event(Some(event)));
@@ -554,12 +554,13 @@ fn rejection(page: &Page) -> Option<&'static str> {
     }
 }
 
-fn failure_code(failure: Failure) -> &'static str {
+fn failure_code(failure: &Failure) -> &'static str {
     match failure {
         Failure::UnknownUser => event_error::UNKNOWN_USER,
         Failure::CredentialSetupRequired => event_error::CREDENTIAL_SETUP_REQUIRED,
         Failure::UserDisabled => event_error::USER_DISABLED,
         Failure::UserLocked => event_error::USER_LOCKED,
+        Failure::AccessDenied(_) => event_error::ACCESS_DENIED,
         _ => event_error::NOT_AUTHENTICATED,
     }
 }
