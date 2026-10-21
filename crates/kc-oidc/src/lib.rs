@@ -23,6 +23,6 @@ pub use issue::{Issuance, Issuer, Signed, TokenResponse};
 pub use params::Params;
 pub use scope::{GrantedScopes, ScopeRequest};
 pub use token::{
-    AccessToken, IdToken, KeySource, RESERVED_CLAIMS, RefreshToken, StoredKeys, TokenClaims, sign,
-    verify,
+    AccessToken, IdToken, KeySource, LogoutEvents, LogoutToken, MissingLogoutEvent,
+    RESERVED_CLAIMS, RefreshToken, StoredKeys, TokenClaims, sign, verify,
 };

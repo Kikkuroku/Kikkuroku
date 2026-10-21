@@ -85,6 +85,7 @@ pub mod token_type {
     pub const ACCESS: &str = "at+jwt";
     pub const ID: &str = "JWT";
     pub const REFRESH: &str = "refresh+jwt";
+    pub const LOGOUT: &str = "logout+jwt";
 }
 
 /// HTTP `Authorization` schemes, matched case-insensitively.
@@ -146,3 +147,14 @@ pub const PUSHED_REQUEST_BYTES: usize = 32;
 
 /// Random bytes in an authorization code.
 pub const AUTHORIZATION_CODE_BYTES: usize = 32;
+
+/// Members of a logout token's `events` claim.
+pub mod logout_event {
+    /// Marks a JWT as a logout token (OpenID Connect Back-Channel Logout 1.0 section 2.4).
+    pub const BACKCHANNEL_LOGOUT: &str = "http://schemas.openid.net/event/backchannel-logout";
+    /// Asks the client to drop its offline tokens as well.
+    pub const REVOKE_OFFLINE_ACCESS: &str = "revoke_offline_access";
+}
+
+/// Seconds a logout token stays valid.
+pub const LOGOUT_TOKEN_LIFESPAN_SECS: i64 = 120;
