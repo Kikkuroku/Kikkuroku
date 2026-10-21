@@ -11,6 +11,7 @@ kc-authn.workspace = true
 kc-core.workspace = true
 kc-model.workspace = true
 minijinja.workspace = true
+qrcode.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 url.workspace = true

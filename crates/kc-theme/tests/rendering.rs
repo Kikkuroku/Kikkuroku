@@ -111,3 +111,21 @@ fn the_form_post_script_hash_matches_the_script() {
         format!("'sha256-{digest}{padding}'")
     );
 }
+
+#[test]
+fn totp_setup_shows_a_qr_code() {
+    let page = Page::ConfigureTotp {
+        secret: kc_model::Secret::new("JBSWY3DPEHPK3PXP"),
+        provisioning_uri: "otpauth://totp/acme:jane?secret=JBSWY3DPEHPK3PXP".to_owned(),
+        message: None,
+    };
+    let html = render(
+        View::Flow {
+            page: &page,
+            action: ACTION,
+        },
+        "en",
+        &StringMap::new(),
+    );
+    assert!(html.contains("<svg"));
+}

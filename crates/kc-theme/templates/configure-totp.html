@@ -5,7 +5,7 @@
 {{ alert(page.message) }}
 <ol>
 <li>{{ msg.loginTotpStep1 }}</li>
-<li>{{ msg.loginTotpStep2 }}<p class="hint"><code>{{ page.secret }}</code></p><p class="hint"><a href="{{ page.provisioning_uri }}">{{ msg.loginTotpOpenApp }}</a></p></li>
+<li>{{ msg.loginTotpStep2 }}{% if page.qr_code %}<div class="qr">{{ page.qr_code | safe }}</div>{% endif %}<p class="hint"><code>{{ page.secret }}</code></p><p class="hint"><a href="{{ page.provisioning_uri }}">{{ msg.loginTotpOpenApp }}</a></p></li>
 <li>{{ msg.loginTotpStep3 }}</li>
 </ol>
 <form method="post" action="{{ action }}">

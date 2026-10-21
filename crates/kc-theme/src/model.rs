@@ -22,6 +22,8 @@ pub(crate) enum PageModel<'a> {
     ConfigureTotp {
         secret: &'a str,
         provisioning_uri: &'a str,
+        /// The provisioning URI as an SVG QR code.
+        qr_code: Option<String>,
         message: Option<&'static str>,
     },
     FormPost {
@@ -77,6 +79,7 @@ impl<'a> PageModel<'a> {
             } => Self::ConfigureTotp {
                 secret: secret.expose(),
                 provisioning_uri,
+                qr_code: qr_svg(provisioning_uri),
                 message: key(*message),
             },
             Page::Consent { client, scopes } => Self::Consent { client, scopes },
@@ -88,6 +91,17 @@ impl<'a> PageModel<'a> {
             },
         }
     }
+}
+
+/// Smallest QR module size in pixels.
+const QR_MODULE_PIXELS: u32 = 4;
+
+fn qr_svg(data: &str) -> Option<String> {
+    qrcode::QrCode::new(data.as_bytes()).ok().map(|code| {
+        code.render::<qrcode::render::svg::Color<'_>>()
+            .min_dimensions(QR_MODULE_PIXELS, QR_MODULE_PIXELS)
+            .build()
+    })
 }
 
 impl ViolationModel {
