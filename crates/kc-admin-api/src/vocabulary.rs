@@ -57,6 +57,10 @@ pub mod field {
     pub const AUTHENTICATION: &str = "authentication";
     pub const JWKS: &str = "jwks";
     pub const USERNAME: &str = "username";
+    pub const EMAIL: &str = "email";
+    pub const FIRST_NAME: &str = "first_name";
+    pub const LAST_NAME: &str = "last_name";
+    pub const ATTRIBUTES: &str = "attributes";
     pub const EMAIL_VERIFIED: &str = "email_verified";
     pub const REQUIRED_ACTIONS: &str = "required_actions";
     pub const PARENT_ID: &str = "parent_id";

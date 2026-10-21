@@ -1,32 +1,34 @@
 use std::collections::BTreeSet;
 
-use kc_model::realm::EmailUsage;
+use kc_core::user_profile::{AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
+use kc_model::vocabulary::attribute;
 use kc_model::{
-    Alias, Attributes, ClientId, ComponentId, Email, Realm, Secret, Timestamp, User, UserEmail,
-    UserId, UserOrigin, Username,
+    Alias, Attributes, ClientId, ComponentId, Realm, Secret, Timestamp, User, UserEmail, UserId,
+    UserOrigin,
 };
 use serde::{Deserialize, Serialize};
 
 use super::yes;
 use crate::error::{FieldError, FieldErrors, validated};
-use crate::vocabulary::field;
+use crate::vocabulary::{field, separator};
 
 const NO_EMAIL: &str = "requires an email";
-const NOT_THE_EMAIL: &str = "must be the email in this realm";
-const SERVICE_ACCOUNT_RENAMED: &str = "service accounts keep their username";
 const UNKNOWN_ACTION: &str = "unknown or disabled required action";
 
-/// A user, without credentials.
+/// A user, without credentials. Username, e-mail, names and `attributes` are the user's
+/// profile and are validated against the realm's user profile in the admin context.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UserRepresentation {
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<UserId>,
-    /// Must be the email in realms that use emails as usernames.
-    pub username: Username,
+    /// Unset: unchanged. Follows the e-mail in realms using e-mails as usernames.
     #[serde(default)]
-    pub email: Option<Email>,
+    pub username: Option<String>,
+    /// Unset: cleared, as are `first_name` and `last_name`.
+    #[serde(default)]
+    pub email: Option<String>,
     /// Only together with `email`.
     #[serde(default)]
     pub email_verified: bool,
@@ -36,6 +38,7 @@ pub struct UserRepresentation {
     pub last_name: Option<String>,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// Attributes to set; attributes left out keep their values, an empty list clears one.
     #[serde(default)]
     pub attributes: Attributes,
     /// Aliases of enabled required actions of the realm.
@@ -83,8 +86,8 @@ impl From<&User> for UserRepresentation {
     fn from(user: &User) -> Self {
         Self {
             id: Some(user.id),
-            username: user.username.clone(),
-            email: user.email.as_ref().map(|email| email.address.clone()),
+            username: Some(user.username.to_string()),
+            email: user.email_address().map(ToString::to_string),
             email_verified: user.email.as_ref().is_some_and(|email| email.verified),
             first_name: user.first_name.clone(),
             last_name: user.last_name.clone(),
@@ -106,66 +109,88 @@ impl From<&User> for UserRepresentation {
 }
 
 impl UserRepresentation {
-    /// `base` with this representation applied, checked against the realm's e-mail usage and
-    /// the aliases of its enabled required actions.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "consumes its base like every representation; the fields kept happen to be Copy"
-    )]
+    /// The profile changes this representation submits.
+    pub fn changes(&self) -> AttributeChanges {
+        let single = |value: &Option<String>| value.iter().cloned().collect::<Vec<_>>();
+        let identity = self
+            .username
+            .iter()
+            .map(|username| (attribute::USERNAME.to_owned(), vec![username.clone()]));
+        identity
+            .chain([
+                (attribute::EMAIL.to_owned(), single(&self.email)),
+                (attribute::FIRST_NAME.to_owned(), single(&self.first_name)),
+                (attribute::LAST_NAME.to_owned(), single(&self.last_name)),
+            ])
+            .chain(self.attributes.clone())
+            .collect()
+    }
+
+    /// `target` with this representation applied: the profile is validated in the admin
+    /// context, required actions against the aliases of the realm's enabled ones. Uniqueness
+    /// is left to storage.
     pub fn apply(
         self,
-        base: User,
+        target: ProfileTarget<'_>,
         realm: &Realm,
         actions: &BTreeSet<Alias>,
     ) -> Result<User, FieldErrors> {
-        let email_errors = match (&self.email, self.email_verified, realm.login.email) {
-            (None, true, _) => Some(FieldError::new(field::EMAIL_VERIFIED, NO_EMAIL)),
-            (email, _, EmailUsage::AsUsername)
-                if email.as_ref().map(Email::as_str) != Some(self.username.as_str()) =>
-            {
-                Some(FieldError::new(field::USERNAME, NOT_THE_EMAIL))
-            }
-            _ => None,
-        };
-        let renamed = (base.is_service_account() && self.username != base.username)
-            .then(|| FieldError::new(field::USERNAME, SERVICE_ACCOUNT_RENAMED));
-        let unknown_actions = self
-            .required_actions
-            .iter()
-            .filter(|action| !actions.contains(*action))
-            .map(|action| {
-                FieldError::new(
-                    field::REQUIRED_ACTIONS,
-                    format!("{UNKNOWN_ACTION}: {action}"),
-                )
-            });
-        let errors: FieldErrors = email_errors
+        let profile = UserProfile::for_realm(realm, ProfileContext::Admin)
+            .validate(target, &self.changes())
+            .map_err(|errors| errors.iter().map(profile_error).collect::<FieldErrors>());
+        let own_errors: FieldErrors = (self.email_verified && self.email.is_none())
+            .then(|| FieldError::new(field::EMAIL_VERIFIED, NO_EMAIL))
             .into_iter()
-            .chain(renamed)
-            .chain(unknown_actions)
+            .chain(
+                self.required_actions
+                    .iter()
+                    .filter(|action| !actions.contains(*action))
+                    .map(|action| {
+                        FieldError::new(
+                            field::REQUIRED_ACTIONS,
+                            format!("{UNKNOWN_ACTION}: {action}"),
+                        )
+                    }),
+            )
             .collect();
-        validated(
-            User {
-                username: self.username,
-                email: self.email.map(|address| UserEmail {
-                    address,
-                    verified: self.email_verified,
-                }),
-                first_name: self.first_name,
-                last_name: self.last_name,
-                enabled: self.enabled,
-                attributes: self.attributes,
-                required_actions: self.required_actions,
-                ..base
-            },
-            errors,
-        )
+        match profile {
+            Ok(update) => {
+                let user = update.into_user();
+                validated(
+                    User {
+                        email: user.email.map(|email| UserEmail {
+                            verified: self.email_verified,
+                            ..email
+                        }),
+                        enabled: self.enabled,
+                        required_actions: self.required_actions,
+                        ..user
+                    },
+                    own_errors,
+                )
+            }
+            Err(errors) => Err(errors.into_iter().chain(own_errors).collect()),
+        }
     }
+}
+
+/// A user profile error at the JSON path of its attribute.
+fn profile_error(error: &kc_core::user_profile::FieldError) -> FieldError {
+    let path = match error.attribute() {
+        attribute::USERNAME => field::USERNAME.to_owned(),
+        attribute::EMAIL => field::EMAIL.to_owned(),
+        attribute::FIRST_NAME => field::FIRST_NAME.to_owned(),
+        attribute::LAST_NAME => field::LAST_NAME.to_owned(),
+        other => [field::ATTRIBUTES, separator::FIELD, other].concat(),
+    };
+    FieldError::new(path, error.message_key()).with_parameters(error.parameters())
 }
 
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
+    use kc_core::user_profile::NewUser;
+    use kc_model::realm::{EmailUsage, LoginSettings, UnmanagedAttributes, UserProfileConfig};
     use kc_model::{RealmId, TenantContext, TenantId};
     use serde_json::json;
 
@@ -178,7 +203,7 @@ mod tests {
             "main".parse().unwrap(),
         );
         Realm {
-            login: kc_model::realm::LoginSettings {
+            login: LoginSettings {
                 email,
                 ..realm.login.clone()
             },
@@ -186,13 +211,16 @@ mod tests {
         }
     }
 
-    fn user(realm: &Realm) -> User {
-        User::new(
-            UserId::generate(),
-            realm.context(),
-            "jane".parse().unwrap(),
-            Utc::now(),
-        )
+    fn new_user(realm: &Realm) -> ProfileTarget<'static> {
+        ProfileTarget::New(NewUser {
+            id: UserId::generate(),
+            realm: realm.context(),
+            created_at: Utc::now(),
+        })
+    }
+
+    fn representation(json: serde_json::Value) -> UserRepresentation {
+        serde_json::from_value(json).unwrap()
     }
 
     fn fields(result: Result<User, FieldErrors>) -> Vec<String> {
@@ -200,57 +228,104 @@ mod tests {
     }
 
     #[test]
-    fn emails_are_checked_against_the_realm() {
-        let shared = realm(EmailUsage::Shared);
-        let verified_without_email: UserRepresentation =
-            serde_json::from_value(json!({"username": "jane", "email_verified": true})).unwrap();
+    fn the_profile_validates_identity_and_names() {
+        let realm = realm(EmailUsage::default());
+        let invalid = representation(json!({
+            "username": "x",
+            "email": "nope",
+            "email_verified": true,
+            "required_actions": ["fly"],
+        }));
         assert_eq!(
-            fields(verified_without_email.apply(user(&shared), &shared, &BTreeSet::new())),
-            ["email_verified"]
+            fields(invalid.apply(new_user(&realm), &realm, &BTreeSet::new())),
+            ["username", "email", "required_actions"]
         );
-        let as_username = realm(EmailUsage::AsUsername);
-        let other: UserRepresentation =
-            serde_json::from_value(json!({"username": "jane", "email": "jane@example.com"}))
-                .unwrap();
-        assert_eq!(
-            fields(other.apply(user(&as_username), &as_username, &BTreeSet::new())),
-            ["username"]
-        );
-        let matching: UserRepresentation = serde_json::from_value(
-            json!({"username": "jane@example.com", "email": "Jane@Example.com", "email_verified": true}),
-        )
-        .unwrap();
-        let applied = matching
-            .apply(user(&as_username), &as_username, &BTreeSet::new())
-            .unwrap();
-        assert_eq!(applied.email.unwrap().address, "jane@example.com");
+        let missing = representation(json!({"first_name": "Jane"}));
+        let errors = missing
+            .apply(new_user(&realm), &realm, &BTreeSet::new())
+            .unwrap_err();
+        assert_eq!(errors[0].field, "username");
+        assert_ne!(errors[0].message, "");
     }
 
     #[test]
-    fn required_actions_must_be_known() {
+    fn verified_emails_need_an_email() {
         let realm = realm(EmailUsage::default());
-        let known = BTreeSet::from(["verify-email".parse().unwrap()]);
-        let representation: UserRepresentation = serde_json::from_value(
-            json!({"username": "jane", "required_actions": ["verify-email", "fly"]}),
+        let unverifiable = representation(json!({"username": "jane", "email_verified": true}));
+        assert_eq!(
+            fields(unverifiable.apply(new_user(&realm), &realm, &BTreeSet::new())),
+            ["email_verified"]
+        );
+        let verified = representation(
+            json!({"username": "jane", "email": "Jane@Example.com", "email_verified": true}),
         )
+        .apply(new_user(&realm), &realm, &BTreeSet::new())
         .unwrap();
         assert_eq!(
-            fields(representation.apply(user(&realm), &realm, &known)),
-            ["required_actions"]
+            verified.email,
+            Some(UserEmail {
+                address: "jane@example.com".parse().unwrap(),
+                verified: true
+            })
         );
+    }
+
+    #[test]
+    fn usernames_follow_emails_where_emails_are_usernames() {
+        let realm = realm(EmailUsage::AsUsername);
+        let user = representation(json!({"email": "jane@example.com"}))
+            .apply(new_user(&realm), &realm, &BTreeSet::new())
+            .unwrap();
+        assert_eq!(user.username, "jane@example.com");
+        let other = representation(json!({"username": "jane", "email": "jane@example.com"}));
+        assert_eq!(
+            fields(other.apply(new_user(&realm), &realm, &BTreeSet::new())),
+            ["username"]
+        );
+    }
+
+    #[test]
+    fn unmanaged_attributes_follow_the_realm_policy() {
+        let strict = realm(EmailUsage::default());
+        let with_attribute =
+            representation(json!({"username": "jane", "attributes": {"department": ["it"]}}));
+        assert_eq!(
+            fields(
+                with_attribute
+                    .clone()
+                    .apply(new_user(&strict), &strict, &BTreeSet::new())
+            ),
+            ["attributes.department"]
+        );
+        let lenient = Realm {
+            user_profile: UserProfileConfig {
+                unmanaged_attributes: UnmanagedAttributes::AdminEdit,
+                ..UserProfileConfig::default()
+            },
+            ..strict
+        };
+        let user = with_attribute
+            .apply(new_user(&lenient), &lenient, &BTreeSet::new())
+            .unwrap();
+        assert_eq!(user.attribute("department"), Some("it"));
     }
 
     #[test]
     fn round_trips_through_the_representation() {
         let realm = realm(EmailUsage::default());
-        let user = user(&realm)
-            .with_email("jane@example.com".parse().unwrap(), true)
-            .with_name("Jane", "Doe");
+        let user = User::new(
+            UserId::generate(),
+            realm.context(),
+            "jane".parse().unwrap(),
+            Utc::now(),
+        )
+        .with_email("jane@example.com".parse().unwrap(), true)
+        .with_name("Jane", "Doe");
         let representation = UserRepresentation::from(&user);
         assert_eq!(representation.origin, Some(UserOriginRepresentation::Local));
         assert_eq!(
             representation
-                .apply(user.clone(), &realm, &BTreeSet::new())
+                .apply(ProfileTarget::Existing(&user), &realm, &BTreeSet::new())
                 .unwrap(),
             user
         );

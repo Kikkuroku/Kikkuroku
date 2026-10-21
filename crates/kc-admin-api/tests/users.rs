@@ -37,7 +37,6 @@ async fn users_are_created_read_updated_and_deleted() {
                 "email": "jane@example.com",
                 "email_verified": true,
                 "first_name": "Jane",
-                "attributes": {"department": ["it"]},
                 "required_actions": ["verify-email"],
             }),
         )
@@ -95,6 +94,21 @@ async fn invalid_users_are_rejected_with_field_paths() {
         .post(&path, &admin, json!({"username": "jane", "email": "nope"}))
         .await;
     assert_eq!(bad_email.fields(), ["email"]);
+    assert_eq!(
+        bad_email.body["errors"][0]["message"],
+        "error-invalid-email"
+    );
+    let unmanaged = harness
+        .post(
+            &path,
+            &admin,
+            json!({"username": "jane", "attributes": {"department": ["it"]}}),
+        )
+        .await;
+    assert_eq!(unmanaged.fields(), ["attributes.department"]);
+    let short = harness.post(&path, &admin, json!({"username": "j"})).await;
+    assert_eq!(short.fields(), ["username"]);
+    assert_eq!(short.body["errors"][0]["parameters"][0], "3");
 
     create(&harness, &admin, json!({"username": "jane"})).await;
     let duplicate = harness

@@ -35,10 +35,13 @@ mod challenge {
 }
 
 /// A request field that failed validation: its JSON path (`oidc.redirect_uris[0]`) and why.
+/// User profile errors carry a message key (Keycloak's) and its arguments instead of text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldError {
     pub field: String,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<String>,
 }
 
 impl FieldError {
@@ -46,6 +49,15 @@ impl FieldError {
         Self {
             field: field.into(),
             message: message.into(),
+            parameters: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_parameters(self, parameters: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            parameters: parameters.into_iter().collect(),
+            ..self
         }
     }
 

@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use kc_core::effective_roles;
+use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_model::{AdminResource, Alias, User, UserId};
 use kc_storage::UserQuery;
 use serde::Deserialize;
@@ -146,13 +147,12 @@ async fn create(
         .filter(|action| action.enabled)
         .map(|action| action.alias.clone())
         .collect();
-    let base = User::new(
-        UserId::generate(),
-        request.context(),
-        body.username.clone(),
-        request.now,
-    );
-    let applied = body.apply(base, &request.realm, &enabled)?;
+    let target = ProfileTarget::New(NewUser {
+        id: UserId::generate(),
+        realm: request.context(),
+        created_at: request.now,
+    });
+    let applied = body.apply(target, &request.realm, &enabled)?;
     let defaults = actions
         .into_iter()
         .filter(|action| action.enabled && action.default_action)
@@ -193,7 +193,7 @@ async fn update(
 ) -> Result<Json<UserRepresentation>, AdminError> {
     let existing = find(&request, path.user).await?;
     let actions = enabled_actions(&request).await?;
-    let applied = body.apply(existing, &request.realm, &actions)?;
+    let applied = body.apply(ProfileTarget::Existing(&existing), &request.realm, &actions)?;
     let user = request.tx.users().update(applied).await?;
     let representation = UserRepresentation::from(&user);
     let id = user.id.to_string();
