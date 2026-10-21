@@ -1,0 +1,121 @@
+# keycloak-rs — roadmap
+
+A rewrite of [Keycloak](https://github.com/keycloak/keycloak) in Rust on `tokio`, multi-tenant
+from day one: a *tenant* sits above realms and every entity carries a `tenant_id`. We keep
+Keycloak's concepts and behaviour, not its formats or legacy features. Reference version:
+Keycloak `26.8.1`. Stage-by-stage differences: [`docs/migration`](docs/migration/README.md).
+
+No GUI for now (no admin or account console). Browser login flows will get minimal
+server-rendered pages in M7.
+
+## Principles
+
+| # | Principle |
+|---|-----------|
+| P1 | **Tenant → realm → everything else.** Every entity stores `tenant_id`; code runs with an explicit `TenantContext`/`RealmContext`; storage transactions are bound to one tenant; SQL enforces it with RLS. |
+| P2 | **No backward compatibility.** No Keycloak JSON/admin-API compatibility, no deprecated or legacy features (implicit flow, password grant, adapters, ...). |
+| P3 | **Functional Rust.** Immutable values, pure functions (ids/time passed in), iterator chains, `Option`/`Result` instead of sentinels, opaque error types, side effects at the edges. |
+| P4 | **Types over flags.** Enums for interdependent settings, validated newtypes for names, typed settings instead of attribute bags. |
+| P5 | **Executable contracts.** Storage semantics are defined once and checked by a conformance suite every backend must pass. |
+| P6 | **Small modules, Rust style.** Rust API guidelines, default rustfmt, `clippy::pedantic`, docs only for contracts; rationale lives in `docs/`. |
+
+## Crates
+
+| Crate | Purpose | Milestone |
+|-------|---------|-----------|
+| `kc-model` | Entities, contexts, typed ids, validated names, realm settings | M1 ✅ |
+| `kc-storage` | Storage SPI: tenant-bound transactions, repositories, conformance testkit | M1 ✅ |
+| `kc-storage-memory` | Persistent-data-structure backend (tests, development) | M1 ✅ |
+| `kc-core` | Effective roles, realm blueprint, tenant provisioning | M1 ✅ |
+| `kc-storage-postgres` | `sqlx` backend with RLS | M2 ✅ |
+| `kc-cache` | Tenant-aware read-through cache | M2 |
+| `kc-crypto` | Keys, JOSE, password hashing, OTP | M3 |
+| `kc-runtime`, `kc-server` | Provider registry, request context, config, `axum` server | M4 |
+| `kc-sessions`, `kc-events` | Sessions, single-use objects, login failures, events | M5 |
+| `kc-protocol-oidc` | OAuth 2.1 / OIDC endpoints, token building, typed protocol mappers | M6 |
+| `kc-authn` | Flow engine, authenticators, required actions, login pages | M7 |
+| `kc-admin-api` | Admin REST API (own JSON), tenant admin API | M8 |
+| `kc-broker`, `kc-federation-ldap` | Brokering, LDAP federation | M10 |
+| `kc-protocol-saml`, `kc-authz` | SAML 2.0, Authorization Services | M11 |
+
+## Milestones
+
+### M1 — Domain model & storage SPI
+- [x] Tenant/realm contexts, typed ids, validated names, opaque validation errors
+- [x] Realm split into setting groups; Client with typed authentication and OIDC settings;
+      ClientScope, Role, Group, User, Credential (typed data), FederatedIdentity, UserConsent,
+      IdentityProvider (+ mapper), Organization, AuthenticationFlow (step tree), RequiredAction,
+      Component
+- [x] Storage SPI: `Store`, `TenantTransaction`, `SystemTransaction`, 16 repositories, opaque
+      `StorageError`
+- [x] Conformance suite: 17 scenarios (isolation, transactions, uniqueness, references,
+      cascades, optimistic locking)
+- [x] In-memory backend on persistent data structures (`imbl` + `arc-swap`, pure transitions)
+- [x] Effective roles (composites, group ancestry, default role)
+- [x] Realm blueprint (built-in roles, scopes, flows, required actions) + tenant provisioning
+- [ ] Remaining model: organization invitations, client initial access, revoked tokens, realm
+      localization texts, user profile configuration
+
+### M2 — PostgreSQL & caching
+- [x] `kc-storage-postgres`: schema with `tenant_id` on every row, composite FKs including
+      tenant and realm, cascades via FKs, JSONB for value groups, embedded migrations
+- [x] RLS (`ENABLE` + `FORCE`) with `kc.tenant_id` set per transaction, REPEATABLE READ,
+      savepoint per operation, SQLSTATE → `StorageError` mapping
+- [x] Passes the conformance suite (testcontainers) + RLS tests
+- [ ] `kc-cache`: per-tenant read-through cache, invalidation on commit, `LISTEN/NOTIFY` for
+      clusters
+
+### M3 — Crypto & keys
+- [ ] Key providers as components (generated RSA/EC/EdDSA/HMAC/AES), rotation, JWKS
+- [ ] JOSE (JWS/JWE/JWK) on `aws-lc-rs` or RustCrypto
+- [ ] Argon2id password hashing, SHA-256 client secret hashing, TOTP/HOTP, recovery codes
+
+### M4 — Runtime & server
+- [ ] Config, `tracing`, OpenTelemetry, metrics, health
+- [ ] Provider registry (compile-time providers), request context
+- [ ] `TenantResolver` (host / path / custom domain), bootstrap of the system tenant
+- [ ] Background jobs on `tokio` (expiry, cleanup), graceful shutdown
+
+### M5 — Sessions, state & events
+- [ ] User/client/offline sessions, authentication sessions, single-use objects, login failures
+- [ ] Events (login, admin) with typed event types, storage with expiration, listener SPI
+
+### M6 — OAuth 2.1 / OpenID Connect
+- [ ] Discovery, JWKS, authorize (code + PKCE S256, PAR), token (code, refresh, client
+      credentials, device, token exchange), userinfo, introspection, revocation, logout
+- [ ] Client authentication: `client_secret_basic/post`, `private_key_jwt`, mTLS later
+- [ ] Token building with client scopes and typed protocol mappers; DPoP
+
+### M7 — Authentication flows
+- [ ] Flow engine over the step tree (requirements, conditions, forms), ACR/LoA
+- [ ] Authenticators (cookie, username/password, OTP, WebAuthn/passkeys, conditions, reset,
+      registration), required actions, brute-force protection
+- [ ] Minimal login pages (server-side templates), i18n, e-mail
+
+### M8 — Admin API
+- [ ] Own JSON representations, realm admin API, tenant admin API, admin events
+- [ ] Admin authorization (realm management permissions)
+
+### M9 — Export / import
+- [ ] Realm export/import in our own format (no Keycloak JSON compatibility)
+
+### M10 — Brokering & federation
+- [ ] OIDC/social identity providers, first broker login flow, IdP mappers, account linking
+- [ ] Organizations: domain redirects, auto-membership, invitations
+- [ ] LDAP/AD federation
+
+### M11 — Advanced
+- [ ] SAML 2.0, Authorization Services, fine-grained admin permissions, client policies (FAPI 2.0), CIBA
+
+### M12 — Production hardening
+- [ ] Horizontal scaling, per-tenant rate limits, OpenID conformance suite in CI, container
+      image, Helm chart, security review
+
+## Open decisions
+
+1. Tenant resolution and issuer URL: host-based, path-based or both (proposal: both via
+   `TenantResolver`, path-based by default).
+2. Administration: system tenant with an operator realm + admin realm per tenant (proposal: yes).
+3. Hot session state: PostgreSQL only vs. Redis.
+4. Crypto stack: `aws-lc-rs` vs. RustCrypto.
+5. Project license (port of Apache-2.0 code: keep attribution).

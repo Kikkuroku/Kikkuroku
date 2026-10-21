@@ -1,0 +1,104 @@
+//! A fresh database per test: a throw-away PostgreSQL container, or a new database on the
+//! server given by `KC_TEST_DATABASE_URL` (a superuser URL). The store connects as `kc_app`, a
+//! non-superuser schema owner, so row-level security is in force.
+
+use std::fmt;
+
+use async_trait::async_trait;
+use kc_model::TenantContext;
+use kc_storage::{StorageResult, Store, SystemTransaction, TenantTransaction};
+use kc_storage_postgres::PgStore;
+use sqlx::postgres::PgPoolOptions;
+use sqlx::{AssertSqlSafe, PgPool};
+use testcontainers_modules::postgres::Postgres;
+use testcontainers_modules::testcontainers::runners::AsyncRunner;
+use testcontainers_modules::testcontainers::{ContainerAsync, ImageExt};
+use url::Url;
+use uuid::Uuid;
+
+pub(crate) struct TestStore {
+    store: PgStore,
+    _container: Option<ContainerAsync<Postgres>>,
+}
+
+impl TestStore {
+    pub(crate) fn pool(&self) -> &PgPool {
+        self.store.pool()
+    }
+}
+
+impl fmt::Debug for TestStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TestStore")
+            .field("store", &self.store)
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl Store for TestStore {
+    async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>> {
+        self.store.begin(tenant).await
+    }
+
+    async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
+        self.store.begin_system().await
+    }
+}
+
+async fn server() -> (Url, Option<ContainerAsync<Postgres>>) {
+    if let Ok(url) = std::env::var("KC_TEST_DATABASE_URL") {
+        return (Url::parse(&url).expect("valid KC_TEST_DATABASE_URL"), None);
+    }
+    let container = Postgres::default()
+        .with_tag("17-alpine")
+        .start()
+        .await
+        .expect("start PostgreSQL");
+    let host = container.get_host().await.expect("container host");
+    let port = container
+        .get_host_port_ipv4(5432)
+        .await
+        .expect("container port");
+    let url = Url::parse(&format!(
+        "postgres://postgres:postgres@{host}:{port}/postgres"
+    ))
+    .expect("valid URL");
+    (url, Some(container))
+}
+
+pub(crate) async fn fresh_store() -> TestStore {
+    let (admin_url, container) = server().await;
+    let admin = PgPool::connect(admin_url.as_str())
+        .await
+        .expect("connect as admin");
+    sqlx::query("DO $$ BEGIN CREATE ROLE kc_app LOGIN PASSWORD 'kc_app'; EXCEPTION WHEN duplicate_object THEN NULL; END $$")
+        .execute(&admin)
+        .await
+        .ok();
+    let database = format!("kc_test_{}", Uuid::now_v7().simple());
+    sqlx::query(AssertSqlSafe(format!(
+        "CREATE DATABASE {database} OWNER kc_app"
+    )))
+    .execute(&admin)
+    .await
+    .expect("create database");
+    admin.close().await;
+
+    let app_url = format!(
+        "postgres://kc_app:kc_app@{}:{}/{database}",
+        admin_url.host_str().expect("server host"),
+        admin_url.port().unwrap_or(5432)
+    );
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&app_url)
+        .await
+        .expect("connect as kc_app");
+    let store = PgStore::new(pool);
+    store.migrate().await.expect("migrate");
+    TestStore {
+        store,
+        _container: container,
+    }
+}

@@ -1,0 +1,148 @@
+use std::collections::BTreeSet;
+
+use chrono::{TimeZone, Utc};
+use kc_core::{effective_roles, provision_tenant};
+use kc_model::{
+    Group, GroupId, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding, Tenant, TenantId,
+    Timestamp, User, UserId,
+};
+use kc_storage::{GroupParent, Page, Store};
+use kc_storage_memory::MemoryStore;
+
+fn at() -> Timestamp {
+    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
+        .single()
+        .expect("valid timestamp")
+}
+
+async fn provisioned(store: &MemoryStore) -> (Tenant, Realm) {
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), at());
+    provision_tenant(store, tenant, RealmId::generate(), "main".parse().unwrap())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn provisioned_tenant_has_a_bootstrapped_realm() {
+    let store = MemoryStore::new();
+    let (tenant, realm) = provisioned(&store).await;
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let ctx = realm.context();
+
+    assert_eq!(tx.realms().get(ctx).await.unwrap(), Some(realm.clone()));
+    assert_eq!(
+        tx.client_scopes().list(ctx).await.unwrap().len(),
+        realm.defaults.client_scopes.len()
+    );
+    let default_scopes = realm
+        .defaults
+        .client_scopes
+        .values()
+        .filter(|b| **b == ScopeBinding::Default)
+        .count();
+    assert_eq!(default_scopes, 6);
+    assert_eq!(realm.flows.iter().count(), 4);
+    let default_role = tx
+        .roles()
+        .get(ctx, realm.defaults.role_id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(default_role.name, "default-roles-main");
+    let offline = tx
+        .roles()
+        .get_by_name(
+            ctx,
+            RoleContainer::Realm,
+            &"offline_access".parse().unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        default_role.composites,
+        offline.into_iter().map(|r| r.id).collect()
+    );
+    assert_eq!(
+        tx.required_actions()
+            .list(ctx)
+            .await
+            .unwrap()
+            .first()
+            .map(|a| a.alias.to_string())
+            .as_deref(),
+        Some("terms-and-conditions")
+    );
+    assert_eq!(
+        tx.groups()
+            .list_children(ctx, GroupParent::Realm, None, Page::ALL)
+            .await
+            .unwrap(),
+        Vec::<Group>::new()
+    );
+}
+
+#[tokio::test]
+async fn effective_roles_follow_groups_composites_and_defaults() {
+    let store = MemoryStore::new();
+    let (tenant, realm) = provisioned(&store).await;
+    let ctx = realm.context();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let role = |name: &str| Role::realm_role(RoleId::generate(), ctx, name.parse().unwrap());
+
+    let auditor = tx.roles().create(role("auditor")).await.unwrap();
+    let admin = tx
+        .roles()
+        .create(role("admin").with_composites([auditor.id]))
+        .await
+        .unwrap();
+    let viewer = tx.roles().create(role("viewer")).await.unwrap();
+    let unrelated = tx.roles().create(role("unrelated")).await.unwrap();
+    let staff = tx
+        .groups()
+        .create(
+            Group::new(GroupId::generate(), ctx, "staff".parse().unwrap()).with_roles([viewer.id]),
+        )
+        .await
+        .unwrap();
+    let admins = tx
+        .groups()
+        .create(
+            Group::child_of(&staff, GroupId::generate(), "admins".parse().unwrap())
+                .with_roles([admin.id]),
+        )
+        .await
+        .unwrap();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            ctx,
+            "alice".parse().unwrap(),
+            at(),
+        ))
+        .await
+        .unwrap();
+    tx.users()
+        .join_group(ctx, user.id, admins.id)
+        .await
+        .unwrap();
+
+    let effective = effective_roles(tx.as_ref(), ctx, user.id).await.unwrap();
+    let names: BTreeSet<String> = tx
+        .roles()
+        .get_many(ctx, &effective)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.name.into())
+        .collect();
+    let expected = [
+        "admin",
+        "auditor",
+        "default-roles-main",
+        "offline_access",
+        "viewer",
+    ];
+    assert_eq!(names, expected.iter().map(ToString::to_string).collect());
+    assert!(!effective.contains(&unrelated.id));
+}

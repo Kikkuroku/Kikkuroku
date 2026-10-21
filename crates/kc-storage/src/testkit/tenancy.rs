@@ -1,0 +1,148 @@
+use kc_model::{Realm, RealmId, Tenant, TenantId, User, UserId};
+
+use super::{Fixture, assert_kind, at, create_tenant, parse};
+use crate::{ErrorKind, Page, Store};
+
+pub async fn tenant_crud(store: &dyn Store) {
+    let acme = create_tenant(store, "acme").await;
+    create_tenant(store, "globex").await;
+
+    let sys = store.begin_system().await.unwrap();
+    let tenants = sys.tenants();
+    assert_kind(
+        tenants
+            .create(Tenant::new(TenantId::generate(), parse("acme"), at()))
+            .await,
+        ErrorKind::Duplicate,
+    );
+    assert_eq!(
+        tenants
+            .get_by_name(&parse("acme"))
+            .await
+            .unwrap()
+            .map(|t| t.id),
+        Some(acme.id)
+    );
+    let names: Vec<String> = tenants
+        .list(Page::ALL)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.name.into())
+        .collect();
+    assert_eq!(names, ["acme", "globex"]);
+    assert_eq!(tenants.list(Page::new(1, 10)).await.unwrap().len(), 1);
+    let renamed = tenants
+        .update(acme.clone().with_display_name("ACME Corp"))
+        .await
+        .unwrap();
+    assert_eq!(renamed.display_name.as_deref(), Some("ACME Corp"));
+    assert_kind(
+        tenants
+            .update(Tenant::new(TenantId::generate(), parse("ghost"), at()))
+            .await,
+        ErrorKind::NotFound,
+    );
+    sys.commit().await.unwrap();
+
+    let sys = store.begin_system().await.unwrap();
+    let stored = sys.tenants().get(acme.id).await.unwrap();
+    assert_eq!(
+        stored.and_then(|t| t.display_name).as_deref(),
+        Some("ACME Corp")
+    );
+    assert!(sys.tenants().delete(acme.id).await.unwrap());
+    assert!(!sys.tenants().delete(acme.id).await.unwrap());
+    sys.commit().await.unwrap();
+
+    assert_kind(store.begin(acme.context()).await, ErrorKind::NotFound);
+}
+
+pub async fn tenant_isolation(store: &dyn Store) {
+    let a = Fixture::new(store, "tenant-a").await;
+    let b = Fixture::new(store, "tenant-b").await;
+    for fixture in [&a, &b] {
+        let tx = fixture.tx(store).await;
+        tx.clients().create(fixture.client("app")).await.unwrap();
+        tx.users().create(fixture.user("alice")).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let b_realm_seen_from_a = a.tenant.realm(b.realm.realm_id());
+
+    let tx = a.tx(store).await;
+    assert_eq!(tx.tenant(), a.tenant);
+    assert_kind(tx.realms().get(b.realm).await, ErrorKind::TenantMismatch);
+    assert_kind(
+        tx.clients().get_by_client_id(b.realm, &parse("app")).await,
+        ErrorKind::TenantMismatch,
+    );
+    assert!(
+        tx.realms()
+            .get(b_realm_seen_from_a)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        tx.clients()
+            .get_by_client_id(b_realm_seen_from_a, &parse("app"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let realm_ids: Vec<RealmId> = tx
+        .realms()
+        .list()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    assert_eq!(realm_ids, [a.realm.realm_id()]);
+    let alice_a = tx
+        .users()
+        .get_by_username(a.realm, &parse("alice"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(alice_a.tenant_id, a.tenant.tenant_id());
+
+    assert_kind(
+        tx.users().create(b.user("mallory")).await,
+        ErrorKind::TenantMismatch,
+    );
+    assert_kind(
+        tx.realms()
+            .create(Realm::new(RealmId::generate(), b.tenant, parse("evil")))
+            .await,
+        ErrorKind::TenantMismatch,
+    );
+    let sneaky = User::new(
+        UserId::generate(),
+        b_realm_seen_from_a,
+        parse("sneaky"),
+        at(),
+    );
+    assert_kind(tx.users().create(sneaky).await, ErrorKind::InvalidReference);
+
+    let tx_b = b.tx(store).await;
+    let alice_b = tx_b
+        .users()
+        .get_by_username(b.realm, &parse("alice"))
+        .await
+        .unwrap()
+        .unwrap();
+    tx_b.rollback().await.unwrap();
+    assert_kind(
+        tx.users().update(alice_b.clone()).await,
+        ErrorKind::TenantMismatch,
+    );
+    assert!(tx.users().get(a.realm, alice_b.id).await.unwrap().is_none());
+    tx.rollback().await.unwrap();
+
+    let sys = store.begin_system().await.unwrap();
+    assert!(sys.tenants().delete(b.tenant.tenant_id()).await.unwrap());
+    sys.commit().await.unwrap();
+    let tx = a.tx(store).await;
+    assert!(tx.users().get(a.realm, alice_a.id).await.unwrap().is_some());
+}

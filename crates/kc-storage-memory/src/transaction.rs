@@ -1,0 +1,179 @@
+use std::sync::Arc;
+
+use arc_swap::ArcSwap;
+use async_trait::async_trait;
+use kc_model::{EntityKind, RealmContext, RealmId, TenantContext, TenantScoped};
+use kc_storage::{
+    AuthenticationFlowRepository, ClientRepository, ClientScopeRepository, ComponentRepository,
+    CredentialRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, OrganizationRepository,
+    RealmRepository, RequiredActionRepository, RoleRepository, StorageError, StorageResult,
+    TenantTransaction, UserConsentRepository, UserRepository,
+};
+
+use crate::atomic::transition;
+use crate::state::{TenantState, ensure};
+use crate::store::StoreState;
+
+#[derive(Debug)]
+pub(crate) struct MemoryTenantTransaction {
+    tenant: TenantContext,
+    base: Arc<TenantState>,
+    base_version: u64,
+    working: ArcSwap<TenantState>,
+    store: Arc<ArcSwap<StoreState>>,
+}
+
+impl MemoryTenantTransaction {
+    pub(crate) fn new(
+        tenant: TenantContext,
+        base: Arc<TenantState>,
+        base_version: u64,
+        store: Arc<ArcSwap<StoreState>>,
+    ) -> Self {
+        Self {
+            tenant,
+            working: ArcSwap::new(Arc::clone(&base)),
+            base,
+            base_version,
+            store,
+        }
+    }
+
+    pub(crate) fn read<T>(&self, query: impl FnOnce(&TenantState) -> T) -> T {
+        query(&self.working.load())
+    }
+
+    pub(crate) fn write<T>(
+        &self,
+        step: impl Fn(&TenantState) -> StorageResult<(TenantState, T)>,
+    ) -> StorageResult<T> {
+        transition(&self.working, |state| {
+            step(state).map(|(next, output)| (Some(next), output))
+        })
+    }
+
+    /// Writes when `step` returns a new state; `Ok(false)` when there was nothing to change.
+    pub(crate) fn write_if(
+        &self,
+        step: impl Fn(&TenantState) -> StorageResult<Option<TenantState>>,
+    ) -> StorageResult<bool> {
+        transition(&self.working, |state| {
+            step(state).map(|next| {
+                let changed = next.is_some();
+                (next, changed)
+            })
+        })
+    }
+
+    pub(crate) fn remove(
+        &self,
+        step: impl Fn(&TenantState) -> Option<TenantState>,
+    ) -> StorageResult<bool> {
+        self.write_if(|state| Ok(step(state)))
+    }
+
+    /// The realm id of `realm`, if the context belongs to this transaction's tenant.
+    pub(crate) fn scope(&self, realm: RealmContext) -> StorageResult<RealmId> {
+        ensure(realm.tenant_id() == self.tenant.tenant_id(), || {
+            StorageError::tenant_mismatch(
+                EntityKind::Realm,
+                self.tenant.tenant_id(),
+                realm.tenant_id(),
+            )
+        })
+        .map(|()| realm.realm_id())
+    }
+
+    /// `entity`, if it belongs to this transaction's tenant.
+    pub(crate) fn owned<E: TenantScoped>(&self, entity: E) -> StorageResult<E> {
+        let actual = entity.tenant_id();
+        ensure(actual == self.tenant.tenant_id(), || {
+            StorageError::tenant_mismatch(E::KIND, self.tenant.tenant_id(), actual)
+        })
+        .map(|()| entity)
+    }
+}
+
+#[async_trait]
+impl TenantTransaction for MemoryTenantTransaction {
+    fn tenant(&self) -> TenantContext {
+        self.tenant
+    }
+
+    fn realms(&self) -> &dyn RealmRepository {
+        self
+    }
+
+    fn clients(&self) -> &dyn ClientRepository {
+        self
+    }
+
+    fn client_scopes(&self) -> &dyn ClientScopeRepository {
+        self
+    }
+
+    fn roles(&self) -> &dyn RoleRepository {
+        self
+    }
+
+    fn groups(&self) -> &dyn GroupRepository {
+        self
+    }
+
+    fn users(&self) -> &dyn UserRepository {
+        self
+    }
+
+    fn credentials(&self) -> &dyn CredentialRepository {
+        self
+    }
+
+    fn federated_identities(&self) -> &dyn FederatedIdentityRepository {
+        self
+    }
+
+    fn user_consents(&self) -> &dyn UserConsentRepository {
+        self
+    }
+
+    fn identity_providers(&self) -> &dyn IdentityProviderRepository {
+        self
+    }
+
+    fn identity_provider_mappers(&self) -> &dyn IdentityProviderMapperRepository {
+        self
+    }
+
+    fn organizations(&self) -> &dyn OrganizationRepository {
+        self
+    }
+
+    fn authentication_flows(&self) -> &dyn AuthenticationFlowRepository {
+        self
+    }
+
+    fn required_actions(&self) -> &dyn RequiredActionRepository {
+        self
+    }
+
+    fn components(&self) -> &dyn ComponentRepository {
+        self
+    }
+
+    async fn commit(self: Box<Self>) -> StorageResult<()> {
+        let working = self.working.load_full();
+        if Arc::ptr_eq(&working, &self.base) {
+            return Ok(());
+        }
+        let tenant = self.tenant.tenant_id();
+        transition(&self.store, |root| {
+            root.published(tenant, self.base_version, Arc::clone(&working))
+                .map(|next| (Some(next), ()))
+        })
+    }
+
+    async fn rollback(self: Box<Self>) -> StorageResult<()> {
+        Ok(())
+    }
+}

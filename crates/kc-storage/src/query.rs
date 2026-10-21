@@ -1,0 +1,99 @@
+use kc_model::{ComponentId, GroupId, OrganizationId, ProviderId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Page {
+    pub offset: u32,
+    pub limit: Option<u32>,
+}
+
+impl Page {
+    pub const ALL: Self = Self {
+        offset: 0,
+        limit: None,
+    };
+
+    #[must_use]
+    pub const fn new(offset: u32, limit: u32) -> Self {
+        Self {
+            offset,
+            limit: Some(limit),
+        }
+    }
+
+    #[must_use]
+    pub const fn first(limit: u32) -> Self {
+        Self::new(0, limit)
+    }
+
+    /// Pages an already sorted iterator.
+    pub fn apply<I: Iterator>(self, items: I) -> impl Iterator<Item = I::Item> {
+        items
+            .skip(self.offset as usize)
+            .take(self.limit.map_or(usize::MAX, |limit| limit as usize))
+    }
+}
+
+impl Default for Page {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClientQuery {
+    /// Case-insensitive substring of the OAuth `client_id`.
+    pub client_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UserQuery {
+    /// Case-insensitive substring of username, e-mail, first or last name.
+    pub search: Option<String>,
+    pub username: Option<String>,
+    pub email: Option<String>,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    /// Field filters match exactly (case-insensitively) instead of as substrings.
+    pub exact: bool,
+    pub enabled: Option<bool>,
+    /// Matches only users that have an e-mail.
+    pub email_verified: Option<bool>,
+    /// Every pair must be among the user's attribute values.
+    pub attributes: Vec<(String, String)>,
+    pub include_service_accounts: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupParent {
+    /// Top-level realm groups; organization groups are excluded.
+    Realm,
+    /// Top-level groups of an organization.
+    Organization(OrganizationId),
+    Group(GroupId),
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ComponentParent {
+    #[default]
+    Any,
+    Realm,
+    Component(ComponentId),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ComponentQuery {
+    pub parent: ComponentParent,
+    pub provider_type: Option<ProviderId>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_applies_offset_and_limit() {
+        assert_eq!(Page::ALL.apply(0..10).count(), 10);
+        assert_eq!(Page::new(8, 5).apply(0..10).collect::<Vec<_>>(), [8, 9]);
+        assert_eq!(Page::first(2).apply(0..10).collect::<Vec<_>>(), [0, 1]);
+    }
+}

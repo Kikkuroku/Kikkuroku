@@ -1,0 +1,56 @@
+use std::fmt::Debug;
+
+use async_trait::async_trait;
+use kc_model::TenantContext;
+
+use crate::error::StorageResult;
+use crate::repository::{
+    AuthenticationFlowRepository, ClientRepository, ClientScopeRepository, ComponentRepository,
+    CredentialRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, OrganizationRepository,
+    RealmRepository, RequiredActionRepository, RoleRepository, TenantRepository,
+    UserConsentRepository, UserRepository,
+};
+
+#[async_trait]
+pub trait Store: Send + Sync + Debug + 'static {
+    /// Fails with `NotFound` if the tenant does not exist.
+    async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>>;
+
+    async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>>;
+}
+
+/// A snapshot-isolated unit of work over one tenant. Dropping it without `commit` rolls it
+/// back. A failed operation leaves the transaction unchanged and usable.
+#[async_trait]
+pub trait TenantTransaction: Send + Sync + Debug {
+    fn tenant(&self) -> TenantContext;
+
+    fn realms(&self) -> &dyn RealmRepository;
+    fn clients(&self) -> &dyn ClientRepository;
+    fn client_scopes(&self) -> &dyn ClientScopeRepository;
+    fn roles(&self) -> &dyn RoleRepository;
+    fn groups(&self) -> &dyn GroupRepository;
+    fn users(&self) -> &dyn UserRepository;
+    fn credentials(&self) -> &dyn CredentialRepository;
+    fn federated_identities(&self) -> &dyn FederatedIdentityRepository;
+    fn user_consents(&self) -> &dyn UserConsentRepository;
+    fn identity_providers(&self) -> &dyn IdentityProviderRepository;
+    fn identity_provider_mappers(&self) -> &dyn IdentityProviderMapperRepository;
+    fn organizations(&self) -> &dyn OrganizationRepository;
+    fn authentication_flows(&self) -> &dyn AuthenticationFlowRepository;
+    fn required_actions(&self) -> &dyn RequiredActionRepository;
+    fn components(&self) -> &dyn ComponentRepository;
+
+    /// Fails with `Conflict` when a concurrent transaction committed conflicting changes.
+    async fn commit(self: Box<Self>) -> StorageResult<()>;
+    async fn rollback(self: Box<Self>) -> StorageResult<()>;
+}
+
+#[async_trait]
+pub trait SystemTransaction: Send + Sync + Debug {
+    fn tenants(&self) -> &dyn TenantRepository;
+
+    async fn commit(self: Box<Self>) -> StorageResult<()>;
+    async fn rollback(self: Box<Self>) -> StorageResult<()>;
+}

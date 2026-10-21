@@ -1,0 +1,22 @@
+# M2 — PostgreSQL (`kc-storage-postgres`)
+
+Replaces Keycloak's JPA/Hibernate storage and Liquibase changelogs. Schema and isolation details:
+[`crates/kc-storage-postgres/README.md`](../../crates/kc-storage-postgres/README.md).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| JPA entities, one table per attribute bag (`*_ATTRIBUTE`) | aggregate tables with JSONB value groups, join tables only for references |
+| Liquibase changelogs | embedded `sqlx` migrations |
+| `REALM_ID` columns, FKs without tenant | `tenant_id` on every row, composite FKs `(tenant_id, realm_id, ...)` |
+| Isolation by application code | row-level security (`FORCE`) bound per transaction |
+| Top-level group parent `' '` | `NULL` with `NULLS NOT DISTINCT` uniqueness |
+| `EMAIL_CONSTRAINT` random-UUID trick | `email_key`, set only while the realm requires unique e-mails |
+| `READ COMMITTED` + JPA optimistic locking on some entities | `REPEATABLE READ`; conflicts surface as retryable errors |
+
+Operational notes:
+
+- PostgreSQL 15+ (`ON DELETE SET NULL (column)`, `NULLS NOT DISTINCT`).
+- The application role must own the schema and must not be superuser or `BYPASSRLS`.
+- RLS protects against application bugs; it is not a boundary against arbitrary SQL from the
+  application role.
+- Not done yet: caching (`kc-cache`), pool tuning options, query-driven indexes.

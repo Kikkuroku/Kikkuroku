@@ -1,0 +1,97 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use url::Url;
+use uuid::Uuid;
+
+use crate::names::DomainName;
+use crate::serde_util;
+
+/// WebAuthn registration policy. `None` values mean "let the browser decide".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebAuthnPolicy {
+    pub relying_party_name: String,
+    /// Defaults to the host of the server URL.
+    pub relying_party_id: Option<DomainName>,
+    pub algorithms: Vec<CoseAlgorithm>,
+    pub attestation: Option<AttestationConveyance>,
+    pub authenticator_attachment: Option<AuthenticatorAttachment>,
+    pub resident_key: Option<WebAuthnRequirement>,
+    pub user_verification: Option<WebAuthnRequirement>,
+    #[serde(with = "serde_util::option_secs")]
+    pub timeout: Option<Duration>,
+    pub avoid_same_authenticator: bool,
+    /// Empty: any authenticator model.
+    pub acceptable_aaguids: BTreeSet<Uuid>,
+    pub extra_origins: BTreeSet<Url>,
+}
+
+impl WebAuthnPolicy {
+    #[must_use]
+    pub fn passwordless() -> Self {
+        Self {
+            resident_key: Some(WebAuthnRequirement::Required),
+            user_verification: Some(WebAuthnRequirement::Required),
+            ..Self::default()
+        }
+    }
+}
+
+impl Default for WebAuthnPolicy {
+    fn default() -> Self {
+        Self {
+            relying_party_name: "keycloak-rs".to_owned(),
+            relying_party_id: None,
+            algorithms: vec![CoseAlgorithm::Es256, CoseAlgorithm::Rs256],
+            attestation: None,
+            authenticator_attachment: None,
+            resident_key: None,
+            user_verification: None,
+            timeout: None,
+            avoid_same_authenticator: false,
+            acceptable_aaguids: BTreeSet::new(),
+            extra_origins: BTreeSet::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum CoseAlgorithm {
+    #[serde(rename = "ES256")]
+    Es256,
+    #[serde(rename = "ES384")]
+    Es384,
+    #[serde(rename = "ES512")]
+    Es512,
+    #[serde(rename = "RS256")]
+    Rs256,
+    #[serde(rename = "PS256")]
+    Ps256,
+    #[serde(rename = "EdDSA")]
+    EdDsa,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AttestationConveyance {
+    None,
+    Indirect,
+    Direct,
+    Enterprise,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AuthenticatorAttachment {
+    Platform,
+    CrossPlatform,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WebAuthnRequirement {
+    Required,
+    Preferred,
+    Discouraged,
+}

@@ -1,0 +1,21 @@
+# Migration notes
+
+How keycloak-rs relates to Keycloak (reference: `26.8.1`, commit `24ed1dad`), stage by stage.
+Code stays free of these explanations; this is where they live.
+
+| Stage | Document |
+|-------|----------|
+| M1 — domain model | [m1-domain-model.md](m1-domain-model.md) |
+| M1 — storage contract | [m1-storage.md](m1-storage.md) |
+| M1 — realm bootstrap | [m1-realm-bootstrap.md](m1-realm-bootstrap.md) |
+| M2 — PostgreSQL | [m2-postgres.md](m2-postgres.md) |
+
+Ground rules for every stage:
+
+- **No backward compatibility.** We keep Keycloak's concepts (realm, client, scope, role, group,
+  user, flow, ...) and their behaviour, not its wire formats, string ids or legacy features.
+- **Tenant first.** Every entity carries `tenant_id`; storage access is bound to one tenant.
+- **Types over flags.** Enums replace interdependent booleans, `Option` replaces `0`/`""`
+  sentinels, validated newtypes replace raw strings.
+- **Values, not adapters.** Entities are immutable-by-convention values; changes produce new
+  values (`with_*`, struct update syntax) that are saved through a repository.

@@ -1,0 +1,126 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::Timestamp;
+use crate::context::{RealmContext, impl_realm_scoped};
+use crate::ids::{CredentialId, RealmId, TenantId, UserId};
+use crate::realm::{OtpAlgorithm, OtpDigits};
+use crate::secret::{Secret, SecretHash};
+use crate::serde_util;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Credential {
+    pub id: CredentialId,
+    pub tenant_id: TenantId,
+    pub realm_id: RealmId,
+    pub user_id: UserId,
+    pub label: Option<String>,
+    pub data: CredentialData,
+    pub created_at: Timestamp,
+    /// Incremented by storage on every update; updating a stale version fails.
+    pub version: u64,
+}
+
+impl Credential {
+    #[must_use]
+    pub fn new(
+        id: CredentialId,
+        realm: RealmContext,
+        user_id: UserId,
+        data: CredentialData,
+        created_at: Timestamp,
+    ) -> Self {
+        Self {
+            id,
+            tenant_id: realm.tenant_id(),
+            realm_id: realm.realm_id(),
+            user_id,
+            label: None,
+            data,
+            created_at,
+            version: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn with_label(self, label: impl Into<String>) -> Self {
+        Self {
+            label: Some(label.into()),
+            ..self
+        }
+    }
+
+    pub const fn kind(&self) -> CredentialKind {
+        self.data.kind()
+    }
+}
+
+impl_realm_scoped!(Credential => Credential);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialData {
+    Password(SecretHash),
+    Otp(OtpCredential),
+    WebAuthn(WebAuthnCredential),
+    /// Unused codes; a code is removed when used.
+    RecoveryCodes(Vec<SecretHash>),
+}
+
+impl CredentialData {
+    pub const fn kind(&self) -> CredentialKind {
+        match self {
+            Self::Password(_) => CredentialKind::Password,
+            Self::Otp(_) => CredentialKind::Otp,
+            Self::WebAuthn(WebAuthnCredential { passkey: true, .. }) => CredentialKind::Passkey,
+            Self::WebAuthn(_) => CredentialKind::WebAuthn,
+            Self::RecoveryCodes(_) => CredentialKind::RecoveryCodes,
+        }
+    }
+}
+
+/// Ordered by how credentials are offered at login.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialKind {
+    Passkey,
+    Password,
+    WebAuthn,
+    Otp,
+    RecoveryCodes,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtpCredential {
+    pub secret: Secret,
+    pub algorithm: OtpAlgorithm,
+    pub digits: OtpDigits,
+    pub mode: OtpMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OtpMode {
+    Totp {
+        #[serde(with = "serde_util::secs")]
+        period: Duration,
+    },
+    Hotp {
+        counter: u64,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebAuthnCredential {
+    /// Base64url, as sent by the authenticator.
+    pub credential_id: String,
+    /// COSE key, base64url.
+    pub public_key: String,
+    pub aaguid: Option<Uuid>,
+    pub sign_count: u32,
+    pub transports: BTreeSet<String>,
+    pub passkey: bool,
+}

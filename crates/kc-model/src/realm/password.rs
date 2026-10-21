@@ -1,0 +1,26 @@
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+use crate::serde_util;
+
+/// `None`: no rule.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PasswordPolicy {
+    pub min_length: Option<NonZeroU32>,
+    pub max_length: Option<NonZeroU32>,
+    pub min_digits: Option<NonZeroU32>,
+    pub min_lowercase: Option<NonZeroU32>,
+    pub min_uppercase: Option<NonZeroU32>,
+    pub min_special: Option<NonZeroU32>,
+    pub not_username: bool,
+    pub not_email: bool,
+    /// Regular expression the password must match.
+    pub pattern: Option<String>,
+    /// Number of previous passwords that may not be reused.
+    pub history: Option<NonZeroU32>,
+    /// Passwords older than this must be changed at next login.
+    #[serde(with = "serde_util::option_secs")]
+    pub expire_after: Option<Duration>,
+}

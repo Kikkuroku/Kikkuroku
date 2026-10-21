@@ -1,0 +1,33 @@
+# keycloak-rs
+
+A rewrite of [Keycloak](https://github.com/keycloak/keycloak) in Rust (tokio), multi-tenant by
+design: a **tenant** owns realms and every entity carries its `tenant_id`. Keycloak's concepts,
+none of its legacy. See [ROADMAP.md](ROADMAP.md) and [docs/migration](docs/migration/README.md).
+
+```
+crates/
+  kc-model             entities, contexts, typed ids, validated names, realm settings
+  kc-storage           storage SPI: tenant-bound transactions, repositories, conformance testkit
+  kc-storage-memory    persistent-data-structure backend (tests, development)
+  kc-storage-postgres  PostgreSQL backend with row-level security
+  kc-core              effective roles, realm blueprint, tenant provisioning
+```
+
+```rust
+let store = MemoryStore::new();
+let tenant = Tenant::new(TenantId::generate(), "acme".parse()?, Utc::now());
+let (tenant, realm) = provision_tenant(&store, tenant, RealmId::generate(), "main".parse()?).await?;
+
+let tx = store.begin(tenant.context()).await?;
+let alice = User::new(UserId::generate(), realm.context(), "alice".parse()?, Utc::now())
+    .with_email("alice@example.com".parse()?, true);
+tx.users().create(alice).await?;
+tx.commit().await?;
+```
+
+```sh
+cargo test --workspace     # PostgreSQL tests start a container (Docker required)
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+```
+
+Ported from Keycloak, © Red Hat, Inc. and Keycloak contributors, Apache License 2.0.

@@ -1,0 +1,199 @@
+use std::collections::BTreeMap;
+
+use kc_model::realm::RealmDefaults;
+use kc_model::{
+    ClientAuthentication, ClientScopeId, ClientSecret, ProtocolMapper, Realm, Role, RoleId,
+    ScopeBinding, SecretHash, StoredSecret, UserConsent, UserOrigin,
+};
+
+use super::{Fixture, assert_kind, at, parse};
+use crate::{ClientQuery, ErrorKind, Page, Store};
+
+pub async fn clients(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let clients = tx.clients();
+
+    let web = clients
+        .create(f.client("web-app").with_mapper(
+            "email",
+            ProtocolMapper::new(parse("oidc-usermodel-property-mapper")),
+        ))
+        .await
+        .unwrap();
+    clients.create(f.client("backend")).await.unwrap();
+    assert_kind(
+        clients.create(f.client("web-app")).await,
+        ErrorKind::Duplicate,
+    );
+    assert_eq!(
+        clients
+            .get_by_client_id(f.realm, &parse("web-app"))
+            .await
+            .unwrap(),
+        Some(web.clone())
+    );
+    assert_eq!(clients.count(f.realm).await.unwrap(), 2);
+    let query = ClientQuery {
+        client_id: Some("APP".into()),
+    };
+    let found: Vec<String> = clients
+        .search(f.realm, &query, Page::ALL)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|c| c.client_id.into())
+        .collect();
+    assert_eq!(found, ["web-app"]);
+    assert_kind(
+        clients
+            .update(web.with_scope(ClientScopeId::generate(), ScopeBinding::Default))
+            .await,
+        ErrorKind::InvalidReference,
+    );
+
+    let secret = StoredSecret {
+        hash: SecretHash::from_phc("$sha256$c2VjcmV0").unwrap(),
+        expires_at: None,
+    };
+    let service = clients
+        .create(
+            f.client("service")
+                .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+                    secret,
+                ))),
+        )
+        .await
+        .unwrap();
+    let reader = tx
+        .roles()
+        .create(Role::client_role(
+            RoleId::generate(),
+            f.realm,
+            service.id,
+            parse("reader"),
+        ))
+        .await
+        .unwrap();
+    let account = tx
+        .users()
+        .create(
+            f.user("service-account-service")
+                .with_origin(UserOrigin::ServiceAccount(service.id)),
+        )
+        .await
+        .unwrap();
+    assert_kind(
+        tx.users()
+            .create(
+                f.user("service-account-2")
+                    .with_origin(UserOrigin::ServiceAccount(service.id)),
+            )
+            .await,
+        ErrorKind::Duplicate,
+    );
+    let alice = tx.users().create(f.user("alice")).await.unwrap();
+    tx.users()
+        .grant_role(f.realm, alice.id, reader.id)
+        .await
+        .unwrap();
+    tx.user_consents()
+        .create(UserConsent::new(f.realm, alice.id, service.id, at()))
+        .await
+        .unwrap();
+    let service_account = tx
+        .users()
+        .get_service_account(f.realm, service.id)
+        .await
+        .unwrap();
+    assert_eq!(service_account.map(|u| u.id), Some(account.id));
+
+    assert!(clients.delete(f.realm, service.id).await.unwrap());
+    assert!(tx.roles().get(f.realm, reader.id).await.unwrap().is_none());
+    assert!(tx.users().get(f.realm, account.id).await.unwrap().is_none());
+    assert!(
+        tx.users()
+            .role_mappings(f.realm, alice.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tx.user_consents()
+            .get(f.realm, alice.id, service.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+pub async fn client_scopes(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let scopes = tx.client_scopes();
+
+    let profile = scopes.create(f.scope("profile")).await.unwrap();
+    let email = scopes.create(f.scope("email")).await.unwrap();
+    assert_kind(scopes.create(f.scope("email")).await, ErrorKind::Duplicate);
+    let names: Vec<String> = scopes
+        .list(f.realm)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| s.name.into())
+        .collect();
+    assert_eq!(names, ["email", "profile"]);
+    assert_eq!(
+        scopes
+            .get_by_name(f.realm, &parse("email"))
+            .await
+            .unwrap()
+            .map(|s| s.id),
+        Some(email.id)
+    );
+
+    let client = tx
+        .clients()
+        .create(
+            f.client("app")
+                .with_scope(profile.id, ScopeBinding::Default)
+                .with_scope(email.id, ScopeBinding::Optional),
+        )
+        .await
+        .unwrap();
+    let realm = tx.realms().get(f.realm).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            defaults: RealmDefaults {
+                client_scopes: BTreeMap::from([(profile.id, ScopeBinding::Default)]),
+                ..RealmDefaults::default()
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    let user = tx.users().create(f.user("alice")).await.unwrap();
+    tx.user_consents()
+        .create(UserConsent::new(f.realm, user.id, client.id, at()).granting([profile.id], at()))
+        .await
+        .unwrap();
+
+    assert!(scopes.delete(f.realm, profile.id).await.unwrap());
+    let client = tx.clients().get(f.realm, client.id).await.unwrap().unwrap();
+    assert_eq!(client.scopes_bound_as(ScopeBinding::Default).count(), 0);
+    assert_eq!(
+        client
+            .scopes_bound_as(ScopeBinding::Optional)
+            .collect::<Vec<_>>(),
+        [email.id]
+    );
+    let realm = tx.realms().get(f.realm).await.unwrap().unwrap();
+    assert!(realm.defaults.client_scopes.is_empty());
+    let consent = tx
+        .user_consents()
+        .get(f.realm, user.id, client.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(consent.scopes.is_empty());
+}

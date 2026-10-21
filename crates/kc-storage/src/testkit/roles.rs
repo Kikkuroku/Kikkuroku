@@ -1,0 +1,158 @@
+use std::collections::BTreeSet;
+
+use kc_model::realm::RealmDefaults;
+use kc_model::{ClientScope, Realm, Role, RoleContainer, RoleId, RoleName};
+
+use super::{Fixture, assert_kind, parse};
+use crate::{ErrorKind, Page, Store};
+
+pub async fn roles(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let roles = tx.roles();
+
+    let client = tx.clients().create(f.client("app")).await.unwrap();
+    let admin = roles.create(f.realm_role("admin")).await.unwrap();
+    let client_admin = roles
+        .create(Role::client_role(
+            RoleId::generate(),
+            f.realm,
+            client.id,
+            parse("admin"),
+        ))
+        .await
+        .unwrap();
+    assert_kind(
+        roles.create(f.realm_role("admin")).await,
+        ErrorKind::Duplicate,
+    );
+    let admin_name: RoleName = parse("admin");
+    let by_name = |container| roles.get_by_name(f.realm, container, &admin_name);
+    assert_eq!(
+        by_name(RoleContainer::Realm).await.unwrap().map(|r| r.id),
+        Some(admin.id)
+    );
+    assert_eq!(
+        by_name(RoleContainer::Client(client.id))
+            .await
+            .unwrap()
+            .map(|r| r.id),
+        Some(client_admin.id)
+    );
+
+    let composite = roles
+        .create(
+            f.realm_role("default-roles-main")
+                .with_composites([admin.id, client_admin.id]),
+        )
+        .await
+        .unwrap();
+    assert_kind(
+        roles
+            .update(composite.clone().with_composites([composite.id]))
+            .await,
+        ErrorKind::Constraint,
+    );
+    assert_kind(
+        roles
+            .update(Role {
+                container: RoleContainer::Client(client.id),
+                ..admin.clone()
+            })
+            .await,
+        ErrorKind::Constraint,
+    );
+    let listed = roles
+        .list(f.realm, RoleContainer::Realm, Some("DEFAULT"), Page::ALL)
+        .await
+        .unwrap();
+    assert_eq!(
+        listed.into_iter().map(|r| r.id).collect::<Vec<_>>(),
+        [composite.id]
+    );
+    assert_eq!(
+        roles
+            .get_many(f.realm, &BTreeSet::from([admin.id, RoleId::generate()]))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let group = tx
+        .groups()
+        .create(f.group("admins").with_roles([admin.id]))
+        .await
+        .unwrap();
+    let scope = tx
+        .client_scopes()
+        .create(ClientScope {
+            scope_mappings: BTreeSet::from([admin.id]),
+            ..f.scope("roles")
+        })
+        .await
+        .unwrap();
+    let user = tx.users().create(f.user("alice")).await.unwrap();
+    tx.users()
+        .grant_role(f.realm, user.id, admin.id)
+        .await
+        .unwrap();
+    let realm = tx.realms().get(f.realm).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            defaults: RealmDefaults {
+                role_id: Some(admin.id),
+                ..RealmDefaults::default()
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        tx.users()
+            .users_with_role(f.realm, admin.id, Page::ALL)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    assert!(roles.delete(f.realm, admin.id).await.unwrap());
+    let composite = roles.get(f.realm, composite.id).await.unwrap().unwrap();
+    assert_eq!(composite.composites, BTreeSet::from([client_admin.id]));
+    assert!(
+        tx.groups()
+            .get(f.realm, group.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .role_mappings
+            .is_empty()
+    );
+    assert!(
+        tx.client_scopes()
+            .get(f.realm, scope.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .scope_mappings
+            .is_empty()
+    );
+    assert!(
+        tx.users()
+            .role_mappings(f.realm, user.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        tx.realms()
+            .get(f.realm)
+            .await
+            .unwrap()
+            .unwrap()
+            .defaults
+            .role_id
+            .is_none()
+    );
+}

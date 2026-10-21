@@ -1,0 +1,94 @@
+# M1 — domain model (`kc-model`)
+
+## Tenancy
+
+Keycloak has no tenant; its realm is the outermost container. Here a `Tenant` owns realms and
+every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
+
+- `TenantContext` / `RealmContext` say on whose behalf code runs. Entities are constructed from
+  a context (`Client::new(id, realm_ctx, ...)`), so their scope is consistent by construction.
+- `TenantScoped` / `RealmScoped` expose the scope generically (used by storage checks).
+- Nested values (protocol mappers, flow steps, organization domains) have no ids of their own
+  and share their owner's scope.
+
+## Identifiers and names
+
+- Typed UUID ids per entity. Fresh ids are UUIDv7 (`generate`, impure); built-in entities use
+  UUIDv5 ids `derived` from their realm id, which keeps bootstrapping pure and deterministic.
+- `ClientId` is the internal id, `ClientIdentifier` the OAuth `client_id` (Keycloak: `id` vs
+  `clientId`).
+- Validated names (`parse`, `FromStr`, serde): `TenantName` (DNS label), `RealmName`,
+  `ClientIdentifier`, `ScopeName` (RFC 6749 scope token), `Alias`, `ProviderId`, `RoleName`,
+  `GroupName` (no `/`), `Username` and `Email` (lower-cased like Keycloak), `DomainName`,
+  `Locale`, `WebOrigin`.
+- Constructors are pure: ids and timestamps are passed in.
+
+## Entity map
+
+| Keycloak | keycloak-rs | Notable changes |
+|----------|-------------|-----------------|
+| `RealmModel` (+ `REALM_ATTRIBUTE`) | `Realm` + `realm::*` setting groups | see below |
+| `ClientModel` | `Client`, `ClientAuthentication`, `ClientProtocol::OpenIdConnect(OidcSettings)` | attribute bag replaced by typed settings |
+| `ClientScopeModel` | `ClientScope`, `ConsentScreen`, `ScopeBinding` | no protocol field (OIDC only for now) |
+| `ProtocolMapperModel` | `ProtocolMapper`, keyed by name in its owner | no own id; name uniqueness by construction |
+| `RoleModel` | `Role` + `RoleContainer` | |
+| `GroupModel` | `Group` | org groups via `organization_id` |
+| `UserModel` | `User`, `UserEmail`, `UserOrigin` | `email` + `verified` together; origin enum |
+| `CredentialModel` | `Credential` + typed `CredentialData` | no JSON strings; no priority (ordered by kind) |
+| `FederatedIdentityModel`, `UserConsentModel` | `FederatedIdentity`, `UserConsent` | natural keys, no ids |
+| `IdentityProviderModel`, `IdentityProviderMapperModel` | `IdentityProvider`, `IdentityProviderMapper` | `LoginVisibility`, mapper sync mode `Option` |
+| `OrganizationModel` | `Organization` | domains/IdP links as maps |
+| `AuthenticationFlowModel` + `AuthenticationExecutionModel` + `AuthenticatorConfigModel` | `AuthenticationFlow` (tree of `FlowStep`s) | sub-flows and configs embedded |
+| `RequiredActionProviderModel` | `RequiredAction` | |
+| `ComponentModel` | `Component` | `parent_id: None` for realm-level |
+
+## Realm
+
+`RealmModel` is split into setting groups, each in its own module:
+`LoginSettings`, `SessionSettings`, `TokenSettings`, `CredentialPolicies`
+(`PasswordPolicy`, `OtpPolicy`, `WebAuthnPolicy` ×2), `BruteForceProtection`, `OAuthPolicies`
+(CIBA, PAR, device), `SmtpSettings`, `Localization`, `EventSettings`, `SecurityHeaders`,
+`FlowBindings`, `RealmDefaults`.
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `registrationEmailAsUsername`, `loginWithEmailAllowed`, `duplicateEmailsAllowed` | `EmailUsage::{AsUsername, Unique { login_with_email }, Shared}` |
+| `rememberMe` + remember-me timeouts (0 = inherit) | `RememberMe::{Disabled, Enabled(SessionLimits)}` |
+| `offlineSessionMaxLifespanEnabled` + value | `OfflineSessionLimits::max_lifespan: Option<Duration>` |
+| client session timeouts, 0 = SSO value | `ClientSessionLimits` (`None` = inherit, never exceeds parent) |
+| `revokeRefreshToken` + `refreshTokenMaxReuse` | `RefreshTokenPolicy::{Reusable, Rotating { max_reuse }}` |
+| `bruteForceProtected`, `permanentLockout`, `maxTemporaryLockouts`, ... | `BruteForceProtection::Enabled(BruteForcePolicy { lockout: Lockout, backoff: Backoff, .. })` |
+| password policy string `length(8) and digits(1)` | typed `PasswordPolicy` |
+| OTP `type` + `period`/`initialCounter` | `OtpKind::{Totp { period, code_reusable }, Hotp { initial_counter }}` |
+| `eventsEnabled` + `eventsExpiration`, admin events flags | `Option<LoginEventStorage>`, `Option<AdminEventStorage>` |
+| `internationalizationEnabled` + locales | `Option<Localization>` |
+| `smtpConfig` map | `Option<SmtpSettings>` (typed, password is a `Secret`) |
+| `browserSecurityHeaders` map | `SecurityHeaders` (`None` = header not sent) |
+| `sslRequired` | `TlsRequirement::{All, External}` |
+| `notBefore` | `TokenSettings::revoked_before` (also on clients and users) |
+| `defaultRole`, default groups, default client scopes | `RealmDefaults` |
+
+## Not carried over
+
+| Keycloak feature | Reason |
+|------------------|--------|
+| Implicit flow, `accessTokenLifespanForImplicitFlow` | removed by OAuth 2.1 |
+| Resource owner password grant, direct grant flow, `admin-cli` client | removed by OAuth 2.1 |
+| Redirect URI wildcards, PKCE `plain` | OAuth 2.1 / security BCP |
+| `bearerOnly`, `surrogateAuthRequired`, registered cluster nodes, push revocation, `adminUrl` callbacks | legacy Java adapters |
+| `client-secret-jwt`, plain-text client secrets | secrets are stored hashed; HMAC client auth would need plain text |
+| Docker v2 auth, Kerberos/SPNEGO | out of scope |
+| `SyncMode::LEGACY`, mapper `LEGACY` | legacy |
+| Required credentials, `displayNameHtml`, `alwaysDisplayInConsole`, account/admin themes | GUI / legacy |
+| Attribute bags on realm and client | replaced by typed fields |
+| `microprofile-jwt` scope, `uma_authorization` role | niche; UMA returns with Authorization Services |
+| `jboss-logging` listener id | no JBoss; listener ids are our own |
+| Flow priorities as integers | order of steps in the `Vec` |
+| Keycloak JSON import/export compatibility | no backward compatibility |
+
+## Deferred (typed later)
+
+- Protocol mapper config is still a string map with Keycloak-like keys; M6 introduces typed
+  mapper definitions.
+- Identity provider config and component config stay provider-specific maps until the broker
+  (M10) and key/user-storage providers (M3/M10) define typed configs.
