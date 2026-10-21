@@ -34,7 +34,7 @@ pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route};
-use crate::routes::{cors, login, oidc};
+use crate::routes::{cors, login, logout, oidc};
 pub use crate::state::{AppState, OidcServices};
 use crate::telemetry::CacheStatistics;
 use crate::tenancy::TenantResolution;
@@ -73,6 +73,14 @@ pub fn app(state: AppState) -> Router {
         .route(
             &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::AUTHENTICATE]),
             post(login::authenticate),
+        )
+        .route(
+            &protocol(paths::oidc::LOGOUT),
+            get(logout::logout_get).post(logout::logout_post),
+        )
+        .route(
+            &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::LOGOUT]),
+            post(logout::confirm),
         )
         .route(
             &protocol(paths::oidc::USERINFO),

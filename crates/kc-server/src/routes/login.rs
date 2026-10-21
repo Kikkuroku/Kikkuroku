@@ -4,13 +4,12 @@ use std::sync::Arc;
 use axum::extract::rejection::RawFormRejection;
 use axum::extract::{RawForm, RawQuery, State};
 use axum::http::header::{
-    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION,
-    ORIGIN, SET_COOKIE,
+    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
-use cookie::{Cookie, SameSite};
+use cookie::{Cookie, CookieBuilder, SameSite};
 use kc_authn::{Form, Message};
 use kc_core::Dispatch;
 use kc_crypto::KeyRing;
@@ -25,6 +24,7 @@ use url::Url;
 use url::form_urlencoded;
 
 use super::cors::with_headers;
+use super::csp;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{DEVICE, LOGIN_ACTIONS, login_actions, separator};
@@ -52,23 +52,17 @@ mod accept_language {
 }
 
 const HTTPS: &str = "https";
-
-/// Content Security Policy of the form post page: its submit script and nothing else.
-mod csp {
-    pub(super) const SCRIPT_SRC: &str = "script-src";
-    pub(super) const SEPARATOR: &str = " ";
-}
 const DEFAULT_LOCALE: &str = "en";
 
 /// The browser's cookies relevant to logins.
-struct BrowserCookies {
+pub(super) struct BrowserCookies {
     binding: Option<Secret>,
     identity: Option<String>,
     restart: Option<String>,
 }
 
 impl BrowserCookies {
-    fn of(headers: &HeaderMap) -> Self {
+    pub(super) fn of(headers: &HeaderMap) -> Self {
         let cookies: Vec<Cookie<'_>> = headers
             .get_all(COOKIE)
             .iter()
@@ -91,7 +85,7 @@ impl BrowserCookies {
 }
 
 /// What rendering and cookies need about the realm.
-struct Site {
+pub(super) struct Site {
     issuer: String,
     keys: Arc<KeyRing>,
     now: Timestamp,
@@ -99,7 +93,7 @@ struct Site {
 }
 
 impl Site {
-    async fn load(state: &AppState, request: &RealmRequest) -> Result<Self, ApiError> {
+    pub(super) async fn load(state: &AppState, request: &RealmRequest) -> Result<Self, ApiError> {
         let keys = state
             .oidc()
             .keys
@@ -113,7 +107,7 @@ impl Site {
         })
     }
 
-    fn browser<'a>(
+    pub(super) fn browser<'a>(
         &'a self,
         tx: &'a dyn TenantTransaction,
         cookies: &'a BrowserCookies,
@@ -121,11 +115,7 @@ impl Site {
         Browser {
             tx,
             realm: &self.realm,
-            issuer: Issuer {
-                url: &self.issuer,
-                keys: &self.keys,
-                now: self.now,
-            },
+            issuer: self.issuer(),
             ip_address: None,
             binding: cookies.binding.as_ref(),
             identity: cookies.identity.as_deref(),
@@ -133,8 +123,36 @@ impl Site {
         }
     }
 
+    pub(super) fn issuer(&self) -> Issuer<'_> {
+        Issuer {
+            url: &self.issuer,
+            keys: &self.keys,
+            now: self.now,
+        }
+    }
+
+    pub(super) fn realm(&self) -> &Realm {
+        &self.realm
+    }
+
     fn url(&self) -> Option<Url> {
         Url::parse(&self.issuer).ok()
+    }
+
+    /// The request comes from the realm's own pages, or does not say where from.
+    pub(super) fn same_origin(&self, headers: &HeaderMap) -> bool {
+        headers
+            .get(ORIGIN)
+            .and_then(|origin| origin.to_str().ok())
+            .is_none_or(|origin| {
+                self.url()
+                    .is_some_and(|url| url.origin().ascii_serialization() == origin)
+            })
+    }
+
+    /// Where the logout confirmation form posts to.
+    pub(super) fn logout_action(&self) -> String {
+        [self.issuer.as_str(), LOGIN_ACTIONS, login_actions::LOGOUT].concat()
     }
 
     /// Where the forms of `session`'s pages post to.
@@ -164,14 +182,28 @@ impl Site {
         self.url().is_some_and(|url| url.scheme() == HTTPS)
     }
 
+    fn cookie(&self, name: &'static str, value: String) -> CookieBuilder<'static> {
+        Cookie::build((name, value))
+            .path(self.cookie_path())
+            .http_only(true)
+            .secure(self.secure())
+            .same_site(SameSite::Lax)
+    }
+
+    /// Removes the browser's identity cookie.
+    pub(super) fn cleared_identity(&self) -> Option<HeaderValue> {
+        HeaderValue::from_str(
+            &self
+                .cookie(cookie_name::IDENTITY, String::new())
+                .max_age(cookie::time::Duration::ZERO)
+                .build()
+                .to_string(),
+        )
+        .ok()
+    }
+
     fn set_cookies(&self, cookies: &Cookies) -> Vec<HeaderValue> {
-        let base = |name: &'static str, value: String| {
-            Cookie::build((name, value))
-                .path(self.cookie_path())
-                .http_only(true)
-                .secure(self.secure())
-                .same_site(SameSite::Lax)
-        };
+        let base = |name: &'static str, value: String| self.cookie(name, value);
         let binding = cookies
             .binding
             .as_ref()
@@ -247,7 +279,7 @@ async fn authorize(
         }
         Err(_) => error_login(Message::InvalidRequest),
     };
-    let texts = texts(&state, &request, &headers).await?;
+    let texts = texts(&state, &request, &headers, &[]).await?;
     request.tx.commit().await?;
     let response = render(&state, &site, &texts, &login);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
@@ -266,7 +298,7 @@ pub(crate) async fn device(
     let user_code = form_urlencoded::parse(query.unwrap_or_default().as_bytes())
         .find(|(name, _)| name == param::USER_CODE)
         .map(|(_, value)| value.into_owned());
-    let texts = texts(&state, &request, &headers).await?;
+    let texts = texts(&state, &request, &headers, &[]).await?;
     let Some(user_code) = user_code else {
         request.tx.rollback().await?;
         let action = [site.issuer.as_str(), DEVICE].concat();
@@ -317,14 +349,7 @@ pub(crate) async fn authenticate(
     let session = form_urlencoded::parse(query.unwrap_or_default().as_bytes())
         .find(|(name, _)| name == login_actions::SESSION)
         .and_then(|(_, value)| AuthenticationSessionId::from_str(&value).ok());
-    let same_origin = headers
-        .get(ORIGIN)
-        .and_then(|origin| origin.to_str().ok())
-        .is_none_or(|origin| {
-            site.url()
-                .is_some_and(|url| url.origin().ascii_serialization() == origin)
-        });
-    let login = match (session, body, same_origin) {
+    let login = match (session, body, site.same_origin(&headers)) {
         (Some(session), Ok(RawForm(bytes)), true) => {
             let form = Form::new(form_urlencoded::parse(&bytes).into_owned());
             let cookies = BrowserCookies::of(&headers);
@@ -336,7 +361,7 @@ pub(crate) async fn authenticate(
         }
         _ => error_login(Message::InvalidRequest),
     };
-    let texts = texts(&state, &request, &headers).await?;
+    let texts = texts(&state, &request, &headers, &[]).await?;
     request.tx.commit().await?;
     let response = render(&state, &site, &texts, &login);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
@@ -352,17 +377,21 @@ fn error_login(message: Message) -> Login {
 }
 
 /// The negotiated locale and the realm's texts for it.
-struct Texts {
+pub(super) struct Texts {
     locale: Locale,
     texts: StringMap,
 }
 
-async fn texts(
+/// The texts for the first of the `preferred` locales or else the `Accept-Language` languages
+/// the realm supports.
+pub(super) async fn texts(
     state: &AppState,
     request: &RealmRequest,
     headers: &HeaderMap,
+    preferred: &[Locale],
 ) -> Result<Texts, ApiError> {
     let locale = negotiate_locale(
+        preferred,
         headers
             .get(ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok()),
@@ -379,17 +408,27 @@ async fn texts(
     Ok(Texts { locale, texts })
 }
 
-/// The first `Accept-Language` language the realm supports (or, without realm localization,
-/// the theme has texts for); else the realm's default.
-fn negotiate_locale(accept: Option<&str>, realm: &Realm, theme: &[&str]) -> Locale {
+/// The language of the first `preferred` locale, else of the first `Accept-Language` entry,
+/// that the realm supports (or, without realm localization, the theme has texts for); else the
+/// realm's default.
+fn negotiate_locale(
+    preferred: &[Locale],
+    accept: Option<&str>,
+    realm: &Realm,
+    theme: &[&str],
+) -> Locale {
     let supported = |locale: &Locale| match &realm.localization {
         Some(localization) => localization.supports(locale),
         None => theme.contains(&locale.as_str()),
     };
-    accept
+    let accepted = accept
         .into_iter()
         .flat_map(|value| value.split(accept_language::ENTRY))
-        .filter_map(|entry| entry.split(accept_language::PARAMETERS).next())
+        .filter_map(|entry| entry.split(accept_language::PARAMETERS).next());
+    preferred
+        .iter()
+        .map(Locale::as_str)
+        .chain(accepted)
         .filter_map(|tag| tag.trim().split(accept_language::SUBTAG).next())
         .filter_map(|language| Locale::parse(&language.to_ascii_lowercase()).ok())
         .find(supported)
@@ -402,20 +441,37 @@ fn negotiate_locale(accept: Option<&str>, realm: &Realm, theme: &[&str]) -> Loca
         .unwrap_or_else(|| Locale::parse(DEFAULT_LOCALE).expect("the default locale is valid"))
 }
 
-fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Response {
+/// `view` as an HTML response with `status`.
+pub(super) fn html(
+    state: &AppState,
+    site: &Site,
+    texts: &Texts,
+    status: StatusCode,
+    view: View<'_>,
+) -> Response {
     let audience = Audience {
         realm: &site.realm,
         locale: &texts.locale,
         texts: &texts.texts,
     };
-    let theme = state.oidc().theme.as_ref();
-    let page = |status: StatusCode, view: View<'_>| match theme.render(view, audience) {
+    match state.oidc().theme.render(view, audience) {
         Ok(html) => (status, [(CONTENT_TYPE, content::HTML)], html).into_response(),
         Err(err) => {
             tracing::error!(error = %err, "rendering failed");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
-    };
+    }
+}
+
+pub(super) fn redirect(url: &Url) -> Response {
+    match HeaderValue::from_str(url.as_str()) {
+        Ok(location) => (StatusCode::FOUND, [(LOCATION, location)]).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Response {
+    let page = |status: StatusCode, view: View<'_>| html(state, site, texts, status, view);
     let response = match &login.outcome {
         Outcome::Page {
             page: shown,
@@ -430,19 +486,10 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
                 },
             )
         }
-        Outcome::Respond(AuthorizationResponse::Redirect(url)) => {
-            match HeaderValue::from_str(url.as_str()) {
-                Ok(location) => (StatusCode::FOUND, [(LOCATION, location)]).into_response(),
-                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-            }
-        }
+        Outcome::Respond(AuthorizationResponse::Redirect(url)) => redirect(url),
         Outcome::Respond(AuthorizationResponse::FormPost { action, fields }) => with_headers(
             page(StatusCode::OK, View::FormPost { action, fields }),
-            HeaderValue::from_str(
-                &[csp::SCRIPT_SRC, kc_theme::FORM_POST_SCRIPT_HASH].join(csp::SEPARATOR),
-            )
-            .ok()
-            .map(|policy| (CONTENT_SECURITY_POLICY, policy)),
+            csp::script_policy(kc_theme::FORM_POST_SCRIPT_HASH),
         ),
         Outcome::Error(message) => page(StatusCode::BAD_REQUEST, View::Error { message: *message }),
         Outcome::DeviceApproved => page(StatusCode::OK, View::DeviceApproved),
@@ -457,9 +504,15 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
         .set_cookies(&login.cookies)
         .into_iter()
         .map(|value| (SET_COOKIE, value))
-        .chain([(CACHE_CONTROL, HeaderValue::from_static(content::NO_STORE))])
-        .chain(security_headers(&site.realm));
+        .chain(page_headers(&site.realm));
     with_headers(response, headers)
+}
+
+/// Headers of every page: no caching, and the realm's security headers.
+pub(super) fn page_headers(realm: &Realm) -> impl Iterator<Item = (HeaderName, HeaderValue)> + '_ {
+    [(CACHE_CONTROL, HeaderValue::from_static(content::NO_STORE))]
+        .into_iter()
+        .chain(security_headers(realm))
 }
 
 fn security_headers(realm: &Realm) -> impl Iterator<Item = (HeaderName, HeaderValue)> + '_ {

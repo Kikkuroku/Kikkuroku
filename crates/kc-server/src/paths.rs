@@ -30,6 +30,7 @@ pub(crate) mod oidc {
     pub(crate) const AUTH: &str = "/auth";
     pub(crate) const PUSHED_REQUEST: &str = "/ext/par/request";
     pub(crate) const DEVICE_AUTHORIZATION: &str = "/auth/device";
+    pub(crate) const LOGOUT: &str = "/logout";
 }
 
 /// Relative to a realm: where users enter the code a device shows.
@@ -41,6 +42,8 @@ pub(crate) const LOGIN_ACTIONS: &str = "/login-actions";
 /// Relative to [`LOGIN_ACTIONS`].
 pub(crate) mod login_actions {
     pub(crate) const AUTHENTICATE: &str = "/authenticate";
+    /// Confirms an RP-initiated logout.
+    pub(crate) const LOGOUT: &str = "/logout";
     /// Query parameter naming the authentication session.
     pub(crate) const SESSION: &str = "session";
 }
