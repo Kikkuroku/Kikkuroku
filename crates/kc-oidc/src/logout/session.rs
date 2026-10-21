@@ -16,6 +16,7 @@ pub enum SessionScope {
 }
 
 /// The sessions a logout ended and the clients to tell, one target per ended client session.
+/// A client with both a back-channel and a front-channel logout URL is told on both.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LoggedOut {
     pub sessions: Vec<UserSession>,

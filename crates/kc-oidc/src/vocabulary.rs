@@ -163,3 +163,10 @@ pub const LOGOUT_TOKEN_LIFESPAN_SECS: i64 = 120;
 
 /// Logout tokens sent at the same time.
 pub const BACKCHANNEL_CONCURRENCY: usize = 8;
+
+/// Query parameters of a front-channel logout URL (OpenID Connect Front-Channel Logout 1.0
+/// section 2).
+pub mod frontchannel {
+    pub const ISSUER: &str = "iss";
+    pub const SESSION_ID: &str = "sid";
+}
