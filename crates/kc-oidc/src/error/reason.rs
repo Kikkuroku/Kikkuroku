@@ -41,6 +41,7 @@ pub enum Reason {
     InteractionRequired,
     ConsentRequired,
     AccessDenied,
+    UnmetAuthenticationRequirements,
 
     InvalidIdTokenHint,
     LogoutClientMismatch,
@@ -132,6 +133,9 @@ impl Reason {
             Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
             Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
             Self::AccessDenied | Self::SubjectTokenNotForClient => OAuthErrorKind::AccessDenied,
+            Self::UnmetAuthenticationRequirements => {
+                OAuthErrorKind::UnmetAuthenticationRequirements
+            }
             Self::ClientAuthenticationRequired
             | Self::UnknownClient
             | Self::MalformedBasicCredentials
@@ -227,6 +231,9 @@ impl fmt::Display for Reason {
             Self::InteractionRequired => f.write_str("the user must interact"),
             Self::ConsentRequired => f.write_str("the user must consent"),
             Self::AccessDenied => f.write_str("access denied"),
+            Self::UnmetAuthenticationRequirements => {
+                f.write_str("the requested level of authentication cannot be reached")
+            }
             Self::InvalidIdTokenHint => f.write_str("invalid id_token_hint"),
             Self::LogoutClientMismatch => {
                 f.write_str("client_id differs from the client the ID token was issued to")

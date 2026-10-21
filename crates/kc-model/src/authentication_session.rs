@@ -101,7 +101,8 @@ pub struct AuthorizationRequest {
     #[serde(with = "serde_util::option_secs")]
     pub max_age: Option<Duration>,
     pub login_hint: Option<String>,
-    /// From `acr_values` and the `acr` claim of `claims`.
+    /// From `acr_values` and the `acr` claim of `claims`; a login falls back to the client's
+    /// default values.
     pub acr: RequestedAcr,
     pub ui_locales: Vec<Locale>,
     /// The identity provider to sign in with (`kc_idp_hint`).

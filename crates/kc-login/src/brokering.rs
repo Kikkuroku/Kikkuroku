@@ -4,7 +4,10 @@ use kc_broker::{
     Arrival, BrokerContext, BrokerError, BrokeredIdentity, LoginState, Refusal, take_pending_login,
     with_broker_session, with_pending_link, without_pending_link,
 };
-use kc_model::{Alias, AuthenticationSession, Client, FlowProgress, IdentityProvider, User};
+use kc_model::{
+    Alias, AuthenticationLevel, AuthenticationSession, Client, FlowProgress, IdentityProvider,
+    Timestamp, User,
+};
 use kc_oidc::Params;
 
 use crate::error::LoginResult;
@@ -24,7 +27,6 @@ impl LoginService {
         let Some(provider) = provider(browser, alias).await? else {
             return self.provider_failed(browser, client, &session).await;
         };
-        let session = with_note(session, note::INTERACTED);
         match self
             .broker
             .start(context(browser), session.clone(), &provider)
@@ -80,7 +82,7 @@ impl LoginService {
             .await?
         {
             Arrival::SignedIn(user) => {
-                let session = signed_in(session, &user, &identity)?;
+                let session = signed_in(session, &user, &identity, browser.issuer.now)?;
                 Box::pin(self.proceed(browser, &client, session, sso, None)).await
             }
             Arrival::Reauthenticate(user) => {
@@ -118,7 +120,12 @@ impl LoginService {
             .broker
             .link(context(browser), &provider, identity, user.clone())
             .await?;
-        let session = signed_in(without_pending_link(session), &user, identity)?;
+        let session = signed_in(
+            without_pending_link(session),
+            &user,
+            identity,
+            browser.issuer.now,
+        )?;
         Ok(Ok((session, user)))
     }
 
@@ -173,16 +180,22 @@ fn context(browser: Browser<'_>) -> BrokerContext<'_> {
     }
 }
 
-/// `session` authenticated as `user` through the identity's provider, ready for required
-/// actions.
+/// `session` authenticated as `user` through the identity's provider at `now`, ready for
+/// required actions. The provider's authentication counts as the first level.
 fn signed_in(
     session: AuthenticationSession,
     user: &User,
     identity: &BrokeredIdentity,
+    now: Timestamp,
 ) -> LoginResult<AuthenticationSession> {
+    let session = with_note(session, note::ACTIONS_PHASE);
     let session = AuthenticationSession {
         user_id: Some(user.id),
-        ..with_note(with_note(session, note::ACTIONS_PHASE), note::INTERACTED)
+        assurance: session
+            .assurance
+            .clone()
+            .with_level(AuthenticationLevel::AUTHENTICATED, now),
+        ..session
     };
     Ok(with_broker_session(session, &identity.broker_session())?)
 }

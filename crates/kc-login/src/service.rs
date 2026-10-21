@@ -2,19 +2,20 @@ use std::fmt;
 use std::net::IpAddr;
 
 use chrono::TimeDelta;
+use kc_authn::level::{Achievement, FlowLevels, SsoDecision};
 use kc_authn::vocabulary::field;
 use kc_authn::{
-    ActionsResult, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message,
-    Notification, Page, Redirect, RequiredActions, Run,
+    ActionsResult, AuthError, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
+    Message, Notification, Page, Redirect, RequiredActions, Run,
 };
 use kc_broker::{Broker, broker_session, pending_link, reauthentication_flow};
 use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
 use kc_model::{
-    AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientIdentifier,
-    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, Timestamp, User, UserId,
-    UserSession, UserSessionId,
+    AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
+    Client, ClientIdentifier, EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash,
+    Timestamp, User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -33,7 +34,7 @@ use crate::flows::LoginFlow;
 use crate::identity::{identity_cookie, sso_session};
 use crate::mail::{Mail, Outgoing};
 use crate::restart::{restart_cookie, restart_params};
-use crate::vocabulary::{BINDING_BYTES, acr, event_error, note};
+use crate::vocabulary::{BINDING_BYTES, event_error, note};
 
 /// One browser request to a realm.
 #[derive(Clone, Copy)]
@@ -330,11 +331,23 @@ impl LoginService {
         let Some(client) = client else {
             return Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
         };
+        let acr = request.acr.clone().or_defaults(client.default_acr_values());
+        let requested_level = match acr.level(client.acr_levels(browser.realm)) {
+            Ok(level) => level,
+            Err(unknown) => {
+                tracing::debug!(acr = %unknown, "essential acr value without a level");
+                let target = ResponseTarget::of(&request);
+                return Ok(Login::shown(Outcome::Respond(target.error(
+                    browser.issuer.url,
+                    &Reason::UnmetAuthenticationRequirements.into(),
+                ))));
+            }
+        };
+        let request = AuthorizationRequest { acr, ..request };
         let (binding, new_binding) = browser.binding_hash()?;
         let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
         let now = browser.issuer.now;
         if request.prompt.contains(&Prompt::None) {
-            let target = ResponseTarget::of(&request);
             let session = AuthenticationSession::new(
                 AuthenticationSessionId::generate(),
                 context,
@@ -343,37 +356,26 @@ impl LoginService {
                 request,
                 now,
                 now,
-            );
-            let login = match sso.filter(|(session_, _)| fresh(session_, &session, now)) {
-                Some((sso, user))
-                    if consent::missing(browser, &client, &session, &user)
-                        .await?
-                        .is_empty() =>
-                {
-                    self.finish(browser, &client, &session, &user, Some(&sso))
-                        .await?
-                }
-                Some(_) => Login::shown(Outcome::Respond(
-                    target.error(browser.issuer.url, &Reason::ConsentRequired.into()),
-                )),
-                None => Login::shown(Outcome::Respond(
-                    target.error(browser.issuer.url, &Reason::LoginRequired.into()),
-                )),
-            };
+            )
+            .with_requested_level(requested_level);
+            let login = Box::pin(self.silently(browser, &client, session, sso)).await?;
             return Ok(login.with_binding(new_binding));
         }
         let session = browser
             .tx
             .authentication_sessions()
-            .create(AuthenticationSession::new(
-                AuthenticationSessionId::generate(),
-                context,
-                binding,
-                client.id,
-                request,
-                now,
-                browser.login_expiry(),
-            ))
+            .create(
+                AuthenticationSession::new(
+                    AuthenticationSessionId::generate(),
+                    context,
+                    binding,
+                    client.id,
+                    request,
+                    now,
+                    browser.login_expiry(),
+                )
+                .with_requested_level(requested_level),
+            )
             .await?;
         let login = self.proceed(browser, &client, session, sso, None).await?;
         let restart = restart_cookie(
@@ -663,12 +665,10 @@ impl LoginService {
         }
         let login_flow = LoginFlow::of(&session);
         let linking = pending_link(&session);
-        let flow = match (&linking, login_flow.flow_id(browser.realm, ctx.client)) {
-            (Some(_), _) => Some(reauthentication_flow(context)),
-            (None, Some(id)) => browser.tx.authentication_flows().get(context, id).await?,
-            (None, None) => None,
-        }
-        .ok_or_else(|| LoginError::internal("the realm lacks the session's flow"))?;
+        let flow = match &linking {
+            Some(_) => reauthentication_flow(context),
+            None => self.flow(browser, ctx.client, login_flow).await?,
+        };
         let Run {
             session,
             result,
@@ -687,6 +687,12 @@ impl LoginService {
                 }
             }
             (FlowResult::Authenticated(user), None) => {
+                let levels = self.levels(&flow)?;
+                let achieved =
+                    Achievement::of(&levels, ctx.request.sso.as_ref(), &session, ctx.request.now);
+                if falls_short(&session, &achieved) {
+                    return self.unmet(browser, ctx.client, &session).await.map(Err);
+                }
                 let event = match login_flow.event() {
                     Some(kind) => Some(
                         self.event(
@@ -725,6 +731,112 @@ impl LoginService {
                 .await
                 .map(Err),
         }
+    }
+
+    /// The realm flow `login_flow` runs for `client`.
+    async fn flow(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        login_flow: LoginFlow,
+    ) -> LoginResult<AuthenticationFlow> {
+        match login_flow.flow_id(browser.realm, client) {
+            Some(id) => {
+                browser
+                    .tx
+                    .authentication_flows()
+                    .get(browser.realm.context(), id)
+                    .await?
+            }
+            None => None,
+        }
+        .ok_or_else(|| LoginError::internal("the realm lacks the session's flow"))
+    }
+
+    /// The levels of authentication `flow` guards.
+    fn levels(&self, flow: &AuthenticationFlow) -> LoginResult<FlowLevels> {
+        Ok(FlowLevels::of(flow, self.engine.registry()).map_err(AuthError::from)?)
+    }
+
+    /// Answers a request with `prompt=none` from the single sign-on session alone.
+    async fn silently(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        sso: Option<(UserSession, User)>,
+    ) -> LoginResult<Login> {
+        let target = ResponseTarget::of(&session.request);
+        let refuse = |reason: Reason| {
+            Login::shown(Outcome::Respond(
+                target.error(browser.issuer.url, &reason.into()),
+            ))
+        };
+        let Some((sso, user)) = sso else {
+            return Ok(refuse(Reason::LoginRequired));
+        };
+        let flow = self.flow(browser, client, LoginFlow::Browser).await?;
+        let levels = self.levels(&flow)?;
+        let now = browser.issuer.now;
+        match SsoDecision::of(
+            &session.request,
+            session.requested_level,
+            &sso,
+            &levels,
+            now,
+        ) {
+            SsoDecision::Reauthenticate => return Ok(refuse(Reason::LoginRequired)),
+            SsoDecision::StepUp { .. } => {
+                return Ok(refuse(Reason::UnmetAuthenticationRequirements));
+            }
+            SsoDecision::Reuse => {}
+        }
+        let session = AuthenticationSession {
+            user_id: Some(user.id),
+            ..session
+        };
+        if falls_short(
+            &session,
+            &Achievement::of(&levels, Some(&sso), &session, now),
+        ) {
+            return Ok(refuse(Reason::UnmetAuthenticationRequirements));
+        }
+        if !consent::missing(browser, client, &session, &user)
+            .await?
+            .is_empty()
+        {
+            return Ok(refuse(Reason::ConsentRequired));
+        }
+        self.finish(browser, client, &session, &user, Some(&sso))
+            .await
+    }
+
+    /// Ends a login that cannot reach the essential level the client asked for.
+    async fn unmet(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: &AuthenticationSession,
+    ) -> LoginResult<Login> {
+        browser
+            .tx
+            .authentication_sessions()
+            .delete(browser.realm.context(), session.id)
+            .await?;
+        let event = self
+            .failed(
+                browser,
+                client,
+                session.user_id,
+                event_error::UNMET_AUTHENTICATION_REQUIREMENTS,
+            )
+            .await?;
+        let target = ResponseTarget::of(&session.request);
+        Ok(Login::shown(Outcome::Respond(target.error(
+            browser.issuer.url,
+            &Reason::UnmetAuthenticationRequirements.into(),
+        )))
+        .with_event(Some(event)))
     }
 
     /// Ends the login with `failure`, recorded as a failed login.
@@ -806,11 +918,7 @@ impl LoginService {
         page: Page,
         notifications: Vec<Notification>,
     ) -> LoginResult<Login> {
-        let session = browser
-            .tx
-            .authentication_sessions()
-            .update(with_note(session, note::INTERACTED))
-            .await?;
+        let session = browser.tx.authentication_sessions().update(session).await?;
         let event = match rejection(&page) {
             Some(error) => Some(self.failed(browser, client, session.user_id, error).await?),
             None => None,
@@ -834,8 +942,12 @@ impl LoginService {
         user: &User,
         sso: Option<&UserSession>,
     ) -> LoginResult<Login> {
-        let reused = sso.is_some() && !session.notes.contains_key(note::INTERACTED);
         let broker = broker_session(session);
+        let flow = self.flow(browser, client, LoginFlow::of(session)).await?;
+        let achieved = Achievement::of(&self.levels(&flow)?, sso, session, browser.issuer.now);
+        let acr = client
+            .acr_levels(browser.realm)
+            .acr_of(achieved.level, session.request.acr.values());
         let completion = Completion {
             tx: browser.tx,
             realm: browser.realm,
@@ -845,7 +957,8 @@ impl LoginService {
             sso,
             ip_address: browser.ip_address,
             remember_me: session.notes.contains_key(note::REMEMBER_ME),
-            acr: Some(if reused { acr::SSO } else { acr::AUTHENTICATED }),
+            sign_in: &achieved.sign_in,
+            acr: Some(acr.as_str()),
             broker: broker.as_ref(),
             now: browser.issuer.now,
         };
@@ -965,11 +1078,11 @@ pub(crate) fn failure_code(failure: &Failure) -> &'static str {
     }
 }
 
-/// The single sign-on session is recent enough for the request's `max_age`.
-fn fresh(sso: &UserSession, session: &AuthenticationSession, now: kc_model::Timestamp) -> bool {
-    session.request.max_age.is_none_or(|max_age| {
-        TimeDelta::from_std(max_age).is_ok_and(|max_age| now - sso.started_at <= max_age)
-    })
+/// The login reached less than the essential level its client asked for.
+fn falls_short(session: &AuthenticationSession, achieved: &Achievement) -> bool {
+    session
+        .requested_level
+        .is_some_and(|requested| requested.unmet_by(achieved.level))
 }
 
 fn with_value(session: AuthenticationSession, key: &str, value: &str) -> AuthenticationSession {

@@ -5,7 +5,7 @@ use chrono::TimeDelta;
 use kc_core::{client_session_expiry, user_session_expiry};
 use kc_model::{
     AuthenticationSession, BrokerSession, Client, ClientSession, Realm, Secret, SessionKind,
-    StringMap, Timestamp, User, UserSession, UserSessionId,
+    SignIn, StringMap, Timestamp, User, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -27,6 +27,8 @@ pub struct Completion<'a> {
     pub sso: Option<&'a UserSession>,
     pub ip_address: Option<IpAddr>,
     pub remember_me: bool,
+    /// How the login used the single sign-on session; applied to the user session it ends in.
+    pub sign_in: &'a SignIn,
     pub acr: Option<&'a str>,
     /// The identity provider session the user signed in through.
     pub broker: Option<&'a BrokerSession>,
@@ -68,7 +70,10 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
             .user_sessions()
             .update(UserSession {
                 broker: completion.broker.cloned().or_else(|| sso.broker.clone()),
-                ..sso.clone().refreshed(now, expires_at)
+                ..sso
+                    .clone()
+                    .refreshed(now, expires_at)
+                    .signed_in(completion.sign_in.clone(), now)
             })
             .await?)
     } else {
@@ -76,19 +81,22 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
         let expires_at = user_session_expiry(settings, SessionKind::Online, remember_me, now, now);
         Ok(tx
             .user_sessions()
-            .create(UserSession {
-                remember_me,
-                ip_address: completion.ip_address,
-                broker: completion.broker.cloned(),
-                ..UserSession::new(
-                    UserSessionId::generate(),
-                    realm.context(),
-                    user.id,
-                    SessionKind::Online,
-                    now,
-                    expires_at,
-                )
-            })
+            .create(
+                UserSession {
+                    remember_me,
+                    ip_address: completion.ip_address,
+                    broker: completion.broker.cloned(),
+                    ..UserSession::new(
+                        UserSessionId::generate(),
+                        realm.context(),
+                        user.id,
+                        SessionKind::Online,
+                        now,
+                        expires_at,
+                    )
+                }
+                .signed_in(completion.sign_in.clone(), now),
+            )
             .await?)
     }
 }

@@ -10,8 +10,6 @@ pub mod note {
     pub const DEVICE_USER_CODE: &str = "device-user-code";
     /// Set once the consent page was shown.
     pub const CONSENT_PHASE: &str = "consent-phase";
-    /// Set once the session showed the user a page.
-    pub const INTERACTED: &str = "interacted";
     /// The alias of the realm flow the session runs; the browser flow when unset.
     pub const FLOW: &str = "flow";
     /// Set when the session only runs required actions and ends without signing the user in.
@@ -63,12 +61,6 @@ pub mod event_detail {
     pub const REDIRECT_URI: &str = "redirect_uri";
 }
 
-/// `acr` values: a reused single sign-on session, or an authentication in this request.
-pub mod acr {
-    pub const SSO: &str = "0";
-    pub const AUTHENTICATED: &str = "1";
-}
-
 /// `error` values of failed login events.
 pub mod event_error {
     pub const INVALID_CREDENTIALS: &str = "invalid_user_credentials";
@@ -79,6 +71,8 @@ pub mod event_error {
     pub const NOT_AUTHENTICATED: &str = "not_authenticated";
     pub const ACCESS_DENIED: &str = "access_denied";
     pub const IDENTITY_PROVIDER_ERROR: &str = "identity_provider_error";
+    /// The login reached less than the essential level of authentication asked for.
+    pub const UNMET_AUTHENTICATION_REQUIREMENTS: &str = "unmet_authentication_requirements";
 }
 
 /// Random bytes in the browser binding secret.
