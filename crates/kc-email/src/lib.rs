@@ -9,6 +9,6 @@ pub mod vocabulary;
 
 pub use error::{EmailError, EmailErrorKind, EmailResult};
 pub use message::{Content, Email, HeaderText, Mailbox};
-pub use sender::EmailSender;
-pub use smtp::{SmtpSender, Timeouts};
+pub use sender::{EmailSender, SenderSource};
+pub use smtp::{SmtpSender, SmtpSenders, Timeouts};
 pub use templates::{Audience, EmailRenderer, EmailTemplates, Notice};

@@ -2,6 +2,7 @@ mod failure;
 mod mime;
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -15,9 +16,22 @@ use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 
 use crate::error::{EmailError, EmailErrorKind, EmailResult};
 use crate::message::Email;
-use crate::sender::EmailSender;
+use crate::sender::{EmailSender, SenderSource};
 
 const CONNECT_TIMEOUT: Duration = seconds(10);
+
+/// Sends every realm's e-mails through the SMTP server of its mail settings.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SmtpSenders {
+    pub timeouts: Timeouts,
+}
+
+impl SenderSource for SmtpSenders {
+    fn sender(&self, settings: &SmtpSettings) -> EmailResult<Arc<dyn EmailSender>> {
+        SmtpSender::with_timeouts(settings, self.timeouts)
+            .map(|sender| Arc::new(sender) as Arc<dyn EmailSender>)
+    }
+}
 const DELIVERY_TIMEOUT: Duration = seconds(30);
 
 /// Time limits of one exchange with the server.

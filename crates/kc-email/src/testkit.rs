@@ -5,10 +5,11 @@ use std::sync::Arc;
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use imbl::Vector;
+use kc_model::realm::SmtpSettings;
 
 use crate::error::EmailResult;
 use crate::message::Email;
-use crate::sender::EmailSender;
+use crate::sender::{EmailSender, SenderSource};
 
 /// Records e-mails instead of sending them; clones share the record.
 #[derive(Debug, Clone, Default)]
@@ -34,6 +35,13 @@ impl EmailSender for RecordingSender {
         self.sent
             .rcu(|sent| Vector::clone(sent) + Vector::unit(email.clone()));
         Ok(())
+    }
+}
+
+/// Every realm's e-mails go to the same record, whatever its mail settings.
+impl SenderSource for RecordingSender {
+    fn sender(&self, _: &SmtpSettings) -> EmailResult<Arc<dyn EmailSender>> {
+        Ok(Arc::new(self.clone()))
     }
 }
 
