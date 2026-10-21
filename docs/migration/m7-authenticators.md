@@ -44,9 +44,10 @@ remember-me (HTTP layer).
 | A role or client scope that does not exist → logged, `false` even with `negate` | it is a role nobody has, a scope nobody requests; `negate` applies, so a typo in a "deny unless" sub-flow denies |
 | No user: `UNKNOWN_USER` error (attribute), `false` (role) | `false` for every user-based condition, `negate` included |
 
-Not ported yet: `include_group_attributes` (attributes inherited from groups) and
-`conditional-level-of-authentication`, which needs the level-of-authentication model (ACR
-mapping, achieved levels on the user session).
+`conditional-level-of-authentication` (`LevelOfAuthentication`) is described with step-up
+authentication in [m7-step-up.md](m7-step-up.md).
+
+Not ported yet: `include_group_attributes` (attributes inherited from groups).
 
 ## Allow and deny access
 

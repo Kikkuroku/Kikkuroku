@@ -27,8 +27,9 @@
   redirected; every other error goes back to the client with `iss` (RFC 9207).
 - Only `response_type=code`; PKCE only `S256`; `plain` is refused; public clients and clients
   with `require_pkce` must send a challenge.
-- `acr` is `1` when the user authenticated in the request and `0` when the single sign-on
-  session was reused.
+- `acr` is the value of the level the login reached; in flows without levels it is `1` when
+  the user authenticated in the request and `0` when the single sign-on session was reused
+  (see [m7-step-up.md](m7-step-up.md)).
 - Consent: clients with `consent_required` ask for every granted scope that is shown on consent
   screens and not consented to before (all of them with `prompt=consent`); denial answers
   `access_denied`, `prompt=none` answers `consent_required`.

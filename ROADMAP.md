@@ -153,8 +153,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] `AuthenticationSession`: validated request, flow progress, identified user, pending
       required actions, version
 - [ ] `UserSession`: SSO cookie binding (`SecretHash`), `authenticated_at`, achieved levels of
-      authentication with times (for `max_age`, `auth_time`, step-up)
-- [ ] ACR ↔ level-of-authentication mapping on realm and client, client default ACR values
+      authentication with times (for `max_age`, `auth_time`, step-up) *(`authenticated_at`,
+      levels with times and authentication methods done; cookie binding open)*
+- [x] ACR ↔ level-of-authentication mapping on realm and client, client default ACR values
 - [ ] Typed step configuration: providers parse their config once when a flow is loaded or
       saved; unknown provider ids are rejected
 
@@ -178,8 +179,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] Built-ins: cookie, username-password form, OTP form, `conditional-user-configured`
 - [x] Identity-first: `username-form` and `password-form`, `login_hint` pre-fill, no user
       enumeration (same page and timing for unknown users)
-- [ ] Conditions: user role, user attribute, client scope, credential, sub-flow executed, level
-      of authentication *(all but level of authentication, which waits for the LoA model)*
+- [x] Conditions: user role, user attribute, client scope, credential, sub-flow executed, level
+      of authentication
 - [ ] Allow/deny access authenticators; user session limits authenticator (deny new or end
       oldest; deferred from M5) *(allow/deny done)*
 - [ ] Brute force applied: lockout messages, permanent lockout disables the user and emits
@@ -190,8 +191,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] User profile validation (pure): attribute changes against `UserProfileConfig` per context
       (registration, update profile, admin, account) → field errors
 - [ ] `SsoDecision` (pure): reuse the SSO session or re-authenticate, from `prompt`, `max_age`,
-      `id_token_hint`, requested ACR and achieved levels
-- [ ] Step-up: `acr_values` / essential `acr` claim → required level; satisfied levels are
+      `id_token_hint`, requested ACR and achieved levels *(all but `id_token_hint`, which the
+      authorization request does not parse yet)*
+- [x] Step-up: `acr_values` / essential `acr` claim → required level; satisfied levels are
       skipped; `acr` claim reflects the achieved level; `unmet_authentication_requirements`
 - [x] `RequiredActionProvider` trait + registry: triggers, challenge, process; order and
       enablement from the realm's `RequiredAction`s; runs between flow success and code issuance
@@ -215,7 +217,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] Authorization request validation (pure): `response_type=code` only, exact `redirect_uri`,
       scopes, `state`, `nonce`, PKCE, `response_mode`, `prompt`, `max_age`, `login_hint`,
       `id_token_hint`, `acr_values`, `ui_locales`, `claims` (`acr` only); a bad client or
-      redirect URI shows an error page, never a redirect
+      redirect URI shows an error page, never a redirect *(all but `id_token_hint`)*
 - [x] `GET/POST …/protocol/openid-connect/auth`: authentication session + browser cookie, run
       the flow, render or redirect; `iss` in responses (RFC 9207); `prompt=none` errors
 - [x] PAR (RFC 9126): authenticated `POST …/ext/par/request`, single-use `request_uri` with
@@ -229,7 +231,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] Expired or unknown session: restart from a short-lived signed restart cookie while the
       client request is valid, else an expiry page; parallel tabs finish via SSO
 - [x] Response modes: query, fragment, `form_post` (auto-submit page with a CSP hash)
-- [ ] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
+- [x] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
 - [x] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint
 - [x] Back-channel logout: logout tokens (`typ=logout+jwt`, `events`, `sid`/`sub`) sent after
@@ -240,9 +242,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       wildcards (moved from M6)
 - [ ] Security headers on HTML from `SecurityHeaders` (CSP with nonces, `frame-ancestors`, HSTS,
       `Referrer-Policy`), `Cache-Control: no-store`
-- [ ] Discovery: authorization, PAR and end-session endpoints, `prompt_values_supported`,
+- [x] Discovery: authorization, PAR and end-session endpoints, `prompt_values_supported`,
       `acr_values_supported`, `claims_parameter_supported`, logout and `iss` capabilities
-      *(all but `acr_values_supported` and `claims_parameter_supported`)*
 
 - [x] Headless login (not in Keycloak): JSON API over the login service for first-party clients
       that opt in (`headless_login`), typed challenges, `session_token` instead of cookies
