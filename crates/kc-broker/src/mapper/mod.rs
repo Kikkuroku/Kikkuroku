@@ -1,0 +1,105 @@
+mod builtin;
+mod mapped;
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+use kc_model::{
+    IdentityProvider, IdentityProviderMapper, IdpMapping, ProviderId, StringMap, SyncMode,
+};
+
+pub use self::mapped::MappedUser;
+use crate::identity::BrokeredIdentity;
+
+/// Changes what a brokered user's account gets.
+pub trait IdpMapper {
+    fn map(&self, user: MappedUser, identity: &BrokeredIdentity) -> MappedUser;
+}
+
+/// A mapper provided outside this crate, configured per mapper instance.
+pub trait CustomIdpMapper: Send + Sync {
+    fn map(&self, config: &StringMap, user: MappedUser, identity: &BrokeredIdentity) -> MappedUser;
+}
+
+/// When mappers run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MapperPhase {
+    /// A user is created from the identity: every mapper runs.
+    Import,
+    /// An existing user signs in: only mappers that synchronize ([`SyncMode::Force`]) run.
+    Update,
+}
+
+/// Resolves mappings to their implementations: the built-in ones and registered custom ones.
+#[derive(Clone, Default)]
+pub struct IdpMappers {
+    custom: BTreeMap<ProviderId, Arc<dyn CustomIdpMapper>>,
+}
+
+impl IdpMappers {
+    #[must_use]
+    pub fn with_custom(self, provider: ProviderId, mapper: Arc<dyn CustomIdpMapper>) -> Self {
+        Self {
+            custom: self
+                .custom
+                .into_iter()
+                .chain([(provider, mapper)])
+                .collect(),
+        }
+    }
+
+    /// `user` changed by those of `mappers` that run in `phase`, in order. Custom mappings
+    /// without a registered implementation are skipped.
+    pub fn map<'a>(
+        &self,
+        provider: &IdentityProvider,
+        mappers: impl IntoIterator<Item = &'a IdentityProviderMapper>,
+        phase: MapperPhase,
+        user: MappedUser,
+        identity: &BrokeredIdentity,
+    ) -> MappedUser {
+        mappers
+            .into_iter()
+            .filter(|mapper| runs_in(provider, mapper, phase))
+            .fold(user, |user, mapper| match &mapper.mapping {
+                IdpMapping::Custom(custom) => match self.custom.get(&custom.provider) {
+                    Some(implementation) => implementation.map(&custom.config, user, identity),
+                    None => user,
+                },
+                mapping => match builtin(mapping) {
+                    Some(implementation) => implementation.map(user, identity),
+                    None => user,
+                },
+            })
+    }
+}
+
+fn runs_in(
+    provider: &IdentityProvider,
+    mapper: &IdentityProviderMapper,
+    phase: MapperPhase,
+) -> bool {
+    match phase {
+        MapperPhase::Import => true,
+        MapperPhase::Update => mapper.sync_mode.unwrap_or(provider.sync_mode) == SyncMode::Force,
+    }
+}
+
+fn builtin(mapping: &IdpMapping) -> Option<&dyn IdpMapper> {
+    match mapping {
+        IdpMapping::HardcodedRole(mapper) => Some(mapper),
+        IdpMapping::HardcodedAttribute(mapper) => Some(mapper),
+        IdpMapping::ClaimToAttribute(mapper) => Some(mapper),
+        IdpMapping::ClaimToRole(mapper) => Some(mapper),
+        IdpMapping::Custom(_) => None,
+    }
+}
+
+impl fmt::Debug for IdpMappers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IdpMappers")
+            .field("custom", &self.custom.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}

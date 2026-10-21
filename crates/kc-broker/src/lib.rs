@@ -3,6 +3,7 @@ mod error;
 mod http;
 mod identity;
 mod login;
+mod mapper;
 mod query;
 pub mod vocabulary;
 
@@ -16,3 +17,4 @@ pub use login::{
     LoginState, PendingLogin, broker_session, pending_link, take_pending_login,
     with_broker_session, with_pending_link, without_pending_link,
 };
+pub use mapper::{CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase};
