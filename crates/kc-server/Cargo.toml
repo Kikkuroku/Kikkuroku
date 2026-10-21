@@ -13,6 +13,7 @@ chrono.workspace = true
 cookie.workspace = true
 figment.workspace = true
 futures.workspace = true
+kc-admin-api.workspace = true
 kc-cache.workspace = true
 kc-core.workspace = true
 kc-authn.workspace = true

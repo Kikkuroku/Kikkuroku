@@ -1,0 +1,232 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
+use axum::http::{Request, StatusCode};
+use chrono::Utc;
+use http_body_util::BodyExt;
+use kc_core::{built_in_client_role, default_keys, provision_tenant};
+use kc_crypto::hash_secret;
+use kc_model::vocabulary::management;
+use kc_model::{
+    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, Secret,
+    StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+};
+use kc_server::bootstrap::{MASTER_REALM, bootstrap};
+use kc_server::config::{BootstrapConfig, StorageConfig, TenancyConfig};
+use kc_server::tenancy::TenantResolution;
+use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_storage::Store;
+use serde_json::Value;
+use tower::ServiceExt;
+
+const SECRET: &str = "operator-secret";
+const OPERATOR: &str = "operator";
+
+struct Server {
+    app: Router,
+    store: Arc<dyn Store>,
+    master: Realm,
+}
+
+async fn server(resolution: TenantResolution) -> Server {
+    let store = open_store(&StorageConfig::Memory, None).await.unwrap();
+    let config = ServerConfig {
+        tenancy: TenancyConfig {
+            resolution,
+            ..TenancyConfig::default()
+        },
+        bootstrap: BootstrapConfig {
+            admin_username: Some("admin".parse().unwrap()),
+            admin_password: Some(Secret::new("admin-password")),
+        },
+        ..ServerConfig::default()
+    };
+    let (_, master) = bootstrap(
+        store.as_ref(),
+        &config.tenancy.system_tenant,
+        &config.bootstrap,
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+    let realm_id = kc_model::RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), Utc::now())
+        .await
+        .unwrap();
+    provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        "main".parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    Server {
+        app: app(AppState::new(store.clone(), config)),
+        store,
+        master,
+    }
+}
+
+impl Server {
+    /// A confidential client of the system tenant's `master` realm whose service account is
+    /// a realm admin there.
+    async fn operator_client(&self) {
+        let ctx = self.master.context();
+        let tx = self.store.begin(ctx.tenant()).await.unwrap();
+        let client = tx
+            .clients()
+            .create(
+                Client::new(ClientId::generate(), ctx, OPERATOR.parse().unwrap())
+                    .with_oidc(OidcSettings {
+                        grant_types: BTreeSet::from([GrantType::ClientCredentials]),
+                        ..OidcSettings::default()
+                    })
+                    .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+                        StoredSecret {
+                            hash: hash_secret(SECRET),
+                            expires_at: None,
+                        },
+                    ))),
+            )
+            .await
+            .unwrap();
+        let account = tx
+            .users()
+            .create(
+                User::new(
+                    UserId::generate(),
+                    ctx,
+                    format!("service-account-{OPERATOR}").parse().unwrap(),
+                    Utc::now(),
+                )
+                .with_origin(UserOrigin::ServiceAccount(client.id)),
+            )
+            .await
+            .unwrap();
+        tx.users()
+            .grant_role(ctx, account.id, realm_admin(&self.master))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
+    async fn token(&self, uri: &str, host: Option<&str>) -> String {
+        let form =
+            format!("grant_type=client_credentials&client_id={OPERATOR}&client_secret={SECRET}");
+        let request = host
+            .into_iter()
+            .fold(Request::post(uri), |request, host| {
+                request.header(HOST, host)
+            })
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(form))
+            .unwrap();
+        let (status, body) = self.send(request).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["access_token"].as_str().unwrap().to_owned()
+    }
+
+    async fn admin_get(&self, uri: &str, host: Option<&str>, token: &str) -> (StatusCode, Value) {
+        let request = host
+            .into_iter()
+            .fold(Request::get(uri), |request, host| {
+                request.header(HOST, host)
+            })
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        self.send(request).await
+    }
+}
+
+fn realm_admin(realm: &Realm) -> kc_model::RoleId {
+    built_in_client_role(
+        realm.id,
+        management::CLIENT_ID,
+        management::role::REALM_ADMIN,
+    )
+}
+
+#[tokio::test]
+async fn the_bootstrap_admin_is_a_realm_admin_of_the_master_realm() {
+    let server = server(TenantResolution::Path).await;
+    let ctx = server.master.context();
+    let tx = server.store.begin(ctx.tenant()).await.unwrap();
+    let admin = tx
+        .users()
+        .get_by_username(ctx, &"admin".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        tx.users()
+            .role_mappings(ctx, admin.id)
+            .await
+            .unwrap()
+            .contains(&realm_admin(&server.master))
+    );
+    assert_eq!(server.master.name, MASTER_REALM);
+}
+
+#[tokio::test]
+async fn operators_administer_tenants_through_the_server_in_path_mode() {
+    let server = server(TenantResolution::Path).await;
+    server.operator_client().await;
+    let token = server
+        .token(
+            "/t/system/realms/master/protocol/openid-connect/token",
+            None,
+        )
+        .await;
+    let (status, realm) = server
+        .admin_get("/t/acme/admin/v1/realms/main", None, &token)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{realm}");
+    assert_eq!(realm["name"], "main");
+    let (status, clients) = server
+        .admin_get("/t/acme/admin/v1/realms/main/clients", None, &token)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(clients["items"][0]["client_id"], management::CLIENT_ID);
+    let (status, _) = server
+        .admin_get("/t/acme/admin/v1/realms/main", None, "invalid")
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn operators_administer_tenants_through_the_server_in_host_mode() {
+    let server = server(TenantResolution::Host {
+        domain: "auth.example.com".parse().unwrap(),
+    })
+    .await;
+    server.operator_client().await;
+    let token = server
+        .token(
+            "/realms/master/protocol/openid-connect/token",
+            Some("system.auth.example.com"),
+        )
+        .await;
+    let (status, realm) = server
+        .admin_get(
+            "/admin/v1/realms/main",
+            Some("acme.auth.example.com"),
+            &token,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{realm}");
+    assert_eq!(realm["name"], "main");
+}

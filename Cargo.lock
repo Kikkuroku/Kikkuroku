@@ -1827,6 +1827,7 @@ dependencies = [
  "figment",
  "futures",
  "http-body-util",
+ "kc-admin-api",
  "kc-authn",
  "kc-cache",
  "kc-core",

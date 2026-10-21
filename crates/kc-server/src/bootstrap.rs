@@ -1,8 +1,9 @@
 use std::error::Error;
 use std::fmt;
 
-use kc_core::{default_keys, provision_tenant};
+use kc_core::{built_in_client_role, default_keys, provision_tenant};
 use kc_crypto::{CryptoError, PasswordHashing};
+use kc_model::vocabulary::management;
 use kc_model::{
     Credential, CredentialData, CredentialId, Realm, RealmId, RealmName, Secret, Tenant, TenantId,
     TenantName, Timestamp, User, UserId, Username,
@@ -99,6 +100,17 @@ async fn create_admin(
         now,
     );
     tx.credentials().create(credential).await?;
+    tx.users()
+        .grant_role(
+            realm.context(),
+            admin.id,
+            built_in_client_role(
+                realm.id,
+                management::CLIENT_ID,
+                management::role::REALM_ADMIN,
+            ),
+        )
+        .await?;
     tx.commit().await?;
     tracing::info!(%username, "created the initial administrator");
     Ok(())

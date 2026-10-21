@@ -1,3 +1,4 @@
+mod admin;
 mod backchannel;
 pub mod bootstrap;
 pub mod config;
@@ -87,7 +88,8 @@ pub fn app(state: AppState) -> Router {
             get(oidc::user_info)
                 .post(oidc::user_info)
                 .options(cors::preflight),
-        );
+        )
+        .merge(admin::routes(&state));
     let tenant_routes = match state.config().tenancy.resolution {
         TenantResolution::Path => Router::new().nest(paths::TENANT_SCOPE, realm_routes),
         TenantResolution::Host { .. } => realm_routes,

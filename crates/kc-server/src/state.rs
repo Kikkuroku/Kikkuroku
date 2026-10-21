@@ -96,6 +96,10 @@ impl AppState {
         self.store.as_ref()
     }
 
+    pub(crate) fn shared_store(&self) -> Arc<dyn Store> {
+        Arc::clone(&self.store)
+    }
+
     pub fn config(&self) -> &ServerConfig {
         &self.config
     }
