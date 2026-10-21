@@ -32,13 +32,18 @@ struct Dirty {
 pub(crate) struct CachedTenantTransaction {
     pub(crate) inner: Box<dyn TenantTransaction>,
     shared: Arc<Shared>,
+    /// Read before the storage snapshot was taken, so the snapshot contains every commit these
+    /// epochs reflect.
     begin_epochs: Arc<Epochs>,
     dirty: ArcSwap<Dirty>,
 }
 
 impl CachedTenantTransaction {
-    pub(crate) fn new(inner: Box<dyn TenantTransaction>, shared: Arc<Shared>) -> Self {
-        let begin_epochs = shared.epochs();
+    pub(crate) fn new(
+        inner: Box<dyn TenantTransaction>,
+        shared: Arc<Shared>,
+        begin_epochs: Arc<Epochs>,
+    ) -> Self {
         Self {
             inner,
             shared,

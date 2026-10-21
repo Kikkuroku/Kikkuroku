@@ -50,18 +50,22 @@ impl<S: fmt::Debug> fmt::Debug for CachedStore<S> {
 #[async_trait]
 impl<S: Store> Store for CachedStore<S> {
     async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>> {
+        let begin_epochs = self.shared.epochs();
         let inner = self.inner.begin(tenant).await?;
         Ok(Box::new(CachedTenantTransaction::new(
             inner,
             Arc::clone(&self.shared),
+            begin_epochs,
         )))
     }
 
     async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
+        let begin_epochs = self.shared.epochs();
         let inner = self.inner.begin_system().await?;
         Ok(Box::new(CachedSystemTransaction::new(
             inner,
             Arc::clone(&self.shared),
+            begin_epochs,
         )))
     }
 }

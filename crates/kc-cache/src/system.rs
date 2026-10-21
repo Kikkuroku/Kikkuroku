@@ -15,13 +15,17 @@ use crate::shared::Shared;
 pub(crate) struct CachedSystemTransaction {
     inner: Box<dyn SystemTransaction>,
     shared: Arc<Shared>,
+    /// Read before the storage snapshot was taken (see `CachedTenantTransaction`).
     begin_epochs: Arc<Epochs>,
     written: ArcSwap<Option<OrdSet<TenantId>>>,
 }
 
 impl CachedSystemTransaction {
-    pub(crate) fn new(inner: Box<dyn SystemTransaction>, shared: Arc<Shared>) -> Self {
-        let begin_epochs = shared.epochs();
+    pub(crate) fn new(
+        inner: Box<dyn SystemTransaction>,
+        shared: Arc<Shared>,
+        begin_epochs: Arc<Epochs>,
+    ) -> Self {
         Self {
             inner,
             shared,
