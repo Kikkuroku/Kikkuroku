@@ -387,6 +387,12 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
             .map(|policy| (CONTENT_SECURITY_POLICY, policy)),
         ),
         Outcome::Error(message) => page(StatusCode::BAD_REQUEST, View::Error { message: *message }),
+        Outcome::Failed(failure) => page(
+            StatusCode::BAD_REQUEST,
+            View::Problem {
+                key: failure.message_key(),
+            },
+        ),
     };
     let headers = site
         .set_cookies(&login.cookies)

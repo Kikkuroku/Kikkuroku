@@ -60,6 +60,8 @@ pub enum Outcome {
     Respond(AuthorizationResponse),
     /// The request cannot go on.
     Error(Message),
+    /// The flow failed; the failure names the text to show.
+    Failed(Failure),
 }
 
 /// Cookies to set alongside the outcome.
@@ -370,8 +372,7 @@ impl LoginService {
                     let event = self
                         .event(browser, client, user, None, Some(failure_code(&failure)))
                         .await?;
-                    return Ok(Login::shown(Outcome::Error(Message::from(failure)))
-                        .with_event(Some(event)));
+                    return Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)));
                 }
             }
         };

@@ -32,6 +32,9 @@ pub(crate) enum PageModel<'a> {
         client: &'a str,
         scopes: &'a [String],
     },
+    Problem {
+        message: &'a str,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -47,8 +50,14 @@ fn key(message: Option<Message>) -> Option<&'static str> {
 impl<'a> PageModel<'a> {
     pub(crate) fn of(page: &'a Page) -> Self {
         match page {
-            Page::Login { username, message } => Self::Login {
-                username: username.as_deref(),
+            Page::Login { username, message } | Page::Username { username, message } => {
+                Self::Login {
+                    username: username.as_deref(),
+                    message: key(*message),
+                }
+            }
+            Page::Password { username, message } => Self::Login {
+                username: Some(username),
                 message: key(*message),
             },
             Page::Otp { message } => Self::Message {

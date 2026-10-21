@@ -38,6 +38,10 @@ pub enum View<'a> {
     Error {
         message: Message,
     },
+    /// An error whose text the realm names by key (e.g. a deny-access step's message).
+    Problem {
+        key: &'a str,
+    },
 }
 
 /// Who a page is rendered for.
@@ -74,10 +78,18 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 10] = [
+const TEMPLATES: [(&str, &str); 12] = [
     (template::BASE, include_str!("../templates/base.html")),
     (template::MACROS, include_str!("../templates/macros.html")),
     (template::LOGIN, include_str!("../templates/login.html")),
+    (
+        template::USERNAME,
+        include_str!("../templates/username.html"),
+    ),
+    (
+        template::PASSWORD,
+        include_str!("../templates/password.html"),
+    ),
     (template::OTP, include_str!("../templates/otp.html")),
     (
         template::UPDATE_PASSWORD,
@@ -166,6 +178,7 @@ impl PageRenderer for Theme {
                 PageModel::Message { message: None },
                 None,
             ),
+            View::Problem { key } => (template::ERROR, PageModel::Problem { message: key }, None),
             View::Error { message } => (
                 template::ERROR,
                 PageModel::Message {
@@ -202,6 +215,8 @@ impl PageRenderer for Theme {
 fn template_of(page: &Page) -> &'static str {
     match page {
         Page::Login { .. } => template::LOGIN,
+        Page::Username { .. } => template::USERNAME,
+        Page::Password { .. } => template::PASSWORD,
         Page::Otp { .. } => template::OTP,
         Page::UpdatePassword { .. } => template::UPDATE_PASSWORD,
         Page::ConfigureTotp { .. } => template::CONFIGURE_TOTP,

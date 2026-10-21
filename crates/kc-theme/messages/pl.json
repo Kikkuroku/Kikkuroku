@@ -42,5 +42,6 @@
   "consentTitle": "Udziel dostępu",
   "consentIntro": "{0} prosi o dostęp do:",
   "doAccept": "Zezwól",
-  "doDeny": "Odmów"
+  "doDeny": "Odmów",
+  "access-denied": "Odmowa dostępu."
 }

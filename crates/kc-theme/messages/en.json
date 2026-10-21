@@ -42,5 +42,6 @@
   "consentTitle": "Grant access",
   "consentIntro": "{0} wants to access:",
   "doAccept": "Allow",
-  "doDeny": "Deny"
+  "doDeny": "Deny",
+  "access-denied": "Access denied."
 }
