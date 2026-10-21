@@ -30,6 +30,7 @@ pub mod settings {
     pub const PASSWORD_POLICY: &str = "password-policy";
     pub const OTP_POLICY: &str = "otp-policy";
     pub const EVENTS: &str = "events";
+    pub const ACR_LEVELS: &str = "acr-levels";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.

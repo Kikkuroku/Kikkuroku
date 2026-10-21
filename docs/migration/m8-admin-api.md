@@ -16,7 +16,7 @@ tenant routes.
 
 | Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}`) |
 |----------|-----------------------------------------------|
-| `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events}` |
+| `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events,acr-levels}` |
 | `/clients`, `/clients/{id}` | same, ids are internal client ids; `client_id` filter |
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret?grace_period_seconds=` |
 | `/clients/{id}/roles/{role-name}`, `/roles/{role-name}`, `/roles-by-id/{id}` | `/clients/{id}/roles/{role}` and `/roles/{role}` by role id |

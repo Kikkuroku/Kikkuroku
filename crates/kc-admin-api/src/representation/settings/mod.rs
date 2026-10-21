@@ -1,5 +1,6 @@
 //! Realm setting groups, each read and replaced as a whole.
 
+mod acr;
 mod brute_force;
 mod events;
 mod login;
@@ -12,6 +13,7 @@ use kc_model::Realm;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub use self::acr::AcrLevelsRepresentation;
 pub use self::brute_force::{
     BackoffRepresentation, BruteForcePolicyRepresentation, BruteForceRepresentation,
     LockoutRepresentation,

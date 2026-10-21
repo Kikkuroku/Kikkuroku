@@ -94,6 +94,11 @@ How Keycloak's level-of-authentication (LoA) model maps to typed values.
 flow guards as numbers (`0` and `1` for a flow without levels). `claims_parameter_supported` is
 `true`; only `acr` is read from it.
 
+## Admin API
+
+The realm's mapping is the `settings/acr-levels` group; clients carry theirs in
+`oidc.acr_levels` and `oidc.default_acr_values`.
+
 ## Storage
 
 The PostgreSQL user sessions gain an `authenticated_at` column (filled from `started_at`) and

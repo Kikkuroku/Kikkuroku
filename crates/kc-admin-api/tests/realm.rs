@@ -112,6 +112,24 @@ async fn setting_groups_are_replaced_as_a_whole() {
     assert_eq!(brute_force.status, StatusCode::OK);
     assert_eq!(brute_force.body["lockout"]["mode"], "permanent");
     assert_eq!(brute_force.body["failure_factor"], 30);
+
+    let acr_path = admin_path("/settings/acr-levels");
+    let acr = harness
+        .put(
+            &acr_path,
+            &admin,
+            json!({"acr_levels": {"silver": 1, "gold": 2}}),
+        )
+        .await;
+    assert_eq!(acr.status, StatusCode::OK);
+    assert_eq!(
+        harness.get(&acr_path, &admin).await.body["acr_levels"],
+        json!({"gold": 2, "silver": 1})
+    );
+    let spaced = harness
+        .put(&acr_path, &admin, json!({"acr_levels": {"not valid": 1}}))
+        .await;
+    assert!(spaced.status.is_client_error());
 }
 
 #[tokio::test]

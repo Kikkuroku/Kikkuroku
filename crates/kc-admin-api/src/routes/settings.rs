@@ -6,9 +6,9 @@ use super::realm_route;
 use crate::error::AdminError;
 use crate::extract::Body;
 use crate::representation::settings::{
-    BruteForceRepresentation, EventSettingsRepresentation, LoginSettingsRepresentation,
-    OtpPolicyRepresentation, PasswordPolicyRepresentation, SessionSettingsRepresentation,
-    SettingsGroup, TokenSettingsRepresentation,
+    AcrLevelsRepresentation, BruteForceRepresentation, EventSettingsRepresentation,
+    LoginSettingsRepresentation, OtpPolicyRepresentation, PasswordPolicyRepresentation,
+    SessionSettingsRepresentation, SettingsGroup, TokenSettingsRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::state::AdminState;
@@ -23,6 +23,7 @@ pub(super) fn routes() -> Router<AdminState> {
         .merge(group::<PasswordPolicyRepresentation>())
         .merge(group::<OtpPolicyRepresentation>())
         .merge(group::<EventSettingsRepresentation>())
+        .merge(group::<AcrLevelsRepresentation>())
 }
 
 fn group<G: SettingsGroup>() -> Router<AdminState> {

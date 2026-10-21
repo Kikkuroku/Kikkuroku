@@ -58,6 +58,35 @@ async fn public_clients_get_the_realm_default_scopes_and_no_secret() {
         read.body["oidc"]["grant_types"],
         json!(["authorization_code", "refresh_token"])
     );
+    assert_eq!(read.body["oidc"]["acr_levels"], json!({}));
+}
+
+#[tokio::test]
+async fn clients_map_their_own_acr_values() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            json!({
+                "client_id": "bank",
+                "oidc": {
+                    "redirect_uris": ["https://bank.example.com/callback"],
+                    "acr_levels": {"strong": 2},
+                    "default_acr_values": ["strong"],
+                },
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    let stored = stored_client(&harness, created.body["id"].as_str().unwrap()).await;
+    let oidc = stored.oidc().unwrap();
+    assert_eq!(
+        oidc.acr_levels.level_of(&"strong".parse().unwrap()),
+        Some(kc_model::AuthenticationLevel::new(2))
+    );
+    assert_eq!(stored.default_acr_values().len(), 1);
 }
 
 #[tokio::test]
