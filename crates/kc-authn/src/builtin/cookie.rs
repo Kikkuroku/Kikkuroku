@@ -1,14 +1,14 @@
 use async_trait::async_trait;
-use chrono::TimeDelta;
-use kc_model::{Prompt, UserSession};
 
 use crate::error::AuthResult;
 use crate::form::Form;
+use crate::level::{FlowLevels, SsoDecision};
 use crate::outcome::Outcome;
 use crate::provider::{Authenticator, StepContext};
 
-/// Signs the user in with the browser's single sign-on session, unless the client asks to
-/// authenticate again (`prompt=login`) or the session is older than `max_age`.
+/// Signs the user in with the browser's single sign-on session. A session below the requested
+/// level identifies the user for the steps that step up; `prompt=login` and sessions older than
+/// `max_age` make the user authenticate again.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CookieAuthenticator;
 
@@ -19,29 +19,31 @@ impl Authenticator for CookieAuthenticator {
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
-        let request = &ctx.session.request;
-        let fresh = |sso: &&UserSession| {
-            request.max_age.is_none_or(|max_age| {
-                TimeDelta::from_std(max_age)
-                    .is_ok_and(|max_age| ctx.request.now - sso.started_at <= max_age)
-            })
-        };
-        let Some(sso) = ctx
-            .request
-            .sso
-            .as_ref()
-            .filter(|_| !request.prompt.contains(&Prompt::Login))
-            .filter(fresh)
-        else {
+        let Some(sso) = ctx.request.sso.as_ref() else {
             return Ok(Outcome::Attempted);
         };
-        Ok(ctx
+        let levels = FlowLevels::of(ctx.flow, ctx.registry)?;
+        let decision = SsoDecision::of(
+            &ctx.session.request,
+            ctx.session.requested_level,
+            sso,
+            &levels,
+            ctx.request.now,
+        );
+        if decision == SsoDecision::Reauthenticate {
+            return Ok(Outcome::Attempted);
+        }
+        let user = ctx
             .tx
             .users()
             .get(ctx.realm.context(), sso.user_id)
             .await?
-            .filter(|user| user.enabled)
-            .map_or(Outcome::Attempted, |user| Outcome::Success(Some(user))))
+            .filter(|user| user.enabled);
+        Ok(match (user, decision) {
+            (None, _) => Outcome::Attempted,
+            (Some(user), SsoDecision::StepUp { .. }) => Outcome::Recognized(user),
+            (Some(user), _) => Outcome::Success(Some(user)),
+        })
     }
 
     async fn action(&self, ctx: &StepContext<'_>, _: &Form) -> AuthResult<Outcome> {

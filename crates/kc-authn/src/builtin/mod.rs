@@ -6,6 +6,7 @@ mod cookie;
 mod credential;
 mod identity_first;
 mod identity_provider;
+mod level;
 mod otp;
 mod password;
 mod recovery_code;
@@ -29,6 +30,7 @@ pub use self::cookie::CookieAuthenticator;
 pub use self::credential::CredentialPresence;
 pub use self::identity_first::{PasswordForm, UsernameForm};
 pub use self::identity_provider::IdentityProviderRedirector;
+pub use self::level::LevelOfAuthentication;
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
 pub use self::recovery_code::RecoveryCodeForm;
@@ -143,6 +145,10 @@ fn conditions() -> Vec<(&'static str, Provider)> {
         (
             authenticator::CONDITIONAL_SUB_FLOW_EXECUTED,
             Provider::Condition(Arc::new(SubFlowExecuted)),
+        ),
+        (
+            authenticator::CONDITIONAL_LEVEL_OF_AUTHENTICATION,
+            Provider::Condition(Arc::new(LevelOfAuthentication)),
         ),
     ]
 }

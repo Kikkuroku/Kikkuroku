@@ -21,6 +21,9 @@ pub enum Outcome {
         username: String,
         user: Option<User>,
     },
+    /// Knows the user from an earlier authentication that is not enough for this login: the
+    /// step did not succeed, later steps authenticate the user further (step-up).
+    Recognized(User),
     /// Show the page and wait for the user's answer; `notes` are kept on the authentication
     /// session for the answer (e.g. a WebAuthn challenge).
     Challenge { page: Page, notes: StringMap },

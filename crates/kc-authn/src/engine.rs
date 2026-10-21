@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use futures::{StreamExt, stream};
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId,
-    Realm, Requirement, StepAction, StepStatus, StringMap, SubFlow, User,
+    Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client, CredentialKind,
+    FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus, StringMap, SubFlow,
+    Timestamp, User,
 };
 use kc_storage::TenantTransaction;
 
@@ -58,8 +59,10 @@ pub struct Run {
 
 /// Interprets flows the way Keycloak does: required and conditional steps all have to succeed;
 /// alternatives count only on a level without required steps, and the first that succeeds is
-/// enough. Conditional sub-flows run when all their conditions match. A required step the user
-/// is not set up for adds the step's setup action instead of failing.
+/// enough. Conditional sub-flows run when all their conditions match; when one succeeds, the
+/// levels its matched conditions guard count as reached. A required step the user is not set
+/// up for adds the step's setup action instead of failing. Succeeded steps add their
+/// authentication method to the session's assurance.
 #[derive(Clone, Default)]
 pub struct FlowEngine {
     registry: Arc<Registry>,
@@ -131,10 +134,22 @@ impl State {
         }
     }
 
+    /// Records the kind of credential verified and its authentication method.
     fn with_verified(self, kind: CredentialKind) -> Self {
         Self {
             session: AuthenticationSession {
                 progress: self.session.progress.with_verified(kind),
+                assurance: self.session.assurance.with_method(kind.method()),
+                ..self.session
+            },
+            ..self
+        }
+    }
+
+    fn with_level(self, level: AuthenticationLevel, at: Timestamp) -> Self {
+        Self {
+            session: AuthenticationSession {
+                assurance: self.session.assurance.with_level(level, at),
                 ..self.session
             },
             ..self
@@ -370,9 +385,11 @@ impl FlowEngine {
             StepAction::SubFlow(sub_flow) => {
                 let (state, level) = self.level(ctx, &sub_flow.steps, state).await?;
                 Ok(match level {
-                    Level::Succeeded => {
-                        (state.with_status(step, StepStatus::Success), Next::Continue)
-                    }
+                    Level::Succeeded => (
+                        self.with_reached_levels(sub_flow, state, ctx.outer.request.now)?
+                            .with_status(step, StepStatus::Success),
+                        Next::Continue,
+                    ),
                     Level::Unsuccessful => {
                         (state.with_status(step, StepStatus::Failed), Next::Continue)
                     }
@@ -526,56 +543,7 @@ impl FlowEngine {
                     .await?
             }
         };
-        Ok(match outcome {
-            Outcome::Success(user) => (
-                state
-                    .with_user(user)
-                    .with_status(step, StepStatus::Success)
-                    .waiting_at(None),
-                Next::Continue,
-            ),
-            Outcome::Verified { user, kind } => (
-                state
-                    .with_user(user)
-                    .with_verified(kind)
-                    .with_status(step, StepStatus::Success)
-                    .waiting_at(None),
-                Next::Continue,
-            ),
-            Outcome::Identified { username, user } => (
-                state
-                    .with_user(user)
-                    .with_note(note::ATTEMPTED_USERNAME, username)
-                    .with_status(step, StepStatus::Success)
-                    .waiting_at(None),
-                Next::Continue,
-            ),
-            Outcome::Challenge { page, notes } => challenged(state.with_notes(notes), step, page),
-            Outcome::Notify { page, notification } => {
-                challenged(state.with_notification(notification), step, page)
-            }
-            Outcome::Require(action) => (
-                state
-                    .with_required_action(action)
-                    .with_status(step, StepStatus::Success)
-                    .waiting_at(None),
-                Next::Continue,
-            ),
-            Outcome::Redirect(redirect) => (
-                state
-                    .with_status(step, StepStatus::Challenged)
-                    .waiting_at(Some(step)),
-                Next::Paused(Pause::Redirect(redirect)),
-            ),
-            Outcome::Failure(failure) => (
-                state.with_status(step, StepStatus::Failed),
-                Next::Failed(failure),
-            ),
-            Outcome::Attempted => (
-                state.with_status(step, StepStatus::Attempted),
-                Next::Continue,
-            ),
-        })
+        Ok(after_outcome(state, step, outcome))
     }
 
     /// Whether a conditional sub-flow is off: it has no enabled condition or one does not
@@ -629,6 +597,32 @@ impl FlowEngine {
             .await
     }
 
+    /// Records the levels guarded by the conditions of a succeeded sub-flow that matched.
+    fn with_reached_levels(
+        &self,
+        sub_flow: &SubFlow,
+        state: State,
+        now: Timestamp,
+    ) -> AuthResult<State> {
+        let guards = sub_flow
+            .steps
+            .iter()
+            .filter(|step| state.status(step) == Some(StepStatus::ConditionTrue))
+            .filter_map(|step| match &step.action {
+                StepAction::Authenticator { provider, config } => match self.registry.get(provider)
+                {
+                    Some(Provider::Condition(condition)) => Some(condition.level(config.as_ref())),
+                    _ => None,
+                },
+                StepAction::SubFlow(_) => None,
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(guards
+            .into_iter()
+            .flatten()
+            .fold(state, |state, guard| state.with_level(guard.level, now)))
+    }
+
     fn context<'a>(
         &'a self,
         ctx: Scope<'a>,
@@ -671,6 +665,66 @@ impl FlowEngine {
 
 fn unknown(provider: &ProviderId) -> AuthError {
     AuthError::new(AuthErrorKind::UnknownProvider, provider.to_string())
+}
+
+/// `state` after `step` ended with `outcome`, and how the flow goes on.
+fn after_outcome(state: State, step: &FlowStep, outcome: Outcome) -> (State, Next) {
+    match outcome {
+        Outcome::Success(user) => (
+            state
+                .with_user(user)
+                .with_status(step, StepStatus::Success)
+                .waiting_at(None),
+            Next::Continue,
+        ),
+        Outcome::Verified { user, kind } => (
+            state
+                .with_user(user)
+                .with_verified(kind)
+                .with_status(step, StepStatus::Success)
+                .waiting_at(None),
+            Next::Continue,
+        ),
+        Outcome::Recognized(user) => (
+            state
+                .with_user(Some(user))
+                .with_status(step, StepStatus::Attempted),
+            Next::Continue,
+        ),
+        Outcome::Identified { username, user } => (
+            state
+                .with_user(user)
+                .with_note(note::ATTEMPTED_USERNAME, username)
+                .with_status(step, StepStatus::Success)
+                .waiting_at(None),
+            Next::Continue,
+        ),
+        Outcome::Challenge { page, notes } => challenged(state.with_notes(notes), step, page),
+        Outcome::Notify { page, notification } => {
+            challenged(state.with_notification(notification), step, page)
+        }
+        Outcome::Require(action) => (
+            state
+                .with_required_action(action)
+                .with_status(step, StepStatus::Success)
+                .waiting_at(None),
+            Next::Continue,
+        ),
+        Outcome::Redirect(redirect) => (
+            state
+                .with_status(step, StepStatus::Challenged)
+                .waiting_at(Some(step)),
+            Next::Paused(Pause::Redirect(redirect)),
+        ),
+        Outcome::Failure(failure) => (
+            state.with_status(step, StepStatus::Failed),
+            Next::Failed(failure),
+        ),
+        Outcome::Attempted => (
+            state.with_status(step, StepStatus::Attempted),
+            Next::Continue,
+        ),
+    }
 }
 
 /// `state` waiting for the answer to `page`, the page of `step`.

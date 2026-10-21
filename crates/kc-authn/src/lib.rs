@@ -3,6 +3,7 @@ mod config;
 mod engine;
 mod error;
 mod form;
+pub mod level;
 mod notification;
 mod outcome;
 mod provider;

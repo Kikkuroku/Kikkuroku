@@ -11,8 +11,10 @@ use kc_model::{
 use kc_storage::TenantTransaction;
 use url::Url;
 
+use crate::config::ConfigError;
 use crate::error::AuthResult;
 use crate::form::Form;
+use crate::level::LevelGuard;
 use crate::outcome::{FormError, Outcome, Page};
 
 /// About the browser request a flow runs for.
@@ -81,6 +83,12 @@ pub trait Authenticator: Send + Sync {
 #[async_trait]
 pub trait Condition: Send + Sync {
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool>;
+
+    /// The level of authentication the sub-flow reaches when the condition matched and the
+    /// sub-flow succeeded; read from the step's configuration.
+    fn level(&self, _config: Option<&StringMap>) -> Result<Option<LevelGuard>, ConfigError> {
+        Ok(None)
+    }
 }
 
 /// Shows the steps of a form sub-flow as one page, e.g. registration.

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::Timestamp;
+use crate::assurance::AuthenticationMethod;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{CredentialId, RealmId, TenantId, UserId};
 use crate::realm::{OtpAlgorithm, OtpDigits};
@@ -91,6 +92,17 @@ pub enum CredentialKind {
     WebAuthn,
     Otp,
     RecoveryCodes,
+}
+
+impl CredentialKind {
+    /// How verifying a credential of this kind authenticates the user, for the `amr` claim.
+    pub const fn method(self) -> AuthenticationMethod {
+        match self {
+            Self::Password => AuthenticationMethod::Password,
+            Self::Passkey | Self::WebAuthn => AuthenticationMethod::HardwareKey,
+            Self::Otp | Self::RecoveryCodes => AuthenticationMethod::OneTimePassword,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
