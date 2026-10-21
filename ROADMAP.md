@@ -161,14 +161,14 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 **Storage**
 - [ ] `sea-query` foundation: `sea-query` + `sea-query-sqlx`, `#[derive(Iden)]` per table,
       `clippy.toml` `disallowed-methods` for raw `sqlx::query*` outside migrations
-- [ ] Port PostgreSQL repositories to `sea-query`: tenants, realms, keys, localization, components
-- [ ] … clients, client scopes, roles, groups, authentication flows, required actions
-- [ ] … users, credentials, consents, federated identities, identity providers, organizations,
+- [x] Port PostgreSQL repositories to `sea-query`: tenants, realms, keys, localization, components
+- [x] … clients, client scopes, roles, groups, authentication flows, required actions
+- [x] … users, credentials, consents, federated identities, identity providers, organizations,
       invitations
-- [ ] … sessions, single-use entries, login failures, events, revoked tokens, initial access
+- [x] … sessions, single-use entries, login failures, events, revoked tokens, initial access
 - [x] Authentication sessions: `tx.authentication_sessions()`, memory backend, cache
       pass-through, purge job
-- [ ] Authentication sessions on PostgreSQL: migration, RLS policy, repository, conformance
+- [x] Authentication sessions on PostgreSQL: migration, RLS policy, repository, conformance
 - [ ] Session counts per user and per (user, client) for session limits (contract, testkit,
       backends)
 
@@ -208,7 +208,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] Events: `Login`/`LoginError` with typed errors, `Logout`, `UpdatePassword`,
       `UpdateCredential`, `UpdateProfile`, `GrantConsent`, `RestartAuthentication`,
       `PushedAuthorizationRequest`, dispatched after commit
-- [ ] Provider registry: authenticators, conditions, required actions, mappers, grants and
+- [x] Provider registry: authenticators, conditions, required actions, mappers, grants and
       listeners assembled once at startup (closes the M4 open item)
 
 **HTTP** (`kc-oidc`, `kc-server`)
@@ -255,7 +255,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] i18n: catalogs (English + one more locale), pure locale resolution (`ui_locales` → user
       locale → cookie → `Accept-Language` → realm default), `LocalizedTexts` overrides,
       locale switcher
-- [ ] No-JS baseline and accessibility: labels, `autocomplete` tokens (`username`,
+- [x] No-JS baseline and accessibility: labels, `autocomplete` tokens (`username`,
       `current-password`, `one-time-code`, `new-password`)
 
 **Tests**
@@ -267,7 +267,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       Back-Channel Logout
 
 **Docs**
-- [ ] `docs/migration/m7-browser-login.md` (sessions vs root sessions/tabs, cookies, required
+- [x] `docs/migration/m7-browser-login.md` (sessions vs root sessions/tabs, cookies, required
       actions, consent, logout, not ported); README example
 
 ### M8 — Admin API
