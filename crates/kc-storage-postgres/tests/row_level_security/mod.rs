@@ -1,7 +1,17 @@
-use chrono::{TimeZone, Utc};
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU32;
+
+use chrono::{Duration, TimeZone, Utc};
+use kc_model::realm::RealmDefaults;
 use kc_model::{
-    Client, ClientId, Group, GroupId, Realm, RealmId, Role, RoleId, Tenant, TenantId, Timestamp,
-    User, UserId,
+    AuthenticationFlow, AuthenticationFlowId, Client, ClientId, ClientInitialAccess,
+    ClientInitialAccessId, ClientScope, ClientScopeId, Component, ComponentId, Credential,
+    CredentialData, CredentialId, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider,
+    IdentityProviderId, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
+    LocalizedTexts, MembershipType, Organization, OrganizationDomain, OrganizationId,
+    OrganizationInvitation, OrganizationInvitationId, Realm, RealmId, RequiredAction,
+    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, SecretHash, Tenant, TenantId,
+    Timestamp, User, UserConsent, UserId, UserOrigin,
 };
 use kc_storage::Store;
 use sqlx::error::DatabaseError;
@@ -16,16 +26,20 @@ fn at() -> Timestamp {
         .expect("valid timestamp")
 }
 
-/// A tenant with a realm, a client, a role, a group and a user holding both.
+fn parse<T: std::str::FromStr<Err: std::fmt::Debug>>(raw: &str) -> T {
+    raw.parse().expect("valid test value")
+}
+
+/// A tenant with at least one row in every tenant table.
+#[expect(
+    clippy::too_many_lines,
+    reason = "touches every table once, on purpose"
+)]
 async fn seed(store: &TestStore, name: &str) -> TenantId {
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
         .tenants()
-        .create(Tenant::new(
-            TenantId::generate(),
-            name.parse().unwrap(),
-            at(),
-        ))
+        .create(Tenant::new(TenantId::generate(), parse(name), at()))
         .await
         .unwrap();
     sys.commit().await.unwrap();
@@ -36,16 +50,29 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .create(Realm::new(
             RealmId::generate(),
             tenant.context(),
-            "main".parse().unwrap(),
+            parse("main"),
         ))
         .await
-        .unwrap()
-        .context();
-    tx.clients()
-        .create(Client::new(
-            ClientId::generate(),
-            realm,
-            "app".parse().unwrap(),
+        .unwrap();
+    let context = realm.context();
+    let flow = tx
+        .authentication_flows()
+        .create(AuthenticationFlow::new(
+            AuthenticationFlowId::generate(),
+            context,
+            parse("browser"),
+            FlowKind::User,
+        ))
+        .await
+        .unwrap();
+    let component = tx
+        .components()
+        .create(Component::new(
+            ComponentId::generate(),
+            context,
+            "ldap",
+            parse("user-storage"),
+            parse("ldap"),
         ))
         .await
         .unwrap();
@@ -53,34 +80,169 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .roles()
         .create(Role::realm_role(
             RoleId::generate(),
-            realm,
-            "admin".parse().unwrap(),
+            context,
+            parse("admin"),
         ))
+        .await
+        .unwrap();
+    tx.roles()
+        .create(
+            Role::realm_role(RoleId::generate(), context, parse("default"))
+                .with_composites([role.id]),
+        )
+        .await
+        .unwrap();
+    let scope = tx
+        .client_scopes()
+        .create(ClientScope {
+            scope_mappings: BTreeSet::from([role.id]),
+            ..ClientScope::new(ClientScopeId::generate(), context, parse("profile"))
+        })
+        .await
+        .unwrap();
+    let client = tx
+        .clients()
+        .create(Client {
+            scope_mappings: BTreeSet::from([role.id]),
+            browser_flow: Some(flow.id),
+            ..Client::new(ClientId::generate(), context, parse("app"))
+                .with_scope(scope.id, ScopeBinding::Default)
+        })
         .await
         .unwrap();
     let group = tx
         .groups()
+        .create(Group::new(GroupId::generate(), context, parse("staff")).with_roles([role.id]))
+        .await
+        .unwrap();
+    tx.realms()
+        .update(Realm {
+            defaults: RealmDefaults {
+                role_id: Some(role.id),
+                group_ids: BTreeSet::from([group.id]),
+                client_scopes: BTreeMap::from([(scope.id, ScopeBinding::Default)]),
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    let provider = tx
+        .identity_providers()
+        .create(IdentityProvider::new(
+            IdentityProviderId::generate(),
+            context,
+            parse("google"),
+            parse("oidc"),
+        ))
+        .await
+        .unwrap();
+    tx.identity_provider_mappers()
+        .create(IdentityProviderMapper::new(
+            IdentityProviderMapperId::generate(),
+            context,
+            parse("google"),
+            "email",
+            parse("oidc-user-attribute-idp-mapper"),
+        ))
+        .await
+        .unwrap();
+    let organization = tx
+        .organizations()
         .create(
-            Group::new(GroupId::generate(), realm, "staff".parse().unwrap()).with_roles([role.id]),
+            Organization::new(OrganizationId::generate(), context, "Acme", parse("acme"))
+                .with_domain(parse("acme.com"), OrganizationDomain::default())
+                .with_identity_provider(provider.id, IdentityProviderLink::default()),
         )
         .await
         .unwrap();
     let user = tx
         .users()
-        .create(User::new(
-            UserId::generate(),
-            realm,
-            "alice".parse().unwrap(),
+        .create(User::new(UserId::generate(), context, parse("alice"), at()))
+        .await
+        .unwrap();
+    tx.users()
+        .grant_role(context, user.id, role.id)
+        .await
+        .unwrap();
+    tx.users()
+        .join_group(context, user.id, group.id)
+        .await
+        .unwrap();
+    tx.organizations()
+        .add_member(context, organization.id, user.id, MembershipType::Managed)
+        .await
+        .unwrap();
+    tx.organization_invitations()
+        .create(OrganizationInvitation::new(
+            OrganizationInvitationId::generate(),
+            context,
+            organization.id,
+            parse("bob@example.com"),
+            at(),
+            at() + Duration::days(1),
+        ))
+        .await
+        .unwrap();
+    tx.credentials()
+        .create(Credential::new(
+            CredentialId::generate(),
+            context,
+            user.id,
+            CredentialData::Password(SecretHash::from_phc("$argon2id$aGFzaA").unwrap()),
             at(),
         ))
         .await
         .unwrap();
-    tx.users()
-        .grant_role(realm, user.id, role.id)
+    tx.federated_identities()
+        .create(FederatedIdentity::new(
+            context,
+            user.id,
+            parse("google"),
+            "g-1",
+        ))
+        .await
+        .unwrap();
+    tx.user_consents()
+        .create(UserConsent::new(context, user.id, client.id, at()).granting([scope.id], at()))
+        .await
+        .unwrap();
+    tx.required_actions()
+        .create(RequiredAction::new(
+            RequiredActionId::generate(),
+            context,
+            parse("VERIFY_EMAIL"),
+            "Verify Email",
+            parse("VERIFY_EMAIL"),
+        ))
         .await
         .unwrap();
     tx.users()
-        .join_group(realm, user.id, group.id)
+        .create(
+            User::new(UserId::generate(), context, parse("ldap-user"), at())
+                .with_origin(UserOrigin::Federated(component.id)),
+        )
+        .await
+        .unwrap();
+    tx.client_initial_access()
+        .create(ClientInitialAccess::new(
+            ClientInitialAccessId::generate(),
+            context,
+            NonZeroU32::new(1).unwrap(),
+            at(),
+            None,
+        ))
+        .await
+        .unwrap();
+    tx.revoked_tokens()
+        .revoke(RevokedToken::new(
+            context,
+            "jti-1",
+            at() + Duration::days(1),
+        ))
+        .await
+        .unwrap();
+    tx.localizations()
+        .put(LocalizedTexts::new(context, parse("en")).with("welcome", "Welcome"))
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -120,7 +282,7 @@ async fn raw_sql_sees_only_the_bound_tenant() {
 
     let mut tx = store.pool().begin().await.unwrap();
     bind_tenant(&mut tx, a).await;
-    assert_eq!(count(&mut tx, "users").await, 1);
+    assert_eq!(count(&mut tx, "users").await, 2);
     assert_eq!(count(&mut tx, "tenants").await, 1);
     let foreign: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE tenant_id = $1")
         .bind(Uuid::from(b))
@@ -184,6 +346,25 @@ async fn deleting_a_tenant_cascades_through_row_level_security() {
         );
     }
     bind_tenant(&mut tx, a).await;
-    assert_eq!(count(&mut tx, "users").await, 1);
-    assert_eq!(count(&mut tx, "user_role_mappings").await, 1);
+    for table in &tables {
+        assert!(
+            count(&mut tx, table).await > 0,
+            "{table} has no rows: extend `seed` so row-level security is tested on it"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_table_forces_row_level_security() {
+    let store = fresh_store().await;
+    let unprotected: Vec<String> = sqlx::query_scalar(
+        "SELECT relname::text FROM pg_class \
+         WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' \
+           AND relname <> '_sqlx_migrations' AND NOT (relrowsecurity AND relforcerowsecurity) \
+         ORDER BY relname",
+    )
+    .fetch_all(store.pool())
+    .await
+    .unwrap();
+    assert_eq!(unprotected, Vec::<String>::new());
 }

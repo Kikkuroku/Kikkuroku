@@ -1,8 +1,12 @@
 use std::collections::BTreeSet;
 
-use kc_model::{MembershipType, Organization, OrganizationDomain, OrganizationId, UserId};
+use chrono::Duration;
+use kc_model::{
+    InvitationStatus, MembershipType, Organization, OrganizationDomain, OrganizationId,
+    OrganizationInvitation, OrganizationInvitationId, UserId,
+};
 
-use super::{Fixture, assert_kind, parse};
+use super::{Fixture, assert_kind, at, parse};
 use crate::{ErrorKind, Page, Store};
 
 pub async fn organizations(store: &dyn Store) {
@@ -169,4 +173,100 @@ pub async fn organizations(store: &dyn Store) {
             .is_none()
     );
     assert!(tx.users().get(f.realm, alice.id).await.unwrap().is_some());
+}
+
+pub async fn organization_invitations(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let invitations = tx.organization_invitations();
+    let acme = tx
+        .organizations()
+        .create(f.organization("Acme", "acme"))
+        .await
+        .unwrap();
+    let globex = tx
+        .organizations()
+        .create(f.organization("Globex", "globex"))
+        .await
+        .unwrap();
+    let invite = |organization, email: &str| {
+        OrganizationInvitation::new(
+            OrganizationInvitationId::generate(),
+            f.realm,
+            organization,
+            parse(email),
+            at(),
+            at() + Duration::hours(12),
+        )
+    };
+
+    let bob = invitations
+        .create(invite(acme.id, "bob@example.com"))
+        .await
+        .unwrap();
+    invitations
+        .create(invite(acme.id, "carol@example.com"))
+        .await
+        .unwrap();
+    let bob_at_globex = invitations
+        .create(invite(globex.id, "bob@example.com"))
+        .await
+        .unwrap();
+    assert_kind(
+        invitations.create(invite(acme.id, "BOB@example.com")).await,
+        ErrorKind::Duplicate,
+    );
+    assert_kind(
+        invitations
+            .create(invite(OrganizationId::generate(), "dave@example.com"))
+            .await,
+        ErrorKind::InvalidReference,
+    );
+
+    let found = invitations
+        .get_by_email(f.realm, acme.id, &parse("bob@example.com"))
+        .await
+        .unwrap();
+    assert_eq!(found.map(|i| i.id), Some(bob.id));
+    let emails: Vec<String> = invitations
+        .list_for_organization(f.realm, acme.id, Page::ALL)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|i| i.email.into())
+        .collect();
+    assert_eq!(emails, ["bob@example.com", "carol@example.com"]);
+
+    let renewed = invitations
+        .update(
+            bob.clone()
+                .renewed(at() + Duration::days(1), at() + Duration::days(2)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        renewed.status(at() + Duration::days(1)),
+        InvitationStatus::Pending
+    );
+    assert_kind(
+        invitations
+            .update(OrganizationInvitation {
+                organization_id: globex.id,
+                ..renewed
+            })
+            .await,
+        ErrorKind::Constraint,
+    );
+
+    assert!(tx.organizations().delete(f.realm, acme.id).await.unwrap());
+    assert!(invitations.get(f.realm, bob.id).await.unwrap().is_none());
+    assert!(
+        invitations
+            .get(f.realm, bob_at_globex.id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(invitations.delete(f.realm, bob_at_globex.id).await.unwrap());
+    assert!(!invitations.delete(f.realm, bob_at_globex.id).await.unwrap());
 }

@@ -10,6 +10,7 @@ crates/
   kc-storage           storage SPI: tenant-bound transactions, repositories, conformance testkit
   kc-storage-memory    persistent-data-structure backend (tests, development)
   kc-storage-postgres  PostgreSQL backend with row-level security
+  kc-cache             read-through cache decorator for any store
   kc-core              effective roles, realm blueprint, tenant provisioning
 ```
 

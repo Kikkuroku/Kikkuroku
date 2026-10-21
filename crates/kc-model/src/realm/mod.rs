@@ -10,6 +10,7 @@ mod otp;
 mod password;
 mod sessions;
 mod tokens;
+mod user_profile;
 mod webauthn;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +32,10 @@ pub use self::sessions::{
 };
 pub use self::tokens::{
     ActionTokenLifespans, RefreshTokenPolicy, SignatureAlgorithm, TokenSettings,
+};
+pub use self::user_profile::{
+    AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, ProfileRole,
+    UnmanagedAttributes, UserProfileConfig, Validation,
 };
 pub use self::webauthn::{
     AttestationConveyance, AuthenticatorAttachment, CoseAlgorithm, WebAuthnPolicy,
@@ -61,6 +66,7 @@ pub struct Realm {
     pub headers: SecurityHeaders,
     pub flows: FlowBindings,
     pub defaults: RealmDefaults,
+    pub user_profile: UserProfileConfig,
     pub organizations_enabled: bool,
 }
 
@@ -88,6 +94,7 @@ impl Realm {
             headers: SecurityHeaders::default(),
             flows: FlowBindings::default(),
             defaults: RealmDefaults::default(),
+            user_profile: UserProfileConfig::default(),
             organizations_enabled: false,
         }
     }

@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
 
-use kc_model::realm::RealmDefaults;
-use kc_model::{GroupId, Realm, RealmId, Role, RoleId};
+use kc_model::realm::{
+    AttributeDefinition, ProfileRole, RealmDefaults, UnmanagedAttributes, UserProfileConfig,
+    Validation,
+};
+use kc_model::{GroupId, Locale, LocalizedTexts, Realm, RealmId, Role, RoleId};
 
 use super::{Fixture, assert_kind, parse};
 use crate::{ErrorKind, Store};
@@ -100,4 +103,84 @@ pub async fn realm_crud_and_cascade(store: &dyn Store) {
             .is_some()
     );
     tx.commit().await.unwrap();
+}
+
+pub async fn user_profile_round_trips(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let realm = tx.realms().get(f.realm).await.unwrap().unwrap();
+    let department = AttributeDefinition::new("department", "Department")
+        .required_for([ProfileRole::Admin])
+        .validated_by([Validation::Options(vec!["it".into(), "sales".into()])]);
+    let profile = UserProfileConfig {
+        attributes: UserProfileConfig::default()
+            .attributes
+            .into_iter()
+            .chain([department])
+            .collect(),
+        unmanaged_attributes: UnmanagedAttributes::AdminEdit,
+        ..UserProfileConfig::default()
+    };
+    let updated = tx
+        .realms()
+        .update(Realm {
+            user_profile: profile.clone(),
+            ..realm
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let tx = f.tx(store).await;
+    let stored = tx.realms().get(f.realm).await.unwrap().unwrap();
+    assert_eq!(stored.user_profile, profile);
+    assert_eq!(stored, updated);
+}
+
+pub async fn localized_texts(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let localizations = tx.localizations();
+    let texts = |locale: &str| LocalizedTexts::new(f.realm, parse::<Locale>(locale));
+
+    localizations
+        .put(texts("en").with("welcome", "Welcome").with("bye", "Bye"))
+        .await
+        .unwrap();
+    localizations
+        .put(texts("de").with("welcome", "Willkommen"))
+        .await
+        .unwrap();
+    assert_eq!(
+        localizations.locales(f.realm).await.unwrap(),
+        BTreeSet::from([parse("de"), parse("en")])
+    );
+    let english = localizations
+        .get(f.realm, &parse("en"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(english.text("bye"), Some("Bye"));
+
+    localizations
+        .put(texts("en").with("welcome", "Hello"))
+        .await
+        .unwrap();
+    let replaced = localizations
+        .get(f.realm, &parse("en"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(replaced.text("welcome"), Some("Hello"));
+    assert_eq!(replaced.text("bye"), None);
+
+    assert!(localizations.delete(f.realm, &parse("de")).await.unwrap());
+    assert!(!localizations.delete(f.realm, &parse("de")).await.unwrap());
+    assert!(
+        localizations
+            .get(f.realm, &parse("de"))
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

@@ -4,11 +4,12 @@ use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmId, TenantContext, TenantScoped};
 use kc_storage::{
-    AuthenticationFlowRepository, ClientRepository, ClientScopeRepository, ComponentRepository,
-    CredentialRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, OrganizationRepository,
-    RealmRepository, RequiredActionRepository, RoleRepository, StorageError, StorageResult,
-    TenantTransaction, UserConsentRepository, UserRepository,
+    AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
+    ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
+    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository,
+    LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
+    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
+    StorageError, StorageResult, TenantTransaction, UserConsentRepository, UserRepository,
 };
 
 use crate::atomic::transition;
@@ -44,13 +45,19 @@ impl MemoryTenantTransaction {
         query(&self.working.load())
     }
 
+    /// Runs `step` against the working state; `None` as new state means "no change".
+    pub(crate) fn apply<T>(
+        &self,
+        step: impl Fn(&TenantState) -> StorageResult<(Option<TenantState>, T)>,
+    ) -> StorageResult<T> {
+        transition(&self.working, step)
+    }
+
     pub(crate) fn write<T>(
         &self,
         step: impl Fn(&TenantState) -> StorageResult<(TenantState, T)>,
     ) -> StorageResult<T> {
-        transition(&self.working, |state| {
-            step(state).map(|(next, output)| (Some(next), output))
-        })
+        self.apply(|state| step(state).map(|(next, output)| (Some(next), output)))
     }
 
     /// Writes when `step` returns a new state; `Ok(false)` when there was nothing to change.
@@ -58,7 +65,7 @@ impl MemoryTenantTransaction {
         &self,
         step: impl Fn(&TenantState) -> StorageResult<Option<TenantState>>,
     ) -> StorageResult<bool> {
-        transition(&self.working, |state| {
+        self.apply(|state| {
             step(state).map(|next| {
                 let changed = next.is_some();
                 (next, changed)
@@ -158,6 +165,22 @@ impl TenantTransaction for MemoryTenantTransaction {
     }
 
     fn components(&self) -> &dyn ComponentRepository {
+        self
+    }
+
+    fn organization_invitations(&self) -> &dyn OrganizationInvitationRepository {
+        self
+    }
+
+    fn client_initial_access(&self) -> &dyn ClientInitialAccessRepository {
+        self
+    }
+
+    fn revoked_tokens(&self) -> &dyn RevokedTokenRepository {
+        self
+    }
+
+    fn localizations(&self) -> &dyn LocalizationRepository {
         self
     }
 

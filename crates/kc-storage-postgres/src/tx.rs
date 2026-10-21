@@ -3,11 +3,13 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId};
 use kc_storage::{
-    AuthenticationFlowRepository, ClientRepository, ClientScopeRepository, ComponentRepository,
-    CredentialRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, OrganizationRepository,
-    RealmRepository, RequiredActionRepository, RoleRepository, StorageError, StorageResult,
-    SystemTransaction, TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
+    AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
+    ClientScopeRepository, ComponentRepository, CredentialRepository, FederatedIdentityRepository,
+    GroupRepository, IdentityProviderMapperRepository, IdentityProviderRepository,
+    LocalizationRepository, OrganizationInvitationRepository, OrganizationRepository,
+    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
+    StorageError, StorageResult, SystemTransaction, TenantRepository, TenantTransaction,
+    UserConsentRepository, UserRepository,
 };
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -141,6 +143,10 @@ impl TenantTransaction for PgTenantTransaction {
         self
     }
 
+    fn organization_invitations(&self) -> &dyn OrganizationInvitationRepository {
+        self
+    }
+
     fn authentication_flows(&self) -> &dyn AuthenticationFlowRepository {
         self
     }
@@ -150,6 +156,18 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn components(&self) -> &dyn ComponentRepository {
+        self
+    }
+
+    fn client_initial_access(&self) -> &dyn ClientInitialAccessRepository {
+        self
+    }
+
+    fn revoked_tokens(&self) -> &dyn RevokedTokenRepository {
+        self
+    }
+
+    fn localizations(&self) -> &dyn LocalizationRepository {
         self
     }
 

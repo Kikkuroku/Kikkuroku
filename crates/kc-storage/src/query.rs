@@ -63,7 +63,7 @@ pub struct UserQuery {
     pub include_service_accounts: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GroupParent {
     /// Top-level realm groups; organization groups are excluded.
     Realm,
@@ -72,7 +72,7 @@ pub enum GroupParent {
     Group(GroupId),
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum ComponentParent {
     #[default]
     Any,
@@ -80,7 +80,7 @@ pub enum ComponentParent {
     Component(ComponentId),
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct ComponentQuery {
     pub parent: ComponentParent,
     pub provider_type: Option<ProviderId>,

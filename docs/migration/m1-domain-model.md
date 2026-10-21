@@ -41,6 +41,11 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
 | `AuthenticationFlowModel` + `AuthenticationExecutionModel` + `AuthenticatorConfigModel` | `AuthenticationFlow` (tree of `FlowStep`s) | sub-flows and configs embedded |
 | `RequiredActionProviderModel` | `RequiredAction` | |
 | `ComponentModel` | `Component` | `parent_id: None` for realm-level |
+| `OrganizationInvitationModel` | `OrganizationInvitation` | status derived from `expires_at` (`status(now)`), no stored invite link |
+| `ClientInitialAccessModel` | `ClientInitialAccess` | `consumed(now)` is a pure transition |
+| `RevokedTokenEntity` | `RevokedToken` | |
+| `REALM_LOCALIZATIONS` | `LocalizedTexts` | one aggregate per (realm, locale) |
+| `UPConfig` (stored in a component) | `Realm::user_profile: UserProfileConfig` | typed `Validation` enum instead of validator maps |
 
 ## Realm
 
@@ -67,6 +72,15 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
 | `sslRequired` | `TlsRequirement::{All, External}` |
 | `notBefore` | `TokenSettings::revoked_before` (also on clients and users) |
 | `defaultRole`, default groups, default client scopes | `RealmDefaults` |
+
+## User profile
+
+Keycloak keeps the declarative user profile as JSON inside a component. Here it is a typed
+realm setting: attributes are `AttributeDefinition`s with `ProfileRole` permissions, an optional
+`AttributeRequirement`, scope selectors and a list of `Validation`s (length, pattern, e-mail,
+URI, integer, date, options, the username/person-name character checks, or a custom
+validator). `UnmanagedAttributes` replaces `unmanagedAttributePolicy` (`Disabled` instead of an
+absent value). Display names are plain text, not `${message}` keys.
 
 ## Not carried over
 

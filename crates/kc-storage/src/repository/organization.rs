@@ -37,7 +37,7 @@ pub trait OrganizationRepository: Send + Sync {
     ) -> StorageResult<Vec<Organization>>;
     async fn count(&self, realm: RealmContext) -> StorageResult<u64>;
     async fn update(&self, organization: Organization) -> StorageResult<Organization>;
-    /// Also deletes memberships and organization groups.
+    /// Also deletes memberships, invitations and organization groups.
     async fn delete(&self, realm: RealmContext, id: OrganizationId) -> StorageResult<bool>;
 
     /// `false` if the user already is a member (the membership type is left unchanged);

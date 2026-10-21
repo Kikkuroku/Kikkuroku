@@ -140,6 +140,12 @@ name_types! {
         validate: |v| bounded("provider id", v, 128).and_then(|()| identifier("provider id", v)),
     }
 
+    /// A user profile attribute name, e.g. `firstName`.
+    AttributeName {
+        normalize: trimmed,
+        validate: |v| bounded("attribute name", v, 64).and_then(|()| identifier("attribute name", v)),
+    }
+
     RoleName {
         normalize: trimmed,
         validate: |v| bounded("role name", v, 255).and_then(|()| printable("role name", v)),

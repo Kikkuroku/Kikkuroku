@@ -1,5 +1,6 @@
 mod authentication;
 mod client;
+mod client_initial_access;
 mod client_scope;
 mod component;
 mod context;
@@ -8,11 +9,13 @@ mod error;
 mod group;
 mod identity_provider;
 mod ids;
+mod localized_texts;
 mod names;
 mod organization;
 mod protocol_mapper;
 pub mod realm;
 mod required_action;
+mod revoked_token;
 mod role;
 mod secret;
 mod serde_util;
@@ -28,6 +31,7 @@ pub use client::{
     BackchannelLogout, Client, ClientAuthentication, ClientProtocol, ClientSecret, GrantType,
     JwksSource, OidcSettings, StoredSecret, WebOrigins,
 };
+pub use client_initial_access::ClientInitialAccess;
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding};
 pub use component::Component;
 pub use context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};
@@ -38,16 +42,19 @@ pub use error::ValidationError;
 pub use group::Group;
 pub use identity_provider::{IdentityProvider, IdentityProviderMapper, LoginVisibility, SyncMode};
 pub use ids::*;
+pub use localized_texts::LocalizedTexts;
 pub use names::{
-    Alias, ClientIdentifier, DomainName, Email, GroupName, Locale, ProviderId, RealmName, RoleName,
-    ScopeName, TenantName, Username, WebOrigin,
+    Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale, ProviderId,
+    RealmName, RoleName, ScopeName, TenantName, Username, WebOrigin,
 };
 pub use organization::{
-    IdentityProviderLink, MembershipType, Organization, OrganizationDomain, OrganizationMember,
+    IdentityProviderLink, InvitationStatus, MembershipType, Organization, OrganizationDomain,
+    OrganizationInvitation, OrganizationMember,
 };
 pub use protocol_mapper::{ProtocolMapper, ProtocolMappers};
 pub use realm::Realm;
 pub use required_action::RequiredAction;
+pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use secret::{Secret, SecretHash};
 pub use tenant::Tenant;

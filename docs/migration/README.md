@@ -9,6 +9,7 @@ Code stays free of these explanations; this is where they live.
 | M1 — storage contract | [m1-storage.md](m1-storage.md) |
 | M1 — realm bootstrap | [m1-realm-bootstrap.md](m1-realm-bootstrap.md) |
 | M2 — PostgreSQL | [m2-postgres.md](m2-postgres.md) |
+| M2 — cache | [m2-cache.md](m2-cache.md) |
 
 Ground rules for every stage:
 

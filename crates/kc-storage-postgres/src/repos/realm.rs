@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::realm::{
     BruteForceProtection, CredentialPolicies, EventSettings, FlowBindings, Localization,
     LoginSettings, OAuthPolicies, RealmDefaults, SecurityHeaders, SessionSettings, SmtpSettings,
-    TlsRequirement, TokenSettings,
+    TlsRequirement, TokenSettings, UserProfileConfig,
 };
 use kc_model::{EntityKind, Realm, RealmContext, RealmName};
 use kc_storage::{RealmRepository, StorageError, StorageResult};
@@ -47,6 +47,7 @@ struct Settings {
     localization: Option<Localization>,
     events: EventSettings,
     headers: SecurityHeaders,
+    user_profile: UserProfileConfig,
 }
 
 impl From<&Realm> for Settings {
@@ -63,6 +64,7 @@ impl From<&Realm> for Settings {
             localization: realm.localization.clone(),
             events: realm.events.clone(),
             headers: realm.headers.clone(),
+            user_profile: realm.user_profile.clone(),
         }
     }
 }
@@ -86,6 +88,7 @@ fn realm(row: &PgRow) -> OpResult<Realm> {
         localization: settings.localization,
         events: settings.events,
         headers: settings.headers,
+        user_profile: settings.user_profile,
         flows: FlowBindings {
             browser: optional_id(row, "browser_flow")?,
             registration: optional_id(row, "registration_flow")?,

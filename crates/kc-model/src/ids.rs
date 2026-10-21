@@ -79,6 +79,8 @@ define_ids! {
     FlowStepId;
     RequiredActionId;
     ComponentId;
+    OrganizationInvitationId;
+    ClientInitialAccessId;
 }
 
 #[cfg(test)]

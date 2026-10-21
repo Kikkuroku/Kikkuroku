@@ -1,8 +1,11 @@
+mod invitation;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+pub use self::invitation::{InvitationStatus, OrganizationInvitation};
 use crate::Attributes;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{IdentityProviderId, OrganizationId, RealmId, TenantId, UserId};

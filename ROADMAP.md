@@ -28,7 +28,7 @@ server-rendered pages in M7.
 | `kc-storage-memory` | Persistent-data-structure backend (tests, development) | M1 ✅ |
 | `kc-core` | Effective roles, realm blueprint, tenant provisioning | M1 ✅ |
 | `kc-storage-postgres` | `sqlx` backend with RLS | M2 ✅ |
-| `kc-cache` | Tenant-aware read-through cache | M2 |
+| `kc-cache` | Tenant-aware read-through cache | M2 ✅ |
 | `kc-crypto` | Keys, JOSE, password hashing, OTP | M3 |
 | `kc-runtime`, `kc-server` | Provider registry, request context, config, `axum` server | M4 |
 | `kc-sessions`, `kc-events` | Sessions, single-use objects, login failures, events | M5 |
@@ -53,8 +53,8 @@ server-rendered pages in M7.
 - [x] In-memory backend on persistent data structures (`imbl` + `arc-swap`, pure transitions)
 - [x] Effective roles (composites, group ancestry, default role)
 - [x] Realm blueprint (built-in roles, scopes, flows, required actions) + tenant provisioning
-- [ ] Remaining model: organization invitations, client initial access, revoked tokens, realm
-      localization texts, user profile configuration
+- [x] Remaining model: organization invitations, client initial access, revoked tokens, realm
+      localization texts, typed user profile configuration (22 conformance scenarios)
 
 ### M2 — PostgreSQL & caching
 - [x] `kc-storage-postgres`: schema with `tenant_id` on every row, composite FKs including
@@ -62,8 +62,9 @@ server-rendered pages in M7.
 - [x] RLS (`ENABLE` + `FORCE`) with `kc.tenant_id` set per transaction, REPEATABLE READ,
       savepoint per operation, SQLSTATE → `StorageError` mapping
 - [x] Passes the conformance suite (testcontainers) + RLS tests
-- [ ] `kc-cache`: per-tenant read-through cache, invalidation on commit, `LISTEN/NOTIFY` for
-      clusters
+- [x] `kc-cache`: store decorator, epoch-keyed entries invalidated on commit, read-your-writes,
+      no stale population from old snapshots
+- [ ] Cluster invalidation (`LISTEN/NOTIFY`); until then a TTL bounds cross-process staleness
 
 ### M3 — Crypto & keys
 - [ ] Key providers as components (generated RSA/EC/EdDSA/HMAC/AES), rotation, JWKS

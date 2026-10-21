@@ -9,6 +9,7 @@ rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]
+kc-cache = { path = "crates/kc-cache" }
 kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
 kc-storage = { path = "crates/kc-storage" }
@@ -19,6 +20,7 @@ arc-swap = "1.9"
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 imbl = "7"
+moka = { version = "0.12", features = ["sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false }

@@ -18,6 +18,7 @@ mod organizations;
 mod realms;
 mod roles;
 mod tenancy;
+mod tokens;
 mod transactions;
 mod users;
 
@@ -40,6 +41,7 @@ pub use self::organizations::*;
 pub use self::realms::*;
 pub use self::roles::*;
 pub use self::tenancy::*;
+pub use self::tokens::*;
 pub use self::transactions::*;
 pub use self::users::*;
 use crate::{ErrorKind, StorageError, StorageResult, Store, TenantTransaction};
@@ -68,9 +70,14 @@ macro_rules! conformance_tests {
             credentials,
             identity_providers_and_federated_identities,
             organizations,
+            organization_invitations,
             authentication_flows,
             required_actions,
             components,
+            user_profile_round_trips,
+            localized_texts,
+            client_initial_access,
+            revoked_tokens,
         );
     };
     (@each (async $store:expr); $($test:ident),* $(,)?) => {$(

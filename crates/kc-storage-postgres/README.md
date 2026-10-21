@@ -33,7 +33,8 @@ otherwise row-level security silently does not apply.
   sets `kc.tenant_id` for it; `begin_system` sets `kc.system`, which only unlocks `tenants`.
 - Foreign-key checks and cascades run as the table owner without forced RLS (PostgreSQL's
   referential-integrity triggers), so deleting a tenant cascades through all tenant tables;
-  `tests/row_level_security` verifies it.
+  `tests/row_level_security` verifies it. Its `seed` writes a row into every tenant table, and the
+  tests fail for any table without rows or without forced RLS — extend `seed` with new tables.
 - RLS guards against application bugs, not against hostile SQL: any session of the app role can
   set `kc.tenant_id`.
 - Each repository write runs in a savepoint, so a failed operation leaves the transaction usable;

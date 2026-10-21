@@ -5,12 +5,13 @@ use std::fmt::Display;
 use imbl::{OrdMap, OrdSet};
 use kc_model::realm::RealmDefaults;
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationFlowId, Client, ClientId, ClientScope, ClientScopeId,
-    Component, ComponentId, Credential, CredentialId, EntityKind, FederatedIdentity, Group,
-    GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
-    IdentityProviderMapperId, MembershipType, Organization, OrganizationDomain, OrganizationId,
-    Realm, RealmId, RealmScoped, RequiredAction, RequiredActionId, Role, RoleContainer, RoleId,
-    TenantScoped, User, UserConsent, UserId, UserOrigin,
+    Alias, AuthenticationFlow, AuthenticationFlowId, Client, ClientId, ClientInitialAccess,
+    ClientInitialAccessId, ClientScope, ClientScopeId, Component, ComponentId, Credential,
+    CredentialId, EntityKind, FederatedIdentity, Group, GroupId, IdentityProvider,
+    IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts,
+    MembershipType, Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
+    OrganizationInvitationId, Realm, RealmId, RealmScoped, RequiredAction, RequiredActionId,
+    RevokedToken, Role, RoleContainer, RoleId, TenantScoped, User, UserConsent, UserId, UserOrigin,
 };
 use kc_storage::{StorageError, StorageResult};
 
@@ -33,9 +34,13 @@ pub(crate) struct TenantState {
     pub(crate) identity_provider_mappers: OrdMap<IdentityProviderMapperId, IdentityProviderMapper>,
     pub(crate) organizations: OrdMap<OrganizationId, Organization>,
     pub(crate) organization_members: OrdMap<(OrganizationId, UserId), MembershipType>,
+    pub(crate) organization_invitations: OrdMap<OrganizationInvitationId, OrganizationInvitation>,
     pub(crate) flows: OrdMap<AuthenticationFlowId, AuthenticationFlow>,
     pub(crate) required_actions: OrdMap<RequiredActionId, RequiredAction>,
     pub(crate) components: OrdMap<ComponentId, Component>,
+    pub(crate) client_initial_access: OrdMap<ClientInitialAccessId, ClientInitialAccess>,
+    pub(crate) revoked_tokens: OrdMap<(RealmId, String), RevokedToken>,
+    pub(crate) localizations: OrdMap<(RealmId, Locale), LocalizedTexts>,
 }
 
 impl TenantState {
@@ -125,8 +130,14 @@ impl TenantState {
             organization_members: keep(&self.organization_members, |(organization, user), _| {
                 organizations.contains_key(organization) && users.contains_key(user)
             }),
+            organization_invitations: keep(&self.organization_invitations, |_, i| {
+                organizations.contains_key(&i.organization_id)
+            }),
             flows: keep(&self.flows, |_, f| live(f.realm_id)),
             required_actions: keep(&self.required_actions, |_, a| live(a.realm_id)),
+            client_initial_access: keep(&self.client_initial_access, |_, a| live(a.realm_id)),
+            revoked_tokens: keep(&self.revoked_tokens, |(realm, _), _| live(*realm)),
+            localizations: keep(&self.localizations, |(realm, _), _| live(*realm)),
             identity_providers,
             components,
             clients,
