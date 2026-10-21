@@ -46,7 +46,7 @@ opentelemetry-otlp = { version = "0.33", default-features = false, features = ["
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"] }
 percent-encoding = "2.3"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
-proptest = { version = "1.11", default-features = false, features = ["std"] }
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 regex = "1.11"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "stream"] }
 sea-query = { version = "1.0", default-features = false, features = ["backend-postgres", "derive", "with-chrono", "with-json", "with-uuid"] }

@@ -1,5 +1,6 @@
 mod access;
 mod identity;
+mod properties;
 mod unmanaged;
 mod validations;
 
