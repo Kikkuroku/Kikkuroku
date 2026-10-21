@@ -12,7 +12,7 @@ use kc_storage::TenantTransaction;
 
 use crate::error::AuthResult;
 use crate::form::Form;
-use crate::outcome::Outcome;
+use crate::outcome::{FormError, Outcome, Page};
 
 /// About the browser request a flow runs for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,10 +80,33 @@ pub trait Condition: Send + Sync {
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool>;
 }
 
+/// Shows the steps of a form sub-flow as one page, e.g. registration.
+pub trait FormPage: Send + Sync {
+    /// The page with what the user submitted (`None` before the first answer) and what is
+    /// wrong with it.
+    fn page(&self, ctx: &StepContext<'_>, submitted: Option<&Form>, errors: Vec<FormError>)
+    -> Page;
+}
+
+/// A step of a form sub-flow: every action checks the submitted form first, and only when all
+/// of them accepted it do they act on it, in step order.
+#[async_trait]
+pub trait FormAction: Send + Sync {
+    /// What is wrong with the parts of `form` this action handles; empty when nothing is.
+    async fn validate(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Vec<FormError>>;
+
+    /// Acts on the accepted `form`; `Some` identifies the user, e.g. one the action created.
+    async fn success(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Option<User>>;
+}
+
 #[derive(Clone)]
 pub enum Provider {
     Authenticator(Arc<dyn Authenticator>),
     Condition(Arc<dyn Condition>),
+    /// Renders a form sub-flow (`SubFlow::form`).
+    Form(Arc<dyn FormPage>),
+    /// A step of a form sub-flow.
+    FormAction(Arc<dyn FormAction>),
 }
 
 /// Flow step providers by id.
@@ -114,6 +137,8 @@ impl fmt::Debug for Provider {
         f.write_str(match self {
             Self::Authenticator(_) => "Authenticator",
             Self::Condition(_) => "Condition",
+            Self::Form(_) => "Form",
+            Self::FormAction(_) => "FormAction",
         })
     }
 }

@@ -1,4 +1,4 @@
-use kc_core::PolicyViolation;
+use kc_core::{FieldError, PolicyViolation};
 use kc_model::{Alias, Email, MessageKey, Secret, User};
 
 use crate::notification::Notification;
@@ -93,6 +93,12 @@ pub enum Page {
     },
     /// Asks the user to accept the realm's terms and conditions.
     Terms,
+    /// The registration form: the profile attributes a new user fills in, the password fields,
+    /// and what is wrong with the last submission.
+    Register {
+        attributes: Vec<FormField>,
+        errors: Vec<FormError>,
+    },
     /// Asks for the username or e-mail address of the account whose credentials to reset.
     ResetCredentials {
         username: Option<String>,
@@ -109,6 +115,46 @@ pub enum Page {
     Error {
         message: Message,
     },
+}
+
+/// An input of a form page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormField {
+    /// The form field's name, e.g. a user profile attribute.
+    pub name: String,
+    /// What the field is called; themes fall back to a text for `name`.
+    pub label: Option<String>,
+    pub required: bool,
+    /// What the user submitted last.
+    pub value: Option<String>,
+}
+
+/// What is wrong with a field of a submitted form.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FormError {
+    /// A user profile attribute, as the user profile reports it.
+    Attribute(FieldError),
+    /// `field` needs the user's attention, e.g. because it is missing.
+    Field {
+        field: &'static str,
+        message: Message,
+    },
+    /// The password in `field` breaks a rule of the realm's password policy.
+    Policy {
+        field: &'static str,
+        violation: PolicyViolation,
+    },
+}
+
+impl FormError {
+    /// The name of the field at fault.
+    pub fn field(&self) -> &str {
+        match self {
+            Self::Attribute(error) => error.attribute(),
+            Self::Field { field, .. } | Self::Policy { field, .. } => field,
+        }
+    }
 }
 
 /// A message on a page; themes look up its text by [`Message::key`].

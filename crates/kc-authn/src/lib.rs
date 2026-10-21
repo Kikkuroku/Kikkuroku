@@ -14,8 +14,10 @@ pub use engine::{FlowContext, FlowEngine, FlowResult, Run};
 pub use error::{AuthError, AuthErrorKind, AuthResult};
 pub use form::Form;
 pub use notification::Notification;
-pub use outcome::{Failure, Message, Outcome, Page};
-pub use provider::{Authenticator, Condition, LoginRequest, Provider, Registry, StepContext};
+pub use outcome::{Failure, FormError, FormField, Message, Outcome, Page};
+pub use provider::{
+    Authenticator, Condition, FormAction, FormPage, LoginRequest, Provider, Registry, StepContext,
+};
 pub use required_action::{
     ActionContext, ActionOutcome, ActionsResult, RequiredActionProvider, RequiredActions,
 };

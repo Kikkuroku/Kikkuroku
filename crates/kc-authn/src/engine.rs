@@ -5,16 +5,16 @@ use std::sync::Arc;
 
 use futures::{StreamExt, stream};
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationSession, Client, FlowStep, Realm, Requirement,
-    StepAction, StepStatus, StringMap, User,
+    Alias, AuthenticationFlow, AuthenticationSession, Client, FlowStep, ProviderId, Realm,
+    Requirement, StepAction, StepStatus, StringMap, SubFlow, User,
 };
 use kc_storage::TenantTransaction;
 
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::notification::Notification;
-use crate::outcome::{Failure, Outcome, Page};
-use crate::provider::{Authenticator, LoginRequest, Provider, Registry, StepContext};
+use crate::outcome::{Failure, FormError, Outcome, Page};
+use crate::provider::{Authenticator, FormPage, LoginRequest, Provider, Registry, StepContext};
 use crate::vocabulary::note;
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -334,6 +334,21 @@ impl FlowEngine {
             return Ok((state, Next::Continue));
         }
         match &step.action {
+            StepAction::SubFlow(SubFlow {
+                form: Some(form),
+                steps,
+                ..
+            }) => match self.registry.get(form) {
+                Some(Provider::Form(page)) => {
+                    let target = Target {
+                        step,
+                        siblings,
+                        config: None,
+                    };
+                    self.form(ctx, target, steps, page.as_ref(), state).await
+                }
+                _ => Err(unknown(form)),
+            },
             StepAction::SubFlow(sub_flow) => {
                 let (state, level) = self.level(ctx, &sub_flow.steps, state).await?;
                 Ok(match level {
@@ -364,12 +379,83 @@ impl FlowEngine {
                         .await
                 }
                 Some(Provider::Condition(_)) => Ok((state, Next::Continue)),
-                None => Err(AuthError::new(
-                    AuthErrorKind::UnknownProvider,
-                    provider.to_string(),
-                )),
+                Some(Provider::Form(_) | Provider::FormAction(_)) | None => Err(unknown(provider)),
             },
         }
+    }
+
+    /// Shows the form; once every required action accepts the answer, they act on it in step
+    /// order, else the form shows again with what is wrong.
+    async fn form(
+        &self,
+        ctx: Scope<'_>,
+        target: Target<'_>,
+        steps: &[FlowStep],
+        page: &dyn FormPage,
+        state: State,
+    ) -> AuthResult<(State, Next)> {
+        let actions = steps
+            .iter()
+            .filter(|step| step.requirement == Requirement::Required)
+            .map(|step| match &step.action {
+                StepAction::Authenticator { provider, config } => {
+                    match self.registry.get(provider) {
+                        Some(Provider::FormAction(action)) => Ok((
+                            Target {
+                                step,
+                                siblings: steps,
+                                config: config.as_ref(),
+                            },
+                            action.as_ref(),
+                        )),
+                        _ => Err(unknown(provider)),
+                    }
+                }
+                StepAction::SubFlow(sub_flow) => Err(AuthError::new(
+                    AuthErrorKind::UnknownProvider,
+                    sub_flow.name.clone(),
+                )),
+            })
+            .collect::<AuthResult<Vec<_>>>()?;
+        let step = target.step;
+        let (state, answer) = state.take_answer(step);
+        let Some(form) = answer else {
+            let shown = page.page(&self.context(ctx, target, &state), None, Vec::new());
+            return Ok(challenged(state, step, shown));
+        };
+        let form = &form;
+        let state_ref = &state;
+        let errors = stream::iter(&actions)
+            .fold(
+                Ok(Vec::new()),
+                |found, (action_target, action)| async move {
+                    let found: Vec<FormError> = found?;
+                    let more = action
+                        .validate(&self.context(ctx, *action_target, state_ref), form)
+                        .await?;
+                    Ok::<_, AuthError>(found.into_iter().chain(more).collect())
+                },
+            )
+            .await?;
+        if !errors.is_empty() {
+            let shown = page.page(&self.context(ctx, target, &state), Some(form), errors);
+            return Ok(challenged(state, step, shown));
+        }
+        let state = stream::iter(actions)
+            .fold(Ok(state), |state, (action_target, action)| async move {
+                let state = state?;
+                let user = action
+                    .success(&self.context(ctx, action_target, &state), form)
+                    .await?;
+                Ok::<_, AuthError>(state.with_user(user))
+            })
+            .await?;
+        Ok((
+            state
+                .with_status(step, StepStatus::Success)
+                .waiting_at(None),
+            Next::Continue,
+        ))
     }
 
     async fn authenticator(
@@ -549,6 +635,10 @@ impl FlowEngine {
     fn is_alternative(&self, step: &FlowStep) -> bool {
         step.requirement == Requirement::Alternative && !self.is_condition(step)
     }
+}
+
+fn unknown(provider: &ProviderId) -> AuthError {
+    AuthError::new(AuthErrorKind::UnknownProvider, provider.to_string())
 }
 
 /// `state` waiting for the answer to `page`, the page of `step`.

@@ -26,7 +26,23 @@ pub(crate) enum PasswordProblem {
     Policy(Vec<PolicyViolation>),
 }
 
-/// The password in the `name` field of `form`, when the confirmation field repeats it and it
+/// The password in the `name` field of `form`, when the confirmation field repeats it.
+pub(crate) fn confirmed_password<'f>(
+    form: &'f Form,
+    name: &str,
+) -> Result<&'f str, PasswordProblem> {
+    let password = form
+        .raw(name)
+        .filter(|value| !value.is_empty())
+        .ok_or(PasswordProblem::Missing)?;
+    if form.raw(field::PASSWORD_CONFIRM) == Some(password) {
+        Ok(password)
+    } else {
+        Err(PasswordProblem::Mismatch)
+    }
+}
+
+/// The [confirmed password](confirmed_password) in the `name` field of `form`, when it
 /// satisfies `policy` for `user`.
 pub(crate) fn new_password<'f>(
     form: &'f Form,
@@ -34,13 +50,7 @@ pub(crate) fn new_password<'f>(
     policy: &PasswordPolicy,
     user: &User,
 ) -> Result<&'f str, PasswordProblem> {
-    let password = form
-        .raw(name)
-        .filter(|value| !value.is_empty())
-        .ok_or(PasswordProblem::Missing)?;
-    if form.raw(field::PASSWORD_CONFIRM) != Some(password) {
-        return Err(PasswordProblem::Mismatch);
-    }
+    let password = confirmed_password(form, name)?;
     let violations = password_violations(policy, password, user);
     if violations.is_empty() {
         Ok(password)

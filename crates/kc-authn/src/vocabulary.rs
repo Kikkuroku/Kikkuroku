@@ -50,5 +50,9 @@ pub mod note {
     pub const LINK_USER: &str = "link-user";
 }
 
+/// Name the id of the user a registration creates is derived under from its authentication
+/// session.
+pub(crate) const REGISTERED_USER: &str = "registered-user";
+
 /// Between the values of a multi-valued step configuration entry.
 pub const CONFIG_LIST_SEPARATOR: &str = "##";

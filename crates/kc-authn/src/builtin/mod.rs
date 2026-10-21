@@ -7,6 +7,7 @@ mod credential;
 mod identity_first;
 mod otp;
 mod password;
+mod registration;
 mod reset;
 mod role;
 mod sub_flow;
@@ -26,6 +27,7 @@ pub use self::credential::CredentialPresence;
 pub use self::identity_first::{PasswordForm, UsernameForm};
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
+pub use self::registration::{RegistrationPage, RegistrationPassword, RegistrationUserCreation};
 pub use self::reset::{ResetCredentialEmail, ResetCredentialsChooseUser, ResetOtp, ResetPassword};
 pub use self::role::UserRole;
 pub use self::sub_flow::SubFlowExecuted;
@@ -96,6 +98,18 @@ pub fn built_in() -> Registry {
         .with(
             id(authenticator::ORGANIZATION),
             Provider::Authenticator(Arc::new(Unavailable)),
+        )
+        .with(
+            id(authenticator::REGISTRATION_PAGE_FORM),
+            Provider::Form(Arc::new(RegistrationPage)),
+        )
+        .with(
+            id(authenticator::REGISTRATION_USER_CREATION),
+            Provider::FormAction(Arc::new(RegistrationUserCreation)),
+        )
+        .with(
+            id(authenticator::REGISTRATION_PASSWORD),
+            Provider::FormAction(Arc::new(RegistrationPassword)),
         )
         .with(
             id(authenticator::RESET_CREDENTIALS_CHOOSE_USER),
