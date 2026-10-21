@@ -35,6 +35,7 @@ struct Fixture {
 struct Jar {
     binding: Option<Secret>,
     identity: Option<String>,
+    restart: Option<String>,
 }
 
 impl Jar {
@@ -47,6 +48,12 @@ impl Jar {
                 .as_ref()
                 .map(|identity| identity.value.clone())
                 .or(self.identity),
+            restart: login
+                .cookies
+                .restart
+                .as_ref()
+                .map(|restart| restart.value.clone())
+                .or(self.restart),
         }
     }
 }
@@ -148,6 +155,7 @@ impl Fixture {
             ip_address: None,
             binding: jar.binding.as_ref(),
             identity: jar.identity.as_deref(),
+            restart: jar.restart.as_deref(),
         })
         .await;
         tx.commit().await.unwrap();
@@ -319,6 +327,7 @@ async fn answers_from_another_browser_are_refused() {
     let stranger = Jar {
         binding: Some(Secret::new("not-the-browser")),
         identity: None,
+        restart: None,
     };
     let refused = f.answer(&stranger, &started, PASSWORD).await;
     assert_eq!(refused.outcome, Outcome::Error(Message::SessionExpired));
@@ -416,4 +425,33 @@ async fn clients_requiring_consent_ask_once() {
 
     let again = f.authorize(&jar, "consenting", &scope).await;
     assert!(query_value(&again, param::CODE).is_some());
+}
+
+#[tokio::test]
+async fn expired_logins_start_over_from_the_restart_cookie() {
+    let f = Fixture::new().await;
+    let started = f.authorize(&Jar::default(), "spa", &[]).await;
+    let jar = Jar::default().absorb(&started);
+    assert!(jar.restart.is_some());
+    let Outcome::Page { session, .. } = &started.outcome else {
+        panic!("login page expected")
+    };
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    tx.authentication_sessions()
+        .delete(f.realm.context(), *session)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let restarted = f.answer(&jar, &started, PASSWORD).await;
+    let Outcome::Page { session: fresh, .. } = &restarted.outcome else {
+        panic!("a fresh login page expected, got {:?}", restarted.outcome)
+    };
+    assert_ne!(fresh, session);
+    let without_cookie = Jar {
+        restart: None,
+        ..jar.clone()
+    };
+    let expired = f.answer(&without_cookie, &started, PASSWORD).await;
+    assert_eq!(expired.outcome, Outcome::Error(Message::SessionExpired));
 }

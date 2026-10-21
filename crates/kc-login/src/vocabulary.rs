@@ -11,6 +11,9 @@ pub mod note {
     pub const SET: &str = "true";
 }
 
+/// `typ` of the restart cookie's token.
+pub const RESTART_TOKEN_TYPE: &str = "restart+jwt";
+
 /// `typ` of the identity cookie's token.
 pub const IDENTITY_TOKEN_TYPE: &str = "identity+jwt";
 

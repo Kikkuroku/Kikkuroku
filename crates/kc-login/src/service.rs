@@ -22,6 +22,7 @@ use kc_storage::TenantTransaction;
 use crate::consent;
 use crate::error::{LoginError, LoginResult};
 use crate::identity::{identity_cookie, sso_session};
+use crate::restart::{restart_cookie, restart_params};
 use crate::vocabulary::{BINDING_BYTES, acr, event_error, note};
 
 /// One browser request to a realm.
@@ -35,6 +36,8 @@ pub struct Browser<'a> {
     pub binding: Option<&'a Secret>,
     /// The browser's identity (single sign-on) cookie.
     pub identity: Option<&'a str>,
+    /// The browser's restart cookie.
+    pub restart: Option<&'a str>,
 }
 
 impl fmt::Debug for Browser<'_> {
@@ -66,6 +69,8 @@ pub struct Cookies {
     pub binding: Option<Secret>,
     /// The identity cookie of the user session the browser is now signed in with.
     pub identity: Option<Identity>,
+    /// Lets the login start over with the same request if its session expires.
+    pub restart: Option<Identity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +100,17 @@ impl Login {
     fn with_event(self, event: Option<Dispatch>) -> Self {
         Self {
             events: self.events.into_iter().chain(event).collect(),
+            ..self
+        }
+    }
+
+    #[must_use]
+    fn with_restart(self, (value, expires_at): (String, kc_model::Timestamp)) -> Self {
+        Self {
+            cookies: Cookies {
+                restart: Some(Identity { value, expires_at }),
+                ..self.cookies
+            },
             ..self
         }
     }
@@ -251,7 +267,12 @@ impl LoginService {
             ))
             .await?;
         let login = self.proceed(browser, &client, session, sso, None).await?;
-        Ok(login.with_binding(new_binding))
+        let restart = restart_cookie(
+            &browser.issuer,
+            &params,
+            TimeDelta::from_std(browser.realm.tokens.login_timeout).unwrap_or_default(),
+        )?;
+        Ok(login.with_binding(new_binding).with_restart(restart))
     }
 
     /// Continues `session` with the answer to the page it showed.
@@ -270,7 +291,10 @@ impl LoginService {
             .get(context, session, now)
             .await?
         else {
-            return expired();
+            return match restart_params(&browser.issuer, browser.restart) {
+                Some(params) => Box::pin(self.authorize(browser, &params)).await,
+                None => expired(),
+            };
         };
         let bound = browser
             .binding
@@ -492,6 +516,7 @@ impl LoginService {
             cookies: Cookies {
                 binding: None,
                 identity: Some(identity),
+                restart: None,
             },
             events: vec![event],
         })

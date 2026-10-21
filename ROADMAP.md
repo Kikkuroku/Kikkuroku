@@ -226,7 +226,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       every POST
 - [ ] Cookies: authentication-session and SSO cookies (decision 7; `__Host-` in host mode,
       `Secure`, `HttpOnly`, `SameSite=Lax`, realm path in path mode), remember-me persistence
-- [ ] Expired or unknown session: restart from a short-lived signed restart cookie while the
+- [x] Expired or unknown session: restart from a short-lived signed restart cookie while the
       client request is valid, else an expiry page; parallel tabs finish via SSO
 - [x] Response modes: query, fragment, `form_post` (auto-submit page with a CSP hash)
 - [ ] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran

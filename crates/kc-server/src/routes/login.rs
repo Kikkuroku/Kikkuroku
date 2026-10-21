@@ -14,7 +14,7 @@ use cookie::{Cookie, SameSite};
 use kc_authn::{Form, Message};
 use kc_core::Dispatch;
 use kc_crypto::KeyRing;
-use kc_login::{Browser, Cookies, Login, Outcome};
+use kc_login::{Browser, Cookies, Identity, Login, Outcome};
 use kc_model::{AuthenticationSessionId, Locale, Realm, Secret, StringMap, Timestamp};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::{Issuer, Params};
@@ -34,6 +34,8 @@ mod cookie_name {
     pub(super) const BINDING: &str = "KC_BINDING";
     /// The signed single sign-on identity.
     pub(super) const IDENTITY: &str = "KC_IDENTITY";
+    /// The signed authorization request a login restarts from.
+    pub(super) const RESTART: &str = "KC_RESTART";
 }
 
 mod content {
@@ -61,6 +63,7 @@ const DEFAULT_LOCALE: &str = "en";
 struct BrowserCookies {
     binding: Option<Secret>,
     identity: Option<String>,
+    restart: Option<String>,
 }
 
 impl BrowserCookies {
@@ -81,6 +84,7 @@ impl BrowserCookies {
         Self {
             binding: value(cookie_name::BINDING).map(Secret::new),
             identity: value(cookie_name::IDENTITY),
+            restart: value(cookie_name::RESTART),
         }
     }
 }
@@ -124,6 +128,7 @@ impl Site {
             ip_address: None,
             binding: cookies.binding.as_ref(),
             identity: cookies.identity.as_deref(),
+            restart: cookies.restart.as_deref(),
         }
     }
 
@@ -170,13 +175,21 @@ impl Site {
             .binding
             .as_ref()
             .map(|secret| base(cookie_name::BINDING, secret.expose().to_owned()).build());
-        let identity = cookies.identity.as_ref().map(|identity| {
+        let expiring = |name: &'static str, identity: &Identity| {
             let max_age = (identity.expires_at - self.now).num_seconds().max(0);
-            base(cookie_name::IDENTITY, identity.value.clone())
+            base(name, identity.value.clone())
                 .max_age(cookie::time::Duration::seconds(max_age))
                 .build()
-        });
-        [binding, identity]
+        };
+        let identity = cookies
+            .identity
+            .as_ref()
+            .map(|identity| expiring(cookie_name::IDENTITY, identity));
+        let restart = cookies
+            .restart
+            .as_ref()
+            .map(|restart| expiring(cookie_name::RESTART, restart));
+        [binding, identity, restart]
             .into_iter()
             .flatten()
             .filter_map(|cookie| HeaderValue::from_str(&cookie.to_string()).ok())
