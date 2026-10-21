@@ -150,8 +150,8 @@ step-up, consent, required actions and logout work end to end.
 Needs: M5, M6. In progress: authentication sessions, flow engine, first authenticators.
 
 **Model**
-- [ ] `AuthenticationSession`: validated request, flow progress, identified user, pending
-      required actions, version *(in progress)*
+- [x] `AuthenticationSession`: validated request, flow progress, identified user, pending
+      required actions, version
 - [ ] `UserSession`: SSO cookie binding (`SecretHash`), `authenticated_at`, achieved levels of
       authentication with times (for `max_age`, `auth_time`, step-up)
 - [ ] ACR ↔ level-of-authentication mapping on realm and client, client default ACR values
@@ -166,17 +166,16 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] … users, credentials, consents, federated identities, identity providers, organizations,
       invitations
 - [ ] … sessions, single-use entries, login failures, events, revoked tokens, initial access
-- [ ] Authentication sessions: `tx.authentication_sessions()`, memory backend, cache
-      pass-through, purge job *(contract + testkit drafted)*
+- [x] Authentication sessions: `tx.authentication_sessions()`, memory backend, cache
+      pass-through, purge job
 - [ ] Authentication sessions on PostgreSQL: migration, RLS policy, repository, conformance
 - [ ] Session counts per user and per (user, client) for session limits (contract, testkit,
       backends)
 
 **Core** (`kc-authn`, `kc-core`)
-- [ ] Flow engine: requirements, conditional sub-flows, alternatives, setup actions for
-      unconfigured required steps *(in progress)*
-- [ ] Built-ins: cookie, username-password form, OTP form, `conditional-user-configured`
-      *(in progress)*
+- [x] Flow engine: requirements, conditional sub-flows, alternatives, setup actions for
+      unconfigured required steps
+- [x] Built-ins: cookie, username-password form, OTP form, `conditional-user-configured`
 - [ ] Identity-first: `username-form` and `password-form`, `login_hint` pre-fill, no user
       enumeration (same page and timing for unknown users)
 - [ ] Conditions: user role, user attribute, client scope, credential, sub-flow executed, level
@@ -194,17 +193,17 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       `id_token_hint`, requested ACR and achieved levels
 - [ ] Step-up: `acr_values` / essential `acr` claim → required level; satisfied levels are
       skipped; `acr` claim reflects the achieved level; `unmet_authentication_requirements`
-- [ ] `RequiredActionProvider` trait + registry: triggers, challenge, process; order and
+- [x] `RequiredActionProvider` trait + registry: triggers, challenge, process; order and
       enablement from the realm's `RequiredAction`s; runs between flow success and code issuance
-- [ ] Required actions: `update-password`, `configure-totp`
+- [x] Required actions: `update-password`, `configure-totp`
 - [ ] Required actions: `terms-and-conditions`, `update-profile`, `update-locale`
 - [ ] Required actions: `delete-credential`, `delete-account` (application-initiated only,
       role-gated)
 - [ ] Application-initiated actions: own request parameter runs one required action for a
       signed-in user and reports its status to the client
-- [ ] Consent: scopes needing consent (`consent_required`, `ConsentScreen`, stored
+- [x] Consent: scopes needing consent (`consent_required`, `ConsentScreen`, stored
       `UserConsent`), `prompt=consent`, denial → `access_denied`, grant persisted
-- [ ] Completion: finished authentication session → user session (or SSO reuse), client
+- [x] Completion: finished authentication session → user session (or SSO reuse), client
       session, authorization code in M6's format; the authentication session is deleted
 - [ ] Events: `Login`/`LoginError` with typed errors, `Logout`, `UpdatePassword`,
       `UpdateCredential`, `UpdateProfile`, `GrantConsent`, `RestartAuthentication`,
@@ -217,9 +216,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       scopes, `state`, `nonce`, PKCE, `response_mode`, `prompt`, `max_age`, `login_hint`,
       `id_token_hint`, `acr_values`, `ui_locales`, `claims` (`acr` only); a bad client or
       redirect URI shows an error page, never a redirect
-- [ ] `GET/POST …/protocol/openid-connect/auth`: authentication session + browser cookie, run
+- [x] `GET/POST …/protocol/openid-connect/auth`: authentication session + browser cookie, run
       the flow, render or redirect; `iss` in responses (RFC 9207); `prompt=none` errors
-- [ ] PAR (RFC 9126): authenticated `POST …/ext/par/request`, single-use `request_uri` with
+- [x] PAR (RFC 9126): authenticated `POST …/ext/par/request`, single-use `request_uri` with
       `ParPolicy::request_uri_lifespan`, realm/client `require_par`
 - [ ] Login actions: `POST …/login-actions/{session}/{step}` for answers, restart and back
       navigation; a stale step re-renders the current page
@@ -230,6 +229,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] Expired or unknown session: restart from a short-lived signed restart cookie while the
       client request is valid, else an expiry page; parallel tabs finish via SSO
 - [ ] Response modes: query, fragment, `form_post` (auto-submit page with a CSP hash)
+      *(modes done; CSP hash open)*
 - [ ] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
 - [ ] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint
@@ -237,7 +237,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       commit with timeout and retry; `revoke_offline_sessions`
 - [ ] Front-channel logout: page with one iframe per `frontchannel_logout_url` (`iss`, `sid`),
       then redirect; third-party cookie limits documented
-- [ ] CORS for browser clients (token, userinfo, revocation) from `WebOrigins`, preflight, no
+- [x] CORS for browser clients (token, userinfo, revocation) from `WebOrigins`, preflight, no
       wildcards (moved from M6)
 - [ ] Security headers on HTML from `SecurityHeaders` (CSP with nonces, `frame-ancestors`, HSTS,
       `Referrer-Policy`), `Cache-Control: no-store`
