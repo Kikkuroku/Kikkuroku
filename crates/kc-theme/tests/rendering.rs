@@ -101,14 +101,74 @@ fn form_post_responses_carry_escaped_fields() {
 }
 
 #[test]
-fn the_form_post_script_hash_matches_the_script() {
-    let digest = kc_crypto::s256_challenge(kc_theme::FORM_POST_SCRIPT)
+fn logout_confirmation_posts_its_token_back() {
+    let html = render(
+        View::ConfirmLogout {
+            action: "/t/acme/realms/main/login-actions/logout",
+            confirmation: "a.b\"c",
+        },
+        "pl",
+        &StringMap::new(),
+    );
+    assert!(html.contains("Czy chcesz się wylogować?"));
+    assert!(html.contains(r#"action="/t/acme/realms/main/login-actions/logout""#));
+    assert!(html.contains(r#"name="confirmation" value="a.b&quot;c""#));
+}
+
+#[test]
+fn frontchannel_logout_loads_every_client_then_continues() {
+    let urls = [
+        Url::parse("https://web.example/logout?iss=x&sid=1").unwrap(),
+        Url::parse("https://shop.example/logout").unwrap(),
+    ];
+    let redirect = Url::parse("https://web.example/bye?state=s").unwrap();
+    let html = render(
+        View::FrontchannelLogout {
+            urls: &urls,
+            redirect: Some(&redirect),
+        },
+        "en",
+        &StringMap::new(),
+    );
+    assert_eq!(html.matches("<iframe").count(), 2);
+    assert!(html.contains(r#"src="https://web.example/logout?iss=x&amp;sid=1""#));
+    assert!(html.contains(r#"<a id="next" href="https://web.example/bye?state=s">"#));
+    assert!(html.contains(&format!(
+        "<script>{}</script>",
+        kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT
+    )));
+
+    let done = render(
+        View::FrontchannelLogout {
+            urls: &urls,
+            redirect: None,
+        },
+        "en",
+        &StringMap::new(),
+    );
+    assert!(done.contains("You have been signed out."));
+    assert_eq!(done.matches("<iframe").count(), 2);
+    assert!(!done.contains("<script>"));
+}
+
+/// The CSP source expression of `script`'s SHA-256 hash.
+fn script_hash(script: &str) -> String {
+    let digest = kc_crypto::s256_challenge(script)
         .replace('-', "+")
         .replace('_', "/");
     let padding = "=".repeat((4 - digest.len() % 4) % 4);
+    format!("'sha256-{digest}{padding}'")
+}
+
+#[test]
+fn script_hashes_match_the_scripts() {
     assert_eq!(
         kc_theme::FORM_POST_SCRIPT_HASH,
-        format!("'sha256-{digest}{padding}'")
+        script_hash(kc_theme::FORM_POST_SCRIPT)
+    );
+    assert_eq!(
+        kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT_HASH,
+        script_hash(kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT)
     );
 }
 

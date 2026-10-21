@@ -14,6 +14,8 @@ pub mod template {
     pub const DEVICE: &str = "device.html";
     pub const DEVICE_APPROVED: &str = "device-approved.html";
     pub const ERROR: &str = "error.html";
+    pub const LOGOUT_CONFIRM: &str = "logout-confirm.html";
+    pub const FRONTCHANNEL_LOGOUT: &str = "frontchannel-logout.html";
     pub const LOGGED_OUT: &str = "logged-out.html";
     pub const FORM_POST: &str = "form-post.html";
 }

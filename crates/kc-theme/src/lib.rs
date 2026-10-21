@@ -22,6 +22,15 @@ pub const FORM_POST_SCRIPT: &str = "document.forms[0].submit()";
 /// The CSP source expression of [`FORM_POST_SCRIPT`]'s SHA-256 hash.
 pub const FORM_POST_SCRIPT_HASH: &str = "'sha256-ePniVEkSivX/c7XWBGafqh8tSpiRrKiqYeqbG7N1TOE='";
 
+/// Follows the front-channel logout page's continue link once its iframes loaded. Pages that
+/// embed it need `script-src` to allow [`FRONTCHANNEL_LOGOUT_SCRIPT_HASH`].
+pub const FRONTCHANNEL_LOGOUT_SCRIPT: &str =
+    "onload=function(){location.replace(document.links.next.href)}";
+
+/// The CSP source expression of [`FRONTCHANNEL_LOGOUT_SCRIPT`]'s SHA-256 hash.
+pub const FRONTCHANNEL_LOGOUT_SCRIPT_HASH: &str =
+    "'sha256-UNpsYhwAOl06syYlOScn+8CXkYBKvohokdbMrOs1AUc='";
+
 /// A page the server shows in the browser.
 #[derive(Debug, Clone, Copy)]
 pub enum View<'a> {
@@ -34,6 +43,17 @@ pub enum View<'a> {
     FormPost {
         action: &'a Url,
         fields: &'a [(String, String)],
+    },
+    /// Asks the user to confirm the logout; the form posts `confirmation` back to `action`.
+    ConfirmLogout {
+        action: &'a str,
+        confirmation: &'a str,
+    },
+    /// Loads each client's front-channel logout URL in an iframe, then continues to
+    /// `redirect`, or says the user is logged out.
+    FrontchannelLogout {
+        urls: &'a [Url],
+        redirect: Option<&'a Url>,
     },
     LoggedOut,
     Error {
@@ -85,7 +105,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 15] = [
+const TEMPLATES: [(&str, &str); 17] = [
     (template::BASE, include_str!("../templates/base.html")),
     (template::MACROS, include_str!("../templates/macros.html")),
     (template::LOGIN, include_str!("../templates/login.html")),
@@ -114,6 +134,14 @@ const TEMPLATES: [(&str, &str); 15] = [
         include_str!("../templates/device-approved.html"),
     ),
     (template::ERROR, include_str!("../templates/error.html")),
+    (
+        template::LOGOUT_CONFIRM,
+        include_str!("../templates/logout-confirm.html"),
+    ),
+    (
+        template::FRONTCHANNEL_LOGOUT,
+        include_str!("../templates/frontchannel-logout.html"),
+    ),
     (
         template::LOGGED_OUT,
         include_str!("../templates/logged-out.html"),
@@ -198,6 +226,22 @@ impl PageRenderer for Theme {
                 PageModel::Message { message: None },
                 None,
             ),
+            View::ConfirmLogout {
+                action,
+                confirmation,
+            } => (
+                template::LOGOUT_CONFIRM,
+                PageModel::ConfirmLogout { confirmation },
+                Some(action),
+            ),
+            View::FrontchannelLogout { urls, redirect } => (
+                template::FRONTCHANNEL_LOGOUT,
+                PageModel::FrontchannelLogout {
+                    urls: urls.iter().map(Url::as_str).collect(),
+                    redirect: redirect.map(Url::as_str),
+                },
+                None,
+            ),
             View::LoggedOut => (
                 template::LOGGED_OUT,
                 PageModel::Message { message: None },
@@ -230,7 +274,7 @@ impl PageRenderer for Theme {
                     msg => self.messages(audience.locale, audience.texts),
                     page => Value::from(Serde(&page)),
                     action => action,
-                    script => FORM_POST_SCRIPT,
+                    script => script_of(view),
                 })
             })
             .map_err(|err| ThemeError(Box::new(err)))
@@ -238,6 +282,14 @@ impl PageRenderer for Theme {
 
     fn locales(&self) -> Vec<&str> {
         self.bundles.keys().copied().collect()
+    }
+}
+
+/// The script a view's page embeds, if any.
+fn script_of(view: View<'_>) -> &'static str {
+    match view {
+        View::FrontchannelLogout { .. } => FRONTCHANNEL_LOGOUT_SCRIPT,
+        _ => FORM_POST_SCRIPT,
     }
 }
 

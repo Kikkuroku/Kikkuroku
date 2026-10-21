@@ -37,6 +37,13 @@ pub(crate) enum PageModel<'a> {
     Problem {
         message: &'a str,
     },
+    ConfirmLogout {
+        confirmation: &'a str,
+    },
+    FrontchannelLogout {
+        urls: Vec<&'a str>,
+        redirect: Option<&'a str>,
+    },
 }
 
 #[derive(Debug, Serialize)]

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ msg.logoutConfirmTitle }}</h2>
+<p>{{ msg.logoutConfirmMessage }}</p>
+<form method="post" action="{{ action }}">
+<input type="hidden" name="confirmation" value="{{ page.confirmation }}">
+<button type="submit" autofocus>{{ msg.doLogOut }}</button>
+</form>
+{% endblock %}

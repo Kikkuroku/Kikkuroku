@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+{% if page.redirect %}
+<h2>{{ msg.frontchannelLogoutTitle }}</h2>
+<p>{{ msg.frontchannelLogoutMessage }}</p>
+<p><a id="next" href="{{ page.redirect }}">{{ msg.doContinue }}</a></p>
+{% else %}
+<h2>{{ msg.loggedOutTitle }}</h2>
+<p>{{ msg.loggedOutMessage }}</p>
+{% endif %}
+{% for url in page.urls %}<iframe src="{{ url }}" title="{{ msg.frontchannelLogoutTitle }}" hidden></iframe>
+{% endfor %}
+{% if page.redirect %}<script>{{ script }}</script>{% endif %}
+{% endblock %}
