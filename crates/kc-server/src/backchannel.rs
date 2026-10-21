@@ -1,0 +1,256 @@
+use std::fmt;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures::{StreamExt, stream};
+use kc_oidc::logout::{BackchannelNotifier, BackchannelOutcome};
+use kc_oidc::vocabulary::param;
+use reqwest::StatusCode;
+use reqwest::header::CONTENT_TYPE;
+use url::{Url, form_urlencoded};
+
+use crate::config::BackchannelLogoutConfig;
+use crate::outbound::{self, HTTPS};
+
+const FORM: &str = "application/x-www-form-urlencoded";
+
+/// Every retry waits this many times longer than the one before.
+const BACKOFF_FACTOR: u32 = 2;
+
+/// Posts logout tokens to clients' back-channel logout URLs over HTTPS, without following
+/// redirects, each attempt within a timeout. Unreachable clients and server errors are retried
+/// with exponential backoff; logout tokens and URL queries never reach the logs.
+#[derive(Clone)]
+pub struct HttpBackchannelNotifier {
+    http: reqwest::Client,
+    config: BackchannelLogoutConfig,
+}
+
+impl HttpBackchannelNotifier {
+    pub fn new(config: BackchannelLogoutConfig) -> reqwest::Result<Self> {
+        outbound::client(Duration::from_secs(config.timeout_secs)).map(|http| Self { http, config })
+    }
+
+    async fn attempt(&self, url: &Url, body: &str) -> BackchannelOutcome {
+        self.http
+            .post(url.clone())
+            .header(CONTENT_TYPE, FORM)
+            .body(body.to_owned())
+            .send()
+            .await
+            .map_or_else(
+                |err| {
+                    tracing::debug!(
+                        host = url.host_str(),
+                        error = %err.without_url(),
+                        "back-channel logout attempt failed"
+                    );
+                    BackchannelOutcome::Unreachable
+                },
+                |response| outcome(response.status()),
+            )
+    }
+
+    /// The wait before `attempt`, counted from zero; the first attempt does not wait.
+    fn backoff(&self, attempt: u32) -> Duration {
+        attempt.checked_sub(1).map_or(Duration::ZERO, |retry| {
+            Duration::from_millis(
+                self.config
+                    .backoff_millis
+                    .saturating_mul(u64::from(BACKOFF_FACTOR.saturating_pow(retry))),
+            )
+        })
+    }
+}
+
+#[async_trait]
+impl BackchannelNotifier for HttpBackchannelNotifier {
+    async fn notify(&self, url: &Url, logout_token: &str) -> BackchannelOutcome {
+        if url.scheme() != HTTPS && !self.config.allow_http {
+            tracing::warn!(
+                host = url.host_str(),
+                "back-channel logout URL is not https"
+            );
+            return BackchannelOutcome::Unreachable;
+        }
+        let body = form_urlencoded::Serializer::new(String::new())
+            .append_pair(param::LOGOUT_TOKEN, logout_token)
+            .finish();
+        let body = body.as_str();
+        stream::iter(0..self.config.attempts.get())
+            .fold(None, |last, attempt| async move {
+                match last {
+                    Some(outcome) if !retryable(outcome) => Some(outcome),
+                    _ => {
+                        tokio::time::sleep(self.backoff(attempt)).await;
+                        Some(self.attempt(url, body).await)
+                    }
+                }
+            })
+            .await
+            .unwrap_or(BackchannelOutcome::Unreachable)
+    }
+}
+
+/// A client answers 200 or 204 when it took the token (Back-Channel Logout 1.0 section 2.8).
+fn outcome(status: StatusCode) -> BackchannelOutcome {
+    match status {
+        StatusCode::OK | StatusCode::NO_CONTENT => BackchannelOutcome::Delivered,
+        status => BackchannelOutcome::Rejected {
+            status: status.as_u16(),
+        },
+    }
+}
+
+fn retryable(outcome: BackchannelOutcome) -> bool {
+    match outcome {
+        BackchannelOutcome::Delivered => false,
+        BackchannelOutcome::Rejected { status } => {
+            StatusCode::from_u16(status).is_ok_and(|status| status.is_server_error())
+        }
+        BackchannelOutcome::Unreachable => true,
+    }
+}
+
+impl fmt::Debug for HttpBackchannelNotifier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HttpBackchannelNotifier")
+            .field("config", &self.config)
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, SocketAddr};
+    use std::num::NonZeroU32;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::Router;
+    use axum::extract::State;
+    use axum::http::StatusCode as Status;
+    use axum::http::header::LOCATION;
+    use axum::response::IntoResponse;
+    use axum::routing::post;
+    use tokio::net::TcpListener;
+    use tokio::sync::mpsc;
+
+    use super::*;
+
+    const LOGOUT: &str = "/logout";
+    const ELSEWHERE: &str = "/elsewhere";
+    const TOKEN: &str = "header.payload.signature";
+
+    /// Answers with `statuses` in turn (the last one repeatedly) and passes on the bodies.
+    #[derive(Clone)]
+    struct Client {
+        statuses: Arc<[Status]>,
+        calls: Arc<AtomicUsize>,
+        bodies: mpsc::UnboundedSender<String>,
+    }
+
+    async fn answer(State(client): State<Client>, body: String) -> impl IntoResponse {
+        let call = client.calls.fetch_add(1, Ordering::SeqCst);
+        client.bodies.send(body).unwrap();
+        let status = client
+            .statuses
+            .get(call)
+            .or(client.statuses.last())
+            .copied()
+            .unwrap_or(Status::OK);
+        (status, [(LOCATION, ELSEWHERE)])
+    }
+
+    async fn serve(statuses: &[Status]) -> (Url, Client, mpsc::UnboundedReceiver<String>) {
+        let (bodies, received) = mpsc::unbounded_channel();
+        let client = Client {
+            statuses: statuses.into(),
+            calls: Arc::new(AtomicUsize::new(0)),
+            bodies,
+        };
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = Router::new()
+            .route(LOGOUT, post(answer))
+            .route(ELSEWHERE, post(answer))
+            .with_state(client.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let url = Url::parse(&format!("http://{address}{LOGOUT}")).unwrap();
+        (url, client, received)
+    }
+
+    fn notifier(allow_http: bool) -> HttpBackchannelNotifier {
+        HttpBackchannelNotifier::new(BackchannelLogoutConfig {
+            allow_http,
+            attempts: NonZeroU32::new(3).unwrap(),
+            backoff_millis: 1,
+            ..BackchannelLogoutConfig::default()
+        })
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn server_errors_are_retried_until_the_client_takes_the_token() {
+        let (url, client, mut received) =
+            serve(&[Status::SERVICE_UNAVAILABLE, Status::NO_CONTENT]).await;
+        let outcome = notifier(true).notify(&url, TOKEN).await;
+        assert_eq!(outcome, BackchannelOutcome::Delivered);
+        assert_eq!(client.calls.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            received.recv().await.unwrap(),
+            format!("logout_token={TOKEN}")
+        );
+    }
+
+    #[tokio::test]
+    async fn rejections_and_redirects_are_final() {
+        for status in [Status::BAD_REQUEST, Status::FOUND] {
+            let (url, client, _received) = serve(&[status]).await;
+            let outcome = notifier(true).notify(&url, TOKEN).await;
+            assert_eq!(
+                outcome,
+                BackchannelOutcome::Rejected {
+                    status: status.as_u16()
+                }
+            );
+            assert_eq!(client.calls.load(Ordering::SeqCst), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn persistent_failures_stop_after_the_configured_attempts() {
+        let (url, client, _received) = serve(&[Status::BAD_GATEWAY]).await;
+        let outcome = notifier(true).notify(&url, TOKEN).await;
+        assert_eq!(
+            outcome,
+            BackchannelOutcome::Rejected {
+                status: Status::BAD_GATEWAY.as_u16()
+            }
+        );
+        assert_eq!(client.calls.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn plain_http_is_refused_unless_allowed() {
+        let (url, client, _received) = serve(&[Status::OK]).await;
+        assert_eq!(
+            notifier(false).notify(&url, TOKEN).await,
+            BackchannelOutcome::Unreachable
+        );
+        assert_eq!(client.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn retries_back_off_exponentially() {
+        let notifier = HttpBackchannelNotifier::new(BackchannelLogoutConfig {
+            backoff_millis: 100,
+            ..BackchannelLogoutConfig::default()
+        })
+        .unwrap();
+        let waits: Vec<Duration> = (0..4).map(|attempt| notifier.backoff(attempt)).collect();
+        assert_eq!(waits, [0, 100, 200, 400].map(Duration::from_millis));
+    }
+}

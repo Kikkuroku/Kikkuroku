@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fmt;
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::path::Path;
 use std::time::Duration;
 
@@ -25,6 +26,7 @@ mod source {
 /// Defaults of the settings.
 mod defaults {
     use std::net::Ipv4Addr;
+    use std::num::NonZeroU32;
 
     pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
     pub(super) const PORT: u16 = 8080;
@@ -40,6 +42,10 @@ mod defaults {
     pub(super) const JWKS_CACHE_ENTRIES: u64 = 10_000;
     pub(super) const JWKS_CACHE_TTL_SECS: u64 = 600;
     pub(super) const JWKS_MIN_REFRESH_INTERVAL_SECS: u64 = 10;
+    pub(super) const BACKCHANNEL_TIMEOUT_SECS: u64 = 5;
+    pub(super) const BACKCHANNEL_ATTEMPTS: NonZeroU32 =
+        NonZeroU32::new(3).expect("three attempts are not zero");
+    pub(super) const BACKCHANNEL_BACKOFF_MILLIS: u64 = 500;
 }
 
 /// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
@@ -58,6 +64,8 @@ pub struct ServerConfig {
     pub telemetry: TelemetryConfig,
     /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
     pub client_jwks: Option<ClientJwksConfig>,
+    /// Delivery of logout tokens to clients; `None` sends none.
+    pub backchannel_logout: Option<BackchannelLogoutConfig>,
 }
 
 impl ServerConfig {
@@ -95,6 +103,7 @@ impl Default for ServerConfig {
             log: LogConfig::default(),
             telemetry: TelemetryConfig::default(),
             client_jwks: Some(ClientJwksConfig::default()),
+            backchannel_logout: Some(BackchannelLogoutConfig::default()),
         }
     }
 }
@@ -212,6 +221,30 @@ impl Default for ClientJwksConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackchannelLogoutConfig {
+    /// Allows `http` logout URLs besides `https` (for development).
+    pub allow_http: bool,
+    /// Seconds a client has to answer one attempt.
+    pub timeout_secs: u64,
+    /// Attempts per logout token, the first included. Only unreachable clients and server
+    /// errors are retried.
+    pub attempts: NonZeroU32,
+    /// Wait before the first retry; every further retry waits twice as long.
+    pub backoff_millis: u64,
+}
+
+impl Default for BackchannelLogoutConfig {
+    fn default() -> Self {
+        Self {
+            allow_http: false,
+            timeout_secs: defaults::BACKCHANNEL_TIMEOUT_SECS,
+            attempts: defaults::BACKCHANNEL_ATTEMPTS,
+            backoff_millis: defaults::BACKCHANNEL_BACKOFF_MILLIS,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobsConfig {
     pub purge_interval_secs: u64,
 }
@@ -286,6 +319,7 @@ mod tests {
             jail.set_env("KC_HTTP__PUBLIC_URL", "https://auth.example.com");
             jail.set_env("KC_TENANCY__RESOLUTION__MODE", "host");
             jail.set_env("KC_TENANCY__RESOLUTION__DOMAIN", "auth.example.com");
+            jail.set_env("KC_BACKCHANNEL_LOGOUT__ATTEMPTS", "5");
             let config: ServerConfig =
                 ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
             assert_eq!(config.http.bind, SocketAddr::from(([127, 0, 0, 1], 9000)));
@@ -297,6 +331,12 @@ mod tests {
             ));
             assert_eq!(config.jobs, JobsConfig::default());
             assert_eq!(config.management, ManagementConfig::default());
+            assert_eq!(
+                config
+                    .backchannel_logout
+                    .map(|backchannel| (backchannel.attempts.get(), backchannel.timeout_secs)),
+                Some((5, defaults::BACKCHANNEL_TIMEOUT_SECS))
+            );
             Ok(())
         });
     }

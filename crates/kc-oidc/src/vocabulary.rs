@@ -38,6 +38,8 @@ pub mod param {
     pub const AUDIENCE: &str = "audience";
     pub const DEVICE_CODE: &str = "device_code";
     pub const USER_CODE: &str = "user_code";
+    /// The form parameter carrying a logout token to a client's back-channel logout URL.
+    pub const LOGOUT_TOKEN: &str = "logout_token";
 }
 
 /// `response_type` values; only the authorization code flow is supported.

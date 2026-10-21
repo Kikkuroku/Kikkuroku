@@ -7,7 +7,7 @@ use url::Url;
 
 pub use self::backchannel::{
     BackchannelDelivery, BackchannelNotifier, BackchannelOutcome, BackchannelReport,
-    BackchannelTarget, notify_backchannel,
+    BackchannelTarget, NoBackchannel, notify_backchannel,
 };
 pub use self::frontchannel::FrontchannelTarget;
 pub use self::request::{IdTokenHint, LogoutDecision, LogoutRequest, PostLogoutRedirect};

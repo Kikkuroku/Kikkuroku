@@ -6,10 +6,12 @@ use kc_login::LoginService;
 use kc_model::{Realm, Tenant, TenantName};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
+use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
 use kc_theme::{PageRenderer, Theme};
 
+use crate::backchannel::HttpBackchannelNotifier;
 use crate::config::ServerConfig;
 use crate::error::ApiError;
 use crate::jwks::HttpJwks;
@@ -34,6 +36,7 @@ pub struct OidcServices {
     pub jwks: Arc<dyn JwksResolver>,
     pub login: LoginService,
     pub theme: Arc<dyn PageRenderer>,
+    pub backchannel: Arc<dyn BackchannelNotifier>,
 }
 
 impl Default for OidcServices {
@@ -48,25 +51,27 @@ impl Default for OidcServices {
                 RequiredActions::built_in(),
             ),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
+            backchannel: Arc::new(NoBackchannel),
         }
     }
 }
 
 impl OidcServices {
-    /// The defaults, with remote client JWK Sets fetched over HTTP when configured.
+    /// The defaults, with remote client JWK Sets fetched and logout tokens sent over HTTP when
+    /// configured.
     pub fn for_config(config: &ServerConfig) -> reqwest::Result<Self> {
-        config
-            .client_jwks
+        let jwks = config.client_jwks.clone().map(HttpJwks::new).transpose()?;
+        let backchannel = config
+            .backchannel_logout
             .clone()
-            .map(HttpJwks::new)
-            .transpose()
-            .map(|remote| match remote {
-                Some(remote) => Self {
-                    jwks: Arc::new(remote),
-                    ..Self::default()
-                },
-                None => Self::default(),
-            })
+            .map(HttpBackchannelNotifier::new)
+            .transpose()?;
+        let defaults = Self::default();
+        Ok(Self {
+            jwks: jwks.map_or(defaults.jwks, |remote| Arc::new(remote)),
+            backchannel: backchannel.map_or(defaults.backchannel, |http| Arc::new(http)),
+            ..defaults
+        })
     }
 }
 

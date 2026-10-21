@@ -21,6 +21,18 @@ pub trait BackchannelNotifier: Send + Sync {
     async fn notify(&self, url: &Url, logout_token: &str) -> BackchannelOutcome;
 }
 
+/// For deployments without outbound HTTP: logout tokens are not sent, every client is
+/// [`BackchannelOutcome::Unreachable`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoBackchannel;
+
+#[async_trait]
+impl BackchannelNotifier for NoBackchannel {
+    async fn notify(&self, _: &Url, _: &str) -> BackchannelOutcome {
+        BackchannelOutcome::Unreachable
+    }
+}
+
 /// How a client took a logout token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackchannelOutcome {

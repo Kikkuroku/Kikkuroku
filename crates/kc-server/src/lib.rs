@@ -1,3 +1,4 @@
+mod backchannel;
 pub mod bootstrap;
 pub mod config;
 mod context;
@@ -6,6 +7,7 @@ pub mod jobs;
 mod jwks;
 mod keys;
 mod management;
+mod outbound;
 mod paths;
 mod routes;
 mod state;
@@ -25,6 +27,7 @@ use kc_storage_memory::MemoryStore;
 use kc_storage_postgres::PgStore;
 use tower_http::trace::TraceLayer;
 
+pub use crate::backchannel::HttpBackchannelNotifier;
 pub use crate::config::ServerConfig;
 use crate::config::{CacheConfig, StorageConfig};
 pub use crate::jwks::HttpJwks;

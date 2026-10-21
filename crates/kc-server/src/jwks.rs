@@ -8,13 +8,10 @@ use kc_crypto::JwkSet;
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::{OAuthResult, Reason};
 use moka::sync::Cache;
-use reqwest::redirect::Policy;
 use url::Url;
 
 use crate::config::ClientJwksConfig;
-
-const HTTPS: &str = "https";
-const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+use crate::outbound::{self, HTTPS};
 
 /// Fetches clients' JWK Sets over HTTPS without following redirects, within a time and size
 /// limit, and caches them. A refresh refetches at most once per `min_refresh_interval`.
@@ -32,11 +29,7 @@ struct Fetched {
 
 impl HttpJwks {
     pub fn new(config: ClientJwksConfig) -> reqwest::Result<Self> {
-        let http = reqwest::Client::builder()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(config.timeout_secs))
-            .user_agent(USER_AGENT)
-            .build()?;
+        let http = outbound::client(Duration::from_secs(config.timeout_secs))?;
         let sets = Cache::builder()
             .max_capacity(config.cache_entries)
             .time_to_live(Duration::from_secs(config.cache_ttl_secs))
