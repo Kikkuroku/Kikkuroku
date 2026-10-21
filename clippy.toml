@@ -1,1 +1,7 @@
 doc-valid-idents = ["OpenID", "WebAuthn", "IdP", "OAuth", "PostgreSQL", "DPoP", ".."]
+disallowed-methods = [
+    { path = "sqlx::query", reason = "build SQL with sea-query (raw SQL only in migrations)" },
+    { path = "sqlx::query_as", reason = "build SQL with sea-query (raw SQL only in migrations)" },
+    { path = "sqlx::query_scalar", reason = "build SQL with sea-query (raw SQL only in migrations)" },
+    { path = "sqlx::raw_sql", reason = "build SQL with sea-query (raw SQL only in migrations)" },
+]

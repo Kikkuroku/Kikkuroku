@@ -67,6 +67,10 @@ async fn server() -> (Url, Option<ContainerAsync<Postgres>>) {
     (url, Some(container))
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "role and database setup is DDL that sea-query cannot build"
+)]
 pub(crate) async fn fresh_store() -> TestStore {
     let (admin_url, container) = server().await;
     let admin = PgPool::connect(admin_url.as_str())
