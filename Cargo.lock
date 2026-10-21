@@ -1742,6 +1742,7 @@ name = "kc-login"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "futures",
  "kc-authn",
  "kc-core",
  "kc-crypto",

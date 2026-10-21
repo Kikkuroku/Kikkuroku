@@ -144,7 +144,8 @@ impl Login {
 }
 
 /// Runs browser logins: validates authorization requests, drives the realm's browser flow and
-/// the user's required actions, and finishes with an authorization code.
+/// the user's required actions, and finishes with an authorization code. Ends single sign-on
+/// sessions on RP-initiated logout.
 #[derive(Debug, Clone, Default)]
 pub struct LoginService {
     engine: FlowEngine,
@@ -164,6 +165,11 @@ impl LoginService {
     #[must_use]
     pub fn with_events(self, events: EventPublisher) -> Self {
         Self { events, ..self }
+    }
+
+    /// Where login and logout events go.
+    pub(crate) fn publisher(&self) -> &EventPublisher {
+        &self.events
     }
 
     /// Stores a login event for `client` and `user` within the request's transaction.

@@ -5,10 +5,10 @@ use kc_authn::vocabulary::field;
 use kc_authn::{Form, Message, Page};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
-use kc_login::{Browser, Login, LoginService, Outcome};
+use kc_login::{Browser, Login, LoginService, Logout, LogoutOutcome, Outcome};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Realm,
-    RealmId, Secret, Tenant, TenantId, User, UserId,
+    Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
+    GrantType, OidcSettings, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::grant::{GrantContext, TokenEndpoint};
@@ -353,22 +353,84 @@ async fn untrusted_redirects_are_never_followed() {
     assert_eq!(login.outcome, Outcome::Error(Message::InvalidRequest));
 }
 
+impl Fixture {
+    async fn store_login_events(&self) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.realms()
+            .update(Realm {
+                events: kc_model::realm::EventSettings {
+                    login_events: Some(kc_model::realm::LoginEventStorage::default()),
+                    ..realm.events.clone()
+                },
+                ..realm
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn login_events(&self) -> Vec<kc_model::LoginEvent> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let events = tx
+            .events()
+            .login_events(
+                self.realm.context(),
+                &kc_storage::LoginEventQuery::default(),
+                kc_storage::Page::ALL,
+            )
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        events
+    }
+
+    /// A browser signed in to `spa`.
+    async fn signed_in(&self) -> Jar {
+        let started = self.authorize(&Jar::default(), "spa", &[]).await;
+        let jar = Jar::default().absorb(&started);
+        let done = self.answer(&jar, &started, PASSWORD).await;
+        jar.absorb(&done)
+    }
+
+    async fn log_out(&self, jar: &Jar, params: &[(&str, &str)]) -> Logout {
+        let params = Params::parse(
+            params
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+        )
+        .unwrap();
+        let registry = MapperRegistry::default();
+        self.with_browser(jar, async |browser| {
+            self.service
+                .log_out(browser, &registry, &params)
+                .await
+                .unwrap()
+        })
+        .await
+    }
+
+    async fn confirm_log_out(&self, jar: &Jar, confirmation: &str) -> Logout {
+        let registry = MapperRegistry::default();
+        self.with_browser(jar, async |browser| {
+            self.service
+                .confirm_log_out(browser, &registry, confirmation)
+                .await
+                .unwrap()
+        })
+        .await
+    }
+}
+
 #[tokio::test]
 async fn failed_and_successful_logins_are_recorded() {
     let f = Fixture::new().await;
-    let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
-    tx.realms()
-        .update(Realm {
-            events: kc_model::realm::EventSettings {
-                login_events: Some(kc_model::realm::LoginEventStorage::default()),
-                ..realm.events.clone()
-            },
-            ..realm
-        })
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    f.store_login_events().await;
 
     let started = f.authorize(&Jar::default(), "spa", &[]).await;
     let jar = Jar::default().absorb(&started);
@@ -377,18 +439,85 @@ async fn failed_and_successful_logins_are_recorded() {
     let done = f.answer(&jar, &retried, PASSWORD).await;
     assert_eq!(done.events.len(), 1);
 
-    let tx = f.store.begin(f.tenant.context()).await.unwrap();
-    let events = tx
-        .events()
-        .login_events(
-            f.realm.context(),
-            &kc_storage::LoginEventQuery::default(),
-            kc_storage::Page::ALL,
-        )
-        .await
-        .unwrap();
+    let events = f.login_events().await;
     let errors: Vec<_> = events.iter().map(|event| event.error.as_deref()).collect();
     assert_eq!(errors, [None, Some("invalid_user_credentials")]);
+}
+
+#[tokio::test]
+async fn logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only() {
+    let f = Fixture::new().await;
+    f.store_login_events().await;
+    let jar = Box::pin(f.signed_in()).await;
+    let other = Box::pin(f.signed_in()).await;
+
+    let asked = f.log_out(&jar, &[(param::CLIENT_ID, "spa")]).await;
+    let LogoutOutcome::Confirm { confirmation } = &asked.outcome else {
+        panic!("a confirmation was expected, got {:?}", asked.outcome)
+    };
+    assert_eq!(
+        f.confirm_log_out(&other, confirmation).await.outcome,
+        LogoutOutcome::Error(Message::InvalidRequest)
+    );
+    assert_eq!(
+        f.confirm_log_out(&jar, "forged").await.outcome,
+        LogoutOutcome::Error(Message::InvalidRequest)
+    );
+
+    let confirmed = f.confirm_log_out(&jar, confirmation).await;
+    let LogoutOutcome::LoggedOut {
+        logged_out,
+        redirect: None,
+    } = &confirmed.outcome
+    else {
+        panic!("a logout was expected, got {:?}", confirmed.outcome)
+    };
+    assert_eq!(logged_out.sessions.len(), 1);
+    assert_eq!(confirmed.events.len(), 1);
+    let logout = f
+        .login_events()
+        .await
+        .into_iter()
+        .find(|event| event.kind == EventKind::Logout)
+        .expect("the logout is recorded");
+    assert_eq!(logout.session_id, Some(logged_out.sessions[0].id));
+    assert_eq!(
+        logout.client_id.as_ref().map(ClientIdentifier::as_str),
+        Some("spa")
+    );
+
+    let again = f
+        .authorize(&jar, "spa", &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert_eq!(
+        query_value(&again, param::ERROR).as_deref(),
+        Some("login_required")
+    );
+    let signed_out = f.confirm_log_out(&jar, confirmation).await;
+    assert!(matches!(
+        signed_out.outcome,
+        LogoutOutcome::LoggedOut { logged_out, .. } if logged_out.sessions.is_empty()
+    ));
+    let still_signed_in = f
+        .authorize(&other, "spa", &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert!(query_value(&still_signed_in, param::CODE).is_some());
+}
+
+#[tokio::test]
+async fn invalid_logout_requests_are_shown_an_error() {
+    let f = Fixture::new().await;
+    let jar = Box::pin(f.signed_in()).await;
+    for params in [
+        [(param::CLIENT_ID, "missing")],
+        [(param::ID_TOKEN_HINT, "not-a-token")],
+        [(param::POST_LOGOUT_REDIRECT_URI, REDIRECT_URI)],
+    ] {
+        assert_eq!(
+            f.log_out(&jar, &params).await.outcome,
+            LogoutOutcome::Error(Message::InvalidRequest)
+        );
+    }
 }
 
 fn consent(answer: &str) -> Form {

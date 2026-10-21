@@ -21,6 +21,20 @@ pub const RESTART_TOKEN_TYPE: &str = "restart+jwt";
 /// `typ` of the identity cookie's token.
 pub const IDENTITY_TOKEN_TYPE: &str = "identity+jwt";
 
+/// `typ` of the logout confirmation form's token.
+pub const LOGOUT_CONFIRMATION_TOKEN_TYPE: &str = "logout-confirmation+jwt";
+
+/// Form fields of the pages this crate answers itself.
+pub mod field {
+    /// The logout confirmation form's token.
+    pub const LOGOUT_CONFIRMATION: &str = "confirmation";
+}
+
+/// Details of logout events.
+pub mod event_detail {
+    pub const REDIRECT_URI: &str = "redirect_uri";
+}
+
 /// `acr` values: a reused single sign-on session, or an authentication in this request.
 pub mod acr {
     pub const SSO: &str = "0";
