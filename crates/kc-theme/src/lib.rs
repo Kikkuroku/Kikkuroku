@@ -1,0 +1,209 @@
+mod model;
+pub mod vocabulary;
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
+
+use kc_authn::{Message, Page};
+use kc_model::{Locale, Realm, StringMap};
+use minijinja::value::Serde;
+use minijinja::{AutoEscape, Environment, Value, context};
+use url::Url;
+
+use crate::model::PageModel;
+use crate::vocabulary::{locale, template};
+
+/// A page the server shows in the browser.
+#[derive(Debug, Clone, Copy)]
+pub enum View<'a> {
+    /// A page of the authentication flow or of a required action; its form posts to `action`.
+    Flow {
+        page: &'a Page,
+        action: &'a str,
+    },
+    /// Posts the authorization response to the client (`response_mode=form_post`).
+    FormPost {
+        action: &'a Url,
+        fields: &'a [(String, String)],
+    },
+    LoggedOut,
+    Error {
+        message: Message,
+    },
+}
+
+/// Who a page is rendered for.
+#[derive(Debug, Clone, Copy)]
+pub struct Audience<'a> {
+    pub realm: &'a Realm,
+    pub locale: &'a Locale,
+    /// The realm's own texts for `locale`; they win over the theme's.
+    pub texts: &'a StringMap,
+}
+
+/// Turns views into HTML.
+pub trait PageRenderer: Send + Sync {
+    fn render(&self, view: View<'_>, audience: Audience<'_>) -> Result<String, ThemeError>;
+
+    /// Locales the renderer has texts for.
+    fn locales(&self) -> Vec<&str>;
+}
+
+/// The built-in theme: minijinja templates with HTML auto-escaping and JSON message bundles.
+pub struct Theme {
+    env: Environment<'static>,
+    bundles: BTreeMap<&'static str, StringMap>,
+}
+
+#[derive(Debug)]
+pub struct ThemeError(Box<dyn Error + Send + Sync>);
+
+impl fmt::Display for ThemeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl Error for ThemeError {}
+
+const TEMPLATES: [(&str, &str); 9] = [
+    (template::BASE, include_str!("../templates/base.html")),
+    (template::MACROS, include_str!("../templates/macros.html")),
+    (template::LOGIN, include_str!("../templates/login.html")),
+    (template::OTP, include_str!("../templates/otp.html")),
+    (
+        template::UPDATE_PASSWORD,
+        include_str!("../templates/update-password.html"),
+    ),
+    (
+        template::CONFIGURE_TOTP,
+        include_str!("../templates/configure-totp.html"),
+    ),
+    (template::ERROR, include_str!("../templates/error.html")),
+    (
+        template::LOGGED_OUT,
+        include_str!("../templates/logged-out.html"),
+    ),
+    (
+        template::FORM_POST,
+        include_str!("../templates/form-post.html"),
+    ),
+];
+
+const BUNDLES: [(&str, &str); 2] = [
+    (locale::ENGLISH, include_str!("../messages/en.json")),
+    (locale::POLISH, include_str!("../messages/pl.json")),
+];
+
+impl Theme {
+    /// The templates and bundles compiled into the binary.
+    pub fn built_in() -> Result<Self, ThemeError> {
+        let env = TEMPLATES
+            .iter()
+            .try_fold(html_escaped(Environment::new()), |env, (name, source)| {
+                with_template(env, name, source)
+            })
+            .map_err(|err| ThemeError(Box::new(err)))?;
+        let bundles = BUNDLES
+            .iter()
+            .map(|(locale, json)| {
+                serde_json::from_str(json)
+                    .map(|bundle| (*locale, bundle))
+                    .map_err(|err| ThemeError(Box::new(err)))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self { env, bundles })
+    }
+
+    /// The fallback bundle overlaid with the bundle of `locale` and then the realm's texts.
+    fn messages(&self, requested: &Locale, texts: &StringMap) -> StringMap {
+        let bundle = |name: &str| self.bundles.get(name).into_iter().flatten();
+        bundle(locale::FALLBACK)
+            .chain(bundle(requested.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .chain(texts.clone())
+            .collect()
+    }
+}
+
+/// `env` escaping every template as HTML.
+fn html_escaped(mut env: Environment<'static>) -> Environment<'static> {
+    env.set_auto_escape_callback(|_| AutoEscape::Html);
+    env
+}
+
+fn with_template(
+    mut env: Environment<'static>,
+    name: &'static str,
+    source: &'static str,
+) -> Result<Environment<'static>, minijinja::Error> {
+    env.add_template(name, source).map(|()| env)
+}
+
+impl PageRenderer for Theme {
+    fn render(&self, view: View<'_>, audience: Audience<'_>) -> Result<String, ThemeError> {
+        let (name, page, action) = match view {
+            View::Flow { page, action } => (template_of(page), PageModel::of(page), Some(action)),
+            View::FormPost { action, fields } => (
+                template::FORM_POST,
+                PageModel::FormPost {
+                    action: action.as_str(),
+                    fields,
+                },
+                None,
+            ),
+            View::LoggedOut => (
+                template::LOGGED_OUT,
+                PageModel::Message { message: None },
+                None,
+            ),
+            View::Error { message } => (
+                template::ERROR,
+                PageModel::Message {
+                    message: Some(message.key()),
+                },
+                None,
+            ),
+        };
+        let realm = audience.realm;
+        let title = realm
+            .display_name
+            .clone()
+            .unwrap_or_else(|| realm.name.to_string());
+        self.env
+            .get_template(name)
+            .and_then(|template| {
+                template.render(context! {
+                    realm => context! { name => realm.name.as_str(), title => title },
+                    locale => audience.locale.as_str(),
+                    msg => self.messages(audience.locale, audience.texts),
+                    page => Value::from(Serde(&page)),
+                    action => action,
+                })
+            })
+            .map_err(|err| ThemeError(Box::new(err)))
+    }
+
+    fn locales(&self) -> Vec<&str> {
+        self.bundles.keys().copied().collect()
+    }
+}
+
+fn template_of(page: &Page) -> &'static str {
+    match page {
+        Page::Login { .. } => template::LOGIN,
+        Page::Otp { .. } => template::OTP,
+        Page::UpdatePassword { .. } => template::UPDATE_PASSWORD,
+        Page::ConfigureTotp { .. } => template::CONFIGURE_TOTP,
+        _ => template::ERROR,
+    }
+}
+
+impl fmt::Debug for Theme {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Theme")
+            .field("locales", &self.bundles.keys().collect::<Vec<_>>())
+            .finish_non_exhaustive()
+    }
+}

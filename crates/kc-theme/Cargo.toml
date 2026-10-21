@@ -1,0 +1,19 @@
+[package]
+name = "kc-theme"
+description = "Login pages: the page renderer port and the built-in minijinja theme"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kc-authn.workspace = true
+kc-core.workspace = true
+kc-model.workspace = true
+minijinja.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

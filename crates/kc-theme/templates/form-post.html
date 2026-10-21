@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="{{ locale }}">
+<head><meta charset="utf-8"><title>{{ msg.formPostTitle }}</title></head>
+<body onload="document.forms[0].submit()">
+<form method="post" action="{{ page.action }}">
+{% for field in page.fields %}<input type="hidden" name="{{ field.0 }}" value="{{ field.1 }}">
+{% endfor %}<noscript><button type="submit">{{ msg.doContinue }}</button></noscript>
+</form>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert %}
+{% block content %}
+<h2>{{ msg.loginTotpTitle }}</h2>
+{{ alert(page.message) }}
+<ol>
+<li>{{ msg.loginTotpStep1 }}</li>
+<li>{{ msg.loginTotpStep2 }}<p class="hint"><code>{{ page.secret }}</code></p><p class="hint"><a href="{{ page.provisioning_uri }}">{{ msg.loginTotpOpenApp }}</a></p></li>
+<li>{{ msg.loginTotpStep3 }}</li>
+</ol>
+<form method="post" action="{{ action }}">
+<label for="otp">{{ msg.loginOtpOneTime }}</label>
+<input id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" autofocus required>
+<button type="submit">{{ msg.doSubmit }}</button>
+</form>
+{% endblock %}

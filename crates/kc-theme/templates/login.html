@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert %}
+{% block content %}
+<h2>{{ msg.loginTitle }}</h2>
+{{ alert(page.message) }}
+<form method="post" action="{{ action }}">
+<label for="username">{{ msg.usernameOrEmail }}</label>
+<input id="username" name="username" value="{{ page.username or "" }}" autocomplete="username" autofocus required>
+<label for="password">{{ msg.password }}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<button type="submit">{{ msg.doLogIn }}</button>
+</form>
+{% endblock %}

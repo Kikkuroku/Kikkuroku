@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ msg.errorTitle }}</h2>
+<p class="alert" role="alert">{{ msg[page.message] }}</p>
+{% endblock %}
