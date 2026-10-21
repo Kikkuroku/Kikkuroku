@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::{
-    AuthenticationSession, Client, FlowStep, ProviderId, Realm, StringMap, Timestamp, User,
-    UserSession,
+    AuthenticationFlow, AuthenticationSession, Client, FlowStep, ProviderId, Realm, StringMap,
+    Timestamp, User, UserSession,
 };
 use kc_storage::TenantTransaction;
 
@@ -30,6 +30,8 @@ pub struct StepContext<'a> {
     pub realm: &'a Realm,
     pub client: &'a Client,
     pub request: &'a LoginRequest,
+    /// The top-level flow being run.
+    pub flow: &'a AuthenticationFlow,
     pub session: &'a AuthenticationSession,
     /// The user identified by earlier steps.
     pub user: Option<&'a User>,

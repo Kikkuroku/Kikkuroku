@@ -1,9 +1,13 @@
+mod attribute;
+mod client_scope;
 mod conditional;
 mod cookie;
 mod credential;
 mod identity_first;
 mod otp;
 mod password;
+mod role;
+mod sub_flow;
 mod unavailable;
 
 use std::sync::Arc;
@@ -11,12 +15,16 @@ use std::sync::Arc;
 use kc_model::ProviderId;
 use kc_model::vocabulary::authenticator;
 
+pub use self::attribute::UserAttribute;
+pub use self::client_scope::ClientScopeRequested;
 pub use self::conditional::UserConfigured;
 pub use self::cookie::CookieAuthenticator;
 pub use self::credential::CredentialPresence;
 pub use self::identity_first::{PasswordForm, UsernameForm};
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
+pub use self::role::UserRole;
+pub use self::sub_flow::SubFlowExecuted;
 pub use self::unavailable::Unavailable;
 use crate::provider::{Provider, Registry};
 
@@ -52,6 +60,22 @@ pub fn built_in() -> Registry {
         .with(
             id(authenticator::CONDITIONAL_CREDENTIAL),
             Provider::Condition(Arc::new(CredentialPresence)),
+        )
+        .with(
+            id(authenticator::CONDITIONAL_USER_ROLE),
+            Provider::Condition(Arc::new(UserRole)),
+        )
+        .with(
+            id(authenticator::CONDITIONAL_USER_ATTRIBUTE),
+            Provider::Condition(Arc::new(UserAttribute)),
+        )
+        .with(
+            id(authenticator::CONDITIONAL_CLIENT_SCOPE),
+            Provider::Condition(Arc::new(ClientScopeRequested)),
+        )
+        .with(
+            id(authenticator::CONDITIONAL_SUB_FLOW_EXECUTED),
+            Provider::Condition(Arc::new(SubFlowExecuted)),
         )
         .with(
             id(authenticator::IDENTITY_PROVIDER_REDIRECTOR),

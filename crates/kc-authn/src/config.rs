@@ -94,6 +94,15 @@ impl<'a> ConfigEntries<'a> {
             .transpose()
     }
 
+    /// `key` read with `parse`.
+    pub fn required_parsed<T, E>(
+        self,
+        key: &'static str,
+        parse: impl FnOnce(&'a str) -> Result<T, E>,
+    ) -> Result<T, ConfigError> {
+        self.parsed(key, parse)?.ok_or(ConfigError::missing(key))
+    }
+
     /// `true` or `false`; `default` when unset.
     pub fn flag(self, key: &'static str, default: bool) -> Result<bool, ConfigError> {
         self.parsed(key, |value| match value {

@@ -1628,6 +1628,7 @@ dependencies = [
  "kc-model",
  "kc-storage",
  "kc-storage-memory",
+ "regex",
  "serde_json",
  "tokio",
  "tracing",

@@ -203,7 +203,8 @@ impl FlowEngine {
             user,
             answer,
         };
-        let (state, level) = self.level(ctx, &flow.steps, state).await?;
+        let scope = Scope { outer: ctx, flow };
+        let (state, level) = self.level(scope, &flow.steps, state).await?;
         let result = match level {
             Level::Succeeded => state.user.clone().map_or(
                 FlowResult::Failed(Failure::UnknownUser),
@@ -221,7 +222,7 @@ impl FlowEngine {
 
     fn level<'a>(
         &'a self,
-        ctx: FlowContext<'a>,
+        ctx: Scope<'a>,
         steps: &'a [FlowStep],
         state: State,
     ) -> BoxFuture<'a, AuthResult<(State, Level)>> {
@@ -242,7 +243,7 @@ impl FlowEngine {
     /// A level whose required steps were all skipped is not successful.
     fn required<'a>(
         &'a self,
-        ctx: FlowContext<'a>,
+        ctx: Scope<'a>,
         siblings: &'a [FlowStep],
         remaining: &'a [FlowStep],
         state: State,
@@ -283,7 +284,7 @@ impl FlowEngine {
 
     fn alternatives<'a>(
         &'a self,
-        ctx: FlowContext<'a>,
+        ctx: Scope<'a>,
         siblings: &'a [FlowStep],
         remaining: &'a [FlowStep],
         state: State,
@@ -308,7 +309,7 @@ impl FlowEngine {
 
     async fn step(
         &self,
-        ctx: FlowContext<'_>,
+        ctx: Scope<'_>,
         siblings: &[FlowStep],
         step: &FlowStep,
         state: State,
@@ -357,7 +358,7 @@ impl FlowEngine {
 
     async fn authenticator(
         &self,
-        ctx: FlowContext<'_>,
+        ctx: Scope<'_>,
         target: Target<'_>,
         authenticator: &dyn Authenticator,
         state: State,
@@ -442,7 +443,7 @@ impl FlowEngine {
     /// match. Records each condition's result.
     async fn conditions_unmet(
         &self,
-        ctx: FlowContext<'_>,
+        ctx: Scope<'_>,
         step: &FlowStep,
         state: State,
     ) -> AuthResult<(State, bool)> {
@@ -491,15 +492,16 @@ impl FlowEngine {
 
     fn context<'a>(
         &'a self,
-        ctx: FlowContext<'a>,
+        ctx: Scope<'a>,
         target: Target<'a>,
         state: &'a State,
     ) -> StepContext<'a> {
         StepContext {
-            tx: ctx.tx,
-            realm: ctx.realm,
-            client: ctx.client,
-            request: ctx.request,
+            tx: ctx.outer.tx,
+            realm: ctx.outer.realm,
+            client: ctx.outer.client,
+            request: ctx.outer.request,
+            flow: ctx.flow,
             session: &state.session,
             user: state.user.as_ref(),
             step: target.step,
@@ -526,6 +528,13 @@ impl FlowEngine {
     fn is_alternative(&self, step: &FlowStep) -> bool {
         step.requirement == Requirement::Alternative && !self.is_condition(step)
     }
+}
+
+/// What a run works with: the caller's context and the flow it runs.
+#[derive(Clone, Copy)]
+struct Scope<'a> {
+    outer: FlowContext<'a>,
+    flow: &'a AuthenticationFlow,
 }
 
 #[derive(Clone, Copy)]

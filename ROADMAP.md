@@ -179,7 +179,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] Identity-first: `username-form` and `password-form`, `login_hint` pre-fill, no user
       enumeration (same page and timing for unknown users)
 - [ ] Conditions: user role, user attribute, client scope, credential, sub-flow executed, level
-      of authentication
+      of authentication *(all but level of authentication, which waits for the LoA model)*
 - [ ] Allow/deny access authenticators; user session limits authenticator (deny new or end
       oldest; deferred from M5)
 - [ ] Brute force applied: lockout messages, permanent lockout disables the user and emits

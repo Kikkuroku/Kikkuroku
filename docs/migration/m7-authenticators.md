@@ -31,3 +31,18 @@ Not ported: the username form's re-authentication through linked identity provid
 is M14), passkey conditional UI on both forms (M13), `USERNAME_HIDDEN` and
 `USER_SET_BEFORE_USERNAME_PASSWORD_AUTH` (the engine knows whether a user is identified),
 remember-me (HTTP layer).
+
+## Conditions
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `conditional-user-role` (`condUserRole`, `negate`) | `UserRole`: `role`, `negate`. `name` is a realm role; a name with dots is tried as `client.role` at each dot from the left, and the first existing client decides (as `KeycloakModelUtils.getRoleFromString`), else it is the realm role. The user's effective roles count: direct, through groups, composites and the realm's default role |
+| `conditional-user-attribute` (`attribute_name`, `attribute_expected_value`, `regex`, `not`, `include_group_attributes`) | `UserAttribute`: `attribute`, `expected_value`, `regex`, `negate`. `username`, `email`, `firstName` and `lastName` are read from the user's fields. With `regex` the whole value has to match; a pattern that does not compile is an invalid configuration |
+| `conditional-client-scope` (`client_scope`, `negate`) | `ClientScopeRequested`: `client_scope`, `negate`. Requested means one of the client's default scopes, or an optional one named in the request's `scope` |
+| `conditional-sub-flow-executed` (`flow_to_check` alias, `check_result`) | `SubFlowExecuted`: `sub_flow` names a sub-flow anywhere in the running flow, `check_result` is `executed` (default) or `not-executed`; executed means the sub-flow succeeded in this session |
+| A role or client scope that does not exist → logged, `false` even with `negate` | it is a role nobody has, a scope nobody requests; `negate` applies, so a typo in a "deny unless" sub-flow denies |
+| No user: `UNKNOWN_USER` error (attribute), `false` (role) | `false` for every user-based condition, `negate` included |
+
+Not ported yet: `include_group_attributes` (attributes inherited from groups) and
+`conditional-level-of-authentication`, which needs the level-of-authentication model (ACR
+mapping, achieved levels on the user session).

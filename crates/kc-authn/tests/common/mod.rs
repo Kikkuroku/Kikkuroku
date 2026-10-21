@@ -28,6 +28,7 @@ pub(crate) const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
 pub(crate) const OTP_PERIOD: Duration = Duration::from_secs(30);
 pub(crate) const BROWSER_BINDING: &str = "$test$browser";
 
+#[derive(Clone)]
 pub(crate) struct Fixture {
     pub(crate) store: MemoryStore,
     pub(crate) tenant: Tenant,

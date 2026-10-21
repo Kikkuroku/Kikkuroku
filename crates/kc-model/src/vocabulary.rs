@@ -134,6 +134,10 @@ pub mod authenticator {
     pub const ORGANIZATION: &str = "organization";
     pub const CONDITIONAL_USER_CONFIGURED: &str = "conditional-user-configured";
     pub const CONDITIONAL_CREDENTIAL: &str = "conditional-credential";
+    pub const CONDITIONAL_USER_ROLE: &str = "conditional-user-role";
+    pub const CONDITIONAL_USER_ATTRIBUTE: &str = "conditional-user-attribute";
+    pub const CONDITIONAL_CLIENT_SCOPE: &str = "conditional-client-scope";
+    pub const CONDITIONAL_SUB_FLOW_EXECUTED: &str = "conditional-sub-flow-executed";
     pub const USERNAME_PASSWORD_FORM: &str = "auth-username-password-form";
     pub const USERNAME_FORM: &str = "auth-username-form";
     pub const PASSWORD_FORM: &str = "auth-password-form";
@@ -159,6 +163,30 @@ pub mod authenticator {
         /// `conditional-credential`: whether the user must (`true`) or must not (`false`) have
         /// one of the credentials.
         pub const INCLUDED: &str = "included";
+        /// Conditions: inverts the result.
+        pub const NEGATE: &str = "negate";
+        /// `conditional-user-role`: a realm role by name, or a client role as `client.role`.
+        pub const ROLE: &str = "role";
+        /// `conditional-user-attribute`: the attribute, built-in profile attributes included.
+        pub const ATTRIBUTE: &str = "attribute";
+        /// `conditional-user-attribute`: the value one of the attribute's values has to be.
+        pub const EXPECTED_VALUE: &str = "expected_value";
+        /// `conditional-user-attribute`: whether `expected_value` is a regular expression the
+        /// whole value has to match.
+        pub const REGEX: &str = "regex";
+        /// `conditional-client-scope`: the client scope the client has to be requesting.
+        pub const CLIENT_SCOPE: &str = "client_scope";
+        /// `conditional-sub-flow-executed`: the name of the sub-flow.
+        pub const SUB_FLOW: &str = "sub_flow";
+        /// `conditional-sub-flow-executed`: one of the [`check_result`](super::check_result)
+        /// values.
+        pub const CHECK_RESULT: &str = "check_result";
+    }
+
+    /// Values of [`config::CHECK_RESULT`].
+    pub mod check_result {
+        pub const EXECUTED: &str = "executed";
+        pub const NOT_EXECUTED: &str = "not-executed";
     }
 }
 
@@ -205,6 +233,8 @@ pub mod separator {
     pub const SPACE_DELIMITED: &str = " ";
     /// Between local part and domain of an e-mail address.
     pub const EMAIL_DOMAIN: char = '@';
+    /// Between client id and role name in a client role reference (`client.role`).
+    pub const CLIENT_ROLE: char = '.';
     /// Between the labels of a domain name.
     pub const DOMAIN_LABEL: char = '.';
     /// Before each field of a PHC string (`$<algorithm>$...`).
