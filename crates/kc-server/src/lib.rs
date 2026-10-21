@@ -10,6 +10,7 @@ mod keys;
 mod management;
 mod outbound;
 mod paths;
+mod provider_http;
 mod routes;
 mod state;
 pub mod telemetry;
@@ -21,6 +22,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::middleware::from_fn;
 use axum::routing::{get, post};
+use kc_broker::vocabulary::path as broker_path;
 use kc_cache::{CachedStore, InvalidationBus};
 use kc_storage::{StorageError, StorageResult, Store};
 use kc_storage_memory::MemoryStore;
@@ -36,6 +38,7 @@ pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route};
+pub use crate::provider_http::ProviderHttp;
 use crate::routes::{cors, login, logout, oidc};
 pub use crate::state::{AppState, OidcServices};
 use crate::telemetry::CacheStatistics;
@@ -106,6 +109,14 @@ pub fn app(state: AppState) -> Router {
         .route(
             &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::LOGOUT]),
             post(logout::confirm),
+        )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::ENDPOINT,
+            ]),
+            get(login::broker_endpoint),
         )
         .route(
             &protocol(paths::oidc::USERINFO),

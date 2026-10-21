@@ -53,7 +53,8 @@ impl BrokerError {
         }
     }
 
-    pub(crate) fn unavailable(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+    /// For [`HttpClient`](crate::HttpClient) adapters: no answer arrived.
+    pub fn unavailable(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         Self::new(BrokerErrorKind::Unavailable, source)
     }
 

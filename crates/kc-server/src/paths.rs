@@ -8,6 +8,7 @@ pub(crate) const METRICS: &str = "/metrics";
 pub(crate) mod param {
     pub(crate) const TENANT: &str = "tenant";
     pub(crate) const REALM: &str = "realm";
+    pub(crate) const ALIAS: &str = "alias";
 }
 
 /// Prefix of tenant routes in path resolution mode.
@@ -15,6 +16,8 @@ pub(crate) const TENANT_SCOPE: &str = "/t/{tenant}";
 pub(crate) const TENANT_SEGMENT: &str = "t";
 pub(crate) const REALM_SCOPE: &str = "/realms/{realm}";
 pub(crate) const REALMS_SEGMENT: &str = "realms";
+/// An identity provider alias, below [`kc_broker::vocabulary::path::BROKER`].
+pub(crate) const ALIAS_SEGMENT: &str = "/{alias}";
 
 /// Relative to a realm.
 pub(crate) const DISCOVERY: &str = "/.well-known/openid-configuration";

@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_authn::{FlowEngine, RequiredActions, builtin};
+use kc_broker::{Broker, Connectors, OidcConnector};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
 use kc_model::{Realm, Tenant, TenantName};
@@ -13,10 +14,11 @@ use kc_storage::Store;
 use kc_theme::{PageRenderer, Theme};
 
 use crate::backchannel::HttpBackchannelNotifier;
-use crate::config::ServerConfig;
+use crate::config::{BrokeringConfig, ServerConfig};
 use crate::error::ApiError;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
+use crate::provider_http::ProviderHttp;
 
 /// Realms whose parsed keys are kept in memory.
 const KEY_RING_CAPACITY: u64 = 10_000;
@@ -66,8 +68,8 @@ impl Default for OidcServices {
 }
 
 impl OidcServices {
-    /// The defaults, with remote client JWK Sets fetched and logout tokens sent over HTTP when
-    /// configured.
+    /// The defaults, with remote client JWK Sets fetched, logout tokens sent and identity
+    /// providers reached over HTTP when configured.
     pub fn for_config(config: &ServerConfig) -> reqwest::Result<Self> {
         let jwks = config.client_jwks.clone().map(HttpJwks::new).transpose()?;
         let backchannel = config
@@ -75,13 +77,26 @@ impl OidcServices {
             .clone()
             .map(HttpBackchannelNotifier::new)
             .transpose()?;
+        let broker = config.brokering.as_ref().map(broker).transpose()?;
         let defaults = Self::default();
         Ok(Self {
-            jwks: jwks.map_or(defaults.jwks, |remote| Arc::new(remote)),
-            backchannel: backchannel.map_or(defaults.backchannel, |http| Arc::new(http)),
+            jwks: jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote)),
+            backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
+            login: broker.map_or(defaults.login.clone(), |broker| {
+                defaults.login.clone().with_broker(broker)
+            }),
             ..defaults
         })
     }
+}
+
+/// Identity providers over HTTP, their keys cached like clients' keys.
+fn broker(config: &BrokeringConfig) -> reqwest::Result<Broker> {
+    let connector = OidcConnector::new(
+        Arc::new(ProviderHttp::new(config.clone())?),
+        Arc::new(HttpJwks::new(config.jwks())?),
+    );
+    Ok(Broker::new(Connectors::new(Arc::new(connector))))
 }
 
 impl AppState {

@@ -1,8 +1,9 @@
+use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::extract::rejection::RawFormRejection;
-use axum::extract::{RawForm, RawQuery, State};
+use axum::extract::{Path, RawForm, RawQuery, State};
 use axum::http::header::{
     ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE,
 };
@@ -16,7 +17,7 @@ use kc_crypto::KeyRing;
 use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::link;
 use kc_login::{Browser, Cookies, Identity, Login, LoginFlow, Outcome};
-use kc_model::{AuthenticationSessionId, Locale, Realm, Secret, StringMap, Timestamp};
+use kc_model::{Alias, AuthenticationSessionId, Locale, Realm, Secret, StringMap, Timestamp};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
@@ -29,7 +30,7 @@ use super::cors::with_headers;
 use super::{csp, mail};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths::{DEVICE, LOGIN_ACTIONS, login_actions, separator};
+use crate::paths::{DEVICE, LOGIN_ACTIONS, login_actions, param as path_param, separator};
 use crate::state::AppState;
 
 mod cookie_name {
@@ -502,6 +503,35 @@ async fn open_link(
 }
 
 /// The session a login action names in its query.
+/// Where identity providers send the browser back to.
+pub(crate) async fn broker_endpoint(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let alias = path
+        .get(path_param::ALIAS)
+        .and_then(|alias| Alias::parse(alias).ok());
+    let params =
+        Params::parse(form_urlencoded::parse(query.unwrap_or_default().as_bytes()).into_owned());
+    let login = match (alias, params) {
+        (Some(alias), Ok(params)) => {
+            let cookies = BrowserCookies::of(&headers);
+            Box::pin(state.oidc().login.broker_endpoint(
+                site.browser(request.tx.as_ref(), &cookies),
+                &alias,
+                &params,
+            ))
+            .await?
+        }
+        _ => Login::error(Message::InvalidRequest),
+    };
+    respond(&state, request, &headers, &site, login).await
+}
+
 fn session_of(query: Option<String>) -> Option<AuthenticationSessionId> {
     form_urlencoded::parse(query.unwrap_or_default().as_bytes())
         .find(|(name, _)| name == login_actions::SESSION)

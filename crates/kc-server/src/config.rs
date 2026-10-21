@@ -46,6 +46,8 @@ mod defaults {
     pub(super) const BACKCHANNEL_ATTEMPTS: NonZeroU32 =
         NonZeroU32::new(3).expect("three attempts are not zero");
     pub(super) const BACKCHANNEL_BACKOFF_MILLIS: u64 = 500;
+    pub(super) const BROKERING_TIMEOUT_SECS: u64 = 10;
+    pub(super) const BROKERING_MAX_BYTES: usize = 256 * 1024;
 }
 
 /// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
@@ -66,6 +68,8 @@ pub struct ServerConfig {
     pub client_jwks: Option<ClientJwksConfig>,
     /// Delivery of logout tokens to clients; `None` sends none.
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
+    /// Talking to identity providers; `None` turns brokering off.
+    pub brokering: Option<BrokeringConfig>,
 }
 
 impl ServerConfig {
@@ -104,6 +108,7 @@ impl Default for ServerConfig {
             telemetry: TelemetryConfig::default(),
             client_jwks: Some(ClientJwksConfig::default()),
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
+            brokering: Some(BrokeringConfig::default()),
         }
     }
 }
@@ -207,6 +212,39 @@ impl From<CacheConfig> for kc_cache::CacheConfig {
 pub struct BootstrapConfig {
     pub admin_username: Option<Username>,
     pub admin_password: Option<Secret>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BrokeringConfig {
+    /// Allows `http` URLs of providers besides `https` (for development).
+    pub allow_http: bool,
+    /// Per request to a provider.
+    pub timeout_secs: u64,
+    /// Largest answer read from a provider.
+    pub max_bytes: usize,
+}
+
+impl Default for BrokeringConfig {
+    fn default() -> Self {
+        Self {
+            allow_http: false,
+            timeout_secs: defaults::BROKERING_TIMEOUT_SECS,
+            max_bytes: defaults::BROKERING_MAX_BYTES,
+        }
+    }
+}
+
+impl BrokeringConfig {
+    /// How providers' JWK Sets are fetched: like clients', within these limits.
+    pub fn jwks(&self) -> ClientJwksConfig {
+        ClientJwksConfig {
+            allow_http: self.allow_http,
+            timeout_secs: self.timeout_secs,
+            max_bytes: self.max_bytes,
+            ..ClientJwksConfig::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

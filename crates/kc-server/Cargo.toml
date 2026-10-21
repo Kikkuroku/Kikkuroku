@@ -17,6 +17,7 @@ kc-admin-api.workspace = true
 kc-cache.workspace = true
 kc-core.workspace = true
 kc-authn.workspace = true
+kc-broker.workspace = true
 kc-crypto.workspace = true
 kc-email.workspace = true
 kc-login.workspace = true
@@ -57,6 +58,7 @@ otel = [
 ]
 
 [dev-dependencies]
+kc-broker = { workspace = true, features = ["testkit"] }
 figment = { workspace = true, features = ["test"] }
 http-body-util.workspace = true
 kc-email = { workspace = true, features = ["testkit"] }

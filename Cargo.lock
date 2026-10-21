@@ -1860,6 +1860,7 @@ dependencies = [
  "http-body-util",
  "kc-admin-api",
  "kc-authn",
+ "kc-broker",
  "kc-cache",
  "kc-core",
  "kc-crypto",
