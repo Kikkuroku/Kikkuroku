@@ -1,0 +1,219 @@
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_model::{Client, SessionKind, UserId, UserSession, UserSessionId};
+
+use super::backchannel::BackchannelTarget;
+use super::frontchannel::FrontchannelTarget;
+use crate::endpoint::EndpointContext;
+use crate::error::OAuthResult;
+
+/// Which of a user's sessions a logout ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionScope {
+    /// Online sessions; offline sessions keep backing offline tokens.
+    Online,
+    /// Online and offline sessions.
+    All,
+}
+
+/// The sessions a logout ended and the clients to tell, one target per ended client session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LoggedOut {
+    pub sessions: Vec<UserSession>,
+    pub backchannel: Vec<BackchannelTarget>,
+    pub frontchannel: Vec<FrontchannelTarget>,
+}
+
+/// Ends `session` and its client sessions; a missing or expired session ends nothing. The
+/// clients are to be told after the transaction committed.
+pub async fn log_out_session(
+    ctx: &EndpointContext<'_>,
+    session: UserSessionId,
+) -> OAuthResult<LoggedOut> {
+    match ctx
+        .tx
+        .user_sessions()
+        .get(ctx.realm.context(), session, ctx.issuer.now)
+        .await?
+    {
+        Some(session) => end(ctx, session).await,
+        None => Ok(LoggedOut::default()),
+    }
+}
+
+/// Ends the user's sessions in `scope` like [`log_out_session`], oldest first.
+pub async fn log_out_user(
+    ctx: &EndpointContext<'_>,
+    user: UserId,
+    scope: SessionScope,
+) -> OAuthResult<LoggedOut> {
+    let sessions = ctx
+        .tx
+        .user_sessions()
+        .list_for_user(ctx.realm.context(), user, ctx.issuer.now)
+        .await?;
+    stream::iter(
+        sessions
+            .into_iter()
+            .filter(|session| scope.includes(session.kind)),
+    )
+    .then(|session| end(ctx, session))
+    .try_fold(LoggedOut::default(), |all, ended| async move {
+        Ok(all.and(ended))
+    })
+    .await
+}
+
+async fn end(ctx: &EndpointContext<'_>, session: UserSession) -> OAuthResult<LoggedOut> {
+    let tx = ctx.tx;
+    let realm = ctx.realm.context();
+    let client_sessions = tx
+        .client_sessions()
+        .list_for_session(realm, session.id, ctx.issuer.now)
+        .await?;
+    let clients: Vec<Client> = stream::iter(client_sessions)
+        .then(
+            |client_session| async move { tx.clients().get(realm, client_session.client_id).await },
+        )
+        .try_filter_map(|client| async move { Ok(client) })
+        .try_collect()
+        .await?;
+    tx.user_sessions().delete(realm, session.id).await?;
+    Ok(LoggedOut::ended(session, &clients))
+}
+
+impl SessionScope {
+    fn includes(self, kind: SessionKind) -> bool {
+        matches!(
+            (self, kind),
+            (Self::All, _) | (Self::Online, SessionKind::Online)
+        )
+    }
+}
+
+impl LoggedOut {
+    /// `session` ended, and with it the parts `clients` had in it.
+    fn ended(session: UserSession, clients: &[Client]) -> Self {
+        Self {
+            backchannel: clients
+                .iter()
+                .filter_map(|client| BackchannelTarget::of(client, &session))
+                .collect(),
+            frontchannel: clients
+                .iter()
+                .filter_map(|client| FrontchannelTarget::of(client, &session))
+                .collect(),
+            sessions: vec![session],
+        }
+    }
+
+    #[must_use]
+    fn and(self, other: Self) -> Self {
+        Self {
+            sessions: self.sessions.into_iter().chain(other.sessions).collect(),
+            backchannel: self
+                .backchannel
+                .into_iter()
+                .chain(other.backchannel)
+                .collect(),
+            frontchannel: self
+                .frontchannel
+                .into_iter()
+                .chain(other.frontchannel)
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use kc_model::{
+        BackchannelLogout, ClientId, OidcSettings, RealmContext, RealmId, TenantContext, TenantId,
+    };
+    use url::Url;
+
+    use super::*;
+
+    fn realm() -> RealmContext {
+        TenantContext::new(TenantId::generate()).realm(RealmId::generate())
+    }
+
+    fn client(realm: RealmContext, client_id: &str, settings: OidcSettings) -> Client {
+        Client::new(ClientId::generate(), realm, client_id.parse().unwrap()).with_oidc(settings)
+    }
+
+    fn session(realm: RealmContext) -> UserSession {
+        let now = Utc::now();
+        UserSession::new(
+            UserSessionId::generate(),
+            realm,
+            UserId::generate(),
+            SessionKind::Online,
+            now,
+            now,
+        )
+    }
+
+    #[test]
+    fn clients_are_told_through_the_channels_they_registered() {
+        let realm = realm();
+        let backchannel = BackchannelLogout {
+            url: Url::parse("https://api.example/logout").unwrap(),
+            session_required: true,
+            revoke_offline_sessions: false,
+        };
+        let frontchannel = Url::parse("https://web.example/logout").unwrap();
+        let clients = [
+            client(realm, "plain", OidcSettings::default()),
+            client(
+                realm,
+                "api",
+                OidcSettings {
+                    backchannel_logout: Some(backchannel.clone()),
+                    ..OidcSettings::default()
+                },
+            ),
+            client(
+                realm,
+                "web",
+                OidcSettings {
+                    frontchannel_logout_url: Some(frontchannel.clone()),
+                    backchannel_logout: Some(backchannel.clone()),
+                    ..OidcSettings::default()
+                },
+            ),
+        ];
+        let session = session(realm);
+        let logged_out = LoggedOut::ended(session.clone(), &clients);
+        let backchannel_clients: Vec<&str> = logged_out
+            .backchannel
+            .iter()
+            .map(|target| target.client.client_id.as_str())
+            .collect();
+        assert_eq!(backchannel_clients, ["api", "web"]);
+        let [web] = logged_out.frontchannel.as_slice() else {
+            panic!("expected one front-channel target");
+        };
+        assert_eq!(web.client.client_id, "web");
+        assert_eq!(web.url, frontchannel);
+        assert!(
+            logged_out
+                .backchannel
+                .iter()
+                .all(|target| target.session == session.id
+                    && target.user == session.user_id
+                    && target.settings == backchannel)
+        );
+
+        let both = logged_out.clone().and(logged_out);
+        assert_eq!(both.sessions.len(), 2);
+        assert_eq!(both.backchannel.len(), 4);
+    }
+
+    #[test]
+    fn offline_sessions_survive_online_logout() {
+        assert!(SessionScope::Online.includes(SessionKind::Online));
+        assert!(!SessionScope::Online.includes(SessionKind::Offline));
+        assert!(SessionScope::All.includes(SessionKind::Offline));
+    }
+}
