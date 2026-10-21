@@ -14,6 +14,8 @@ kc-crypto = { path = "crates/kc-crypto" }
 kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
+kc-theme = { path = "crates/kc-theme" }
+kc-authn = { path = "crates/kc-authn" }
 kc-server = { path = "crates/kc-server" }
 kc-storage = { path = "crates/kc-storage" }
 kc-storage-memory = { path = "crates/kc-storage-memory" }
@@ -30,9 +32,13 @@ figment = { version = "0.10", features = ["env", "toml"] }
 http-body-util = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 imbl = "7"
+minijinja = { version = "3.0", features = ["serde"] }
 moka = { version = "0.12", features = ["sync"] }
 percent-encoding = "2.3"
+regex = "1.11"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "stream"] }
+sea-query = { version = "1.0", default-features = false, features = ["backend-postgres", "derive", "with-chrono", "with-json", "with-uuid"] }
+sea-query-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "with-chrono", "with-json", "with-uuid"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false }
