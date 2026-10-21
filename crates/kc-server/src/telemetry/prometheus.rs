@@ -1,6 +1,9 @@
-use std::sync::LazyLock;
+use std::fmt;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use kc_cache::{CacheStats, CachedStore};
+use kc_storage::Store;
 use metrics_exporter_prometheus::{Matcher, PrometheusBuilder, PrometheusHandle};
 
 use super::TelemetryError;
@@ -27,10 +30,22 @@ fn describe() {
     }
 }
 
-/// The Prometheus registry of the process.
-#[derive(Debug, Clone)]
+/// Statistics of a cache, sampled whenever metrics are rendered.
+pub trait CacheStatistics: Send + Sync {
+    fn stats(&self) -> CacheStats;
+}
+
+impl<S: Store> CacheStatistics for CachedStore<S> {
+    fn stats(&self) -> CacheStats {
+        Self::stats(self)
+    }
+}
+
+/// The Prometheus registry of the process and the sources sampled when it is rendered.
+#[derive(Clone)]
 pub struct Metrics {
     handle: PrometheusHandle,
+    cache: Option<Arc<dyn CacheStatistics>>,
 }
 
 impl Metrics {
@@ -41,17 +56,44 @@ impl Metrics {
     pub fn install() -> Result<Self, TelemetryError> {
         RECORDER
             .clone()
-            .map(|handle| Self { handle })
+            .map(|handle| Self {
+                handle,
+                cache: None,
+            })
             .map_err(TelemetryError::recorder)
+    }
+
+    #[must_use]
+    pub fn with_cache(self, cache: Arc<dyn CacheStatistics>) -> Self {
+        Self {
+            cache: Some(cache),
+            ..self
+        }
     }
 
     /// All metrics in the Prometheus text exposition format.
     pub fn render(&self) -> String {
+        self.cache
+            .iter()
+            .for_each(|cache| record_cache(cache.stats()));
         self.handle.render()
     }
 
     /// Drains buffered histogram samples, bounding memory between scrapes.
     pub fn run_upkeep(&self) {
         self.handle.run_upkeep();
+    }
+}
+
+fn record_cache(stats: CacheStats) {
+    metrics::counter!(metric::CACHE_HITS).absolute(stats.hits);
+    metrics::counter!(metric::CACHE_MISSES).absolute(stats.misses);
+}
+
+impl fmt::Debug for Metrics {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Metrics")
+            .field("cache", &self.cache.is_some())
+            .finish_non_exhaustive()
     }
 }

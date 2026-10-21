@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use kc_crypto::KeyRing;
-use kc_model::{Client, Timestamp};
+use kc_model::{Client, EventKind, GrantType, Timestamp};
 use kc_oidc::authorize::push;
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
 use kc_oidc::endpoint::{
@@ -23,6 +23,7 @@ use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{OIDC, oidc};
 use crate::state::AppState;
+use crate::telemetry;
 
 /// Cache directives of responses carrying tokens or token information (RFC 6749 5.1).
 mod cache {
@@ -146,6 +147,15 @@ fn no_store<T: IntoResponse>(body: T) -> impl IntoResponse {
     )
 }
 
+fn error_code<T>(result: &Result<T, ApiError>) -> Option<&'static str> {
+    result.as_ref().err().map(ApiError::code)
+}
+
+fn counted<T>(kind: EventKind, result: Result<T, ApiError>) -> Result<T, ApiError> {
+    telemetry::login_event(kind, error_code(&result));
+    result
+}
+
 pub(crate) async fn discovery(
     State(state): State<AppState>,
     request: RealmRequest,
@@ -181,8 +191,14 @@ pub(crate) async fn token(
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
     let protocol = Protocol::load(&state, &request).await?;
+    let params = form(body);
+    let grant = params
+        .as_ref()
+        .ok()
+        .and_then(|params| params.get(param::GRANT_TYPE))
+        .and_then(GrantType::parse);
     let (client, result) = async {
-        let params = match form(body) {
+        let params = match params {
             Ok(params) => params,
             Err(err) => return (None, Err(err)),
         };
@@ -204,9 +220,9 @@ pub(crate) async fn token(
         (Some(client), response)
     }
     .await;
-    let response = settle(request.tx, result)
-        .await
-        .map(|response| no_store(Json(response)));
+    let settled = settle(request.tx, result).await;
+    telemetry::token_request(grant, error_code(&settled));
+    let response = settled.map(|response| no_store(Json(response)));
     Ok(with_cors(&headers, client.as_ref(), response))
 }
 
@@ -273,8 +289,7 @@ pub(crate) async fn introspection(
         .await
     }
     .await;
-    settle(request.tx, result)
-        .await
+    counted(EventKind::IntrospectToken, settle(request.tx, result).await)
         .map(|introspection| no_store(Json(introspection.into_json())))
 }
 
@@ -304,7 +319,8 @@ pub(crate) async fn revocation(
         (Some(client), revoked)
     }
     .await;
-    let response = settle(request.tx, result).await.map(|()| StatusCode::OK);
+    let response =
+        counted(EventKind::RevokeToken, settle(request.tx, result).await).map(|()| StatusCode::OK);
     Ok(with_cors(&headers, client.as_ref(), response))
 }
 
@@ -320,8 +336,7 @@ pub(crate) async fn user_info(
     }
     .await;
     let client = result.as_ref().ok().map(|info| info.client.clone());
-    let response = settle(request.tx, result)
-        .await
+    let response = counted(EventKind::UserInfoRequest, settle(request.tx, result).await)
         .map(|info| no_store(Json(Value::Object(info.claims))));
     Ok(with_cors(&headers, client.as_ref(), response))
 }

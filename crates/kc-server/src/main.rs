@@ -8,7 +8,7 @@ use chrono::Utc;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{LogConfig, LogFormat};
 use kc_server::telemetry::Metrics;
-use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_store};
+use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing_appender::non_blocking::NonBlocking;
@@ -37,14 +37,19 @@ fn main() -> ExitCode {
 
 async fn run(config: ServerConfig) -> Result<(), BoxError> {
     let metrics = Metrics::install()?;
-    let store = open_store(&config.storage, config.cache).await?;
+    let storage = open_storage(&config.storage, config.cache).await?;
     bootstrap(
-        store.as_ref(),
+        storage.store.as_ref(),
         &config.tenancy.system_tenant,
         &config.bootstrap,
         Utc::now(),
     )
     .await?;
+    let metrics = storage
+        .cache
+        .clone()
+        .into_iter()
+        .fold(metrics, Metrics::with_cache);
     let oidc = OidcServices::for_config(&config)?;
     let public = TcpListener::bind(config.http.bind).await?;
     let management = TcpListener::bind(config.management.bind).await?;
@@ -57,13 +62,13 @@ async fn run(config: ServerConfig) -> Result<(), BoxError> {
     let shutdown = CancellationToken::new();
     let signals = tokio::spawn(cancel_on_signal(shutdown.clone()));
     let purge = jobs::spawn_purge(
-        store.clone(),
+        storage.store.clone(),
         Duration::from_secs(config.jobs.purge_interval_secs),
         shutdown.clone(),
     );
     let upkeep =
         jobs::spawn_metrics_upkeep(metrics.clone(), Metrics::UPKEEP_INTERVAL, shutdown.clone());
-    let state = AppState::new(store, config).with_oidc(oidc);
+    let state = AppState::new(storage.store, config).with_oidc(oidc);
     let (public, management) = tokio::join!(
         listen(public, app(state.clone()), shutdown.clone()),
         listen(management, management_app(state, metrics), shutdown),

@@ -63,6 +63,11 @@ impl ApiError {
         )
     }
 
+    /// The `error` code of the response.
+    pub(crate) const fn code(&self) -> &'static str {
+        self.error
+    }
+
     pub(crate) fn unavailable(description: impl Into<Cow<'static, str>>) -> Self {
         Self::new(
             StatusCode::SERVICE_UNAVAILABLE,

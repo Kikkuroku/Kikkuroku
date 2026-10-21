@@ -1,18 +1,20 @@
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_model::{RealmId, Tenant, TenantId};
 use kc_server::config::{CacheConfig, ManagementConfig, StorageConfig};
 use kc_server::telemetry::Metrics;
-use kc_server::{AppState, ServerConfig, app, management_app, open_store};
+use kc_server::{AppState, ServerConfig, app, management_app, open_storage};
 use tower::ServiceExt;
 
 const CERTS: &str = "/t/acme/realms/main/protocol/openid-connect/certs";
 const CERTS_ROUTE: &str = "/t/{tenant}/realms/{realm}/protocol/openid-connect/certs";
+const TOKEN: &str = "/t/acme/realms/main/protocol/openid-connect/token";
+const FORM: &str = "application/x-www-form-urlencoded";
 
 struct Server {
     public: Router,
@@ -20,7 +22,7 @@ struct Server {
 }
 
 async fn server(config: ServerConfig) -> Server {
-    let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
+    let storage = open_storage(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
@@ -29,7 +31,7 @@ async fn server(config: ServerConfig) -> Server {
         .await
         .unwrap();
     provision_tenant(
-        store.as_ref(),
+        storage.store.as_ref(),
         tenant,
         realm_id,
         "main".parse().unwrap(),
@@ -37,10 +39,15 @@ async fn server(config: ServerConfig) -> Server {
     )
     .await
     .unwrap();
-    let state = AppState::new(store, config);
+    let metrics = storage
+        .cache
+        .clone()
+        .into_iter()
+        .fold(Metrics::install().unwrap(), Metrics::with_cache);
+    let state = AppState::new(storage.store, config);
     Server {
         public: app(state.clone()),
-        management: management_app(state, Metrics::install().unwrap()),
+        management: management_app(state, metrics),
     }
 }
 
@@ -139,6 +146,8 @@ async fn metrics_endpoint_renders_the_prometheus_text_format() {
             .body
             .contains("# TYPE http_server_request_duration_seconds histogram")
     );
+    assert!(sample(&metrics.body, "kc_cache_hits_total", &[]).is_some());
+    assert!(sample(&metrics.body, "kc_cache_misses_total", &[]).is_some());
 }
 
 #[tokio::test]
@@ -189,4 +198,24 @@ async fn http_metrics_label_routes_by_template() {
     );
     assert!(!metrics.contains("/t/acme"), "{metrics}");
     assert!(!metrics.contains("/no/such/path"), "{metrics}");
+}
+
+#[tokio::test]
+async fn token_endpoint_calls_count_as_login_events() {
+    let server = server(ServerConfig::default()).await;
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(TOKEN)
+        .header(CONTENT_TYPE, FORM)
+        .body(Body::from("grant_type=client_credentials&client_id=nobody"))
+        .unwrap();
+    assert!(call(&server.public, request).await.status.is_client_error());
+    let metrics = get(&server.management, "/metrics").await.body;
+    let failed = sample(
+        &metrics,
+        "kc_login_events_total",
+        &[r#"event="client_login""#],
+    )
+    .unwrap_or_else(|| panic!("{metrics}"));
+    assert!(!failed.contains(r#"error="""#), "{failed}");
 }

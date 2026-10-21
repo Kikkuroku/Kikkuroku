@@ -12,6 +12,7 @@ mod state;
 pub mod telemetry;
 pub mod tenancy;
 
+use std::fmt;
 use std::sync::Arc;
 
 use axum::Router;
@@ -32,6 +33,7 @@ pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route};
 use crate::routes::{cors, login, oidc};
 pub use crate::state::{AppState, OidcServices};
+use crate::telemetry::CacheStatistics;
 use crate::tenancy::TenantResolution;
 
 /// All HTTP routes of the public listener.
@@ -85,6 +87,23 @@ pub fn app(state: AppState) -> Router {
         .with_state(state)
 }
 
+/// An opened storage backend.
+#[derive(Clone)]
+pub struct Storage {
+    pub store: Arc<dyn Store>,
+    /// Statistics of the cache in front of `store`, when enabled.
+    pub cache: Option<Arc<dyn CacheStatistics>>,
+}
+
+impl fmt::Debug for Storage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Storage")
+            .field("store", &self.store)
+            .field("cached", &self.cache.is_some())
+            .finish()
+    }
+}
+
 /// The configured storage backend, migrated and wrapped in the cache when enabled.
 #[cfg_attr(
     not(feature = "postgres"),
@@ -93,10 +112,10 @@ pub fn app(state: AppState) -> Router {
         reason = "only the postgres backend connects asynchronously"
     )
 )]
-pub async fn open_store(
+pub async fn open_storage(
     storage: &StorageConfig,
     cache: Option<CacheConfig>,
-) -> StorageResult<Arc<dyn Store>> {
+) -> StorageResult<Storage> {
     match storage {
         StorageConfig::Memory => Ok(cached(MemoryStore::new(), cache)),
         #[cfg(feature = "postgres")]
@@ -125,9 +144,28 @@ impl std::fmt::Display for PostgresDisabled {
 #[cfg(not(feature = "postgres"))]
 impl std::error::Error for PostgresDisabled {}
 
-fn cached<S: Store>(store: S, cache: Option<CacheConfig>) -> Arc<dyn Store> {
+/// Like [`open_storage`], without the cache statistics.
+pub async fn open_store(
+    storage: &StorageConfig,
+    cache: Option<CacheConfig>,
+) -> StorageResult<Arc<dyn Store>> {
+    open_storage(storage, cache)
+        .await
+        .map(|storage| storage.store)
+}
+
+fn cached<S: Store>(store: S, cache: Option<CacheConfig>) -> Storage {
     match cache {
-        Some(config) => Arc::new(CachedStore::new(store, config.into())),
-        None => Arc::new(store),
+        Some(config) => {
+            let cached = Arc::new(CachedStore::new(store, config.into()));
+            Storage {
+                store: cached.clone(),
+                cache: Some(cached),
+            }
+        }
+        None => Storage {
+            store: Arc::new(store),
+            cache: None,
+        },
     }
 }

@@ -1,4 +1,4 @@
-//! Metrics: the Prometheus registry and the HTTP metrics layer. Metric labels have bounded
+//! Metrics and the hooks handlers call to count domain events. Metric labels have bounded
 //! values: never tenant, realm, client or user identifiers.
 
 pub(crate) mod http;
@@ -7,8 +7,65 @@ mod prometheus;
 
 use std::error::Error;
 use std::fmt;
+use std::time::Duration;
 
-pub use self::prometheus::Metrics;
+use kc_model::{EventKind, GrantType};
+use serde_json::Value;
+
+use self::names::{label, metric, value};
+pub use self::prometheus::{CacheStatistics, Metrics};
+
+/// Records a token endpoint call: an issued token on success, and a login event when the grant
+/// has one. `error` is the error code of a failed call.
+pub(crate) fn token_request(grant: Option<GrantType>, error: Option<&'static str>) {
+    if let (Some(grant), None) = (grant, error) {
+        metrics::counter!(metric::TOKENS_ISSUED, label::GRANT_TYPE => grant.as_str()).increment(1);
+    }
+    grant
+        .and_then(grant_event)
+        .into_iter()
+        .for_each(|kind| login_event(kind, error));
+}
+
+/// Counts a login event of `kind`; `error` is the error code of a failed call.
+pub(crate) fn login_event(kind: EventKind, error: Option<&'static str>) {
+    metrics::counter!(
+        metric::LOGIN_EVENTS,
+        label::EVENT => event_name(kind),
+        label::ERROR => error.unwrap_or(value::NO_ERROR),
+    )
+    .increment(1);
+}
+
+pub(crate) fn purge_succeeded(removed: u64, took: Duration) {
+    metrics::counter!(metric::PURGE_RUNS, label::OUTCOME => value::SUCCESS).increment(1);
+    metrics::counter!(metric::PURGE_REMOVED).increment(removed);
+    metrics::histogram!(metric::PURGE_DURATION).record(took);
+}
+
+pub(crate) fn purge_failed(took: Duration) {
+    metrics::counter!(metric::PURGE_RUNS, label::OUTCOME => value::FAILURE).increment(1);
+    metrics::histogram!(metric::PURGE_DURATION).record(took);
+}
+
+/// The event Keycloak emits for a token request with `grant`.
+const fn grant_event(grant: GrantType) -> Option<EventKind> {
+    match grant {
+        GrantType::AuthorizationCode => Some(EventKind::CodeToToken),
+        GrantType::RefreshToken => Some(EventKind::RefreshToken),
+        GrantType::ClientCredentials => Some(EventKind::ClientLogin),
+        GrantType::TokenExchange => Some(EventKind::TokenExchange),
+        GrantType::DeviceCode | GrantType::Ciba => None,
+    }
+}
+
+/// The stored (serialized) name of `kind`.
+fn event_name(kind: EventKind) -> String {
+    match serde_json::to_value(kind) {
+        Ok(Value::String(name)) => name,
+        _ => value::UNKNOWN_EVENT.to_owned(),
+    }
+}
 
 /// Telemetry could not be set up.
 #[derive(Debug)]
@@ -54,5 +111,19 @@ impl fmt::Display for TelemetryError {
 impl Error for TelemetryError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         Some(self.source.as_ref())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn events_are_labelled_with_their_stored_names() {
+        assert_eq!(event_name(EventKind::CodeToToken), "code_to_token");
+        assert_eq!(
+            grant_event(GrantType::ClientCredentials),
+            Some(EventKind::ClientLogin)
+        );
     }
 }

@@ -1,6 +1,6 @@
 use std::future::Future;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
 use futures::{StreamExt, TryStreamExt, stream};
@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
-use crate::telemetry::Metrics;
+use crate::telemetry::{self, Metrics};
 
 /// Periodically removes expired sessions, authentication sessions, single-use entries, revocations, initial access
 /// tokens and events past their realm's retention, in every tenant, until `shutdown` is
@@ -51,8 +51,13 @@ where
 }
 
 async fn purge_round(store: &dyn Store) {
-    if let Err(err) = purge_all(store).await {
-        tracing::warn!(error = %err, "purge failed");
+    let started = Instant::now();
+    match purge_all(store).await {
+        Ok(removed) => telemetry::purge_succeeded(removed, started.elapsed()),
+        Err(err) => {
+            telemetry::purge_failed(started.elapsed());
+            tracing::warn!(error = %err, "purge failed");
+        }
     }
 }
 
