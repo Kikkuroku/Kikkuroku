@@ -1,0 +1,102 @@
+# M7 — User profile validation (`kc-core::user_profile`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `UserProfileContext` (`REGISTRATION`, `UPDATE_PROFILE`, `ACCOUNT`, `USER_API`, `IDP_REVIEW`) | `ProfileContext` (`Registration`, `UpdateProfile`, `Account`, `Admin`, `IdentityProviderFirstLogin`) |
+| `UserProfileProvider.create(...)`, `validate()`, `create()` / `update()` | `UserProfile::validate(target, changes)` → `ProfileUpdate` (the new `User` and the changed attribute names) or every `FieldError`; nothing is stored |
+| `UserModel` or `null` for a new user | `ProfileTarget::Existing(&User)` / `ProfileTarget::New(NewUser { id, realm, created_at })` |
+| `AttributeMetadata` read/write/required predicates | `Access` (`Hidden`, `ReadOnly`, `Optional`, `Required`) per attribute from `UserProfile::attributes` |
+| `ValidationException.Error` (message key, parameters) | `FieldError`: attribute, typed `FieldErrorKind`, `message_key()`, `parameters()` (Keycloak's keys; `{0}` is the attribute's display name) |
+| `Validator` SPI with `ValidatorConfig` maps | one `ValueRule` per `Validation` variant; `CustomValidator` + `ValidatorRegistry` for `Validation::Custom` |
+| `double` validator | `Validation::Double` with `FiniteF64` bounds |
+| `local-date` (locale-dependent short format), `iso-date` | `Validation::LocalDate`: ISO 8601 `YYYY-MM-DD` only |
+| `DuplicateUsernameValidator`, `DuplicateEmailValidator` | left to the caller (storage); `FieldErrorKind::AlreadyInUse` renders `usernameExistsMessage` / `emailExistsMessage` |
+
+## Submitted changes
+
+`AttributeChanges` maps attribute names to values. An attribute left out keeps its current
+value; an empty list, or one with blank values only, clears it. Blank values are dropped;
+usernames and e-mail addresses are trimmed and lower-cased (the `Username` and `Email` types
+do the same). Values are compared as multisets.
+
+## Access
+
+Permissions work as in Keycloak: a role may edit with `edit`, view with `view` or `edit`;
+username and e-mail without any permissions are open to both roles. Username and e-mail
+follow Keycloak's built-in conditions on top of that:
+
+| | username | e-mail |
+|-|----------|--------|
+| `EmailUsage::AsUsername` | never editable; shown read-only in `Account` and `Admin`, hidden elsewhere | editable in `Registration`, `Admin` and for new users, otherwise only with `edit_username`; hidden in `UpdateProfile` without `edit_username` |
+| otherwise | editable for new users or with `edit_username`; hidden in `UpdateProfile` when not editable | editable |
+
+The identifying attribute of a new user (the username, or the e-mail when it is the username)
+stays editable whatever the permissions say, so registration always works. An attribute is
+required only where it is editable: by roles, or — when the requirement has scopes — only
+outside the admin context and when one of its scopes was requested
+(`UserProfile::with_requested_scopes`). Service accounts need nothing but a username. Scope
+selectors leave attributes out of the profile outside the admin context.
+
+## Validation
+
+- Every editable attribute is validated, changed or not, so incomplete profiles have to be
+  completed in self-service (`update-profile`, `verify-profile`).
+- Attributes the context may not edit must be left out or submitted unchanged (`ReadOnly`);
+  an empty attribute may receive its default value.
+- Single-valued attributes take at most one value (`ValueCount`, Keycloak's implicit
+  `multivalued` validator); a configurable `multivalued` validator is not ported.
+- Attributes without a length validation are limited to 2048 characters (Keycloak's
+  `DEFAULT_MAX_LENGTH_ATTRIBUTES`). The e-mail format check always applies to `email`.
+- Usernames and e-mail addresses must also fit `Username` / `Email`.
+- Defaults fill every attribute that ends up empty, editable or not.
+- Errors are collected over all attributes in display order, then the attributes outside the
+  profile by name; duplicates per attribute are reported once.
+
+### Differences per validation
+
+- `Length`: counts characters (Keycloak: UTF-16 units) of the trimmed value; `trim-disabled`
+  is not ported.
+- `Email`: Keycloak's local-part and domain grammar (64 / 255 characters); IP literals are
+  parsed, international domains are measured without punycode conversion; the SMTP
+  `allowutf8` check for non-ASCII local parts is not ported.
+- `Uri`: absolute `http`/`https` URLs, Keycloak's defaults; `allowedSchemes`, `allowFragment`
+  and `requireValidUrl` are not configurable; whitespace is rejected.
+- `Integer`: `i64`. `Double`: finite `f64`; `NaN` and infinities are not numbers.
+- `Pattern`: whole-value match in Rust `regex` syntax (no look-around or backreferences); an
+  invalid pattern rejects every value.
+- `UsernameNotIdnHomograph`: Latin and Common scripts only, as `Validation.isUsernameValid`.
+- `UsernameProhibitedCharacters`, `PersonNameProhibitedCharacters`: Keycloak's character sets;
+  Java's `\s`/`\h` whitespace classes become Unicode whitespace.
+- `Custom`: looked up in the `ValidatorRegistry`; an unregistered validator rejects every value
+  (`UnknownValidator`) instead of failing the request.
+
+## E-mail as username
+
+The username follows the e-mail address whenever the e-mail is set; a submitted username must
+equal the current or the resulting one. Changing the e-mail in `UpdateProfile` or `Account`
+marks it unverified; `Admin` keeps the flag; new users start unverified.
+
+## Attributes outside the profile
+
+Keycloak drops attributes it does not support. Here, changing an attribute that is not part of
+the profile is an error:
+
+- unmanaged, editable under the realm's `UnmanagedAttributes` policy: accepted (length-limited,
+  multi-valued, the name must be a valid `AttributeName`);
+- unmanaged and only visible (`AdminView` in the admin context): `ReadOnly`;
+- unmanaged and not visible, left out by a scope selector, or `firstName`/`lastName` without a
+  definition: `UnknownAttribute` (`updateReadOnlyAttributesRejectedMessage`).
+
+Username, e-mail, first and last name are never unmanaged. Attributes that are not submitted
+keep their values. A realm with localization offers `locale` in registration, account and
+admin unless the configuration defines it; its value must be a supported locale.
+
+## Not ported
+
+| Keycloak feature | Reason |
+|------------------|--------|
+| `UPDATE_EMAIL` context and the update-email feature's e-mail rules | the `update-email` action comes with M11 |
+| `SCIM` context | no SCIM |
+| Internal read-only attribute patterns (`kc.read.only`: `LDAP_ID`, `KERBEROS_PRINCIPAL`, ...) | typed fields instead of attributes; revisit with LDAP (M16) |
+| `user.attributes.` name prefix | legacy forms |
+| Organization member e-mail domain check | with organization flows (M15) |

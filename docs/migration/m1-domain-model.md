@@ -78,7 +78,7 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
 Keycloak keeps the declarative user profile as JSON inside a component. Here it is a typed
 realm setting: attributes are `AttributeDefinition`s with `ProfileRole` permissions, an optional
 `AttributeRequirement`, scope selectors and a list of `Validation`s (length, pattern, e-mail,
-URI, integer, date, options, the username/person-name character checks, or a custom
+URI, integer, double, date, options, the username/person-name character checks, or a custom
 validator). `UnmanagedAttributes` replaces `unmanagedAttributePolicy` (`Disabled` instead of an
 absent value). Display names are plain text, not `${message}` keys.
 

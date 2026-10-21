@@ -17,8 +17,9 @@ Code stays free of these explanations; this is where they live.
 | M7 — browser login | [m7-browser-login.md](m7-browser-login.md) |
 | M7 — authenticators and conditions | [m7-authenticators.md](m7-authenticators.md) |
 | M7 — logout | [m7-logout.md](m7-logout.md) |
-| M11 — e-mail | [m11-email.md](m11-email.md) |
+| M7 — user profile validation | [m7-user-profile.md](m7-user-profile.md) |
 | M10 — observability & operations | [m10-observability.md](m10-observability.md) |
+| M11 — e-mail | [m11-email.md](m11-email.md) |
 
 Ground rules for every stage:
 

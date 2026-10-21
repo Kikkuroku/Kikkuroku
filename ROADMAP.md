@@ -187,7 +187,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       *(lockout check in progress)*
 - [ ] Password policy as a pure check (length, character classes, not username/e-mail, pattern,
       history, expiry → `update-password`); hashing stays in `spawn_blocking`
-- [ ] User profile validation (pure): attribute changes against `UserProfileConfig` per context
+- [x] User profile validation (pure): attribute changes against `UserProfileConfig` per context
       (registration, update profile, admin, account) → field errors
 - [ ] `SsoDecision` (pure): reuse the SSO session or re-authenticate, from `prompt`, `max_age`,
       `id_token_hint`, requested ACR and achieved levels
@@ -530,7 +530,8 @@ Needs: M8, M11, M12; M7's validation engine.
 - [ ] Attribute groups and annotations (input types, hints) driving form rendering
 - [ ] Scope-dependent attributes and the `verify-profile` required action
 - [ ] `UnmanagedAttributes` policies enforced in admin and account APIs
-- [ ] `Validator` trait for `Validation::Custom`; username homograph (IDN) check
+- [x] `Validator` trait for `Validation::Custom`; username homograph (IDN) check *(done in M7:
+      `CustomValidator`, `ValidatorRegistry`)*
 - [ ] Admin API: profile configuration with consistency checks
 
 **LDAP** (`kc-federation-ldap`)
