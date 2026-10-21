@@ -20,18 +20,27 @@ impl From<StringMap> for Params {
 }
 
 impl Params {
+    /// The error names the parameter whose second occurrence comes first.
     pub fn parse(pairs: impl IntoIterator<Item = (String, String)>) -> OAuthResult<Self> {
-        pairs
+        let present: Vec<(String, String)> = pairs
             .into_iter()
             .filter(|(_, value)| !value.is_empty())
-            .try_fold(BTreeMap::new(), |params, (name, value)| {
-                if params.contains_key(&name) {
-                    Err(Reason::RepeatedParameter(name).into())
-                } else {
-                    Ok(params.into_iter().chain([(name, value)]).collect())
-                }
-            })
-            .map(Self)
+            .collect();
+        let first_seen: BTreeMap<&str, usize> = present
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(index, (name, _))| (name.as_str(), index))
+            .collect();
+        let repeated = present
+            .iter()
+            .enumerate()
+            .find(|(index, (name, _))| first_seen.get(name.as_str()) != Some(index))
+            .map(|(_, (name, _))| name.clone());
+        match repeated {
+            Some(name) => Err(Reason::RepeatedParameter(name).into()),
+            None => Ok(Self(present.into_iter().collect())),
+        }
     }
 
     pub fn get(&self, name: &str) -> Option<&str> {
@@ -51,6 +60,8 @@ impl Params {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
     use crate::vocabulary::param;
 
@@ -58,6 +69,37 @@ mod tests {
         raw.iter()
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn many_parameters_parse_quickly() {
+        const COUNT: usize = 100_000;
+        const BOUND: Duration = Duration::from_secs(5);
+        let names: Vec<String> = (0..COUNT).map(|i| format!("p{i}")).collect();
+        let distinct: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "1")).collect();
+        let start = Instant::now();
+        assert!(Params::parse(pairs(&distinct)).is_ok());
+        let repeated = [distinct.as_slice(), &[(names[0].as_str(), "2")]].concat();
+        assert_eq!(
+            Params::parse(pairs(&repeated)).unwrap_err().reason(),
+            &Reason::RepeatedParameter(names[0].clone())
+        );
+        assert!(start.elapsed() < BOUND, "took {:?}", start.elapsed());
+    }
+
+    #[test]
+    fn the_earliest_repetition_is_reported() {
+        let err = Params::parse(pairs(&[
+            (param::SCOPE, "a"),
+            (param::CODE, "b"),
+            (param::CODE, "c"),
+            (param::SCOPE, "d"),
+        ]))
+        .unwrap_err();
+        assert_eq!(
+            err.reason(),
+            &Reason::RepeatedParameter(param::CODE.to_owned())
+        );
     }
 
     #[test]
