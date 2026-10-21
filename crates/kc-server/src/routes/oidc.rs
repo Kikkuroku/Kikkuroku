@@ -175,6 +175,7 @@ pub(crate) async fn discovery(
         device_authorization: protocol.endpoint(oidc::DEVICE_AUTHORIZATION),
         userinfo: protocol.endpoint(oidc::USERINFO),
         jwks: protocol.endpoint(oidc::CERTS),
+        end_session: protocol.endpoint(oidc::LOGOUT),
     };
     Ok(Json(ProviderMetadata::new(
         &protocol.issuer,

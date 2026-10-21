@@ -145,6 +145,18 @@ async fn discovery_describes_the_realm() {
         format!("{issuer}/protocol/openid-connect/token")
     );
     assert_eq!(response.body["code_challenge_methods_supported"][0], "S256");
+    assert_eq!(
+        response.body["end_session_endpoint"],
+        format!("{issuer}/protocol/openid-connect/logout")
+    );
+    for supported in [
+        "frontchannel_logout_supported",
+        "frontchannel_logout_session_supported",
+        "backchannel_logout_supported",
+        "backchannel_logout_session_supported",
+    ] {
+        assert_eq!(response.body[supported], true, "{supported}");
+    }
     let scopes = response.body["scopes_supported"].as_array().unwrap();
     assert!(scopes.iter().any(|s| s == scope::OPENID));
     assert!(scopes.iter().any(|s| s == scope::OFFLINE_ACCESS));

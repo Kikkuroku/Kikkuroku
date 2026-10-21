@@ -36,10 +36,16 @@ pub struct Endpoints {
     pub device_authorization: String,
     pub userinfo: String,
     pub jwks: String,
+    /// RP-initiated logout.
+    pub end_session: String,
 }
 
 /// OpenID Provider metadata (OpenID Connect Discovery 1.0, RFC 8414).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the specifications define these metadata members as booleans"
+)]
 pub struct ProviderMetadata {
     pub issuer: String,
     pub authorization_endpoint: String,
@@ -50,6 +56,7 @@ pub struct ProviderMetadata {
     pub device_authorization_endpoint: String,
     pub userinfo_endpoint: String,
     pub jwks_uri: String,
+    pub end_session_endpoint: String,
     pub grant_types_supported: Vec<&'static str>,
     pub response_types_supported: Vec<&'static str>,
     pub subject_types_supported: Vec<&'static str>,
@@ -63,6 +70,10 @@ pub struct ProviderMetadata {
     pub response_modes_supported: Vec<&'static str>,
     pub prompt_values_supported: Vec<&'static str>,
     pub authorization_response_iss_parameter_supported: bool,
+    pub frontchannel_logout_supported: bool,
+    pub frontchannel_logout_session_supported: bool,
+    pub backchannel_logout_supported: bool,
+    pub backchannel_logout_session_supported: bool,
 }
 
 impl ProviderMetadata {
@@ -85,6 +96,7 @@ impl ProviderMetadata {
             device_authorization_endpoint: endpoints.device_authorization,
             userinfo_endpoint: endpoints.userinfo,
             jwks_uri: endpoints.jwks,
+            end_session_endpoint: endpoints.end_session,
             grant_types_supported: grant_types.into_iter().map(GrantType::as_str).collect(),
             response_types_supported: vec![metadata::RESPONSE_TYPE_CODE],
             subject_types_supported: vec![metadata::SUBJECT_TYPE_PUBLIC],
@@ -111,6 +123,10 @@ impl ProviderMetadata {
             ],
             prompt_values_supported: vec![prompt::NONE, prompt::LOGIN],
             authorization_response_iss_parameter_supported: true,
+            frontchannel_logout_supported: true,
+            frontchannel_logout_session_supported: true,
+            backchannel_logout_supported: true,
+            backchannel_logout_session_supported: true,
         }
     }
 }
