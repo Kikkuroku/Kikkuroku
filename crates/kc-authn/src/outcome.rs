@@ -1,5 +1,5 @@
 use kc_core::PolicyViolation;
-use kc_model::{Alias, MessageKey, Secret, User};
+use kc_model::{Alias, Email, MessageKey, Secret, User};
 
 use crate::notification::Notification;
 
@@ -93,6 +93,12 @@ pub enum Page {
     },
     /// Asks the user to accept the realm's terms and conditions.
     Terms,
+    /// Asks the user to open the link sent to `address`; answering the page asks for another
+    /// e-mail.
+    VerifyEmail {
+        address: Email,
+        message: Option<Message>,
+    },
     Error {
         message: Message,
     },
@@ -114,6 +120,10 @@ pub enum Message {
     AuthenticationFailed,
     InvalidRequest,
     AccessDenied,
+    /// An e-mail with further instructions is on its way.
+    EmailSent,
+    /// Another e-mail was asked for too soon after the last one.
+    ResendTooSoon,
 }
 
 impl Message {
@@ -132,6 +142,8 @@ impl Message {
             Self::AuthenticationFailed => message::AUTHENTICATION_FAILED,
             Self::InvalidRequest => message::INVALID_REQUEST,
             Self::AccessDenied => message::ACCESS_DENIED,
+            Self::EmailSent => message::EMAIL_SENT,
+            Self::ResendTooSoon => message::RESEND_TOO_SOON,
         }
     }
 }

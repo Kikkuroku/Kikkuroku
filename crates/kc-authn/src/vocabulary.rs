@@ -32,6 +32,8 @@ pub mod message {
     pub const AUTHENTICATION_FAILED: &str = "authenticationFailedMessage";
     pub const INVALID_REQUEST: &str = "invalidRequestMessage";
     pub const ACCESS_DENIED: &str = "access-denied";
+    pub const EMAIL_SENT: &str = "emailSentMessage";
+    pub const RESEND_TOO_SOON: &str = "emailSendCooldownMessage";
 }
 
 /// Authentication session notes.
@@ -42,6 +44,8 @@ pub mod note {
     pub const TOTP_SECRET: &str = "totp-secret";
     /// The name the user gave on an identifying form.
     pub const ATTEMPTED_USERNAME: &str = "attempted-username";
+    /// When the login last sent a verification e-mail, in seconds since the Unix epoch.
+    pub const VERIFY_EMAIL_SENT_AT: &str = "verify-email-sent-at";
 }
 
 /// Between the values of a multi-valued step configuration entry.

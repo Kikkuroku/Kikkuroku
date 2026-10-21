@@ -1,6 +1,7 @@
 mod password;
 mod terms;
 mod totp;
+mod verify_email;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -15,6 +16,7 @@ use kc_model::{Alias, AuthenticationSession, ProviderId, Realm, RequiredAction, 
 pub use self::password::UpdatePassword;
 pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;
+pub use self::verify_email::{RESEND_COOLDOWN, VerifyEmail};
 use crate::engine::FlowContext;
 use crate::error::AuthResult;
 use crate::form::Form;
@@ -121,6 +123,7 @@ impl RequiredActions {
                 id(required_action::TERMS_AND_CONDITIONS),
                 Arc::new(TermsAndConditions),
             )
+            .with(id(required_action::VERIFY_EMAIL), Arc::new(VerifyEmail))
     }
 
     #[must_use]

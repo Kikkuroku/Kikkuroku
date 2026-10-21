@@ -221,6 +221,17 @@ impl Fixture {
         user: User,
         answer: Option<Form>,
     ) -> ActionsResult {
+        self.actions_at(session, user, answer, Utc::now()).await
+    }
+
+    /// Runs the pending required actions as of `now`.
+    pub(crate) async fn actions_at(
+        &self,
+        session: AuthenticationSession,
+        user: User,
+        answer: Option<Form>,
+        now: Timestamp,
+    ) -> ActionsResult {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = tx
             .realms()
@@ -229,7 +240,7 @@ impl Fixture {
             .unwrap()
             .unwrap();
         let request = LoginRequest {
-            now: Utc::now(),
+            now,
             ip_address: None,
             sso: None,
         };
