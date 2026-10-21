@@ -21,6 +21,7 @@ pub enum Factor {
 
 /// The failure record and verdict after a failed login at `now` (Keycloak's brute-force
 /// detector, including quick-login detection and permanent lockout after temporary ones).
+/// Counters saturate instead of wrapping around.
 pub fn record_failure(
     previous: LoginFailures,
     policy: &BruteForcePolicy,
@@ -48,7 +49,7 @@ pub fn record_failure(
     } else {
         previous
     };
-    let failures = base.failures + 1;
+    let failures = base.failures.saturating_add(1);
     let factor_count = policy.failure_factor.get();
 
     let increment = to_delta(policy.wait_increment);
@@ -61,7 +62,8 @@ pub fn record_failure(
             }
             Backoff::Linear => {
                 increment
-                    * i32::try_from((failures + 1).saturating_sub(factor_count)).unwrap_or(i32::MAX)
+                    * i32::try_from(failures.saturating_add(1).saturating_sub(factor_count))
+                        .unwrap_or(i32::MAX)
             }
         }
     };
@@ -78,11 +80,14 @@ pub fn record_failure(
         wait.min(to_delta(policy.max_wait))
     };
 
-    let temporary_lockouts =
-        base.temporary_lockouts + u32::from(wait > TimeDelta::zero() && !quick);
+    let temporary_lockouts = base
+        .temporary_lockouts
+        .saturating_add(u32::from(wait > TimeDelta::zero() && !quick));
     let locks_temporarily =
         wait > TimeDelta::zero() && (quick || !permanent || temporary_lockouts <= max_temporary);
-    let second_factor_failures = base.second_factor_failures + u32::from(factor == Factor::Second);
+    let second_factor_failures = base
+        .second_factor_failures
+        .saturating_add(u32::from(factor == Factor::Second));
     let second_factor_exceeded = factor == Factor::Second
         && policy
             .max_second_factor_failures
@@ -190,6 +195,32 @@ mod tests {
             fail_every(&after_one, &[0, 10, 20, 100, 110, 120]).1,
             Verdict::PermanentlyLocked
         );
+    }
+
+    #[test]
+    fn counters_saturate() {
+        let worn = LoginFailures {
+            failures: u32::MAX,
+            second_factor_failures: u32::MAX,
+            temporary_lockouts: u32::MAX,
+            ..fresh()
+        };
+        let (record, verdict) = record_failure(
+            worn,
+            &policy(Lockout::Temporary),
+            Factor::Second,
+            None,
+            t(0),
+        );
+        assert_eq!(
+            (
+                record.failures,
+                record.second_factor_failures,
+                record.temporary_lockouts
+            ),
+            (u32::MAX, u32::MAX, u32::MAX)
+        );
+        assert!(matches!(verdict, Verdict::LockedUntil(_)));
     }
 
     #[test]
