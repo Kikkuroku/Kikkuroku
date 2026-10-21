@@ -2,15 +2,16 @@ use std::collections::BTreeSet;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
+use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
+use kc_model::realm::CredentialPolicies;
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, RealmId,
-    Tenant, TenantId, User, UserId,
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Realm,
+    RealmId, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
@@ -26,6 +27,10 @@ const FORM: &str = "application/x-www-form-urlencoded";
 const SESSION_MARKER: &str = "session=";
 
 async fn server() -> Router {
+    server_with(|realm| realm).await
+}
+
+async fn server_with(change: impl FnOnce(Realm) -> Realm) -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -45,6 +50,7 @@ async fn server() -> Router {
     .await
     .unwrap();
     let tx = store.begin(tenant.context()).await.unwrap();
+    let realm = tx.realms().update(change(realm)).await.unwrap();
     let client = realm.defaults.client_scopes.iter().fold(
         Client::new(
             ClientId::generate(),
@@ -470,4 +476,51 @@ async fn first_party_apps_sign_in_without_a_browser() {
     );
     let stolen: serde_json::Value = serde_json::from_str(&send(&app, stolen).await.body).unwrap();
     assert_eq!(stolen["status"], "failed");
+}
+
+#[tokio::test]
+async fn passkey_login_pages_allow_only_the_hashed_webauthn_script() {
+    let query = encoded(&[
+        (param::CLIENT_ID, "spa"),
+        (param::RESPONSE_TYPE, response_type::CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::CODE_CHALLENGE, &s256_challenge(VERIFIER)),
+        (param::CODE_CHALLENGE_METHOD, pkce::S256),
+    ]);
+    let script_policy = |page: &Response| {
+        page.headers
+            .get_all(CONTENT_SECURITY_POLICY)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .any(|value| value == format!("script-src {}", kc_theme::WEBAUTHN_SCRIPT_HASH))
+    };
+    let login = |app: Router| {
+        let query = query.clone();
+        async move {
+            send(
+                &app,
+                Request::get(format!("{PROTOCOL}/auth?{query}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+        }
+    };
+    let passkeys = login(
+        server_with(|realm| Realm {
+            credentials: CredentialPolicies {
+                passkeys_enabled: true,
+                ..realm.credentials
+            },
+            ..realm
+        })
+        .await,
+    )
+    .await;
+    assert_eq!(passkeys.status, StatusCode::OK);
+    assert!(passkeys.body.contains(kc_theme::WEBAUTHN_SCRIPT));
+    assert!(script_policy(&passkeys));
+    let plain = login(server().await).await;
+    assert!(!plain.body.contains("<script>"));
+    assert!(!script_policy(&plain));
 }

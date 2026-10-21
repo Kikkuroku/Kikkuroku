@@ -207,9 +207,7 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
                             redirect: location.as_ref(),
                         },
                     ),
-                    framing_headers(site.realm(), &urls).chain(csp::script_policy(
-                        kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT_HASH,
-                    )),
+                    framing_headers(site.realm(), &urls),
                 ),
                 (true, Some(location)) => {
                     with_headers(redirect(location), page_headers(site.realm()))

@@ -658,8 +658,12 @@ pub(super) fn html(
         locale: &texts.locale,
         texts: &texts.texts,
     };
-    match state.oidc().theme.render(view, audience) {
-        Ok(html) => (status, [(CONTENT_TYPE, content::HTML)], html).into_response(),
+    let theme = state.oidc().theme.as_ref();
+    match theme.render(view, audience) {
+        Ok(html) => with_headers(
+            (status, [(CONTENT_TYPE, content::HTML)], html).into_response(),
+            theme.script_hash(view).and_then(csp::script_policy),
+        ),
         Err(err) => {
             tracing::error!(error = %err, "rendering failed");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
@@ -695,10 +699,9 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
         Outcome::Respond(AuthorizationResponse::Redirect(url)) | Outcome::Redirect(url) => {
             redirect(url)
         }
-        Outcome::Respond(AuthorizationResponse::FormPost { action, fields }) => with_headers(
-            page(StatusCode::OK, View::FormPost { action, fields }),
-            csp::script_policy(kc_theme::FORM_POST_SCRIPT_HASH),
-        ),
+        Outcome::Respond(AuthorizationResponse::FormPost { action, fields }) => {
+            page(StatusCode::OK, View::FormPost { action, fields })
+        }
         Outcome::Error(message) => page(StatusCode::BAD_REQUEST, View::Error { message: *message }),
         Outcome::DeviceApproved => page(StatusCode::OK, View::DeviceApproved),
         Outcome::Failed(failure) => page(
