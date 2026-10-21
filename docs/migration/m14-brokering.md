@@ -1,0 +1,78 @@
+# M14 — identity brokering (`kc-broker`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `IdentityProviderModel` with a string config map | `IdentityProvider` with a typed `IdentityProviderConfig`: `Oidc(OidcProviderConfig)` or `Custom { provider, config }` for registered connectors |
+| `OIDCIdentityProviderConfig` | `OidcProviderConfig`: issuer, `ProviderEndpoints::{Discovered, Configured}`, client id, `ProviderClientAuthentication`, scopes, `pkce`, `userinfo`, `clock_skew` |
+| `IdentityProviderMapperModel` with a config map | `IdentityProviderMapper` with a typed `IdpMapping` and an optional per-mapper `SyncMode` |
+| `IdentityProvider` SPI, `AbstractOAuth2IdentityProvider`, `OIDCIdentityProvider` | `IdentityProviderConnector` trait (`authorization_url`, `identity`), `Connectors` registry, `OidcConnector` |
+| `SimpleHttp` | `HttpClient` port (`HttpRequest::{Get, PostForm}`); `ProviderHttp` (reqwest) in `kc-server`; `NoHttp` without outbound HTTP |
+| `BrokeredIdentityContext` | `BrokeredIdentity` (subject, username, e-mail, `email_verified`, names, `sid`, raw claims); `MappedUser` for what mappers make of it |
+| `IdentityProviderMapper` SPI (`importNewUser`, `updateBrokeredUser`) | `IdpMapper` per built-in mapping, `CustomIdpMapper` + `IdpMappers` registry; `MapperPhase::{Import, Update}` |
+| `IdentityBrokerService` (`…/broker/{alias}/endpoint`, `authenticated`, `afterFirstBrokerLogin`) | `LoginService::broker_endpoint` over `Broker::{start, identity, sign_in, link}` |
+| First broker login authenticators (`idp-create-user-if-unique`, `idp-detect-existing-broker-user`, `idp-auto-link`, `idp-confirm-link`, `idp-username-password-form`) | the pure `decide` → `Decision::{SignIn, Create, Link, Reauthenticate, Refused}`, and `reauthentication_flow` |
+| `IdentityBrokerState` (`random.tabId.clientId` in `state`) | `LoginState`: `{authentication session id}.{random secret}`; the session keeps only the secret's hash, with `nonce` and PKCE verifier |
+| `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
+| `kc_idp_hint` client note | `AuthorizationRequest::idp_hint` |
+| broker session id `alias.sid` on the user session | `UserSession::broker: Option<BrokerSession>` with an optional `session_id` |
+
+## Semantics
+
+- Every login sends a fresh `state`, `nonce` and PKCE verifier; the `S256` challenge goes out
+  unless the provider is configured without PKCE. The provider's answer is only accepted from
+  the browser whose binding cookie the authentication session stores, and the pending login is
+  given up on first use, so answers cannot be replayed or delivered to another browser.
+- RFC 9207: an `iss` in the answer must be the provider's issuer; it is required when the
+  discovery document announces `authorization_response_iss_parameter_supported`.
+- ID tokens: asymmetric signatures only (no `HS*`, no `none`), the key named by `kid` from the
+  provider's JWKS (fetched through `JwksResolver`, cached, refetched once for unknown ids),
+  `iss` byte for byte, `aud` containing the client id, `azp` equal to it (required with several
+  audiences), `exp`/`nbf` with `clock_skew`, the login's `nonce`, and `at_hash` when present.
+  Keycloak's switches to skip signature or audience validation are not ported.
+- Userinfo is opt-in per provider; its `sub` must be the ID token's (Keycloak takes the
+  userinfo `sub` silently). Its claims overlay the ID token's, except token claims such as
+  `iss` and `aud`.
+- Discovery documents are read at runtime and cached per issuer (10 minutes); the document must
+  name the configured issuer. Keycloak imports the metadata once into the configuration.
+- Client authentication at the token endpoint: `client_secret_basic` (both parts
+  form-urlencoded, RFC 6749 2.3.1), `client_secret_post`, `private_key_jwt` signed with the
+  realm's active key for the configured algorithm (`aud` is the token endpoint; providers read
+  the realm's JWKS).
+- Usernames of new accounts: the mapped username, else `preferred_username`, else the e-mail,
+  else the subject — the first that is a valid username.
+- First broker login:
+  - an existing link signs in;
+  - an account with the same e-mail is linked without asking only when the provider has
+    `trust_email`, the provider marked the e-mail verified, **and** the local account's e-mail
+    is verified (Keycloak's `idp-auto-link` links on any match once configured; the extra
+    condition prevents pre-registration account takeover);
+  - any other account with the same e-mail or username has to sign in first: the login service
+    runs `reauthentication_flow` (password, then OTP when the user has one) for that account and
+    links the identity afterwards;
+  - otherwise a user is created: realm default groups, the mapped roles that still exist, the
+    e-mail verified only when trusted and verified by the provider.
+  - Refused: disabled accounts, accounts already linked to another identity of the same
+    provider, identities without any valid username.
+- Synchronization: on first login every mapper runs. On later logins (and when an existing
+  account is linked) only mappers whose sync mode — their own, else the provider's — is `Force`
+  run; with `Force` on the provider the profile (e-mail, first and last name, never the
+  username) is also taken from the identity. A `Force` claim-to-role mapper takes the role away
+  when the claim no longer matches. There is no `LEGACY` mode.
+- The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject) for
+  brokered logout later on.
+- Failures the provider or the browser caused (refused login, invalid answer, expired or
+  foreign state) show `identityProviderAuthenticationFailedMessage` and record a failed login
+  event `identity_provider_error`; storage failures fail the request.
+- Server configuration `brokering` (`allow_http`, `timeout_secs`, `max_bytes`); provider calls
+  never follow redirects. Without it every provider is unavailable.
+- Tests use `kc_broker::testkit::FakeIdp`: an axum OpenID Provider issuing codes and RS256 ID
+  tokens, reachable in process or on a real port.
+
+## Not ported yet
+
+OAuth 2.0 (non-OIDC) providers and social presets; SAML (M19); `…/broker/{alias}/login` and
+provider buttons on the login page; configurable first and post broker login flows (review
+profile, confirm-link page, verification by e-mail); stored brokered tokens; brokered logout in
+both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
+claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;
+signed or encrypted userinfo; `client_secret_jwt`; the admin API for providers and mappers.

@@ -487,29 +487,37 @@ Needs: M7; M12 for credential management.
 Goal: users sign in through external OpenID Providers and OAuth 2.0 social providers, with
 first broker login, account linking and IdP mappers. SAML IdPs follow in M19.
 Needs: M7, M8, M11 (e-mail verification for linking), M12 (linked accounts).
+In progress: OIDC connector, IdP mappers and first broker login are in; OAuth 2.0, flows and
+logout follow.
 
 **Model / storage**
-- [ ] Typed IdP configuration replacing the config map (M1 deferred): OIDC and OAuth 2.0 kinds,
-      client authentication to the IdP, PKCE, scopes, prompt pass-through
-- [ ] Typed IdP mappers replacing their config map: hardcoded role/group/attribute/session note,
-      claim → attribute/role/group (+ JSON matching), username template; sync modes
+- [x] Typed IdP configuration replacing the config map (M1 deferred): OIDC kind, client
+      authentication to the IdP, PKCE, scopes
+- [ ] … OAuth 2.0 kind, prompt pass-through
+- [x] Typed IdP mappers replacing their config map: hardcoded role/attribute,
+      claim → attribute/role; sync modes
+- [ ] … hardcoded group/session note, claim → group (+ JSON matching), username template
 - [ ] Stored brokered tokens (optional per IdP), encrypted at rest (needs the M3 encryption item)
 
 **Core** (`kc-broker`)
-- [ ] `IdentityProviderConnector` trait + registry: start login, callback, identity, logout
-- [ ] OIDC connector: discovery import, state/nonce/PKCE bound to the authentication session,
+- [x] `IdentityProviderConnector` trait + registry: start login, callback, identity (logout:
+      see brokered logout)
+- [x] OIDC connector: discovery import, state/nonce/PKCE bound to the authentication session,
       code exchange, ID token validation (reusing `JwksResolver`), userinfo, RFC 9207 `iss` check
 - [ ] OAuth 2.0 connector: userinfo with typed claim paths; presets as data (GitHub, GitLab,
       Google, Microsoft, Apple, Facebook, LinkedIn)
-- [ ] `IdpMapper` trait; mappers applied on first login and per sync mode on later logins
-- [ ] First broker login flow (blueprint): review profile, create if unique, detect existing
-      user, confirm link, verify by e-mail or re-authentication
-- [ ] Trusted e-mail auto-linking (only with the IdP's `email_verified`), post-broker-login flow
+- [x] `IdpMapper` trait; mappers applied on first login and per sync mode on later logins
+- [x] First broker login decisions: create if unique, detect existing user, link after
+      re-authentication (password + conditional OTP)
+- [ ] First broker login as a configurable flow (blueprint): review profile, confirm-link page,
+      verify by e-mail
+- [x] Trusted e-mail auto-linking (only with the IdP's `email_verified`)
+- [ ] Post-broker-login flow
 - [ ] Linking via the `idp-link` application-initiated action; unlinking
 
 **HTTP / UI**
-- [ ] `…/broker/{alias}/login` and `…/broker/{alias}/endpoint`; IdP hint parameter; IdP
-      redirector authenticator
+- [x] `…/broker/{alias}/endpoint`; IdP hint parameter; IdP redirector authenticator
+- [ ] `…/broker/{alias}/login` (login page buttons)
 - [ ] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
@@ -519,7 +527,7 @@ Needs: M7, M8, M11 (e-mail verification for linking), M12 (linked accounts).
 **Tests / docs**
 - [ ] End to end with a second tenant of our own server as upstream OP: first login, link,
       logout
-- [ ] `docs/migration/m14-brokering.md`
+- [x] `docs/migration/m14-brokering.md`
 
 ### M15 — Organizations
 
