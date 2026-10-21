@@ -10,6 +10,7 @@ mod random;
 mod secret;
 mod token_hash;
 mod vocabulary;
+pub mod webauthn;
 
 pub use encoding::{base32, base64url, from_base32, from_base64, from_base64url};
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};

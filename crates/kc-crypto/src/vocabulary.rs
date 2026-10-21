@@ -67,3 +67,133 @@ pub(crate) mod encoding {
     /// ... and how a URI path needs it.
     pub(crate) const PERCENT_ENCODED_SPACE: &str = "%20";
 }
+
+/// CBOR encoding (RFC 8949).
+pub(crate) mod cbor {
+    /// The major type sits in the top three bits of the initial byte ...
+    pub(crate) const MAJOR_TYPE_SHIFT: u8 = 5;
+    /// ... the additional information in the low five.
+    pub(crate) const ADDITIONAL_INFO_MASK: u8 = 0x1f;
+
+    pub(crate) mod major {
+        pub(crate) const UNSIGNED: u8 = 0;
+        pub(crate) const NEGATIVE: u8 = 1;
+        pub(crate) const BYTES: u8 = 2;
+        pub(crate) const TEXT: u8 = 3;
+        pub(crate) const ARRAY: u8 = 4;
+        pub(crate) const MAP: u8 = 5;
+        pub(crate) const SIMPLE: u8 = 7;
+    }
+
+    /// Additional information values below this are the argument itself.
+    pub(crate) const ONE_BYTE_ARGUMENT: u8 = 24;
+    pub(crate) const TWO_BYTE_ARGUMENT: u8 = 25;
+    pub(crate) const FOUR_BYTE_ARGUMENT: u8 = 26;
+    pub(crate) const EIGHT_BYTE_ARGUMENT: u8 = 27;
+
+    pub(crate) mod simple {
+        pub(crate) const FALSE: u8 = 20;
+        pub(crate) const TRUE: u8 = 21;
+        pub(crate) const NULL: u8 = 22;
+    }
+
+    /// Nesting deeper than this is rejected.
+    pub(crate) const MAX_DEPTH: usize = 16;
+    /// Arrays and maps with more entries than this are rejected.
+    pub(crate) const MAX_ENTRIES: usize = 256;
+}
+
+/// COSE key parameters and algorithm identifiers (RFC 9052, RFC 9053, RFC 8230).
+pub(crate) mod cose {
+    pub(crate) mod label {
+        pub(crate) const KEY_TYPE: i128 = 1;
+        pub(crate) const ALGORITHM: i128 = 3;
+        /// EC2 and OKP keys.
+        pub(crate) const CURVE: i128 = -1;
+        pub(crate) const X: i128 = -2;
+        pub(crate) const Y: i128 = -3;
+        /// RSA keys.
+        pub(crate) const MODULUS: i128 = -1;
+        pub(crate) const EXPONENT: i128 = -2;
+    }
+
+    pub(crate) mod key_type {
+        pub(crate) const OKP: i128 = 1;
+        pub(crate) const EC2: i128 = 2;
+        pub(crate) const RSA: i128 = 3;
+    }
+
+    pub(crate) mod curve {
+        pub(crate) const P256: i128 = 1;
+        pub(crate) const P384: i128 = 2;
+        pub(crate) const P521: i128 = 3;
+        pub(crate) const ED25519: i128 = 6;
+    }
+
+    pub(crate) mod algorithm {
+        pub(crate) const ES256: i64 = -7;
+        pub(crate) const EDDSA: i64 = -8;
+        pub(crate) const ES384: i64 = -35;
+        pub(crate) const ES512: i64 = -36;
+        pub(crate) const PS256: i64 = -37;
+        pub(crate) const RS256: i64 = -257;
+    }
+
+    /// Length of an Ed25519 public key.
+    pub(crate) const ED25519_KEY_LEN: usize = 32;
+}
+
+/// Web Authentication (W3C WebAuthn Level 3).
+pub(crate) mod webauthn {
+    /// `type` of collected client data.
+    pub(crate) mod ceremony {
+        pub(crate) const CREATE: &str = "webauthn.create";
+        pub(crate) const GET: &str = "webauthn.get";
+    }
+
+    /// Members of an attestation object.
+    pub(crate) mod attestation_object {
+        pub(crate) const FORMAT: &str = "fmt";
+        pub(crate) const STATEMENT: &str = "attStmt";
+        pub(crate) const AUTHENTICATOR_DATA: &str = "authData";
+    }
+
+    /// Attestation statement format identifiers.
+    pub(crate) mod format {
+        pub(crate) const NONE: &str = "none";
+        pub(crate) const PACKED: &str = "packed";
+        pub(crate) const FIDO_U2F: &str = "fido-u2f";
+    }
+
+    /// Members of `packed` and `fido-u2f` attestation statements.
+    pub(crate) mod statement {
+        pub(crate) const ALGORITHM: &str = "alg";
+        pub(crate) const SIGNATURE: &str = "sig";
+        pub(crate) const CERTIFICATES: &str = "x5c";
+    }
+
+    /// Authenticator data flags.
+    pub(crate) mod flag {
+        pub(crate) const USER_PRESENT: u8 = 0x01;
+        pub(crate) const USER_VERIFIED: u8 = 0x04;
+        pub(crate) const BACKUP_ELIGIBLE: u8 = 0x08;
+        pub(crate) const BACKED_UP: u8 = 0x10;
+        pub(crate) const ATTESTED_CREDENTIAL: u8 = 0x40;
+        pub(crate) const EXTENSIONS: u8 = 0x80;
+    }
+
+    pub(crate) const RP_ID_HASH_LEN: usize = 32;
+    pub(crate) const SIGN_COUNT_LEN: usize = 4;
+    pub(crate) const AAGUID_LEN: usize = 16;
+    pub(crate) const CREDENTIAL_ID_LENGTH_LEN: usize = 2;
+    pub(crate) const MAX_CREDENTIAL_ID_LEN: usize = 1023;
+
+    /// Leads the data a `fido-u2f` attestation signs.
+    pub(crate) const U2F_RESERVED_BYTE: u8 = 0x00;
+
+    /// `type` of public key credentials.
+    pub(crate) const PUBLIC_KEY: &str = "public-key";
+
+    /// Random bytes in a challenge.
+    pub(crate) const CHALLENGE_BYTES: usize = 32;
+}
