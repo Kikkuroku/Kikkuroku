@@ -1,6 +1,7 @@
 mod conditional;
 mod cookie;
 mod credential;
+mod identity_first;
 mod otp;
 mod password;
 mod unavailable;
@@ -13,6 +14,7 @@ use kc_model::vocabulary::authenticator;
 pub use self::conditional::UserConfigured;
 pub use self::cookie::CookieAuthenticator;
 pub use self::credential::CredentialPresence;
+pub use self::identity_first::{PasswordForm, UsernameForm};
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
 pub use self::unavailable::Unavailable;
@@ -30,6 +32,14 @@ pub fn built_in() -> Registry {
         .with(
             id(authenticator::USERNAME_PASSWORD_FORM),
             Provider::Authenticator(Arc::new(UsernamePasswordForm)),
+        )
+        .with(
+            id(authenticator::USERNAME_FORM),
+            Provider::Authenticator(Arc::new(UsernameForm)),
+        )
+        .with(
+            id(authenticator::PASSWORD_FORM),
+            Provider::Authenticator(Arc::new(PasswordForm)),
         )
         .with(
             id(authenticator::OTP_FORM),

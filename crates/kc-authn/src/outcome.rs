@@ -6,6 +6,12 @@ use kc_model::{Secret, User};
 pub enum Outcome {
     /// Succeeded; `Some` identifies the user.
     Success(Option<User>),
+    /// The user gave `username`, which names `user` (`None`: nobody). Succeeds either way, so
+    /// that unknown names look like known ones; later steps reject users who are nobody.
+    Identified {
+        username: String,
+        user: Option<User>,
+    },
     /// Show the page and wait for the user's answer.
     Challenge(Page),
     /// Failed in a way the user cannot fix in this flow.
@@ -34,6 +40,16 @@ pub enum Failure {
 pub enum Page {
     Login {
         username: Option<String>,
+        message: Option<Message>,
+    },
+    /// Asks who is signing in.
+    Username {
+        username: Option<String>,
+        message: Option<Message>,
+    },
+    /// Asks for the password of `username`, the name given earlier.
+    Password {
+        username: String,
         message: Option<Message>,
     },
     Otp {

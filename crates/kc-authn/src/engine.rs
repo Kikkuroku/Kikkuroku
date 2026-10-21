@@ -14,6 +14,7 @@ use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Failure, Outcome, Page};
 use crate::provider::{Authenticator, LoginRequest, Provider, Registry, StepContext};
+use crate::vocabulary::note;
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -108,6 +109,21 @@ impl State {
                 ..self
             },
             None => self,
+        }
+    }
+
+    fn with_note(self, key: &str, value: String) -> Self {
+        Self {
+            session: AuthenticationSession {
+                notes: self
+                    .session
+                    .notes
+                    .into_iter()
+                    .chain([(key.to_owned(), value)])
+                    .collect(),
+                ..self.session
+            },
+            ..self
         }
     }
 
@@ -393,6 +409,14 @@ impl FlowEngine {
             Outcome::Success(user) => (
                 state
                     .with_user(user)
+                    .with_status(step, StepStatus::Success)
+                    .waiting_at(None),
+                Next::Continue,
+            ),
+            Outcome::Identified { username, user } => (
+                state
+                    .with_user(user)
+                    .with_note(note::ATTEMPTED_USERNAME, username)
                     .with_status(step, StepStatus::Success)
                     .waiting_at(None),
                 Next::Continue,

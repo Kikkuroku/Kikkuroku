@@ -32,51 +32,14 @@ impl Authenticator for UsernamePasswordForm {
         let Some(username) = form.get(field::USERNAME) else {
             return Ok(login_page(None, Some(Message::MissingUsername)));
         };
-        let retry = |message| Ok(login_page(Some(username.to_owned()), Some(message)));
-        let Some(password) = form
-            .raw(field::PASSWORD)
-            .filter(|password| !password.is_empty())
-        else {
-            return retry(Message::MissingPassword);
+        let retry = |message| login_page(Some(username.to_owned()), Some(message));
+        let Some(password) = submitted_password(form) else {
+            return Ok(retry(Message::MissingPassword));
         };
-        let Some(user) = find_user(ctx, username).await? else {
-            verify(decoy()?, password.to_owned()).await?;
-            return retry(Message::InvalidCredentials);
-        };
-        if !user.enabled {
-            return retry(Message::AccountDisabled);
-        }
-        let realm = ctx.realm.context();
-        let failures = ctx.tx.login_failures().get(realm, user.id).await?;
-        if failures
-            .as_ref()
-            .is_some_and(|failures| failures.is_locked(ctx.request.now))
-        {
-            return retry(Message::InvalidCredentials);
-        }
-        let hash = ctx
-            .tx
-            .credentials()
-            .list_for_user(realm, user.id)
+        let user = find_user(ctx, username).await?;
+        Ok(check_password(ctx, user, password)
             .await?
-            .into_iter()
-            .find_map(|credential| match credential.data {
-                CredentialData::Password(hash) => Some(hash),
-                _ => None,
-            });
-        let valid = match hash {
-            Some(hash) => verify(hash, password.to_owned()).await?,
-            None => false,
-        };
-        if valid {
-            if failures.is_some() {
-                ctx.tx.login_failures().delete(realm, user.id).await?;
-            }
-            Ok(Outcome::Success(Some(user)))
-        } else {
-            record(ctx, &user, failures, Factor::First).await?;
-            retry(Message::InvalidCredentials)
-        }
+            .map_or_else(retry, |user| Outcome::Success(Some(user))))
     }
 }
 
@@ -84,8 +47,13 @@ fn login_page(username: Option<String>, message: Option<Message>) -> Outcome {
     Outcome::Challenge(Page::Login { username, message })
 }
 
+pub(super) fn submitted_password(form: &Form) -> Option<&str> {
+    form.raw(field::PASSWORD)
+        .filter(|password| !password.is_empty())
+}
+
 /// The user called `name`, or with that e-mail when the realm allows logging in with it.
-async fn find_user(ctx: &StepContext<'_>, name: &str) -> AuthResult<Option<User>> {
+pub(super) async fn find_user(ctx: &StepContext<'_>, name: &str) -> AuthResult<Option<User>> {
     let realm = ctx.realm.context();
     let by_name = match Username::parse(name) {
         Ok(username) => ctx.tx.users().get_by_username(realm, &username).await?,
@@ -98,6 +66,61 @@ async fn find_user(ctx: &StepContext<'_>, name: &str) -> AuthResult<Option<User>
         Ok(email) => Ok(ctx.tx.users().get_by_email(realm, &email).await?),
         Err(_) => Ok(None),
     }
+}
+
+pub(super) async fn password_hash(
+    ctx: &StepContext<'_>,
+    user: &User,
+) -> AuthResult<Option<SecretHash>> {
+    Ok(ctx
+        .tx
+        .credentials()
+        .list_for_user(ctx.realm.context(), user.id)
+        .await?
+        .into_iter()
+        .find_map(|credential| match credential.data {
+            CredentialData::Password(hash) => Some(hash),
+            _ => None,
+        }))
+}
+
+/// `user` when `password` is theirs, else the message to show. `None` stands for a name
+/// nobody has; it takes the same work to reject. Users who are locked out are rejected like
+/// wrong passwords, disabled users only once the password is right; failed attempts count
+/// towards the realm's brute-force protection.
+pub(super) async fn check_password(
+    ctx: &StepContext<'_>,
+    user: Option<User>,
+    password: &str,
+) -> AuthResult<Result<User, Message>> {
+    let Some(user) = user else {
+        verify(decoy()?, password.to_owned()).await?;
+        return Ok(Err(Message::InvalidCredentials));
+    };
+    let realm = ctx.realm.context();
+    let failures = ctx.tx.login_failures().get(realm, user.id).await?;
+    if failures
+        .as_ref()
+        .is_some_and(|failures| failures.is_locked(ctx.request.now))
+    {
+        verify(decoy()?, password.to_owned()).await?;
+        return Ok(Err(Message::InvalidCredentials));
+    }
+    let (hash, stored) = match password_hash(ctx, &user).await? {
+        Some(hash) => (hash, true),
+        None => (decoy()?, false),
+    };
+    if !(verify(hash, password.to_owned()).await? && stored) {
+        record(ctx, &user, failures, Factor::First).await?;
+        return Ok(Err(Message::InvalidCredentials));
+    }
+    if !user.enabled {
+        return Ok(Err(Message::AccountDisabled));
+    }
+    if failures.is_some() {
+        ctx.tx.login_failures().delete(realm, user.id).await?;
+    }
+    Ok(Ok(user))
 }
 
 fn decoy() -> AuthResult<SecretHash> {

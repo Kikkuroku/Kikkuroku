@@ -135,6 +135,8 @@ pub mod authenticator {
     pub const CONDITIONAL_USER_CONFIGURED: &str = "conditional-user-configured";
     pub const CONDITIONAL_CREDENTIAL: &str = "conditional-credential";
     pub const USERNAME_PASSWORD_FORM: &str = "auth-username-password-form";
+    pub const USERNAME_FORM: &str = "auth-username-form";
+    pub const PASSWORD_FORM: &str = "auth-password-form";
     pub const OTP_FORM: &str = "auth-otp-form";
     pub const WEBAUTHN: &str = "webauthn-authenticator";
     pub const RECOVERY_CODE_FORM: &str = "auth-recovery-authn-code-form";

@@ -33,6 +33,8 @@ pub mod note {
     pub const REQUIRED_ACTION: &str = "required-action";
     /// The TOTP secret offered while the user sets up a code generator.
     pub const TOTP_SECRET: &str = "totp-secret";
+    /// The name the user gave on an identifying form.
+    pub const ATTEMPTED_USERNAME: &str = "attempted-username";
 }
 
 /// Between the values of a multi-valued step configuration entry.

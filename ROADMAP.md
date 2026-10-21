@@ -176,7 +176,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] Flow engine: requirements, conditional sub-flows, alternatives, setup actions for
       unconfigured required steps
 - [x] Built-ins: cookie, username-password form, OTP form, `conditional-user-configured`
-- [ ] Identity-first: `username-form` and `password-form`, `login_hint` pre-fill, no user
+- [x] Identity-first: `username-form` and `password-form`, `login_hint` pre-fill, no user
       enumeration (same page and timing for unknown users)
 - [ ] Conditions: user role, user attribute, client scope, credential, sub-flow executed, level
       of authentication

@@ -16,7 +16,8 @@ use kc_model::{
     AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowStep, FlowStepId,
     OtpCredential, OtpMode, Prompt, ProviderId, Realm, RealmId, Requirement, Secret, SecretHash,
-    StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User, UserId, UserSession,
+    SessionKind, StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User, UserId,
+    UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -184,6 +185,19 @@ impl Fixture {
         let run = self.engine.run(ctx, &self.flow, session, answer).await?;
         tx.commit().await.unwrap();
         Ok(run)
+    }
+
+    /// A live single sign-on session of `user`.
+    pub(crate) fn sso(&self, user: &User) -> UserSession {
+        let now = Utc::now();
+        UserSession::new(
+            UserSessionId::generate(),
+            self.realm.context(),
+            user.id,
+            SessionKind::Online,
+            now,
+            now + TimeDelta::minutes(30),
+        )
     }
 
     /// Signs `jane` in through the flow's username and password form.
