@@ -1,0 +1,164 @@
+use chrono::TimeDelta;
+use kc_crypto::{JwsHeader, base64url, random_bytes};
+use kc_model::vocabulary::grant_type;
+use kc_model::{KeyAlgorithm, OidcProviderConfig, ProviderClientAuthentication, Secret};
+use kc_oidc::Issuer;
+use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, param};
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+use crate::error::{BrokerError, BrokerResult};
+use crate::http::{HttpClient, HttpRequest, basic};
+use crate::vocabulary::{SERVER_ERROR_STATUS, assertion};
+
+/// The members of a token response (RFC 6749 section 5.1) the broker uses.
+#[derive(Deserialize)]
+pub(super) struct TokenResponse {
+    pub(super) access_token: Secret,
+    #[serde(default)]
+    pub(super) id_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ErrorResponse {
+    error: String,
+    #[serde(default)]
+    error_description: Option<String>,
+}
+
+/// What redeeming an authorization code needs.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CodeExchange<'a> {
+    pub(super) config: &'a OidcProviderConfig,
+    pub(super) token_endpoint: &'a Url,
+    pub(super) code: &'a str,
+    pub(super) redirect_uri: &'a Url,
+    pub(super) code_verifier: &'a Secret,
+    pub(super) realm: Issuer<'a>,
+}
+
+/// Redeems the code at the token endpoint, authenticated as configured.
+pub(super) async fn exchange(
+    http: &dyn HttpClient,
+    exchange: CodeExchange<'_>,
+) -> BrokerResult<TokenResponse> {
+    let form = [
+        (param::GRANT_TYPE, grant_type::AUTHORIZATION_CODE.to_owned()),
+        (param::CODE, exchange.code.to_owned()),
+        (param::REDIRECT_URI, exchange.redirect_uri.to_string()),
+    ]
+    .into_iter()
+    .chain(exchange.config.pkce.then(|| {
+        (
+            param::CODE_VERIFIER,
+            exchange.code_verifier.expose().to_owned(),
+        )
+    }))
+    .map(|(name, value)| (name.to_owned(), value))
+    .collect();
+    let (authorization, form) = authenticated(exchange, form)?;
+    let response = http
+        .send(HttpRequest::PostForm {
+            url: exchange.token_endpoint.clone(),
+            authorization,
+            form,
+        })
+        .await?;
+    if response.is_success() {
+        serde_json::from_slice(&response.body)
+            .map_err(|err| BrokerError::invalid_response(format!("invalid token response: {err}")))
+    } else if response.status >= SERVER_ERROR_STATUS {
+        Err(BrokerError::unavailable(format!(
+            "the token endpoint answered {}",
+            response.status
+        )))
+    } else {
+        let error = serde_json::from_slice::<ErrorResponse>(&response.body).map_or_else(
+            |_| format!("status {}", response.status),
+            |error| {
+                format!(
+                    "{} ({})",
+                    error.error,
+                    error.error_description.unwrap_or_default()
+                )
+            },
+        );
+        Err(BrokerError::invalid_response(format!(
+            "the token endpoint refused the code: {error}"
+        )))
+    }
+}
+
+type Form = Vec<(String, String)>;
+
+/// The `Authorization` header and form that authenticate the realm as the provider's client.
+fn authenticated(exchange: CodeExchange<'_>, form: Form) -> BrokerResult<(Option<Secret>, Form)> {
+    let client_id = &exchange.config.client_id;
+    let with = |extra: Vec<(&str, String)>| -> Form {
+        form.iter()
+            .cloned()
+            .chain(
+                extra
+                    .into_iter()
+                    .map(|(name, value)| (name.to_owned(), value)),
+            )
+            .collect()
+    };
+    match &exchange.config.client_authentication {
+        ProviderClientAuthentication::ClientSecretBasic { secret } => {
+            Ok((Some(basic(client_id, secret)), form))
+        }
+        ProviderClientAuthentication::ClientSecretPost { secret } => Ok((
+            None,
+            with(vec![
+                (param::CLIENT_ID, client_id.to_string()),
+                (param::CLIENT_SECRET, secret.expose().to_owned()),
+            ]),
+        )),
+        ProviderClientAuthentication::PrivateKeyJwt { algorithm } => {
+            let assertion = client_assertion(exchange, KeyAlgorithm::from(*algorithm))?;
+            Ok((
+                None,
+                with(vec![
+                    (param::CLIENT_ID, client_id.to_string()),
+                    (
+                        param::CLIENT_ASSERTION_TYPE,
+                        JWT_BEARER_ASSERTION.to_owned(),
+                    ),
+                    (param::CLIENT_ASSERTION, assertion),
+                ]),
+            ))
+        }
+    }
+}
+
+/// RFC 7523 section 3: issued by and about the client, for the token endpoint.
+#[derive(Serialize)]
+struct ClientAssertion<'a> {
+    iss: &'a str,
+    sub: &'a str,
+    aud: &'a str,
+    jti: String,
+    iat: i64,
+    exp: i64,
+}
+
+fn client_assertion(exchange: CodeExchange<'_>, algorithm: KeyAlgorithm) -> BrokerResult<String> {
+    let key = exchange.realm.keys.signer(algorithm).ok_or_else(|| {
+        BrokerError::misconfigured(format!(
+            "the realm has no active {algorithm:?} key for client assertions"
+        ))
+    })?;
+    let now = exchange.realm.now;
+    let client_id = exchange.config.client_id.as_str();
+    let claims = ClientAssertion {
+        iss: client_id,
+        sub: client_id,
+        aud: exchange.token_endpoint.as_str(),
+        jti: base64url(&random_bytes(assertion::JWT_ID_BYTES)?),
+        iat: now.timestamp(),
+        exp: (now + TimeDelta::seconds(assertion::LIFESPAN_SECS)).timestamp(),
+    };
+    let payload = serde_json::to_vec(&claims).map_err(BrokerError::internal)?;
+    Ok(kc_crypto::sign(&JwsHeader::for_key(key), &payload, key)?)
+}

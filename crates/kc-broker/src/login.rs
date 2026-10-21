@@ -1,0 +1,239 @@
+use std::str::FromStr;
+
+use kc_crypto::{hash_secret, verify_secret};
+use kc_model::{
+    Alias, AuthenticationSession, AuthenticationSessionId, BrokerSession, Secret, SecretHash,
+};
+use kc_oidc::Params;
+use kc_oidc::vocabulary::param;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{BrokerError, BrokerResult};
+use crate::identity::BrokeredIdentity;
+use crate::vocabulary::{STATE_SEPARATOR, note};
+
+/// The secrets of a login sent to a provider. The authentication session keeps them until the
+/// browser comes back, and gives them up once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingLogin {
+    provider: Alias,
+    state: SecretHash,
+    nonce: Secret,
+    code_verifier: Secret,
+}
+
+impl PendingLogin {
+    pub(crate) fn new(
+        provider: Alias,
+        state_secret: &Secret,
+        nonce: Secret,
+        code_verifier: Secret,
+    ) -> Self {
+        Self {
+            provider,
+            state: hash_secret(state_secret.expose()),
+            nonce,
+            code_verifier,
+        }
+    }
+
+    pub fn provider(&self) -> &Alias {
+        &self.provider
+    }
+
+    pub(crate) fn nonce(&self) -> &Secret {
+        &self.nonce
+    }
+
+    pub(crate) fn code_verifier(&self) -> &Secret {
+        &self.code_verifier
+    }
+}
+
+/// The `state` of a login: the authentication session it belongs to and a secret only that
+/// session's [`PendingLogin`] knows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginState {
+    pub session: AuthenticationSessionId,
+    secret: Secret,
+}
+
+impl LoginState {
+    pub(crate) fn new(session: AuthenticationSessionId, secret: Secret) -> Self {
+        Self { session, secret }
+    }
+
+    /// The state of the provider's answer.
+    pub fn of(params: &Params) -> Option<Self> {
+        let (session, secret) = params.get(param::STATE)?.split_once(STATE_SEPARATOR)?;
+        Some(Self {
+            session: AuthenticationSessionId::from_str(session).ok()?,
+            secret: Secret::new(secret),
+        })
+    }
+
+    pub(crate) fn secret(&self) -> &Secret {
+        &self.secret
+    }
+
+    pub(crate) fn value(&self) -> String {
+        [
+            self.session.to_string(),
+            STATE_SEPARATOR.to_string(),
+            self.secret.expose().to_owned(),
+        ]
+        .concat()
+    }
+}
+
+/// `session` remembering `login`.
+pub(crate) fn with_pending_login(
+    session: AuthenticationSession,
+    login: &PendingLogin,
+) -> BrokerResult<AuthenticationSession> {
+    with_record(session, note::PENDING_LOGIN, login)
+}
+
+/// The login `state` names for `provider`, and `session` without it. Fails unless the session
+/// started that login.
+pub fn take_pending_login(
+    session: AuthenticationSession,
+    provider: &Alias,
+    state: &LoginState,
+) -> BrokerResult<(AuthenticationSession, PendingLogin)> {
+    let pending = record::<PendingLogin>(&session, note::PENDING_LOGIN)
+        .filter(|login| login.provider == *provider)
+        .filter(|login| verify_secret(&login.state, state.secret.expose()))
+        .filter(|_| state.session == session.id)
+        .ok_or_else(|| BrokerError::invalid_state("no matching login was started"))?;
+    Ok((without(session, note::PENDING_LOGIN), pending))
+}
+
+/// `session` with `identity` waiting for its account's owner to sign in.
+pub fn with_pending_link(
+    session: AuthenticationSession,
+    identity: &BrokeredIdentity,
+) -> BrokerResult<AuthenticationSession> {
+    with_record(session, note::PENDING_LINK, identity)
+}
+
+/// The identity waiting to be linked once the user signed in.
+pub fn pending_link(session: &AuthenticationSession) -> Option<BrokeredIdentity> {
+    record(session, note::PENDING_LINK)
+}
+
+pub fn without_pending_link(session: AuthenticationSession) -> AuthenticationSession {
+    without(session, note::PENDING_LINK)
+}
+
+/// `session` signing the user in from `broker`.
+pub fn with_broker_session(
+    session: AuthenticationSession,
+    broker: &BrokerSession,
+) -> BrokerResult<AuthenticationSession> {
+    with_record(session, note::BROKER_SESSION, broker)
+}
+
+/// The provider session the user session is to come from.
+pub fn broker_session(session: &AuthenticationSession) -> Option<BrokerSession> {
+    record(session, note::BROKER_SESSION)
+}
+
+fn with_record<T: Serialize>(
+    session: AuthenticationSession,
+    key: &str,
+    value: &T,
+) -> BrokerResult<AuthenticationSession> {
+    let json = serde_json::to_string(value).map_err(BrokerError::internal)?;
+    Ok(AuthenticationSession {
+        notes: session
+            .notes
+            .into_iter()
+            .chain([(key.to_owned(), json)])
+            .collect(),
+        ..session
+    })
+}
+
+fn record<T: DeserializeOwned>(session: &AuthenticationSession, key: &str) -> Option<T> {
+    session
+        .notes
+        .get(key)
+        .and_then(|json| serde_json::from_str(json).ok())
+}
+
+fn without(session: AuthenticationSession, key: &str) -> AuthenticationSession {
+    AuthenticationSession {
+        notes: session
+            .notes
+            .into_iter()
+            .filter(|(existing, _)| existing != key)
+            .collect(),
+        ..session
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use kc_model::{AuthorizationRequest, ClientId, RealmId, TenantContext, TenantId};
+    use url::Url;
+
+    use super::*;
+
+    fn session() -> AuthenticationSession {
+        let now = Utc::now();
+        AuthenticationSession::new(
+            AuthenticationSessionId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            hash_secret("binding"),
+            ClientId::generate(),
+            AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+            now,
+            now,
+        )
+    }
+
+    fn started() -> (AuthenticationSession, LoginState) {
+        let session = session();
+        let secret = Secret::new("s3cret");
+        let login = PendingLogin::new(
+            "corp".parse().unwrap(),
+            &secret,
+            Secret::new("nonce"),
+            Secret::new("verifier"),
+        );
+        let state = LoginState::new(session.id, secret);
+        (with_pending_login(session, &login).unwrap(), state)
+    }
+
+    fn answer(state: &LoginState) -> Params {
+        Params::parse([(param::STATE.to_owned(), state.value())]).unwrap()
+    }
+
+    #[test]
+    fn the_state_names_the_session_and_is_given_up_once() {
+        let (session, state) = started();
+        let parsed = LoginState::of(&answer(&state)).unwrap();
+        assert_eq!(parsed, state);
+        let (session, pending) =
+            take_pending_login(session, &"corp".parse().unwrap(), &parsed).unwrap();
+        assert_eq!(pending.nonce().expose(), "nonce");
+        assert!(take_pending_login(session, &"corp".parse().unwrap(), &parsed).is_err());
+    }
+
+    #[test]
+    fn other_secrets_providers_and_sessions_are_refused() {
+        let (session, state) = started();
+        let forged = LoginState::new(state.session, Secret::new("guess"));
+        assert!(take_pending_login(session.clone(), &"corp".parse().unwrap(), &forged).is_err());
+        assert!(take_pending_login(session.clone(), &"other".parse().unwrap(), &state).is_err());
+        let elsewhere = LoginState::new(AuthenticationSessionId::generate(), state.secret.clone());
+        assert!(take_pending_login(session, &"corp".parse().unwrap(), &elsewhere).is_err());
+        assert_eq!(
+            LoginState::of(&Params::parse([(param::STATE.to_owned(), "x".to_owned())]).unwrap()),
+            None
+        );
+    }
+}

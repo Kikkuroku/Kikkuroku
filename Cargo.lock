@@ -1699,6 +1699,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-broker"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "data-encoding",
+ "kc-core",
+ "kc-crypto",
+ "kc-model",
+ "kc-oidc",
+ "kc-storage",
+ "kc-storage-memory",
+ "moka",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "kc-cache"
 version = "0.1.0"
 dependencies = [

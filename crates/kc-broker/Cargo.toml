@@ -1,0 +1,28 @@
+[package]
+name = "kc-broker"
+description = "Identity brokering: provider connectors, brokered identities, IdP mappers, first broker login"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+data-encoding.workspace = true
+kc-crypto.workspace = true
+kc-model.workspace = true
+kc-oidc.workspace = true
+kc-storage.workspace = true
+moka.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+kc-core.workspace = true
+kc-storage-memory.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

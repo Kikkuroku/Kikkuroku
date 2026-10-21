@@ -1,0 +1,174 @@
+mod endpoints;
+mod id_token;
+mod token;
+mod userinfo;
+
+use std::borrow::Cow;
+use std::fmt;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use kc_model::vocabulary::{scope, separator};
+use kc_model::{IdentityProvider, OidcProviderConfig};
+use kc_oidc::client_auth::JwksResolver;
+use kc_oidc::vocabulary::{param, pkce, response_type};
+use url::Url;
+
+use self::endpoints::Discovered;
+use self::id_token::Expected;
+use self::token::CodeExchange;
+use super::{IdentityProviderConnector, LoginCallback, LoginStart};
+use crate::error::{BrokerError, BrokerResult};
+use crate::http::HttpClient;
+use crate::identity::BrokeredIdentity;
+use crate::query::with_params;
+
+/// OpenID Connect providers: the authorization code flow with PKCE and a nonce, a verified ID
+/// token, optionally the userinfo endpoint. Discovery documents are cached; provider keys come
+/// from the [`JwksResolver`].
+#[derive(Clone)]
+pub struct OidcConnector {
+    http: Arc<dyn HttpClient>,
+    jwks: Arc<dyn JwksResolver>,
+    discovered: Discovered,
+}
+
+impl OidcConnector {
+    pub fn new(http: Arc<dyn HttpClient>, jwks: Arc<dyn JwksResolver>) -> Self {
+        Self {
+            http,
+            jwks,
+            discovered: Discovered::default(),
+        }
+    }
+}
+
+fn config(provider: &IdentityProvider) -> BrokerResult<&OidcProviderConfig> {
+    provider.config.oidc().ok_or_else(|| {
+        BrokerError::misconfigured(format!("{} is no OpenID Connect provider", provider.alias))
+    })
+}
+
+/// `openid` and the configured scopes.
+fn scope(config: &OidcProviderConfig) -> String {
+    [scope::OPENID]
+        .into_iter()
+        .chain(
+            config
+                .scopes
+                .iter()
+                .map(AsRef::as_ref)
+                .filter(|name| *name != scope::OPENID),
+        )
+        .collect::<Vec<_>>()
+        .join(separator::SPACE_DELIMITED)
+}
+
+#[async_trait]
+impl IdentityProviderConnector for OidcConnector {
+    async fn authorization_url(&self, start: &LoginStart<'_>) -> BrokerResult<Url> {
+        let config = config(start.provider)?;
+        let endpoints = self
+            .discovered
+            .endpoints(self.http.as_ref(), config)
+            .await?;
+        let challenge = config.pkce.then_some([
+            (param::CODE_CHALLENGE, Cow::Borrowed(start.code_challenge)),
+            (param::CODE_CHALLENGE_METHOD, Cow::Borrowed(pkce::S256)),
+        ]);
+        let params = [
+            (param::RESPONSE_TYPE, Cow::Borrowed(response_type::CODE)),
+            (param::CLIENT_ID, Cow::Borrowed(config.client_id.as_str())),
+            (
+                param::REDIRECT_URI,
+                Cow::Borrowed(start.redirect_uri.as_str()),
+            ),
+            (param::SCOPE, Cow::Owned(scope(config))),
+            (param::STATE, Cow::Borrowed(start.state)),
+            (param::NONCE, Cow::Borrowed(start.nonce)),
+        ]
+        .into_iter()
+        .chain(challenge.into_iter().flatten())
+        .chain(
+            start
+                .login_hint
+                .map(|hint| (param::LOGIN_HINT, Cow::Borrowed(hint))),
+        );
+        Ok(with_params(endpoints.authorization.clone(), params))
+    }
+
+    async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity> {
+        let config = config(callback.provider)?;
+        let params = callback.params;
+        if let Some(error) = params.get(param::ERROR) {
+            return Err(BrokerError::denied(format!(
+                "{} refused the login: {error} {}",
+                callback.provider.alias,
+                params.get(param::ERROR_DESCRIPTION).unwrap_or_default()
+            )));
+        }
+        let endpoints = self
+            .discovered
+            .endpoints(self.http.as_ref(), config)
+            .await?;
+        match params.get(param::ISSUER) {
+            Some(issuer) if issuer != config.issuer => {
+                return Err(BrokerError::invalid_response(
+                    "the answer comes from another issuer",
+                ));
+            }
+            None if endpoints.issuer_parameter => {
+                return Err(BrokerError::invalid_response("the answer lacks `iss`"));
+            }
+            _ => {}
+        }
+        let code = params
+            .get(param::CODE)
+            .ok_or_else(|| BrokerError::invalid_response("the answer lacks a code"))?;
+        let tokens = token::exchange(
+            self.http.as_ref(),
+            CodeExchange {
+                config,
+                token_endpoint: &endpoints.token,
+                code,
+                redirect_uri: callback.redirect_uri,
+                code_verifier: callback.code_verifier,
+                realm: callback.realm,
+            },
+        )
+        .await?;
+        let id_token = tokens
+            .id_token
+            .as_deref()
+            .ok_or_else(|| BrokerError::invalid_response("the token response lacks an ID token"))?;
+        let claims = id_token::verify(
+            self.jwks.as_ref(),
+            &endpoints.jwks,
+            id_token,
+            Expected {
+                issuer: &config.issuer,
+                client_id: config.client_id.as_str(),
+                nonce: callback.nonce,
+                access_token: &tokens.access_token,
+                now: callback.realm.now,
+                clock_skew: config.clock_skew,
+            },
+        )
+        .await?;
+        let claims = match (&endpoints.userinfo, config.userinfo) {
+            (Some(url), true) => {
+                userinfo::with_userinfo(self.http.as_ref(), url, &tokens.access_token, claims)
+                    .await?
+            }
+            _ => claims,
+        };
+        BrokeredIdentity::from_claims(callback.provider.alias.clone(), claims)
+            .ok_or_else(|| BrokerError::invalid_response("the identity has no subject"))
+    }
+}
+
+impl fmt::Debug for OidcConnector {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OidcConnector").finish_non_exhaustive()
+    }
+}
