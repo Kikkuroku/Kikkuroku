@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ msg.infoTitle }}</h2>
+<p role="status">{{ msg[page.message] }}</p>
+{% if page.link %}<p><a href="{{ page.link }}">{{ msg.backToApplication }}</a></p>{% endif %}
+{% endblock %}

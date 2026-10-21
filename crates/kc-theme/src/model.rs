@@ -1,8 +1,11 @@
-use kc_authn::{Message, Page};
+use std::iter;
+
+use kc_authn::{FormError, FormField, Message, Page};
 use kc_core::PolicyViolation;
+use kc_model::StringMap;
 use serde::Serialize;
 
-use crate::vocabulary::violation;
+use crate::vocabulary::{autocomplete, violation};
 
 /// What a template sees as `page`.
 #[derive(Debug, Serialize)]
@@ -44,6 +47,21 @@ pub(crate) enum PageModel<'a> {
         urls: Vec<&'a str>,
         redirect: Option<&'a str>,
     },
+    Register {
+        attributes: Vec<FieldModel<'a>>,
+        errors: Vec<ErrorModel<'a>>,
+    },
+    VerifyEmail {
+        address: &'a str,
+        message: Option<&'static str>,
+    },
+    Info {
+        message: &'static str,
+        link: Option<&'a str>,
+    },
+    Confirm {
+        key: &'a str,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -52,12 +70,31 @@ pub(crate) struct ViolationModel {
     value: String,
 }
 
+/// An input of a form page.
+#[derive(Debug, Serialize)]
+pub(crate) struct FieldModel<'a> {
+    name: &'a str,
+    label: String,
+    required: bool,
+    value: Option<&'a str>,
+    autocomplete: Option<&'static str>,
+}
+
+/// A problem with a form field: the message key and its arguments.
+#[derive(Debug, Serialize)]
+pub(crate) struct ErrorModel<'a> {
+    field: &'a str,
+    key: &'a str,
+    args: Vec<String>,
+}
+
 fn key(message: Option<Message>) -> Option<&'static str> {
     message.map(Message::key)
 }
 
 impl<'a> PageModel<'a> {
-    pub(crate) fn of(page: &'a Page) -> Self {
+    /// `messages` name the fields of form pages.
+    pub(crate) fn of(page: &'a Page, messages: &StringMap) -> Self {
         match page {
             Page::Login { username, message } | Page::Username { username, message } => {
                 Self::Login {
@@ -90,6 +127,25 @@ impl<'a> PageModel<'a> {
                 message: key(*message),
             },
             Page::Consent { client, scopes } => Self::Consent { client, scopes },
+            Page::ResetCredentials { username, message } => Self::Login {
+                username: username.as_deref(),
+                message: key(*message),
+            },
+            Page::EmailSent | Page::Terms => Self::Message { message: None },
+            Page::VerifyEmail { address, message } => Self::VerifyEmail {
+                address: address.as_str(),
+                message: key(*message),
+            },
+            Page::Register { attributes, errors } => Self::Register {
+                attributes: attributes
+                    .iter()
+                    .map(|field| FieldModel::of(field, attributes, messages))
+                    .collect(),
+                errors: errors
+                    .iter()
+                    .map(|error| ErrorModel::of(error, attributes, messages))
+                    .collect(),
+            },
             Page::Error { message } => Self::Message {
                 message: Some(message.key()),
             },
@@ -109,6 +165,57 @@ fn qr_svg(data: &str) -> Option<String> {
             .min_dimensions(QR_MODULE_PIXELS, QR_MODULE_PIXELS)
             .build()
     })
+}
+
+/// What `name` is called: the theme's text for it, else the label the page gives, else the name.
+fn label(name: &str, fields: &[FormField], messages: &StringMap) -> String {
+    messages
+        .get(name)
+        .cloned()
+        .or_else(|| {
+            fields
+                .iter()
+                .find(|field| field.name == name)
+                .and_then(|field| field.label.clone())
+        })
+        .unwrap_or_else(|| name.to_owned())
+}
+
+impl<'a> FieldModel<'a> {
+    fn of(field: &'a FormField, fields: &[FormField], messages: &StringMap) -> Self {
+        Self {
+            name: &field.name,
+            label: label(&field.name, fields, messages),
+            required: field.required,
+            value: field.value.as_deref(),
+            autocomplete: autocomplete::BY_ATTRIBUTE
+                .iter()
+                .find(|(name, _)| *name == field.name)
+                .map(|(_, token)| *token),
+        }
+    }
+}
+
+impl<'a> ErrorModel<'a> {
+    /// Attribute messages receive the attribute's label as `{0}` and their parameters after it.
+    fn of(error: &'a FormError, fields: &[FormField], messages: &StringMap) -> Self {
+        let field = error.field();
+        let (key, args) = match error {
+            FormError::Attribute(problem) => (
+                problem.message_key(),
+                iter::once(label(field, fields, messages))
+                    .chain(problem.parameters())
+                    .collect(),
+            ),
+            FormError::Field { message, .. } => (message.key(), Vec::new()),
+            FormError::Policy { violation, .. } => {
+                let ViolationModel { key, value } = ViolationModel::of(*violation);
+                (key, vec![value])
+            }
+            _ => (Message::InvalidRequest.key(), Vec::new()),
+        };
+        Self { field, key, args }
+    }
 }
 
 impl ViolationModel {

@@ -1,6 +1,6 @@
 use kc_authn::{Message, Page};
 use kc_model::{Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
-use kc_theme::{Audience, PageRenderer, Theme, View};
+use kc_theme::{Audience, Links, PageRenderer, Theme, View};
 use url::Url;
 
 const ACTION: &str = "/t/acme/realms/main/login-actions/authenticate?session=1";
@@ -45,6 +45,7 @@ fn login_pages_are_localized_and_escaped() {
         View::Flow {
             page: &page,
             action: ACTION,
+            links: Links::default(),
         },
         "pl",
         &StringMap::new(),
@@ -67,6 +68,7 @@ fn realm_texts_override_the_theme() {
         View::Flow {
             page: &page,
             action: ACTION,
+            links: Links::default(),
         },
         "en",
         &texts,
@@ -183,6 +185,7 @@ fn totp_setup_shows_a_qr_code() {
         View::Flow {
             page: &page,
             action: ACTION,
+            links: Links::default(),
         },
         "en",
         &StringMap::new(),

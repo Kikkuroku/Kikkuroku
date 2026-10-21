@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert %}
+{% from "macros.html" import alert, flow_links %}
 {% block content %}
 <h2>{{ msg.loginTitle }}</h2>
 {{ alert(page.message) }}
@@ -8,4 +8,5 @@
 <input id="username" name="username" value="{{ page.username or "" }}" autocomplete="username" autofocus required>
 <button type="submit">{{ msg.doContinue }}</button>
 </form>
+{{ flow_links(links) }}
 {% endblock %}

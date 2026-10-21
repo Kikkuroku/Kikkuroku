@@ -1,3 +1,4 @@
+mod fill;
 mod model;
 pub mod vocabulary;
 
@@ -10,10 +11,11 @@ use kc_model::realm::RememberMe;
 use kc_model::{Locale, Realm, StringMap};
 use minijinja::value::Serde;
 use minijinja::{AutoEscape, Environment, Value, context};
+use serde::Serialize;
 use url::Url;
 
 use crate::model::PageModel;
-use crate::vocabulary::{locale, template};
+use crate::vocabulary::{filter, locale, template};
 
 /// The only script of the built-in theme: submits the form post response. Pages that embed it
 /// need `script-src` to allow [`FORM_POST_SCRIPT_HASH`].
@@ -38,6 +40,17 @@ pub enum View<'a> {
     Flow {
         page: &'a Page,
         action: &'a str,
+        links: Links<'a>,
+    },
+    /// Tells the user `message`; `link` leads back to the application.
+    Info {
+        message: Message,
+        link: Option<&'a Url>,
+    },
+    /// Asks whether to open an action link in this browser; the answer posts `key` to `action`.
+    ConfirmLink {
+        action: &'a str,
+        key: &'a str,
     },
     /// Posts the authorization response to the client (`response_mode=form_post`).
     FormPost {
@@ -69,6 +82,15 @@ pub enum View<'a> {
     Problem {
         key: &'a str,
     },
+}
+
+/// Where the links of a flow page lead: back to the login form, and to the flows the realm
+/// lets users switch to.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct Links<'a> {
+    pub login: Option<&'a str>,
+    pub registration: Option<&'a str>,
+    pub reset_credentials: Option<&'a str>,
 }
 
 /// Who a page is rendered for.
@@ -105,7 +127,28 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 17] = [
+const TEMPLATES: [(&str, &str); 23] = [
+    (
+        template::REGISTER,
+        include_str!("../templates/register.html"),
+    ),
+    (
+        template::RESET_CREDENTIALS,
+        include_str!("../templates/reset-credentials.html"),
+    ),
+    (
+        template::EMAIL_SENT,
+        include_str!("../templates/email-sent.html"),
+    ),
+    (
+        template::VERIFY_EMAIL,
+        include_str!("../templates/verify-email.html"),
+    ),
+    (template::INFO, include_str!("../templates/info.html")),
+    (
+        template::CONFIRM_LINK,
+        include_str!("../templates/confirm-link.html"),
+    ),
     (template::BASE, include_str!("../templates/base.html")),
     (template::MACROS, include_str!("../templates/macros.html")),
     (template::LOGIN, include_str!("../templates/login.html")),
@@ -188,9 +231,10 @@ impl Theme {
     }
 }
 
-/// `env` escaping every template as HTML.
+/// `env` escaping every template as HTML and knowing the `fill` filter.
 fn html_escaped(mut env: Environment<'static>) -> Environment<'static> {
     env.set_auto_escape_callback(|_| AutoEscape::Html);
+    env.add_filter(filter::FILL, fill::filter);
     env
 }
 
@@ -204,57 +248,11 @@ fn with_template(
 
 impl PageRenderer for Theme {
     fn render(&self, view: View<'_>, audience: Audience<'_>) -> Result<String, ThemeError> {
-        let (name, page, action) = match view {
-            View::Flow { page, action } => (template_of(page), PageModel::of(page), Some(action)),
-            View::FormPost { action, fields } => (
-                template::FORM_POST,
-                PageModel::FormPost {
-                    action: action.as_str(),
-                    fields,
-                },
-                None,
-            ),
-            View::DeviceEntry { action, message } => (
-                template::DEVICE,
-                PageModel::Message {
-                    message: message.map(Message::key),
-                },
-                Some(action),
-            ),
-            View::DeviceApproved => (
-                template::DEVICE_APPROVED,
-                PageModel::Message { message: None },
-                None,
-            ),
-            View::ConfirmLogout {
-                action,
-                confirmation,
-            } => (
-                template::LOGOUT_CONFIRM,
-                PageModel::ConfirmLogout { confirmation },
-                Some(action),
-            ),
-            View::FrontchannelLogout { urls, redirect } => (
-                template::FRONTCHANNEL_LOGOUT,
-                PageModel::FrontchannelLogout {
-                    urls: urls.iter().map(Url::as_str).collect(),
-                    redirect: redirect.map(Url::as_str),
-                },
-                None,
-            ),
-            View::LoggedOut => (
-                template::LOGGED_OUT,
-                PageModel::Message { message: None },
-                None,
-            ),
-            View::Problem { key } => (template::ERROR, PageModel::Problem { message: key }, None),
-            View::Error { message } => (
-                template::ERROR,
-                PageModel::Message {
-                    message: Some(message.key()),
-                },
-                None,
-            ),
+        let messages = self.messages(audience.locale, audience.texts);
+        let (name, page, action) = layout(view, &messages);
+        let links = match view {
+            View::Flow { links, .. } => links,
+            _ => Links::default(),
         };
         let realm = audience.realm;
         let title = realm
@@ -271,9 +269,10 @@ impl PageRenderer for Theme {
                         remember_me => matches!(realm.sessions.remember_me, RememberMe::Enabled(_)),
                     },
                     locale => audience.locale.as_str(),
-                    msg => self.messages(audience.locale, audience.texts),
+                    msg => messages,
                     page => Value::from(Serde(&page)),
                     action => action,
+                    links => Value::from(Serde(&links)),
                     script => script_of(view),
                 })
             })
@@ -282,6 +281,82 @@ impl PageRenderer for Theme {
 
     fn locales(&self) -> Vec<&str> {
         self.bundles.keys().copied().collect()
+    }
+}
+
+/// The template of `view`, what it sees as `page`, and where its form posts to.
+fn layout<'a>(
+    view: View<'a>,
+    messages: &StringMap,
+) -> (&'static str, PageModel<'a>, Option<&'a str>) {
+    match view {
+        View::Flow { page, action, .. } => (
+            template_of(page),
+            PageModel::of(page, messages),
+            Some(action),
+        ),
+        View::Info { message, link } => (
+            template::INFO,
+            PageModel::Info {
+                message: message.key(),
+                link: link.map(Url::as_str),
+            },
+            None,
+        ),
+        View::ConfirmLink { action, key } => (
+            template::CONFIRM_LINK,
+            PageModel::Confirm { key },
+            Some(action),
+        ),
+        View::FormPost { action, fields } => (
+            template::FORM_POST,
+            PageModel::FormPost {
+                action: action.as_str(),
+                fields,
+            },
+            None,
+        ),
+        View::DeviceEntry { action, message } => (
+            template::DEVICE,
+            PageModel::Message {
+                message: message.map(Message::key),
+            },
+            Some(action),
+        ),
+        View::DeviceApproved => (
+            template::DEVICE_APPROVED,
+            PageModel::Message { message: None },
+            None,
+        ),
+        View::ConfirmLogout {
+            action,
+            confirmation,
+        } => (
+            template::LOGOUT_CONFIRM,
+            PageModel::ConfirmLogout { confirmation },
+            Some(action),
+        ),
+        View::FrontchannelLogout { urls, redirect } => (
+            template::FRONTCHANNEL_LOGOUT,
+            PageModel::FrontchannelLogout {
+                urls: urls.iter().map(Url::as_str).collect(),
+                redirect: redirect.map(Url::as_str),
+            },
+            None,
+        ),
+        View::LoggedOut => (
+            template::LOGGED_OUT,
+            PageModel::Message { message: None },
+            None,
+        ),
+        View::Problem { key } => (template::ERROR, PageModel::Problem { message: key }, None),
+        View::Error { message } => (
+            template::ERROR,
+            PageModel::Message {
+                message: Some(message.key()),
+            },
+            None,
+        ),
     }
 }
 
@@ -303,6 +378,10 @@ fn template_of(page: &Page) -> &'static str {
         Page::ConfigureTotp { .. } => template::CONFIGURE_TOTP,
         Page::Consent { .. } => template::CONSENT,
         Page::Terms => template::TERMS,
+        Page::Register { .. } => template::REGISTER,
+        Page::ResetCredentials { .. } => template::RESET_CREDENTIALS,
+        Page::EmailSent => template::EMAIL_SENT,
+        Page::VerifyEmail { .. } => template::VERIFY_EMAIL,
         _ => template::ERROR,
     }
 }

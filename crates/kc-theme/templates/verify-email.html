@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert %}
+{% block content %}
+<h2>{{ msg.emailVerifyTitle }}</h2>
+{{ alert(page.message) }}
+<p>{{ msg.emailVerifyInstruction | fill([page.address]) }}</p>
+<form method="post" action="{{ action }}">
+<p>{{ msg.emailVerifyResendQuestion }}</p>
+<button type="submit">{{ msg.doResendEmail }}</button>
+</form>
+{% endblock %}

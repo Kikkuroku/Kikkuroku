@@ -1,0 +1,163 @@
+use kc_authn::vocabulary::field;
+use kc_authn::{FormError, FormField, Message, Page};
+use kc_core::{FieldError, FieldErrorKind, PolicyViolation};
+use kc_model::vocabulary::attribute;
+use kc_model::{Email, Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
+use kc_theme::{Audience, Links, PageRenderer, Theme, View};
+use url::Url;
+
+const ACTION: &str = "/realms/main/login-actions/authenticate?session=1";
+const REGISTRATION: &str = "/realms/main/login-actions/registration?session=1";
+const RESET: &str = "/realms/main/login-actions/reset-credentials?session=1";
+const LOGIN: &str = "/realms/main/login-actions/authenticate?session=2";
+
+fn render(view: View<'_>, locale: &str) -> String {
+    let realm = Realm::new(
+        RealmId::generate(),
+        TenantContext::new(TenantId::generate()),
+        "main".parse().unwrap(),
+    );
+    let locale = Locale::parse(locale).unwrap();
+    Theme::built_in()
+        .unwrap()
+        .render(
+            view,
+            Audience {
+                realm: &realm,
+                locale: &locale,
+                texts: &StringMap::new(),
+            },
+        )
+        .map(|html| html.replace("&#x2f;", "/"))
+        .unwrap()
+}
+
+fn flow(page: &Page, links: Links<'_>, locale: &str) -> String {
+    render(
+        View::Flow {
+            page,
+            action: ACTION,
+            links,
+        },
+        locale,
+    )
+}
+
+fn field(name: &str, value: Option<&str>) -> FormField {
+    FormField {
+        name: name.to_owned(),
+        label: None,
+        required: true,
+        value: value.map(str::to_owned),
+    }
+}
+
+#[test]
+fn login_pages_link_to_the_flows_the_realm_offers() {
+    let page = Page::Login {
+        username: None,
+        message: None,
+    };
+    let offered = flow(
+        &page,
+        Links {
+            login: None,
+            registration: Some(REGISTRATION),
+            reset_credentials: Some(RESET),
+        },
+        "en",
+    );
+    assert!(offered.contains(&format!(r#"href="{REGISTRATION}""#)));
+    assert!(offered.contains(&format!(r#"href="{RESET}""#)));
+    assert!(offered.contains("Forgot password?"));
+    let plain = flow(&page, Links::default(), "en");
+    assert!(!plain.contains("Forgot password?"));
+    assert!(!plain.contains("New user?"));
+}
+
+#[test]
+fn registration_shows_errors_next_to_their_fields() {
+    let page = Page::Register {
+        attributes: vec![
+            field(attribute::USERNAME, Some("<b>jane</b>")),
+            field(attribute::EMAIL, Some("jane@example.com")),
+            field(attribute::FIRST_NAME, None),
+        ],
+        errors: vec![
+            FormError::Attribute(FieldError::new(
+                attribute::USERNAME,
+                FieldErrorKind::AlreadyInUse,
+            )),
+            FormError::Attribute(FieldError::new(
+                attribute::FIRST_NAME,
+                FieldErrorKind::Required,
+            )),
+            FormError::Policy {
+                field: field::PASSWORD,
+                violation: PolicyViolation::TooShort { min: 12 },
+            },
+        ],
+    };
+    let html = flow(
+        &page,
+        Links {
+            login: Some(LOGIN),
+            ..Links::default()
+        },
+        "pl",
+    );
+    assert!(html.contains("Utwórz konto"));
+    assert!(html.contains("Ta nazwa użytkownika jest już zajęta."));
+    assert!(html.contains("Uzupełnij pole Imię."));
+    assert!(html.contains("Użyj co najmniej 12 znaków."));
+    assert!(html.contains(r#"autocomplete="given-name""#));
+    assert!(html.contains("&lt;b&gt;jane&lt;/b&gt;"));
+    assert!(!html.contains("<b>jane</b>"));
+    assert!(html.contains(&format!(r#"href="{LOGIN}""#)));
+}
+
+#[test]
+fn verification_names_the_address_and_offers_a_resend() {
+    let page = Page::VerifyEmail {
+        address: Email::parse("jane@example.com").unwrap(),
+        message: Some(Message::ResendTooSoon),
+    };
+    let html = flow(&page, Links::default(), "en");
+    assert!(html.contains("We sent an email with a link to jane@example.com."));
+    assert!(html.contains("Please wait a moment"));
+    assert!(html.contains(&format!(r#"action="{ACTION}""#)));
+}
+
+#[test]
+fn reset_pages_never_say_whether_the_account_exists() {
+    let choose = Page::ResetCredentials {
+        username: None,
+        message: None,
+    };
+    assert!(flow(&choose, Links::default(), "en").contains("Forgot your password?"));
+    let sent = flow(&Page::EmailSent, Links::default(), "pl");
+    assert!(sent.contains("Wkrótce otrzymasz e-mail z dalszymi instrukcjami."));
+}
+
+#[test]
+fn info_and_confirmation_pages() {
+    let back = Url::parse("https://app.example/cb").unwrap();
+    let info = render(
+        View::Info {
+            message: Message::AccountUpdated,
+            link: Some(&back),
+        },
+        "en",
+    );
+    assert!(info.contains("Your account has been updated."));
+    assert!(info.contains(r#"href="https://app.example/cb""#));
+    let confirm = render(
+        View::ConfirmLink {
+            action: "/realms/main/login-actions/action-token",
+            key: "a.b.c",
+        },
+        "en",
+    );
+    assert!(confirm.contains(r#"name="key" value="a.b.c""#));
+    assert!(confirm.contains("Continue in this browser?"));
+}

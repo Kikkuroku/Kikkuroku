@@ -1,1 +1,4 @@
 {% macro alert(message) %}{% if message %}<p class="alert" role="alert">{{ msg[message] }}</p>{% endif %}{% endmacro %}
+{% macro field_errors(errors, name) %}{% for error in errors if error.field == name %}<p class="alert" role="alert" id="{{ name }}-error">{{ msg[error.key] | fill(error.args) }}</p>{% endfor %}{% endmacro %}
+{% macro back_to_login(links) %}{% if links.login %}<p><a href="{{ links.login }}">{{ msg.backToLogin }}</a></p>{% endif %}{% endmacro %}
+{% macro flow_links(links) %}{% if links.reset_credentials %}<p><a href="{{ links.reset_credentials }}">{{ msg.doForgotPassword }}</a></p>{% endif %}{% if links.registration %}<p>{{ msg.noAccount }} <a href="{{ links.registration }}">{{ msg.doRegister }}</a></p>{% endif %}{% endmacro %}

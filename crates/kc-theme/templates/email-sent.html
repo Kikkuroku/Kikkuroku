@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "macros.html" import back_to_login %}
+{% block content %}
+<h2>{{ msg.emailSentTitle }}</h2>
+<p>{{ msg.emailSentMessage }}</p>
+{{ back_to_login(links) }}
+{% endblock %}

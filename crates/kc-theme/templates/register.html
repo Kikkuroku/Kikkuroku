@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "macros.html" import field_errors, back_to_login %}
+{% block content %}
+<h2>{{ msg.registerTitle }}</h2>
+<form method="post" action="{{ action }}">
+{% for field in page.attributes %}
+<label for="{{ field.name }}">{{ field.label }}</label>
+<input id="{{ field.name }}" name="{{ field.name }}" value="{{ field.value or "" }}"{% if field.autocomplete %} autocomplete="{{ field.autocomplete }}"{% endif %}{% if field.required %} required{% endif %}>
+{{ field_errors(page.errors, field.name) }}
+{% endfor %}
+<label for="password">{{ msg.password }}</label>
+<input id="password" name="password" type="password" autocomplete="new-password" required>
+{{ field_errors(page.errors, "password") }}
+<label for="password-confirm">{{ msg.passwordConfirm }}</label>
+<input id="password-confirm" name="password-confirm" type="password" autocomplete="new-password" required>
+{{ field_errors(page.errors, "password-confirm") }}
+<button type="submit">{{ msg.doRegister }}</button>
+</form>
+{{ back_to_login(links) }}
+{% endblock %}

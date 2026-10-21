@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert %}
+{% from "macros.html" import alert, flow_links %}
 {% block content %}
 <h2>{{ msg.loginTitle }}</h2>
 {{ alert(page.message) }}
@@ -11,4 +11,5 @@
 {% if realm.remember_me %}<label><input type="checkbox" name="rememberMe" value="on"> {{ msg.rememberMe }}</label>{% endif %}
 <button type="submit">{{ msg.doLogIn }}</button>
 </form>
+{{ flow_links(links) }}
 {% endblock %}

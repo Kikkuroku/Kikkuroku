@@ -479,6 +479,7 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
                 View::Flow {
                     page: shown,
                     action: &action,
+                    links: kc_theme::Links::default(),
                 },
             )
         }
