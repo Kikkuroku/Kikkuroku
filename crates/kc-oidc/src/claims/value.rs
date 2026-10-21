@@ -43,12 +43,17 @@ fn merge(existing: Value, value: Value) -> Value {
         Value::Array(values) => values,
         value => vec![value],
     };
-    let existing = values(existing);
-    let added: Vec<Value> = values(value)
-        .into_iter()
-        .filter(|value| !existing.contains(value))
-        .collect();
-    Value::Array(existing.into_iter().chain(added).collect())
+    Value::Array(
+        values(value)
+            .into_iter()
+            .fold(values(existing), |merged, value| {
+                if merged.contains(&value) {
+                    merged
+                } else {
+                    merged.into_iter().chain([value]).collect()
+                }
+            }),
+    )
 }
 
 /// `value` as `claim_type`, or `None` when it does not convert.
@@ -117,6 +122,13 @@ mod tests {
             Value::Object(claims),
             json!({ "realm_access": { "roles": ["a", "b"], "other": 1 } })
         );
+    }
+
+    #[test]
+    fn merged_values_are_added_once() {
+        let claims = with_claim(Claims::new(), &path("groups"), json!(["a"]), true);
+        let claims = with_claim(claims, &path("groups"), json!(["b", "b", "a"]), true);
+        assert_eq!(Value::Object(claims), json!({ "groups": ["a", "b"] }));
     }
 
     #[test]
