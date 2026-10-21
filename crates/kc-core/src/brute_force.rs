@@ -21,7 +21,8 @@ pub enum Factor {
 
 /// The failure record and verdict after a failed login at `now` (Keycloak's brute-force
 /// detector, including quick-login detection and permanent lockout after temporary ones).
-/// Counters saturate instead of wrapping around.
+/// Counters and waits saturate instead of overflowing, so even absurd policies lock at most
+/// until the end of time.
 pub fn record_failure(
     previous: LoginFailures,
     policy: &BruteForcePolicy,
@@ -57,14 +58,11 @@ pub fn record_failure(
         TimeDelta::zero()
     } else {
         match policy.backoff {
-            Backoff::Multiplicative => {
-                increment * i32::try_from(failures / factor_count).unwrap_or(i32::MAX)
-            }
-            Backoff::Linear => {
-                increment
-                    * i32::try_from(failures.saturating_add(1).saturating_sub(factor_count))
-                        .unwrap_or(i32::MAX)
-            }
+            Backoff::Multiplicative => times(increment, failures / factor_count),
+            Backoff::Linear => times(
+                increment,
+                failures.saturating_add(1).saturating_sub(factor_count),
+            ),
         }
     };
     let quick = backoff_wait <= TimeDelta::zero()
@@ -104,7 +102,7 @@ pub fn record_failure(
         last_failure: Some(now),
         last_ip: ip.or(base.last_ip),
         locked_until: if locks_temporarily {
-            Some(now + wait)
+            Some(now.checked_add_signed(wait).unwrap_or(Timestamp::MAX_UTC))
         } else {
             base.locked_until
         },
@@ -120,6 +118,12 @@ pub fn record_failure(
 
 fn to_delta(duration: std::time::Duration) -> TimeDelta {
     TimeDelta::from_std(duration).unwrap_or(TimeDelta::MAX)
+}
+
+fn times(delta: TimeDelta, factor: u32) -> TimeDelta {
+    delta
+        .checked_mul(i32::try_from(factor).unwrap_or(i32::MAX))
+        .unwrap_or(TimeDelta::MAX)
 }
 
 #[cfg(test)]
@@ -221,6 +225,24 @@ mod tests {
             (u32::MAX, u32::MAX, u32::MAX)
         );
         assert!(matches!(verdict, Verdict::LockedUntil(_)));
+    }
+
+    #[test]
+    fn huge_waits_saturate() {
+        let huge = Duration::from_secs(u64::MAX);
+        let backoff = BruteForcePolicy {
+            wait_increment: huge,
+            max_wait: huge,
+            ..policy(Lockout::Temporary)
+        };
+        let (_, verdict) = fail_every(&backoff, &[0, 10, 20, 30, 40, 50]);
+        assert_eq!(verdict, Verdict::LockedUntil(Timestamp::MAX_UTC));
+        let quick = BruteForcePolicy {
+            min_quick_login_wait: huge,
+            ..policy(Lockout::Permanent)
+        };
+        let (_, verdict) = fail_every(&quick, &[0, 0]);
+        assert_eq!(verdict, Verdict::LockedUntil(Timestamp::MAX_UTC));
     }
 
     #[test]
