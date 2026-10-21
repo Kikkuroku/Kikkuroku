@@ -32,7 +32,7 @@ server-rendered pages in M7.
 | `kc-core` | Effective roles, realm blueprint, tenant provisioning | M1 ✅ |
 | `kc-storage-postgres` | `sqlx` backend with RLS | M2 ✅ |
 | `kc-cache` | Tenant-aware read-through cache | M2 ✅ |
-| `kc-crypto` | Keys, JOSE, password hashing, OTP | M3 ✅ |
+| `kc-crypto` | Keys, JOSE, password hashing, OTP, recovery codes, WebAuthn ceremonies | M3 ✅, M13 |
 | `kc-server` | Config, request context, tenant resolution, `axum` server | M4 ✅ |
 | `kc-model` / `kc-storage` / `kc-core` | Sessions, single-use entries, login failures, brute force, events (no separate crates) | M5 ✅ |
 | `kc-oidc` | OAuth 2.1 / OIDC: scopes, claims, tokens, client authentication, grants, endpoints | M6 ✅ |
@@ -465,22 +465,26 @@ account endpoints.
 Goal: phishing-resistant sign-in with passkeys and security keys, recovery codes as backup.
 Needs: M7; M12 for credential management.
 
-- [ ] WebAuthn implementation (decision 12) behind a port; policy from `WebAuthnPolicy`
+- [x] WebAuthn implementation (decision 12) behind a port; policy from `WebAuthnPolicy`
       (attestation, user verification, AAGUID allow-list, algorithms)
 - [ ] `WebAuthnCredential` fields for sign count, transports, backup state; lookup by credential
-      id (contract, testkit, backends)
-- [ ] Registration: `webauthn-register` and `webauthn-register-passwordless` required actions,
+      id (contract, testkit, backends) *(fields done; passkeys find their user by the user
+      handle, a storage lookup by credential id is open)*
+- [x] Registration: `webauthn-register` and `webauthn-register-passwordless` required actions,
       challenge in the authentication session
-- [ ] Authentication: `webauthn-authenticator` (second factor) and `webauthn-passwordless`
+- [x] Authentication: `webauthn-authenticator` (second factor) and `webauthn-passwordless`
       (discoverable), sign-count regression handling
-- [ ] Passkeys conditional UI on the username form; blueprint browser flow updated
-- [ ] One static, CSP-hashed script for `navigator.credentials`; everything else stays no-JS
+- [x] Passkeys conditional UI on the username form; blueprint browser flow updated *(the
+      username forms take passkeys when the realm enables them; the browser flow's 2FA
+      sub-flow skips second factors after a passkey through `conditional-credential`)*
+- [x] One static, CSP-hashed script for `navigator.credentials`; everything else stays no-JS
 - [ ] Recovery codes: `configure-recovery-codes` required action (shown once), authenticator,
-      low-count warning, regeneration
+      low-count warning, regeneration *(all but the low-count warning; running the action
+      again regenerates)*
 - [ ] Credential selection ("try another way") across OTP, WebAuthn and recovery codes
 - [ ] Account API: list, rename, delete passkeys and security keys
-- [ ] Tests with a software authenticator (register + login); fuzz CBOR/COSE parsing
-- [ ] `docs/migration/m13-webauthn.md`
+- [x] Tests with a software authenticator (register + login); fuzz CBOR/COSE parsing
+- [x] `docs/migration/m13-webauthn.md`
 
 ### M14 — Identity brokering (OIDC & OAuth 2.0)
 
@@ -787,8 +791,9 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
 10. OpenAPI tooling (M8): `utoipa` vs `aide`. Proposal: `utoipa`, spec committed and diffed in CI.
 11. E-mail delivery (M11): send inside the request vs a transactional outbox drained by a job.
     Proposal: outbox — no mail for rolled-back work, retries, survives restarts.
-12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Proposal:
-    `webauthn-rs-core` behind a port, own types in the model.
+12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Decided: own
+    ceremony code in `kc_crypto::webauthn` on aws-lc-rs and rustls-webpki behind the
+    `CeremonyVerifier` port (`webauthn-rs-core` links OpenSSL), own types in the model.
 13. XML security (M19): bind libxmlsec/libxml2 (C, blocking FFI, signature-wrapping history) vs
     an own strict subset on `quick-xml` + `aws-lc-rs`. Proposal: own subset in `kc-xmlsec`,
     fuzzed.

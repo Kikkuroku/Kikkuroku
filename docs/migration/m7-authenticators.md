@@ -12,7 +12,8 @@ How the built-in flow step providers relate to Keycloak's authenticators.
 - Flags are exactly `true` or `false`; an unset flag takes the provider's default.
 - Blank values count as unset.
 - `conditional-credential` requires `credentials`; unknown credential kinds are invalid
-  instead of being ignored.
+  instead of being ignored. It looks at the credentials verified earlier in the flow, as
+  Keycloak does (see [M13](m13-webauthn.md)); `none` is not a kind.
 - Validating configurations when a flow is saved is left to the admin API (M8), which can call
   the same `parse` functions.
 
