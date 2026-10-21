@@ -1769,11 +1769,13 @@ dependencies = [
 name = "kc-login"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
  "futures",
  "kc-authn",
  "kc-core",
  "kc-crypto",
+ "kc-email",
  "kc-model",
  "kc-oidc",
  "kc-storage",

@@ -12,7 +12,35 @@ pub mod note {
     pub const CONSENT_PHASE: &str = "consent-phase";
     /// Set once the session showed the user a page.
     pub const INTERACTED: &str = "interacted";
+    /// The alias of the realm flow the session runs; the browser flow when unset.
+    pub const FLOW: &str = "flow";
+    /// Set when the session only runs required actions and ends without signing the user in.
+    pub const END_AFTER_ACTIONS: &str = "end-after-actions";
     pub const SET: &str = "true";
+}
+
+/// Action links: e-mailed URLs carrying a signed, single-use action token.
+pub mod link {
+    /// Where action links lead, relative to the realm's issuer.
+    pub const PATH: &str = "/login-actions/action-token";
+    /// The query (and form) parameter carrying the action token.
+    pub const KEY: &str = "key";
+}
+
+/// Action token types and the aliases their lifespans are configured under.
+pub mod action_token {
+    /// `typ` of e-mail verification tokens.
+    pub const VERIFY_EMAIL_TYPE: &str = "verify-email+jwt";
+    /// `typ` of credential reset tokens.
+    pub const RESET_CREDENTIALS_TYPE: &str = "reset-credentials+jwt";
+    /// `typ` of tokens that let a user complete required actions an administrator chose.
+    pub const EXECUTE_ACTIONS_TYPE: &str = "execute-actions+jwt";
+    pub const VERIFY_EMAIL: &str = "verify-email";
+    pub const RESET_CREDENTIALS: &str = "reset-credentials";
+    /// Namespace of the single-use entries that mark tokens as used.
+    pub const SINGLE_USE: &str = "action-token";
+    /// Random bytes in a token's `jti`.
+    pub const ID_BYTES: usize = 16;
 }
 
 /// `typ` of the restart cookie's token.

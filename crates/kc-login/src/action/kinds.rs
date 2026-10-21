@@ -1,0 +1,149 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use kc_authn::Message;
+use kc_authn::vocabulary::note;
+use kc_model::vocabulary::required_action;
+use kc_model::{Alias, Email, EventKind, Realm, StringMap, User, UserEmail};
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+use super::kind::{ActionKind, Applied, Continuation, LinkContext};
+use crate::error::LoginResult;
+use crate::vocabulary::action_token;
+
+/// Confirms that the user owns `eml`, the address the link was sent to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifyEmailLink {
+    pub eml: Email,
+}
+
+#[async_trait]
+impl ActionKind for VerifyEmailLink {
+    const TYPE: &'static str = action_token::VERIFY_EMAIL_TYPE;
+
+    fn lifespan(realm: &Realm) -> Duration {
+        lifespan(realm, action_token::VERIFY_EMAIL)
+    }
+
+    /// The login goes on when it runs in this browser; otherwise the user is told that the
+    /// address is verified.
+    async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {
+        if !verify(ctx, &self.eml).await? {
+            return Ok(stale());
+        }
+        Ok(Applied {
+            then: if ctx.resumable {
+                Continuation::Resume {
+                    notes: StringMap::new(),
+                }
+            } else {
+                Continuation::Done(Message::EmailVerified)
+            },
+            event: Some(EventKind::VerifyEmail),
+        })
+    }
+}
+
+/// Lets the user who owns `eml` choose new credentials in the login the link was sent from.
+/// Opening the link also verifies the address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResetCredentialsLink {
+    pub eml: Email,
+}
+
+#[async_trait]
+impl ActionKind for ResetCredentialsLink {
+    const TYPE: &'static str = action_token::RESET_CREDENTIALS_TYPE;
+
+    fn lifespan(realm: &Realm) -> Duration {
+        lifespan(realm, action_token::RESET_CREDENTIALS)
+    }
+
+    fn needs_login(&self) -> bool {
+        true
+    }
+
+    async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {
+        if !verify(ctx, &self.eml).await? {
+            return Ok(stale());
+        }
+        Ok(Applied {
+            then: Continuation::Resume {
+                notes: StringMap::from([(note::LINK_USER.to_owned(), ctx.user.id.to_string())]),
+            },
+            event: None,
+        })
+    }
+}
+
+/// Lets the user complete the required actions `rqac` an administrator chose, then links back
+/// to `reduri`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecuteActionsLink {
+    pub rqac: BTreeSet<Alias>,
+    pub reduri: Url,
+}
+
+#[async_trait]
+impl ActionKind for ExecuteActionsLink {
+    const TYPE: &'static str = action_token::EXECUTE_ACTIONS_TYPE;
+
+    fn lifespan(realm: &Realm) -> Duration {
+        realm.tokens.action_tokens.admin_issued
+    }
+
+    async fn apply(&self, _: LinkContext<'_>) -> LoginResult<Applied> {
+        Ok(Applied {
+            then: Continuation::RunActions {
+                actions: self.rqac.clone(),
+                back: self.reduri.clone(),
+            },
+            event: None,
+        })
+    }
+}
+
+fn lifespan(realm: &Realm, alias: &str) -> Duration {
+    let tokens = &realm.tokens.action_tokens;
+    Alias::parse(alias).map_or(tokens.user_issued, |alias| tokens.user_issued_for(&alias))
+}
+
+/// The link no longer fits the user, e.g. because their address changed since it was sent.
+fn stale() -> Applied {
+    Applied {
+        then: Continuation::Done(Message::ExpiredLink),
+        event: None,
+    }
+}
+
+/// Marks `address` verified when it is still the user's; drops their pending `verify-email`.
+async fn verify(ctx: LinkContext<'_>, address: &Email) -> LoginResult<bool> {
+    let Some(email) = ctx
+        .user
+        .email
+        .as_ref()
+        .filter(|email| &email.address == address)
+    else {
+        return Ok(false);
+    };
+    ctx.tx
+        .users()
+        .update(User {
+            email: Some(UserEmail {
+                verified: true,
+                ..email.clone()
+            }),
+            required_actions: ctx
+                .user
+                .required_actions
+                .iter()
+                .filter(|action| action.as_str() != required_action::VERIFY_EMAIL)
+                .cloned()
+                .collect(),
+            ..ctx.user.clone()
+        })
+        .await?;
+    Ok(true)
+}

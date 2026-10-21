@@ -369,11 +369,7 @@ pub(crate) async fn authenticate(
 }
 
 fn error_login(message: Message) -> Login {
-    Login {
-        outcome: Outcome::Error(message),
-        cookies: Cookies::default(),
-        events: Vec::new(),
-    }
+    Login::error(message)
 }
 
 /// The negotiated locale and the realm's texts for it.
@@ -497,6 +493,13 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
             StatusCode::BAD_REQUEST,
             View::Problem {
                 key: failure.message_key(),
+            },
+        ),
+        Outcome::Info { message, .. } => page(StatusCode::OK, View::Error { message: *message }),
+        Outcome::Confirm { .. } => page(
+            StatusCode::BAD_REQUEST,
+            View::Error {
+                message: Message::InvalidRequest,
             },
         ),
     };

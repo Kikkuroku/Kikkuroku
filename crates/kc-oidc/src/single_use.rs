@@ -1,9 +1,11 @@
+//! Keys of single-use entries.
+
 use std::iter;
 
 use crate::vocabulary::separator;
 
 /// The key of a single-use entry in `namespace` identified by `parts`.
-pub(crate) fn key(namespace: &str, parts: &[&str]) -> String {
+pub fn key(namespace: &str, parts: &[&str]) -> String {
     iter::once(namespace)
         .chain(parts.iter().copied())
         .collect::<Vec<_>>()

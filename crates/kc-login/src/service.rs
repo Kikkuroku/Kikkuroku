@@ -4,16 +4,16 @@ use std::net::IpAddr;
 use chrono::TimeDelta;
 use kc_authn::vocabulary::field;
 use kc_authn::{
-    ActionsResult, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message, Page,
-    RequiredActions, Run,
+    ActionsResult, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message,
+    Notification, Page, RequiredActions, Run,
 };
 use kc_core::{Dispatch, EventPublisher};
-use kc_crypto::{hash_secret, random_token};
+use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientIdentifier,
-    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, User, UserId, UserSession,
-    UserSessionId,
+    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, Timestamp, User, UserId,
+    UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -25,9 +25,12 @@ use kc_oidc::{Issuer, Params, Reason};
 use kc_storage::TenantTransaction;
 use url::Url;
 
+use crate::action::ActionTokens;
 use crate::consent;
 use crate::error::{LoginError, LoginResult};
+use crate::flows::LoginFlow;
 use crate::identity::{identity_cookie, sso_session};
+use crate::mail::{Mail, Outgoing};
 use crate::restart::{restart_cookie, restart_params};
 use crate::vocabulary::{BINDING_BYTES, acr, event_error, note};
 
@@ -44,6 +47,37 @@ pub struct Browser<'a> {
     pub identity: Option<&'a str>,
     /// The browser's restart cookie.
     pub restart: Option<&'a str>,
+}
+
+impl Browser<'_> {
+    /// Whether `session` belongs to this browser.
+    pub(crate) fn owns(&self, session: &AuthenticationSession) -> bool {
+        self.binding
+            .is_some_and(|secret| verify_secret(&session.browser, secret.expose()))
+    }
+
+    /// The hash of the browser's binding secret, and the new secret when it had none.
+    pub(crate) fn binding_hash(&self) -> LoginResult<(SecretHash, Option<Secret>)> {
+        let new_binding = match self.binding {
+            Some(_) => None,
+            None => Some(random_token(BINDING_BYTES)?),
+        };
+        let hash = self
+            .binding
+            .or(new_binding.as_ref())
+            .map(|secret| hash_secret(secret.expose()))
+            .ok_or_else(|| LoginError::internal("no browser binding"))?;
+        Ok((hash, new_binding))
+    }
+
+    /// When a login that starts now expires.
+    pub(crate) fn login_expiry(&self) -> Timestamp {
+        let now = self.issuer.now;
+        TimeDelta::from_std(self.realm.tokens.login_timeout)
+            .ok()
+            .and_then(|timeout| now.checked_add_signed(timeout))
+            .unwrap_or(now)
+    }
 }
 
 impl fmt::Debug for Browser<'_> {
@@ -70,6 +104,11 @@ pub enum Outcome {
     Failed(Failure),
     /// The user signed in on this browser to approve a device, which can now get its tokens.
     DeviceApproved,
+    /// Tell the user `message`; `link` leads back to the application.
+    Info { message: Message, link: Option<Url> },
+    /// Ask whether to open the action link carrying `key` in this browser; the answer posts
+    /// `key` back.
+    Confirm { key: String },
 }
 
 /// Cookies to set alongside the outcome.
@@ -97,21 +136,42 @@ pub struct Login {
     pub cookies: Cookies,
     /// Events stored with the login; send them after the transaction committed.
     pub events: Vec<Dispatch>,
+    /// E-mails to send after the transaction committed.
+    pub mails: Vec<Mail>,
 }
 
 impl Login {
-    fn shown(outcome: Outcome) -> Self {
+    /// The request cannot go on; nothing else happens.
+    pub fn error(message: Message) -> Self {
+        Self::shown(Outcome::Error(message))
+    }
+
+    pub(crate) fn shown(outcome: Outcome) -> Self {
         Self {
             outcome,
             cookies: Cookies::default(),
             events: Vec::new(),
+            mails: Vec::new(),
         }
     }
 
     #[must_use]
-    fn with_event(self, event: Option<Dispatch>) -> Self {
+    pub(crate) fn with_event(self, event: Option<Dispatch>) -> Self {
         Self {
             events: self.events.into_iter().chain(event).collect(),
+            ..self
+        }
+    }
+
+    #[must_use]
+    fn with_outgoing(self, outgoing: Vec<Outgoing>) -> Self {
+        let (mails, events): (Vec<_>, Vec<_>) = outgoing
+            .into_iter()
+            .map(|outgoing| (outgoing.mail, outgoing.event))
+            .unzip();
+        Self {
+            events: self.events.into_iter().chain(events).collect(),
+            mails: self.mails.into_iter().chain(mails).collect(),
             ..self
         }
     }
@@ -132,10 +192,10 @@ impl Login {
     }
 
     #[must_use]
-    fn with_binding(self, binding: Option<Secret>) -> Self {
+    pub(crate) fn with_binding(self, binding: Option<Secret>) -> Self {
         Self {
             cookies: Cookies {
-                binding,
+                binding: binding.or(self.cookies.binding),
                 ..self.cookies
             },
             ..self
@@ -143,22 +203,25 @@ impl Login {
     }
 }
 
-/// Runs browser logins: validates authorization requests, drives the realm's browser flow and
-/// the user's required actions, and finishes with an authorization code. Ends single sign-on
-/// sessions on RP-initiated logout.
+/// Runs browser logins: validates authorization requests, drives the realm's flows (browser,
+/// registration, credential reset) and the user's required actions, opens action links, and
+/// finishes with an authorization code. Ends single sign-on sessions on RP-initiated logout.
 #[derive(Debug, Clone, Default)]
 pub struct LoginService {
     engine: FlowEngine,
     actions: RequiredActions,
     events: EventPublisher,
+    pub(crate) links: ActionTokens,
 }
 
 impl LoginService {
+    /// With the built-in action links.
     pub fn new(engine: FlowEngine, actions: RequiredActions) -> Self {
         Self {
             engine,
             actions,
             events: EventPublisher::default(),
+            links: ActionTokens::built_in(),
         }
     }
 
@@ -167,16 +230,22 @@ impl LoginService {
         Self { events, ..self }
     }
 
+    #[must_use]
+    pub fn with_action_tokens(self, links: ActionTokens) -> Self {
+        Self { links, ..self }
+    }
+
     /// Where login and logout events go.
     pub(crate) fn publisher(&self) -> &EventPublisher {
         &self.events
     }
 
-    /// Stores a login event for `client` and `user` within the request's transaction.
-    async fn event(
+    /// Stores a `kind` event for `client` and `user` within the request's transaction.
+    pub(crate) async fn event(
         &self,
         browser: Browser<'_>,
-        client: &Client,
+        client: &ClientIdentifier,
+        kind: EventKind,
         user: Option<UserId>,
         session: Option<UserSessionId>,
         error: Option<&str>,
@@ -184,10 +253,10 @@ impl LoginService {
         let event = LoginEvent::new(
             EventId::generate(),
             browser.realm.context(),
-            EventKind::Login,
+            kind,
             browser.issuer.now,
         )
-        .for_client(client.client_id.clone());
+        .for_client(client.clone());
         let event = user.into_iter().fold(event, LoginEvent::for_user);
         let event = session.into_iter().fold(event, LoginEvent::in_session);
         let event = browser
@@ -199,6 +268,25 @@ impl LoginService {
             .events
             .record_login(browser.tx, browser.realm, event)
             .await?)
+    }
+
+    /// A failed login event for `client`.
+    async fn failed(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        user: Option<UserId>,
+        error: &str,
+    ) -> LoginResult<Dispatch> {
+        self.event(
+            browser,
+            &client.client_id,
+            EventKind::Login,
+            user,
+            None,
+            Some(error),
+        )
+        .await
     }
 
     /// Starts a login for the authorization request in `params`.
@@ -231,15 +319,7 @@ impl LoginService {
         let Some(client) = client else {
             return Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
         };
-        let new_binding = match browser.binding {
-            Some(_) => None,
-            None => Some(random_token(BINDING_BYTES)?),
-        };
-        let binding = browser
-            .binding
-            .or(new_binding.as_ref())
-            .map(|secret| hash_secret(secret.expose()))
-            .ok_or_else(|| LoginError::internal("no browser binding"))?;
+        let (binding, new_binding) = browser.binding_hash()?;
         let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
         let now = browser.issuer.now;
         if request.prompt.contains(&Prompt::None) {
@@ -271,10 +351,6 @@ impl LoginService {
             };
             return Ok(login.with_binding(new_binding));
         }
-        let expires_at = TimeDelta::from_std(browser.realm.tokens.login_timeout)
-            .ok()
-            .and_then(|timeout| now.checked_add_signed(timeout))
-            .unwrap_or(now);
         let session = browser
             .tx
             .authentication_sessions()
@@ -285,7 +361,7 @@ impl LoginService {
                 client.id,
                 request,
                 now,
-                expires_at,
+                browser.login_expiry(),
             ))
             .await?;
         let login = self.proceed(browser, &client, session, sso, None).await?;
@@ -315,21 +391,10 @@ impl LoginService {
         else {
             return invalid();
         };
-        let new_binding = match browser.binding {
-            Some(_) => None,
-            None => Some(random_token(BINDING_BYTES)?),
-        };
-        let binding = browser
-            .binding
-            .or(new_binding.as_ref())
-            .map(|secret| hash_secret(secret.expose()))
-            .ok_or_else(|| LoginError::internal("no browser binding"))?;
+        let (binding, new_binding) = browser.binding_hash()?;
         let verification = Url::parse(browser.issuer.url)
             .map_err(|_| LoginError::internal("the issuer is not a URL"))?;
-        let expires_at = TimeDelta::from_std(browser.realm.tokens.login_timeout)
-            .ok()
-            .and_then(|timeout| now.checked_add_signed(timeout))
-            .unwrap_or(now);
+        let expires_at = browser.login_expiry();
         let request = AuthorizationRequest {
             scope: device.scope.clone(),
             ..AuthorizationRequest::new(verification)
@@ -380,7 +445,14 @@ impl LoginService {
             return Ok(Login::shown(Outcome::Error(Message::SessionExpired)));
         }
         let event = self
-            .event(browser, client, Some(user.id), Some(user_session.id), None)
+            .event(
+                browser,
+                &client.client_id,
+                EventKind::Login,
+                Some(user.id),
+                Some(user_session.id),
+                None,
+            )
             .await?;
         Ok(Login {
             outcome: Outcome::DeviceApproved,
@@ -394,6 +466,7 @@ impl LoginService {
                 restart: None,
             },
             events: vec![event],
+            mails: Vec::new(),
         })
     }
 
@@ -404,34 +477,9 @@ impl LoginService {
         session: AuthenticationSessionId,
         form: Form,
     ) -> LoginResult<Login> {
-        let context = browser.realm.context();
-        let now = browser.issuer.now;
-        let expired = || Ok(Login::shown(Outcome::Error(Message::SessionExpired)));
-        let Some(session) = browser
-            .tx
-            .authentication_sessions()
-            .get(context, session, now)
-            .await?
-        else {
-            return match restart_params(&browser.issuer, browser.restart) {
-                Some(params) => Box::pin(self.authorize(browser, &params)).await,
-                None => expired(),
-            };
-        };
-        let bound = browser
-            .binding
-            .is_some_and(|secret| kc_crypto::verify_secret(&session.browser, secret.expose()));
-        if !bound {
-            return expired();
-        }
-        let Some(client) = browser
-            .tx
-            .clients()
-            .get(context, session.client_id)
-            .await?
-            .filter(|client| client.enabled)
-        else {
-            return expired();
+        let (session, client) = match self.resume(browser, session).await? {
+            Ok(resumed) => resumed,
+            Err(login) => return Ok(login),
         };
         let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
         let remember = matches!(browser.realm.sessions.remember_me, RememberMe::Enabled(_))
@@ -445,7 +493,66 @@ impl LoginService {
             .await
     }
 
-    async fn proceed(
+    /// Shows the current page of `session` when it runs `flow`; otherwise starts `flow` over
+    /// for it, when the realm lets users switch to it.
+    pub async fn switch(
+        &self,
+        browser: Browser<'_>,
+        session: AuthenticationSessionId,
+        flow: LoginFlow,
+    ) -> LoginResult<Login> {
+        let (session, client) = match self.resume(browser, session).await? {
+            Ok(resumed) => resumed,
+            Err(login) => return Ok(login),
+        };
+        if !flow.allowed(browser.realm) {
+            return Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
+        }
+        let session = if LoginFlow::of(&session) == flow {
+            session
+        } else {
+            flow.restart(session)
+        };
+        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        self.proceed(browser, &client, session, sso, None).await
+    }
+
+    /// The live session `id` of this browser and its enabled client; otherwise the login the
+    /// browser goes on with: a fresh one from the restart cookie, or the expiry page.
+    async fn resume(
+        &self,
+        browser: Browser<'_>,
+        id: AuthenticationSessionId,
+    ) -> LoginResult<Result<(AuthenticationSession, Client), Login>> {
+        let context = browser.realm.context();
+        let expired = || Ok(Err(Login::shown(Outcome::Error(Message::SessionExpired))));
+        let Some(session) = browser
+            .tx
+            .authentication_sessions()
+            .get(context, id, browser.issuer.now)
+            .await?
+        else {
+            return match restart_params(&browser.issuer, browser.restart) {
+                Some(params) => Box::pin(self.authorize(browser, &params)).await.map(Err),
+                None => expired(),
+            };
+        };
+        if !browser.owns(&session) {
+            return expired();
+        }
+        match browser
+            .tx
+            .clients()
+            .get(context, session.client_id)
+            .await?
+            .filter(|client| client.enabled)
+        {
+            Some(client) => Ok(Ok((session, client))),
+            None => expired(),
+        }
+    }
+
+    pub(crate) async fn proceed(
         &self,
         browser: Browser<'_>,
         client: &Client,
@@ -453,7 +560,6 @@ impl LoginService {
         sso: Option<(UserSession, User)>,
         answer: Option<Form>,
     ) -> LoginResult<Login> {
-        let context = browser.realm.context();
         let request = LoginRequest {
             now: browser.issuer.now,
             ip_address: browser.ip_address,
@@ -465,45 +571,14 @@ impl LoginService {
             client,
             request: &request,
         };
-        let in_actions = session.notes.contains_key(note::ACTIONS_PHASE);
-        let (session, user, answer) = if in_actions {
-            let user = match session.user_id {
-                Some(id) => browser.tx.users().get(context, id).await?,
-                None => None,
-            };
-            let Some(user) = user.filter(|user| user.enabled) else {
-                return Ok(Login::shown(Outcome::Error(Message::SessionExpired)));
-            };
-            (session, user, answer)
-        } else {
-            let flow_id = client.browser_flow.or(browser.realm.flows.browser);
-            let flow = match flow_id {
-                Some(id) => browser.tx.authentication_flows().get(context, id).await?,
-                None => None,
-            }
-            .ok_or_else(|| LoginError::internal("the realm has no browser flow"))?;
-            let Run {
-                session, result, ..
-            } = self
-                .engine
-                .run(flow_context, &flow, session, answer)
-                .await?;
-            match result {
-                FlowResult::Authenticated(user) => {
-                    (with_note(session, note::ACTIONS_PHASE), user, None)
-                }
-                FlowResult::Challenge(page) => {
-                    return self.show(browser, client, session, page).await;
-                }
-                FlowResult::Failed(failure) => {
-                    let user = session.user_id;
-                    browser.tx.authentication_sessions().update(session).await?;
-                    let event = self
-                        .event(browser, client, user, None, Some(failure_code(&failure)))
-                        .await?;
-                    return Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)));
-                }
-            }
+        let Identified {
+            session,
+            user,
+            answer,
+            event,
+        } = match Box::pin(self.identify(browser, flow_context, session, answer)).await? {
+            Ok(identified) => identified,
+            Err(login) => return Ok(login),
         };
         let (session, user, consent_answer) = if session.notes.contains_key(note::CONSENT_PHASE) {
             (session, user, answer)
@@ -513,22 +588,125 @@ impl LoginService {
                 .run(flow_context, session, user, answer)
                 .await?
             {
-                ActionsResult::Challenge { session, page, .. } => {
-                    return self.show(browser, client, session, page).await;
+                ActionsResult::Challenge {
+                    session,
+                    page,
+                    notifications,
+                } => {
+                    return Ok(self
+                        .show(browser, client, session, page, notifications)
+                        .await?
+                        .with_event(event));
                 }
                 ActionsResult::Done { session, user } => (session, user, None),
                 ActionsResult::Failed { session, failure } => {
-                    let user = session.user_id;
-                    browser.tx.authentication_sessions().update(session).await?;
-                    let event = self
-                        .event(browser, client, user, None, Some(failure_code(&failure)))
-                        .await?;
-                    return Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)));
+                    return Ok(self
+                        .fail(browser, client, session, failure)
+                        .await?
+                        .with_event(event));
                 }
             }
         };
-        self.conclude(browser, client, session, user, sso, consent_answer)
-            .await
+        let login = if session.notes.contains_key(note::END_AFTER_ACTIONS) {
+            browser
+                .tx
+                .authentication_sessions()
+                .delete(browser.realm.context(), session.id)
+                .await?;
+            Login::shown(Outcome::Info {
+                message: Message::AccountUpdated,
+                link: Some(session.request.redirect_uri),
+            })
+        } else {
+            Box::pin(self.conclude(browser, client, session, user, sso, consent_answer)).await?
+        };
+        Ok(login.with_event(event))
+    }
+
+    /// The user the session identified: in the required actions phase the one it names, else
+    /// the one its flow identifies; otherwise the login the browser goes on with.
+    async fn identify(
+        &self,
+        browser: Browser<'_>,
+        ctx: FlowContext<'_>,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+    ) -> LoginResult<Result<Identified, Login>> {
+        let context = browser.realm.context();
+        if session.notes.contains_key(note::ACTIONS_PHASE) {
+            let user = match session.user_id {
+                Some(id) => browser.tx.users().get(context, id).await?,
+                None => None,
+            };
+            return Ok(match user.filter(|user| user.enabled) {
+                Some(user) => Ok(Identified {
+                    session,
+                    user,
+                    answer,
+                    event: None,
+                }),
+                None => Err(Login::shown(Outcome::Error(Message::SessionExpired))),
+            });
+        }
+        let login_flow = LoginFlow::of(&session);
+        let flow = match login_flow.flow_id(browser.realm, ctx.client) {
+            Some(id) => browser.tx.authentication_flows().get(context, id).await?,
+            None => None,
+        }
+        .ok_or_else(|| LoginError::internal("the realm lacks the session's flow"))?;
+        let Run {
+            session,
+            result,
+            notifications,
+        } = self.engine.run(ctx, &flow, session, answer).await?;
+        match result {
+            FlowResult::Authenticated(user) => {
+                let event = match login_flow.event() {
+                    Some(kind) => Some(
+                        self.event(
+                            browser,
+                            &ctx.client.client_id,
+                            kind,
+                            Some(user.id),
+                            None,
+                            None,
+                        )
+                        .await?,
+                    ),
+                    None => None,
+                };
+                Ok(Ok(Identified {
+                    session: with_note(session, note::ACTIONS_PHASE),
+                    user,
+                    answer: None,
+                    event,
+                }))
+            }
+            FlowResult::Challenge(page) => self
+                .show(browser, ctx.client, session, page, notifications)
+                .await
+                .map(Err),
+            FlowResult::Failed(failure) => self
+                .fail(browser, ctx.client, session, failure)
+                .await
+                .map(Err),
+        }
+    }
+
+    /// Ends the login with `failure`, recorded as a failed login.
+    async fn fail(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        failure: Failure,
+    ) -> LoginResult<Login> {
+        let user = session.user_id;
+        browser.tx.authentication_sessions().update(session).await?;
+        let event = self
+            .failed(browser, client, user, failure_code(&failure))
+            .await?;
+        Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)))
     }
 
     /// Asks for missing consent, then finishes the login.
@@ -571,6 +749,7 @@ impl LoginService {
                             client,
                             with_note(session, note::CONSENT_PHASE),
                             page,
+                            Vec::new(),
                         )
                         .await;
                 }
@@ -584,12 +763,14 @@ impl LoginService {
             .await
     }
 
+    /// Shows `page` and sends the e-mails `notifications` ask for.
     async fn show(
         &self,
         browser: Browser<'_>,
         client: &Client,
         session: AuthenticationSession,
         page: Page,
+        notifications: Vec<Notification>,
     ) -> LoginResult<Login> {
         let session = browser
             .tx
@@ -597,17 +778,18 @@ impl LoginService {
             .update(with_note(session, note::INTERACTED))
             .await?;
         let event = match rejection(&page) {
-            Some(error) => Some(
-                self.event(browser, client, session.user_id, None, Some(error))
-                    .await?,
-            ),
+            Some(error) => Some(self.failed(browser, client, session.user_id, error).await?),
             None => None,
         };
+        let outgoing = self
+            .outgoing(browser, client, &session, notifications)
+            .await?;
         Ok(Login::shown(Outcome::Page {
             page,
             session: session.id,
         })
-        .with_event(event))
+        .with_event(event)
+        .with_outgoing(outgoing))
     }
 
     async fn finish(
@@ -645,7 +827,8 @@ impl LoginService {
         let event = self
             .event(
                 browser,
-                client,
+                &client.client_id,
+                EventKind::Login,
                 Some(user.id),
                 Some(completed.user_session.id),
                 None,
@@ -663,8 +846,18 @@ impl LoginService {
                 restart: None,
             },
             events: vec![event],
+            mails: Vec::new(),
         })
     }
+}
+
+/// A session whose user is known, the answer still to process, and the event of identifying
+/// the user.
+struct Identified {
+    session: AuthenticationSession,
+    user: User,
+    answer: Option<Form>,
+    event: Option<Dispatch>,
 }
 
 /// The response to a refused authorization request.

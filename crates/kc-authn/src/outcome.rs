@@ -177,6 +177,10 @@ pub enum Message {
     EmailSent,
     /// Another e-mail was asked for too soon after the last one.
     ResendTooSoon,
+    EmailVerified,
+    AccountUpdated,
+    /// An e-mail link expired, was used already or is not valid.
+    ExpiredLink,
 }
 
 impl Message {
@@ -197,6 +201,9 @@ impl Message {
             Self::AccessDenied => message::ACCESS_DENIED,
             Self::EmailSent => message::EMAIL_SENT,
             Self::ResendTooSoon => message::RESEND_TOO_SOON,
+            Self::EmailVerified => message::EMAIL_VERIFIED,
+            Self::AccountUpdated => message::ACCOUNT_UPDATED,
+            Self::ExpiredLink => message::EXPIRED_LINK,
         }
     }
 }

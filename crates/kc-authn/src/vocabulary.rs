@@ -34,6 +34,9 @@ pub mod message {
     pub const ACCESS_DENIED: &str = "access-denied";
     pub const EMAIL_SENT: &str = "emailSentMessage";
     pub const RESEND_TOO_SOON: &str = "emailSendCooldownMessage";
+    pub const EMAIL_VERIFIED: &str = "emailVerifiedMessage";
+    pub const ACCOUNT_UPDATED: &str = "accountUpdatedMessage";
+    pub const EXPIRED_LINK: &str = "expiredActionTokenMessage";
 }
 
 /// Authentication session notes.

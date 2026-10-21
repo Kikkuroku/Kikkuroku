@@ -9,7 +9,7 @@ mod issue;
 pub mod logout;
 mod params;
 mod scope;
-mod single_use;
+pub mod single_use;
 mod token;
 pub mod vocabulary;
 
