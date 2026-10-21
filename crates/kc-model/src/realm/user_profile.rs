@@ -1,14 +1,17 @@
 use std::collections::BTreeSet;
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 use crate::StringMap;
+use crate::error::ValidationError;
 use crate::names::{AttributeName, ProviderId, ScopeName};
 use crate::vocabulary::attribute;
 
 const MAX_ATTRIBUTE_LENGTH: u32 = 255;
 const MIN_USERNAME_LENGTH: u32 = 3;
 const USER_METADATA_GROUP: &str = "user-metadata";
+const FINITE_FIELD: &str = "number";
 
 /// Declarative user profile: which attributes users have, who may see and edit them, and how
 /// they are validated.
@@ -179,6 +182,11 @@ pub enum Validation {
         min: Option<i64>,
         max: Option<i64>,
     },
+    Double {
+        min: Option<FiniteF64>,
+        max: Option<FiniteF64>,
+    },
+    /// An ISO 8601 calendar date (`YYYY-MM-DD`).
     LocalDate,
     Options(Vec<String>),
     PersonNameProhibitedCharacters,
@@ -188,6 +196,43 @@ pub enum Validation {
         validator: ProviderId,
         config: StringMap,
     },
+}
+
+/// A finite `f64`; excluding NaN makes it `Eq`.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct FiniteF64(f64);
+
+impl FiniteF64 {
+    pub fn new(value: f64) -> Option<Self> {
+        value.is_finite().then_some(Self(value))
+    }
+
+    pub const fn get(self) -> f64 {
+        self.0
+    }
+}
+
+impl Eq for FiniteF64 {}
+
+impl TryFrom<f64> for FiniteF64 {
+    type Error = ValidationError;
+
+    fn try_from(value: f64) -> Result<Self, Self::Error> {
+        Self::new(value).ok_or_else(|| ValidationError::malformed(FINITE_FIELD, "must be finite"))
+    }
+}
+
+impl From<FiniteF64> for f64 {
+    fn from(value: FiniteF64) -> Self {
+        value.0
+    }
+}
+
+impl fmt::Display for FiniteF64 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
 }
 
 /// What happens to attributes that are not in the profile configuration.
@@ -237,5 +282,21 @@ mod tests {
             serde_json::from_str::<UserProfileConfig>(&json).unwrap(),
             profile
         );
+    }
+
+    #[test]
+    fn double_bounds_are_finite() {
+        let validation = Validation::Double {
+            min: FiniteF64::new(-1.5),
+            max: FiniteF64::new(2.0),
+        };
+        let json = serde_json::to_string(&validation).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Validation>(&json).unwrap(),
+            validation
+        );
+        assert_eq!(FiniteF64::new(f64::NAN), None);
+        assert_eq!(FiniteF64::new(f64::INFINITY), None);
+        assert_eq!(FiniteF64::new(0.25).map(FiniteF64::get), Some(0.25));
     }
 }

@@ -34,8 +34,8 @@ pub use self::tokens::{
     ActionTokenLifespans, RefreshTokenPolicy, SignatureAlgorithm, TokenSettings,
 };
 pub use self::user_profile::{
-    AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, ProfileRole,
-    UnmanagedAttributes, UserProfileConfig, Validation,
+    AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, FiniteF64,
+    ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
 };
 pub use self::webauthn::{
     AttestationConveyance, AuthenticatorAttachment, CoseAlgorithm, WebAuthnPolicy,
