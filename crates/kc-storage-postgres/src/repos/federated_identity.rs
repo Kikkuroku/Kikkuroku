@@ -2,35 +2,68 @@ use async_trait::async_trait;
 use kc_model::{Alias, EntityKind, FederatedIdentity, RealmContext, Secret, UserId};
 use kc_storage::vocabulary::separator::COMPOSITE_ID;
 use kc_storage::{FederatedIdentityRepository, StorageError, StorageResult};
-use sqlx::Row;
+use sea_query::{Condition, Expr, ExprTrait, Order};
 use sqlx::postgres::PgRow;
+use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{id, parsed, touched, uuid};
-use crate::tx::PgTenantTransaction;
+use crate::rows::{id, parsed, touched, uuid, value};
+use crate::schema::FederatedIdentities;
+use crate::sql::{Fields, Run, byte_order, col, insert, matching, scope_fields, select, update};
+use crate::tx::{PgTenantTransaction, Scope};
 
 const KIND: EntityKind = EntityKind::FederatedIdentity;
 
-macro_rules! select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT tenant_id, realm_id, user_id, identity_provider, subject, username, token \
-             FROM federated_identities WHERE tenant_id = $1 AND realm_id = $2 ",
-            $tail
-        )
-    };
-}
+const COLUMNS: [FederatedIdentities; 7] = [
+    FederatedIdentities::TenantId,
+    FederatedIdentities::RealmId,
+    FederatedIdentities::UserId,
+    FederatedIdentities::IdentityProvider,
+    FederatedIdentities::Subject,
+    FederatedIdentities::Username,
+    FederatedIdentities::Token,
+];
 
 fn federated_identity(row: &PgRow) -> OpResult<FederatedIdentity> {
     Ok(FederatedIdentity {
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        user_id: id(row, "user_id")?,
-        identity_provider: parsed(row, "identity_provider")?,
-        subject: row.try_get("subject")?,
-        username: row.try_get("username")?,
-        token: row.try_get::<Option<String>, _>("token")?.map(Secret::new),
+        tenant_id: id(row, FederatedIdentities::TenantId)?,
+        realm_id: id(row, FederatedIdentities::RealmId)?,
+        user_id: id(row, FederatedIdentities::UserId)?,
+        identity_provider: parsed(row, FederatedIdentities::IdentityProvider)?,
+        subject: value(row, FederatedIdentities::Subject)?,
+        username: value(row, FederatedIdentities::Username)?,
+        token: value::<Option<String>>(row, FederatedIdentities::Token)?.map(Secret::new),
     })
+}
+
+fn fields(identity: &FederatedIdentity) -> Fields<FederatedIdentities> {
+    vec![
+        (
+            FederatedIdentities::Subject,
+            Expr::val(identity.subject.as_str()),
+        ),
+        (
+            FederatedIdentities::Username,
+            Expr::val(identity.username.clone()),
+        ),
+        (
+            FederatedIdentities::Token,
+            Expr::val(
+                identity
+                    .token
+                    .as_ref()
+                    .map(|token| token.expose().to_owned()),
+            ),
+        ),
+    ]
+}
+
+fn of_user(scope: Scope, user: Uuid) -> Condition {
+    matching(scope, [(FederatedIdentities::UserId, user)])
+}
+
+fn key(scope: Scope, user: Uuid, provider: &Alias) -> Condition {
+    of_user(scope, user).add(col(FederatedIdentities::IdentityProvider).eq(provider.as_str()))
 }
 
 #[async_trait]
@@ -38,19 +71,24 @@ impl FederatedIdentityRepository for PgTenantTransaction {
     async fn create(&self, identity: FederatedIdentity) -> StorageResult<FederatedIdentity> {
         let scope = self.scope_of(&identity)?;
         self.write(KIND, async move |conn| {
-            sqlx::query(
-                "INSERT INTO federated_identities \
-                 (tenant_id, realm_id, user_id, identity_provider, subject, username, token) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(identity.user_id))
-            .bind(identity.identity_provider.as_str())
-            .bind(identity.subject.as_str())
-            .bind(identity.username.as_deref())
-            .bind(identity.token.as_ref().map(Secret::expose))
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<FederatedIdentities>(scope),
+                    vec![
+                        (
+                            FederatedIdentities::UserId,
+                            Expr::val(uuid(identity.user_id)),
+                        ),
+                        (
+                            FederatedIdentities::IdentityProvider,
+                            Expr::val(identity.identity_provider.as_str()),
+                        ),
+                    ],
+                    fields(&identity),
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(identity)
         })
@@ -64,18 +102,13 @@ impl FederatedIdentityRepository for PgTenantTransaction {
         provider: &Alias,
     ) -> StorageResult<Option<FederatedIdentity>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND user_id = $3 AND identity_provider = $4"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(user))
-                .bind(provider.as_str())
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(federated_identity)
-                .transpose()
-        })
+        self.find_one(
+            KIND,
+            select(&COLUMNS)
+                .cond_where(key(scope, uuid(user), provider))
+                .to_owned(),
+            federated_identity,
+        )
         .await
     }
 
@@ -86,18 +119,14 @@ impl FederatedIdentityRepository for PgTenantTransaction {
         subject: &str,
     ) -> StorageResult<Option<FederatedIdentity>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND identity_provider = $3 AND subject = $4"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(provider.as_str())
-                .bind(subject)
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(federated_identity)
-                .transpose()
-        })
+        let condition = matching::<FederatedIdentities>(scope, [])
+            .add(col(FederatedIdentities::IdentityProvider).eq(provider.as_str()))
+            .add(col(FederatedIdentities::Subject).eq(subject));
+        self.find_one(
+            KIND,
+            select(&COLUMNS).cond_where(condition).to_owned(),
+            federated_identity,
+        )
         .await
     }
 
@@ -107,40 +136,37 @@ impl FederatedIdentityRepository for PgTenantTransaction {
         user: UserId,
     ) -> StorageResult<Vec<FederatedIdentity>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!(
-                r#"AND user_id = $3 ORDER BY identity_provider COLLATE "C""#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(federated_identity)
-            .collect()
-        })
+        self.find_all(
+            KIND,
+            select(&COLUMNS)
+                .cond_where(of_user(scope, uuid(user)))
+                .order_by_expr(
+                    byte_order(col(FederatedIdentities::IdentityProvider)),
+                    Order::Asc,
+                )
+                .to_owned(),
+            federated_identity,
+        )
         .await
     }
 
     async fn update(&self, identity: FederatedIdentity) -> StorageResult<FederatedIdentity> {
         let scope = self.scope_of(&identity)?;
         self.write(KIND, async move |conn| {
-            let result = sqlx::query(
-                "UPDATE federated_identities SET subject = $5, username = $6, token = $7 \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3 AND identity_provider = $4",
+            let result = update(
+                fields(&identity),
+                key(scope, uuid(identity.user_id), &identity.identity_provider),
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(identity.user_id))
-            .bind(identity.identity_provider.as_str())
-            .bind(identity.subject.as_str())
-            .bind(identity.username.as_deref())
-            .bind(identity.token.as_ref().map(Secret::expose))
-            .execute(conn)
+            .run(conn)
             .await?;
             touched(&result, || {
-                StorageError::not_found(KIND, format!("{}{COMPOSITE_ID}{}", identity.user_id, identity.identity_provider))
+                StorageError::not_found(
+                    KIND,
+                    format!(
+                        "{}{COMPOSITE_ID}{}",
+                        identity.user_id, identity.identity_provider
+                    ),
+                )
             })?;
             Ok(identity)
         })
@@ -154,19 +180,7 @@ impl FederatedIdentityRepository for PgTenantTransaction {
         provider: &Alias,
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM federated_identities \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3 AND identity_provider = $4",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .bind(provider.as_str())
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<FederatedIdentities>(KIND, key(scope, uuid(user), provider))
+            .await
     }
 }

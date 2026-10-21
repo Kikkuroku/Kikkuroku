@@ -1,19 +1,9 @@
 use kc_model::EntityKind;
 use kc_storage::{StorageError, StorageResult};
-use sqlx::{PgConnection, Postgres, Transaction};
+use sqlx::{Connection, PgConnection, Postgres, Transaction};
 use tokio::sync::Mutex;
 
 use crate::error::{OpResult, Operation, from_sql};
-
-macro_rules! savepoint {
-    () => {
-        "kc_operation"
-    };
-}
-
-const SAVEPOINT: &str = concat!("SAVEPOINT ", savepoint!());
-const RELEASE_SAVEPOINT: &str = concat!("RELEASE SAVEPOINT ", savepoint!());
-const ROLLBACK_TO_SAVEPOINT: &str = concat!("ROLLBACK TO SAVEPOINT ", savepoint!());
 
 /// One database transaction shared by all repositories of a storage transaction.
 #[derive(Debug)]
@@ -37,8 +27,8 @@ impl Session {
             .map_err(|failure| failure.into_storage(entity, Operation::Read))
     }
 
-    /// Runs `op` inside a savepoint, so a failed operation leaves the transaction usable and
-    /// unchanged.
+    /// Runs `op` in a nested transaction (a savepoint), so a failed operation leaves the
+    /// transaction usable and unchanged.
     pub(crate) async fn write<T>(
         &self,
         entity: EntityKind,
@@ -46,16 +36,19 @@ impl Session {
         op: impl AsyncFnOnce(&mut PgConnection) -> OpResult<T>,
     ) -> StorageResult<T> {
         let mut tx = self.tx.lock().await;
-        let conn: &mut PgConnection = &mut tx;
-        execute(conn, SAVEPOINT).await?;
-        let outcome = op(&mut *conn).await;
-        let finish = if outcome.is_ok() {
-            RELEASE_SAVEPOINT
-        } else {
-            ROLLBACK_TO_SAVEPOINT
-        };
-        execute(conn, finish).await?;
-        outcome.map_err(|failure| failure.into_storage(entity, operation))
+        let mut savepoint = tx.begin().await.map_err(StorageError::backend)?;
+        match op(&mut savepoint).await {
+            Ok(value) => savepoint
+                .commit()
+                .await
+                .map(|()| value)
+                .map_err(StorageError::backend),
+            Err(failure) => savepoint
+                .rollback()
+                .await
+                .map_err(StorageError::backend)
+                .and(Err(failure.into_storage(entity, operation))),
+        }
     }
 
     pub(crate) async fn commit(self) -> StorageResult<()> {
@@ -73,12 +66,4 @@ impl Session {
             .await
             .map_err(StorageError::backend)
     }
-}
-
-async fn execute(conn: &mut PgConnection, statement: &'static str) -> StorageResult<()> {
-    sqlx::query(statement)
-        .execute(conn)
-        .await
-        .map(drop)
-        .map_err(StorageError::backend)
 }

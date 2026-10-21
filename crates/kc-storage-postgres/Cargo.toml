@@ -10,6 +10,8 @@ publish.workspace = true
 async-trait.workspace = true
 kc-model.workspace = true
 kc-storage.workspace = true
+sea-query.workspace = true
+sea-query-sqlx.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx = { workspace = true, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "tls-rustls", "uuid"] }

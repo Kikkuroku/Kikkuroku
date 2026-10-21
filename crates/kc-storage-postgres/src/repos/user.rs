@@ -1,126 +1,82 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
-use kc_model::realm::EmailUsage;
 use kc_model::{
     ClientId, Email, EntityKind, GroupId, RealmContext, RoleId, User, UserEmail, UserId,
     UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
-use sqlx::postgres::{PgArguments, PgRow};
-use sqlx::query::Query;
-use sqlx::types::Json;
-use sqlx::{PgConnection, Postgres, Row};
+use sea_query::extension::postgres::PgExpr;
+use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
+use sqlx::PgConnection;
+use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
+use super::realm::email_usage;
 use crate::error::OpResult;
-use crate::rows::{count, ensure, id, json, limit, offset, optional_id, parsed, uuid};
+use crate::rows::{
+    affected, ensure, id, ids, json, optional_id, optional_parsed, parsed, touched, uuid, value,
+};
+use crate::schema::{UserGroupMemberships, UserRoleMappings, Users};
+use crate::sql::{
+    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete,
+    equals_ignoring_case, has_rows, insert, json as to_json, link, matching, scope_fields, scoped,
+    select, update,
+};
 use crate::tx::{PgTenantTransaction, Scope};
 
 const KIND: EntityKind = EntityKind::User;
 
-macro_rules! select {
-    ($($tail:tt)*) => {
-        concat!(
-            "SELECT u.tenant_id, u.realm_id, u.id, u.username, u.email, u.email_verified, u.first_name, \
-                    u.last_name, u.enabled, u.federation_component_id, u.service_account_client_id, \
-                    u.attributes, u.required_actions, u.revoked_before, u.created_at \
-             FROM users u WHERE u.tenant_id = $1 AND u.realm_id = $2 ",
-            $($tail)*
-        )
-    };
-}
+/// Rows fetched to tell a unique match from an ambiguous one.
+const AMBIGUITY_PROBE: u64 = 2;
 
-/// Filters of [`UserQuery`], binding `$3`..`$12` (see [`bind_query`]).
-macro_rules! query_filter {
-    () => {
-        "AND ($3 OR u.service_account_client_id IS NULL) \
-         AND ($4::text IS NULL \
-              OR strpos(lower(u.username), lower($4)) > 0 \
-              OR (u.email IS NOT NULL AND strpos(lower(u.email), lower($4)) > 0) \
-              OR (u.first_name IS NOT NULL AND strpos(lower(u.first_name), lower($4)) > 0) \
-              OR (u.last_name IS NOT NULL AND strpos(lower(u.last_name), lower($4)) > 0)) \
-         AND ($5::text IS NULL OR CASE WHEN $9 THEN lower(u.username) = lower($5) \
-                                       ELSE strpos(lower(u.username), lower($5)) > 0 END) \
-         AND ($6::text IS NULL OR (u.email IS NOT NULL AND CASE WHEN $9 THEN lower(u.email) = lower($6) \
-                                       ELSE strpos(lower(u.email), lower($6)) > 0 END)) \
-         AND ($7::text IS NULL OR (u.first_name IS NOT NULL AND CASE WHEN $9 THEN lower(u.first_name) = lower($7) \
-                                       ELSE strpos(lower(u.first_name), lower($7)) > 0 END)) \
-         AND ($8::text IS NULL OR (u.last_name IS NOT NULL AND CASE WHEN $9 THEN lower(u.last_name) = lower($8) \
-                                       ELSE strpos(lower(u.last_name), lower($8)) > 0 END)) \
-         AND ($10::boolean IS NULL OR u.enabled = $10) \
-         AND ($11::boolean IS NULL OR (u.email IS NOT NULL AND u.email_verified = $11)) \
-         AND u.attributes @> $12 "
-    };
-}
+const COLUMNS: [Users; 15] = [
+    Users::TenantId,
+    Users::RealmId,
+    Users::Id,
+    Users::Username,
+    Users::Email,
+    Users::EmailVerified,
+    Users::FirstName,
+    Users::LastName,
+    Users::Enabled,
+    Users::FederationComponentId,
+    Users::ServiceAccountClientId,
+    Users::Attributes,
+    Users::RequiredActions,
+    Users::RevokedBefore,
+    Users::CreatedAt,
+];
+
+const NAMES: [Users; 4] = [
+    Users::Username,
+    Users::Email,
+    Users::FirstName,
+    Users::LastName,
+];
 
 fn user(row: &PgRow) -> OpResult<User> {
-    let email: Option<Email> = row
-        .try_get::<Option<String>, _>("email")?
-        .map(|email| email.parse())
-        .transpose()
-        .map_err(|error| sqlx::Error::ColumnDecode {
-            index: "email".into(),
-            source: Box::new(error),
-        })?;
-    let verified: bool = row.try_get("email_verified")?;
-    let federated = optional_id(row, "federation_component_id")?.map(UserOrigin::Federated);
+    let email: Option<Email> = optional_parsed(row, Users::Email)?;
+    let verified: bool = value(row, Users::EmailVerified)?;
+    let federated = optional_id(row, Users::FederationComponentId)?.map(UserOrigin::Federated);
     let service_account =
-        optional_id(row, "service_account_client_id")?.map(UserOrigin::ServiceAccount);
+        optional_id(row, Users::ServiceAccountClientId)?.map(UserOrigin::ServiceAccount);
     Ok(User {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        username: parsed(row, "username")?,
+        id: id(row, Users::Id)?,
+        tenant_id: id(row, Users::TenantId)?,
+        realm_id: id(row, Users::RealmId)?,
+        username: parsed(row, Users::Username)?,
         email: email.map(|address| UserEmail { address, verified }),
-        first_name: row.try_get("first_name")?,
-        last_name: row.try_get("last_name")?,
-        enabled: row.try_get("enabled")?,
+        first_name: value(row, Users::FirstName)?,
+        last_name: value(row, Users::LastName)?,
+        enabled: value(row, Users::Enabled)?,
         origin: federated.or(service_account).unwrap_or(UserOrigin::Local),
-        attributes: json(row, "attributes")?,
-        required_actions: json(row, "required_actions")?,
-        revoked_before: row.try_get("revoked_before")?,
-        created_at: row.try_get("created_at")?,
+        attributes: json(row, Users::Attributes)?,
+        required_actions: json(row, Users::RequiredActions)?,
+        revoked_before: value(row, Users::RevokedBefore)?,
+        created_at: value(row, Users::CreatedAt)?,
     })
-}
-
-fn bind_query<'q>(
-    query: Query<'q, Postgres, PgArguments>,
-    filter: &'q UserQuery,
-    attributes: BTreeMap<&'q str, Vec<&'q str>>,
-) -> Query<'q, Postgres, PgArguments> {
-    query
-        .bind(filter.include_service_accounts)
-        .bind(filter.search.as_deref())
-        .bind(filter.username.as_deref())
-        .bind(filter.email.as_deref())
-        .bind(filter.first_name.as_deref())
-        .bind(filter.last_name.as_deref())
-        .bind(filter.exact)
-        .bind(filter.enabled)
-        .bind(filter.email_verified)
-        .bind(Json(attributes))
-}
-
-/// The required attribute values grouped by name, for JSON containment.
-fn required_attributes(filter: &UserQuery) -> BTreeMap<&str, Vec<&str>> {
-    let names: BTreeSet<&str> = filter
-        .attributes
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .collect();
-    names
-        .into_iter()
-        .map(|name| {
-            let values = filter
-                .attributes
-                .iter()
-                .filter(|(n, _)| n == name)
-                .map(|(_, value)| value.as_str());
-            (name, values.collect())
-        })
-        .collect()
 }
 
 fn origin_columns(origin: UserOrigin) -> (Option<Uuid>, Option<Uuid>) {
@@ -131,61 +87,130 @@ fn origin_columns(origin: UserOrigin) -> (Option<Uuid>, Option<Uuid>) {
     }
 }
 
-async fn email_key(conn: &mut PgConnection, scope: Scope, user: &User) -> OpResult<Option<String>> {
-    let usage: Json<EmailUsage> = sqlx::query_scalar(
-        "SELECT settings->'login'->'email' FROM realms WHERE tenant_id = $1 AND id = $2",
-    )
-    .bind(scope.tenant)
-    .bind(scope.realm)
-    .fetch_optional(&mut *conn)
-    .await?
-    .ok_or_else(|| StorageError::invalid_reference(KIND, EntityKind::Realm, user.realm_id))?;
-    Ok(user
-        .email_address()
-        .filter(|_| usage.0.requires_unique_email())
-        .map(|email| email.as_str().to_owned()))
+fn query(condition: Condition) -> SelectStatement {
+    select(&COLUMNS).cond_where(condition).to_owned()
 }
 
-async fn store(
-    conn: &mut PgConnection,
-    scope: Scope,
-    user: &User,
-    statement: &'static str,
-) -> OpResult<u64> {
-    let email_key = email_key(conn, scope, user).await?;
+fn by_username() -> Expr {
+    byte_order(col(Users::Username))
+}
+
+/// The required attribute values grouped by name, a JSON object the stored attributes must
+/// contain.
+fn required_attributes(filter: &UserQuery) -> serde_json::Value {
+    let grouped = filter.attributes.iter().fold(
+        BTreeMap::<&str, Vec<&str>>::new(),
+        |mut grouped, (name, value)| {
+            grouped.entry(name).or_default().push(value);
+            grouped
+        },
+    );
+    serde_json::Value::Object(
+        grouped
+            .into_iter()
+            .map(|(name, values)| (name.to_owned(), serde_json::Value::from(values)))
+            .collect(),
+    )
+}
+
+fn field_matches(column: Users, value: &str, exact: bool) -> Expr {
+    if exact {
+        equals_ignoring_case(col(column), value)
+    } else {
+        contains_ignoring_case(col(column), value)
+    }
+}
+
+fn filter(query: &UserQuery) -> Condition {
+    let fields = [
+        (Users::Username, &query.username),
+        (Users::Email, &query.email),
+        (Users::FirstName, &query.first_name),
+        (Users::LastName, &query.last_name),
+    ];
+    fields
+        .into_iter()
+        .fold(Condition::all(), |condition, (column, value)| {
+            condition.add_option(
+                value
+                    .as_deref()
+                    .map(|value| field_matches(column, value, query.exact)),
+            )
+        })
+        .add_option(
+            (!query.include_service_accounts).then(|| col(Users::ServiceAccountClientId).is_null()),
+        )
+        .add_option(query.search.as_deref().map(|needle| {
+            NAMES.into_iter().fold(Condition::any(), |any, column| {
+                any.add(contains_ignoring_case(col(column), needle))
+            })
+        }))
+        .add_option(query.enabled.map(|enabled| col(Users::Enabled).eq(enabled)))
+        .add_option(query.email_verified.map(|verified| {
+            Condition::all()
+                .add(col(Users::Email).is_not_null())
+                .add(col(Users::EmailVerified).eq(verified))
+        }))
+        .add_option(
+            (!query.attributes.is_empty())
+                .then(|| col(Users::Attributes).contains(Expr::val(required_attributes(query)))),
+        )
+}
+
+async fn fields(conn: &mut PgConnection, scope: Scope, user: &User) -> OpResult<Fields<Users>> {
+    let usage = email_usage(conn, scope)
+        .await?
+        .ok_or_else(|| StorageError::invalid_reference(KIND, EntityKind::Realm, user.realm_id))?;
+    let email_key = user
+        .email_address()
+        .filter(|_| usage.requires_unique_email())
+        .map(|email| email.as_str().to_owned());
     let (federation, service_account) = origin_columns(user.origin);
-    let result = sqlx::query(statement)
-        .bind(scope.tenant)
-        .bind(scope.realm)
-        .bind(uuid(user.id))
-        .bind(user.username.as_str())
-        .bind(user.email_address().map(Email::as_str))
-        .bind(user.email.as_ref().is_some_and(|email| email.verified))
-        .bind(email_key)
-        .bind(user.first_name.as_deref())
-        .bind(user.last_name.as_deref())
-        .bind(user.enabled)
-        .bind(federation)
-        .bind(service_account)
-        .bind(Json(&user.attributes))
-        .bind(Json(&user.required_actions))
-        .bind(user.revoked_before)
-        .bind(user.created_at)
-        .execute(&mut *conn)
-        .await?;
-    Ok(result.rows_affected())
+    Ok(vec![
+        (Users::Username, Expr::val(user.username.as_str())),
+        (
+            Users::Email,
+            Expr::val(user.email_address().map(|email| email.as_str().to_owned())),
+        ),
+        (
+            Users::EmailVerified,
+            Expr::val(user.email.as_ref().is_some_and(|email| email.verified)),
+        ),
+        (Users::EmailKey, Expr::val(email_key)),
+        (Users::FirstName, Expr::val(user.first_name.clone())),
+        (Users::LastName, Expr::val(user.last_name.clone())),
+        (Users::Enabled, Expr::val(user.enabled)),
+        (Users::FederationComponentId, Expr::val(federation)),
+        (Users::ServiceAccountClientId, Expr::val(service_account)),
+        (Users::Attributes, Expr::val(to_json(&user.attributes)?)),
+        (
+            Users::RequiredActions,
+            Expr::val(to_json(&user.required_actions)?),
+        ),
+        (Users::RevokedBefore, Expr::val(user.revoked_before)),
+        (Users::CreatedAt, Expr::val(user.created_at)),
+    ])
 }
 
 async fn require_user(conn: &mut PgConnection, scope: Scope, user: UserId) -> OpResult<()> {
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM users WHERE tenant_id = $1 AND realm_id = $2 AND id = $3)",
+    ensure(
+        has_rows::<Users>(conn, by_id::<Users>(scope, uuid(user))).await?,
+        || StorageError::not_found(KIND, user),
     )
-    .bind(scope.tenant)
-    .bind(scope.realm)
-    .bind(uuid(user))
-    .fetch_one(&mut *conn)
-    .await?;
-    ensure(exists, || StorageError::not_found(KIND, user))
+}
+
+impl PgTenantTransaction {
+    async fn user_page(&self, condition: Condition, page: Page) -> StorageResult<Vec<User>> {
+        self.find_all(
+            KIND,
+            query(condition)
+                .order_by_expr(by_username(), Order::Asc)
+                .paged(page)
+                .to_owned(),
+            user,
+        )
+        .await
+    }
 }
 
 #[async_trait]
@@ -193,15 +218,16 @@ impl UserRepository for PgTenantTransaction {
     async fn create(&self, user: User) -> StorageResult<User> {
         let scope = self.scope_of(&user)?;
         self.write(KIND, async move |conn| {
-            store(
-                conn,
-                scope,
-                &user,
-                "INSERT INTO users (tenant_id, realm_id, id, username, email, email_verified, email_key, first_name, \
-                 last_name, enabled, federation_component_id, service_account_client_id, attributes, \
-                 required_actions, revoked_before, created_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
-            )
+            let values = fields(&mut *conn, scope, &user).await?;
+            insert(
+                [
+                    scope_fields::<Users>(scope),
+                    vec![(Users::Id, Expr::val(uuid(user.id)))],
+                    values,
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(user)
         })
@@ -210,18 +236,8 @@ impl UserRepository for PgTenantTransaction {
 
     async fn get(&self, realm: RealmContext, id: UserId) -> StorageResult<Option<User>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND u.id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(user)
-                .transpose()
-        })
-        .await
+        self.find_one(KIND, query(by_id::<Users>(scope, uuid(id))), user)
+            .await
     }
 
     async fn get_by_username(
@@ -230,18 +246,8 @@ impl UserRepository for PgTenantTransaction {
         username: &Username,
     ) -> StorageResult<Option<User>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND u.username = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(username.as_str())
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(user)
-                .transpose()
-        })
-        .await
+        let condition = scoped::<Users>(scope).add(col(Users::Username).eq(username.as_str()));
+        self.find_one(KIND, query(condition), user).await
     }
 
     async fn get_by_email(
@@ -251,16 +257,15 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<Option<User>> {
         let scope = self.scope(realm, KIND)?;
         self.read(KIND, async |conn| {
-            let rows = sqlx::query(select!("AND u.email = $3 LIMIT 2"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(email.as_str())
+            let rows = query(scoped::<Users>(scope).add(col(Users::Email).eq(email.as_str())))
+                .limit(AMBIGUITY_PROBE)
                 .fetch_all(conn)
                 .await?;
-            ensure(rows.len() < 2, || {
-                StorageError::duplicate(KIND, field::EMAIL, email)
-            })?;
-            rows.first().map(user).transpose()
+            match rows.as_slice() {
+                [] => Ok(None),
+                [row] => user(row).map(Some),
+                _ => Err(StorageError::duplicate(KIND, field::EMAIL, email).into()),
+            }
         })
         .await
     }
@@ -271,18 +276,9 @@ impl UserRepository for PgTenantTransaction {
         client: ClientId,
     ) -> StorageResult<Option<User>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND u.service_account_client_id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(client))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(user)
-                .transpose()
-        })
-        .await
+        let condition =
+            scoped::<Users>(scope).add(col(Users::ServiceAccountClientId).eq(uuid(client)));
+        self.find_one(KIND, query(condition), user).await
     }
 
     async fn search(
@@ -292,62 +288,27 @@ impl UserRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<User>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            bind_query(
-                sqlx::query(select!(
-                    query_filter!(),
-                    r#"ORDER BY u.username COLLATE "C" LIMIT $13 OFFSET $14"#
-                ))
-                .bind(scope.tenant)
-                .bind(scope.realm),
-                query,
-                required_attributes(query),
-            )
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(user)
-            .collect()
-        })
-        .await
+        self.user_page(scoped::<Users>(scope).add(filter(query)), page)
+            .await
     }
 
     async fn count(&self, realm: RealmContext, query: &UserQuery) -> StorageResult<u64> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            let row = bind_query(
-                sqlx::query(concat!(
-                    "SELECT count(*) FROM users u WHERE u.tenant_id = $1 AND u.realm_id = $2 ",
-                    query_filter!()
-                ))
-                .bind(scope.tenant)
-                .bind(scope.realm),
-                query,
-                required_attributes(query),
-            )
-            .fetch_one(conn)
-            .await?;
-            count(&row)
-        })
+        self.count_rows(
+            KIND,
+            count::<Users>(scoped::<Users>(scope).add(filter(query))),
+        )
         .await
     }
 
     async fn update(&self, user: User) -> StorageResult<User> {
         let scope = self.scope_of(&user)?;
         self.write(KIND, async move |conn| {
-            let updated = store(
-                conn,
-                scope,
-                &user,
-                "UPDATE users SET username = $4, email = $5, email_verified = $6, email_key = $7, first_name = $8, \
-                 last_name = $9, enabled = $10, federation_component_id = $11, service_account_client_id = $12, \
-                 attributes = $13, required_actions = $14, revoked_before = $15, created_at = $16 \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .await?;
-            ensure(updated > 0, || StorageError::not_found(KIND, user.id))?;
+            let values = fields(&mut *conn, scope, &user).await?;
+            let result = update(values, by_id::<Users>(scope, uuid(user.id)))
+                .run(conn)
+                .await?;
+            touched(&result, || StorageError::not_found(KIND, user.id))?;
             Ok(user)
         })
         .await
@@ -355,17 +316,8 @@ impl UserRepository for PgTenantTransaction {
 
     async fn delete(&self, realm: RealmContext, id: UserId) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result =
-                sqlx::query("DELETE FROM users WHERE tenant_id = $1 AND realm_id = $2 AND id = $3")
-                    .bind(scope.tenant)
-                    .bind(scope.realm)
-                    .bind(uuid(id))
-                    .execute(conn)
-                    .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<Users>(KIND, by_id::<Users>(scope, uuid(id)))
+            .await
     }
 
     async fn grant_role(
@@ -376,16 +328,15 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<()> {
         let scope = self.scope(realm, KIND)?;
         self.write(KIND, async |conn| {
-            require_user(conn, scope, user).await?;
-            sqlx::query(
-                "INSERT INTO user_role_mappings (tenant_id, realm_id, user_id, role_id) VALUES ($1, $2, $3, $4) \
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .bind(uuid(role))
-            .execute(&mut *conn)
+            require_user(&mut *conn, scope, user).await?;
+            link(
+                scope,
+                [
+                    (UserRoleMappings::UserId, uuid(user)),
+                    (UserRoleMappings::RoleId, uuid(role)),
+                ],
+            )?
+            .run(conn)
             .await?;
             Ok(())
         })
@@ -400,16 +351,16 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
         self.write(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM user_role_mappings WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3 AND role_id = $4",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .bind(uuid(role))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
+            let target = matching(
+                scope,
+                [
+                    (UserRoleMappings::UserId, uuid(user)),
+                    (UserRoleMappings::RoleId, uuid(role)),
+                ],
+            );
+            Ok(affected(
+                &delete::<UserRoleMappings>(target).run(conn).await?,
+            ))
         })
         .await
     }
@@ -421,15 +372,12 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<BTreeSet<RoleId>> {
         let scope = self.scope(realm, KIND)?;
         self.read(KIND, async |conn| {
-            let roles: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT role_id FROM user_role_mappings WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .fetch_all(conn)
-            .await?;
-            Ok(roles.into_iter().map(RoleId::from).collect())
+            let rows = select(&[UserRoleMappings::RoleId])
+                .cond_where(matching(scope, [(UserRoleMappings::UserId, uuid(user))]))
+                .to_owned()
+                .fetch_all(conn)
+                .await?;
+            ids(&rows, UserRoleMappings::RoleId)
         })
         .await
     }
@@ -441,24 +389,13 @@ impl UserRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<User>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!(
-                r#"AND EXISTS (SELECT 1 FROM user_role_mappings m
-                               WHERE m.tenant_id = u.tenant_id AND m.realm_id = u.realm_id
-                                 AND m.user_id = u.id AND m.role_id = $3)
-                   ORDER BY u.username COLLATE "C" LIMIT $4 OFFSET $5"#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(role))
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(user)
-            .collect()
-        })
+        let holders = select(&[UserRoleMappings::UserId])
+            .cond_where(matching(scope, [(UserRoleMappings::RoleId, uuid(role))]))
+            .to_owned();
+        self.user_page(
+            scoped::<Users>(scope).add(col(Users::Id).in_subquery(holders)),
+            page,
+        )
         .await
     }
 
@@ -470,16 +407,15 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<()> {
         let scope = self.scope(realm, KIND)?;
         self.write(KIND, async |conn| {
-            require_user(conn, scope, user).await?;
-            sqlx::query(
-                "INSERT INTO user_group_memberships (tenant_id, realm_id, user_id, group_id) \
-                 VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .bind(uuid(group))
-            .execute(&mut *conn)
+            require_user(&mut *conn, scope, user).await?;
+            link(
+                scope,
+                [
+                    (UserGroupMemberships::UserId, uuid(user)),
+                    (UserGroupMemberships::GroupId, uuid(group)),
+                ],
+            )?
+            .run(conn)
             .await?;
             Ok(())
         })
@@ -494,17 +430,16 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
         self.write(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM user_group_memberships \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3 AND group_id = $4",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .bind(uuid(group))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
+            let target = matching(
+                scope,
+                [
+                    (UserGroupMemberships::UserId, uuid(user)),
+                    (UserGroupMemberships::GroupId, uuid(group)),
+                ],
+            );
+            Ok(affected(
+                &delete::<UserGroupMemberships>(target).run(conn).await?,
+            ))
         })
         .await
     }
@@ -516,15 +451,15 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<BTreeSet<GroupId>> {
         let scope = self.scope(realm, KIND)?;
         self.read(KIND, async |conn| {
-            let groups: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT group_id FROM user_group_memberships WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .fetch_all(conn)
-            .await?;
-            Ok(groups.into_iter().map(GroupId::from).collect())
+            let rows = select(&[UserGroupMemberships::GroupId])
+                .cond_where(matching(
+                    scope,
+                    [(UserGroupMemberships::UserId, uuid(user))],
+                ))
+                .to_owned()
+                .fetch_all(conn)
+                .await?;
+            ids(&rows, UserGroupMemberships::GroupId)
         })
         .await
     }
@@ -536,24 +471,16 @@ impl UserRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<User>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!(
-                r#"AND EXISTS (SELECT 1 FROM user_group_memberships m
-                               WHERE m.tenant_id = u.tenant_id AND m.realm_id = u.realm_id
-                                 AND m.user_id = u.id AND m.group_id = $3)
-                   ORDER BY u.username COLLATE "C" LIMIT $4 OFFSET $5"#
+        let members = select(&[UserGroupMemberships::UserId])
+            .cond_where(matching(
+                scope,
+                [(UserGroupMemberships::GroupId, uuid(group))],
             ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(group))
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(user)
-            .collect()
-        })
+            .to_owned();
+        self.user_page(
+            scoped::<Users>(scope).add(col(Users::Id).in_subquery(members)),
+            page,
+        )
         .await
     }
 }

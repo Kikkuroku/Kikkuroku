@@ -1,21 +1,37 @@
 mod error;
 mod repos;
 mod rows;
+mod schema;
 mod session;
+mod sql;
 mod tx;
 pub mod vocabulary;
 
 use async_trait::async_trait;
 use kc_model::{EntityKind, TenantContext};
 use kc_storage::{StorageError, StorageResult, Store, SystemTransaction, TenantTransaction};
+use sea_query::{Condition, ExprTrait, Func, Query, SelectStatement};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::error::Operation;
+use crate::schema::{Function, Tenants};
 use crate::session::Session;
+use crate::sql::{Run, col, has_rows};
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
-use crate::vocabulary::setting;
+use crate::vocabulary::{setting, transaction};
 
-const SET_LOCAL_SETTING: &str = "SELECT set_config($1, $2, true)";
+/// `set_config(name, value, true)`: a setting that ends with the transaction.
+fn set_local(name: &str, value: &str) -> SelectStatement {
+    Query::select()
+        .expr(
+            Func::cust(Function::SetConfig)
+                .arg(name)
+                .arg(value)
+                .arg(setting::TRANSACTION_LOCAL),
+        )
+        .to_owned()
+}
 
 /// PostgreSQL [`Store`]. Connect as a role that owns the schema but is neither superuser nor
 /// `BYPASSRLS`, otherwise row-level security does not apply.
@@ -54,35 +70,30 @@ impl Store for PgStore {
         let tenant_id = Uuid::from(tenant.tenant_id());
         let mut tx = self
             .pool
-            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
+            .begin_with(transaction::BEGIN_REPEATABLE_READ)
             .await
             .map_err(StorageError::backend)?;
-        sqlx::query(SET_LOCAL_SETTING)
-            .bind(setting::TENANT_ID)
-            .bind(tenant_id.to_string())
-            .execute(&mut *tx)
+        set_local(setting::TENANT_ID, &tenant_id.to_string())
+            .run(&mut tx)
             .await
             .map_err(StorageError::backend)?;
-        let exists: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1)")
-                .bind(tenant_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(StorageError::backend)?;
-        exists
-            .then(|| {
-                Box::new(PgTenantTransaction::new(tenant, Session::new(tx)))
-                    as Box<dyn TenantTransaction>
-            })
-            .ok_or_else(|| StorageError::not_found(EntityKind::Tenant, tenant_id))
+        has_rows::<Tenants>(
+            &mut tx,
+            Condition::all().add(col(Tenants::Id).eq(tenant_id)),
+        )
+        .await
+        .map_err(|failure| failure.into_storage(EntityKind::Tenant, Operation::Read))?
+        .then(|| {
+            Box::new(PgTenantTransaction::new(tenant, Session::new(tx)))
+                as Box<dyn TenantTransaction>
+        })
+        .ok_or_else(|| StorageError::not_found(EntityKind::Tenant, tenant_id))
     }
 
     async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
         let mut tx = self.pool.begin().await.map_err(StorageError::backend)?;
-        sqlx::query(SET_LOCAL_SETTING)
-            .bind(setting::SYSTEM)
-            .bind(setting::ON)
-            .execute(&mut *tx)
+        set_local(setting::SYSTEM, setting::ON)
+            .run(&mut tx)
             .await
             .map_err(StorageError::backend)?;
         Ok(Box::new(PgSystemTransaction {

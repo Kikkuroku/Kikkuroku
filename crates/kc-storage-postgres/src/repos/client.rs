@@ -4,47 +4,38 @@ use kc_model::{
     ProtocolMappers, RealmContext, Timestamp,
 };
 use kc_storage::{ClientQuery, ClientRepository, Page, StorageError, StorageResult};
+use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
-use sqlx::postgres::{PgArguments, PgRow};
-use sqlx::query::Query;
-use sqlx::types::Json;
-use sqlx::{PgConnection, Postgres};
+use sqlx::PgConnection;
+use sqlx::postgres::PgRow;
 use url::Url;
 
-use super::replace_relation;
 use crate::error::OpResult;
-use crate::rows::{count, id, json, limit, offset, optional_id, parsed, touched, uuid};
+use crate::rows::{id, json, optional_id, parsed, touched, uuid};
+use crate::schema::{ClientRoleScopeMappings, ClientScopeBindings, Clients};
+use crate::sql::{
+    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, id_rows, insert,
+    json as to_json, json_rows, map_of, replace_relation, scope_fields, scoped, select, set_of,
+    update,
+};
 use crate::tx::{PgTenantTransaction, Scope};
 
 const KIND: EntityKind = EntityKind::Client;
 
-macro_rules! select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT c.tenant_id, c.realm_id, c.id, c.client_id, c.settings, c.browser_flow, \
-                    COALESCE((SELECT jsonb_object_agg(b.scope_id, b.binding) FROM client_scope_bindings b \
-                              WHERE b.tenant_id = c.tenant_id AND b.realm_id = c.realm_id AND b.client_id = c.id), \
-                             '{}') AS client_scopes, \
-                    COALESCE((SELECT jsonb_agg(m.role_id) FROM client_role_scope_mappings m \
-                              WHERE m.tenant_id = c.tenant_id AND m.realm_id = c.realm_id AND m.client_id = c.id), \
-                             '[]') AS scope_mappings \
-             FROM clients c WHERE c.tenant_id = $1 AND c.realm_id = $2 ",
-            $tail
-        )
-    };
+const COLUMNS: [Clients; 6] = [
+    Clients::TenantId,
+    Clients::RealmId,
+    Clients::Id,
+    Clients::ClientId,
+    Clients::Settings,
+    Clients::BrowserFlow,
+];
+
+#[derive(Debug, Clone, Copy, Iden)]
+enum Computed {
+    ClientScopes,
+    ScopeMappings,
 }
-
-const SCOPE_BINDINGS: (&str, &str) = (
-    "DELETE FROM client_scope_bindings WHERE tenant_id = $1 AND realm_id = $2 AND client_id = $3",
-    "INSERT INTO client_scope_bindings (tenant_id, realm_id, client_id, scope_id, binding) \
-     SELECT $1, $2, $3, key::uuid, value FROM jsonb_each($4)",
-);
-
-const SCOPE_MAPPINGS: (&str, &str) = (
-    "DELETE FROM client_role_scope_mappings WHERE tenant_id = $1 AND realm_id = $2 AND client_id = $3",
-    "INSERT INTO client_role_scope_mappings (tenant_id, realm_id, client_id, role_id) \
-     SELECT $1, $2, $3, value::uuid FROM jsonb_array_elements_text($4)",
-);
 
 #[derive(Serialize, Deserialize)]
 struct Settings {
@@ -80,12 +71,12 @@ impl From<&Client> for Settings {
 }
 
 fn client(row: &PgRow) -> OpResult<Client> {
-    let settings: Settings = json(row, "settings")?;
+    let settings: Settings = json(row, Clients::Settings)?;
     Ok(Client {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        client_id: parsed(row, "client_id")?,
+        id: id(row, Clients::Id)?,
+        tenant_id: id(row, Clients::TenantId)?,
+        realm_id: id(row, Clients::RealmId)?,
+        client_id: parsed(row, Clients::ClientId)?,
         name: settings.name,
         description: settings.description,
         enabled: settings.enabled,
@@ -95,43 +86,64 @@ fn client(row: &PgRow) -> OpResult<Client> {
         home_url: settings.home_url,
         consent_required: settings.consent_required,
         full_scope_allowed: settings.full_scope_allowed,
-        client_scopes: json(row, "client_scopes")?,
-        scope_mappings: json(row, "scope_mappings")?,
+        client_scopes: json(row, Computed::ClientScopes)?,
+        scope_mappings: json(row, Computed::ScopeMappings)?,
         protocol_mappers: settings.protocol_mappers,
-        browser_flow: optional_id(row, "browser_flow")?,
+        browser_flow: optional_id(row, Clients::BrowserFlow)?,
         revoked_before: settings.revoked_before,
     })
 }
 
-/// Binds `$1`..`$6` in the column order of `clients`.
-fn bind_client<'q>(
-    query: Query<'q, Postgres, PgArguments>,
-    client: &'q Client,
-) -> Query<'q, Postgres, PgArguments> {
-    query
-        .bind(uuid(client.tenant_id))
-        .bind(uuid(client.realm_id))
-        .bind(uuid(client.id))
-        .bind(client.client_id.as_str())
-        .bind(Json(Settings::from(client)))
-        .bind(client.browser_flow.map(uuid))
+fn fields(client: &Client) -> OpResult<Fields<Clients>> {
+    Ok(vec![
+        (Clients::ClientId, Expr::val(client.client_id.as_str())),
+        (
+            Clients::Settings,
+            Expr::val(to_json(&Settings::from(client))?),
+        ),
+        (
+            Clients::BrowserFlow,
+            Expr::val(client.browser_flow.map(uuid)),
+        ),
+    ])
+}
+
+fn query(condition: Condition) -> SelectStatement {
+    select(&COLUMNS)
+        .expr_as(
+            map_of::<ClientScopeBindings, Clients>(
+                ClientScopeBindings::ScopeId,
+                col(ClientScopeBindings::Binding),
+                ClientScopeBindings::ClientId,
+            ),
+            Computed::ClientScopes,
+        )
+        .expr_as(
+            set_of::<ClientRoleScopeMappings, Clients>(
+                ClientRoleScopeMappings::RoleId,
+                ClientRoleScopeMappings::ClientId,
+            ),
+            Computed::ScopeMappings,
+        )
+        .cond_where(condition)
+        .to_owned()
 }
 
 async fn replace_relations(conn: &mut PgConnection, scope: Scope, client: &Client) -> OpResult<()> {
     replace_relation(
-        conn,
-        SCOPE_BINDINGS,
+        &mut *conn,
         scope,
-        uuid(client.id),
-        &client.client_scopes,
+        &[(ClientScopeBindings::ClientId, uuid(client.id))],
+        &[ClientScopeBindings::ScopeId, ClientScopeBindings::Binding],
+        json_rows(&client.client_scopes)?,
     )
     .await?;
     replace_relation(
         conn,
-        SCOPE_MAPPINGS,
         scope,
-        uuid(client.id),
-        &client.scope_mappings,
+        &[(ClientRoleScopeMappings::ClientId, uuid(client.id))],
+        &[ClientRoleScopeMappings::RoleId],
+        id_rows(&client.scope_mappings),
     )
     .await
 }
@@ -141,14 +153,15 @@ impl ClientRepository for PgTenantTransaction {
     async fn create(&self, client: Client) -> StorageResult<Client> {
         let scope = self.scope_of(&client)?;
         self.write(KIND, async move |conn| {
-            bind_client(
-                sqlx::query(
-                    "INSERT INTO clients (tenant_id, realm_id, id, client_id, settings, browser_flow) \
-                     VALUES ($1, $2, $3, $4, $5, $6)",
-                ),
-                &client,
-            )
-            .execute(&mut *conn)
+            insert(
+                [
+                    scope_fields::<Clients>(scope),
+                    vec![(Clients::Id, Expr::val(uuid(client.id)))],
+                    fields(&client)?,
+                ]
+                .concat(),
+            )?
+            .run(&mut *conn)
             .await?;
             replace_relations(conn, scope, &client).await?;
             Ok(client)
@@ -158,18 +171,8 @@ impl ClientRepository for PgTenantTransaction {
 
     async fn get(&self, realm: RealmContext, id: ClientId) -> StorageResult<Option<Client>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND c.id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(client)
-                .transpose()
-        })
-        .await
+        self.find_one(KIND, query(by_id::<Clients>(scope, uuid(id))), client)
+            .await
     }
 
     async fn get_by_client_id(
@@ -178,18 +181,8 @@ impl ClientRepository for PgTenantTransaction {
         client_id: &ClientIdentifier,
     ) -> StorageResult<Option<Client>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND c.client_id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(client_id.as_str())
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(client)
-                .transpose()
-        })
-        .await
+        let condition = scoped::<Clients>(scope).add(col(Clients::ClientId).eq(client_id.as_str()));
+        self.find_one(KIND, query(condition), client).await
     }
 
     async fn search(
@@ -199,51 +192,35 @@ impl ClientRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<Client>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!(
-                r#"AND ($3::text IS NULL OR strpos(lower(c.client_id), lower($3)) > 0)
-                   ORDER BY c.client_id COLLATE "C" LIMIT $4 OFFSET $5"#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(query.client_id.as_deref())
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(client)
-            .collect()
-        })
+        let condition = scoped::<Clients>(scope).add_option(
+            query
+                .client_id
+                .as_deref()
+                .map(|needle| contains_ignoring_case(col(Clients::ClientId), needle)),
+        );
+        self.find_all(
+            KIND,
+            self::query(condition)
+                .order_by_expr(byte_order(col(Clients::ClientId)), Order::Asc)
+                .paged(page)
+                .to_owned(),
+            client,
+        )
         .await
     }
 
     async fn count(&self, realm: RealmContext) -> StorageResult<u64> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            let row =
-                sqlx::query("SELECT count(*) FROM clients WHERE tenant_id = $1 AND realm_id = $2")
-                    .bind(scope.tenant)
-                    .bind(scope.realm)
-                    .fetch_one(conn)
-                    .await?;
-            count(&row)
-        })
-        .await
+        self.count_rows(KIND, count::<Clients>(scoped::<Clients>(scope)))
+            .await
     }
 
     async fn update(&self, client: Client) -> StorageResult<Client> {
         let scope = self.scope_of(&client)?;
         self.write(KIND, async move |conn| {
-            let result = bind_client(
-                sqlx::query(
-                    "UPDATE clients SET client_id = $4, settings = $5, browser_flow = $6 \
-                     WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-                ),
-                &client,
-            )
-            .execute(&mut *conn)
-            .await?;
+            let result = update(fields(&client)?, by_id::<Clients>(scope, uuid(client.id)))
+                .run(&mut *conn)
+                .await?;
             touched(&result, || StorageError::not_found(KIND, client.id))?;
             replace_relations(conn, scope, &client).await?;
             Ok(client)
@@ -253,17 +230,7 @@ impl ClientRepository for PgTenantTransaction {
 
     async fn delete(&self, realm: RealmContext, id: ClientId) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM clients WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(id))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<Clients>(KIND, by_id::<Clients>(scope, uuid(id)))
+            .await
     }
 }

@@ -10,6 +10,15 @@ store.migrate().await?;
 Connect as a role that **owns the schema but is neither superuser nor `BYPASSRLS`** —
 otherwise row-level security silently does not apply.
 
+## SQL
+
+Statements are built with `sea-query` from the identifiers in `src/schema.rs` (one `Iden` enum per
+table, generic helpers in `src/sql.rs`) and run through `sea-query-sqlx`; every value is a bind
+parameter. Hand-written SQL exists only in `migrations/` and in `BEGIN ISOLATION LEVEL
+REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction statements and
+`sqlx` takes the opening statement as text. The test setup (`tests/support`) creates the
+`kc_app` role and the per-test database with raw DDL for the same reason.
+
 ## Schema
 
 - Every table has `tenant_id` (FK to `tenants`, `ON DELETE CASCADE`). Realm-scoped tables use the
@@ -24,8 +33,13 @@ otherwise row-level security silently does not apply.
 - Constraint names end in `__<label>` (referenced entity, unique field or check rule);
   `src/error.rs` maps SQLSTATE + label to `StorageError` kinds.
 - Realm key material is stored unencrypted (JSONB) for now; encryption at rest comes later.
-- Lists sort with `COLLATE "C"` to match Rust's byte-wise string order. E-mail uniqueness uses
-  `users.email_key`, set only while the realm requires unique e-mails.
+- Lists sort by `convert_to(column, 'UTF8')`, i.e. byte-wise like Rust's string order and
+  independent of the database collation. E-mail uniqueness uses `users.email_key`, set only
+  while the realm requires unique e-mails.
+- Identity provider display names live in their own column (searchable), the rest of the
+  provider settings in JSONB.
+- Authentication sessions keep the authorization request, flow progress, required actions and
+  notes in one JSONB `state`; `version` implements optimistic locking.
 
 ## Isolation
 
@@ -38,8 +52,9 @@ otherwise row-level security silently does not apply.
   tests fail for any table without rows or without forced RLS — extend `seed` with new tables.
 - RLS guards against application bugs, not against hostile SQL: any session of the app role can
   set `kc.tenant_id`.
-- Each repository write runs in a savepoint, so a failed operation leaves the transaction usable;
-  serialization failures surface as retryable `Conflict` errors.
+- Each repository write runs in a nested `sqlx` transaction (a savepoint), so a failed operation
+  leaves the transaction usable; serialization failures and `NOWAIT` lock failures surface as
+  retryable `Conflict` errors.
 
 ## Tests
 

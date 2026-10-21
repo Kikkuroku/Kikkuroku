@@ -6,41 +6,45 @@ use kc_model::{
 use kc_storage::{
     IdentityProviderMapperRepository, IdentityProviderRepository, Page, StorageError, StorageResult,
 };
+use sea_query::{Condition, Expr, ExprTrait, Order};
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
 use sqlx::postgres::PgRow;
-use sqlx::types::Json;
 
 use crate::error::OpResult;
-use crate::rows::{count, ensure, id, json, limit, offset, optional_id, parsed, touched, uuid};
-use crate::tx::PgTenantTransaction;
+use crate::rows::{ensure, id, json, optional_id, parsed, touched, uuid, value};
+use crate::schema::{FederatedIdentities, IdentityProviderMappers, IdentityProviders};
+use crate::sql::{
+    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, has_rows, insert,
+    json as to_json, scope_fields, scoped, select, update,
+};
+use crate::tx::{PgTenantTransaction, Scope};
+use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::IdentityProvider;
 const MAPPER: EntityKind = EntityKind::IdentityProviderMapper;
 
-macro_rules! select_provider {
-    ($tail:literal) => {
-        concat!(
-            "SELECT tenant_id, realm_id, id, alias, settings, first_broker_login_flow, post_broker_login_flow \
-             FROM identity_providers WHERE tenant_id = $1 AND realm_id = $2 ",
-            $tail
-        )
-    };
-}
+const PROVIDER_COLUMNS: [IdentityProviders; 8] = [
+    IdentityProviders::TenantId,
+    IdentityProviders::RealmId,
+    IdentityProviders::Id,
+    IdentityProviders::Alias,
+    IdentityProviders::DisplayName,
+    IdentityProviders::Settings,
+    IdentityProviders::FirstBrokerLoginFlow,
+    IdentityProviders::PostBrokerLoginFlow,
+];
 
-macro_rules! select_mapper {
-    ($tail:literal) => {
-        concat!(
-            "SELECT tenant_id, realm_id, id, identity_provider, name, settings \
-             FROM identity_provider_mappers WHERE tenant_id = $1 AND realm_id = $2 ",
-            $tail
-        )
-    };
-}
+const MAPPER_COLUMNS: [IdentityProviderMappers; 6] = [
+    IdentityProviderMappers::TenantId,
+    IdentityProviderMappers::RealmId,
+    IdentityProviderMappers::Id,
+    IdentityProviderMappers::IdentityProvider,
+    IdentityProviderMappers::Name,
+    IdentityProviderMappers::Settings,
+];
 
 #[derive(Serialize, Deserialize)]
 struct ProviderSettings {
-    display_name: Option<String>,
     provider: ProviderId,
     enabled: bool,
     trust_email: bool,
@@ -53,7 +57,6 @@ struct ProviderSettings {
 impl From<&IdentityProvider> for ProviderSettings {
     fn from(provider: &IdentityProvider) -> Self {
         Self {
-            display_name: provider.display_name.clone(),
             provider: provider.provider.clone(),
             enabled: provider.enabled,
             trust_email: provider.trust_email,
@@ -72,46 +75,112 @@ struct MapperSettings {
     config: StringMap,
 }
 
+impl From<&IdentityProviderMapper> for MapperSettings {
+    fn from(mapper: &IdentityProviderMapper) -> Self {
+        Self {
+            mapper: mapper.mapper.clone(),
+            sync_mode: mapper.sync_mode,
+            config: mapper.config.clone(),
+        }
+    }
+}
+
 fn provider(row: &PgRow) -> OpResult<IdentityProvider> {
-    let settings: ProviderSettings = json(row, "settings")?;
+    let settings: ProviderSettings = json(row, IdentityProviders::Settings)?;
     Ok(IdentityProvider {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        alias: parsed(row, "alias")?,
-        display_name: settings.display_name,
+        id: id(row, IdentityProviders::Id)?,
+        tenant_id: id(row, IdentityProviders::TenantId)?,
+        realm_id: id(row, IdentityProviders::RealmId)?,
+        alias: parsed(row, IdentityProviders::Alias)?,
+        display_name: value(row, IdentityProviders::DisplayName)?,
         provider: settings.provider,
         enabled: settings.enabled,
         trust_email: settings.trust_email,
         store_token: settings.store_token,
         visibility: settings.visibility,
         sync_mode: settings.sync_mode,
-        first_broker_login_flow: optional_id(row, "first_broker_login_flow")?,
-        post_broker_login_flow: optional_id(row, "post_broker_login_flow")?,
+        first_broker_login_flow: optional_id(row, IdentityProviders::FirstBrokerLoginFlow)?,
+        post_broker_login_flow: optional_id(row, IdentityProviders::PostBrokerLoginFlow)?,
         config: settings.config,
     })
 }
 
+fn provider_fields(provider: &IdentityProvider) -> OpResult<Fields<IdentityProviders>> {
+    Ok(vec![
+        (IdentityProviders::Alias, Expr::val(provider.alias.as_str())),
+        (
+            IdentityProviders::DisplayName,
+            Expr::val(provider.display_name.clone()),
+        ),
+        (
+            IdentityProviders::Settings,
+            Expr::val(to_json(&ProviderSettings::from(provider))?),
+        ),
+        (
+            IdentityProviders::FirstBrokerLoginFlow,
+            Expr::val(provider.first_broker_login_flow.map(uuid)),
+        ),
+        (
+            IdentityProviders::PostBrokerLoginFlow,
+            Expr::val(provider.post_broker_login_flow.map(uuid)),
+        ),
+    ])
+}
+
 fn mapper(row: &PgRow) -> OpResult<IdentityProviderMapper> {
-    let settings: MapperSettings = json(row, "settings")?;
+    let settings: MapperSettings = json(row, IdentityProviderMappers::Settings)?;
     Ok(IdentityProviderMapper {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        identity_provider: parsed(row, "identity_provider")?,
-        name: row.try_get("name")?,
+        id: id(row, IdentityProviderMappers::Id)?,
+        tenant_id: id(row, IdentityProviderMappers::TenantId)?,
+        realm_id: id(row, IdentityProviderMappers::RealmId)?,
+        identity_provider: parsed(row, IdentityProviderMappers::IdentityProvider)?,
+        name: value(row, IdentityProviderMappers::Name)?,
         mapper: settings.mapper,
         sync_mode: settings.sync_mode,
         config: settings.config,
     })
 }
 
-fn mapper_settings(mapper: &IdentityProviderMapper) -> Json<MapperSettings> {
-    Json(MapperSettings {
-        mapper: mapper.mapper.clone(),
-        sync_mode: mapper.sync_mode,
-        config: mapper.config.clone(),
-    })
+fn mapper_fields(mapper: &IdentityProviderMapper) -> OpResult<Fields<IdentityProviderMappers>> {
+    Ok(vec![
+        (
+            IdentityProviderMappers::IdentityProvider,
+            Expr::val(mapper.identity_provider.as_str()),
+        ),
+        (
+            IdentityProviderMappers::Name,
+            Expr::val(mapper.name.as_str()),
+        ),
+        (
+            IdentityProviderMappers::Settings,
+            Expr::val(to_json(&MapperSettings::from(mapper))?),
+        ),
+    ])
+}
+
+fn providers(condition: Condition) -> sea_query::SelectStatement {
+    select(&PROVIDER_COLUMNS).cond_where(condition).to_owned()
+}
+
+fn mappers(condition: Condition) -> sea_query::SelectStatement {
+    select(&MAPPER_COLUMNS).cond_where(condition).to_owned()
+}
+
+/// Whether mappers or federated identities refer to the provider `alias`.
+async fn alias_in_use(conn: &mut sqlx::PgConnection, scope: Scope, alias: &str) -> OpResult<bool> {
+    let mapped = has_rows::<IdentityProviderMappers>(
+        &mut *conn,
+        scoped::<IdentityProviderMappers>(scope)
+            .add(col(IdentityProviderMappers::IdentityProvider).eq(alias)),
+    )
+    .await?;
+    let federated = has_rows::<FederatedIdentities>(
+        conn,
+        scoped::<FederatedIdentities>(scope)
+            .add(col(FederatedIdentities::IdentityProvider).eq(alias)),
+    )
+    .await?;
+    Ok(mapped || federated)
 }
 
 #[async_trait]
@@ -119,19 +188,15 @@ impl IdentityProviderRepository for PgTenantTransaction {
     async fn create(&self, provider: IdentityProvider) -> StorageResult<IdentityProvider> {
         let scope = self.scope_of(&provider)?;
         self.write(KIND, async move |conn| {
-            sqlx::query(
-                "INSERT INTO identity_providers \
-                 (tenant_id, realm_id, id, alias, settings, first_broker_login_flow, post_broker_login_flow) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(provider.id))
-            .bind(provider.alias.as_str())
-            .bind(Json(ProviderSettings::from(&provider)))
-            .bind(provider.first_broker_login_flow.map(uuid))
-            .bind(provider.post_broker_login_flow.map(uuid))
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<IdentityProviders>(scope),
+                    vec![(IdentityProviders::Id, Expr::val(uuid(provider.id)))],
+                    provider_fields(&provider)?,
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(provider)
         })
@@ -144,17 +209,11 @@ impl IdentityProviderRepository for PgTenantTransaction {
         id: IdentityProviderId,
     ) -> StorageResult<Option<IdentityProvider>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select_provider!("AND id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(provider)
-                .transpose()
-        })
+        self.find_one(
+            KIND,
+            providers(by_id::<IdentityProviders>(scope, uuid(id))),
+            provider,
+        )
         .await
     }
 
@@ -164,18 +223,9 @@ impl IdentityProviderRepository for PgTenantTransaction {
         alias: &Alias,
     ) -> StorageResult<Option<IdentityProvider>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select_provider!("AND alias = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(alias.as_str())
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(provider)
-                .transpose()
-        })
-        .await
+        let condition = scoped::<IdentityProviders>(scope)
+            .add(col(IdentityProviders::Alias).eq(alias.as_str()));
+        self.find_one(KIND, providers(condition), provider).await
     }
 
     async fn list(
@@ -185,82 +235,56 @@ impl IdentityProviderRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<IdentityProvider>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select_provider!(
-                r#"AND ($3::text IS NULL
-                        OR strpos(lower(alias), lower($3)) > 0
-                        OR strpos(lower(coalesce(settings->>'display_name', '')), lower($3)) > 0)
-                   ORDER BY alias COLLATE "C" LIMIT $4 OFFSET $5"#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(search)
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(provider)
-            .collect()
-        })
+        let condition = scoped::<IdentityProviders>(scope).add_option(search.map(|needle| {
+            Condition::any()
+                .add(contains_ignoring_case(
+                    col(IdentityProviders::Alias),
+                    needle,
+                ))
+                .add(contains_ignoring_case(
+                    col(IdentityProviders::DisplayName),
+                    needle,
+                ))
+        }));
+        self.find_all(
+            KIND,
+            providers(condition)
+                .order_by_expr(byte_order(col(IdentityProviders::Alias)), Order::Asc)
+                .paged(page)
+                .to_owned(),
+            provider,
+        )
         .await
     }
 
     async fn count(&self, realm: RealmContext) -> StorageResult<u64> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            let row = sqlx::query(
-                "SELECT count(*) FROM identity_providers WHERE tenant_id = $1 AND realm_id = $2",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .fetch_one(conn)
-            .await?;
-            count(&row)
-        })
+        self.count_rows(
+            KIND,
+            count::<IdentityProviders>(scoped::<IdentityProviders>(scope)),
+        )
         .await
     }
 
     async fn update(&self, provider: IdentityProvider) -> StorageResult<IdentityProvider> {
         let scope = self.scope_of(&provider)?;
         self.write(KIND, async move |conn| {
-            let stored_alias: String =
-                sqlx::query_scalar("SELECT alias FROM identity_providers WHERE tenant_id = $1 AND realm_id = $2 AND id = $3")
-                    .bind(scope.tenant)
-                    .bind(scope.realm)
-                    .bind(uuid(provider.id))
-                    .fetch_optional(&mut *conn)
-                    .await?
-                    .ok_or_else(|| StorageError::not_found(KIND, provider.id))?;
-            let referenced: bool = sqlx::query_scalar(
-                "SELECT $3 <> $4 AND (
-                     EXISTS (SELECT 1 FROM identity_provider_mappers
-                             WHERE tenant_id = $1 AND realm_id = $2 AND identity_provider = $3)
-                     OR EXISTS (SELECT 1 FROM federated_identities
-                                WHERE tenant_id = $1 AND realm_id = $2 AND identity_provider = $3))",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(&stored_alias)
-            .bind(provider.alias.as_str())
-            .fetch_one(&mut *conn)
-            .await?;
-            ensure(!referenced, || {
-                StorageError::constraint(KIND, "the alias cannot change while mappers or federated identities use it")
+            let target = by_id::<IdentityProviders>(scope, uuid(provider.id));
+            let stored = select(&[IdentityProviders::Alias])
+                .cond_where(target.clone())
+                .to_owned()
+                .fetch_optional(&mut *conn)
+                .await?
+                .ok_or_else(|| StorageError::not_found(KIND, provider.id))?;
+            let stored_alias: String = value(&stored, IdentityProviders::Alias)?;
+            let blocked = stored_alias != provider.alias.as_str()
+                && alias_in_use(&mut *conn, scope, &stored_alias).await?;
+            ensure(!blocked, || {
+                StorageError::constraint(KIND, message::ALIAS_IN_USE)
             })?;
-            sqlx::query(
-                "UPDATE identity_providers SET alias = $4, settings = $5, first_broker_login_flow = $6, \
-                 post_broker_login_flow = $7 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(provider.id))
-            .bind(provider.alias.as_str())
-            .bind(Json(ProviderSettings::from(&provider)))
-            .bind(provider.first_broker_login_flow.map(uuid))
-            .bind(provider.post_broker_login_flow.map(uuid))
-            .execute(&mut *conn)
-            .await?;
+            update(provider_fields(&provider)?, target)
+                .run(conn)
+                .await?;
             Ok(provider)
         })
         .await
@@ -268,18 +292,8 @@ impl IdentityProviderRepository for PgTenantTransaction {
 
     async fn delete(&self, realm: RealmContext, id: IdentityProviderId) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM identity_providers WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(id))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<IdentityProviders>(KIND, by_id::<IdentityProviders>(scope, uuid(id)))
+            .await
     }
 }
 
@@ -291,17 +305,15 @@ impl IdentityProviderMapperRepository for PgTenantTransaction {
     ) -> StorageResult<IdentityProviderMapper> {
         let scope = self.scope_of(&mapper)?;
         self.write(MAPPER, async move |conn| {
-            sqlx::query(
-                "INSERT INTO identity_provider_mappers (tenant_id, realm_id, id, identity_provider, name, settings) \
-                 VALUES ($1, $2, $3, $4, $5, $6)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(mapper.id))
-            .bind(mapper.identity_provider.as_str())
-            .bind(mapper.name.as_str())
-            .bind(mapper_settings(&mapper))
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<IdentityProviderMappers>(scope),
+                    vec![(IdentityProviderMappers::Id, Expr::val(uuid(mapper.id)))],
+                    mapper_fields(&mapper)?,
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(mapper)
         })
@@ -314,17 +326,11 @@ impl IdentityProviderMapperRepository for PgTenantTransaction {
         id: IdentityProviderMapperId,
     ) -> StorageResult<Option<IdentityProviderMapper>> {
         let scope = self.scope(realm, MAPPER)?;
-        self.read(MAPPER, async |conn| {
-            sqlx::query(select_mapper!("AND id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(mapper)
-                .transpose()
-        })
+        self.find_one(
+            MAPPER,
+            mappers(by_id::<IdentityProviderMappers>(scope, uuid(id))),
+            mapper,
+        )
         .await
     }
 
@@ -334,36 +340,31 @@ impl IdentityProviderMapperRepository for PgTenantTransaction {
         provider: &Alias,
     ) -> StorageResult<Vec<IdentityProviderMapper>> {
         let scope = self.scope(realm, MAPPER)?;
-        self.read(MAPPER, async |conn| {
-            sqlx::query(select_mapper!(
-                r#"AND identity_provider = $3 ORDER BY name COLLATE "C""#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(provider.as_str())
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(mapper)
-            .collect()
-        })
+        let condition = scoped::<IdentityProviderMappers>(scope)
+            .add(col(IdentityProviderMappers::IdentityProvider).eq(provider.as_str()));
+        self.find_all(
+            MAPPER,
+            mappers(condition)
+                .order_by_expr(byte_order(col(IdentityProviderMappers::Name)), Order::Asc)
+                .to_owned(),
+            mapper,
+        )
         .await
     }
 
     async fn list(&self, realm: RealmContext) -> StorageResult<Vec<IdentityProviderMapper>> {
         let scope = self.scope(realm, MAPPER)?;
-        self.read(MAPPER, async |conn| {
-            sqlx::query(select_mapper!(
-                r#"ORDER BY identity_provider COLLATE "C", name COLLATE "C""#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(mapper)
-            .collect()
-        })
+        self.find_all(
+            MAPPER,
+            mappers(scoped::<IdentityProviderMappers>(scope))
+                .order_by_expr(
+                    byte_order(col(IdentityProviderMappers::IdentityProvider)),
+                    Order::Asc,
+                )
+                .order_by_expr(byte_order(col(IdentityProviderMappers::Name)), Order::Asc)
+                .to_owned(),
+            mapper,
+        )
         .await
     }
 
@@ -373,17 +374,11 @@ impl IdentityProviderMapperRepository for PgTenantTransaction {
     ) -> StorageResult<IdentityProviderMapper> {
         let scope = self.scope_of(&mapper)?;
         self.write(MAPPER, async move |conn| {
-            let result = sqlx::query(
-                "UPDATE identity_provider_mappers SET identity_provider = $4, name = $5, settings = $6 \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
+            let result = update(
+                mapper_fields(&mapper)?,
+                by_id::<IdentityProviderMappers>(scope, uuid(mapper.id)),
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(mapper.id))
-            .bind(mapper.identity_provider.as_str())
-            .bind(mapper.name.as_str())
-            .bind(mapper_settings(&mapper))
-            .execute(conn)
+            .run(conn)
             .await?;
             touched(&result, || StorageError::not_found(MAPPER, mapper.id))?;
             Ok(mapper)
@@ -397,16 +392,10 @@ impl IdentityProviderMapperRepository for PgTenantTransaction {
         id: IdentityProviderMapperId,
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, MAPPER)?;
-        self.remove(MAPPER, async |conn| {
-            let result =
-                sqlx::query("DELETE FROM identity_provider_mappers WHERE tenant_id = $1 AND realm_id = $2 AND id = $3")
-                    .bind(scope.tenant)
-                    .bind(scope.realm)
-                    .bind(uuid(id))
-                    .execute(conn)
-                    .await?;
-            Ok(result.rows_affected() > 0)
-        })
+        self.delete_rows::<IdentityProviderMappers>(
+            MAPPER,
+            by_id::<IdentityProviderMappers>(scope, uuid(id)),
+        )
         .await
     }
 }

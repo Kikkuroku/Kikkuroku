@@ -6,21 +6,26 @@ use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::{flow, scope};
 use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, AuthenticationFlow,
-    AuthenticationFlowId, Client, ClientId, ClientInitialAccess, ClientInitialAccessId,
-    ClientScope, ClientScopeId, ClientSession, Component, ComponentId, Credential, CredentialData,
-    CredentialId, EventId, EventKind, FederatedIdentity, FlowKind, Group, GroupId,
-    IdentityProvider, IdentityProviderId, IdentityProviderLink, IdentityProviderMapper,
-    IdentityProviderMapperId, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures,
-    MembershipType, Organization, OrganizationDomain, OrganizationId, OrganizationInvitation,
-    OrganizationInvitationId, Realm, RealmId, RealmKey, RealmKeyId, RequiredAction,
-    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
-    SingleUseEntry, Tenant, TenantId, Timestamp, User, UserConsent, UserId, UserOrigin,
-    UserSession, UserSessionId,
+    AuthenticationFlowId, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
+    Client, ClientId, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
+    ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId, EventId,
+    EventKind, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider, IdentityProviderId,
+    IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, KeyAlgorithm,
+    KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures, MembershipType, Organization,
+    OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId, Realm,
+    RealmId, RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId,
+    ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantId, Timestamp,
+    User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
+use sea_query::{
+    Alias as Name, Asterisk, Expr, ExprTrait, Func, Iden, Order, PostgresQueryBuilder, Query,
+};
+use sea_query_sqlx::SqlxBinder;
 use sqlx::error::DatabaseError;
-use sqlx::{AssertSqlSafe, PgConnection};
+use sqlx::{AssertSqlSafe, Decode, PgConnection, Postgres, Type};
+use url::Url;
 use uuid::Uuid;
 
 use crate::support::{TestStore, fresh_store};
@@ -278,6 +283,21 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         ))
         .await
         .unwrap();
+    tx.authentication_sessions()
+        .create(AuthenticationSession {
+            user_id: Some(user.id),
+            ..AuthenticationSession::new(
+                AuthenticationSessionId::generate(),
+                context,
+                SecretHash::from_phc("$argon2id$YnJvd3Nlcg").unwrap(),
+                client.id,
+                AuthorizationRequest::new(Url::parse("https://app.example.com/callback").unwrap()),
+                at(),
+                at() + Duration::hours(1),
+            )
+        })
+        .await
+        .unwrap();
     tx.single_use()
         .put_if_absent(
             SingleUseEntry::new(context, "code-1", at() + Duration::days(1)),
@@ -323,30 +343,103 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
     tenant.id
 }
 
-async fn bind_tenant(conn: &mut PgConnection, tenant: TenantId) {
-    sqlx::query("SELECT set_config($1, $2, true)")
-        .bind(setting::TENANT_ID)
-        .bind(tenant.to_string())
-        .execute(conn)
-        .await
-        .unwrap();
+const PUBLIC_SCHEMA: &str = "public";
+const MIGRATIONS_TABLE: &str = "_sqlx_migrations";
+const TENANTS_TABLE: &str = "tenants";
+const ORDINARY_TABLE: &str = "r";
+const NAMESPACE_TYPE: &str = "regnamespace";
+const INSUFFICIENT_PRIVILEGE: &str = "42501";
+
+#[derive(Iden)]
+enum PgTables {
+    Table,
+    Schemaname,
+    Tablename,
 }
 
-async fn count(conn: &mut PgConnection, table: &str) -> i64 {
-    sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
-        .fetch_one(conn)
+#[derive(Iden)]
+enum PgClass {
+    Table,
+    Relname,
+    Relnamespace,
+    Relkind,
+    Relrowsecurity,
+    Relforcerowsecurity,
+}
+
+#[derive(Iden)]
+enum Users {
+    Table,
+    TenantId,
+}
+
+#[derive(Iden)]
+enum Realms {
+    Table,
+    TenantId,
+    Id,
+    Name,
+    Enabled,
+    OrganizationsEnabled,
+    Settings,
+}
+
+#[derive(Iden)]
+enum Function {
+    SetConfig,
+}
+
+async fn scalars<T>(conn: &mut PgConnection, statement: &impl SqlxBinder) -> Vec<T>
+where
+    T: for<'r> Decode<'r, Postgres> + Type<Postgres> + Send + Unpin,
+{
+    let (sql, values) = statement.build_sqlx(PostgresQueryBuilder);
+    sqlx::query_scalar_with(AssertSqlSafe(sql), values)
+        .fetch_all(conn)
         .await
         .unwrap()
 }
 
+async fn scalar<T>(conn: &mut PgConnection, statement: &impl SqlxBinder) -> T
+where
+    T: for<'r> Decode<'r, Postgres> + Type<Postgres> + Send + Unpin,
+{
+    scalars(conn, statement)
+        .await
+        .into_iter()
+        .next()
+        .expect("one row")
+}
+
+async fn bind_tenant(conn: &mut PgConnection, tenant: TenantId) {
+    let statement = Query::select()
+        .expr(
+            Func::cust(Function::SetConfig)
+                .arg(setting::TENANT_ID)
+                .arg(tenant.to_string())
+                .arg(setting::TRANSACTION_LOCAL),
+        )
+        .to_owned();
+    scalar::<String>(conn, &statement).await;
+}
+
+async fn count(conn: &mut PgConnection, table: &str) -> i64 {
+    let statement = Query::select()
+        .expr(Expr::col(Asterisk).count())
+        .from(Name::new(table))
+        .to_owned();
+    scalar(conn, &statement).await
+}
+
 async fn tenant_tables(conn: &mut PgConnection) -> Vec<String> {
-    sqlx::query_scalar(
-        "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' \
-         AND tablename NOT IN ('tenants', '_sqlx_migrations') ORDER BY tablename",
-    )
-    .fetch_all(conn)
-    .await
-    .unwrap()
+    let statement = Query::select()
+        .column(PgTables::Tablename)
+        .from(PgTables::Table)
+        .and_where(Expr::col(PgTables::Schemaname).eq(PUBLIC_SCHEMA))
+        .and_where(Expr::col(PgTables::Tablename).is_not_in([TENANTS_TABLE, MIGRATIONS_TABLE]))
+        .order_by(PgTables::Tablename, Order::Asc)
+        .to_owned();
+    scalars(conn, &statement).await
 }
 
 #[tokio::test]
@@ -358,29 +451,43 @@ async fn raw_sql_sees_only_the_bound_tenant() {
     let mut tx = store.pool().begin().await.unwrap();
     bind_tenant(&mut tx, a).await;
     assert_eq!(count(&mut tx, "users").await, 2);
-    assert_eq!(count(&mut tx, "tenants").await, 1);
-    let foreign: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE tenant_id = $1")
-        .bind(Uuid::from(b))
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-    assert_eq!(foreign, 0);
+    assert_eq!(count(&mut tx, TENANTS_TABLE).await, 1);
+    let foreign = Query::select()
+        .expr(Expr::col(Asterisk).count())
+        .from(Users::Table)
+        .and_where(Expr::col(Users::TenantId).eq(Uuid::from(b)))
+        .to_owned();
+    assert_eq!(scalar::<i64>(&mut tx, &foreign).await, 0);
 
-    let error = sqlx::query(
-        "INSERT INTO realms (tenant_id, id, name, enabled, organizations_enabled, settings) \
-         VALUES ($1, $2, 'evil', true, false, '{}')",
-    )
-    .bind(Uuid::from(b))
-    .bind(Uuid::now_v7())
-    .execute(&mut *tx)
-    .await
-    .unwrap_err();
+    let (sql, values) = Query::insert()
+        .into_table(Realms::Table)
+        .columns([
+            Realms::TenantId,
+            Realms::Id,
+            Realms::Name,
+            Realms::Enabled,
+            Realms::OrganizationsEnabled,
+            Realms::Settings,
+        ])
+        .values_panic([
+            Uuid::from(b).into(),
+            Uuid::now_v7().into(),
+            "evil".into(),
+            true.into(),
+            false.into(),
+            serde_json::json!({}).into(),
+        ])
+        .build_sqlx(PostgresQueryBuilder);
+    let error = sqlx::query_with(AssertSqlSafe(sql), values)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
     assert_eq!(
         error
             .as_database_error()
             .and_then(DatabaseError::code)
             .as_deref(),
-        Some("42501")
+        Some(INSUFFICIENT_PRIVILEGE)
     );
 }
 
@@ -394,7 +501,7 @@ async fn nothing_is_visible_without_a_tenant() {
         .await
         .iter()
         .map(String::as_str)
-        .chain(["tenants"])
+        .chain([TENANTS_TABLE])
     {
         assert_eq!(count(&mut conn, table).await, 0, "{table} leaks rows");
     }
@@ -432,14 +539,25 @@ async fn deleting_a_tenant_cascades_through_row_level_security() {
 #[tokio::test]
 async fn every_table_forces_row_level_security() {
     let store = fresh_store().await;
-    let unprotected: Vec<String> = sqlx::query_scalar(
-        "SELECT relname::text FROM pg_class \
-         WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' \
-           AND relname <> '_sqlx_migrations' AND NOT (relrowsecurity AND relforcerowsecurity) \
-         ORDER BY relname",
-    )
-    .fetch_all(store.pool())
-    .await
-    .unwrap();
-    assert_eq!(unprotected, Vec::<String>::new());
+    let mut conn = store.pool().acquire().await.unwrap();
+    let statement = Query::select()
+        .column(PgClass::Relname)
+        .from(PgClass::Table)
+        .and_where(
+            Expr::col(PgClass::Relnamespace)
+                .eq(Expr::val(PUBLIC_SCHEMA).cast_as(Name::new(NAMESPACE_TYPE))),
+        )
+        .and_where(Expr::col(PgClass::Relkind).eq(ORDINARY_TABLE))
+        .and_where(Expr::col(PgClass::Relname).ne(MIGRATIONS_TABLE))
+        .and_where(
+            Expr::col(PgClass::Relrowsecurity)
+                .and(Expr::col(PgClass::Relforcerowsecurity))
+                .not(),
+        )
+        .order_by(PgClass::Relname, Order::Asc)
+        .to_owned();
+    assert_eq!(
+        scalars::<String>(&mut conn, &statement).await,
+        Vec::<String>::new()
+    );
 }

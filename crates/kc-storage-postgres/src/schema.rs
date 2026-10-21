@@ -1,0 +1,198 @@
+//! Tables and columns of the migrations, as `sea-query` identifiers.
+
+use sea_query::Iden;
+
+/// A table; `TABLE` names it, the other values its columns.
+pub(crate) trait Table: Iden + Copy + Send + Sync + 'static {
+    const TABLE: Self;
+}
+
+/// A table owned by a realm (the realms table itself: its `id` is the realm id).
+pub(crate) trait RealmTable: Table {
+    const TENANT_ID: Self;
+    const REALM_ID: Self;
+}
+
+/// A realm table whose rows have their own `id`.
+pub(crate) trait Keyed: RealmTable {
+    const ID: Self;
+}
+
+macro_rules! realm_tables {
+    ($($table:ident { $($column:ident),* $(,)? })*) => {$(
+        #[derive(Debug, Clone, Copy, Iden)]
+        pub(crate) enum $table {
+            Table,
+            TenantId,
+            RealmId,
+            $($column),*
+        }
+
+        impl Table for $table {
+            const TABLE: Self = Self::Table;
+        }
+
+        impl RealmTable for $table {
+            const TENANT_ID: Self = Self::TenantId;
+            const REALM_ID: Self = Self::RealmId;
+        }
+    )*};
+}
+
+macro_rules! keyed {
+    ($($table:ident),* $(,)?) => {$(
+        impl Keyed for $table {
+            const ID: Self = Self::Id;
+        }
+    )*};
+}
+
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum Tenants {
+    Table,
+    Id,
+    Name,
+    DisplayName,
+    Enabled,
+    CreatedAt,
+}
+
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum Realms {
+    Table,
+    TenantId,
+    Id,
+    Name,
+    DisplayName,
+    Enabled,
+    OrganizationsEnabled,
+    Settings,
+    DefaultRoleId,
+    BrowserFlow,
+    RegistrationFlow,
+    ResetCredentialsFlow,
+    ClientAuthenticationFlow,
+    FirstBrokerLoginFlow,
+}
+
+impl Table for Tenants {
+    const TABLE: Self = Self::Table;
+}
+
+impl Table for Realms {
+    const TABLE: Self = Self::Table;
+}
+
+impl RealmTable for Realms {
+    const TENANT_ID: Self = Self::TenantId;
+    const REALM_ID: Self = Self::Id;
+}
+
+realm_tables! {
+    AuthenticationFlows { Id, Alias, Settings }
+    Components { Id, ParentId, Name, ProviderType, Provider, Config }
+    Clients { Id, ClientId, Settings, BrowserFlow }
+    ClientScopes { Id, Name, Settings }
+    Roles { Id, ClientId, Name, Description, Attributes }
+    RoleComposites { RoleId, CompositeId }
+    ClientScopeBindings { ClientId, ScopeId, Binding }
+    ClientRoleScopeMappings { ClientId, RoleId }
+    ScopeRoleMappings { ScopeId, RoleId }
+    IdentityProviders { Id, Alias, DisplayName, Settings, FirstBrokerLoginFlow, PostBrokerLoginFlow }
+    IdentityProviderMappers { Id, IdentityProvider, Name, Settings }
+    Organizations { Id, Name, Alias, Settings }
+    OrganizationDomains { Domain, OrganizationId, Verified, IdentityProviderId, AutoRedirect }
+    OrganizationIdentityProviders { OrganizationId, IdentityProviderId, AutoMembership, MembershipType }
+    Groups { Id, ParentId, OrganizationId, Name, Description, Attributes }
+    GroupRoleMappings { GroupId, RoleId }
+    Users {
+        Id, Username, Email, EmailVerified, EmailKey, FirstName, LastName, Enabled,
+        FederationComponentId, ServiceAccountClientId, Attributes, RequiredActions, RevokedBefore,
+        CreatedAt,
+    }
+    UserRoleMappings { UserId, RoleId }
+    UserGroupMemberships { UserId, GroupId }
+    OrganizationMembers { OrganizationId, UserId, MembershipType }
+    Credentials { Id, UserId, Label, Data, CreatedAt, Version }
+    FederatedIdentities { UserId, IdentityProvider, Subject, Username, Token }
+    UserConsents { UserId, ClientId, GrantedAt, UpdatedAt }
+    UserConsentScopes { UserId, ClientId, ScopeId }
+    RequiredActions { Id, Alias, Name, Priority, Settings }
+    RealmDefaultGroups { GroupId }
+    RealmDefaultClientScopes { ScopeId, Binding }
+    OrganizationInvitations { Id, OrganizationId, Email, FirstName, LastName, CreatedAt, ExpiresAt }
+    ClientInitialAccess { Id, CreatedAt, ExpiresAt, Count, Remaining }
+    RevokedTokens { TokenId, ExpiresAt }
+    LocalizedTexts { Locale, Texts }
+    RealmKeys { Id, Kid, Algorithm, Status, Priority, Material, CreatedAt }
+    UserSessions { Id, UserId, Kind, StartedAt, ExpiresAt, State }
+    ClientSessions { UserSessionId, ClientId, StartedAt, ExpiresAt, State }
+    SingleUseEntries { Key, Value, ExpiresAt }
+    LoginFailures { UserId, State }
+    LoginEvents { Id, Time, Kind, UserId, ClientId, Data }
+    AdminEvents { Id, Time, Operation, Resource, ActorUserId, Data }
+    AuthenticationSessions { Id, Browser, ClientId, UserId, State, CreatedAt, ExpiresAt, Version }
+}
+
+keyed!(
+    AuthenticationFlows,
+    Components,
+    Clients,
+    ClientScopes,
+    Roles,
+    IdentityProviders,
+    IdentityProviderMappers,
+    Organizations,
+    Groups,
+    Users,
+    Credentials,
+    RequiredActions,
+    OrganizationInvitations,
+    ClientInitialAccess,
+    RealmKeys,
+    UserSessions,
+    LoginEvents,
+    AdminEvents,
+    AuthenticationSessions,
+);
+
+impl Keyed for Realms {
+    const ID: Self = Self::Id;
+}
+
+/// PostgreSQL functions without a `sea-query` counterpart.
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum Function {
+    JsonbAgg,
+    JsonbObjectAgg,
+    JsonbBuildObject,
+    SetConfig,
+    Strpos,
+    ConvertTo,
+}
+
+/// Names of computed columns and common table expressions.
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum Derived {
+    Result,
+    Ancestors,
+}
+
+/// A table forming a tree through `parent_id`.
+pub(crate) trait Tree: Keyed {
+    const PARENT_ID: Self;
+}
+
+impl Tree for Groups {
+    const PARENT_ID: Self = Self::ParentId;
+}
+
+impl Tree for Components {
+    const PARENT_ID: Self = Self::ParentId;
+}
+
+/// The row proposed for insertion in `ON CONFLICT DO UPDATE`.
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum Excluded {
+    Table,
+}

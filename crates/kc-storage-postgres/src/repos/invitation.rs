@@ -4,39 +4,63 @@ use kc_model::{
     RealmContext,
 };
 use kc_storage::{OrganizationInvitationRepository, Page, StorageError, StorageResult};
-use sqlx::Row;
+use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, limit, offset, parsed, uuid};
-use crate::tx::PgTenantTransaction;
+use crate::rows::{ensure, id, parsed, uuid, value};
+use crate::schema::OrganizationInvitations as Table;
+use crate::sql::{
+    Fields, Paged, Run, by_id, byte_order, col, insert, matching, scope_fields, select, update,
+};
+use crate::tx::{PgTenantTransaction, Scope};
+use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::OrganizationInvitation;
 
-macro_rules! select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT tenant_id, realm_id, id, organization_id, email, first_name, last_name, created_at, \
-                    expires_at \
-             FROM organization_invitations WHERE tenant_id = $1 AND realm_id = $2 ",
-            $tail
-        )
-    };
-}
+const COLUMNS: [Table; 9] = [
+    Table::TenantId,
+    Table::RealmId,
+    Table::Id,
+    Table::OrganizationId,
+    Table::Email,
+    Table::FirstName,
+    Table::LastName,
+    Table::CreatedAt,
+    Table::ExpiresAt,
+];
 
 fn invitation(row: &PgRow) -> OpResult<OrganizationInvitation> {
     Ok(OrganizationInvitation {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        organization_id: id(row, "organization_id")?,
-        email: parsed(row, "email")?,
-        first_name: row.try_get("first_name")?,
-        last_name: row.try_get("last_name")?,
-        created_at: row.try_get("created_at")?,
-        expires_at: row.try_get("expires_at")?,
+        id: id(row, Table::Id)?,
+        tenant_id: id(row, Table::TenantId)?,
+        realm_id: id(row, Table::RealmId)?,
+        organization_id: id(row, Table::OrganizationId)?,
+        email: parsed(row, Table::Email)?,
+        first_name: value(row, Table::FirstName)?,
+        last_name: value(row, Table::LastName)?,
+        created_at: value(row, Table::CreatedAt)?,
+        expires_at: value(row, Table::ExpiresAt)?,
     })
+}
+
+fn fields(invitation: &OrganizationInvitation) -> Fields<Table> {
+    vec![
+        (Table::Email, Expr::val(invitation.email.as_str())),
+        (Table::FirstName, Expr::val(invitation.first_name.clone())),
+        (Table::LastName, Expr::val(invitation.last_name.clone())),
+        (Table::CreatedAt, Expr::val(invitation.created_at)),
+        (Table::ExpiresAt, Expr::val(invitation.expires_at)),
+    ]
+}
+
+fn query(condition: Condition) -> SelectStatement {
+    select(&COLUMNS).cond_where(condition).to_owned()
+}
+
+fn of_organization(scope: Scope, organization: OrganizationId) -> Condition {
+    matching(scope, [(Table::OrganizationId, uuid(organization))])
 }
 
 #[async_trait]
@@ -47,20 +71,21 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
     ) -> StorageResult<OrganizationInvitation> {
         let scope = self.scope_of(&invitation)?;
         self.write(KIND, async move |conn| {
-            sqlx::query(
-                "INSERT INTO organization_invitations (tenant_id, realm_id, id, organization_id, email, \
-                 first_name, last_name, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(invitation.id))
-            .bind(uuid(invitation.organization_id))
-            .bind(invitation.email.as_str())
-            .bind(invitation.first_name.as_deref())
-            .bind(invitation.last_name.as_deref())
-            .bind(invitation.created_at)
-            .bind(invitation.expires_at)
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<Table>(scope),
+                    vec![
+                        (Table::Id, Expr::val(uuid(invitation.id))),
+                        (
+                            Table::OrganizationId,
+                            Expr::val(uuid(invitation.organization_id)),
+                        ),
+                    ],
+                    fields(&invitation),
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(invitation)
         })
@@ -73,18 +98,8 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
         id: OrganizationInvitationId,
     ) -> StorageResult<Option<OrganizationInvitation>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(invitation)
-                .transpose()
-        })
-        .await
+        self.find_one(KIND, query(by_id::<Table>(scope, uuid(id))), invitation)
+            .await
     }
 
     async fn get_by_email(
@@ -94,19 +109,9 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
         email: &Email,
     ) -> StorageResult<Option<OrganizationInvitation>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND organization_id = $3 AND email = $4"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(organization))
-                .bind(email.as_str())
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(invitation)
-                .transpose()
-        })
-        .await
+        let condition =
+            of_organization(scope, organization).add(col(Table::Email).eq(email.as_str()));
+        self.find_one(KIND, query(condition), invitation).await
     }
 
     async fn list_for_organization(
@@ -116,21 +121,14 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<OrganizationInvitation>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!(
-                r#"AND organization_id = $3 ORDER BY email COLLATE "C" LIMIT $4 OFFSET $5"#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(organization))
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(invitation)
-            .collect()
-        })
+        self.find_all(
+            KIND,
+            query(of_organization(scope, organization))
+                .order_by_expr(byte_order(col(Table::Email)), Order::Asc)
+                .paged(page)
+                .to_owned(),
+            invitation,
+        )
         .await
     }
 
@@ -140,33 +138,18 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
     ) -> StorageResult<OrganizationInvitation> {
         let scope = self.scope_of(&invitation)?;
         self.write(KIND, async move |conn| {
-            let stored: Uuid = sqlx::query_scalar(
-                "SELECT organization_id FROM organization_invitations \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(invitation.id))
-            .fetch_optional(&mut *conn)
-            .await?
-            .ok_or_else(|| StorageError::not_found(KIND, invitation.id))?;
-            ensure(stored == uuid(invitation.organization_id), || {
-                StorageError::constraint(KIND, "the organization of an invitation cannot change")
-            })?;
-            sqlx::query(
-                "UPDATE organization_invitations SET email = $4, first_name = $5, last_name = $6, \
-                 created_at = $7, expires_at = $8 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(invitation.id))
-            .bind(invitation.email.as_str())
-            .bind(invitation.first_name.as_deref())
-            .bind(invitation.last_name.as_deref())
-            .bind(invitation.created_at)
-            .bind(invitation.expires_at)
-            .execute(&mut *conn)
-            .await?;
+            let target = by_id::<Table>(scope, uuid(invitation.id));
+            let stored = select(&[Table::OrganizationId])
+                .cond_where(target.clone())
+                .to_owned()
+                .fetch_optional(&mut *conn)
+                .await?
+                .ok_or_else(|| StorageError::not_found(KIND, invitation.id))?;
+            ensure(
+                id::<Uuid>(&stored, Table::OrganizationId)? == uuid(invitation.organization_id),
+                || StorageError::constraint(KIND, message::INVITATION_ORGANIZATION_IMMUTABLE),
+            )?;
+            update(fields(&invitation), target).run(conn).await?;
             Ok(invitation)
         })
         .await
@@ -178,17 +161,7 @@ impl OrganizationInvitationRepository for PgTenantTransaction {
         id: OrganizationInvitationId,
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM organization_invitations WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(id))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<Table>(KIND, by_id::<Table>(scope, uuid(id)))
+            .await
     }
 }

@@ -1,51 +1,55 @@
-use std::num::NonZeroU32;
-
 use async_trait::async_trait;
 use kc_model::{ClientInitialAccess, ClientInitialAccessId, EntityKind, RealmContext, Timestamp};
 use kc_storage::{ClientInitialAccessRepository, StorageError, StorageResult};
-use sqlx::Row;
+use sea_query::{Condition, Expr, ExprTrait, Order};
 use sqlx::postgres::PgRow;
 
-use crate::error::{Failure, OpResult};
-use crate::rows::{id, touched, uuid};
+use crate::error::OpResult;
+use crate::rows::{id, positive, touched, unsigned, uuid, value};
+use crate::schema::ClientInitialAccess as Table;
+use crate::sql::{
+    Fields, Run, by_id, col, delete, insert, scope_fields, scoped, select, tenant_wide, update,
+};
 use crate::tx::PgTenantTransaction;
 
 const KIND: EntityKind = EntityKind::ClientInitialAccess;
 
-macro_rules! select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT tenant_id, realm_id, id, created_at, expires_at, count, remaining \
-             FROM client_initial_access WHERE tenant_id = $1 AND realm_id = $2 ",
-            $tail
-        )
-    };
-}
+/// `remaining` of an access that allows no further registrations.
+const EXHAUSTED: i64 = 0;
 
-fn counter(row: &PgRow, column: &str) -> OpResult<u32> {
-    u32::try_from(row.try_get::<i64, _>(column)?).map_err(|error| {
-        Failure::Sql(sqlx::Error::ColumnDecode {
-            index: column.to_owned(),
-            source: Box::new(error),
-        })
-    })
-}
+const COLUMNS: [Table; 7] = [
+    Table::TenantId,
+    Table::RealmId,
+    Table::Id,
+    Table::CreatedAt,
+    Table::ExpiresAt,
+    Table::Count,
+    Table::Remaining,
+];
 
 fn access(row: &PgRow) -> OpResult<ClientInitialAccess> {
     Ok(ClientInitialAccess {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        created_at: row.try_get("created_at")?,
-        expires_at: row.try_get("expires_at")?,
-        count: NonZeroU32::new(counter(row, "count")?).ok_or_else(|| {
-            Failure::Sql(sqlx::Error::ColumnDecode {
-                index: "count".into(),
-                source: "count must be positive".into(),
-            })
-        })?,
-        remaining: counter(row, "remaining")?,
+        id: id(row, Table::Id)?,
+        tenant_id: id(row, Table::TenantId)?,
+        realm_id: id(row, Table::RealmId)?,
+        created_at: value(row, Table::CreatedAt)?,
+        expires_at: value(row, Table::ExpiresAt)?,
+        count: positive(row, Table::Count)?,
+        remaining: unsigned(row, Table::Remaining)?,
     })
+}
+
+fn fields(access: &ClientInitialAccess) -> Fields<Table> {
+    vec![
+        (Table::CreatedAt, Expr::val(access.created_at)),
+        (Table::ExpiresAt, Expr::val(access.expires_at)),
+        (Table::Count, Expr::val(i64::from(access.count.get()))),
+        (Table::Remaining, Expr::val(i64::from(access.remaining))),
+    ]
+}
+
+fn query(condition: Condition) -> sea_query::SelectStatement {
+    select(&COLUMNS).cond_where(condition).to_owned()
 }
 
 #[async_trait]
@@ -53,19 +57,15 @@ impl ClientInitialAccessRepository for PgTenantTransaction {
     async fn create(&self, access: ClientInitialAccess) -> StorageResult<ClientInitialAccess> {
         let scope = self.scope_of(&access)?;
         self.write(KIND, async move |conn| {
-            sqlx::query(
-                "INSERT INTO client_initial_access \
-                 (tenant_id, realm_id, id, created_at, expires_at, count, remaining) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(access.id))
-            .bind(access.created_at)
-            .bind(access.expires_at)
-            .bind(i64::from(access.count.get()))
-            .bind(i64::from(access.remaining))
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<Table>(scope),
+                    vec![(Table::Id, Expr::val(uuid(access.id)))],
+                    fields(&access),
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(access)
         })
@@ -78,51 +78,29 @@ impl ClientInitialAccessRepository for PgTenantTransaction {
         id: ClientInitialAccessId,
     ) -> StorageResult<Option<ClientInitialAccess>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(self::access)
-                .transpose()
-        })
-        .await
+        self.find_one(KIND, query(by_id::<Table>(scope, uuid(id))), access)
+            .await
     }
 
     async fn list(&self, realm: RealmContext) -> StorageResult<Vec<ClientInitialAccess>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("ORDER BY created_at, id"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .fetch_all(conn)
-                .await?
-                .iter()
-                .map(access)
-                .collect()
-        })
+        self.find_all(
+            KIND,
+            query(scoped::<Table>(scope))
+                .order_by((Table::Table, Table::CreatedAt), Order::Asc)
+                .order_by((Table::Table, Table::Id), Order::Asc)
+                .to_owned(),
+            access,
+        )
         .await
     }
 
     async fn update(&self, access: ClientInitialAccess) -> StorageResult<ClientInitialAccess> {
         let scope = self.scope_of(&access)?;
         self.write(KIND, async move |conn| {
-            let result = sqlx::query(
-                "UPDATE client_initial_access SET created_at = $4, expires_at = $5, count = $6, remaining = $7 \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(access.id))
-            .bind(access.created_at)
-            .bind(access.expires_at)
-            .bind(i64::from(access.count.get()))
-            .bind(i64::from(access.remaining))
-            .execute(conn)
-            .await?;
+            let result = update(fields(&access), by_id::<Table>(scope, uuid(access.id)))
+                .run(conn)
+                .await?;
             touched(&result, || StorageError::not_found(KIND, access.id))?;
             Ok(access)
         })
@@ -131,31 +109,21 @@ impl ClientInitialAccessRepository for PgTenantTransaction {
 
     async fn delete(&self, realm: RealmContext, id: ClientInitialAccessId) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM client_initial_access WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(id))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<Table>(KIND, by_id::<Table>(scope, uuid(id)))
+            .await
     }
 
     async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
         self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM client_initial_access \
-                 WHERE tenant_id = $1 AND (expires_at <= $2 OR remaining = 0)",
+            let spent = Condition::any()
+                .add(col(Table::ExpiresAt).lte(now))
+                .add(col(Table::Remaining).eq(EXHAUSTED));
+            Ok(
+                delete::<Table>(tenant_wide::<Table>(self.tenant_uuid()).add(spent))
+                    .run(conn)
+                    .await?
+                    .rows_affected(),
             )
-            .bind(self.tenant_uuid())
-            .bind(now)
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected())
         })
         .await
     }

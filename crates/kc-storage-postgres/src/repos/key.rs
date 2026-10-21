@@ -1,38 +1,57 @@
 use async_trait::async_trait;
 use kc_model::{EntityKind, KeyAlgorithm, KeyMaterial, RealmContext, RealmKey, RealmKeyId};
 use kc_storage::{KeyRepository, StorageError, StorageResult};
-use sqlx::Row;
+use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use sqlx::postgres::PgRow;
-use sqlx::types::Json;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, uuid};
+use crate::rows::{ensure, id, json, uuid, value};
+use crate::schema::RealmKeys as Table;
+use crate::sql::{
+    Fields, Run, by_id, col, insert, json as to_json, scope_fields, scoped, select, update,
+};
 use crate::tx::PgTenantTransaction;
+use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::RealmKey;
 
-macro_rules! select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT tenant_id, realm_id, id, kid, algorithm, status, priority, material, created_at \
-             FROM realm_keys WHERE tenant_id = $1 AND realm_id = $2 ",
-            $tail
-        )
-    };
-}
+const COLUMNS: [Table; 9] = [
+    Table::TenantId,
+    Table::RealmId,
+    Table::Id,
+    Table::Kid,
+    Table::Algorithm,
+    Table::Status,
+    Table::Priority,
+    Table::Material,
+    Table::CreatedAt,
+];
 
 fn key(row: &PgRow) -> OpResult<RealmKey> {
     Ok(RealmKey {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        kid: row.try_get("kid")?,
-        algorithm: json(row, "algorithm")?,
-        status: json(row, "status")?,
-        priority: row.try_get("priority")?,
-        material: json(row, "material")?,
-        created_at: row.try_get("created_at")?,
+        id: id(row, Table::Id)?,
+        tenant_id: id(row, Table::TenantId)?,
+        realm_id: id(row, Table::RealmId)?,
+        kid: value(row, Table::Kid)?,
+        algorithm: json(row, Table::Algorithm)?,
+        status: json(row, Table::Status)?,
+        priority: value(row, Table::Priority)?,
+        material: json(row, Table::Material)?,
+        created_at: value(row, Table::CreatedAt)?,
     })
+}
+
+/// The columns an update may change.
+fn mutable_fields(key: &RealmKey) -> OpResult<Fields<Table>> {
+    Ok(vec![
+        (Table::Status, Expr::val(to_json(&key.status)?)),
+        (Table::Priority, Expr::val(key.priority)),
+        (Table::CreatedAt, Expr::val(key.created_at)),
+    ])
+}
+
+fn query(condition: Condition) -> SelectStatement {
+    select(&COLUMNS).cond_where(condition).to_owned()
 }
 
 #[async_trait]
@@ -40,21 +59,20 @@ impl KeyRepository for PgTenantTransaction {
     async fn create(&self, key: RealmKey) -> StorageResult<RealmKey> {
         let scope = self.scope_of(&key)?;
         self.write(KIND, async move |conn| {
-            sqlx::query(
-                "INSERT INTO realm_keys \
-                 (tenant_id, realm_id, id, kid, algorithm, status, priority, material, created_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(key.id))
-            .bind(key.kid.as_str())
-            .bind(Json(key.algorithm))
-            .bind(Json(key.status))
-            .bind(key.priority)
-            .bind(Json(&key.material))
-            .bind(key.created_at)
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<Table>(scope),
+                    vec![
+                        (Table::Id, Expr::val(uuid(key.id))),
+                        (Table::Kid, Expr::val(key.kid.as_str())),
+                        (Table::Algorithm, Expr::val(to_json(&key.algorithm)?)),
+                        (Table::Material, Expr::val(to_json(&key.material)?)),
+                    ],
+                    mutable_fields(&key)?,
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(key)
         })
@@ -63,89 +81,51 @@ impl KeyRepository for PgTenantTransaction {
 
     async fn get(&self, realm: RealmContext, id: RealmKeyId) -> StorageResult<Option<RealmKey>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(self::key)
-                .transpose()
-        })
-        .await
+        self.find_one(KIND, query(by_id::<Table>(scope, uuid(id))), key)
+            .await
     }
 
     async fn get_by_kid(&self, realm: RealmContext, kid: &str) -> StorageResult<Option<RealmKey>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND kid = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(kid)
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(key)
-                .transpose()
-        })
+        self.find_one(
+            KIND,
+            query(scoped::<Table>(scope).add(col(Table::Kid).eq(kid))),
+            key,
+        )
         .await
     }
 
     async fn list(&self, realm: RealmContext) -> StorageResult<Vec<RealmKey>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("ORDER BY priority DESC, created_at DESC, id"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .fetch_all(conn)
-                .await?
-                .iter()
-                .map(key)
-                .collect()
-        })
+        self.find_all(
+            KIND,
+            query(scoped::<Table>(scope))
+                .order_by((Table::Table, Table::Priority), Order::Desc)
+                .order_by((Table::Table, Table::CreatedAt), Order::Desc)
+                .order_by((Table::Table, Table::Id), Order::Asc)
+                .to_owned(),
+            key,
+        )
         .await
     }
 
     async fn update(&self, key: RealmKey) -> StorageResult<RealmKey> {
         let scope = self.scope_of(&key)?;
         self.write(KIND, async move |conn| {
-            let (kid, Json(algorithm), Json(material)): (
-                String,
-                Json<KeyAlgorithm>,
-                Json<KeyMaterial>,
-            ) = sqlx::query_as(
-                "SELECT kid, algorithm, material FROM realm_keys \
-                     WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(key.id))
-            .fetch_optional(&mut *conn)
-            .await?
-            .ok_or_else(|| StorageError::not_found(KIND, key.id))?;
-            ensure(
-                kid == key.kid && algorithm == key.algorithm && material == key.material,
-                || {
-                    StorageError::constraint(
-                        KIND,
-                        "the kid, algorithm and material of a key cannot change",
-                    )
-                },
-            )?;
-            sqlx::query(
-                "UPDATE realm_keys SET status = $4, priority = $5, created_at = $6 \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(key.id))
-            .bind(Json(key.status))
-            .bind(key.priority)
-            .bind(key.created_at)
-            .execute(&mut *conn)
-            .await?;
+            let target = by_id::<Table>(scope, uuid(key.id));
+            let stored = select(&[Table::Kid, Table::Algorithm, Table::Material])
+                .cond_where(target.clone())
+                .to_owned()
+                .fetch_optional(&mut *conn)
+                .await?
+                .ok_or_else(|| StorageError::not_found(KIND, key.id))?;
+            let unchanged = value::<String>(&stored, Table::Kid)? == key.kid
+                && json::<KeyAlgorithm>(&stored, Table::Algorithm)? == key.algorithm
+                && json::<KeyMaterial>(&stored, Table::Material)? == key.material;
+            ensure(unchanged, || {
+                StorageError::constraint(KIND, message::KEY_IMMUTABLE)
+            })?;
+            update(mutable_fields(&key)?, target).run(conn).await?;
             Ok(key)
         })
         .await
@@ -153,17 +133,7 @@ impl KeyRepository for PgTenantTransaction {
 
     async fn delete(&self, realm: RealmContext, id: RealmKeyId) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM realm_keys WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(id))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<Table>(KIND, by_id::<Table>(scope, uuid(id)))
+            .await
     }
 }

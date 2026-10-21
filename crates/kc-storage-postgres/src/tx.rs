@@ -3,9 +3,9 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId};
 use kc_storage::{
-    AuthenticationFlowRepository, ClientInitialAccessRepository, ClientRepository,
-    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
-    EventRepository, FederatedIdentityRepository, GroupRepository,
+    AuthenticationFlowRepository, AuthenticationSessionRepository, ClientInitialAccessRepository,
+    ClientRepository, ClientScopeRepository, ClientSessionRepository, ComponentRepository,
+    CredentialRepository, EventRepository, FederatedIdentityRepository, GroupRepository,
     IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
     OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
@@ -13,11 +13,16 @@ use kc_storage::{
     TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
     UserSessionRepository,
 };
+use sea_query::{Condition, SelectStatement};
 use sqlx::PgConnection;
+use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::{OpResult, Operation};
+use crate::rows::{affected, count};
+use crate::schema::Table;
 use crate::session::Session;
+use crate::sql::{Run, delete};
 
 /// Bind values of the realm an operation works in.
 #[derive(Debug, Clone, Copy)]
@@ -80,6 +85,57 @@ impl PgTenantTransaction {
         op: impl AsyncFnOnce(&mut PgConnection) -> OpResult<T>,
     ) -> StorageResult<T> {
         self.session.write(entity, Operation::Delete, op).await
+    }
+
+    pub(crate) async fn find_one<T>(
+        &self,
+        entity: EntityKind,
+        query: SelectStatement,
+        decode: impl Fn(&PgRow) -> OpResult<T>,
+    ) -> StorageResult<Option<T>> {
+        self.read(entity, async |conn| {
+            query
+                .fetch_optional(conn)
+                .await?
+                .as_ref()
+                .map(decode)
+                .transpose()
+        })
+        .await
+    }
+
+    pub(crate) async fn find_all<T>(
+        &self,
+        entity: EntityKind,
+        query: SelectStatement,
+        decode: impl Fn(&PgRow) -> OpResult<T>,
+    ) -> StorageResult<Vec<T>> {
+        self.read(entity, async |conn| {
+            query.fetch_all(conn).await?.iter().map(decode).collect()
+        })
+        .await
+    }
+
+    /// Runs a `count` query (see [`crate::sql::count`]).
+    pub(crate) async fn count_rows(
+        &self,
+        entity: EntityKind,
+        query: SelectStatement,
+    ) -> StorageResult<u64> {
+        self.read(entity, async |conn| count(&query.fetch_one(conn).await?))
+            .await
+    }
+
+    /// Deletes the rows of `T` matching `target`; whether there were any.
+    pub(crate) async fn delete_rows<T: Table>(
+        &self,
+        entity: EntityKind,
+        target: Condition,
+    ) -> StorageResult<bool> {
+        self.remove(entity, async |conn| {
+            Ok(affected(&delete::<T>(target).run(conn).await?))
+        })
+        .await
     }
 }
 
@@ -194,6 +250,10 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn events(&self) -> &dyn EventRepository {
+        self
+    }
+
+    fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository {
         self
     }
 

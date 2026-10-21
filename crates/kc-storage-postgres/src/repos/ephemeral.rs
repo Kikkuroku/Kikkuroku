@@ -3,17 +3,35 @@ use std::net::IpAddr;
 use async_trait::async_trait;
 use kc_model::{EntityKind, LoginFailures, RealmContext, SingleUseEntry, Timestamp, UserId};
 use kc_storage::{LoginFailureRepository, SingleUseRepository, StorageResult};
+use sea_query::{Condition, Expr, ExprTrait, LockBehavior, LockType, OnConflict, Query};
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
 use sqlx::postgres::PgRow;
-use sqlx::types::Json;
 
 use crate::error::OpResult;
-use crate::rows::{id, json, uuid};
-use crate::tx::PgTenantTransaction;
+use crate::rows::{affected, id, json, uuid, value};
+use crate::schema::{LoginFailures as Failures, SingleUseEntries as Entries};
+use crate::sql::{
+    Run, col, delete, insert, json as to_json, matching, scope_fields, scoped, select, tenant_wide,
+};
+use crate::tx::{PgTenantTransaction, Scope};
 
 const ENTRY: EntityKind = EntityKind::SingleUseEntry;
 const FAILURES: EntityKind = EntityKind::LoginFailures;
+
+const ENTRY_COLUMNS: [Entries; 5] = [
+    Entries::TenantId,
+    Entries::RealmId,
+    Entries::Key,
+    Entries::Value,
+    Entries::ExpiresAt,
+];
+
+const FAILURE_COLUMNS: [Failures; 4] = [
+    Failures::TenantId,
+    Failures::RealmId,
+    Failures::UserId,
+    Failures::State,
+];
 
 #[derive(Serialize, Deserialize)]
 struct FailureState {
@@ -25,22 +43,41 @@ struct FailureState {
     locked_until: Option<Timestamp>,
 }
 
+impl From<&LoginFailures> for FailureState {
+    fn from(failures: &LoginFailures) -> Self {
+        Self {
+            failures: failures.failures,
+            second_factor_failures: failures.second_factor_failures,
+            temporary_lockouts: failures.temporary_lockouts,
+            last_failure: failures.last_failure,
+            last_ip: failures.last_ip,
+            locked_until: failures.locked_until,
+        }
+    }
+}
+
 fn entry(row: &PgRow) -> OpResult<SingleUseEntry> {
     Ok(SingleUseEntry {
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        key: row.try_get("key")?,
-        value: json(row, "value")?,
-        expires_at: row.try_get("expires_at")?,
+        tenant_id: id(row, Entries::TenantId)?,
+        realm_id: id(row, Entries::RealmId)?,
+        key: value(row, Entries::Key)?,
+        value: json(row, Entries::Value)?,
+        expires_at: value(row, Entries::ExpiresAt)?,
     })
 }
 
+fn live_entry(scope: Scope, key: &str, now: Timestamp) -> Condition {
+    scoped::<Entries>(scope)
+        .add(col(Entries::Key).eq(key))
+        .add(col(Entries::ExpiresAt).gt(now))
+}
+
 fn login_failures(row: &PgRow) -> OpResult<LoginFailures> {
-    let state: FailureState = json(row, "state")?;
+    let state: FailureState = json(row, Failures::State)?;
     Ok(LoginFailures {
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        user_id: id(row, "user_id")?,
+        tenant_id: id(row, Failures::TenantId)?,
+        realm_id: id(row, Failures::RealmId)?,
+        user_id: id(row, Failures::UserId)?,
         failures: state.failures,
         second_factor_failures: state.second_factor_failures,
         temporary_lockouts: state.temporary_lockouts,
@@ -50,27 +87,35 @@ fn login_failures(row: &PgRow) -> OpResult<LoginFailures> {
     })
 }
 
+fn failures_of(scope: Scope, user: UserId) -> Condition {
+    matching(scope, [(Failures::UserId, uuid(user))])
+}
+
 #[async_trait]
 impl SingleUseRepository for PgTenantTransaction {
     async fn put_if_absent(&self, entry: SingleUseEntry, now: Timestamp) -> StorageResult<bool> {
         let scope = self.scope_of(&entry)?;
         self.write(ENTRY, async move |conn| {
-            let result = sqlx::query(
-                "INSERT INTO single_use_entries (tenant_id, realm_id, key, value, expires_at) \
-                 VALUES ($1, $2, $3, $4, $5) \
-                 ON CONFLICT (tenant_id, realm_id, key) DO UPDATE \
-                 SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at \
-                 WHERE single_use_entries.expires_at <= $6",
+            let result = insert(
+                [
+                    scope_fields::<Entries>(scope),
+                    vec![
+                        (Entries::Key, Expr::val(entry.key.as_str())),
+                        (Entries::Value, Expr::val(to_json(&entry.value)?)),
+                        (Entries::ExpiresAt, Expr::val(entry.expires_at)),
+                    ],
+                ]
+                .concat(),
+            )?
+            .on_conflict(
+                OnConflict::columns([Entries::TenantId, Entries::RealmId, Entries::Key])
+                    .update_columns([Entries::Value, Entries::ExpiresAt])
+                    .action_and_where(col(Entries::ExpiresAt).lte(now))
+                    .to_owned(),
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(entry.key.as_str())
-            .bind(Json(&entry.value))
-            .bind(entry.expires_at)
-            .bind(now)
-            .execute(conn)
+            .run(conn)
             .await?;
-            Ok(result.rows_affected() > 0)
+            Ok(affected(&result))
         })
         .await
     }
@@ -86,23 +131,17 @@ impl SingleUseRepository for PgTenantTransaction {
     ) -> StorageResult<Option<SingleUseEntry>> {
         let scope = self.scope(realm, ENTRY)?;
         self.write(ENTRY, async |conn| {
-            sqlx::query(
-                "DELETE FROM single_use_entries \
-                 WHERE (tenant_id, realm_id, key) IN ( \
-                     SELECT tenant_id, realm_id, key FROM single_use_entries \
-                     WHERE tenant_id = $1 AND realm_id = $2 AND key = $3 AND expires_at > $4 \
-                     FOR UPDATE NOWAIT) \
-                 RETURNING tenant_id, realm_id, key, value, expires_at",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(key)
-            .bind(now)
-            .fetch_optional(conn)
-            .await?
-            .as_ref()
-            .map(entry)
-            .transpose()
+            let locked = select(&[Entries::Key])
+                .cond_where(live_entry(scope, key, now))
+                .lock_with_behavior(LockType::Update, LockBehavior::Nowait)
+                .to_owned();
+            delete::<Entries>(scoped::<Entries>(scope).add(col(Entries::Key).in_subquery(locked)))
+                .returning(Query::returning().columns(ENTRY_COLUMNS))
+                .fetch_optional(conn)
+                .await?
+                .as_ref()
+                .map(entry)
+                .transpose()
         })
         .await
     }
@@ -114,34 +153,24 @@ impl SingleUseRepository for PgTenantTransaction {
         now: Timestamp,
     ) -> StorageResult<Option<SingleUseEntry>> {
         let scope = self.scope(realm, ENTRY)?;
-        self.read(ENTRY, async |conn| {
-            sqlx::query(
-                "SELECT tenant_id, realm_id, key, value, expires_at FROM single_use_entries \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND key = $3 AND expires_at > $4",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(key)
-            .bind(now)
-            .fetch_optional(conn)
-            .await?
-            .as_ref()
-            .map(entry)
-            .transpose()
-        })
+        self.find_one(
+            ENTRY,
+            select(&ENTRY_COLUMNS)
+                .cond_where(live_entry(scope, key, now))
+                .to_owned(),
+            entry,
+        )
         .await
     }
 
     async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
         self.remove(ENTRY, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM single_use_entries WHERE tenant_id = $1 AND expires_at <= $2",
+            Ok(delete::<Entries>(
+                tenant_wide::<Entries>(self.tenant_uuid()).add(col(Entries::ExpiresAt).lte(now)),
             )
-            .bind(self.tenant_uuid())
-            .bind(now)
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected())
+            .run(conn)
+            .await?
+            .rows_affected())
         })
         .await
     }
@@ -151,42 +180,38 @@ impl SingleUseRepository for PgTenantTransaction {
 impl LoginFailureRepository for PgTenantTransaction {
     async fn get(&self, realm: RealmContext, user: UserId) -> StorageResult<Option<LoginFailures>> {
         let scope = self.scope(realm, FAILURES)?;
-        self.read(FAILURES, async |conn| {
-            sqlx::query(
-                "SELECT tenant_id, realm_id, user_id, state FROM login_failures \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .fetch_optional(conn)
-            .await?
-            .as_ref()
-            .map(login_failures)
-            .transpose()
-        })
+        self.find_one(
+            FAILURES,
+            select(&FAILURE_COLUMNS)
+                .cond_where(failures_of(scope, user))
+                .to_owned(),
+            login_failures,
+        )
         .await
     }
 
     async fn put(&self, failures: LoginFailures) -> StorageResult<LoginFailures> {
         let scope = self.scope_of(&failures)?;
         self.write(FAILURES, async move |conn| {
-            sqlx::query(
-                "INSERT INTO login_failures (tenant_id, realm_id, user_id, state) VALUES ($1, $2, $3, $4) \
-                 ON CONFLICT (tenant_id, realm_id, user_id) DO UPDATE SET state = EXCLUDED.state",
+            insert(
+                [
+                    scope_fields::<Failures>(scope),
+                    vec![
+                        (Failures::UserId, Expr::val(uuid(failures.user_id))),
+                        (
+                            Failures::State,
+                            Expr::val(to_json(&FailureState::from(&failures))?),
+                        ),
+                    ],
+                ]
+                .concat(),
+            )?
+            .on_conflict(
+                OnConflict::columns([Failures::TenantId, Failures::RealmId, Failures::UserId])
+                    .update_column(Failures::State)
+                    .to_owned(),
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(failures.user_id))
-            .bind(Json(FailureState {
-                failures: failures.failures,
-                second_factor_failures: failures.second_factor_failures,
-                temporary_lockouts: failures.temporary_lockouts,
-                last_failure: failures.last_failure,
-                last_ip: failures.last_ip,
-                locked_until: failures.locked_until,
-            }))
-            .execute(conn)
+            .run(conn)
             .await?;
             Ok(failures)
         })
@@ -195,16 +220,7 @@ impl LoginFailureRepository for PgTenantTransaction {
 
     async fn delete(&self, realm: RealmContext, user: UserId) -> StorageResult<bool> {
         let scope = self.scope(realm, FAILURES)?;
-        self.remove(FAILURES, async |conn| {
-            let result =
-                sqlx::query("DELETE FROM login_failures WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3")
-                    .bind(scope.tenant)
-                    .bind(scope.realm)
-                    .bind(uuid(user))
-                    .execute(conn)
-                    .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<Failures>(FAILURES, failures_of(scope, user))
+            .await
     }
 }

@@ -1,31 +1,61 @@
 use async_trait::async_trait;
 use kc_model::{EntityKind, Tenant, TenantId, TenantName};
 use kc_storage::{Page, StorageError, StorageResult, TenantRepository};
-use sqlx::Row;
+use sea_query::{Condition, Expr, ExprTrait, Order};
 use sqlx::postgres::PgRow;
 
 use crate::error::{OpResult, Operation};
-use crate::rows::{id, limit, offset, parsed, touched, uuid};
+use crate::rows::{affected, id, parsed, touched, uuid, value};
+use crate::schema::Tenants as Table;
+use crate::sql::{Fields, Paged, Run, byte_order, col, delete, insert, select, update};
 use crate::tx::PgSystemTransaction;
 
 const KIND: EntityKind = EntityKind::Tenant;
-macro_rules! select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT id, name, display_name, enabled, created_at FROM tenants ",
-            $tail
-        )
-    };
-}
+
+const COLUMNS: [Table; 5] = [
+    Table::Id,
+    Table::Name,
+    Table::DisplayName,
+    Table::Enabled,
+    Table::CreatedAt,
+];
 
 fn tenant(row: &PgRow) -> OpResult<Tenant> {
     Ok(Tenant {
-        id: id(row, "id")?,
-        name: parsed(row, "name")?,
-        display_name: row.try_get("display_name")?,
-        enabled: row.try_get("enabled")?,
-        created_at: row.try_get("created_at")?,
+        id: id(row, Table::Id)?,
+        name: parsed(row, Table::Name)?,
+        display_name: value(row, Table::DisplayName)?,
+        enabled: value(row, Table::Enabled)?,
+        created_at: value(row, Table::CreatedAt)?,
     })
+}
+
+fn fields(tenant: &Tenant) -> Fields<Table> {
+    vec![
+        (Table::Name, Expr::val(tenant.name.as_str())),
+        (Table::DisplayName, Expr::val(tenant.display_name.clone())),
+        (Table::Enabled, Expr::val(tenant.enabled)),
+    ]
+}
+
+fn with_id(id: TenantId) -> Condition {
+    Condition::all().add(col(Table::Id).eq(uuid(id)))
+}
+
+impl PgSystemTransaction {
+    async fn find(&self, condition: Condition) -> StorageResult<Option<Tenant>> {
+        self.session
+            .read(KIND, async |conn| {
+                select(&COLUMNS)
+                    .cond_where(condition)
+                    .fetch_optional(conn)
+                    .await?
+                    .as_ref()
+                    .map(tenant)
+                    .transpose()
+            })
+            .await
+    }
 }
 
 #[async_trait]
@@ -33,15 +63,17 @@ impl TenantRepository for PgSystemTransaction {
     async fn create(&self, tenant: Tenant) -> StorageResult<Tenant> {
         self.session
             .write(KIND, Operation::Write, async move |conn| {
-                sqlx::query(
-                    "INSERT INTO tenants (id, name, display_name, enabled, created_at) VALUES ($1, $2, $3, $4, $5)",
-                )
-                .bind(uuid(tenant.id))
-                .bind(tenant.name.as_str())
-                .bind(tenant.display_name.as_deref())
-                .bind(tenant.enabled)
-                .bind(tenant.created_at)
-                .execute(conn)
+                insert(
+                    [
+                        vec![
+                            (Table::Id, Expr::val(uuid(tenant.id))),
+                            (Table::CreatedAt, Expr::val(tenant.created_at)),
+                        ],
+                        fields(&tenant),
+                    ]
+                    .concat(),
+                )?
+                .run(conn)
                 .await?;
                 Ok(tenant)
             })
@@ -49,39 +81,20 @@ impl TenantRepository for PgSystemTransaction {
     }
 
     async fn get(&self, id: TenantId) -> StorageResult<Option<Tenant>> {
-        self.session
-            .read(KIND, async |conn| {
-                sqlx::query(select!("WHERE id = $1"))
-                    .bind(uuid(id))
-                    .fetch_optional(conn)
-                    .await?
-                    .as_ref()
-                    .map(tenant)
-                    .transpose()
-            })
-            .await
+        self.find(with_id(id)).await
     }
 
     async fn get_by_name(&self, name: &TenantName) -> StorageResult<Option<Tenant>> {
-        self.session
-            .read(KIND, async |conn| {
-                sqlx::query(select!("WHERE name = $1"))
-                    .bind(name.as_str())
-                    .fetch_optional(conn)
-                    .await?
-                    .as_ref()
-                    .map(tenant)
-                    .transpose()
-            })
+        self.find(Condition::all().add(col(Table::Name).eq(name.as_str())))
             .await
     }
 
     async fn list(&self, page: Page) -> StorageResult<Vec<Tenant>> {
         self.session
             .read(KIND, async |conn| {
-                sqlx::query(select!(r#"ORDER BY name COLLATE "C" LIMIT $1 OFFSET $2"#))
-                    .bind(limit(page))
-                    .bind(offset(page))
+                select(&COLUMNS)
+                    .order_by_expr(byte_order(col(Table::Name)), Order::Asc)
+                    .paged(page)
                     .fetch_all(conn)
                     .await?
                     .iter()
@@ -94,15 +107,9 @@ impl TenantRepository for PgSystemTransaction {
     async fn update(&self, tenant: Tenant) -> StorageResult<Tenant> {
         self.session
             .write(KIND, Operation::Write, async move |conn| {
-                let result = sqlx::query(
-                    "UPDATE tenants SET name = $2, display_name = $3, enabled = $4 WHERE id = $1",
-                )
-                .bind(uuid(tenant.id))
-                .bind(tenant.name.as_str())
-                .bind(tenant.display_name.as_deref())
-                .bind(tenant.enabled)
-                .execute(conn)
-                .await?;
+                let result = update(fields(&tenant), with_id(tenant.id))
+                    .run(conn)
+                    .await?;
                 touched(&result, || StorageError::not_found(KIND, tenant.id))?;
                 Ok(tenant)
             })
@@ -112,11 +119,7 @@ impl TenantRepository for PgSystemTransaction {
     async fn delete(&self, id: TenantId) -> StorageResult<bool> {
         self.session
             .write(KIND, Operation::Delete, async |conn| {
-                let result = sqlx::query("DELETE FROM tenants WHERE id = $1")
-                    .bind(uuid(id))
-                    .execute(conn)
-                    .await?;
-                Ok(result.rows_affected() > 0)
+                Ok(affected(&delete::<Table>(with_id(id)).run(conn).await?))
             })
             .await
     }

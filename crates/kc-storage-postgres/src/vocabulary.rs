@@ -1,5 +1,8 @@
 //! PostgreSQL names this crate relies on outside of its SQL statements.
 
+/// Optimistic-locking versions grow by this much per update.
+pub(crate) const VERSION_INCREMENT: u64 = 1;
+
 /// Transaction-local settings that the row-level security policies read.
 pub mod setting {
     /// The tenant a tenant transaction is bound to.
@@ -7,6 +10,24 @@ pub mod setting {
     /// [`ON`] in tenant management transactions.
     pub const SYSTEM: &str = "kc.system";
     pub const ON: &str = "on";
+    /// `set_config` scope: the setting ends with the transaction.
+    pub const TRANSACTION_LOCAL: bool = true;
+}
+
+/// Statements `sea-query` cannot build.
+pub(crate) mod transaction {
+    /// Tenant transactions see one snapshot and fail on conflicting concurrent writes.
+    pub(crate) const BEGIN_REPEATABLE_READ: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ";
+}
+
+/// Text encoding for byte-wise ordering.
+pub(crate) mod encoding {
+    pub(crate) const UTF8: &str = "UTF8";
+}
+
+pub(crate) mod search {
+    /// `strpos` result when the needle does not occur.
+    pub(crate) const NOT_FOUND: i32 = 0;
 }
 
 /// SQLSTATE error codes.
@@ -32,4 +53,46 @@ pub(crate) mod detail {
     pub(crate) const VALUES_START: &str = ")=(";
     pub(crate) const VALUES_END: char = ')';
     pub(crate) const VALUE_SEPARATOR: &str = ", ";
+}
+
+/// Labels of foreign key constraints and the entity they reference.
+pub(crate) mod referenced {
+    use kc_model::EntityKind;
+
+    pub(crate) const LABELS: [(&str, EntityKind); 13] = [
+        ("tenant", EntityKind::Tenant),
+        ("realm", EntityKind::Realm),
+        ("client", EntityKind::Client),
+        ("client_scope", EntityKind::ClientScope),
+        ("role", EntityKind::Role),
+        ("group", EntityKind::Group),
+        ("user", EntityKind::User),
+        ("user_consent", EntityKind::UserConsent),
+        ("identity_provider", EntityKind::IdentityProvider),
+        ("organization", EntityKind::Organization),
+        ("authentication_flow", EntityKind::AuthenticationFlow),
+        ("component", EntityKind::Component),
+        ("user_session", EntityKind::UserSession),
+    ];
+}
+
+/// Texts of constraint violations detected before writing.
+pub(crate) mod message {
+    pub(crate) const STILL_REFERENCED_FROM: &str = "still referenced from ";
+    pub(crate) const ANOTHER_TABLE: &str = "another table";
+    pub(crate) const CLIENT_IMMUTABLE: &str = "the client of a session cannot change";
+    pub(crate) const USER_IMMUTABLE: &str = "the user of a session cannot change";
+    pub(crate) const CREDENTIAL_USER_IMMUTABLE: &str = "a credential cannot move to another user";
+    pub(crate) const ROLE_CONTAINER_IMMUTABLE: &str = "the container of a role cannot change";
+    pub(crate) const INVITATION_ORGANIZATION_IMMUTABLE: &str =
+        "the organization of an invitation cannot change";
+    pub(crate) const KEY_IMMUTABLE: &str = "the kid, algorithm and material of a key cannot change";
+    pub(crate) const ALIAS_IN_USE: &str =
+        "the alias cannot change while mappers or federated identities use it";
+    pub(crate) const SUBGROUP_ORGANIZATION: &str =
+        "a subgroup must belong to the organization of its parent";
+    pub(crate) const GROUP_CYCLE: &str = "a group cannot be moved under itself or its subgroups";
+    pub(crate) const GROUP_ORGANIZATION_CHANGE: &str =
+        "a group with subgroups cannot change its organization";
+    pub(crate) const COMPONENT_CYCLE: &str = "a component cannot be its own ancestor";
 }

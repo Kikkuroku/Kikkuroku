@@ -1,65 +1,65 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
-    Alias, Attributes, DomainName, EntityKind, MembershipType, Organization, OrganizationId,
-    OrganizationMember, RealmContext, UserId,
+    Alias, Attributes, DomainName, EntityKind, IdentityProviderId, MembershipType, Organization,
+    OrganizationDomain, OrganizationId, OrganizationMember, RealmContext, UserId,
 };
 use kc_storage::{OrganizationRepository, Page, StorageError, StorageResult};
+use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
-use sqlx::types::Json;
-use sqlx::{PgConnection, Row};
 use url::Url;
-use uuid::Uuid;
 
-use super::replace_relation;
 use crate::error::OpResult;
-use crate::rows::{count, ensure, id, json, limit, offset, parsed, touched, uuid};
+use crate::rows::{affected, ensure, id, ids, json, parsed, touched, uuid, value};
+use crate::schema::{
+    OrganizationDomains, OrganizationIdentityProviders, OrganizationMembers, Organizations,
+};
+use crate::sql::{
+    Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete, has_rows,
+    insert, insert_new, json as to_json, map_of, matching, replace_relation, row_object,
+    scope_fields, scoped, select, update,
+};
 use crate::tx::{PgTenantTransaction, Scope};
 
 const KIND: EntityKind = EntityKind::Organization;
 const MEMBER: EntityKind = EntityKind::OrganizationMember;
 
-macro_rules! select {
-    ($tail:literal) => {
-        concat!(
-            "SELECT o.tenant_id, o.realm_id, o.id, o.name, o.alias, o.settings, \
-                    COALESCE((SELECT jsonb_object_agg(d.domain, jsonb_build_object( \
-                                  'verified', d.verified, \
-                                  'identity_provider', d.identity_provider_id, \
-                                  'auto_redirect', d.auto_redirect)) \
-                              FROM organization_domains d \
-                              WHERE d.tenant_id = o.tenant_id AND d.realm_id = o.realm_id \
-                                AND d.organization_id = o.id), '{}') AS domains, \
-                    COALESCE((SELECT jsonb_object_agg(l.identity_provider_id, jsonb_build_object( \
-                                  'auto_membership', l.auto_membership, \
-                                  'membership_type', l.membership_type)) \
-                              FROM organization_identity_providers l \
-                              WHERE l.tenant_id = o.tenant_id AND l.realm_id = o.realm_id \
-                                AND l.organization_id = o.id), '{}') AS identity_providers \
-             FROM organizations o WHERE o.tenant_id = $1 AND o.realm_id = $2 ",
-            $tail
-        )
-    };
+const COLUMNS: [Organizations; 6] = [
+    Organizations::TenantId,
+    Organizations::RealmId,
+    Organizations::Id,
+    Organizations::Name,
+    Organizations::Alias,
+    Organizations::Settings,
+];
+
+const DOMAIN_COLUMNS: [OrganizationDomains; 4] = [
+    OrganizationDomains::Domain,
+    OrganizationDomains::Verified,
+    OrganizationDomains::IdentityProviderId,
+    OrganizationDomains::AutoRedirect,
+];
+
+const LINK_COLUMNS: [OrganizationIdentityProviders; 3] = [
+    OrganizationIdentityProviders::IdentityProviderId,
+    OrganizationIdentityProviders::AutoMembership,
+    OrganizationIdentityProviders::MembershipType,
+];
+
+const MEMBER_COLUMNS: [OrganizationMembers; 3] = [
+    OrganizationMembers::OrganizationId,
+    OrganizationMembers::UserId,
+    OrganizationMembers::MembershipType,
+];
+
+#[derive(Debug, Clone, Copy, Iden)]
+enum Computed {
+    Domains,
+    IdentityProviders,
 }
-
-const DOMAINS: (&str, &str) = (
-    "DELETE FROM organization_domains WHERE tenant_id = $1 AND realm_id = $2 AND organization_id = $3",
-    "INSERT INTO organization_domains \
-     (tenant_id, realm_id, organization_id, domain, verified, identity_provider_id, auto_redirect) \
-     SELECT $1, $2, $3, key, (value->>'verified')::boolean, (value->>'identity_provider')::uuid, \
-            (value->>'auto_redirect')::boolean \
-     FROM jsonb_each($4)",
-);
-
-const IDENTITY_PROVIDERS: (&str, &str) = (
-    "DELETE FROM organization_identity_providers WHERE tenant_id = $1 AND realm_id = $2 AND organization_id = $3",
-    "INSERT INTO organization_identity_providers \
-     (tenant_id, realm_id, organization_id, identity_provider_id, auto_membership, membership_type) \
-     SELECT $1, $2, $3, key::uuid, (value->>'auto_membership')::boolean, value->'membership_type' \
-     FROM jsonb_each($4)",
-);
 
 #[derive(Serialize, Deserialize)]
 struct Settings {
@@ -80,21 +80,78 @@ impl From<&Organization> for Settings {
     }
 }
 
+/// An `organization_domains` row as [`row_object`] renders it.
+#[derive(Deserialize)]
+struct DomainRow {
+    verified: bool,
+    identity_provider_id: Option<IdentityProviderId>,
+    auto_redirect: bool,
+}
+
+impl From<DomainRow> for OrganizationDomain {
+    fn from(row: DomainRow) -> Self {
+        Self {
+            verified: row.verified,
+            identity_provider: row.identity_provider_id,
+            auto_redirect: row.auto_redirect,
+        }
+    }
+}
+
 fn organization(row: &PgRow) -> OpResult<Organization> {
-    let settings: Settings = json(row, "settings")?;
+    let settings: Settings = json(row, Organizations::Settings)?;
+    let domains: BTreeMap<DomainName, DomainRow> = json(row, Computed::Domains)?;
     Ok(Organization {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        name: row.try_get("name")?,
-        alias: parsed(row, "alias")?,
+        id: id(row, Organizations::Id)?,
+        tenant_id: id(row, Organizations::TenantId)?,
+        realm_id: id(row, Organizations::RealmId)?,
+        name: value(row, Organizations::Name)?,
+        alias: parsed(row, Organizations::Alias)?,
         enabled: settings.enabled,
         description: settings.description,
         redirect_url: settings.redirect_url,
         attributes: settings.attributes,
-        domains: json(row, "domains")?,
-        identity_providers: json(row, "identity_providers")?,
+        domains: domains
+            .into_iter()
+            .map(|(domain, row)| (domain, row.into()))
+            .collect(),
+        identity_providers: json(row, Computed::IdentityProviders)?,
     })
+}
+
+fn fields(organization: &Organization) -> OpResult<Fields<Organizations>> {
+    Ok(vec![
+        (Organizations::Name, Expr::val(organization.name.as_str())),
+        (Organizations::Alias, Expr::val(organization.alias.as_str())),
+        (
+            Organizations::Settings,
+            Expr::val(to_json(&Settings::from(organization))?),
+        ),
+    ])
+}
+
+fn query(condition: Condition) -> SelectStatement {
+    let [domain, domain_fields @ ..] = DOMAIN_COLUMNS;
+    let [provider, link_fields @ ..] = LINK_COLUMNS;
+    select(&COLUMNS)
+        .expr_as(
+            map_of::<OrganizationDomains, Organizations>(
+                domain,
+                row_object(domain_fields),
+                OrganizationDomains::OrganizationId,
+            ),
+            Computed::Domains,
+        )
+        .expr_as(
+            map_of::<OrganizationIdentityProviders, Organizations>(
+                provider,
+                row_object(link_fields),
+                OrganizationIdentityProviders::OrganizationId,
+            ),
+            Computed::IdentityProviders,
+        )
+        .cond_where(condition)
+        .to_owned()
 }
 
 async fn replace_relations(
@@ -103,37 +160,60 @@ async fn replace_relations(
     organization: &Organization,
 ) -> OpResult<()> {
     replace_relation(
-        conn,
-        DOMAINS,
+        &mut *conn,
         scope,
-        uuid(organization.id),
-        &organization.domains,
+        &[(OrganizationDomains::OrganizationId, uuid(organization.id))],
+        &DOMAIN_COLUMNS,
+        organization.domains.iter().map(|(name, domain)| {
+            vec![
+                Expr::val(name.as_str()),
+                Expr::val(domain.verified),
+                Expr::val(domain.identity_provider.map(uuid)),
+                Expr::val(domain.auto_redirect),
+            ]
+        }),
     )
     .await?;
     replace_relation(
         conn,
-        IDENTITY_PROVIDERS,
         scope,
-        uuid(organization.id),
-        &organization.identity_providers,
+        &[(
+            OrganizationIdentityProviders::OrganizationId,
+            uuid(organization.id),
+        )],
+        &LINK_COLUMNS,
+        organization
+            .identity_providers
+            .iter()
+            .map(|(provider, link)| {
+                Ok(vec![
+                    Expr::val(uuid(*provider)),
+                    Expr::val(link.auto_membership),
+                    Expr::val(to_json(&link.membership_type)?),
+                ])
+            })
+            .collect::<OpResult<Vec<_>>>()?,
     )
     .await
 }
 
-async fn require_organization(
-    conn: &mut PgConnection,
-    scope: Scope,
-    organization: OrganizationId,
-) -> OpResult<()> {
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM organizations WHERE tenant_id = $1 AND realm_id = $2 AND id = $3)",
+fn members_of(scope: Scope, organization: OrganizationId) -> Condition {
+    matching(
+        scope,
+        [(OrganizationMembers::OrganizationId, uuid(organization))],
     )
-    .bind(scope.tenant)
-    .bind(scope.realm)
-    .bind(uuid(organization))
-    .fetch_one(&mut *conn)
-    .await?;
-    ensure(exists, || StorageError::not_found(KIND, organization))
+}
+
+fn membership_of(scope: Scope, organization: OrganizationId, user: UserId) -> Condition {
+    members_of(scope, organization).add(col(OrganizationMembers::UserId).eq(uuid(user)))
+}
+
+fn member(row: &PgRow) -> OpResult<OrganizationMember> {
+    Ok(OrganizationMember {
+        organization_id: id(row, OrganizationMembers::OrganizationId)?,
+        user_id: id(row, OrganizationMembers::UserId)?,
+        membership_type: json(row, OrganizationMembers::MembershipType)?,
+    })
 }
 
 #[async_trait]
@@ -141,17 +221,15 @@ impl OrganizationRepository for PgTenantTransaction {
     async fn create(&self, organization: Organization) -> StorageResult<Organization> {
         let scope = self.scope_of(&organization)?;
         self.write(KIND, async move |conn| {
-            sqlx::query(
-                "INSERT INTO organizations (tenant_id, realm_id, id, name, alias, settings) \
-                 VALUES ($1, $2, $3, $4, $5, $6)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(organization.id))
-            .bind(organization.name.as_str())
-            .bind(organization.alias.as_str())
-            .bind(Json(Settings::from(&organization)))
-            .execute(&mut *conn)
+            insert(
+                [
+                    scope_fields::<Organizations>(scope),
+                    vec![(Organizations::Id, Expr::val(uuid(organization.id)))],
+                    fields(&organization)?,
+                ]
+                .concat(),
+            )?
+            .run(&mut *conn)
             .await?;
             replace_relations(conn, scope, &organization).await?;
             Ok(organization)
@@ -165,17 +243,11 @@ impl OrganizationRepository for PgTenantTransaction {
         id: OrganizationId,
     ) -> StorageResult<Option<Organization>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND o.id = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(uuid(id))
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(organization)
-                .transpose()
-        })
+        self.find_one(
+            KIND,
+            query(by_id::<Organizations>(scope, uuid(id))),
+            organization,
+        )
         .await
     }
 
@@ -185,18 +257,9 @@ impl OrganizationRepository for PgTenantTransaction {
         alias: &Alias,
     ) -> StorageResult<Option<Organization>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!("AND o.alias = $3"))
-                .bind(scope.tenant)
-                .bind(scope.realm)
-                .bind(alias.as_str())
-                .fetch_optional(conn)
-                .await?
-                .as_ref()
-                .map(organization)
-                .transpose()
-        })
-        .await
+        let condition =
+            scoped::<Organizations>(scope).add(col(Organizations::Alias).eq(alias.as_str()));
+        self.find_one(KIND, query(condition), organization).await
     }
 
     async fn get_by_domain(
@@ -205,21 +268,15 @@ impl OrganizationRepository for PgTenantTransaction {
         domain: &DomainName,
     ) -> StorageResult<Option<Organization>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!(
-                "AND o.id = (SELECT organization_id FROM organization_domains \
-                             WHERE tenant_id = $1 AND realm_id = $2 AND domain = $3)"
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(domain.as_str())
-            .fetch_optional(conn)
-            .await?
-            .as_ref()
-            .map(organization)
-            .transpose()
-        })
-        .await
+        let owner = select(&[OrganizationDomains::OrganizationId])
+            .cond_where(
+                scoped::<OrganizationDomains>(scope)
+                    .add(col(OrganizationDomains::Domain).eq(domain.as_str())),
+            )
+            .to_owned();
+        let condition =
+            scoped::<Organizations>(scope).add(col(Organizations::Id).in_subquery(owner));
+        self.find_one(KIND, query(condition), organization).await
     }
 
     async fn search(
@@ -229,56 +286,36 @@ impl OrganizationRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<Organization>> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            sqlx::query(select!(
-                r#"AND ($3::text IS NULL
-                        OR strpos(lower(o.name), lower($3)) > 0
-                        OR strpos(lower(o.alias), lower($3)) > 0)
-                   ORDER BY o.name COLLATE "C" LIMIT $4 OFFSET $5"#
-            ))
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(search)
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(organization)
-            .collect()
-        })
+        let condition = scoped::<Organizations>(scope).add_option(search.map(|needle| {
+            Condition::any()
+                .add(contains_ignoring_case(col(Organizations::Name), needle))
+                .add(contains_ignoring_case(col(Organizations::Alias), needle))
+        }));
+        self.find_all(
+            KIND,
+            query(condition)
+                .order_by_expr(byte_order(col(Organizations::Name)), Order::Asc)
+                .paged(page)
+                .to_owned(),
+            organization,
+        )
         .await
     }
 
     async fn count(&self, realm: RealmContext) -> StorageResult<u64> {
         let scope = self.scope(realm, KIND)?;
-        self.read(KIND, async |conn| {
-            let row = sqlx::query(
-                "SELECT count(*) FROM organizations WHERE tenant_id = $1 AND realm_id = $2",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .fetch_one(conn)
-            .await?;
-            count(&row)
-        })
-        .await
+        self.count_rows(KIND, count::<Organizations>(scoped::<Organizations>(scope)))
+            .await
     }
 
     async fn update(&self, organization: Organization) -> StorageResult<Organization> {
         let scope = self.scope_of(&organization)?;
         self.write(KIND, async move |conn| {
-            let result = sqlx::query(
-                "UPDATE organizations SET name = $4, alias = $5, settings = $6 \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
+            let result = update(
+                fields(&organization)?,
+                by_id::<Organizations>(scope, uuid(organization.id)),
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(organization.id))
-            .bind(organization.name.as_str())
-            .bind(organization.alias.as_str())
-            .bind(Json(Settings::from(&organization)))
-            .execute(&mut *conn)
+            .run(&mut *conn)
             .await?;
             touched(&result, || StorageError::not_found(KIND, organization.id))?;
             replace_relations(conn, scope, &organization).await?;
@@ -289,18 +326,8 @@ impl OrganizationRepository for PgTenantTransaction {
 
     async fn delete(&self, realm: RealmContext, id: OrganizationId) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
-        self.remove(KIND, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM organizations WHERE tenant_id = $1 AND realm_id = $2 AND id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(id))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
-        })
-        .await
+        self.delete_rows::<Organizations>(KIND, by_id::<Organizations>(scope, uuid(id)))
+            .await
     }
 
     async fn add_member(
@@ -312,19 +339,34 @@ impl OrganizationRepository for PgTenantTransaction {
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, MEMBER)?;
         self.write(MEMBER, async |conn| {
-            require_organization(conn, scope, organization).await?;
-            let result = sqlx::query(
-                "INSERT INTO organization_members (tenant_id, realm_id, organization_id, user_id, membership_type) \
-                 VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(organization))
-            .bind(uuid(user))
-            .bind(Json(membership_type))
-            .execute(&mut *conn)
+            ensure(
+                has_rows::<Organizations>(
+                    &mut *conn,
+                    by_id::<Organizations>(scope, uuid(organization)),
+                )
+                .await?,
+                || StorageError::not_found(KIND, organization),
+            )?;
+            let result = insert_new(
+                [
+                    scope_fields::<OrganizationMembers>(scope),
+                    vec![
+                        (
+                            OrganizationMembers::OrganizationId,
+                            Expr::val(uuid(organization)),
+                        ),
+                        (OrganizationMembers::UserId, Expr::val(uuid(user))),
+                        (
+                            OrganizationMembers::MembershipType,
+                            Expr::val(to_json(&membership_type)?),
+                        ),
+                    ],
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
-            Ok(result.rows_affected() > 0)
+            Ok(affected(&result))
         })
         .await
     }
@@ -337,17 +379,11 @@ impl OrganizationRepository for PgTenantTransaction {
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, MEMBER)?;
         self.write(MEMBER, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM organization_members \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND organization_id = $3 AND user_id = $4",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(organization))
-            .bind(uuid(user))
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected() > 0)
+            Ok(affected(
+                &delete::<OrganizationMembers>(membership_of(scope, organization, user))
+                    .run(conn)
+                    .await?,
+            ))
         })
         .await
     }
@@ -359,19 +395,13 @@ impl OrganizationRepository for PgTenantTransaction {
         user: UserId,
     ) -> StorageResult<Option<MembershipType>> {
         let scope = self.scope(realm, MEMBER)?;
-        self.read(MEMBER, async |conn| {
-            let membership: Option<Json<MembershipType>> = sqlx::query_scalar(
-                "SELECT membership_type FROM organization_members \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND organization_id = $3 AND user_id = $4",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(organization))
-            .bind(uuid(user))
-            .fetch_optional(conn)
-            .await?;
-            Ok(membership.map(|Json(membership)| membership))
-        })
+        self.find_one(
+            MEMBER,
+            select(&[OrganizationMembers::MembershipType])
+                .cond_where(membership_of(scope, organization, user))
+                .to_owned(),
+            |row| json(row, OrganizationMembers::MembershipType),
+        )
         .await
     }
 
@@ -382,29 +412,18 @@ impl OrganizationRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<OrganizationMember>> {
         let scope = self.scope(realm, MEMBER)?;
-        self.read(MEMBER, async |conn| {
-            sqlx::query(
-                "SELECT organization_id, user_id, membership_type FROM organization_members \
-                 WHERE tenant_id = $1 AND realm_id = $2 AND organization_id = $3 \
-                 ORDER BY user_id LIMIT $4 OFFSET $5",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(organization))
-            .bind(limit(page))
-            .bind(offset(page))
-            .fetch_all(conn)
-            .await?
-            .iter()
-            .map(|row| {
-                Ok(OrganizationMember {
-                    organization_id: id(row, "organization_id")?,
-                    user_id: id(row, "user_id")?,
-                    membership_type: json(row, "membership_type")?,
-                })
-            })
-            .collect()
-        })
+        self.find_all(
+            MEMBER,
+            select(&MEMBER_COLUMNS)
+                .cond_where(members_of(scope, organization))
+                .order_by(
+                    (OrganizationMembers::Table, OrganizationMembers::UserId),
+                    Order::Asc,
+                )
+                .paged(page)
+                .to_owned(),
+            member,
+        )
         .await
     }
 
@@ -415,15 +434,12 @@ impl OrganizationRepository for PgTenantTransaction {
     ) -> StorageResult<BTreeSet<OrganizationId>> {
         let scope = self.scope(realm, MEMBER)?;
         self.read(MEMBER, async |conn| {
-            let organizations: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT organization_id FROM organization_members WHERE tenant_id = $1 AND realm_id = $2 AND user_id = $3",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(user))
-            .fetch_all(conn)
-            .await?;
-            Ok(organizations.into_iter().map(OrganizationId::from).collect())
+            let rows = select(&[OrganizationMembers::OrganizationId])
+                .cond_where(matching(scope, [(OrganizationMembers::UserId, uuid(user))]))
+                .to_owned()
+                .fetch_all(conn)
+                .await?;
+            ids(&rows, OrganizationMembers::OrganizationId)
         })
         .await
     }

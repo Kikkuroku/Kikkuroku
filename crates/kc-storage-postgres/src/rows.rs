@@ -1,48 +1,110 @@
+use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use kc_model::ValidationError;
-use kc_storage::{Page, StorageError};
+use kc_storage::StorageError;
+use sea_query::Iden;
 use serde::de::DeserializeOwned;
-use sqlx::Row;
 use sqlx::postgres::{PgQueryResult, PgRow};
 use sqlx::types::Json;
+use sqlx::{Decode, Postgres, Row, Type};
 use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
+use crate::schema::Derived;
+use crate::vocabulary::VERSION_INCREMENT;
 
-pub(crate) fn id<T: From<Uuid>>(row: &PgRow, column: &str) -> OpResult<T> {
-    Ok(row.try_get::<Uuid, _>(column)?.into())
+pub(crate) fn value<T>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T>
+where
+    T: for<'r> Decode<'r, Postgres> + Type<Postgres>,
+{
+    Ok(row.try_get(column.to_string().as_str())?)
 }
 
-pub(crate) fn optional_id<T: From<Uuid>>(row: &PgRow, column: &str) -> OpResult<Option<T>> {
-    Ok(row.try_get::<Option<Uuid>, _>(column)?.map(T::from))
+pub(crate) fn id<T: From<Uuid>>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T> {
+    value::<Uuid>(row, column).map(T::from)
 }
 
-pub(crate) fn parsed<T: FromStr<Err = ValidationError>>(row: &PgRow, column: &str) -> OpResult<T> {
-    row.try_get::<String, _>(column)?
+pub(crate) fn optional_id<T: From<Uuid>>(
+    row: &PgRow,
+    column: impl Iden + Copy,
+) -> OpResult<Option<T>> {
+    value::<Option<Uuid>>(row, column).map(|id| id.map(T::from))
+}
+
+pub(crate) fn ids<T: From<Uuid> + Ord>(
+    rows: &[PgRow],
+    column: impl Iden + Copy,
+) -> OpResult<BTreeSet<T>> {
+    rows.iter().map(|row| id(row, column)).collect()
+}
+
+pub(crate) fn parsed<T: FromStr<Err = ValidationError>>(
+    row: &PgRow,
+    column: impl Iden + Copy,
+) -> OpResult<T> {
+    value::<String>(row, column)?
         .parse()
-        .map_err(|error: ValidationError| {
-            Failure::Sql(sqlx::Error::ColumnDecode {
-                index: column.to_owned(),
-                source: Box::new(error),
-            })
-        })
+        .map_err(|error| decode_error(column, error))
 }
 
-pub(crate) fn json<T: DeserializeOwned>(row: &PgRow, column: &str) -> OpResult<T> {
-    Ok(row.try_get::<Json<T>, _>(column)?.0)
+pub(crate) fn optional_parsed<T: FromStr<Err = ValidationError>>(
+    row: &PgRow,
+    column: impl Iden + Copy,
+) -> OpResult<Option<T>> {
+    value::<Option<String>>(row, column)?
+        .map(|raw| raw.parse())
+        .transpose()
+        .map_err(|error| decode_error(column, error))
+}
+
+pub(crate) fn converted<T>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T>
+where
+    T: TryFrom<String>,
+    T::Error: std::error::Error + Send + Sync + 'static,
+{
+    T::try_from(value::<String>(row, column)?).map_err(|error| decode_error(column, error))
+}
+
+pub(crate) fn json<T: DeserializeOwned>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T> {
+    Ok(row.try_get::<Json<T>, _>(column.to_string().as_str())?.0)
+}
+
+pub(crate) fn unsigned<T: TryFrom<i64>>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T>
+where
+    T::Error: std::error::Error + Send + Sync + 'static,
+{
+    T::try_from(value::<i64>(row, column)?).map_err(|error| decode_error(column, error))
+}
+
+pub(crate) fn positive(row: &PgRow, column: impl Iden + Copy) -> OpResult<NonZeroU32> {
+    NonZeroU32::try_from(unsigned::<u32>(row, column)?).map_err(|error| decode_error(column, error))
+}
+
+pub(crate) fn signed(value: impl Into<u64>) -> OpResult<i64> {
+    i64::try_from(value.into()).map_err(|error| Failure::Sql(sqlx::Error::Encode(Box::new(error))))
+}
+
+/// The `result` column of a computed single-row query.
+pub(crate) fn result<T>(row: &PgRow) -> OpResult<T>
+where
+    T: for<'r> Decode<'r, Postgres> + Type<Postgres>,
+{
+    value(row, Derived::Result)
+}
+
+pub(crate) fn count(row: &PgRow) -> OpResult<u64> {
+    unsigned(row, Derived::Result)
+}
+
+/// The version after an optimistic-locking update.
+pub(crate) const fn next_version(version: u64) -> u64 {
+    version + VERSION_INCREMENT
 }
 
 pub(crate) fn uuid(id: impl Into<Uuid>) -> Uuid {
     id.into()
-}
-
-pub(crate) fn limit(page: Page) -> Option<i64> {
-    page.limit.map(i64::from)
-}
-
-pub(crate) fn offset(page: Page) -> i64 {
-    i64::from(page.offset)
 }
 
 /// `Ok` if the statement touched a row, `missing()` otherwise.
@@ -50,16 +112,23 @@ pub(crate) fn touched(
     result: &PgQueryResult,
     missing: impl FnOnce() -> StorageError,
 ) -> OpResult<()> {
-    (result.rows_affected() > 0)
-        .then_some(())
-        .ok_or_else(|| missing().into())
+    ensure(result.rows_affected() > 0, missing)
 }
 
-pub(crate) fn count(row: &PgRow) -> OpResult<u64> {
-    u64::try_from(row.try_get::<i64, _>(0)?)
-        .map_err(|error| Failure::Sql(sqlx::Error::Decode(Box::new(error))))
+pub(crate) fn affected(result: &PgQueryResult) -> bool {
+    result.rows_affected() > 0
 }
 
 pub(crate) fn ensure(condition: bool, violation: impl FnOnce() -> StorageError) -> OpResult<()> {
     condition.then_some(()).ok_or_else(|| violation().into())
+}
+
+fn decode_error(
+    column: impl Iden + Copy,
+    error: impl std::error::Error + Send + Sync + 'static,
+) -> Failure {
+    Failure::Sql(sqlx::Error::ColumnDecode {
+        index: column.to_string(),
+        source: Box::new(error),
+    })
 }

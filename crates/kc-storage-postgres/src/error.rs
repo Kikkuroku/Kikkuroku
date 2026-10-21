@@ -7,7 +7,7 @@ use crate::vocabulary::sqlstate::{
     CHECK_VIOLATION, DEADLOCK_DETECTED, FOREIGN_KEY_VIOLATION, LOCK_NOT_AVAILABLE,
     SERIALIZATION_FAILURE, UNIQUE_VIOLATION,
 };
-use crate::vocabulary::{constraint, detail};
+use crate::vocabulary::{constraint, detail, message, referenced};
 
 /// Failure inside a repository operation, mapped to a [`StorageError`] once the entity and the
 /// kind of operation are known.
@@ -28,6 +28,12 @@ impl From<StorageError> for Failure {
 impl From<sqlx::Error> for Failure {
     fn from(error: sqlx::Error) -> Self {
         Self::Sql(error)
+    }
+}
+
+impl From<sea_query::error::Error> for Failure {
+    fn from(error: sea_query::error::Error) -> Self {
+        Self::Sql(sqlx::Error::Encode(Box::new(error)))
     }
 }
 
@@ -69,8 +75,9 @@ pub(crate) fn from_sql(
                 (FOREIGN_KEY_VIOLATION, Operation::Delete) => Some(StorageError::constraint(
                     entity,
                     format!(
-                        "still referenced from {}",
-                        db.table().unwrap_or("another entity")
+                        "{}{}",
+                        message::STILL_REFERENCED_FROM,
+                        db.table().unwrap_or(message::ANOTHER_TABLE)
                     ),
                 )),
                 (FOREIGN_KEY_VIOLATION, _) => Some(StorageError::invalid_reference(
@@ -102,20 +109,8 @@ fn conflicting_value(error: &PgDatabaseError) -> Option<&str> {
 }
 
 fn referenced_kind(label: &str) -> Option<EntityKind> {
-    Some(match label {
-        "tenant" => EntityKind::Tenant,
-        "realm" => EntityKind::Realm,
-        "client" => EntityKind::Client,
-        "client_scope" => EntityKind::ClientScope,
-        "role" => EntityKind::Role,
-        "group" => EntityKind::Group,
-        "user" => EntityKind::User,
-        "user_consent" => EntityKind::UserConsent,
-        "identity_provider" => EntityKind::IdentityProvider,
-        "organization" => EntityKind::Organization,
-        "authentication_flow" => EntityKind::AuthenticationFlow,
-        "component" => EntityKind::Component,
-        "user_session" => EntityKind::UserSession,
-        _ => return None,
-    })
+    referenced::LABELS
+        .iter()
+        .find(|(name, _)| *name == label)
+        .map(|(_, kind)| *kind)
 }

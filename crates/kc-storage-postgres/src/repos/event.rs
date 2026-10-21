@@ -2,21 +2,45 @@ use std::net::IpAddr;
 
 use async_trait::async_trait;
 use kc_model::{
-    AdminActor, AdminEvent, ClientIdentifier, EntityKind, LoginEvent, RealmContext, StringMap,
-    Timestamp, UserSessionId,
+    AdminActor, AdminEvent, EntityKind, LoginEvent, RealmContext, StringMap, Timestamp,
+    UserSessionId,
 };
 use kc_storage::{AdminEventQuery, EventRepository, LoginEventQuery, Page, StorageResult};
+use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
 use sqlx::postgres::PgRow;
-use sqlx::types::Json;
 
 use crate::error::OpResult;
-use crate::rows::{id, json, limit, offset, optional_id, uuid};
-use crate::tx::PgTenantTransaction;
+use crate::rows::{id, json, optional_id, optional_parsed, uuid, value};
+use crate::schema::{AdminEvents, LoginEvents, RealmTable};
+use crate::sql::{
+    Paged, Run, col, delete, insert, json as to_json, json_in, scope_fields, scoped, select,
+};
+use crate::tx::{PgTenantTransaction, Scope};
 
 const LOGIN: EntityKind = EntityKind::LoginEvent;
 const ADMIN: EntityKind = EntityKind::AdminEvent;
+
+const LOGIN_COLUMNS: [LoginEvents; 8] = [
+    LoginEvents::TenantId,
+    LoginEvents::RealmId,
+    LoginEvents::Id,
+    LoginEvents::Time,
+    LoginEvents::Kind,
+    LoginEvents::UserId,
+    LoginEvents::ClientId,
+    LoginEvents::Data,
+];
+
+const ADMIN_COLUMNS: [AdminEvents; 7] = [
+    AdminEvents::TenantId,
+    AdminEvents::RealmId,
+    AdminEvents::Id,
+    AdminEvents::Time,
+    AdminEvents::Operation,
+    AdminEvents::Resource,
+    AdminEvents::Data,
+];
 
 #[derive(Serialize, Deserialize)]
 struct LoginData {
@@ -24,6 +48,17 @@ struct LoginData {
     ip_address: Option<IpAddr>,
     error: Option<String>,
     details: StringMap,
+}
+
+impl From<&LoginEvent> for LoginData {
+    fn from(event: &LoginEvent) -> Self {
+        Self {
+            session_id: event.session_id,
+            ip_address: event.ip_address,
+            error: event.error.clone(),
+            details: event.details.clone(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -34,23 +69,27 @@ struct AdminData {
     error: Option<String>,
 }
 
+impl From<&AdminEvent> for AdminData {
+    fn from(event: &AdminEvent) -> Self {
+        Self {
+            resource_path: event.resource_path.clone(),
+            representation: event.representation.clone(),
+            actor: event.actor.clone(),
+            error: event.error.clone(),
+        }
+    }
+}
+
 fn login_event(row: &PgRow) -> OpResult<LoginEvent> {
-    let data: LoginData = json(row, "data")?;
+    let data: LoginData = json(row, LoginEvents::Data)?;
     Ok(LoginEvent {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        time: row.try_get("time")?,
-        kind: json(row, "kind")?,
-        client_id: row
-            .try_get::<Option<String>, _>("client_id")?
-            .map(|client| client.parse())
-            .transpose()
-            .map_err(|error| sqlx::Error::ColumnDecode {
-                index: "client_id".into(),
-                source: Box::new(error),
-            })?,
-        user_id: optional_id(row, "user_id")?,
+        id: id(row, LoginEvents::Id)?,
+        tenant_id: id(row, LoginEvents::TenantId)?,
+        realm_id: id(row, LoginEvents::RealmId)?,
+        time: value(row, LoginEvents::Time)?,
+        kind: json(row, LoginEvents::Kind)?,
+        client_id: optional_parsed(row, LoginEvents::ClientId)?,
+        user_id: optional_id(row, LoginEvents::UserId)?,
         session_id: data.session_id,
         ip_address: data.ip_address,
         error: data.error,
@@ -59,14 +98,14 @@ fn login_event(row: &PgRow) -> OpResult<LoginEvent> {
 }
 
 fn admin_event(row: &PgRow) -> OpResult<AdminEvent> {
-    let data: AdminData = json(row, "data")?;
+    let data: AdminData = json(row, AdminEvents::Data)?;
     Ok(AdminEvent {
-        id: id(row, "id")?,
-        tenant_id: id(row, "tenant_id")?,
-        realm_id: id(row, "realm_id")?,
-        time: row.try_get("time")?,
-        operation: json(row, "operation")?,
-        resource: json(row, "resource")?,
+        id: id(row, AdminEvents::Id)?,
+        tenant_id: id(row, AdminEvents::TenantId)?,
+        realm_id: id(row, AdminEvents::RealmId)?,
+        time: value(row, AdminEvents::Time)?,
+        operation: json(row, AdminEvents::Operation)?,
+        resource: json(row, AdminEvents::Resource)?,
         resource_path: data.resource_path,
         representation: data.representation,
         actor: data.actor,
@@ -74,29 +113,90 @@ fn admin_event(row: &PgRow) -> OpResult<AdminEvent> {
     })
 }
 
+/// Events of `T` in the scope's realm between `from` and `to` (inclusive).
+fn window<T: RealmTable>(
+    scope: Scope,
+    time: T,
+    from: Option<Timestamp>,
+    to: Option<Timestamp>,
+) -> Condition {
+    scoped::<T>(scope)
+        .add_option(from.map(|from| col(time).gte(from)))
+        .add_option(to.map(|to| col(time).lte(to)))
+}
+
+/// Newest first.
+fn chronological<T: RealmTable>(
+    mut select: SelectStatement,
+    time: T,
+    id: T,
+    page: Page,
+) -> SelectStatement {
+    select
+        .order_by((T::TABLE, time), Order::Desc)
+        .order_by((T::TABLE, id), Order::Desc)
+        .paged(page);
+    select
+}
+
+fn login_filter(scope: Scope, query: &LoginEventQuery) -> OpResult<Condition> {
+    Ok(window(scope, LoginEvents::Time, query.from, query.to)
+        .add_option(json_in(col(LoginEvents::Kind), &query.kinds)?)
+        .add_option(
+            query
+                .user
+                .map(|user| col(LoginEvents::UserId).eq(uuid(user))),
+        )
+        .add_option(
+            query
+                .client
+                .as_ref()
+                .map(|client| col(LoginEvents::ClientId).eq(client.as_str())),
+        ))
+}
+
+fn admin_filter(scope: Scope, query: &AdminEventQuery) -> OpResult<Condition> {
+    Ok(window(scope, AdminEvents::Time, query.from, query.to)
+        .add_option(json_in(col(AdminEvents::Operation), &query.operations)?)
+        .add_option(json_in(col(AdminEvents::Resource), &query.resources)?)
+        .add_option(
+            query
+                .actor
+                .map(|actor| col(AdminEvents::ActorUserId).eq(uuid(actor))),
+        ))
+}
+
 #[async_trait]
 impl EventRepository for PgTenantTransaction {
     async fn store_login(&self, event: LoginEvent) -> StorageResult<()> {
         let scope = self.scope_of(&event)?;
         self.write(LOGIN, async move |conn| {
-            sqlx::query(
-                "INSERT INTO login_events (tenant_id, realm_id, id, time, kind, user_id, client_id, data) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(event.id))
-            .bind(event.time)
-            .bind(Json(event.kind))
-            .bind(event.user_id.map(uuid))
-            .bind(event.client_id.as_ref().map(ClientIdentifier::as_str))
-            .bind(Json(LoginData {
-                session_id: event.session_id,
-                ip_address: event.ip_address,
-                error: event.error.clone(),
-                details: event.details.clone(),
-            }))
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<LoginEvents>(scope),
+                    vec![
+                        (LoginEvents::Id, Expr::val(uuid(event.id))),
+                        (LoginEvents::Time, Expr::val(event.time)),
+                        (LoginEvents::Kind, Expr::val(to_json(&event.kind)?)),
+                        (LoginEvents::UserId, Expr::val(event.user_id.map(uuid))),
+                        (
+                            LoginEvents::ClientId,
+                            Expr::val(
+                                event
+                                    .client_id
+                                    .as_ref()
+                                    .map(|client| client.as_str().to_owned()),
+                            ),
+                        ),
+                        (
+                            LoginEvents::Data,
+                            Expr::val(to_json(&LoginData::from(&event))?),
+                        ),
+                    ],
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(())
         })
@@ -106,25 +206,30 @@ impl EventRepository for PgTenantTransaction {
     async fn store_admin(&self, event: AdminEvent) -> StorageResult<()> {
         let scope = self.scope_of(&event)?;
         self.write(ADMIN, async move |conn| {
-            sqlx::query(
-                "INSERT INTO admin_events \
-                 (tenant_id, realm_id, id, time, operation, resource, actor_user_id, data) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-            )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(uuid(event.id))
-            .bind(event.time)
-            .bind(Json(event.operation))
-            .bind(Json(event.resource))
-            .bind(event.actor.user_id.map(uuid))
-            .bind(Json(AdminData {
-                resource_path: event.resource_path.clone(),
-                representation: event.representation.clone(),
-                actor: event.actor.clone(),
-                error: event.error.clone(),
-            }))
-            .execute(conn)
+            insert(
+                [
+                    scope_fields::<AdminEvents>(scope),
+                    vec![
+                        (AdminEvents::Id, Expr::val(uuid(event.id))),
+                        (AdminEvents::Time, Expr::val(event.time)),
+                        (
+                            AdminEvents::Operation,
+                            Expr::val(to_json(&event.operation)?),
+                        ),
+                        (AdminEvents::Resource, Expr::val(to_json(&event.resource)?)),
+                        (
+                            AdminEvents::ActorUserId,
+                            Expr::val(event.actor.user_id.map(uuid)),
+                        ),
+                        (
+                            AdminEvents::Data,
+                            Expr::val(to_json(&AdminData::from(&event))?),
+                        ),
+                    ],
+                ]
+                .concat(),
+            )?
+            .run(conn)
             .await?;
             Ok(())
         })
@@ -139,25 +244,14 @@ impl EventRepository for PgTenantTransaction {
     ) -> StorageResult<Vec<LoginEvent>> {
         let scope = self.scope(realm, LOGIN)?;
         self.read(LOGIN, async |conn| {
-            sqlx::query(
-                "SELECT tenant_id, realm_id, id, time, kind, user_id, client_id, data FROM login_events \
-                 WHERE tenant_id = $1 AND realm_id = $2 \
-                   AND (jsonb_array_length($3) = 0 OR $3 @> jsonb_build_array(kind)) \
-                   AND ($4::uuid IS NULL OR user_id = $4) \
-                   AND ($5::text IS NULL OR client_id = $5) \
-                   AND ($6::timestamptz IS NULL OR time >= $6) \
-                   AND ($7::timestamptz IS NULL OR time <= $7) \
-                 ORDER BY time DESC, id DESC LIMIT $8 OFFSET $9",
+            chronological(
+                select(&LOGIN_COLUMNS)
+                    .cond_where(login_filter(scope, query)?)
+                    .to_owned(),
+                LoginEvents::Time,
+                LoginEvents::Id,
+                page,
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(Json(&query.kinds))
-            .bind(query.user.map(uuid))
-            .bind(query.client.as_ref().map(ClientIdentifier::as_str))
-            .bind(query.from)
-            .bind(query.to)
-            .bind(limit(page))
-            .bind(offset(page))
             .fetch_all(conn)
             .await?
             .iter()
@@ -175,25 +269,14 @@ impl EventRepository for PgTenantTransaction {
     ) -> StorageResult<Vec<AdminEvent>> {
         let scope = self.scope(realm, ADMIN)?;
         self.read(ADMIN, async |conn| {
-            sqlx::query(
-                "SELECT tenant_id, realm_id, id, time, operation, resource, data FROM admin_events \
-                 WHERE tenant_id = $1 AND realm_id = $2 \
-                   AND (jsonb_array_length($3) = 0 OR $3 @> jsonb_build_array(operation)) \
-                   AND (jsonb_array_length($4) = 0 OR $4 @> jsonb_build_array(resource)) \
-                   AND ($5::uuid IS NULL OR actor_user_id = $5) \
-                   AND ($6::timestamptz IS NULL OR time >= $6) \
-                   AND ($7::timestamptz IS NULL OR time <= $7) \
-                 ORDER BY time DESC, id DESC LIMIT $8 OFFSET $9",
+            chronological(
+                select(&ADMIN_COLUMNS)
+                    .cond_where(admin_filter(scope, query)?)
+                    .to_owned(),
+                AdminEvents::Time,
+                AdminEvents::Id,
+                page,
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(Json(&query.operations))
-            .bind(Json(&query.resources))
-            .bind(query.actor.map(uuid))
-            .bind(query.from)
-            .bind(query.to)
-            .bind(limit(page))
-            .bind(offset(page))
             .fetch_all(conn)
             .await?
             .iter()
@@ -206,15 +289,12 @@ impl EventRepository for PgTenantTransaction {
     async fn purge_login(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64> {
         let scope = self.scope(realm, LOGIN)?;
         self.remove(LOGIN, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM login_events WHERE tenant_id = $1 AND realm_id = $2 AND time < $3",
+            Ok(delete::<LoginEvents>(
+                scoped::<LoginEvents>(scope).add(col(LoginEvents::Time).lt(before)),
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(before)
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected())
+            .run(conn)
+            .await?
+            .rows_affected())
         })
         .await
     }
@@ -222,15 +302,12 @@ impl EventRepository for PgTenantTransaction {
     async fn purge_admin(&self, realm: RealmContext, before: Timestamp) -> StorageResult<u64> {
         let scope = self.scope(realm, ADMIN)?;
         self.remove(ADMIN, async |conn| {
-            let result = sqlx::query(
-                "DELETE FROM admin_events WHERE tenant_id = $1 AND realm_id = $2 AND time < $3",
+            Ok(delete::<AdminEvents>(
+                scoped::<AdminEvents>(scope).add(col(AdminEvents::Time).lt(before)),
             )
-            .bind(scope.tenant)
-            .bind(scope.realm)
-            .bind(before)
-            .execute(conn)
-            .await?;
-            Ok(result.rows_affected())
+            .run(conn)
+            .await?
+            .rows_affected())
         })
         .await
     }

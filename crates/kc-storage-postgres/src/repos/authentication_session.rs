@@ -1,0 +1,201 @@
+use std::collections::BTreeSet;
+
+use async_trait::async_trait;
+use kc_model::{
+    Alias, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, EntityKind,
+    FlowProgress, RealmContext, StringMap, Timestamp,
+};
+use kc_storage::{AuthenticationSessionRepository, StorageError, StorageResult};
+use sea_query::{Expr, ExprTrait, SelectStatement};
+use serde::{Deserialize, Serialize};
+use sqlx::postgres::PgRow;
+use uuid::Uuid;
+
+use crate::error::OpResult;
+use crate::rows::{
+    affected, converted, ensure, id, json, next_version, optional_id, signed, touched, unsigned,
+    uuid, value,
+};
+use crate::schema::AuthenticationSessions as Table;
+use crate::sql::{
+    Fields, Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide,
+    update,
+};
+use crate::tx::{PgTenantTransaction, Scope};
+use crate::vocabulary::message;
+
+const KIND: EntityKind = EntityKind::AuthenticationSession;
+
+const COLUMNS: [Table; 10] = [
+    Table::TenantId,
+    Table::RealmId,
+    Table::Id,
+    Table::Browser,
+    Table::ClientId,
+    Table::UserId,
+    Table::State,
+    Table::CreatedAt,
+    Table::ExpiresAt,
+    Table::Version,
+];
+
+#[derive(Serialize, Deserialize)]
+struct State {
+    request: AuthorizationRequest,
+    progress: FlowProgress,
+    required_actions: BTreeSet<Alias>,
+    notes: StringMap,
+}
+
+fn session(row: &PgRow) -> OpResult<AuthenticationSession> {
+    let state: State = json(row, Table::State)?;
+    Ok(AuthenticationSession {
+        id: id(row, Table::Id)?,
+        tenant_id: id(row, Table::TenantId)?,
+        realm_id: id(row, Table::RealmId)?,
+        browser: converted(row, Table::Browser)?,
+        client_id: id(row, Table::ClientId)?,
+        request: state.request,
+        progress: state.progress,
+        user_id: optional_id(row, Table::UserId)?,
+        required_actions: state.required_actions,
+        notes: state.notes,
+        created_at: value(row, Table::CreatedAt)?,
+        expires_at: value(row, Table::ExpiresAt)?,
+        version: unsigned(row, Table::Version)?,
+    })
+}
+
+fn fields(session: &AuthenticationSession) -> OpResult<Fields<Table>> {
+    Ok(vec![
+        (Table::Browser, Expr::val(session.browser.as_phc())),
+        (Table::ClientId, Expr::val(uuid(session.client_id))),
+        (Table::UserId, Expr::val(session.user_id.map(uuid))),
+        (
+            Table::State,
+            Expr::val(to_json(&State {
+                request: session.request.clone(),
+                progress: session.progress.clone(),
+                required_actions: session.required_actions.clone(),
+                notes: session.notes.clone(),
+            })?),
+        ),
+        (Table::CreatedAt, Expr::val(session.created_at)),
+        (Table::ExpiresAt, Expr::val(session.expires_at)),
+    ])
+}
+
+fn live(scope: Scope, id: Uuid, now: Timestamp) -> SelectStatement {
+    select(&COLUMNS)
+        .cond_where(by_id::<Table>(scope, id).add(col(Table::ExpiresAt).gt(now)))
+        .to_owned()
+}
+
+#[async_trait]
+impl AuthenticationSessionRepository for PgTenantTransaction {
+    async fn create(&self, session: AuthenticationSession) -> StorageResult<AuthenticationSession> {
+        let scope = self.scope_of(&session)?;
+        self.write(KIND, async move |conn| {
+            insert(
+                [
+                    scope_fields::<Table>(scope),
+                    vec![
+                        (Table::Id, Expr::val(uuid(session.id))),
+                        (Table::Version, Expr::val(signed(session.version)?)),
+                    ],
+                    fields(&session)?,
+                ]
+                .concat(),
+            )?
+            .run(conn)
+            .await?;
+            Ok(session)
+        })
+        .await
+    }
+
+    async fn get(
+        &self,
+        realm: RealmContext,
+        id: AuthenticationSessionId,
+        now: Timestamp,
+    ) -> StorageResult<Option<AuthenticationSession>> {
+        let scope = self.scope(realm, KIND)?;
+        self.read(KIND, async |conn| {
+            live(scope, uuid(id), now)
+                .fetch_optional(conn)
+                .await?
+                .as_ref()
+                .map(session)
+                .transpose()
+        })
+        .await
+    }
+
+    async fn update(&self, session: AuthenticationSession) -> StorageResult<AuthenticationSession> {
+        let scope = self.scope_of(&session)?;
+        self.write(KIND, async move |conn| {
+            let target = by_id::<Table>(scope, uuid(session.id));
+            let stored = select(&[Table::ClientId, Table::Version])
+                .cond_where(target.clone())
+                .to_owned()
+                .fetch_optional(&mut *conn)
+                .await?
+                .ok_or_else(|| StorageError::not_found(KIND, session.id))?;
+            ensure(
+                id::<Uuid>(&stored, Table::ClientId)? == uuid(session.client_id),
+                || StorageError::constraint(KIND, message::CLIENT_IMMUTABLE),
+            )?;
+            let expected = signed(session.version)?;
+            let stale = || StorageError::stale_version(KIND, session.id);
+            ensure(value::<i64>(&stored, Table::Version)? == expected, stale)?;
+            let result = update::<Table>(
+                [
+                    fields(&session)?,
+                    vec![(
+                        Table::Version,
+                        Expr::val(signed(next_version(session.version))?),
+                    )],
+                ]
+                .concat(),
+                target.add(col(Table::Version).eq(expected)),
+            )
+            .run(conn)
+            .await?;
+            touched(&result, stale)?;
+            Ok(AuthenticationSession {
+                version: next_version(session.version),
+                ..session
+            })
+        })
+        .await
+    }
+
+    async fn delete(
+        &self,
+        realm: RealmContext,
+        id: AuthenticationSessionId,
+    ) -> StorageResult<bool> {
+        let scope = self.scope(realm, KIND)?;
+        self.remove(KIND, async |conn| {
+            Ok(affected(
+                &delete::<Table>(by_id::<Table>(scope, uuid(id)))
+                    .run(conn)
+                    .await?,
+            ))
+        })
+        .await
+    }
+
+    async fn purge(&self, now: Timestamp) -> StorageResult<u64> {
+        self.remove(KIND, async |conn| {
+            Ok(delete::<Table>(
+                tenant_wide::<Table>(self.tenant_uuid()).add(col(Table::ExpiresAt).lte(now)),
+            )
+            .run(conn)
+            .await?
+            .rows_affected())
+        })
+        .await
+    }
+}
