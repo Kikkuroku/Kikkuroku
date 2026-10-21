@@ -1,0 +1,182 @@
+use std::collections::BTreeSet;
+use std::net::IpAddr;
+
+use axum::http::HeaderMap;
+use axum::http::header::AUTHORIZATION;
+use kc_core::effective_roles;
+use kc_crypto::UnverifiedJws;
+use kc_model::vocabulary::management;
+use kc_model::{ClientIdentifier, Realm, RealmName, RoleContainer, TenantName, Timestamp};
+use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
+use kc_oidc::vocabulary::{scheme, separator};
+use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, ScopeRequest, granted_roles};
+use kc_storage::TenantTransaction;
+use serde::Deserialize;
+
+use super::{AdminActor, AdminRole, Reach};
+use crate::error::AdminError;
+use crate::state::{AdminState, Tenancy};
+
+/// The realm a request addresses, by name.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Addressed<'a> {
+    pub(crate) tenant: &'a TenantName,
+    pub(crate) realm: &'a RealmName,
+}
+
+/// The credentials of the `Authorization: Bearer` header.
+pub(crate) fn bearer_token(headers: &HeaderMap) -> Result<&str, AdminError> {
+    headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split_once(separator::SCHEME))
+        .filter(|(name, _)| name.eq_ignore_ascii_case(scheme::BEARER))
+        .map(|(_, token)| token.trim())
+        .filter(|token| !token.is_empty())
+        .ok_or_else(AdminError::missing_token)
+}
+
+/// Verifies `token` with the keys of the realm that issued it and loads the caller's admin
+/// roles. Accepted issuers are the addressed realm, its tenant's admin realm and the system
+/// tenant's admin realm; anything else is an invalid token.
+pub(crate) async fn authenticate(
+    state: &AdminState,
+    addressed: Addressed<'_>,
+    token: &str,
+    now: Timestamp,
+    ip_address: Option<IpAddr>,
+) -> Result<AdminActor, AdminError> {
+    let issuer = untrusted_issuer(token).ok_or_else(AdminError::invalid_token)?;
+    let candidate = candidates(state.tenancy(), addressed)
+        .into_iter()
+        .find(|candidate| state.tenancy().issuer(candidate.tenant, candidate.realm) == issuer)
+        .ok_or_else(AdminError::invalid_token)?;
+    let tenant = state
+        .enabled_tenant(candidate.tenant)
+        .await?
+        .ok_or_else(AdminError::invalid_token)?;
+    let tx = state.store().begin(tenant.context()).await?;
+    let actor = verify(state, tx.as_ref(), &candidate, token, &issuer, now).await;
+    tx.rollback().await?;
+    actor.map(|actor| AdminActor {
+        ip_address,
+        ..actor
+    })
+}
+
+/// A realm whose tokens may address the requested realm.
+struct Candidate<'a> {
+    tenant: &'a TenantName,
+    realm: &'a RealmName,
+    reach: Reach,
+}
+
+fn candidates<'a>(tenancy: &'a dyn Tenancy, addressed: Addressed<'a>) -> [Candidate<'a>; 3] {
+    let admin_realm = tenancy.admin_realm();
+    let system = tenancy.system_tenant();
+    [
+        (addressed.tenant, addressed.realm),
+        (addressed.tenant, admin_realm),
+        (system, admin_realm),
+    ]
+    .map(|(tenant, realm)| Candidate {
+        tenant,
+        realm,
+        reach: match (realm == admin_realm, tenant == system) {
+            (false, _) => Reach::Realm,
+            (true, false) => Reach::Tenant,
+            (true, true) => Reach::AllTenants,
+        },
+    })
+}
+
+#[derive(Deserialize)]
+struct UntrustedClaims {
+    iss: String,
+}
+
+/// The `iss` claim before verification, only to pick the realm whose keys verify the token.
+fn untrusted_issuer(token: &str) -> Option<String> {
+    let jws = UnverifiedJws::parse(token).ok()?;
+    serde_json::from_slice::<UntrustedClaims>(jws.untrusted_payload())
+        .ok()
+        .map(|claims| claims.iss)
+}
+
+async fn verify(
+    state: &AdminState,
+    tx: &dyn TenantTransaction,
+    candidate: &Candidate<'_>,
+    token: &str,
+    issuer: &str,
+    now: Timestamp,
+) -> Result<AdminActor, AdminError> {
+    let realm = tx
+        .realms()
+        .get_by_name(candidate.realm)
+        .await?
+        .filter(|realm| realm.enabled)
+        .ok_or_else(AdminError::invalid_token)?;
+    let keys = state.keys().key_ring(tx, realm.context()).await?;
+    let registry = MapperRegistry::default();
+    let ctx = EndpointContext {
+        tx,
+        realm: &realm,
+        issuer: Issuer {
+            url: issuer,
+            keys: &keys,
+            now,
+        },
+        registry: &registry,
+    };
+    let active = active_access_token(&ctx, token).await?;
+    let roles = admin_roles(tx, &realm, &active).await?;
+    Ok(AdminActor {
+        realm: realm.context(),
+        reach: candidate.reach,
+        user_id: active.user.id,
+        client_id: active.client.id,
+        roles,
+        ip_address: None,
+    })
+}
+
+/// The `realm-management` roles among the user's effective roles that the token's client may
+/// carry (all of them with full scope, otherwise those within its role scope).
+async fn admin_roles(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    token: &ActiveToken,
+) -> Result<BTreeSet<AdminRole>, AdminError> {
+    let ctx = realm.context();
+    let Some(management) = tx
+        .clients()
+        .get_by_client_id(ctx, &management_client_id())
+        .await?
+    else {
+        return Ok(BTreeSet::new());
+    };
+    let effective = effective_roles(tx, ctx, token.user.id).await?;
+    let granted = if token.client.full_scope_allowed {
+        effective
+    } else {
+        let scopes = GrantedScopes::grant(
+            &token.client,
+            tx.client_scopes().list(ctx).await?,
+            &ScopeRequest::parse(Some(&token.claims.scope)),
+        )?;
+        granted_roles(tx, ctx, &token.client, &scopes, effective).await?
+    };
+    Ok(tx
+        .roles()
+        .get_many(ctx, &granted)
+        .await?
+        .into_iter()
+        .filter(|role| role.container == RoleContainer::Client(management.id))
+        .filter_map(|role| AdminRole::parse(role.name.as_str()))
+        .collect())
+}
+
+pub(crate) fn management_client_id() -> ClientIdentifier {
+    ClientIdentifier::parse(management::CLIENT_ID).expect("the management client id is valid")
+}

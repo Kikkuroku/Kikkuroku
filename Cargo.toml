@@ -10,6 +10,7 @@ rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]
+kc-admin-api = { path = "crates/kc-admin-api" }
 kc-cache = { path = "crates/kc-cache" }
 kc-crypto = { path = "crates/kc-crypto" }
 kc-email = { path = "crates/kc-email" }
@@ -53,6 +54,7 @@ sea-query = { version = "1.0", default-features = false, features = ["backend-po
 sea-query-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "with-chrono", "with-json", "with-uuid"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_path_to_error = "0.1"
 sqlx = { version = "0.9", default-features = false }
 testcontainers-modules = { version = "0.15", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }

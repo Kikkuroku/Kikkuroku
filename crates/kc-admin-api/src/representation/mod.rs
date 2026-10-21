@@ -1,0 +1,95 @@
+//! The admin API's own JSON representations and their mapping to and from the model.
+//!
+//! Inputs reject unknown members. Read-only members (ids, timestamps, derived values) may be
+//! sent back unchanged and are ignored; write-only values (secrets, passwords) never appear in
+//! responses except where documented.
+
+mod realm;
+pub mod settings;
+
+use std::time::Duration;
+
+use kc_model::realm::SignatureAlgorithm;
+use serde::{Deserialize, Serialize};
+
+pub use self::realm::{RealmRepresentation, TlsRequired};
+use crate::error::FieldError;
+
+const NOT_POSITIVE: &str = "must be positive";
+
+/// Serde default of members that are `true` unless sent.
+pub(crate) const fn yes() -> bool {
+    true
+}
+
+pub(crate) const fn seconds(duration: Duration) -> u64 {
+    duration.as_secs()
+}
+
+pub(crate) const fn from_seconds(seconds: u64) -> Duration {
+    Duration::from_secs(seconds)
+}
+
+/// An error for `field` unless `seconds` is positive.
+pub(crate) fn positive(field: &str, seconds: u64) -> Option<FieldError> {
+    (seconds == 0).then(|| FieldError::new(field, NOT_POSITIVE))
+}
+
+/// JWS algorithms (RFC 7518) tokens may be signed with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum SigningAlgorithm {
+    #[serde(rename = "RS256")]
+    Rs256,
+    #[serde(rename = "RS384")]
+    Rs384,
+    #[serde(rename = "RS512")]
+    Rs512,
+    #[serde(rename = "PS256")]
+    Ps256,
+    #[serde(rename = "PS384")]
+    Ps384,
+    #[serde(rename = "PS512")]
+    Ps512,
+    #[serde(rename = "ES256")]
+    Es256,
+    #[serde(rename = "ES384")]
+    Es384,
+    #[serde(rename = "ES512")]
+    Es512,
+    #[serde(rename = "EdDSA")]
+    EdDsa,
+}
+
+impl From<SignatureAlgorithm> for SigningAlgorithm {
+    fn from(algorithm: SignatureAlgorithm) -> Self {
+        match algorithm {
+            SignatureAlgorithm::Rs256 => Self::Rs256,
+            SignatureAlgorithm::Rs384 => Self::Rs384,
+            SignatureAlgorithm::Rs512 => Self::Rs512,
+            SignatureAlgorithm::Ps256 => Self::Ps256,
+            SignatureAlgorithm::Ps384 => Self::Ps384,
+            SignatureAlgorithm::Ps512 => Self::Ps512,
+            SignatureAlgorithm::Es256 => Self::Es256,
+            SignatureAlgorithm::Es384 => Self::Es384,
+            SignatureAlgorithm::Es512 => Self::Es512,
+            SignatureAlgorithm::EdDsa => Self::EdDsa,
+        }
+    }
+}
+
+impl From<SigningAlgorithm> for SignatureAlgorithm {
+    fn from(algorithm: SigningAlgorithm) -> Self {
+        match algorithm {
+            SigningAlgorithm::Rs256 => Self::Rs256,
+            SigningAlgorithm::Rs384 => Self::Rs384,
+            SigningAlgorithm::Rs512 => Self::Rs512,
+            SigningAlgorithm::Ps256 => Self::Ps256,
+            SigningAlgorithm::Ps384 => Self::Ps384,
+            SigningAlgorithm::Ps512 => Self::Ps512,
+            SigningAlgorithm::Es256 => Self::Es256,
+            SigningAlgorithm::Es384 => Self::Es384,
+            SigningAlgorithm::Es512 => Self::Es512,
+            SigningAlgorithm::EdDsa => Self::EdDsa,
+        }
+    }
+}

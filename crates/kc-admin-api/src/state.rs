@@ -1,0 +1,106 @@
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+use kc_core::EventPublisher;
+use kc_model::{RealmName, Tenant, TenantName};
+use kc_oidc::KeySource;
+use kc_storage::Store;
+
+use crate::auth::{AdminAuthorizer, RoleAuthorizer};
+use crate::error::AdminError;
+
+/// How the server addresses tenants and realms. Implemented by the server, which owns tenant
+/// resolution and issuer URLs.
+pub trait Tenancy: Send + Sync + fmt::Debug {
+    /// The tenant a request names through its `Host` header or its path parameters.
+    fn tenant_name(
+        &self,
+        host: Option<&str>,
+        path: &BTreeMap<String, String>,
+    ) -> Option<TenantName>;
+
+    /// The issuer identifier of a realm, as in its tokens' `iss` claim.
+    fn issuer(&self, tenant: &TenantName, realm: &RealmName) -> String;
+
+    /// The tenant whose admin realm administers every tenant.
+    fn system_tenant(&self) -> &TenantName;
+
+    /// The name of the realm in each tenant whose admins administer the whole tenant.
+    fn admin_realm(&self) -> &RealmName;
+}
+
+/// Everything the admin endpoints need.
+#[derive(Clone)]
+pub struct AdminState {
+    store: Arc<dyn Store>,
+    tenancy: Arc<dyn Tenancy>,
+    keys: Arc<dyn KeySource>,
+    authorizer: Arc<dyn AdminAuthorizer>,
+    events: EventPublisher,
+}
+
+impl AdminState {
+    /// Role-based authorization and no event listeners.
+    pub fn new(store: Arc<dyn Store>, tenancy: Arc<dyn Tenancy>, keys: Arc<dyn KeySource>) -> Self {
+        Self {
+            store,
+            tenancy,
+            keys,
+            authorizer: Arc::new(RoleAuthorizer),
+            events: EventPublisher::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_authorizer(self, authorizer: Arc<dyn AdminAuthorizer>) -> Self {
+        Self { authorizer, ..self }
+    }
+
+    #[must_use]
+    pub fn with_events(self, events: EventPublisher) -> Self {
+        Self { events, ..self }
+    }
+
+    pub(crate) fn store(&self) -> &dyn Store {
+        self.store.as_ref()
+    }
+
+    pub(crate) fn tenancy(&self) -> &dyn Tenancy {
+        self.tenancy.as_ref()
+    }
+
+    pub(crate) fn keys(&self) -> &dyn KeySource {
+        self.keys.as_ref()
+    }
+
+    pub(crate) fn authorizer(&self) -> &dyn AdminAuthorizer {
+        self.authorizer.as_ref()
+    }
+
+    pub(crate) fn events(&self) -> &EventPublisher {
+        &self.events
+    }
+
+    /// The enabled tenant called `name`.
+    pub(crate) async fn enabled_tenant(
+        &self,
+        name: &TenantName,
+    ) -> Result<Option<Tenant>, AdminError> {
+        let sys = self.store.begin_system().await?;
+        let tenant = sys.tenants().get_by_name(name).await?;
+        sys.rollback().await?;
+        Ok(tenant.filter(|tenant| tenant.enabled))
+    }
+}
+
+impl fmt::Debug for AdminState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AdminState")
+            .field("store", &self.store)
+            .field("tenancy", &self.tenancy)
+            .field("authorizer", &self.authorizer)
+            .field("events", &self.events)
+            .finish_non_exhaustive()
+    }
+}

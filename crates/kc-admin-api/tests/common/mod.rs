@@ -1,0 +1,311 @@
+#![allow(dead_code, unreachable_pub)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use chrono::{TimeDelta, Utc};
+use http_body_util::BodyExt;
+use kc_admin_api::{AdminState, Tenancy, router};
+use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
+use kc_crypto::{KeyRing, hash_secret};
+use kc_model::vocabulary::management;
+use kc_model::{
+    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, RealmId,
+    RealmName, RoleContainer, StoredSecret, Tenant, TenantId, TenantName, User, UserId, UserOrigin,
+};
+use kc_oidc::{AccessToken, Claims, StoredKeys, sign};
+use kc_storage::{Page, Store};
+use kc_storage_memory::MemoryStore;
+use serde_json::Value;
+use tower::ServiceExt;
+
+pub const SYSTEM: &str = "system";
+pub const ADMIN_REALM: &str = "master";
+pub const TENANT: &str = "acme";
+pub const REALM: &str = "main";
+const PUBLIC_URL: &str = "https://auth.test";
+const TOKEN_LIFESPAN: TimeDelta = TimeDelta::minutes(5);
+
+/// Path-mode tenancy: `/t/{tenant}/...`.
+#[derive(Debug)]
+pub struct TestTenancy {
+    system: TenantName,
+    admin_realm: RealmName,
+}
+
+impl Tenancy for TestTenancy {
+    fn tenant_name(
+        &self,
+        _host: Option<&str>,
+        path: &BTreeMap<String, String>,
+    ) -> Option<TenantName> {
+        path.get("tenant").and_then(|t| TenantName::parse(t).ok())
+    }
+
+    fn issuer(&self, tenant: &TenantName, realm: &RealmName) -> String {
+        format!("{PUBLIC_URL}/t/{tenant}/realms/{realm}")
+    }
+
+    fn system_tenant(&self) -> &TenantName {
+        &self.system
+    }
+
+    fn admin_realm(&self) -> &RealmName {
+        &self.admin_realm
+    }
+}
+
+pub struct Harness {
+    pub app: Router,
+    pub store: Arc<dyn Store>,
+    pub tenancy: Arc<TestTenancy>,
+}
+
+pub struct Response {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Value,
+}
+
+impl Response {
+    /// The `kind` of a problem response.
+    pub fn kind(&self) -> &str {
+        self.body["kind"].as_str().unwrap_or_default()
+    }
+
+    /// The fields named by a validation problem.
+    pub fn fields(&self) -> Vec<String> {
+        self.body["errors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|error| error["field"].as_str().map(str::to_owned))
+            .collect()
+    }
+}
+
+impl Harness {
+    /// The system tenant with its admin realm and the tenant `acme` with the realm `main`.
+    pub async fn new() -> Self {
+        let store: Arc<dyn Store> = Arc::new(MemoryStore::new());
+        let tenancy = Arc::new(TestTenancy {
+            system: SYSTEM.parse().unwrap(),
+            admin_realm: ADMIN_REALM.parse().unwrap(),
+        });
+        let state = AdminState::new(Arc::clone(&store), tenancy.clone(), Arc::new(StoredKeys));
+        let harness = Self {
+            app: Router::new().nest("/t/{tenant}", router(state)),
+            store,
+            tenancy,
+        };
+        harness.tenant(SYSTEM, ADMIN_REALM).await;
+        harness.tenant(TENANT, REALM).await;
+        harness
+    }
+
+    pub async fn tenant(&self, tenant: &str, realm: &str) -> Tenant {
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), tenant.parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        provision_tenant(
+            self.store.as_ref(),
+            tenant,
+            realm_id,
+            realm.parse().unwrap(),
+            keys,
+        )
+        .await
+        .unwrap()
+        .0
+    }
+
+    /// Adds a realm (with its built-ins and keys) to an existing tenant.
+    pub async fn add_realm(&self, tenant: &str, realm: &str) -> Realm {
+        let tenant = self.find_tenant(tenant).await;
+        let realm = Realm::new(
+            RealmId::generate(),
+            tenant.context(),
+            realm.parse().unwrap(),
+        );
+        let keys = default_keys(realm.context(), Utc::now()).await.unwrap();
+        let tx = self.store.begin(tenant.context()).await.unwrap();
+        let realm = create_realm(tx.as_ref(), RealmBlueprint::new(realm), keys)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        realm
+    }
+
+    pub async fn find_tenant(&self, name: &str) -> Tenant {
+        let sys = self.store.begin_system().await.unwrap();
+        let tenant = sys
+            .tenants()
+            .get_by_name(&name.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        sys.rollback().await.unwrap();
+        tenant
+    }
+
+    pub async fn realm(&self, tenant: &str, realm: &str) -> Realm {
+        let tenant = self.find_tenant(tenant).await;
+        let tx = self.store.begin(tenant.context()).await.unwrap();
+        tx.realms()
+            .get_by_name(&realm.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    /// A token of a new confidential client of `realm` whose service account holds the given
+    /// `realm-management` roles.
+    pub async fn token(&self, tenant: &str, realm: &str, roles: &[&str]) -> String {
+        let tenant = self.find_tenant(tenant).await;
+        let tx = self.store.begin(tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get_by_name(&realm.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let ctx = realm.context();
+        let client = tx
+            .clients()
+            .create(
+                Client::new(
+                    ClientId::generate(),
+                    ctx,
+                    format!("admin-{}", ClientId::generate()).parse().unwrap(),
+                )
+                .with_oidc(OidcSettings {
+                    grant_types: BTreeSet::from([GrantType::ClientCredentials]),
+                    ..OidcSettings::default()
+                })
+                .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+                    StoredSecret {
+                        hash: hash_secret("secret"),
+                        expires_at: None,
+                    },
+                ))),
+            )
+            .await
+            .unwrap();
+        let user = tx
+            .users()
+            .create(
+                User::new(
+                    UserId::generate(),
+                    ctx,
+                    format!("service-account-{}", client.client_id)
+                        .parse()
+                        .unwrap(),
+                    Utc::now(),
+                )
+                .with_origin(UserOrigin::ServiceAccount(client.id)),
+            )
+            .await
+            .unwrap();
+        let management = tx
+            .clients()
+            .get_by_client_id(ctx, &management::CLIENT_ID.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let available = tx
+            .roles()
+            .list(ctx, RoleContainer::Client(management.id), None, Page::ALL)
+            .await
+            .unwrap();
+        for role in available
+            .iter()
+            .filter(|r| roles.contains(&r.name.as_str()))
+        {
+            tx.users().grant_role(ctx, user.id, role.id).await.unwrap();
+        }
+        let ring = KeyRing::load(&tx.keys().list(ctx).await.unwrap()).unwrap();
+        tx.commit().await.unwrap();
+        let now = Utc::now();
+        let claims = AccessToken {
+            iss: self.tenancy.issuer(&tenant.name, &realm.name),
+            aud: BTreeSet::new(),
+            exp: (now + TOKEN_LIFESPAN).timestamp(),
+            iat: now.timestamp(),
+            jti: ClientId::generate().to_string(),
+            client_id: client.client_id,
+            sid: None,
+            scope: String::new(),
+            claims: Claims::new(),
+        };
+        sign(
+            &claims,
+            ring.signer(realm.tokens.signature_algorithm.into())
+                .unwrap(),
+        )
+        .unwrap()
+    }
+
+    /// A `realm-admin` token of `acme/main`.
+    pub async fn admin(&self) -> String {
+        self.token(TENANT, REALM, &[management::role::REALM_ADMIN])
+            .await
+    }
+
+    pub async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> Response {
+        let request = token
+            .into_iter()
+            .fold(Request::builder().method(method).uri(path), |r, token| {
+                r.header(AUTHORIZATION, format!("Bearer {token}"))
+            });
+        let request = match body {
+            Some(body) => request
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string())),
+            None => request.body(Body::empty()),
+        }
+        .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        Response {
+            status,
+            headers,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
+    pub async fn get(&self, path: &str, token: &str) -> Response {
+        self.send(Method::GET, path, Some(token), None).await
+    }
+
+    pub async fn post(&self, path: &str, token: &str, body: Value) -> Response {
+        self.send(Method::POST, path, Some(token), Some(body)).await
+    }
+
+    pub async fn put(&self, path: &str, token: &str, body: Value) -> Response {
+        self.send(Method::PUT, path, Some(token), Some(body)).await
+    }
+
+    pub async fn delete(&self, path: &str, token: &str) -> Response {
+        self.send(Method::DELETE, path, Some(token), None).await
+    }
+}
+
+/// The admin path of `acme/main` followed by `suffix`.
+pub fn admin_path(suffix: &str) -> String {
+    format!("/t/{TENANT}/admin/v1/realms/{REALM}{suffix}")
+}
