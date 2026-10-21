@@ -10,10 +10,11 @@ use kc_model::{
     Client, ClientId, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
     ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId, EventId,
     EventKind, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider, IdentityProviderId,
-    IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, KeyAlgorithm,
-    KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures, MembershipType, Organization,
-    OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId, Realm,
-    RealmId, RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId,
+    IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute,
+    IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures,
+    MembershipType, OidcProviderConfig, Organization, OrganizationDomain, OrganizationId,
+    OrganizationInvitation, OrganizationInvitationId, ProviderClientAuthentication, Realm, RealmId,
+    RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId,
     ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantId, Timestamp,
     User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
@@ -142,7 +143,14 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             IdentityProviderId::generate(),
             context,
             parse("google"),
-            parse("oidc"),
+            OidcProviderConfig::new(
+                "https://accounts.google.com",
+                parse("realm-client"),
+                ProviderClientAuthentication::ClientSecretPost {
+                    secret: Secret::new("secret"),
+                },
+            )
+            .into(),
         ))
         .await
         .unwrap();
@@ -152,7 +160,10 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             context,
             parse("google"),
             "email",
-            parse("oidc-user-attribute-idp-mapper"),
+            IdpMapping::ClaimToAttribute(IdpClaimToAttribute {
+                claim: parse("email"),
+                attribute: parse("email"),
+            }),
         ))
         .await
         .unwrap();

@@ -1,6 +1,7 @@
 use kc_model::{
     Alias, FederatedIdentity, IdentityProvider, IdentityProviderLink, IdentityProviderMapper,
-    IdentityProviderMapperId, MembershipType, OrganizationDomain, Secret, UserId,
+    IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping, MembershipType, OrganizationDomain,
+    Secret, UserId,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -13,6 +14,13 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
     let identities = tx.federated_identities();
 
     let google = providers.create(f.provider("google")).await.unwrap();
+    assert_eq!(
+        providers
+            .get_by_alias(f.realm, &parse("google"))
+            .await
+            .unwrap(),
+        Some(google.clone())
+    );
     providers.create(f.provider("github")).await.unwrap();
     assert_kind(
         providers.create(f.provider("google")).await,
@@ -42,7 +50,10 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
             f.realm,
             parse(provider),
             "email",
-            parse("oidc-user-attribute-idp-mapper"),
+            IdpMapping::ClaimToAttribute(IdpClaimToAttribute {
+                claim: parse("email"),
+                attribute: parse("email"),
+            }),
         )
     };
     let email_mapper = tx
@@ -50,6 +61,13 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
         .create(mapper("google"))
         .await
         .unwrap();
+    assert_eq!(
+        tx.identity_provider_mappers()
+            .get(f.realm, email_mapper.id)
+            .await
+            .unwrap(),
+        Some(email_mapper.clone())
+    );
     assert_kind(
         tx.identity_provider_mappers().create(mapper("nope")).await,
         ErrorKind::InvalidReference,

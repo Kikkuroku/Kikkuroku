@@ -33,8 +33,9 @@ use std::str::FromStr;
 use chrono::{TimeZone, Utc};
 use kc_model::{
     Client, ClientId, ClientScope, ClientScopeId, Group, GroupId, IdentityProvider,
-    IdentityProviderId, Organization, OrganizationId, Realm, RealmContext, RealmId, Role, RoleId,
-    Tenant, TenantContext, TenantId, Timestamp, User, UserId,
+    IdentityProviderId, OidcProviderConfig, Organization, OrganizationId,
+    ProviderClientAuthentication, Realm, RealmContext, RealmId, Role, RoleId, Secret, Tenant,
+    TenantContext, TenantId, Timestamp, User, UserId,
 };
 
 pub use self::authentication_sessions::*;
@@ -209,7 +210,14 @@ impl Fixture {
             IdentityProviderId::generate(),
             self.realm,
             parse(alias),
-            parse("oidc"),
+            OidcProviderConfig::new(
+                format!("https://{alias}.example"),
+                parse("realm-client"),
+                ProviderClientAuthentication::ClientSecretBasic {
+                    secret: Secret::new("secret"),
+                },
+            )
+            .into(),
         )
     }
 

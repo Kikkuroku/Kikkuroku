@@ -51,7 +51,12 @@ pub use credential::{
 pub use error::ValidationError;
 pub use event::{AdminActor, AdminEvent, AdminOperation, AdminResource, EventKind, LoginEvent};
 pub use group::Group;
-pub use identity_provider::{IdentityProvider, IdentityProviderMapper, LoginVisibility, SyncMode};
+pub use identity_provider::{
+    CustomProvider, IdentityProvider, IdentityProviderConfig, IdentityProviderMapper,
+    IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute, IdpHardcodedRole, IdpMapping,
+    LoginVisibility, OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication,
+    ProviderEndpoints, SyncMode,
+};
 pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
 pub use localized_texts::LocalizedTexts;

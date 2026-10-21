@@ -1,0 +1,119 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use url::Url;
+
+use crate::names::{ClientIdentifier, ProviderId, ScopeName};
+use crate::realm::SignatureAlgorithm;
+use crate::secret::Secret;
+use crate::vocabulary::scope;
+use crate::{StringMap, serde_util};
+
+/// How the realm talks to an identity provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum IdentityProviderConfig {
+    Oidc(Box<OidcProviderConfig>),
+    /// Handled by the connector registered as `provider`.
+    Custom(CustomProvider),
+}
+
+impl IdentityProviderConfig {
+    pub fn oidc(&self) -> Option<&OidcProviderConfig> {
+        match self {
+            Self::Oidc(config) => Some(config),
+            Self::Custom(_) => None,
+        }
+    }
+}
+
+impl From<OidcProviderConfig> for IdentityProviderConfig {
+    fn from(config: OidcProviderConfig) -> Self {
+        Self::Oidc(Box::new(config))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomProvider {
+    pub provider: ProviderId,
+    pub config: StringMap,
+}
+
+/// An OpenID Provider the realm is a client of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OidcProviderConfig {
+    /// The provider's issuer identifier. ID tokens must carry it as `iss`, byte for byte.
+    pub issuer: String,
+    pub endpoints: ProviderEndpoints,
+    /// The realm's client id at the provider.
+    pub client_id: ClientIdentifier,
+    pub client_authentication: ProviderClientAuthentication,
+    /// Requested besides `openid`.
+    pub scopes: BTreeSet<ScopeName>,
+    /// Sends a PKCE `S256` challenge.
+    pub pkce: bool,
+    /// Reads claims from the userinfo endpoint besides the ID token.
+    pub userinfo: bool,
+    /// Tolerated clock difference when checking the times in tokens.
+    #[serde(with = "serde_util::secs")]
+    pub clock_skew: Duration,
+}
+
+impl OidcProviderConfig {
+    /// Discovered endpoints, `profile` and `email` scopes, PKCE, no userinfo request.
+    #[expect(clippy::missing_panics_doc, reason = "built-in scope names are valid")]
+    #[must_use]
+    pub fn new(
+        issuer: impl Into<String>,
+        client_id: ClientIdentifier,
+        client_authentication: ProviderClientAuthentication,
+    ) -> Self {
+        Self {
+            issuer: issuer.into(),
+            endpoints: ProviderEndpoints::Discovered,
+            client_id,
+            client_authentication,
+            scopes: [scope::PROFILE, scope::EMAIL]
+                .into_iter()
+                .map(|name| ScopeName::parse(name).expect("built-in scope names are valid"))
+                .collect(),
+            pkce: true,
+            userinfo: false,
+            clock_skew: Duration::ZERO,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderEndpoints {
+    /// Read from the provider's discovery document (OpenID Connect Discovery 1.0).
+    Discovered,
+    Configured(Box<OidcEndpoints>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OidcEndpoints {
+    pub authorization: Url,
+    pub token: Url,
+    pub jwks: Url,
+    pub userinfo: Option<Url>,
+}
+
+/// How the realm authenticates to the provider's token endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case")]
+pub enum ProviderClientAuthentication {
+    ClientSecretBasic {
+        secret: Secret,
+    },
+    ClientSecretPost {
+        secret: Secret,
+    },
+    /// A client assertion (RFC 7523) signed with the realm's active key for `algorithm`; the
+    /// provider reads the public key from the realm's JWKS.
+    PrivateKeyJwt {
+        algorithm: SignatureAlgorithm,
+    },
+}

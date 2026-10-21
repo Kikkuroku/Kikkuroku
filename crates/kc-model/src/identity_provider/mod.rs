@@ -1,0 +1,143 @@
+mod config;
+mod mapper;
+
+use serde::{Deserialize, Serialize};
+
+pub use self::config::{
+    CustomProvider, IdentityProviderConfig, OidcEndpoints, OidcProviderConfig,
+    ProviderClientAuthentication, ProviderEndpoints,
+};
+pub use self::mapper::{
+    IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
+    IdpHardcodedRole, IdpMapping,
+};
+use crate::context::{RealmContext, impl_realm_scoped};
+use crate::ids::{AuthenticationFlowId, IdentityProviderId, RealmId, TenantId};
+use crate::names::Alias;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdentityProvider {
+    pub id: IdentityProviderId,
+    pub tenant_id: TenantId,
+    pub realm_id: RealmId,
+    /// Unique within the realm. Mappers and federated identities refer to the provider by
+    /// alias, so it cannot be renamed while they exist.
+    pub alias: Alias,
+    pub display_name: Option<String>,
+    pub enabled: bool,
+    /// E-mail addresses the provider marks as verified are taken as verified.
+    pub trust_email: bool,
+    pub store_token: bool,
+    pub visibility: LoginVisibility,
+    pub sync_mode: SyncMode,
+    pub first_broker_login_flow: Option<AuthenticationFlowId>,
+    pub post_broker_login_flow: Option<AuthenticationFlowId>,
+    pub config: IdentityProviderConfig,
+}
+
+impl IdentityProvider {
+    #[must_use]
+    pub fn new(
+        id: IdentityProviderId,
+        realm: RealmContext,
+        alias: Alias,
+        config: IdentityProviderConfig,
+    ) -> Self {
+        Self {
+            id,
+            tenant_id: realm.tenant_id(),
+            realm_id: realm.realm_id(),
+            alias,
+            display_name: None,
+            enabled: true,
+            trust_email: false,
+            store_token: false,
+            visibility: LoginVisibility::default(),
+            sync_mode: SyncMode::default(),
+            first_broker_login_flow: None,
+            post_broker_login_flow: None,
+            config,
+        }
+    }
+
+    /// Whether users can sign in with it, as opposed to only linking accounts.
+    pub const fn allows_login(&self) -> bool {
+        self.enabled && !matches!(self.visibility, LoginVisibility::LinkOnly)
+    }
+}
+
+impl_realm_scoped!(IdentityProvider => IdentityProvider);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginVisibility {
+    #[default]
+    Shown,
+    /// Not listed on the login page; still usable with an IdP hint.
+    Hidden,
+    /// Only for linking an existing account, never for logging in.
+    LinkOnly,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncMode {
+    /// User data is imported on first login only.
+    #[default]
+    Import,
+    /// User data is overwritten on every login.
+    Force,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::context::TenantContext;
+    use crate::realm::SignatureAlgorithm;
+
+    fn provider(visibility: LoginVisibility) -> IdentityProvider {
+        IdentityProvider {
+            visibility,
+            ..IdentityProvider::new(
+                IdentityProviderId::generate(),
+                TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+                "corp".parse().unwrap(),
+                OidcProviderConfig::new(
+                    "https://idp.example",
+                    "realm".parse().unwrap(),
+                    ProviderClientAuthentication::PrivateKeyJwt {
+                        algorithm: SignatureAlgorithm::Rs256,
+                    },
+                )
+                .into(),
+            )
+        }
+    }
+
+    #[test]
+    fn configuration_serializes_with_type_tags() {
+        let provider = provider(LoginVisibility::Shown);
+        let json = serde_json::to_value(&provider).unwrap();
+        assert_eq!(json["config"]["type"], "oidc");
+        assert_eq!(json["config"]["endpoints"], "discovered");
+        assert_eq!(
+            json["config"]["client_authentication"]["method"],
+            "private_key_jwt"
+        );
+        assert_eq!(
+            serde_json::from_value::<IdentityProvider>(json).unwrap(),
+            provider
+        );
+    }
+
+    #[test]
+    fn link_only_providers_do_not_sign_users_in() {
+        assert!(provider(LoginVisibility::Hidden).allows_login());
+        assert!(!provider(LoginVisibility::LinkOnly).allows_login());
+        let disabled = IdentityProvider {
+            enabled: false,
+            ..provider(LoginVisibility::Shown)
+        };
+        assert!(!disabled.allows_login());
+    }
+}

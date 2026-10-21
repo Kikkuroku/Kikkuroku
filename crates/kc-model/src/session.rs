@@ -81,7 +81,8 @@ pub enum SessionKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrokerSession {
     pub identity_provider: Alias,
-    pub session_id: String,
+    /// The provider's session id (`sid`), when it names one.
+    pub session_id: Option<String>,
     pub subject: String,
 }
 

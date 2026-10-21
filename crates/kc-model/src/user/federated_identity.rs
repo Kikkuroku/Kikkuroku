@@ -36,6 +36,14 @@ impl FederatedIdentity {
     }
 
     #[must_use]
+    pub fn with_username(self, username: impl Into<String>) -> Self {
+        Self {
+            username: Some(username.into()),
+            ..self
+        }
+    }
+
+    #[must_use]
     pub fn with_token(self, token: Secret) -> Self {
         Self {
             token: Some(token),

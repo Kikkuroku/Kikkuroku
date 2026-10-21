@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use kc_model::{
-    Alias, EntityKind, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
-    IdentityProviderMapperId, LoginVisibility, ProviderId, RealmContext, StringMap, SyncMode,
+    Alias, EntityKind, IdentityProvider, IdentityProviderConfig, IdentityProviderId,
+    IdentityProviderMapper, IdentityProviderMapperId, IdpMapping, LoginVisibility, RealmContext,
+    SyncMode,
 };
 use kc_storage::{
     IdentityProviderMapperRepository, IdentityProviderRepository, Page, StorageError, StorageResult,
@@ -45,19 +46,17 @@ const MAPPER_COLUMNS: [IdentityProviderMappers; 6] = [
 
 #[derive(Serialize, Deserialize)]
 struct ProviderSettings {
-    provider: ProviderId,
     enabled: bool,
     trust_email: bool,
     store_token: bool,
     visibility: LoginVisibility,
     sync_mode: SyncMode,
-    config: StringMap,
+    config: IdentityProviderConfig,
 }
 
 impl From<&IdentityProvider> for ProviderSettings {
     fn from(provider: &IdentityProvider) -> Self {
         Self {
-            provider: provider.provider.clone(),
             enabled: provider.enabled,
             trust_email: provider.trust_email,
             store_token: provider.store_token,
@@ -70,17 +69,15 @@ impl From<&IdentityProvider> for ProviderSettings {
 
 #[derive(Serialize, Deserialize)]
 struct MapperSettings {
-    mapper: ProviderId,
+    mapping: IdpMapping,
     sync_mode: Option<SyncMode>,
-    config: StringMap,
 }
 
 impl From<&IdentityProviderMapper> for MapperSettings {
     fn from(mapper: &IdentityProviderMapper) -> Self {
         Self {
-            mapper: mapper.mapper.clone(),
+            mapping: mapper.mapping.clone(),
             sync_mode: mapper.sync_mode,
-            config: mapper.config.clone(),
         }
     }
 }
@@ -93,7 +90,6 @@ fn provider(row: &PgRow) -> OpResult<IdentityProvider> {
         realm_id: id(row, IdentityProviders::RealmId)?,
         alias: parsed(row, IdentityProviders::Alias)?,
         display_name: value(row, IdentityProviders::DisplayName)?,
-        provider: settings.provider,
         enabled: settings.enabled,
         trust_email: settings.trust_email,
         store_token: settings.store_token,
@@ -135,9 +131,8 @@ fn mapper(row: &PgRow) -> OpResult<IdentityProviderMapper> {
         realm_id: id(row, IdentityProviderMappers::RealmId)?,
         identity_provider: parsed(row, IdentityProviderMappers::IdentityProvider)?,
         name: value(row, IdentityProviderMappers::Name)?,
-        mapper: settings.mapper,
+        mapping: settings.mapping,
         sync_mode: settings.sync_mode,
-        config: settings.config,
     })
 }
 
