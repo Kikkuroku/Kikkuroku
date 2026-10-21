@@ -99,3 +99,15 @@ fn form_post_responses_carry_escaped_fields() {
     assert!(html.contains(r#"name="code" value="abc""#));
     assert!(!html.contains("<img src=x>"));
 }
+
+#[test]
+fn the_form_post_script_hash_matches_the_script() {
+    let digest = kc_crypto::s256_challenge(kc_theme::FORM_POST_SCRIPT)
+        .replace('-', "+")
+        .replace('_', "/");
+    let padding = "=".repeat((4 - digest.len() % 4) % 4);
+    assert_eq!(
+        kc_theme::FORM_POST_SCRIPT_HASH,
+        format!("'sha256-{digest}{padding}'")
+    );
+}

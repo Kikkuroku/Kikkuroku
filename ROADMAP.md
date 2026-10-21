@@ -228,8 +228,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       `Secure`, `HttpOnly`, `SameSite=Lax`, realm path in path mode), remember-me persistence
 - [ ] Expired or unknown session: restart from a short-lived signed restart cookie while the
       client request is valid, else an expiry page; parallel tabs finish via SSO
-- [ ] Response modes: query, fragment, `form_post` (auto-submit page with a CSP hash)
-      *(modes done; CSP hash open)*
+- [x] Response modes: query, fragment, `form_post` (auto-submit page with a CSP hash)
 - [ ] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
 - [ ] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint

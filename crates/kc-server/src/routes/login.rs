@@ -4,7 +4,8 @@ use std::sync::Arc;
 use axum::extract::rejection::RawFormRejection;
 use axum::extract::{RawForm, RawQuery, State};
 use axum::http::header::{
-    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE,
+    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION,
+    ORIGIN, SET_COOKIE,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -48,6 +49,12 @@ mod accept_language {
 }
 
 const HTTPS: &str = "https";
+
+/// Content Security Policy of the form post page: its submit script and nothing else.
+mod csp {
+    pub(super) const SCRIPT_SRC: &str = "script-src";
+    pub(super) const SEPARATOR: &str = " ";
+}
 const DEFAULT_LOCALE: &str = "en";
 
 /// The browser's cookies relevant to logins.
@@ -188,7 +195,7 @@ pub(crate) async fn authorize_get(
     let pairs = form_urlencoded::parse(query.unwrap_or_default().as_bytes())
         .into_owned()
         .collect();
-    authorize(state, request, headers, pairs).await
+    Box::pin(authorize(state, request, headers, pairs)).await
 }
 
 pub(crate) async fn authorize_post(
@@ -200,7 +207,7 @@ pub(crate) async fn authorize_post(
     let pairs = body
         .map(|RawForm(bytes)| form_urlencoded::parse(&bytes).into_owned().collect())
         .unwrap_or_default();
-    authorize(state, request, headers, pairs).await
+    Box::pin(authorize(state, request, headers, pairs)).await
 }
 
 async fn authorize(
@@ -358,9 +365,14 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
                 Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
             }
         }
-        Outcome::Respond(AuthorizationResponse::FormPost { action, fields }) => {
-            page(StatusCode::OK, View::FormPost { action, fields })
-        }
+        Outcome::Respond(AuthorizationResponse::FormPost { action, fields }) => with_headers(
+            page(StatusCode::OK, View::FormPost { action, fields }),
+            HeaderValue::from_str(
+                &[csp::SCRIPT_SRC, kc_theme::FORM_POST_SCRIPT_HASH].join(csp::SEPARATOR),
+            )
+            .ok()
+            .map(|policy| (CONTENT_SECURITY_POLICY, policy)),
+        ),
         Outcome::Error(message) => page(StatusCode::BAD_REQUEST, View::Error { message: *message }),
     };
     let headers = site

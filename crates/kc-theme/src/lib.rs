@@ -14,6 +14,13 @@ use url::Url;
 use crate::model::PageModel;
 use crate::vocabulary::{locale, template};
 
+/// The only script of the built-in theme: submits the form post response. Pages that embed it
+/// need `script-src` to allow [`FORM_POST_SCRIPT_HASH`].
+pub const FORM_POST_SCRIPT: &str = "document.forms[0].submit()";
+
+/// The CSP source expression of [`FORM_POST_SCRIPT`]'s SHA-256 hash.
+pub const FORM_POST_SCRIPT_HASH: &str = "'sha256-ePniVEkSivX/c7XWBGafqh8tSpiRrKiqYeqbG7N1TOE='";
+
 /// A page the server shows in the browser.
 #[derive(Debug, Clone, Copy)]
 pub enum View<'a> {
@@ -181,6 +188,7 @@ impl PageRenderer for Theme {
                     msg => self.messages(audience.locale, audience.texts),
                     page => Value::from(Serde(&page)),
                     action => action,
+                    script => FORM_POST_SCRIPT,
                 })
             })
             .map_err(|err| ThemeError(Box::new(err)))
