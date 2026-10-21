@@ -232,10 +232,12 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
 - [ ] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint
+      *(validation and confirmation decision done in `kc_oidc::logout`; HTTP open)*
 - [ ] Back-channel logout: logout tokens (`typ=logout+jwt`, `events`, `sid`/`sub`) sent after
-      commit with timeout and retry; `revoke_offline_sessions`
+      commit with timeout and retry; `revoke_offline_sessions` *(session ending, logout tokens
+      and the `BackchannelNotifier` port done; HTTP adapter open)*
 - [ ] Front-channel logout: page with one iframe per `frontchannel_logout_url` (`iss`, `sid`),
-      then redirect; third-party cookie limits documented
+      then redirect; third-party cookie limits documented *(URLs and docs done; page open)*
 - [x] CORS for browser clients (token, userinfo, revocation) from `WebOrigins`, preflight, no
       wildcards (moved from M6)
 - [ ] Security headers on HTML from `SecurityHeaders` (CSP with nonces, `frame-ancestors`, HSTS,
