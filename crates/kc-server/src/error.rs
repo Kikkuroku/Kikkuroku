@@ -5,6 +5,7 @@ use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kc_crypto::CryptoError;
+use kc_login::LoginError;
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
 use serde::Serialize;
@@ -96,6 +97,17 @@ impl From<CryptoError> for ApiError {
     fn from(err: CryptoError) -> Self {
         tracing::error!(error = %err, "crypto failure");
         Self::internal()
+    }
+}
+
+impl From<LoginError> for ApiError {
+    fn from(err: LoginError) -> Self {
+        if err.is_retryable() {
+            Self::unavailable(description::RETRY)
+        } else {
+            tracing::error!(error = %err, "login failure");
+            Self::internal()
+        }
     }
 }
 

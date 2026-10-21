@@ -26,6 +26,18 @@ pub(crate) mod oidc {
     pub(crate) const INTROSPECT: &str = "/token/introspect";
     pub(crate) const REVOKE: &str = "/revoke";
     pub(crate) const USERINFO: &str = "/userinfo";
+    pub(crate) const AUTH: &str = "/auth";
+    pub(crate) const PUSHED_REQUEST: &str = "/ext/par/request";
+}
+
+/// Relative to a realm: answers to login pages.
+pub(crate) const LOGIN_ACTIONS: &str = "/login-actions";
+
+/// Relative to [`LOGIN_ACTIONS`].
+pub(crate) mod login_actions {
+    pub(crate) const AUTHENTICATE: &str = "/authenticate";
+    /// Query parameter naming the authentication session.
+    pub(crate) const SESSION: &str = "session";
 }
 
 pub(crate) mod separator {

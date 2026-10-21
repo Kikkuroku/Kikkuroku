@@ -1,0 +1,252 @@
+use std::collections::BTreeSet;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
+use axum::http::{HeaderMap, Request, StatusCode};
+use chrono::Utc;
+use http_body_util::BodyExt;
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::{PasswordHashing, s256_challenge};
+use kc_model::{
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, RealmId,
+    Tenant, TenantId, User, UserId,
+};
+use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_server::config::{CacheConfig, StorageConfig};
+use kc_server::{AppState, ServerConfig, app, open_store};
+use tower::ServiceExt;
+use url::Url;
+
+const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
+const REDIRECT_URI: &str = "https://app.example/cb";
+const PASSWORD: &str = "correct horse battery staple";
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const FORM: &str = "application/x-www-form-urlencoded";
+const SESSION_MARKER: &str = "session=";
+
+async fn server() -> Router {
+    let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
+        .await
+        .unwrap();
+    let now = Utc::now();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), now)
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        "main".parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let client = realm.defaults.client_scopes.iter().fold(
+        Client::new(
+            ClientId::generate(),
+            realm.context(),
+            "spa".parse().unwrap(),
+        )
+        .with_oidc(OidcSettings {
+            grant_types: [GrantType::AuthorizationCode, GrantType::RefreshToken].into(),
+            redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
+            ..OidcSettings::default()
+        }),
+        |client, (id, binding)| client.with_scope(*id, *binding),
+    );
+    tx.clients().create(client).await.unwrap();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            realm.context(),
+            "jane".parse().unwrap(),
+            now,
+        ))
+        .await
+        .unwrap();
+    tx.credentials()
+        .create(Credential::new(
+            CredentialId::generate(),
+            realm.context(),
+            user.id,
+            CredentialData::Password(PasswordHashing::default().hash(PASSWORD).unwrap()),
+            now,
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    app(AppState::new(store, ServerConfig::default()))
+}
+
+struct Response {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: String,
+}
+
+async fn send(app: &Router, request: Request<Body>) -> Response {
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    Response {
+        status,
+        headers,
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+    }
+}
+
+/// `name=value` pairs of the response's cookies, for the next request's `Cookie` header.
+fn cookies(response: &Response) -> Vec<String> {
+    response
+        .headers
+        .get_all(SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .filter_map(|value| value.split(';').next())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn encoded(pairs: &[(&str, &str)]) -> String {
+    url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(pairs)
+        .finish()
+}
+
+/// The form's action, as a request path.
+fn form_action(html: &str) -> String {
+    let session = html
+        .split(SESSION_MARKER)
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("the page has a login form");
+    format!("/t/acme/realms/main/login-actions/authenticate?{SESSION_MARKER}{session}")
+}
+
+#[tokio::test]
+async fn browsers_sign_in_and_clients_exchange_the_code() {
+    let app = server().await;
+    let challenge = s256_challenge(VERIFIER);
+    let query = encoded(&[
+        (param::CLIENT_ID, "spa"),
+        (param::RESPONSE_TYPE, response_type::CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::SCOPE, "openid"),
+        (param::STATE, "st"),
+        (param::CODE_CHALLENGE, &challenge),
+        (param::CODE_CHALLENGE_METHOD, pkce::S256),
+    ]);
+    let page = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .header("accept-language", "pl-PL,pl;q=0.9")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("Zaloguj się na swoje konto"));
+    assert!(page.headers.contains_key("x-frame-options"));
+    let jar = cookies(&page);
+    assert!(jar.iter().any(|cookie| cookie.starts_with("KC_BINDING=")));
+
+    let answered = send(
+        &app,
+        Request::post(form_action(&page.body))
+            .header(CONTENT_TYPE, FORM)
+            .header(COOKIE, jar.join("; "))
+            .body(Body::from(encoded(&[
+                ("username", "jane"),
+                ("password", PASSWORD),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
+    let location = Url::parse(answered.headers[LOCATION].to_str().unwrap()).unwrap();
+    assert!(location.as_str().starts_with(REDIRECT_URI));
+    let code = location
+        .query_pairs()
+        .find(|(name, _)| name == param::CODE)
+        .map(|(_, value)| value.into_owned())
+        .unwrap();
+    assert!(
+        cookies(&answered)
+            .iter()
+            .any(|cookie| cookie.starts_with("KC_IDENTITY="))
+    );
+
+    let token = send(
+        &app,
+        Request::post(format!("{PROTOCOL}/token"))
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(encoded(&[
+                (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
+                (param::CLIENT_ID, "spa"),
+                (param::CODE, &code),
+                (param::REDIRECT_URI, REDIRECT_URI),
+                (param::CODE_VERIFIER, VERIFIER),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+    assert!(token.body.contains("id_token"));
+}
+
+#[tokio::test]
+async fn answers_from_other_origins_are_refused() {
+    let app = server().await;
+    let refused = send(
+        &app,
+        Request::post("/t/acme/realms/main/login-actions/authenticate?session=00000000-0000-7000-8000-000000000000")
+            .header(CONTENT_TYPE, FORM)
+            .header("origin", "https://evil.example")
+            .body(Body::from(encoded(&[("username", "jane")])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn pushed_requests_are_used_once() {
+    let app = server().await;
+    let challenge = s256_challenge(VERIFIER);
+    let pushed = send(
+        &app,
+        Request::post(format!("{PROTOCOL}/ext/par/request"))
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(encoded(&[
+                (param::CLIENT_ID, "spa"),
+                (param::RESPONSE_TYPE, response_type::CODE),
+                (param::REDIRECT_URI, REDIRECT_URI),
+                (param::CODE_CHALLENGE, &challenge),
+                (param::CODE_CHALLENGE_METHOD, pkce::S256),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(pushed.status, StatusCode::CREATED, "{}", pushed.body);
+    let body: serde_json::Value = serde_json::from_str(&pushed.body).unwrap();
+    let request_uri = body["request_uri"].as_str().unwrap();
+    assert!(request_uri.starts_with("urn:ietf:params:oauth:request_uri:"));
+
+    let query = encoded(&[(param::CLIENT_ID, "spa"), (param::REQUEST_URI, request_uri)]);
+    let authorize = || {
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(send(&app, authorize()).await.status, StatusCode::OK);
+    assert_eq!(
+        send(&app, authorize()).await.status,
+        StatusCode::BAD_REQUEST
+    );
+}

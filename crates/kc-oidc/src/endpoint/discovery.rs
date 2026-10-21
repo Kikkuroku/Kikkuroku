@@ -3,7 +3,7 @@ use kc_model::vocabulary::scope::OPENID;
 use kc_model::{ClientScope, GrantType, KeyAlgorithm};
 use serde::Serialize;
 
-use crate::vocabulary::{metadata, pkce};
+use crate::vocabulary::{metadata, pkce, prompt, response_mode};
 
 /// Algorithms accepted for client assertions.
 const ASSERTION_ALGORITHMS: [KeyAlgorithm; 10] = [
@@ -28,9 +28,11 @@ const AUTHENTICATED_METHODS: [&str; 3] = [
 /// URLs of a realm's endpoints.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoints {
+    pub authorization: String,
     pub token: String,
     pub introspection: String,
     pub revocation: String,
+    pub pushed_authorization_request: String,
     pub userinfo: String,
     pub jwks: String,
 }
@@ -39,9 +41,11 @@ pub struct Endpoints {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProviderMetadata {
     pub issuer: String,
+    pub authorization_endpoint: String,
     pub token_endpoint: String,
     pub introspection_endpoint: String,
     pub revocation_endpoint: String,
+    pub pushed_authorization_request_endpoint: String,
     pub userinfo_endpoint: String,
     pub jwks_uri: String,
     pub grant_types_supported: Vec<&'static str>,
@@ -54,6 +58,9 @@ pub struct ProviderMetadata {
     pub revocation_endpoint_auth_methods_supported: Vec<&'static str>,
     pub scopes_supported: Vec<String>,
     pub code_challenge_methods_supported: Vec<&'static str>,
+    pub response_modes_supported: Vec<&'static str>,
+    pub prompt_values_supported: Vec<&'static str>,
+    pub authorization_response_iss_parameter_supported: bool,
 }
 
 impl ProviderMetadata {
@@ -68,9 +75,11 @@ impl ProviderMetadata {
             keys.jwks().keys.iter().filter_map(|key| key.alg).collect();
         Self {
             issuer: issuer.to_owned(),
+            authorization_endpoint: endpoints.authorization,
             token_endpoint: endpoints.token,
             introspection_endpoint: endpoints.introspection,
             revocation_endpoint: endpoints.revocation,
+            pushed_authorization_request_endpoint: endpoints.pushed_authorization_request,
             userinfo_endpoint: endpoints.userinfo,
             jwks_uri: endpoints.jwks,
             grant_types_supported: grant_types.into_iter().map(GrantType::as_str).collect(),
@@ -92,6 +101,13 @@ impl ProviderMetadata {
                 .chain(scopes.iter().map(|scope| scope.name.to_string()))
                 .collect(),
             code_challenge_methods_supported: vec![pkce::S256],
+            response_modes_supported: vec![
+                response_mode::QUERY,
+                response_mode::FRAGMENT,
+                response_mode::FORM_POST,
+            ],
+            prompt_values_supported: vec![prompt::NONE, prompt::LOGIN],
+            authorization_response_iss_parameter_supported: true,
         }
     }
 }

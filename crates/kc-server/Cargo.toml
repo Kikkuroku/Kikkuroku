@@ -10,16 +10,20 @@ publish.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
+cookie.workspace = true
 figment.workspace = true
 futures.workspace = true
 kc-cache.workspace = true
 kc-core.workspace = true
+kc-authn.workspace = true
 kc-crypto.workspace = true
+kc-login.workspace = true
 kc-oidc.workspace = true
 kc-model.workspace = true
 kc-storage.workspace = true
 kc-storage-memory.workspace = true
-kc-storage-postgres.workspace = true
+kc-storage-postgres = { workspace = true, optional = true }
+kc-theme.workspace = true
 moka.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -32,6 +36,10 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+
+[features]
+default = ["postgres"]
+postgres = ["dep:kc-storage-postgres"]
 
 [dev-dependencies]
 figment = { workspace = true, features = ["test"] }

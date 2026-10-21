@@ -1,3 +1,4 @@
+pub(crate) mod login;
 pub(crate) mod oidc;
 
 use axum::Json;

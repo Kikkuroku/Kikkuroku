@@ -16,6 +16,7 @@ kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
 kc-theme = { path = "crates/kc-theme" }
 kc-authn = { path = "crates/kc-authn" }
+kc-login = { path = "crates/kc-login" }
 kc-server = { path = "crates/kc-server" }
 kc-storage = { path = "crates/kc-storage" }
 kc-storage-memory = { path = "crates/kc-storage-memory" }
@@ -30,6 +31,7 @@ data-encoding = "2.11"
 futures = "0.3"
 figment = { version = "0.10", features = ["env", "toml"] }
 http-body-util = "0.1"
+cookie = "0.18"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 imbl = "7"
 minijinja = { version = "3.0", features = ["serde"] }

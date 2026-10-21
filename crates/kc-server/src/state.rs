@@ -1,11 +1,14 @@
 use std::fmt;
 use std::sync::Arc;
 
+use kc_authn::{FlowEngine, RequiredActions, builtin};
+use kc_login::LoginService;
 use kc_model::{Realm, Tenant, TenantName};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
+use kc_theme::{PageRenderer, Theme};
 
 use crate::config::ServerConfig;
 use crate::error::ApiError;
@@ -29,6 +32,8 @@ pub struct OidcServices {
     pub mappers: MapperRegistry,
     pub keys: Arc<dyn KeySource>,
     pub jwks: Arc<dyn JwksResolver>,
+    pub login: LoginService,
+    pub theme: Arc<dyn PageRenderer>,
 }
 
 impl Default for OidcServices {
@@ -38,6 +43,11 @@ impl Default for OidcServices {
             mappers: MapperRegistry::default(),
             keys: Arc::new(CachedKeys::new(KEY_RING_CAPACITY)),
             jwks: Arc::new(NoRemoteJwks),
+            login: LoginService::new(
+                FlowEngine::new(builtin::built_in()),
+                RequiredActions::built_in(),
+            ),
+            theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
         }
     }
 }

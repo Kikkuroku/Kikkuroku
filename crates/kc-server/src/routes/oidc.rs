@@ -7,6 +7,7 @@ use axum::response::IntoResponse;
 use chrono::Utc;
 use kc_crypto::KeyRing;
 use kc_model::{Client, Timestamp};
+use kc_oidc::authorize::push;
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
 use kc_oidc::endpoint::{
     EndpointContext, Endpoints, ProviderMetadata, introspect, revoke, userinfo,
@@ -155,9 +156,11 @@ pub(crate) async fn discovery(
         .list(request.realm.context())
         .await?;
     let endpoints = Endpoints {
+        authorization: protocol.endpoint(oidc::AUTH),
         token: protocol.endpoint(oidc::TOKEN),
         introspection: protocol.endpoint(oidc::INTROSPECT),
         revocation: protocol.endpoint(oidc::REVOKE),
+        pushed_authorization_request: protocol.endpoint(oidc::PUSHED_REQUEST),
         userinfo: protocol.endpoint(oidc::USERINFO),
         jwks: protocol.endpoint(oidc::CERTS),
     };
@@ -195,6 +198,34 @@ pub(crate) async fn token(
     settle(request.tx, result)
         .await
         .map(|response| no_store(Json(response)))
+}
+
+/// Pushed authorization requests (RFC 9126).
+pub(crate) async fn pushed_request(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    body: Result<RawForm, RawFormRejection>,
+) -> Result<impl IntoResponse, ApiError> {
+    let protocol = Protocol::load(&state, &request).await?;
+    let result = async {
+        let params = form(body)?;
+        let client = protocol
+            .client(&state, &request, &headers, &params, oidc::PUSHED_REQUEST)
+            .await?;
+        push(
+            request.tx.as_ref(),
+            &request.realm,
+            &client,
+            &params,
+            protocol.now,
+        )
+        .await
+    }
+    .await;
+    settle(request.tx, result)
+        .await
+        .map(|pushed| (StatusCode::CREATED, no_store(Json(pushed))))
 }
 
 pub(crate) async fn introspection(
