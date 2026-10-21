@@ -186,7 +186,9 @@ impl Fixture {
         )
         .unwrap();
         self.with_browser(jar, async |browser| {
-            self.service.authorize(browser, &params).await.unwrap()
+            Box::pin(self.service.authorize(browser, &params))
+                .await
+                .unwrap()
         })
         .await
     }
@@ -352,7 +354,9 @@ async fn untrusted_redirects_are_never_followed() {
     .unwrap();
     let login = f
         .with_browser(&Jar::default(), async |browser| {
-            f.service.authorize(browser, &params).await.unwrap()
+            Box::pin(f.service.authorize(browser, &params))
+                .await
+                .unwrap()
         })
         .await;
     assert_eq!(login.outcome, Outcome::Error(Message::InvalidRequest));

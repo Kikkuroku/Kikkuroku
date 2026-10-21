@@ -76,7 +76,10 @@ impl Authenticator for SecurityKeyForm {
 async fn security_key_page(ctx: &StepContext<'_>, message: Option<Message>) -> AuthResult<Outcome> {
     let (options, notes) = request(ctx, Role::SecondFactor, ctx.user).await?;
     Ok(Outcome::Challenge {
-        page: Page::SecurityKey { options, message },
+        page: Page::SecurityKey {
+            options: Box::new(options),
+            message,
+        },
         notes,
     })
 }
@@ -132,7 +135,10 @@ impl Authenticator for PasskeyForm {
 async fn passkey_page(ctx: &StepContext<'_>, message: Option<Message>) -> AuthResult<Outcome> {
     let (options, notes) = request(ctx, Role::Passkey, None).await?;
     Ok(Outcome::Challenge {
-        page: Page::Passkey { options, message },
+        page: Page::Passkey {
+            options: Box::new(options),
+            message,
+        },
         notes,
     })
 }
@@ -157,10 +163,10 @@ pub(super) fn signed_in_with_passkey(ctx: &StepContext<'_>) -> bool {
 /// Passkey options for a username form, when the realm offers passkeys there.
 pub(super) async fn conditional_passkey(
     ctx: &StepContext<'_>,
-) -> AuthResult<(Option<RequestOptions>, StringMap)> {
+) -> AuthResult<(Option<Box<RequestOptions>>, StringMap)> {
     if ctx.realm.credentials.passkeys_enabled && ctx.user.is_none() {
         let (options, notes) = request(ctx, Role::Passkey, None).await?;
-        Ok((Some(options), notes))
+        Ok((Some(Box::new(options)), notes))
     } else {
         Ok((None, StringMap::new()))
     }

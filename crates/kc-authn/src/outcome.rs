@@ -92,13 +92,13 @@ pub enum Page {
     Login {
         username: Option<String>,
         message: Option<Message>,
-        passkey: Option<RequestOptions>,
+        passkey: Option<Box<RequestOptions>>,
     },
     /// Asks who is signing in; `passkey` as on [`Page::Login`].
     Username {
         username: Option<String>,
         message: Option<Message>,
-        passkey: Option<RequestOptions>,
+        passkey: Option<Box<RequestOptions>>,
     },
     /// Asks for the password of `username`, the name given earlier.
     Password {
@@ -110,12 +110,12 @@ pub enum Page {
     },
     /// Asks for a security key of the user (second factor).
     SecurityKey {
-        options: RequestOptions,
+        options: Box<RequestOptions>,
         message: Option<Message>,
     },
     /// Asks for a passkey, which also tells who the user is.
     Passkey {
-        options: RequestOptions,
+        options: Box<RequestOptions>,
         message: Option<Message>,
     },
     /// Asks for one of the user's unused recovery codes.

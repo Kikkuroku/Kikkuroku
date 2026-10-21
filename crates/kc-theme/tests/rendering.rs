@@ -225,7 +225,7 @@ fn flow(page: &Page) -> String {
 fn webauthn_pages_carry_their_options_and_the_hashed_script() {
     let options = request_options();
     let authenticate = Page::SecurityKey {
-        options: options.clone(),
+        options: Box::new(options.clone()),
         message: Some(Message::InvalidWebAuthn),
     };
     let html = flow(&authenticate);
@@ -262,7 +262,7 @@ fn login_pages_offer_passkey_autofill_only_when_asked() {
     let with = Page::Login {
         username: None,
         message: None,
-        passkey: Some(request_options()),
+        passkey: Some(Box::new(request_options())),
     };
     let html = flow(&with);
     assert!(html.contains(r#"autocomplete="username webauthn""#));
