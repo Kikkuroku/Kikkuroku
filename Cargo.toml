@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 kc-cache = { path = "crates/kc-cache" }
 kc-crypto = { path = "crates/kc-crypto" }
+kc-email = { path = "crates/kc-email" }
 kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
@@ -34,6 +35,7 @@ http-body-util = "0.1"
 cookie = "0.18"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 imbl = "7"
+lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", "builder", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
 minijinja = { version = "3.0", features = ["serde"] }
 moka = { version = "0.12", features = ["sync"] }
 percent-encoding = "2.3"
