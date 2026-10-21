@@ -7,6 +7,7 @@ mod credential;
 mod identity_first;
 mod otp;
 mod password;
+mod reset;
 mod role;
 mod sub_flow;
 mod unavailable;
@@ -25,6 +26,7 @@ pub use self::credential::CredentialPresence;
 pub use self::identity_first::{PasswordForm, UsernameForm};
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
+pub use self::reset::{ResetCredentialEmail, ResetCredentialsChooseUser, ResetOtp, ResetPassword};
 pub use self::role::UserRole;
 pub use self::sub_flow::SubFlowExecuted;
 pub use self::unavailable::Unavailable;
@@ -94,5 +96,21 @@ pub fn built_in() -> Registry {
         .with(
             id(authenticator::ORGANIZATION),
             Provider::Authenticator(Arc::new(Unavailable)),
+        )
+        .with(
+            id(authenticator::RESET_CREDENTIALS_CHOOSE_USER),
+            Provider::Authenticator(Arc::new(ResetCredentialsChooseUser)),
+        )
+        .with(
+            id(authenticator::RESET_CREDENTIAL_EMAIL),
+            Provider::Authenticator(Arc::new(ResetCredentialEmail)),
+        )
+        .with(
+            id(authenticator::RESET_PASSWORD),
+            Provider::Authenticator(Arc::new(ResetPassword)),
+        )
+        .with(
+            id(authenticator::RESET_OTP),
+            Provider::Authenticator(Arc::new(ResetOtp)),
         )
 }

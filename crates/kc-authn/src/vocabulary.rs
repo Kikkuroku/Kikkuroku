@@ -46,6 +46,8 @@ pub mod note {
     pub const ATTEMPTED_USERNAME: &str = "attempted-username";
     /// When the login last sent a verification e-mail, in seconds since the Unix epoch.
     pub const VERIFY_EMAIL_SENT_AT: &str = "verify-email-sent-at";
+    /// The id of the user who opened an e-mail link for this login.
+    pub const LINK_USER: &str = "link-user";
 }
 
 /// Between the values of a multi-valued step configuration entry.

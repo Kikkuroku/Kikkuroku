@@ -93,6 +93,13 @@ pub enum Page {
     },
     /// Asks the user to accept the realm's terms and conditions.
     Terms,
+    /// Asks for the username or e-mail address of the account whose credentials to reset.
+    ResetCredentials {
+        username: Option<String>,
+        message: Option<Message>,
+    },
+    /// Tells the user that an e-mail with further instructions is on its way.
+    EmailSent,
     /// Asks the user to open the link sent to `address`; answering the page asks for another
     /// e-mail.
     VerifyEmail {
