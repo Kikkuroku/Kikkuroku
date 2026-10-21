@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
-/// Periodically removes expired sessions, single-use entries, revocations, initial access
+/// Periodically removes expired sessions, authentication sessions, single-use entries, revocations, initial access
 /// tokens and events past their realm's retention, in every tenant, until `shutdown` is
 /// cancelled.
 pub fn spawn_purge(
@@ -46,7 +46,8 @@ async fn purge_tenant(store: &dyn Store, tenant: &Tenant) -> StorageResult<u64> 
     let expired = tx.revoked_tokens().purge(now).await?
         + tx.client_initial_access().purge(now).await?
         + tx.user_sessions().purge(now).await?
-        + tx.single_use().purge(now).await?;
+        + tx.single_use().purge(now).await?
+        + tx.authentication_sessions().purge(now).await?;
     let realms = tx.realms().list().await?;
     let scoped = tx.as_ref();
     let events = stream::iter(realms)
