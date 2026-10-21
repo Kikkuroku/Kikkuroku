@@ -388,7 +388,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [ ] `SmtpAuth` gains OAuth 2.0 (XOAUTH2) next to password
 
 **Core**
-- [ ] `EmailSender` port; SMTP adapter on `lettre` (tokio, rustls): TLS modes from
+- [x] `EmailSender` port; SMTP adapter on `lettre` (tokio, rustls): TLS modes from
       `SmtpEncryption`, timeouts, test-connection operation
 - [ ] Outbox job: back-off, attempt limit, failure event, per-tenant concurrency limit
 - [ ] E-mail templates (HTML + text) per kind, user locale, shared engine and catalogs with M7

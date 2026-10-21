@@ -15,6 +15,7 @@ Code stays free of these explanations; this is where they live.
 | M5 — sessions, state & events | [m5-sessions-events.md](m5-sessions-events.md) |
 | M6 — OAuth 2.1 / OpenID Connect | [m6-oidc.md](m6-oidc.md) |
 | M7 — browser login | [m7-browser-login.md](m7-browser-login.md) |
+| M11 — e-mail | [m11-email.md](m11-email.md) |
 
 Ground rules for every stage:
 
