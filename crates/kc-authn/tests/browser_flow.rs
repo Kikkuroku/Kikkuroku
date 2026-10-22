@@ -6,9 +6,14 @@ use chrono::{TimeDelta, Utc};
 use common::{Fixture, PASSWORD, credentials, login_message, otp_code};
 use kc_authn::vocabulary::field;
 use kc_authn::{FlowResult, Form, Message, Page};
+use kc_crypto::{PasswordHashing, verify_password};
 use kc_model::realm::{BruteForcePolicy, BruteForceProtection, Lockout};
 use kc_model::vocabulary::required_action;
-use kc_model::{AuthenticationFlow, Prompt, Realm, SessionKind, UserSession, UserSessionId};
+use kc_model::{
+    AuthenticationFlow, Credential, CredentialData, Prompt, Realm, SessionKind, UserSession,
+    UserSessionId,
+};
+use kc_storage::Store;
 
 #[tokio::test]
 async fn password_users_log_in_after_a_retry() {
@@ -26,6 +31,71 @@ async fn password_users_log_in_after_a_retry() {
     assert_eq!(done.session.user_id, Some(user.id));
     assert!(done.session.required_actions.is_empty());
 }
+
+#[tokio::test]
+async fn outdated_password_hashes_are_replaced_after_a_login() {
+    let f = Fixture::new(|realm| realm).await;
+    let user = f.user(false).await;
+    let realm = f.realm.context();
+    let password_credential = |credentials: Vec<Credential>| {
+        credentials
+            .into_iter()
+            .find(|credential| matches!(credential.data, CredentialData::Password(_)))
+            .unwrap()
+    };
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let stored = password_credential(
+        tx.credentials()
+            .list_for_user(realm, user.id)
+            .await
+            .unwrap(),
+    );
+    let outdated = Credential {
+        data: CredentialData::Password(OUTDATED.hash(PASSWORD).unwrap()),
+        ..stored
+    };
+    let outdated = tx.credentials().update(outdated).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let first = f.run(f.session(&[]), None, None).await;
+    let done = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    assert_eq!(done.result, FlowResult::Authenticated(user.clone()));
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let rehashed = password_credential(
+        tx.credentials()
+            .list_for_user(realm, user.id)
+            .await
+            .unwrap(),
+    );
+    let CredentialData::Password(hash) = &rehashed.data else {
+        unreachable!("found by its kind")
+    };
+    assert!(!PasswordHashing::default().needs_rehash(hash));
+    assert!(verify_password(hash, PASSWORD));
+    assert_eq!(rehashed.version, outdated.version + 1);
+
+    let again = f.run(f.session(&[]), None, None).await;
+    f.run(again.session, Some(credentials(PASSWORD)), None)
+        .await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let current = password_credential(
+        tx.credentials()
+            .list_for_user(realm, user.id)
+            .await
+            .unwrap(),
+    );
+    assert_eq!(current.version, rehashed.version);
+}
+
+/// Parameters of an older deployment.
+const OUTDATED: PasswordHashing = PasswordHashing {
+    memory_kib: 64,
+    iterations: 1,
+    parallelism: 1,
+};
 
 #[tokio::test]
 async fn otp_users_need_a_second_factor() {

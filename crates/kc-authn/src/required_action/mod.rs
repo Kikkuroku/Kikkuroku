@@ -16,7 +16,9 @@ use kc_model::vocabulary::required_action;
 use kc_model::{Alias, AuthenticationSession, ProviderId, Realm, RequiredAction, StringMap, User};
 
 pub use self::password::UpdatePassword;
-pub(crate) use self::password::{PasswordProblem, confirmed_password, store_password};
+pub(crate) use self::password::{
+    PasswordProblem, confirmed_password, hash as hash_password, store_password,
+};
 pub use self::recovery_codes::ConfigureRecoveryCodes;
 pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;

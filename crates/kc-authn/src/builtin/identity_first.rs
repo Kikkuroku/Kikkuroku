@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use kc_model::User;
 
 use super::password::{
-    check_password, find_user, password_hash, password_verified, submitted_password,
+    check_password, find_user, password_credential, password_verified, submitted_password,
 };
 use super::webauthn::{
     conditional_passkey, passkey_verified, signed_in_with_passkey, verify_assertion,
@@ -98,7 +98,7 @@ impl Authenticator for PasswordForm {
     }
 
     async fn configured_for(&self, ctx: &StepContext<'_>, user: &User) -> AuthResult<bool> {
-        Ok(password_hash(ctx, user).await?.is_some())
+        Ok(password_credential(ctx, user).await?.is_some())
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {

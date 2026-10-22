@@ -25,3 +25,10 @@ Decisions:
 
 Not done yet: encryption of key material at rest (envelope encryption / KMS), X.509
 certificates (`x5c`), JWE, key import.
+
+## Password rehashing
+
+After a successful password login, a hash made with other Argon2 parameters than the current
+ones is replaced in the same transaction (Keycloak: `PasswordHashProvider.policyCheck` on login).
+When two logins race, the first update wins; the other one's write conflict (a stale version or
+a serialization failure) is ignored and its login goes on.

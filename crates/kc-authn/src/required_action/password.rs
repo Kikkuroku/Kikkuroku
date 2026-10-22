@@ -128,7 +128,7 @@ impl RequiredActionProvider for UpdatePassword {
 }
 
 /// Argon2 off the async workers.
-async fn hash(password: String) -> AuthResult<SecretHash> {
+pub(crate) async fn hash(password: String) -> AuthResult<SecretHash> {
     tokio::task::spawn_blocking(move || PasswordHashing::default().hash(&password))
         .await
         .map_err(|err| AuthError::new(AuthErrorKind::Internal, err))?
