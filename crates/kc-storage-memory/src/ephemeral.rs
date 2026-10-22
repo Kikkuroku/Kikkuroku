@@ -82,6 +82,24 @@ impl TenantState {
         ))
     }
 
+    fn without_realm_login_failures(&self, realm: RealmId) -> (Option<Self>, u64) {
+        let kept = keep(&self.login_failures, |_, failures| {
+            failures.realm_id != realm
+        });
+        let removed = count(
+            self.login_failures
+                .keys()
+                .filter(|user| !kept.contains_key(*user)),
+        );
+        (
+            (removed > 0).then(|| Self {
+                login_failures: kept,
+                ..self.clone()
+            }),
+            removed,
+        )
+    }
+
     fn without_login_failures(&self, realm: RealmId, user: UserId) -> Option<Self> {
         in_realm(&self.login_failures, realm, &user).map(|_| Self {
             login_failures: self.login_failures.without(&user),
@@ -137,5 +155,10 @@ impl LoginFailureRepository for MemoryTenantTransaction {
     async fn delete(&self, realm: RealmContext, user: UserId) -> StorageResult<bool> {
         let realm = self.scope(realm)?;
         self.remove(|state| state.without_login_failures(realm, user))
+    }
+
+    async fn delete_all(&self, realm: RealmContext) -> StorageResult<u64> {
+        let realm = self.scope(realm)?;
+        self.apply(|state| Ok(state.without_realm_login_failures(realm)))
     }
 }

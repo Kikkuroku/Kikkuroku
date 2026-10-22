@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use kc_core::user_profile::{Access, AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    Alias, Attributes, ClientId, ComponentId, Credential, CredentialId, CredentialKind, Realm,
-    Secret, SecretHash, Timestamp, User, UserEmail, UserId, UserOrigin,
+    Alias, Attributes, ClientId, ComponentId, Realm, Secret, SecretHash, Timestamp, User,
+    UserEmail, UserId, UserOrigin,
 };
 use serde::{Deserialize, Serialize};
 
@@ -414,28 +414,6 @@ impl ProfileMetadataRepresentation {
                     })
                 })
                 .collect(),
-        }
-    }
-}
-
-/// A credential without its secret. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CredentialRepresentation {
-    pub id: CredentialId,
-    pub kind: CredentialKind,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    pub created_at: Timestamp,
-}
-
-impl From<&Credential> for CredentialRepresentation {
-    fn from(credential: &Credential) -> Self {
-        Self {
-            id: credential.id,
-            kind: credential.kind(),
-            label: credential.label.clone(),
-            created_at: credential.created_at,
         }
     }
 }

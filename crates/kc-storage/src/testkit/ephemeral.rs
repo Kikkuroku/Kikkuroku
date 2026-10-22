@@ -1,9 +1,9 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use chrono::Duration;
-use kc_model::{LoginFailures, SingleUseEntry, UserId};
+use kc_model::{LoginFailures, Realm, RealmId, SingleUseEntry, User, UserId};
 
-use super::{Fixture, assert_kind, at};
+use super::{Fixture, assert_kind, at, parse};
 use crate::{ErrorKind, Store};
 
 pub async fn single_use_entries(store: &dyn Store) {
@@ -128,4 +128,29 @@ pub async fn login_failures(store: &dyn Store) {
         .unwrap();
     assert!(tx.users().delete(f.realm, alice.id).await.unwrap());
     assert!(failures.get(f.realm, alice.id).await.unwrap().is_none());
+
+    let other = tx
+        .realms()
+        .create(Realm::new(RealmId::generate(), f.tenant, parse("other")))
+        .await
+        .unwrap()
+        .context();
+    let bob = tx.users().create(f.user("bob")).await.unwrap();
+    let carol = tx.users().create(f.user("carol")).await.unwrap();
+    let dave = tx
+        .users()
+        .create(User::new(UserId::generate(), other, parse("dave"), at()))
+        .await
+        .unwrap();
+    for failed in [
+        LoginFailures::none(f.realm, bob.id),
+        LoginFailures::none(f.realm, carol.id),
+        LoginFailures::none(other, dave.id),
+    ] {
+        failures.put(failed).await.unwrap();
+    }
+    assert_eq!(failures.delete_all(f.realm).await.unwrap(), 2);
+    assert_eq!(failures.delete_all(f.realm).await.unwrap(), 0);
+    assert!(failures.get(f.realm, bob.id).await.unwrap().is_none());
+    assert!(failures.get(other, dave.id).await.unwrap().is_some());
 }

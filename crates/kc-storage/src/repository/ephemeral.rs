@@ -31,4 +31,6 @@ pub trait LoginFailureRepository: Send + Sync {
     /// Creates or replaces; the user must exist.
     async fn put(&self, failures: LoginFailures) -> StorageResult<LoginFailures>;
     async fn delete(&self, realm: RealmContext, user: UserId) -> StorageResult<bool>;
+    /// Deletes the failures of every user of the realm; returns how many records there were.
+    async fn delete_all(&self, realm: RealmContext) -> StorageResult<u64>;
 }
