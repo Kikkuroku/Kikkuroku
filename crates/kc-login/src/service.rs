@@ -221,6 +221,11 @@ pub struct LoginService {
 }
 
 impl LoginService {
+    /// The engine running the realms' flows, with its providers.
+    pub fn engine(&self) -> &FlowEngine {
+        &self.engine
+    }
+
     /// With the built-in action links.
     pub fn new(engine: FlowEngine, actions: RequiredActions) -> Self {
         Self {

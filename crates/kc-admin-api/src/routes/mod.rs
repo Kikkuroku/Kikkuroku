@@ -1,3 +1,4 @@
+mod authentication;
 mod client_scopes;
 mod clients;
 mod credentials;
@@ -59,6 +60,7 @@ fn api() -> Api {
         .merge(memberships::routes())
         .merge(events::routes())
         .merge(keys::routes())
+        .merge(authentication::routes())
 }
 
 /// `/admin/v1/realms`.

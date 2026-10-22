@@ -4,6 +4,7 @@
 //! sent back unchanged and are ignored; write-only values (secrets, passwords) never appear in
 //! responses except where documented.
 
+mod authentication;
 mod client;
 mod client_scope;
 mod credential;
@@ -23,6 +24,11 @@ use kc_model::realm::SignatureAlgorithm;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use self::authentication::{
+    FlowBindingsRepresentation, FlowCopy, FlowKindRepresentation, FlowRepresentation,
+    ProviderKindRepresentation, ProviderRepresentation, RequiredActionChange,
+    RequiredActionRepresentation, RequirementRepresentation, StepRepresentation, renumbered,
+};
 pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation, AppliedClient,
     BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientRepresentation,

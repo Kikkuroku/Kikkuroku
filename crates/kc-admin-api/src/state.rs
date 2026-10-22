@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
+use kc_authn::{Registry, builtin};
 use kc_core::EventPublisher;
 use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName};
@@ -42,6 +43,7 @@ pub struct AdminState {
     events: EventPublisher,
     hashing: PasswordHashing,
     backchannel: Arc<dyn BackchannelNotifier>,
+    authenticators: Arc<Registry>,
 }
 
 impl AdminState {
@@ -56,6 +58,17 @@ impl AdminState {
             events: EventPublisher::default(),
             hashing: PasswordHashing::default(),
             backchannel: Arc::new(NoBackchannel),
+            authenticators: Arc::new(builtin::built_in()),
+        }
+    }
+
+    /// The flow step providers flows are checked against: the built-in ones by default, the
+    /// login engine's in a server.
+    #[must_use]
+    pub fn with_authenticators(self, authenticators: Registry) -> Self {
+        Self {
+            authenticators: Arc::new(authenticators),
+            ..self
         }
     }
 
@@ -107,6 +120,10 @@ impl AdminState {
 
     pub(crate) const fn hashing(&self) -> PasswordHashing {
         self.hashing
+    }
+
+    pub(crate) fn authenticators(&self) -> &Registry {
+        &self.authenticators
     }
 
     pub(crate) fn backchannel(&self) -> Arc<dyn BackchannelNotifier> {

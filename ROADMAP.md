@@ -343,8 +343,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       password, reset OTP; brute-force status and unlock per user and realm
 - [x] Sessions and consents: list, end user sessions (with back-channel logout), revoke all
       (`revoked_before`), offline sessions, revoke consents
-- [ ] Authentication: flows CRUD validated against the registry, copy, bindings, required
-      actions (enable, order, config), provider descriptions
+- [x] Authentication: flows CRUD validated against the registry, copy, bindings, required
+      actions (enable, order, config), provider descriptions (ids and kinds; configuration
+      descriptions are open)
 - [x] Keys: public parts, generate, rotate, disable, delete
 - [x] Events: query login events (kind, client, user, time range) and admin events (operation,
       resource, actor, time range) behind `view-events`, event settings; no IP filter
