@@ -105,6 +105,8 @@ pub mod separator {
     pub const PATH: &str = "/";
     /// Between a JSON member and its parent in field paths, e.g. `oidc.grant_types`.
     pub const FIELD: &str = ".";
+    /// Between an attribute's name and value in the `q` filter of user listings.
+    pub const ATTRIBUTE: char = ':';
 }
 
 pub mod limit {

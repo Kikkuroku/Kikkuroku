@@ -360,8 +360,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       before the lookup (no account-existence oracle); `history` and `expire_after` enforced
 - [x] Credential metadata, a client's service-account user, group paths in memberships and
       lookup by path
-- [ ] Missing admin endpoints: users holding a role (client and realm), attribute search, user
-      profile metadata (`readOnly`) and configuration
+- [x] Users holding a role (realm and client roles) and attribute search (`q=name:value`)
+- [ ] Missing admin endpoints: user profile metadata (`readOnly`) and configuration
 - [ ] Subtree admin delegation: resource set `Subtree(GroupId)` bound by id, `AdminTarget` with
       the addressed group or user, `GroupRepository::ancestors` (contract, testkit, backends),
       escalation guards (no granting roles the actor lacks, moves need both subtrees, membership

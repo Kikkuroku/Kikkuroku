@@ -8,6 +8,7 @@ use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_model::{AdminResource, Alias, User, UserId};
 use kc_storage::UserQuery;
 use serde::Deserialize;
+use serde::de::{self, Deserializer};
 
 use super::realm_route;
 use super::roles::{RolePath, find_any as find_role};
@@ -17,9 +18,10 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{Count, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::state::AdminState;
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::{capture, segment, separator};
 
 const SERVICE_ACCOUNT: &str = "service accounts are deleted with their client";
+const INVALID_ATTRIBUTE_FILTER: &str = "expected whitespace-separated name:value pairs";
 
 #[derive(Debug, Deserialize)]
 pub(super) struct UserPath {
@@ -40,6 +42,27 @@ struct UserFilter {
     enabled: Option<bool>,
     email_verified: Option<bool>,
     service_accounts: Option<bool>,
+    /// Keycloak's `q`: whitespace-separated `name:value` pairs.
+    q: Option<AttributeFilter>,
+}
+
+/// Attribute pairs that must all be among the user's attribute values.
+#[derive(Debug, Default)]
+struct AttributeFilter(Vec<(String, String)>);
+
+impl<'de> Deserialize<'de> for AttributeFilter {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        raw.split_whitespace()
+            .map(|pair| {
+                pair.split_once(separator::ATTRIBUTE)
+                    .filter(|(name, value)| !name.is_empty() && !value.is_empty())
+                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .ok_or_else(|| de::Error::custom(INVALID_ATTRIBUTE_FILTER))
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
 }
 
 impl From<UserFilter> for UserQuery {
@@ -53,7 +76,7 @@ impl From<UserFilter> for UserQuery {
             exact: filter.exact.unwrap_or_default(),
             enabled: filter.enabled,
             email_verified: filter.email_verified,
-            attributes: Vec::new(),
+            attributes: filter.q.unwrap_or_default().0,
             include_service_accounts: filter.service_accounts.unwrap_or_default(),
         }
     }

@@ -35,6 +35,8 @@ tenant routes.
 | `GET /users/{id}/credentials` | same; metadata only (`id`, `kind`, `label`, `createdAt`), never secrets |
 | `GET /clients/{id}/service-account-user` | same (`view-clients`), 404 for clients without the client credentials grant |
 | `GET /group-by-path/{path}` | same; also `path` on every group of `GET /users/{id}/groups` |
+| `GET /roles/{name}/users`, `GET /clients/{id}/roles/{name}/users` | `GET /roles/{id}/users`, `GET /clients/{id}/roles/{id}/users`: direct holders, by username, paged; `view-users` |
+| `GET /users?q=name:value …` | same syntax (whitespace-separated pairs, all must match); a pair without `:` is a 400 |
 | `/groups/{id}/role-mappings/realm`, `.../clients/{client}` | `/groups/{id}/role-mappings`, `PUT/DELETE .../role-mappings/{role}` |
 | `/users`, `/users/count` | same filters (`search`, `username`, `email`, `firstName`, `lastName`, `exact`, `enabled`, `emailVerified`, `serviceAccounts`) |
 | `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |

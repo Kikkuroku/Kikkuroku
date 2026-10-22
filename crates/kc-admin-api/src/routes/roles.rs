@@ -13,9 +13,9 @@ use crate::auth::bearer::management_client_id;
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
-use crate::representation::RoleRepresentation;
+use crate::representation::{RoleRepresentation, UserRepresentation};
 use crate::request::{
-    AdminRequest, Change, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm,
+    AdminRequest, Change, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm, ViewUsers,
 };
 use crate::state::AdminState;
 use crate::vocabulary::{capture, segment};
@@ -112,6 +112,7 @@ fn owned_by<O: Owner>(base: &[&str]) -> Router<AdminState> {
             &route(&[capture::ROLE, segment::COMPOSITES]),
             get(composites::<O>),
         )
+        .route(&route(&[capture::ROLE, segment::USERS]), get(users::<O>))
         .route(
             &route(&[capture::ROLE, segment::COMPOSITES, capture::COMPOSITE]),
             put(add_composite::<O>).delete(remove_composite::<O>),
@@ -223,6 +224,27 @@ async fn read<O: Owner>(
     let role = find(&request, container, path.role).await?;
     request.close().await?;
     Ok(Json(RoleRepresentation::from(&role)))
+}
+
+/// The users the role is granted to directly, sorted by username.
+async fn users<O: Owner>(
+    request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
+    Ids(path): Ids<RolePath>,
+    Params(page): Params<PageParams>,
+) -> Result<Json<Paged<UserRepresentation>>, AdminError> {
+    let paging = page.paging()?;
+    let container = O::container(&request, owner).await?;
+    let role = find(&request, container, path.role).await?;
+    let holders = request
+        .tx
+        .users()
+        .users_with_role(request.context(), role.id, paging.probe())
+        .await?;
+    request.close().await?;
+    Ok(Json(
+        paging.finish(holders, |user| UserRepresentation::from(&user)),
+    ))
 }
 
 async fn update<O: Owner>(

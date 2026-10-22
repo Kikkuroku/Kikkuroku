@@ -1,11 +1,12 @@
 mod common;
 
 use axum::http::StatusCode;
+use chrono::Utc;
 use common::{Harness, REALM, TENANT, admin_path};
 use kc_crypto::verify_password;
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::{AdminOperation, AdminResource, CredentialData, UserId};
+use kc_model::{AdminOperation, AdminResource, CredentialData, User, UserId};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -331,4 +332,59 @@ async fn user_viewers_cannot_change_users() {
         .token(TENANT, REALM, &[management::role::MANAGE_USERS])
         .await;
     create(&harness, &manager, json!({"username": "jane"})).await;
+}
+
+#[tokio::test]
+async fn users_are_found_by_attributes_and_by_role() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let jane = tx
+        .users()
+        .create(
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                "jane".parse().unwrap(),
+                Utc::now(),
+            )
+            .with_attribute("phoneNumber", ["123".to_owned()]),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    create(&harness, &admin, json!({"username": "bob"})).await;
+
+    let found = harness
+        .get(&admin_path("/users?q=phoneNumber:123"), &admin)
+        .await;
+    assert_eq!(usernames(&found.body), ["jane"]);
+    let none = harness
+        .get(&admin_path("/users?q=phoneNumber:999"), &admin)
+        .await;
+    assert_eq!(usernames(&none.body), Vec::<String>::new());
+    let malformed = harness
+        .get(&admin_path("/users?q=phoneNumber"), &admin)
+        .await;
+    assert_eq!(malformed.status, StatusCode::BAD_REQUEST);
+
+    let role = harness
+        .post(&admin_path("/roles"), &admin, json!({"name": "auditor"}))
+        .await;
+    let role = role.body["id"].as_str().unwrap().to_owned();
+    let granted = harness
+        .put(
+            &admin_path(&format!("/users/{}/role-mappings/{role}", jane.id)),
+            &admin,
+            json!(null),
+        )
+        .await;
+    assert_eq!(granted.status, StatusCode::NO_CONTENT);
+    let holders = harness
+        .get(&admin_path(&format!("/roles/{role}/users")), &admin)
+        .await;
+    assert_eq!(holders.status, StatusCode::OK);
+    assert_eq!(usernames(&holders.body), ["jane"]);
 }
