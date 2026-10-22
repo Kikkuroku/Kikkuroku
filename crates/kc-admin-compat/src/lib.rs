@@ -2,11 +2,13 @@
 //! Keycloak's paths and representations into calls of the native admin API in the same process,
 //! so authorization, validation and admin events are the native ones.
 
+mod clients;
 mod context;
 mod error;
 mod groups;
 mod mappings;
 mod native;
+mod realm;
 mod roles;
 mod users;
 mod vocabulary;
@@ -23,5 +25,7 @@ pub fn router<S: Clone + Send + Sync + 'static>(native: Router, prefix: &str) ->
         .merge(groups::routes(prefix))
         .merge(roles::routes(prefix))
         .merge(mappings::routes(prefix))
+        .merge(clients::routes(prefix))
+        .merge(realm::routes(prefix))
         .with_state(native)
 }

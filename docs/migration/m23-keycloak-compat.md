@@ -40,5 +40,14 @@ Not supported: credentials given only as hashes (`secretData`/`credentialData`) 
 answer 400; use the import with `keycloak_pbkdf2_hash` instead. `serviceAccountClientId` is not
 filled in.
 
-Realm roles report the realm name as `containerId`. Clients, admin events and the user profile
-follow in the next step of the roadmap item.
+| `GET/POST /clients` (`clientId` exact), `GET/PUT/DELETE /clients/{id}` | native clients as JSON: `publicClient` ↔ `authentication`, `standardFlowEnabled`/`serviceAccountsEnabled` and the `oauth2.device.authorization.grant.enabled`/`standard.token.exchange.enabled` attributes ↔ grant types, `access.token.lifespan` and `post.logout.redirect.uris` (`+`, `##`-separated) ↔ OIDC settings, client scopes by name ↔ bindings by id; `PUT` merges onto a `GET` |
+| `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret`: a fresh secret, `{"type": "secret", "value"}` |
+| `GET /clients/{id}/service-account-user` | same |
+| `GET /admin/realms/{realm}` | `GET` of the realm: `id`, `realm`, `displayName`, `enabled` |
+| `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo` as `yyyy-MM-dd` or epoch milliseconds, `first`, `max`) | `GET /admin-events`; types upper case, `time` in milliseconds, `authDetails` from the actor |
+
+Realm roles report the realm name as `containerId`. `GET /clients/{id}/client-secret` answers
+`501`: secrets are stored hashed, so only a regenerated one can be read (once). The password grant
+(`directAccessGrantsEnabled`) is not supported: it is accepted and reported as `false`. Only the
+first of several `operationTypes`/`resourceTypes` filters is applied. The user profile follows in
+the last step of the roadmap item.

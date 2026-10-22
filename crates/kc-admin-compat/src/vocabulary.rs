@@ -24,6 +24,81 @@ pub(crate) mod segment {
     pub(crate) const COMPOSITE: &str = "composite";
     /// The native effective role mappings.
     pub(crate) const EFFECTIVE: &str = "effective";
+    pub(crate) const CLIENT_SECRET: &str = "client-secret";
+    /// The native secret rotation.
+    pub(crate) const NATIVE_SECRET: &str = "secret";
+    pub(crate) const SERVICE_ACCOUNT_USER: &str = "service-account-user";
+    pub(crate) const CLIENT_SCOPES: &str = "client-scopes";
+    pub(crate) const ADMIN_EVENTS: &str = "admin-events";
+}
+
+/// Members of native clients.
+pub(crate) mod client {
+    pub(crate) const ID: &str = "id";
+    pub(crate) const NAME: &str = "name";
+    pub(crate) const DESCRIPTION: &str = "description";
+    pub(crate) const ENABLED: &str = "enabled";
+    pub(crate) const AUTHENTICATION: &str = "authentication";
+    pub(crate) const METHOD: &str = "method";
+    pub(crate) const PUBLIC: &str = "none";
+    pub(crate) const CLIENT_SECRET: &str = "client_secret";
+    pub(crate) const SECRET: &str = "secret";
+    pub(crate) const CONSENT_REQUIRED: &str = "consentRequired";
+    pub(crate) const FULL_SCOPE_ALLOWED: &str = "fullScopeAllowed";
+    pub(crate) const ROOT_URL: &str = "rootUrl";
+    pub(crate) const HOME_URL: &str = "homeUrl";
+    pub(crate) const CLIENT_SCOPES: &str = "clientScopes";
+    pub(crate) const DEFAULT: &str = "default";
+    pub(crate) const OPTIONAL: &str = "optional";
+    pub(crate) const OIDC: &str = "oidc";
+    pub(crate) const GRANT_TYPES: &str = "grantTypes";
+    pub(crate) const REDIRECT_URIS: &str = "redirectUris";
+    pub(crate) const WEB_ORIGINS: &str = "webOrigins";
+    pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "accessTokenLifespanSeconds";
+    pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
+    pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "postLogoutRedirectUris";
+    pub(crate) const ALSO_REDIRECT_URIS: &str = "also_redirect_uris";
+    pub(crate) const LISTED: &str = "listed";
+    /// Keycloak's `protocol` of every client here.
+    pub(crate) const OPENID_CONNECT: &str = "openid-connect";
+}
+
+/// Members and filters of realms and admin events, native and Keycloak's.
+pub(crate) mod event {
+    pub(crate) const ID: &str = "id";
+    pub(crate) const NAME: &str = "name";
+    pub(crate) const DISPLAY_NAME: &str = "displayName";
+    pub(crate) const ENABLED: &str = "enabled";
+    pub(crate) const TIME: &str = "time";
+    pub(crate) const OPERATION: &str = "operation";
+    pub(crate) const RESOURCE: &str = "resource";
+    pub(crate) const RESOURCE_PATH: &str = "resourcePath";
+    pub(crate) const REPRESENTATION: &str = "representation";
+    pub(crate) const ERROR: &str = "error";
+    pub(crate) const ACTOR: &str = "actor";
+    pub(crate) const REALM_ID: &str = "realmId";
+    pub(crate) const USER_ID: &str = "userId";
+    pub(crate) const IP_ADDRESS: &str = "ipAddress";
+    pub(crate) const FROM: &str = "from";
+    pub(crate) const TO: &str = "to";
+    pub(crate) const OPERATION_TYPES: &str = "operationTypes";
+    pub(crate) const RESOURCE_TYPES: &str = "resourceTypes";
+    pub(crate) const AUTH_USER: &str = "authUser";
+    pub(crate) const DATE_FROM: &str = "dateFrom";
+    pub(crate) const DATE_TO: &str = "dateTo";
+    pub(crate) const DATE_FORMAT: &str = "%Y-%m-%d";
+}
+
+/// Keycloak's client attributes.
+pub(crate) mod attribute {
+    pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "access.token.lifespan";
+    pub(crate) const DEVICE_GRANT: &str = "oauth2.device.authorization.grant.enabled";
+    pub(crate) const TOKEN_EXCHANGE: &str = "standard.token.exchange.enabled";
+    pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "post.logout.redirect.uris";
+    /// In `post.logout.redirect.uris`: the redirect URIs count too.
+    pub(crate) const SAME_AS_REDIRECT_URIS: &str = "+";
+    pub(crate) const LIST_SEPARATOR: &str = "##";
+    pub(crate) const TRUE: &str = "true";
 }
 
 /// Route captures.
