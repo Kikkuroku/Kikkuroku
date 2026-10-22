@@ -105,7 +105,7 @@ grant):
   built-in client ids are refused. Like the bootstrap administrator it is created once and never
   changed by later starts.
 
-Protected built-ins: the `realm-management` client cannot be deleted or renamed, its roles and
+Protected built-ins: the `realm-management` and `admin-cli` clients cannot be deleted or renamed, its roles and
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.
 
