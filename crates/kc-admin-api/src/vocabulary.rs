@@ -68,6 +68,10 @@ pub mod capture {
     pub const SESSION: &str = "{session}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
+    pub const OPEN: &str = "{";
+    /// Opens a capture of the rest of the path.
+    pub const REST_OPEN: &str = "{*";
+    pub const CLOSE: &str = "}";
 }
 
 /// Message keys of field errors that are not policy violations.
@@ -130,6 +134,44 @@ pub mod field {
     pub const MAPPING_CLIENT: &str = "mapping.client";
     pub const MAPPING_NOTE: &str = "mapping.note";
     pub const MAPPING_AUDIENCE: &str = "mapping.audience";
+}
+
+/// Members and values of the OpenAPI document.
+pub mod openapi {
+    pub const VERSION: &str = "3.1.0";
+    pub const TITLE: &str = "keycloak-rs admin API";
+    pub const API_VERSION: &str = "v1";
+    /// Where the generator puts the schemas the operations refer to.
+    pub const DEFINITIONS: &str = "/components/schemas";
+    pub const BEARER: &str = "bearer";
+    pub const HTTP: &str = "http";
+    pub const JWT: &str = "JWT";
+    /// The response every operation may answer with a problem.
+    pub const CLIENT_ERRORS: &str = "4XX";
+    pub const PROBLEM_DESCRIPTION: &str = "An RFC 9457 problem";
+    pub const TYPE: &str = "type";
+    pub const STRING: &str = "string";
+    pub const FORMAT: &str = "format";
+    pub const UUID: &str = "uuid";
+    pub const REQUIRED: &str = "required";
+    pub const PROPERTIES: &str = "properties";
+    /// Replaced by the document's URL in the Swagger UI page.
+    pub const DOCUMENT_URL_MARKER: &str = "__DOCUMENT_URL__";
+}
+
+/// OpenAPI tags grouping the operations of the admin API.
+pub mod tag {
+    pub const REALMS: &str = "realms";
+    pub const SETTINGS: &str = "realm settings";
+    pub const CLIENTS: &str = "clients";
+    pub const CLIENT_SCOPES: &str = "client scopes";
+    pub const REALM_ROLES: &str = "realm roles";
+    pub const CLIENT_ROLES: &str = "client roles";
+    pub const USERS: &str = "users";
+    pub const CREDENTIALS: &str = "credentials";
+    pub const SESSIONS: &str = "sessions and consents";
+    pub const GROUPS: &str = "groups";
+    pub const EVENTS: &str = "events";
 }
 
 /// Members of realm documents named in field errors.

@@ -1,14 +1,15 @@
 use std::future::Future;
 
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{get, put};
-use axum::{Json, Router};
 use kc_model::{AdminResource, Role, RoleContainer, RoleId};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::clients::{self, ClientPath};
 use super::realm_route;
+use crate::api::{Api, Doc, get, put};
 use crate::auth::bearer::management_client_id;
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
@@ -17,13 +18,14 @@ use crate::representation::{RoleRepresentation, UserRepresentation};
 use crate::request::{
     AdminRequest, Change, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm, ViewUsers,
 };
-use crate::state::AdminState;
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::{capture, segment, tag};
 
 const PROTECTED: &str = "built-in roles cannot be deleted or renamed";
 
 /// Who owns the roles below a route, and which permissions guard them.
 pub(super) trait Owner: Send + Sync + 'static {
+    /// The OpenAPI tag of the owner's role operations.
+    const TAG: &'static str;
     type View: Permission;
     type Manage: Permission;
     /// The path parameters naming the owner.
@@ -41,11 +43,12 @@ pub(super) enum RealmRoles {}
 /// Client roles, administered with their client.
 pub(super) enum ClientRoles {}
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct NoOwner {}
 
 impl Owner for RealmRoles {
+    const TAG: &'static str = tag::REALM_ROLES;
     type View = ViewRealm;
     type Manage = ManageRealm;
     type Path = NoOwner;
@@ -59,6 +62,7 @@ impl Owner for RealmRoles {
 }
 
 impl Owner for ClientRoles {
+    const TAG: &'static str = tag::CLIENT_ROLES;
     type View = ViewClients;
     type Manage = ManageClients;
     type Path = ClientPath;
@@ -73,49 +77,86 @@ impl Owner for ClientRoles {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct RolePath {
     pub(super) role: RoleId,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 struct CompositePath {
     composite: RoleId,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct RoleFilter {
     /// Case-insensitive substring of name or description.
     search: Option<String>,
 }
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
-        .merge(owned_by::<RealmRoles>(&[segment::ROLES]))
-        .merge(owned_by::<ClientRoles>(&[
-            segment::CLIENTS,
-            capture::CLIENT,
-            segment::ROLES,
-        ]))
+pub(super) fn routes() -> Api {
+    owned_by::<RealmRoles>(&[segment::ROLES]).merge(owned_by::<ClientRoles>(&[
+        segment::CLIENTS,
+        capture::CLIENT,
+        segment::ROLES,
+    ]))
 }
 
-fn owned_by<O: Owner>(base: &[&str]) -> Router<AdminState> {
+fn owned_by<O: Owner>(base: &[&str]) -> Api {
     let route = |rest: &[&str]| realm_route(&[base, rest].concat());
-    Router::new()
-        .route(&route(&[]), get(list::<O>).post(create::<O>))
+    Api::new(O::TAG)
+        .route(
+            &route(&[]),
+            get(
+                list::<O>,
+                Doc::new("List or search roles")
+                    .query::<RoleFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<RoleRepresentation>>(),
+            )
+            .post(
+                create::<O>,
+                Doc::new("Create a role")
+                    .body::<RoleRepresentation>()
+                    .created::<RoleRepresentation>(),
+            ),
+        )
         .route(
             &route(&[capture::ROLE]),
-            get(read::<O>).put(update::<O>).delete(remove::<O>),
+            get(
+                read::<O>,
+                Doc::new("Read a role").ok::<RoleRepresentation>(),
+            )
+            .put(
+                update::<O>,
+                Doc::new("Update a role")
+                    .body::<RoleRepresentation>()
+                    .ok::<RoleRepresentation>(),
+            )
+            .delete(remove::<O>, Doc::new("Delete a role").no_content()),
         )
         .route(
             &route(&[capture::ROLE, segment::COMPOSITES]),
-            get(composites::<O>),
+            get(
+                composites::<O>,
+                Doc::new("List the role's direct composites").ok::<Vec<RoleRepresentation>>(),
+            ),
         )
-        .route(&route(&[capture::ROLE, segment::USERS]), get(users::<O>))
+        .route(
+            &route(&[capture::ROLE, segment::USERS]),
+            get(
+                users::<O>,
+                Doc::new("List the users holding the role directly")
+                    .query::<PageParams>()
+                    .ok::<Paged<UserRepresentation>>(),
+            ),
+        )
         .route(
             &route(&[capture::ROLE, segment::COMPOSITES, capture::COMPOSITE]),
-            put(add_composite::<O>).delete(remove_composite::<O>),
+            put(add_composite::<O>, Doc::new("Add a composite").no_content()).delete(
+                remove_composite::<O>,
+                Doc::new("Remove a composite").no_content(),
+            ),
         )
 }
 

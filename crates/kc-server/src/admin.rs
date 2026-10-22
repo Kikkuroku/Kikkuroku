@@ -2,14 +2,20 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::Html;
+use axum::routing::get;
+use kc_admin_api::vocabulary::media_type;
 use kc_admin_api::{AdminState, Tenancy};
 use kc_model::{RealmName, TenantName};
+use serde::Serialize;
+use serde_json::Value;
 use url::Url;
 
 use crate::bootstrap::MASTER_REALM;
-use crate::paths::param;
+use crate::paths::{self, param};
 use crate::state::AppState;
-use crate::tenancy::TenantResolution;
+use crate::tenancy::{TenantResolution, UrlTemplate};
 
 /// The server's tenant resolution and issuers, as the admin API sees them; every tenant's
 /// `master` realm administers the tenant, the system tenant's administers all of them.
@@ -61,4 +67,59 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         )
         .with_backchannel(Arc::clone(&state.oidc().backchannel)),
     )
+}
+
+/// Where an OpenAPI document's operations are served.
+const SERVERS: &str = "servers";
+
+/// An OpenAPI server: every tenant's routes, the tenant a variable.
+#[derive(Debug, Serialize)]
+struct Server {
+    url: UrlTemplate,
+    variables: BTreeMap<&'static str, Variable>,
+}
+
+#[derive(Debug, Serialize)]
+struct Variable {
+    default: String,
+}
+
+/// The admin API's OpenAPI document and Swagger UI, as far as the configuration asks for them.
+pub(crate) fn docs(state: &AppState) -> Router<AppState> {
+    let config = state.config();
+    if !(config.admin.openapi || config.admin.swagger_ui) {
+        return Router::new();
+    }
+    let server = Server {
+        url: config
+            .tenancy
+            .resolution
+            .tenant_url_template(&config.http.public_url),
+        variables: BTreeMap::from([(
+            param::TENANT,
+            Variable {
+                default: config.tenancy.system_tenant.to_string(),
+            },
+        )]),
+    };
+    let document = match kc_admin_api::openapi() {
+        Value::Object(members) => Value::Object(
+            members
+                .into_iter()
+                .chain([(SERVERS.to_owned(), serde_json::json!([server]))])
+                .collect(),
+        ),
+        other => other,
+    }
+    .to_string();
+    let openapi = Router::new().route(
+        paths::OPENAPI,
+        get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
+    );
+    if config.admin.swagger_ui {
+        let page = kc_admin_api::swagger_ui(paths::OPENAPI);
+        openapi.route(paths::SWAGGER_UI, get(move || async move { Html(page) }))
+    } else {
+        openapi
+    }
 }

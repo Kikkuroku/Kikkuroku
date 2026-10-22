@@ -1,8 +1,8 @@
-use axum::routing::get;
-use axum::{Json, Router};
+use axum::Json;
 use kc_model::AdminResource;
 
 use super::realm_route;
+use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::Body;
 use crate::representation::settings::{
@@ -14,12 +14,11 @@ use crate::representation::settings::{
 use crate::request::{
     AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
 };
-use crate::state::AdminState;
-use crate::vocabulary::segment;
+use crate::vocabulary::{segment, tag};
+use schemars::JsonSchema;
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
-        .merge(realm_group::<LoginSettingsRepresentation>())
+pub(super) fn routes() -> Api {
+    realm_group::<LoginSettingsRepresentation>()
         .merge(realm_group::<SessionSettingsRepresentation>())
         .merge(realm_group::<TokenSettingsRepresentation>())
         .merge(realm_group::<BruteForceRepresentation>())
@@ -30,16 +29,29 @@ pub(super) fn routes() -> Router<AdminState> {
         .merge(realm_group::<UserProfileRepresentation>())
 }
 
-fn realm_group<G: SettingsGroup>() -> Router<AdminState> {
+fn realm_group<G: SettingsGroup + JsonSchema>() -> Api {
     group::<G, ViewRealm, ManageRealm>()
 }
 
 /// The routes of a settings group, read with `V` and replaced with `M`.
-fn group<G: SettingsGroup, V: Permission + 'static, M: Permission + 'static>() -> Router<AdminState>
+fn group<G, V, M>() -> Api
+where
+    G: SettingsGroup + JsonSchema,
+    V: Permission + 'static,
+    M: Permission + 'static,
 {
-    Router::new().route(
+    Api::new(tag::SETTINGS).route(
         &realm_route(&[segment::SETTINGS, G::SEGMENT]),
-        get(read::<G, V>).put(replace::<G, M>),
+        get(
+            read::<G, V>,
+            Doc::new("Read a group of realm settings").ok::<G>(),
+        )
+        .put(
+            replace::<G, M>,
+            Doc::new("Replace a group of realm settings")
+                .body::<G>()
+                .ok::<G>(),
+        ),
     )
 }
 

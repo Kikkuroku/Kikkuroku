@@ -1,26 +1,35 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{get, put};
-use axum::{Json, Router};
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::AdminResource;
 
 use super::groups::{self, GroupPath};
 use super::realm_route;
 use super::users::{self, UserPath};
+use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::extract::Ids;
 use crate::representation::GroupRepresentation;
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::state::AdminState;
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::{capture, segment, tag};
 
-pub(super) fn routes() -> Router<AdminState> {
+pub(super) fn routes() -> Api {
     let groups = |rest: &[&str]| {
         realm_route(&[&[segment::USERS, capture::USER, segment::GROUPS], rest].concat())
     };
-    Router::new()
-        .route(&groups(&[]), get(list))
-        .route(&groups(&[capture::GROUP]), put(join).delete(leave))
+    Api::new(tag::USERS)
+        .route(
+            &groups(&[]),
+            get(
+                list,
+                Doc::new("List the user's groups").ok::<Vec<GroupRepresentation>>(),
+            ),
+        )
+        .route(
+            &groups(&[capture::GROUP]),
+            put(join, Doc::new("Add the user to a group").no_content())
+                .delete(leave, Doc::new("Remove the user from a group").no_content()),
+        )
 }
 
 /// The realm groups the user is a direct member of, sorted by name, with their paths.

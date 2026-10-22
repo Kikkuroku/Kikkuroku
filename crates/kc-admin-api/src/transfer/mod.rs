@@ -7,6 +7,7 @@ mod document;
 mod plan;
 mod snapshot;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 pub use self::apply::{Target, apply};
@@ -20,7 +21,7 @@ pub use self::snapshot::{GroupPath, RoleKey, Snapshot, group_paths};
 use crate::representation::RealmRepresentation;
 
 /// What an import did, or would do in a dry run.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportReport {
     pub realm: RealmRepresentation,

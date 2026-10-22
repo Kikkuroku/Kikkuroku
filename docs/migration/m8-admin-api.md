@@ -234,6 +234,32 @@ Every error is an RFC 9457 problem (`application/problem+json`):
 JSON type errors name their path (`oidc.redirect_uris[0]`) through `serde_path_to_error`;
 semantic checks report every failing field at once.
 
+## OpenAPI
+
+Keycloak publishes its admin API's OpenAPI document with its documentation; the server serves
+none. Here the server can serve the document of `kc-admin-api`, and Swagger UI for it, when its
+configuration asks for them (`[admin]` in `KC_CONFIG`, or the environment):
+
+| Setting | Effect |
+|---------|--------|
+| `admin.openapi = true` (`KC_ADMIN__OPENAPI=true`) | `GET /admin/v1/openapi.json`: the OpenAPI 3.1 document, with every tenant's routes as its server (`{public_url}/t/{tenant}` in path mode, `{scheme}://{tenant}.{domain}` in host mode; the variable defaults to the system tenant) |
+| `admin.swagger_ui = true` (`KC_ADMIN__SWAGGER_UI=true`) | also `GET /admin/v1/swagger-ui`: a static page loading `swagger-ui-dist` 5.17.14 from jsDelivr with subresource integrity, pointed at the document; the only HTML of the admin API, off by default and not needed for anything else |
+
+Both are outside every tenant and need no token; the operations themselves still need a bearer
+token (Swagger UI's "Authorize").
+
+- The document is built from the same table as the router (`kc_admin_api::api`): every route is
+  registered with its summary, query types, body type and responses, so routes and document
+  cannot drift apart. Paths keep the router's captures (`{*path}` becomes `{path}`); captures
+  holding ids are UUIDs.
+- Schemas are JSON Schema 2020-12, OpenAPI 3.1's own dialect, derived with `schemars` from the
+  serde types themselves (renames, tags, defaults and `deny_unknown_fields` included); tagged
+  enums are `oneOf` with a `const` tag, optional members `["…", "null"]`. Every operation can
+  answer `4XX` with the `Problem` of the errors section.
+- The document is committed as `docs/openapi/admin-v1.json`; a test fails when it is outdated
+  (`UPDATE_OPENAPI=1 cargo test -p kc-admin-api --test openapi` regenerates it) and another
+  sends every documented operation to the router, which must answer 401 without a token.
+
 ## Pagination
 
 Listings take `first` (offset, default 0) and `max` (default 100, at most 1000; anything else
@@ -265,5 +291,5 @@ they touch instead of landing in the system tenant.
   flows, keys,
   event queries, users and groups holding a role.
 - `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
-  Patch for setting groups, keyset cursors, OpenAPI (decision 10), FGAP and
+  Patch for setting groups, keyset cursors, OpenAPI shaped for client generation, FGAP and
   permission-filtered listings, the `admin-api` audience, password history.

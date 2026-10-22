@@ -6,6 +6,7 @@ use kc_model::{
     Alias, Attributes, ClientId, ComponentId, Realm, Secret, SecretHash, Timestamp, User,
     UserEmail, UserId, UserOrigin,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
@@ -17,7 +18,7 @@ const UNKNOWN_ACTION: &str = "unknown or disabled required action";
 
 /// A user, without credentials. Username, e-mail, names and `attributes` are the user's
 /// profile and are validated against the realm's user profile in the admin context.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UserRepresentation {
     /// Read-only.
@@ -52,7 +53,7 @@ pub struct UserRepresentation {
     pub created_at: Option<Timestamp>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",
@@ -72,7 +73,7 @@ pub enum UserOriginRepresentation {
 }
 
 /// A new password for a user.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PasswordReset {
     pub password: Secret,
@@ -82,7 +83,7 @@ pub struct PasswordReset {
 }
 
 /// A password hashed elsewhere, e.g. by the system the user comes from.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PasswordHashImport {
     /// In PHC string format.
@@ -93,21 +94,21 @@ pub struct PasswordHashImport {
 }
 
 /// A password to check against the policy.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PasswordCheck {
     pub password: Secret,
 }
 
 /// The rules a checked password breaks; empty when it is acceptable.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PasswordVerdict {
     pub violations: Vec<FieldError>,
 }
 
 /// A number of matching entities.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Count {
     pub count: u64,
@@ -365,14 +366,14 @@ mod tests {
 
 /// The user's profile as administrators see it: which attributes exist and what they may do
 /// with each. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileMetadataRepresentation {
     /// In display order; hidden attributes are left out.
     pub attributes: Vec<AttributeMetadataRepresentation>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AttributeMetadataRepresentation {
     pub name: String,
@@ -382,7 +383,7 @@ pub struct AttributeMetadataRepresentation {
     pub access: AttributeAccessRepresentation,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttributeAccessRepresentation {
     ReadOnly,

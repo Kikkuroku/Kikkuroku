@@ -4,6 +4,7 @@ use kc_model::{
     Alias, Attributes, ClientIdentifier, GroupName, MapperName, ProvidedSecret, RoleName,
     ScopeName, Secret, SecretHash, Username,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -16,7 +17,7 @@ use crate::representation::{
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
 
 /// The versions of the document format this build reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "u32", into = "u32")]
 pub enum FormatVersion {
     V1,
@@ -43,7 +44,7 @@ impl From<FormatVersion> for u32 {
 
 /// A realm with what it holds. Entities refer to each other by natural keys (scope names,
 /// `clientId`s, role names, group paths, usernames), never by internal ids.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RealmDocument {
     pub version: FormatVersion,
@@ -63,7 +64,7 @@ pub struct RealmDocument {
 }
 
 /// A role by natural key: a realm role, or a role of the client `client`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoleRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,7 +73,7 @@ pub struct RoleRef {
 }
 
 /// Roles by natural key: realm roles by name, client roles by `clientId` and name.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoleRefs {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -104,7 +105,7 @@ impl RoleRefs {
 /// A protocol mapper referring to roles and clients by natural key.
 pub type MapperDocument = ProtocolMapperRepresentation<RoleRef, ClientIdentifier>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientScopeDocument {
     pub name: ScopeName,
@@ -120,7 +121,7 @@ pub struct ClientScopeDocument {
     pub scope_mappings: RoleRefs,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoleDocument {
     pub name: RoleName,
@@ -133,7 +134,7 @@ pub struct RoleDocument {
 }
 
 /// A client with its roles, mappers and scope mappings.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientDocument {
     pub client_id: ClientIdentifier,
@@ -171,7 +172,7 @@ pub struct ClientDocument {
 
 /// How a client authenticates. Unlike the admin API's representation, a document carries the
 /// secret of a client using one.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "method",
     rename_all = "snake_case",
@@ -207,7 +208,7 @@ impl From<ClientAuthenticationDocument> for ClientAuthenticationRepresentation {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupDocument {
     pub name: GroupName,
@@ -223,7 +224,7 @@ pub struct GroupDocument {
 
 /// A user, validated by the realm's user profile like one created through the admin API, but
 /// without the realm's default required actions and groups.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UserDocument {
     pub username: Username,
@@ -252,7 +253,7 @@ pub struct UserDocument {
 
 /// A user's password: `{"hash"}` hashed elsewhere, or `{"value"}` in plain text, which the
 /// realm's password policy checks and the server hashes on import.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum PasswordDocument {
     Hashed(HashedPassword),
@@ -270,7 +271,7 @@ impl PasswordDocument {
 }
 
 /// A password hash in PHC string format; only hashes a built-in verifier takes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HashedPassword {
     pub hash: SecretHash,
@@ -278,7 +279,7 @@ pub struct HashedPassword {
     pub temporary: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlainPassword {
     pub value: Secret,

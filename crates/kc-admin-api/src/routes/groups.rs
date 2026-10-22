@@ -1,30 +1,30 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{get, put};
-use axum::{Json, Router};
 use futures::future::BoxFuture;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{AdminResource, Group, GroupId};
 use kc_storage::{GroupParent, Page};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
 use super::roles::{RolePath, find_any as find_role};
+use crate::api::{Api, Doc, get, put};
 use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::state::AdminState;
-use crate::vocabulary::{capture, field, segment};
+use crate::vocabulary::{capture, field, segment, tag};
 
 const UNKNOWN_PARENT: &str = "unknown group";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct GroupPath {
     pub(super) group: GroupId,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 struct PathLookup {
     /// `/`-separated names from the root; leading and doubled slashes are ignored.
     path: String,
@@ -79,28 +79,89 @@ fn descend<'a, P: Send + Sync>(
     })
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct GroupFilter {
     /// Case-insensitive substring of the name.
     search: Option<String>,
 }
 
-pub(super) fn routes() -> Router<AdminState> {
+pub(super) fn routes() -> Api {
     let group = |rest: &[&str]| realm_route(&[&[segment::GROUPS, capture::GROUP], rest].concat());
-    Router::new()
+    Api::new(tag::GROUPS)
         .route(
             &realm_route(&[segment::GROUP_BY_PATH, capture::PATH]),
-            get(by_path),
+            get(
+                by_path,
+                Doc::new("Read a group by its path").ok::<GroupRepresentation>(),
+            ),
         )
-        .route(&realm_route(&[segment::GROUPS]), get(list).post(create))
-        .route(&group(&[]), get(read).put(update).delete(remove))
-        .route(&group(&[segment::CHILDREN]), get(children))
-        .route(&group(&[segment::MEMBERS]), get(members))
-        .route(&group(&[segment::ROLE_MAPPINGS]), get(role_mappings))
+        .route(
+            &realm_route(&[segment::GROUPS]),
+            get(
+                list,
+                Doc::new("List or search top-level groups")
+                    .query::<GroupFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<GroupRepresentation>>(),
+            )
+            .post(
+                create,
+                Doc::new("Create a group")
+                    .body::<GroupRepresentation>()
+                    .created::<GroupRepresentation>(),
+            ),
+        )
+        .route(
+            &group(&[]),
+            get(read, Doc::new("Read a group").ok::<GroupRepresentation>())
+                .put(
+                    update,
+                    Doc::new("Update or move a group")
+                        .body::<GroupRepresentation>()
+                        .ok::<GroupRepresentation>(),
+                )
+                .delete(
+                    remove,
+                    Doc::new("Delete a group with its subgroups").no_content(),
+                ),
+        )
+        .route(
+            &group(&[segment::CHILDREN]),
+            get(
+                children,
+                Doc::new("List a group's subgroups")
+                    .query::<GroupFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<GroupRepresentation>>(),
+            ),
+        )
+        .route(
+            &group(&[segment::MEMBERS]),
+            get(
+                members,
+                Doc::new("List a group's members")
+                    .query::<PageParams>()
+                    .ok::<Paged<UserRepresentation>>(),
+            ),
+        )
+        .route(
+            &group(&[segment::ROLE_MAPPINGS]),
+            get(
+                role_mappings,
+                Doc::new("List the roles granted to the group").ok::<Vec<RoleRepresentation>>(),
+            ),
+        )
         .route(
             &group(&[segment::ROLE_MAPPINGS, capture::ROLE]),
-            put(grant_role).delete(revoke_role),
+            put(
+                grant_role,
+                Doc::new("Grant a role to the group").no_content(),
+            )
+            .delete(
+                revoke_role,
+                Doc::new("Revoke a role from the group").no_content(),
+            ),
         )
 }
 

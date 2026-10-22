@@ -1,24 +1,37 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{delete, get};
-use axum::{Json, Router};
 use kc_model::{AdminResource, LoginFailures};
 
 use super::realm_route;
 use super::users::{self, UserPath, user_route};
+use crate::api::{Api, Doc, delete, get};
 use crate::error::AdminError;
 use crate::extract::Ids;
 use crate::representation::LoginFailuresRepresentation;
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::state::AdminState;
-use crate::vocabulary::segment;
+use crate::vocabulary::{segment, tag};
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
+pub(super) fn routes() -> Api {
+    Api::new(tag::USERS)
         .route(
             &user_route(&[segment::LOGIN_FAILURES]),
-            get(read).delete(clear),
+            get(
+                read,
+                Doc::new("Read the user's failed logins").ok::<LoginFailuresRepresentation>(),
+            )
+            .delete(
+                clear,
+                Doc::new("Forget the user's failed logins, ending a temporary lockout")
+                    .no_content(),
+            ),
         )
-        .route(&realm_route(&[segment::LOGIN_FAILURES]), delete(clear_all))
+        .route(
+            &realm_route(&[segment::LOGIN_FAILURES]),
+            delete(
+                clear_all,
+                Doc::new("Forget the failed logins of every user").no_content(),
+            ),
+        )
 }
 
 /// The user's failed logins; all counters are zero when there are none.

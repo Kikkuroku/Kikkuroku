@@ -17,6 +17,8 @@ mod ids;
 mod key;
 mod localized_texts;
 mod names;
+#[cfg(feature = "openapi")]
+mod openapi;
 mod organization;
 mod protocol_mapper;
 pub mod realm;

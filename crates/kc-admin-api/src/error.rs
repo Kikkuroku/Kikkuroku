@@ -10,6 +10,7 @@ use kc_core::{PasswordChangeError, PolicyViolation};
 use kc_crypto::CryptoError;
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Denied;
@@ -37,7 +38,7 @@ mod challenge {
 
 /// A request field that failed validation: its JSON path (`oidc.redirect_uris[0]`) and why.
 /// User profile errors carry a message key (Keycloak's) and its arguments instead of text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FieldError {
     pub field: String,
@@ -146,9 +147,9 @@ struct Repr {
     challenge: Option<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct Problem<'a> {
+pub(crate) struct Problem<'a> {
     #[serde(rename = "type")]
     type_uri: &'static str,
     title: &'a str,

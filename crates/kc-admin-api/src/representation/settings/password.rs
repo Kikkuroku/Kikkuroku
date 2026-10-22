@@ -3,6 +3,7 @@ use std::num::NonZeroU32;
 use kc_model::Realm;
 use kc_model::realm::{CredentialPolicies, PasswordPolicy};
 use regex::Regex;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -13,7 +14,7 @@ use crate::vocabulary::{field, settings};
 const BELOW_MIN_LENGTH: &str = "must not be below min_length";
 
 /// `None`: no such rule.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct PasswordPolicyRepresentation {
     pub min_length: Option<NonZeroU32>,

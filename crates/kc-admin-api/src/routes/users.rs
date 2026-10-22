@@ -1,17 +1,18 @@
 use std::collections::BTreeSet;
 
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{get, put};
-use axum::{Json, Router};
 use kc_core::effective_roles;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_model::{AdminResource, Alias, User, UserId};
 use kc_storage::UserQuery;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::de::{self, Deserializer};
 
 use super::realm_route;
 use super::roles::{RolePath, find_any as find_role};
+use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
@@ -19,21 +20,20 @@ use crate::representation::{
     Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::state::AdminState;
 use crate::vocabulary::limit::MAX_ATTRIBUTE_FILTERS;
-use crate::vocabulary::{capture, segment, separator};
+use crate::vocabulary::{capture, segment, separator, tag};
 
 const SERVICE_ACCOUNT: &str = "service accounts are deleted with their client";
 const INVALID_ATTRIBUTE_FILTER: &str = "expected whitespace-separated name:value pairs";
 const TOO_MANY_ATTRIBUTE_FILTERS: &str = "too many name:value pairs";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct UserPath {
     pub(super) user: UserId,
 }
 
 /// Text filters match case-insensitive substrings, or whole values with `exact`.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct UserFilter {
     /// Matches username, e-mail, first or last name.
@@ -53,6 +53,19 @@ struct UserFilter {
 /// Attribute pairs that must all be among the user's attribute values.
 #[derive(Debug, Default)]
 struct AttributeFilter(Vec<(String, String)>);
+
+impl JsonSchema for AttributeFilter {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        stringify!(AttributeFilter).into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "description": "whitespace-separated name:value pairs that must all match"
+        })
+    }
+}
 
 impl<'de> Deserialize<'de> for AttributeFilter {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -97,21 +110,75 @@ pub(super) fn user_route(rest: &[&str]) -> String {
     realm_route(&[&[segment::USERS, capture::USER], rest].concat())
 }
 
-pub(super) fn routes() -> Router<AdminState> {
+pub(super) fn routes() -> Api {
     let user = user_route;
-    Router::new()
-        .route(&realm_route(&[segment::USERS]), get(list).post(create))
-        .route(&realm_route(&[segment::USERS, segment::COUNT]), get(count))
-        .route(&user(&[]), get(read).put(update).delete(remove))
-        .route(&user(&[segment::PROFILE]), get(profile))
-        .route(&user(&[segment::ROLE_MAPPINGS]), get(role_mappings))
+    Api::new(tag::USERS)
+        .route(
+            &realm_route(&[segment::USERS]),
+            get(
+                list,
+                Doc::new("List or search users")
+                    .query::<UserFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<UserRepresentation>>(),
+            )
+            .post(
+                create,
+                Doc::new("Create a user, validated by the user profile")
+                    .body::<UserRepresentation>()
+                    .created::<UserRepresentation>(),
+            ),
+        )
+        .route(
+            &realm_route(&[segment::USERS, segment::COUNT]),
+            get(
+                count,
+                Doc::new("Count users").query::<UserFilter>().ok::<Count>(),
+            ),
+        )
+        .route(
+            &user(&[]),
+            get(read, Doc::new("Read a user").ok::<UserRepresentation>())
+                .put(
+                    update,
+                    Doc::new("Update a user")
+                        .body::<UserRepresentation>()
+                        .ok::<UserRepresentation>(),
+                )
+                .delete(remove, Doc::new("Delete a user").no_content()),
+        )
+        .route(
+            &user(&[segment::PROFILE]),
+            get(
+                profile,
+                Doc::new("Read the user's profile metadata").ok::<ProfileMetadataRepresentation>(),
+            ),
+        )
+        .route(
+            &user(&[segment::ROLE_MAPPINGS]),
+            get(
+                role_mappings,
+                Doc::new("List the roles granted to the user directly")
+                    .ok::<Vec<RoleRepresentation>>(),
+            ),
+        )
         .route(
             &user(&[segment::ROLE_MAPPINGS, segment::EFFECTIVE]),
-            get(effective_role_mappings),
+            get(
+                effective_role_mappings,
+                Doc::new("List the user's effective roles").ok::<Vec<RoleRepresentation>>(),
+            ),
         )
         .route(
             &user(&[segment::ROLE_MAPPINGS, capture::ROLE]),
-            put(grant_role).delete(revoke_role),
+            put(
+                grant_role,
+                Doc::new("Grant a role to the user").no_content(),
+            )
+            .delete(
+                revoke_role,
+                Doc::new("Revoke a role from the user").no_content(),
+            ),
         )
 }
 

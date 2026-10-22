@@ -9,6 +9,7 @@ use kc_model::{
     ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
     WebOrigins,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -24,7 +25,7 @@ const SECRET_REQUIRED: &str = "a client starting to use a secret needs one here"
 
 /// A client. `authentication` never contains secrets: a secret is generated when a client
 /// starts using secret authentication and returned once, next to the representation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientRepresentation {
     /// Read-only.
@@ -62,7 +63,7 @@ pub struct ClientRepresentation {
     pub revoked_before: Option<Timestamp>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "method",
     rename_all = "snake_case",
@@ -93,7 +94,7 @@ pub enum ClientAuthenticationRepresentation {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ScopeBindingRepresentation {
     /// Always applied.
@@ -102,7 +103,7 @@ pub enum ScopeBindingRepresentation {
     Optional,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -146,7 +147,7 @@ pub struct OidcRepresentation {
     pub impersonation: ImpersonationRepresentation,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ImpersonationRepresentation {
     #[default]
@@ -154,7 +155,7 @@ pub enum ImpersonationRepresentation {
     Enabled,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PostLogoutRedirectsRepresentation {
     #[default]
@@ -162,7 +163,7 @@ pub enum PostLogoutRedirectsRepresentation {
     AlsoRedirectUris,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessTokenProfileRepresentation {
     #[default]
@@ -170,7 +171,7 @@ pub enum AccessTokenProfileRepresentation {
     KeycloakCompatible,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessTokenFormatRepresentation {
     #[default]
@@ -179,7 +180,7 @@ pub enum AccessTokenFormatRepresentation {
     Lightweight,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BackchannelLogoutRepresentation {
     pub url: Url,
@@ -199,7 +200,7 @@ pub struct AppliedClient {
 }
 
 /// A client's newly generated secret, shown once.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientSecretResponse {
     pub secret: Secret,
@@ -208,7 +209,7 @@ pub struct ClientSecretResponse {
 }
 
 /// A created or updated client, with its secret when one was generated.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientResponse {
     #[serde(flatten)]

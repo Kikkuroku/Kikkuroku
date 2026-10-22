@@ -11,6 +11,21 @@ macro_rules! define_ids {
         #[serde(transparent)]
         pub struct $name(Uuid);
 
+        #[cfg(feature = "openapi")]
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+
+            fn inline_schema() -> bool {
+                true
+            }
+
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "type": "string", "format": "uuid" })
+            }
+        }
+
         impl $name {
             /// A fresh, time-ordered id. Impure (clock + randomness): call it at the edges.
             #[must_use]

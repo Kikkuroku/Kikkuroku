@@ -13,6 +13,7 @@ use kc_model::{
     Client, ClientIdentifier, ClientScope, Credential, Group, GroupId, Role, RoleId, RoleName,
     ScopeName, Secret, Timestamp, User, UserId, Username,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use self::entities::Context;
@@ -24,7 +25,7 @@ use crate::vocabulary::derivation;
 use crate::vocabulary::separator::{INDEX_CLOSE, INDEX_OPEN};
 
 /// What an import does with a document entity whose natural key the realm already holds.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportStrategy {
     /// Refuse the import.
@@ -70,7 +71,7 @@ pub enum Step {
 }
 
 /// A document entity by natural key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(
     tag = "kind",
     rename_all = "snake_case",

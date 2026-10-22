@@ -19,6 +19,7 @@ mod user;
 use std::time::Duration;
 
 use kc_model::realm::SignatureAlgorithm;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use self::client::{
@@ -73,7 +74,9 @@ pub(crate) fn positive(field: &str, seconds: u64) -> Option<FieldError> {
 }
 
 /// JWS algorithms (RFC 7518) tokens may be signed with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 pub enum SigningAlgorithm {
     #[serde(rename = "RS256")]
     Rs256,

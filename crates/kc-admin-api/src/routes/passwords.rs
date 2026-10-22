@@ -1,31 +1,48 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{post, put};
-use axum::{Json, Router};
 use kc_core::{PasswordChange, PolicyViolation, change_password, password_violations};
 use kc_crypto::verifiable_password_hash;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{AdminResource, Alias, Realm, User, UserId};
 
 use super::users::{self, UserPath, user_route};
+use crate::api::{Api, Doc, post, put};
 use crate::error::{AdminError, FieldError, FieldErrors, policy_error};
 use crate::extract::{Body, Ids};
 use crate::representation::{PasswordCheck, PasswordHashImport, PasswordReset, PasswordVerdict};
 use crate::request::{AdminRequest, Change, ManageUsers};
-use crate::state::AdminState;
-use crate::vocabulary::{field, message, segment};
+use crate::vocabulary::{field, message, segment, tag};
 
 const SERVICE_ACCOUNT: &str = "service accounts have no password";
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
-        .route(&user_route(&[segment::PASSWORD]), put(set_password))
+pub(super) fn routes() -> Api {
+    Api::new(tag::CREDENTIALS)
+        .route(
+            &user_route(&[segment::PASSWORD]),
+            put(
+                set_password,
+                Doc::new("Set the user's password, checked against the password policy")
+                    .body::<PasswordReset>()
+                    .no_content(),
+            ),
+        )
         .route(
             &user_route(&[segment::PASSWORD_HASH]),
-            put(import_password_hash),
+            put(
+                import_password_hash,
+                Doc::new("Set a password hashed elsewhere")
+                    .body::<PasswordHashImport>()
+                    .no_content(),
+            ),
         )
         .route(
             &user_route(&[segment::PASSWORD, segment::VALIDATE]),
-            post(validate_password),
+            post(
+                validate_password,
+                Doc::new("Check a password against the password policy without setting it")
+                    .body::<PasswordCheck>()
+                    .ok::<PasswordVerdict>(),
+            ),
         )
 }
 

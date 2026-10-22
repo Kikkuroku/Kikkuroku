@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use kc_model::realm::{ActionTokenLifespans, RefreshTokenPolicy, TokenSettings};
 use kc_model::{Alias, Realm, Timestamp};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -9,7 +10,7 @@ use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{SigningAlgorithm, from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct TokenSettingsRepresentation {
     pub signature_algorithm: SigningAlgorithm,
@@ -23,7 +24,7 @@ pub struct TokenSettingsRepresentation {
     pub revoked_before: Option<Timestamp>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "policy",
     rename_all = "snake_case",
@@ -41,7 +42,7 @@ pub enum RefreshTokensRepresentation {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ActionTokensRepresentation {
     pub admin_issued_seconds: u64,

@@ -1,18 +1,28 @@
-use axum::routing::get;
-use axum::{Json, Router};
+use axum::Json;
 use kc_model::AdminResource;
 
 use super::realm_route;
+use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::Body;
 use crate::representation::RealmRepresentation;
 use crate::request::{AdminRequest, Change, ManageRealm, REALM_PATH, ViewRealm};
-use crate::state::AdminState;
+use crate::vocabulary::tag;
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new().route(
+pub(super) fn routes() -> Api {
+    Api::new(tag::REALMS).route(
         &realm_route(&[]),
-        get(read).put(update).delete(super::realms::remove),
+        get(read, Doc::new("Read the realm").ok::<RealmRepresentation>())
+            .put(
+                update,
+                Doc::new("Update the realm's identity and switches")
+                    .body::<RealmRepresentation>()
+                    .ok::<RealmRepresentation>(),
+            )
+            .delete(
+                super::realms::remove,
+                Doc::new("Delete the realm with everything in it").no_content(),
+            ),
     )
 }
 

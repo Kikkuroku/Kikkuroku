@@ -1,23 +1,23 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::post;
-use axum::{Json, Router};
 use kc_core::{RealmBlueprint, create_realm, default_keys};
 use kc_model::{AdminResource, Realm, RealmId};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realms::realm_path;
 use super::tenant_route;
+use crate::api::{Api, Doc, post};
 use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Params};
 use crate::representation::RealmRepresentation;
 use crate::request::{Change, ManageRealms, TenantRequest};
-use crate::state::AdminState;
 use crate::transfer::{ImportReport, ImportStrategy, RealmDocument, Snapshot, Target, apply, plan};
-use crate::vocabulary::{document as member, segment, separator};
+use crate::vocabulary::{document as member, segment, separator, tag};
 
 const NAME_REQUIRED: &str = "an imported realm needs a name";
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ImportOptions {
     #[serde(default)]
@@ -27,8 +27,20 @@ struct ImportOptions {
     dry_run: bool,
 }
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new().route(&tenant_route(&[segment::REALM_IMPORTS]), post(import))
+pub(super) fn routes() -> Api {
+    Api::new(tag::REALMS).route(
+        &tenant_route(&[segment::REALM_IMPORTS]),
+        post(
+            import,
+            Doc::new(
+                "Create a realm from a realm document in one transaction; a dry run keeps nothing",
+            )
+            .query::<ImportOptions>()
+            .body::<RealmDocument>()
+            .created::<ImportReport>()
+            .ok::<ImportReport>(),
+        ),
+    )
 }
 
 /// A new realm from the blueprint, filled with what `document` holds, in one transaction: either
