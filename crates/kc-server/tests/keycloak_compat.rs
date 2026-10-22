@@ -6,10 +6,14 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, LOCATION};
 use axum::http::{Method, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
-use kc_model::ProvidedSecret;
+use std::sync::Arc;
+
+use kc_crypto::verify_password;
+use kc_model::{CredentialData, ProvidedSecret, Realm, SecretHash, Tenant};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{AdminClientConfig, BootstrapConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_storage::Store;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -23,6 +27,9 @@ const FORM: &str = "application/x-www-form-urlencoded";
 struct Server {
     app: Router,
     token: String,
+    store: Arc<dyn Store>,
+    tenant: Tenant,
+    realm: Realm,
 }
 
 struct Answer {
@@ -44,7 +51,7 @@ impl Server {
             },
             ..ServerConfig::default()
         };
-        bootstrap(
+        let (tenant, realm) = bootstrap(
             store.as_ref(),
             &config.tenancy.system_tenant,
             &config.bootstrap,
@@ -52,7 +59,7 @@ impl Server {
         )
         .await
         .unwrap();
-        let app = app(AppState::new(store, config));
+        let app = app(AppState::new(store.clone(), config));
         let token = Self::send_on(
             &app,
             Request::post(format!("{REALM}/token"))
@@ -67,7 +74,42 @@ impl Server {
             .as_str()
             .unwrap()
             .to_owned();
-        Self { app, token }
+        Self {
+            app,
+            token,
+            store,
+            tenant,
+            realm,
+        }
+    }
+
+    async fn client_credentials(&self, client_id: &str, secret: &str) -> Answer {
+        Self::send_on(
+            &self.app,
+            Request::post(format!("{REALM}/token"))
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from(format!(
+                    "grant_type=client_credentials&client_id={client_id}&client_secret={secret}"
+                )))
+                .unwrap(),
+        )
+        .await
+    }
+
+    async fn stored_password(&self, user: &str) -> SecretHash {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let credentials = tx
+            .credentials()
+            .list_for_user(self.realm.context(), user.parse().unwrap())
+            .await
+            .unwrap();
+        credentials
+            .into_iter()
+            .find_map(|credential| match credential.data {
+                CredentialData::Password(hash) => Some(hash),
+                _ => None,
+            })
+            .unwrap()
     }
 
     async fn send_on(app: &Router, request: Request<Body>) -> Answer {
@@ -604,4 +646,101 @@ async fn keycloak_clients_configure_the_user_profile() {
         .unwrap();
     assert_eq!(metadata["readOnly"], false);
     assert_eq!(read.body["attributes"]["phoneNumber"], json!(["+48 1"]));
+}
+
+#[tokio::test]
+async fn keycloak_exports_move_in_with_their_secrets_and_password_hashes() {
+    let server = Server::new().await;
+    let secret = "a-keycloak-client-secret-of-40-characters";
+    let client = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": "moved",
+                "publicClient": false,
+                "secret": secret,
+                "serviceAccountsEnabled": true,
+                "standardFlowEnabled": false,
+            })),
+        )
+        .await;
+    assert_eq!(client.status, StatusCode::CREATED, "{}", client.body);
+    let token = server.client_credentials("moved", secret).await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+    let id = client
+        .location
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(read.body.get("secret"), None);
+    let short = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({"clientId": "short", "publicClient": false, "secret": "short"})),
+        )
+        .await;
+    assert_eq!(short.status, StatusCode::BAD_REQUEST);
+
+    let pbkdf2 = json!({
+        "type": "password",
+        "secretData": json!({
+            "value": "DjBpxqMC4ZP7orLp1w4mtxMnr4DjXCdhKt7BwSr1ncMlI4YqJMpzOWaLkgkX+ht8ONv4DZ5Wmog5VnKVmD9eHA==",
+            "salt": "a2V5Y2xvYWstc2FsdC0xNg==",
+            "additionalParameters": {},
+        })
+        .to_string(),
+        "credentialData": json!({
+            "hashIterations": 27500,
+            "algorithm": "pbkdf2-sha256",
+            "additionalParameters": {},
+        })
+        .to_string(),
+    });
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/users"),
+            Some(json!({"username": "moved", "enabled": true, "credentials": [pbkdf2]})),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let user = created
+        .location
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    let hash = server.stored_password(&user).await;
+    assert!(verify_password(&hash, "Imported-horse-1"));
+    assert!(!verify_password(&hash, "Imported-horse-2"));
+
+    let sha1 = json!({
+        "type": "password",
+        "secretData": json!({"value": "AAAA", "salt": "AAAA"}).to_string(),
+        "credentialData": json!({"hashIterations": 1, "algorithm": "pbkdf2"}).to_string(),
+    });
+    let refused = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/users"),
+            Some(json!({"username": "legacy", "credentials": [sha1]})),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    let missing = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/users?username=legacy"),
+            None,
+        )
+        .await;
+    assert_eq!(missing.body, json!([]));
 }

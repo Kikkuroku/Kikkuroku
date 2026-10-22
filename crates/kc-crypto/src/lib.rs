@@ -3,6 +3,7 @@ mod error;
 mod jwk;
 mod jws;
 mod key;
+mod keycloak;
 mod keyring;
 pub mod otp;
 mod password;
@@ -19,12 +20,11 @@ pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
 pub use jwk::{EcCurve, Jwk, JwkParams, JwkSet, OkpCurve};
 pub use jws::{JwsHeader, UnverifiedJws, VerificationKey, sign};
 pub use key::{SigningKey, generate_key};
+pub use keycloak::KeycloakPassword;
 pub use keyring::KeyRing;
 pub use password::{PasswordHashing, verifiable_password_hash, verify_password};
 pub use random::{random_bytes, random_token};
 pub use recovery::{generate_recovery_codes, hash_recovery_code, verify_recovery_code};
 pub use secret::{generate_secret, hash_secret, verify_secret};
 pub use token_hash::{s256_challenge, token_hash};
-pub use verifier::{
-    Argon2Verifier, HashVerifier, HashVerifiers, Pbkdf2Verifier, keycloak_pbkdf2_hash,
-};
+pub use verifier::{Argon2Verifier, HashVerifier, HashVerifiers, Pbkdf2Verifier};

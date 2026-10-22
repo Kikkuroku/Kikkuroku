@@ -4,6 +4,7 @@
 
 mod clients;
 mod context;
+mod credentials;
 mod error;
 mod groups;
 mod json;
@@ -24,6 +25,7 @@ pub use error::CompatError;
 /// prefix.
 pub fn router<S: Clone + Send + Sync + 'static>(native: Router, prefix: &str) -> Router<S> {
     users::routes(prefix)
+        .merge(credentials::routes(prefix))
         .merge(groups::routes(prefix))
         .merge(roles::routes(prefix))
         .merge(mappings::routes(prefix))
