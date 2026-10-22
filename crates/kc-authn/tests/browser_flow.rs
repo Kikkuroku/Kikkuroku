@@ -76,6 +76,18 @@ async fn outdated_password_hashes_are_replaced_after_a_login() {
     assert!(!PasswordHashing::default().needs_rehash(hash));
     assert!(verify_password(hash, PASSWORD));
     assert_eq!(rehashed.version, outdated.version + 1);
+
+    let again = f.run(f.session(&[]), None, None).await;
+    f.run(again.session, Some(credentials(PASSWORD)), None)
+        .await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let current = password_credential(
+        tx.credentials()
+            .list_for_user(realm, user.id)
+            .await
+            .unwrap(),
+    );
+    assert_eq!(current.version, rehashed.version);
 }
 
 /// Parameters of an older deployment.

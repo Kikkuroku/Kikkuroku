@@ -7,7 +7,6 @@ use kc_model::realm::BruteForceProtection;
 use kc_model::{
     Credential, CredentialData, CredentialKind, Email, LoginFailures, SecretHash, User, Username,
 };
-use kc_storage::ErrorKind as StorageErrorKind;
 
 use super::webauthn::{
     conditional_passkey, passkey_verified, signed_in_with_passkey, verify_assertion,
@@ -194,8 +193,8 @@ pub(super) async fn check_password(
     Ok(Ok(user))
 }
 
-/// Replaces a hash made with outdated parameters once the password is known to be right. A
-/// concurrent login that rehashed first wins.
+/// Replaces a hash made with outdated parameters once the password is known to be right. When a
+/// concurrent login rewrites the credential first, its hash stays and this login goes on.
 async fn rehash(ctx: &StepContext<'_>, credential: Credential, password: &str) -> AuthResult<()> {
     let hash = hash_password(password.to_owned()).await?;
     let updated = Credential {
@@ -203,7 +202,7 @@ async fn rehash(ctx: &StepContext<'_>, credential: Credential, password: &str) -
         ..credential
     };
     match ctx.tx.credentials().update(updated).await {
-        Err(err) if err.kind() != StorageErrorKind::StaleVersion => Err(err.into()),
+        Err(err) if !err.is_retryable() => Err(err.into()),
         _ => Ok(()),
     }
 }
