@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
-use axum::routing::{get, post, put};
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use kc_core::effective_roles;
 use kc_core::user_profile::{NewUser, ProfileTarget};
@@ -92,8 +92,13 @@ impl From<UserFilter> for UserQuery {
     }
 }
 
+/// `/admin/v1/realms/{realm}/users/{user}` followed by `rest`.
+pub(super) fn user_route(rest: &[&str]) -> String {
+    realm_route(&[&[segment::USERS, capture::USER], rest].concat())
+}
+
 pub(super) fn routes() -> Router<AdminState> {
-    let user = |rest: &[&str]| realm_route(&[&[segment::USERS, capture::USER], rest].concat());
+    let user = user_route;
     Router::new()
         .route(&realm_route(&[segment::USERS]), get(list).post(create))
         .route(&realm_route(&[segment::USERS, segment::COUNT]), get(count))
@@ -107,22 +112,6 @@ pub(super) fn routes() -> Router<AdminState> {
         .route(
             &user(&[segment::ROLE_MAPPINGS, capture::ROLE]),
             put(grant_role).delete(revoke_role),
-        )
-        .route(
-            &user(&[segment::PASSWORD]),
-            put(super::credentials::set_password),
-        )
-        .route(
-            &user(&[segment::PASSWORD_HASH]),
-            put(super::credentials::import_password_hash),
-        )
-        .route(
-            &user(&[segment::CREDENTIALS]),
-            get(super::credentials::list_credentials),
-        )
-        .route(
-            &user(&[segment::PASSWORD, segment::VALIDATE]),
-            post(super::credentials::validate_password),
         )
 }
 

@@ -22,6 +22,8 @@ pub mod segment {
     pub const PASSWORD_HASH: &str = "password-hash";
     pub const EVENTS: &str = "events";
     pub const CREDENTIALS: &str = "credentials";
+    pub const LABEL: &str = "label";
+    pub const LOGIN_FAILURES: &str = "login-failures";
     pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
@@ -56,6 +58,7 @@ pub mod capture {
     pub const COMPOSITE: &str = "{composite}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
+    pub const CREDENTIAL: &str = "{credential}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
 }
@@ -64,6 +67,8 @@ pub mod capture {
 pub mod message {
     pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
     pub const UNSUPPORTED_PASSWORD_HASH: &str = "unsupportedPasswordHashMessage";
+    pub const MISSING_CREDENTIAL_LABEL: &str = "missingCredentialLabel";
+    pub const CREDENTIAL_LABEL_TOO_LONG: &str = "credentialLabelTooLongMessage";
 }
 
 /// JSON members named in field errors.
@@ -87,6 +92,7 @@ pub mod field {
     pub const PARENT_ID: &str = "parentId";
     pub const PASSWORD: &str = "password";
     pub const HASH: &str = "hash";
+    pub const LABEL: &str = "label";
     pub const PATTERN: &str = "pattern";
     pub const MAX_LENGTH: &str = "maxLength";
     pub const MAX: &str = "max";
@@ -137,6 +143,7 @@ pub mod limit {
     pub const MAX_ATTRIBUTE_FILTERS: usize = 16;
     /// Longest time a rotated client secret stays valid.
     pub const MAX_SECRET_GRACE: Duration = days(30);
+    pub const MAX_CREDENTIAL_LABEL_CHARS: usize = 255;
 }
 
 pub mod media_type {

@@ -3,7 +3,9 @@ mod clients;
 mod credentials;
 mod events;
 mod groups;
+mod login_failures;
 mod memberships;
+mod passwords;
 mod realm;
 mod realms;
 mod roles;
@@ -26,6 +28,9 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
         .merge(client_scopes::routes())
         .merge(roles::routes())
         .merge(users::routes())
+        .merge(passwords::routes())
+        .merge(credentials::routes())
+        .merge(login_failures::routes())
         .merge(groups::routes())
         .merge(memberships::routes())
         .merge(events::routes())

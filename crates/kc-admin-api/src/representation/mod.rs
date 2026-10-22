@@ -6,6 +6,7 @@
 
 mod client;
 mod client_scope;
+mod credential;
 mod event;
 mod group;
 mod realm;
@@ -25,6 +26,9 @@ pub use self::client::{
     ScopeBindingRepresentation,
 };
 pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
+pub use self::credential::{
+    CredentialLabel, CredentialRepresentation, LoginFailuresRepresentation,
+};
 pub use self::event::{
     AdminActorRepresentation, AdminEventRepresentation, LoginEventRepresentation,
 };
@@ -32,9 +36,9 @@ pub use self::group::GroupRepresentation;
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;
 pub use self::user::{
-    AttributeAccessRepresentation, AttributeMetadataRepresentation, Count,
-    CredentialRepresentation, PasswordCheck, PasswordHashImport, PasswordReset, PasswordVerdict,
-    ProfileMetadataRepresentation, UserOriginRepresentation, UserRepresentation,
+    AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
+    PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,
+    UserOriginRepresentation, UserRepresentation,
 };
 use crate::error::FieldError;
 

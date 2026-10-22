@@ -223,4 +223,15 @@ impl LoginFailureRepository for PgTenantTransaction {
         self.delete_rows::<Failures>(FAILURES, failures_of(scope, user))
             .await
     }
+
+    async fn delete_all(&self, realm: RealmContext) -> StorageResult<u64> {
+        let scope = self.scope(realm, FAILURES)?;
+        self.remove(FAILURES, async |conn| {
+            Ok(delete::<Failures>(scoped::<Failures>(scope))
+                .run(conn)
+                .await?
+                .rows_affected())
+        })
+        .await
+    }
 }

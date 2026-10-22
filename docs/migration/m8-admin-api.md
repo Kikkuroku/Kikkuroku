@@ -34,6 +34,11 @@ tenant routes.
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, paged |
 | `GET /events` (`type`, `client`, `user`, `ipAddress`, `dateFrom`, `dateTo`) | `GET /events` (`kind`, `client`, `user`, `from`, `to`), newest first, paged; no IP filter |
 | `GET /users/{id}/credentials` | same; metadata only (`id`, `kind`, `label`, `createdAt`), never secrets |
+| `DELETE /users/{id}/credentials/{credentialId}` | same; the password takes the password history along; recorded as `delete` on `Credential` (`users/{id}/credentials/{credentialId}`) instead of an `ACTION` on the user |
+| `PUT /users/{id}/credentials/{credentialId}/userLabel` (plain text) | `PUT .../credentials/{credentialId}/label` (`{"label"}`): trimmed, 1 to 255 characters (`missingCredentialLabel`, `credentialLabelTooLongMessage`); answers the credential and records an `update`, which Keycloak does not |
+| `PUT /users/{id}/disable-credential-types` (`["otp", ...]`) | `DELETE /users/{id}/credentials?kind=otp`: deletes every credential of one kind; the password history is not addressable on its own |
+| `GET /attack-detection/brute-force/users/{id}` (`disabled`, `numFailures`, `numSecondaryAuthFailures`, `numTemporaryLockouts`, `lastFailure`, `lastIPFailure`, `failedLoginNotBefore`) | `GET /users/{id}/login-failures` (`locked`, `lockedUntil`, `failures`, `secondFactorFailures`, `temporaryLockouts`, `lastFailure`, `lastIp`), zeros when there are none |
+| `DELETE /attack-detection/brute-force/users/{id}`, `DELETE /attack-detection/brute-force/users` | `DELETE /users/{id}/login-failures` (404 for unknown users), `DELETE /login-failures`; `delete` on `UserLoginFailure`; this ends temporary lockouts, a permanently locked out user stays disabled until enabled |
 | `GET /clients/{id}/service-account-user` | same (`view-clients`), 404 for clients without the client credentials grant |
 | `GET/PUT /users/profile` (`UPConfig`) | `GET/PUT /settings/user-profile`: attributes, groups, unmanaged attribute policy in camelCase; validations as `{"type": "length", "min": 3}`; duplicate attributes, unknown groups and invalid patterns are field errors |
 | `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: the attributes an administrator sees, each `read_only`, `optional` or `required` |
@@ -96,7 +101,7 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 |---------------------------|--------|
 | `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes |
 | `view-clients` / `manage-clients` | clients, client roles, secrets |
-| `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords |
+| `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords, credentials, login failures |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `realm-admin` | everything (composite of all of the above) |
 
@@ -209,7 +214,7 @@ have their own resources (`RoleMapping`, `GroupMembership`).
   localization, security headers, WebAuthn, OAuth policies, user profile configuration, flow
   bindings, realm default scopes and groups).
 - Protocol mappers, scope mappings, client scope bindings by name, client initial access,
-  credentials metadata, OTP reset, brute-force status, sessions and consents, flows, keys,
+  sessions and consents, flows, keys,
   event queries, users and groups holding a role.
 - `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
   Patch for setting groups, keyset cursors, OpenAPI (decision 10), FGAP and
