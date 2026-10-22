@@ -238,26 +238,7 @@ async fn create(
     Json(body): Json<KcUser>,
 ) -> Result<Response, CompatError> {
     let native = Native::new(router, &uri, &headers, &path.realm);
-    let password = body
-        .credentials
-        .iter()
-        .find(|credential| {
-            credential
-                .kind
-                .as_deref()
-                .is_none_or(|kind| kind == credential_type::PASSWORD)
-        })
-        .map(|credential| {
-            credential
-                .value
-                .clone()
-                .map(|password| PasswordReset {
-                    password,
-                    temporary: credential.temporary,
-                })
-                .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, HASHED_CREDENTIALS))
-        })
-        .transpose()?;
+    let password = body.password()?;
     let groups = body.groups.clone();
     let created: UserRepresentation = native
         .expect(
@@ -298,26 +279,29 @@ async fn complete(
             .await?;
     }
     stream::iter(groups.iter().map(Ok))
-        .try_for_each(|group: &String| async move {
-            let found: GroupRepresentation = native
-                .expect(
-                    Method::GET,
-                    &[segment::GROUP_BY_PATH, group.trim_start_matches(SEPARATOR)],
-                    &[],
-                    None::<&()>,
-                )
-                .await?;
-            let group_id = found.id.map(|id| id.to_string()).unwrap_or_default();
-            native
-                .empty(
-                    Method::PUT,
-                    &[segment::USERS, id, segment::GROUPS, &group_id],
-                    None::<&()>,
-                )
-                .await
-                .map(|_| ())
-        })
+        .try_for_each(|group: &String| join_group(native, id, group))
         .await
+}
+
+/// Adds `user` to the group at the Keycloak path `group`.
+async fn join_group(native: &Native, user: &str, group: &str) -> Result<(), CompatError> {
+    let found: GroupRepresentation = native
+        .expect(
+            Method::GET,
+            &[segment::GROUP_BY_PATH, group.trim_start_matches(SEPARATOR)],
+            &[],
+            None::<&()>,
+        )
+        .await?;
+    let group_id = found.id.map(|id| id.to_string()).unwrap_or_default();
+    native
+        .empty(
+            Method::PUT,
+            &[segment::USERS, user, segment::GROUPS, &group_id],
+            None::<&()>,
+        )
+        .await
+        .map(|_| ())
 }
 
 /// Keycloak's partial update: members left out keep their values, an empty string clears a
@@ -478,19 +462,66 @@ impl From<UserRepresentation> for KcUser {
             ),
             created_timestamp: user.created_at.map(|at| at.timestamp_millis()),
             user_profile_metadata: None,
-            federation_link: match user.origin {
-                Some(UserOriginRepresentation::Federated { component }) => {
-                    Some(component.to_string())
-                }
-                _ => None,
-            },
+            federation_link: federation_link(user.origin),
             groups: Vec::new(),
             credentials: Vec::new(),
         }
     }
 }
 
+fn federation_link(origin: Option<UserOriginRepresentation>) -> Option<String> {
+    match origin {
+        Some(UserOriginRepresentation::Federated { component }) => Some(component.to_string()),
+        _ => None,
+    }
+}
+
+impl KcCredential {
+    fn is_password(&self) -> bool {
+        self.kind
+            .as_deref()
+            .is_none_or(|kind| kind == credential_type::PASSWORD)
+    }
+
+    /// The native password reset; credentials carrying only a hash are refused.
+    fn reset(&self) -> Result<PasswordReset, CompatError> {
+        self.value
+            .clone()
+            .map(|password| PasswordReset {
+                password,
+                temporary: self.temporary,
+            })
+            .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, HASHED_CREDENTIALS))
+    }
+}
+
+/// An updated text member: an empty update clears it, no update keeps `current`.
+fn updated_text(update: Option<String>, current: Option<String>) -> Option<String> {
+    update.map_or(current, |value| {
+        Some(value).filter(|value| !value.is_empty())
+    })
+}
+
+/// `replacement`, with every attribute of `current` it leaves out cleared.
+fn replaced_attributes(current: &Attributes, replacement: Attributes) -> Attributes {
+    let cleared: Attributes = current
+        .keys()
+        .filter(|name| !replacement.contains_key(*name))
+        .map(|name| (name.clone(), Vec::new()))
+        .collect();
+    cleared.into_iter().chain(replacement).collect()
+}
+
 impl KcUser {
+    /// The password a new user starts with, when the body sets one.
+    fn password(&self) -> Result<Option<PasswordReset>, CompatError> {
+        self.credentials
+            .iter()
+            .find(|credential| credential.is_password())
+            .map(KcCredential::reset)
+            .transpose()
+    }
+
     fn required_actions(actions: &[String]) -> Result<BTreeSet<Alias>, CompatError> {
         actions
             .iter()
@@ -520,32 +551,20 @@ impl KcUser {
 
     /// `current` with the members this update names.
     fn merged_into(self, current: UserRepresentation) -> Result<UserRepresentation, CompatError> {
-        let text = |update: Option<String>, current: Option<String>| match update {
-            Some(value) if value.is_empty() => None,
-            Some(value) => Some(value),
-            None => current,
-        };
         let attributes = match self.attributes {
-            Some(replacement) => {
-                let cleared: Vec<(String, Vec<String>)> = current
-                    .attributes
-                    .keys()
-                    .filter(|name| !replacement.contains_key(*name))
-                    .map(|name| (name.clone(), Vec::new()))
-                    .collect();
-                cleared.into_iter().chain(replacement).collect()
-            }
+            Some(replacement) => replaced_attributes(&current.attributes, replacement),
             None => current.attributes,
         };
-        let required_actions = match self.required_actions {
-            Some(actions) => Self::required_actions(&actions)?,
-            None => current.required_actions,
-        };
+        let required_actions = self
+            .required_actions
+            .map(|actions| Self::required_actions(&actions))
+            .transpose()?
+            .unwrap_or(current.required_actions);
         Ok(UserRepresentation {
             username: self.username.or(current.username),
-            email: text(self.email, current.email),
-            first_name: text(self.first_name, current.first_name),
-            last_name: text(self.last_name, current.last_name),
+            email: updated_text(self.email, current.email),
+            first_name: updated_text(self.first_name, current.first_name),
+            last_name: updated_text(self.last_name, current.last_name),
             enabled: self.enabled.unwrap_or(current.enabled),
             email_verified: self.email_verified.unwrap_or(current.email_verified),
             attributes,

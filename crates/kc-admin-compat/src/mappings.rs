@@ -4,13 +4,12 @@ use axum::extract::Path;
 use axum::http::{Method, StatusCode};
 use axum::routing::get;
 use axum::{Json, Router};
-use futures::{TryStreamExt, stream};
 use kc_admin_api::representation::RoleRepresentation;
 
 use crate::context::Ctx;
 use crate::error::CompatError;
 use crate::native::Native;
-use crate::roles::{KcMappings, KcRole, Owner, mappings, of_owner, role_id};
+use crate::roles::{KcMappings, KcRole, Owner, link_roles, mappings, of_owner};
 use crate::users::realm_path;
 use crate::vocabulary::{SEPARATOR, capture, param, segment};
 
@@ -81,7 +80,7 @@ async fn direct(
     Path(params): Path<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcRole>>, CompatError> {
     let roles = native_mappings(&native, &params, false).await?;
-    Ok(Json(of_owner(roles, &owner(&params), realm(&params))))
+    Ok(Json(of_owner(roles, &Owner::of(&params), realm(&params))))
 }
 
 async fn effective(
@@ -89,14 +88,7 @@ async fn effective(
     Path(params): Path<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcRole>>, CompatError> {
     let roles = native_mappings(&native, &params, true).await?;
-    Ok(Json(of_owner(roles, &owner(&params), realm(&params))))
-}
-
-/// The realm, or the client the path names.
-fn owner(params: &BTreeMap<String, String>) -> Owner {
-    params
-        .get(param::CLIENT)
-        .map_or(Owner::Realm, |client| Owner::Client(client.clone()))
+    Ok(Json(of_owner(roles, &Owner::of(&params), realm(&params))))
 }
 
 async fn grant(
@@ -115,31 +107,12 @@ async fn revoke(
     change(&native, &params, &body, Method::DELETE).await
 }
 
-/// One native call per role in the body, as the native API maps roles one at a time.
 async fn change(
     native: &Native,
     params: &BTreeMap<String, String>,
     roles: &[KcRole],
     method: Method,
 ) -> Result<StatusCode, CompatError> {
-    let owner = owner(params);
-    let user = user(params);
-    stream::iter(roles.iter().map(Ok))
-        .try_for_each(|role| {
-            let owner = &owner;
-            let method = method.clone();
-            async move {
-                let id = role_id(native, role, owner).await?;
-                native
-                    .empty(
-                        method,
-                        &[segment::USERS, user, segment::ROLE_MAPPINGS, &id],
-                        None::<&()>,
-                    )
-                    .await
-                    .map(|_| ())
-            }
-        })
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
+    let prefix = [segment::USERS, user(params), segment::ROLE_MAPPINGS];
+    link_roles(native, &prefix, roles, &Owner::of(params), method).await
 }
