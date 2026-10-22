@@ -19,6 +19,7 @@ pub mod segment {
     pub const USERS: &str = "users";
     pub const COUNT: &str = "count";
     pub const PASSWORD: &str = "password";
+    pub const ADMIN_EVENTS: &str = "admin-events";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].

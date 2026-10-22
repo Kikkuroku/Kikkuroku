@@ -6,6 +6,7 @@
 
 mod client;
 mod client_scope;
+mod event;
 mod group;
 mod realm;
 mod role;
@@ -23,6 +24,7 @@ pub use self::client::{
     OidcRepresentation, ScopeBindingRepresentation,
 };
 pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
+pub use self::event::{AdminActorRepresentation, AdminEventRepresentation};
 pub use self::group::GroupRepresentation;
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;

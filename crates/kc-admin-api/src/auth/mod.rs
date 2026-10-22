@@ -22,6 +22,8 @@ pub enum AdminArea {
     Clients,
     /// Users, groups, memberships and role mappings.
     Users,
+    /// Login and admin events.
+    Events,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

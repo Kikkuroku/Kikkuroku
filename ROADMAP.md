@@ -340,6 +340,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       actions (enable, order, config), provider descriptions
 - [ ] Keys: public parts, generate, rotate, disable, delete
 - [ ] Events: query login and admin events (type, client, user, IP, time range), event settings
+      *(admin events by operation, resource, actor and time range, behind `view-events`, done;
+      login events open)*
 - [ ] Localization texts per locale; server info for operators (providers, algorithms)
 - [ ] Tenant API (operators): create, suspend, delete with full purge, list; custom domains
       (host → tenant)
@@ -358,7 +360,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
       before the lookup (no account-existence oracle); `history` and `expire_after` enforced
 - [ ] Missing admin endpoints: users holding a role (client and realm), credential metadata,
-      attribute search, admin event query, a client's service-account user, group paths in
+      attribute search, a client's service-account user, group paths in
       memberships and lookup by path, user profile metadata (`readOnly`) and configuration
 - [ ] Subtree admin delegation: resource set `Subtree(GroupId)` bound by id, `AdminTarget` with
       the addressed group or user, `GroupRepository::ancestors` (contract, testkit, backends),

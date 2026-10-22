@@ -2,6 +2,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{Harness, REALM, TENANT, admin_path};
+use kc_model::vocabulary::management;
 use kc_model::{AdminOperation, AdminResource};
 use kc_storage::AdminEventQuery;
 use serde_json::json;
@@ -172,4 +173,27 @@ async fn changes_are_recorded_as_admin_events_when_the_realm_stores_them() {
             .is_some_and(|r| r.contains("\"displayName\":\"Main\""))
     );
     assert!(newest.actor.client_id.is_some());
+
+    let listed = harness
+        .get(&admin_path("/admin-events?resource=realm&max=1"), &admin)
+        .await;
+    assert_eq!(listed.status, StatusCode::OK);
+    assert_eq!(listed.body["items"][0]["resourcePath"], "");
+    assert_eq!(listed.body["items"][0]["operation"], "update");
+    assert_eq!(listed.body["next"], 1);
+    let deletions = harness
+        .get(&admin_path("/admin-events?operation=delete"), &admin)
+        .await;
+    assert_eq!(deletions.body["items"], json!([]));
+
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_EVENTS])
+        .await;
+    let allowed = harness.get(&admin_path("/admin-events"), &viewer).await;
+    assert_eq!(allowed.status, StatusCode::OK);
+    let user_admin = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_USERS])
+        .await;
+    let refused = harness.get(&admin_path("/admin-events"), &user_admin).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
 }
