@@ -1,0 +1,207 @@
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
+use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode, Uri};
+use futures::future::BoxFuture;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tower::ServiceExt;
+
+use crate::error::CompatError;
+use crate::vocabulary::{MAX_BODY_BYTES, NATIVE_PAGE_SIZE, QUERY_START, SEPARATOR, param, segment};
+
+const JSON: &str = "application/json";
+
+/// The native admin API of the realm a Keycloak-style request addresses, called in process with
+/// the caller's credentials.
+#[derive(Clone)]
+pub(crate) struct Native {
+    router: Router,
+    /// The native realm path, e.g. `/t/acme/admin/v1/realms/main`.
+    base: String,
+    /// The Keycloak-style realm path, e.g. `/t/acme/admin/realms/main`, for `Location` headers.
+    compat_base: String,
+    forwarded: HeaderMap,
+}
+
+/// A native answer.
+pub(crate) struct Answer {
+    pub(crate) status: StatusCode,
+    pub(crate) body: Value,
+}
+
+impl Native {
+    /// The native API behind the Keycloak-style request to `uri`, which addresses `realm`.
+    pub(crate) fn new(router: Router, uri: &Uri, headers: &HeaderMap, realm: &str) -> Self {
+        let compat_realm = [
+            SEPARATOR,
+            segment::ADMIN,
+            SEPARATOR,
+            segment::REALMS,
+            SEPARATOR,
+            realm,
+        ]
+        .concat();
+        let prefix = uri
+            .path()
+            .find(&compat_realm)
+            .map_or("", |at| &uri.path()[..at]);
+        let base = [
+            prefix,
+            SEPARATOR,
+            segment::ADMIN,
+            SEPARATOR,
+            segment::NATIVE_VERSION,
+            SEPARATOR,
+            segment::REALMS,
+            SEPARATOR,
+            realm,
+        ]
+        .concat();
+        let forwarded = [AUTHORIZATION, HOST]
+            .into_iter()
+            .filter_map(|name| headers.get(&name).map(|value| (name, value.clone())))
+            .collect();
+        Self {
+            router,
+            base,
+            compat_base: [prefix, &compat_realm].concat(),
+            forwarded,
+        }
+    }
+
+    /// The Keycloak-style URL of `path` below the realm.
+    pub(crate) fn location(&self, path: &[&str]) -> String {
+        path.iter().fold(self.compat_base.clone(), |url, part| {
+            [&url, SEPARATOR, part].concat()
+        })
+    }
+
+    /// Sends `method` to `path` below the realm, with `query` and an optional JSON `body`.
+    pub(crate) async fn call(
+        &self,
+        method: Method,
+        path: &[&str],
+        query: &[(&str, String)],
+        body: Option<&impl Serialize>,
+    ) -> Result<Answer, CompatError> {
+        let target = path.iter().fold(self.base.clone(), |url, part| {
+            [&url, SEPARATOR, part].concat()
+        });
+        let encoded = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(query.iter().map(|(name, value)| (*name, value.as_str())))
+            .finish();
+        let uri = if encoded.is_empty() {
+            target
+        } else {
+            [target, QUERY_START.to_owned(), encoded].concat()
+        };
+        let payload = body
+            .map(serde_json::to_vec)
+            .transpose()
+            .map_err(CompatError::internal)?;
+        let request = self
+            .forwarded
+            .iter()
+            .fold(
+                Request::builder().method(method).uri(uri),
+                |builder, (name, value)| builder.header(name, value),
+            )
+            .header(CONTENT_TYPE, HeaderValue::from_static(JSON))
+            .body(payload.map_or_else(Body::empty, Body::from))
+            .map_err(CompatError::internal)?;
+        let response = self
+            .router
+            .clone()
+            .oneshot(request)
+            .await
+            .map_err(CompatError::internal)?;
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), MAX_BODY_BYTES)
+            .await
+            .map_err(CompatError::internal)?;
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).map_err(CompatError::internal)?
+        };
+        Ok(Answer { status, body })
+    }
+
+    /// Like [`Native::call`] for answers without a body: `204 No Content` when it succeeded.
+    pub(crate) async fn empty(
+        &self,
+        method: Method,
+        path: &[&str],
+        body: Option<&impl Serialize>,
+    ) -> Result<StatusCode, CompatError> {
+        let answer = self.call(method, path, &[], body).await?;
+        if answer.status.is_success() {
+            Ok(StatusCode::NO_CONTENT)
+        } else {
+            Err(CompatError::from_native(&answer))
+        }
+    }
+
+    /// Like [`Native::call`], refusing unsuccessful answers and reading the body as `T`.
+    pub(crate) async fn expect<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &[&str],
+        query: &[(&str, String)],
+        body: Option<&impl Serialize>,
+    ) -> Result<T, CompatError> {
+        let answer = self.call(method, path, query, body).await?;
+        if answer.status.is_success() {
+            serde_json::from_value(answer.body).map_err(CompatError::internal)
+        } else {
+            Err(CompatError::from_native(&answer))
+        }
+    }
+
+    /// Every item of a paged native listing from `first`, at most `max`.
+    pub(crate) fn collect<'a, T: DeserializeOwned + Send + 'a>(
+        &'a self,
+        path: &'a [&'a str],
+        filters: &'a [(&'static str, String)],
+        first: u32,
+        max: Option<u32>,
+    ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
+        let wanted = max.map_or(usize::MAX, |max| usize::try_from(max).unwrap_or(usize::MAX));
+        self.pages(path, filters, Some(first), wanted, Vec::new())
+    }
+
+    fn pages<'a, T: DeserializeOwned + Send + 'a>(
+        &'a self,
+        path: &'a [&'a str],
+        filters: &'a [(&'static str, String)],
+        next: Option<u32>,
+        wanted: usize,
+        collected: Vec<T>,
+    ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
+        Box::pin(async move {
+            let Some(offset) = next.filter(|_| collected.len() < wanted) else {
+                return Ok(collected.into_iter().take(wanted).collect());
+            };
+            let query: Vec<(&str, String)> = filters
+                .iter()
+                .cloned()
+                .chain([
+                    (param::FIRST, offset.to_string()),
+                    (param::MAX, NATIVE_PAGE_SIZE.to_string()),
+                ])
+                .collect();
+            let page: Page<T> = self.expect(Method::GET, path, &query, None::<&()>).await?;
+            let collected = collected.into_iter().chain(page.items).collect();
+            self.pages(path, filters, page.next, wanted, collected)
+                .await
+        })
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Page<T> {
+    items: Vec<T>,
+    next: Option<u32>,
+}

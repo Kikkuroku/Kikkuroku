@@ -1680,6 +1680,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-admin-compat"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures",
+ "kc-admin-api",
+ "kc-model",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "kc-authn"
 version = "0.1.0"
 dependencies = [
@@ -1863,6 +1880,7 @@ dependencies = [
  "futures",
  "http-body-util",
  "kc-admin-api",
+ "kc-admin-compat",
  "kc-authn",
  "kc-broker",
  "kc-cache",
