@@ -13,6 +13,7 @@ mod realm_imports;
 mod realms;
 mod roles;
 mod scope_mappings;
+mod sessions;
 mod settings;
 mod users;
 
@@ -41,6 +42,7 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
         .merge(passwords::routes())
         .merge(credentials::routes())
         .merge(login_failures::routes())
+        .merge(sessions::routes())
         .merge(groups::routes())
         .merge(memberships::routes())
         .merge(events::routes())

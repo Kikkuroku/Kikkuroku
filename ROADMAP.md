@@ -340,7 +340,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       (direct/effective), required actions
 - [x] User credentials: metadata, delete (one or every one of a kind), labels, set (temporary)
       password, reset OTP; brute-force status and unlock per user and realm
-- [ ] Sessions and consents: list, end user sessions (with back-channel logout), revoke all
+- [x] Sessions and consents: list, end user sessions (with back-channel logout), revoke all
       (`revoked_before`), offline sessions, revoke consents
 - [ ] Authentication: flows CRUD validated against the registry, copy, bindings, required
       actions (enable, order, config), provider descriptions

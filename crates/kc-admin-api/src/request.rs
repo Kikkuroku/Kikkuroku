@@ -11,7 +11,7 @@ use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::Dispatch;
 use kc_model::{
     AdminEvent, AdminOperation, AdminResource, EventId, Realm, RealmContext, RealmName, Tenant,
-    Timestamp,
+    TenantName, Timestamp,
 };
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -120,6 +120,7 @@ impl Scope for Tenant {
 /// A request allowed to perform `P` on the scope `S`, with a transaction of its tenant.
 struct Authorized<S> {
     state: AdminState,
+    tenant: TenantName,
     scope: S,
     tx: Box<dyn TenantTransaction>,
     actor: AdminActor,
@@ -163,6 +164,7 @@ async fn authorized<P: Permission, S: Scope>(
         .await?;
     Ok(Authorized {
         state: state.clone(),
+        tenant: tenant_name,
         scope,
         tx,
         actor,
@@ -174,6 +176,7 @@ async fn authorized<P: Permission, S: Scope>(
 /// transaction bound to the realm's tenant.
 pub(crate) struct AdminRequest<P> {
     pub(crate) state: AdminState,
+    pub(crate) tenant: TenantName,
     /// May be disabled: admins manage disabled realms too.
     pub(crate) realm: Realm,
     pub(crate) tx: Box<dyn TenantTransaction>,
@@ -191,6 +194,7 @@ impl<P: Permission> FromRequestParts<AdminState> for AdminRequest<P> {
     ) -> Result<Self, Self::Rejection> {
         let Authorized {
             state,
+            tenant,
             scope,
             tx,
             actor,
@@ -198,6 +202,7 @@ impl<P: Permission> FromRequestParts<AdminState> for AdminRequest<P> {
         } = authorized::<P, Realm>(parts, state).await?;
         Ok(Self {
             state,
+            tenant,
             realm: scope,
             tx,
             actor,
@@ -231,6 +236,7 @@ impl<P: Permission> FromRequestParts<AdminState> for TenantRequest<P> {
             tx,
             actor,
             now,
+            ..
         } = authorized::<P, Tenant>(parts, state).await?;
         Ok(Self {
             state,
@@ -283,6 +289,11 @@ impl<P> TenantRequest<P> {
 impl<P> AdminRequest<P> {
     pub(crate) fn context(&self) -> RealmContext {
         self.realm.context()
+    }
+
+    /// The issuer identifier of the request's realm, as in its tokens.
+    pub(crate) fn issuer(&self) -> String {
+        self.state.tenancy().issuer(&self.tenant, &self.realm.name)
     }
 
     /// The request after its realm changed; events are recorded under the new settings.

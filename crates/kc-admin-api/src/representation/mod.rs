@@ -12,6 +12,7 @@ mod group;
 mod protocol_mapper;
 mod realm;
 mod role;
+mod session;
 pub mod settings;
 mod user;
 
@@ -41,6 +42,9 @@ pub use self::protocol_mapper::{
 };
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;
+pub use self::session::{
+    SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
+};
 pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
     PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,

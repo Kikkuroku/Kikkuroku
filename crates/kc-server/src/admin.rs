@@ -53,9 +53,12 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         system_tenant: config.tenancy.system_tenant.clone(),
         admin_realm: RealmName::parse(MASTER_REALM).expect("valid realm name"),
     };
-    kc_admin_api::router(AdminState::new(
-        state.shared_store(),
-        Arc::new(tenancy),
-        Arc::clone(&state.oidc().keys),
-    ))
+    kc_admin_api::router(
+        AdminState::new(
+            state.shared_store(),
+            Arc::new(tenancy),
+            Arc::clone(&state.oidc().keys),
+        )
+        .with_backchannel(Arc::clone(&state.oidc().backchannel)),
+    )
 }

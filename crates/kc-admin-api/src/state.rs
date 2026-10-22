@@ -6,6 +6,7 @@ use kc_core::EventPublisher;
 use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName};
 use kc_oidc::KeySource;
+use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_storage::Store;
 
 use crate::auth::{AdminAuthorizer, RoleAuthorizer};
@@ -40,10 +41,12 @@ pub struct AdminState {
     authorizer: Arc<dyn AdminAuthorizer>,
     events: EventPublisher,
     hashing: PasswordHashing,
+    backchannel: Arc<dyn BackchannelNotifier>,
 }
 
 impl AdminState {
-    /// Role-based authorization, no event listeners and the default password hashing.
+    /// Role-based authorization, no event listeners, the default password hashing and no
+    /// back-channel logout.
     pub fn new(store: Arc<dyn Store>, tenancy: Arc<dyn Tenancy>, keys: Arc<dyn KeySource>) -> Self {
         Self {
             store,
@@ -52,6 +55,16 @@ impl AdminState {
             authorizer: Arc::new(RoleAuthorizer),
             events: EventPublisher::default(),
             hashing: PasswordHashing::default(),
+            backchannel: Arc::new(NoBackchannel),
+        }
+    }
+
+    /// How clients are told over the back channel that sessions ended by an admin are over.
+    #[must_use]
+    pub fn with_backchannel(self, backchannel: Arc<dyn BackchannelNotifier>) -> Self {
+        Self {
+            backchannel,
+            ..self
         }
     }
 
@@ -94,6 +107,10 @@ impl AdminState {
 
     pub(crate) const fn hashing(&self) -> PasswordHashing {
         self.hashing
+    }
+
+    pub(crate) fn backchannel(&self) -> Arc<dyn BackchannelNotifier> {
+        Arc::clone(&self.backchannel)
     }
 
     /// The enabled tenant called `name`.
