@@ -10,6 +10,7 @@ pub struct ValidationError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Reason {
     Empty,
+    TooShort { min: usize },
     TooLong { max: usize },
     Characters { allowed: &'static str },
     Malformed(String),
@@ -20,6 +21,13 @@ impl ValidationError {
         Self {
             field,
             reason: Reason::Empty,
+        }
+    }
+
+    pub(crate) const fn too_short(field: &'static str, min: usize) -> Self {
+        Self {
+            field,
+            reason: Reason::TooShort { min },
         }
     }
 
@@ -53,6 +61,9 @@ impl fmt::Display for ValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.reason {
             Reason::Empty => write!(f, "{} must not be empty", self.field),
+            Reason::TooShort { min } => {
+                write!(f, "{} must be at least {min} characters long", self.field)
+            }
             Reason::TooLong { max } => {
                 write!(f, "{} must be at most {max} characters long", self.field)
             }

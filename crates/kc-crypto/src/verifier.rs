@@ -15,6 +15,10 @@ pub trait HashVerifier: Send + Sync {
     /// Whether this verifier checks hashes with the PHC algorithm id `algorithm`.
     fn handles(&self, algorithm: &str) -> bool;
 
+    /// Whether `hash`, of an algorithm this verifier handles, has everything needed to check
+    /// passwords against it.
+    fn accepts(&self, hash: &PasswordHash) -> bool;
+
     /// Whether `password` matches `hash`. Runs in constant time with respect to the hash.
     fn verify(&self, hash: &PasswordHash, password: &str) -> bool;
 }
@@ -26,6 +30,10 @@ pub struct Argon2Verifier;
 impl HashVerifier for Argon2Verifier {
     fn handles(&self, algorithm: &str) -> bool {
         algorithm.starts_with(phc::ARGON2)
+    }
+
+    fn accepts(&self, hash: &PasswordHash) -> bool {
+        hash.salt.is_some() && hash.hash.is_some() && argon2::Params::try_from(hash).is_ok()
     }
 
     fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
@@ -48,6 +56,27 @@ impl Pbkdf2Verifier {
             _ => None,
         }
     }
+
+    fn parts(hash: &PasswordHash) -> Option<Pbkdf2Parts> {
+        let iterations = hash
+            .params
+            .get_decimal(phc::ITERATIONS)
+            .filter(|iterations| *iterations <= MAX_PBKDF2_ITERATIONS)
+            .and_then(NonZeroU32::new)?;
+        Some(Pbkdf2Parts {
+            algorithm: Self::algorithm(hash.algorithm.as_str())?,
+            iterations,
+            salt: hash.salt.as_ref()?.as_ref().to_vec(),
+            derived: hash.hash?.as_bytes().to_vec(),
+        })
+    }
+}
+
+struct Pbkdf2Parts {
+    algorithm: pbkdf2::Algorithm,
+    iterations: NonZeroU32,
+    salt: Vec<u8>,
+    derived: Vec<u8>,
 }
 
 impl HashVerifier for Pbkdf2Verifier {
@@ -55,29 +84,21 @@ impl HashVerifier for Pbkdf2Verifier {
         Self::algorithm(algorithm).is_some()
     }
 
+    fn accepts(&self, hash: &PasswordHash) -> bool {
+        Self::parts(hash).is_some()
+    }
+
     fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
-        let iterations = hash
-            .params
-            .get_decimal(phc::ITERATIONS)
-            .filter(|iterations| *iterations <= MAX_PBKDF2_ITERATIONS)
-            .and_then(NonZeroU32::new);
-        let salt = hash.salt.as_ref().map(|salt| salt.as_ref().to_vec());
-        match (
-            Self::algorithm(hash.algorithm.as_str()),
-            iterations,
-            salt,
-            hash.hash,
-        ) {
-            (Some(algorithm), Some(iterations), Some(salt), Some(derived)) => pbkdf2::verify(
-                algorithm,
-                iterations,
-                &salt,
+        Self::parts(hash).is_some_and(|parts| {
+            pbkdf2::verify(
+                parts.algorithm,
+                parts.iterations,
+                &parts.salt,
                 password.as_bytes(),
-                derived.as_bytes(),
+                &parts.derived,
             )
-            .is_ok(),
-            _ => false,
-        }
+            .is_ok()
+        })
     }
 }
 
@@ -108,13 +129,27 @@ impl HashVerifiers {
         )
     }
 
+    /// Whether some verifier can check passwords against `hash`.
+    pub fn accepts(&self, hash: &SecretHash) -> bool {
+        self.checking(hash, |verifier, phc| verifier.accepts(phc))
+    }
+
     /// Whether `password` matches `hash`; `false` for hashes no verifier handles.
     pub fn verify(&self, hash: &SecretHash, password: &str) -> bool {
+        self.checking(hash, |verifier, phc| verifier.verify(phc, password))
+    }
+
+    /// `check` with the verifier for the algorithm of `hash`; `false` when none handles it.
+    fn checking(
+        &self,
+        hash: &SecretHash,
+        check: impl Fn(&dyn HashVerifier, &PasswordHash) -> bool,
+    ) -> bool {
         PasswordHash::new(hash.as_phc()).is_ok_and(|phc| {
             self.0
                 .iter()
                 .find(|verifier| verifier.handles(phc.algorithm.as_str()))
-                .is_some_and(|verifier| verifier.verify(&phc, password))
+                .is_some_and(|verifier| check(verifier.as_ref(), &phc))
         })
     }
 }
@@ -200,5 +235,26 @@ mod tests {
         assert!(!HashVerifiers::built_in().verify(&unknown, "x"));
         assert!(keycloak_pbkdf2_hash("pbkdf2", 1, "AA==", "AA==").is_err());
         assert!(keycloak_pbkdf2_hash(phc::PBKDF2_SHA512, u32::MAX, "AA==", "AA==").is_err());
+    }
+
+    #[test]
+    fn only_complete_hashes_of_handled_algorithms_are_accepted() {
+        let verifiers = HashVerifiers::built_in();
+        let (salt, value) = keycloak_credential("x");
+        let pbkdf2 = keycloak_pbkdf2_hash(phc::PBKDF2_SHA512, 27_500, &salt, &value).unwrap();
+        assert!(verifiers.accepts(&pbkdf2));
+        assert!(verifiers.accepts(&PasswordHashing::default().hash("x").unwrap()));
+        for refused in [
+            "$md5$eA",
+            "$pbkdf2-sha256$i=0$c2FsdHNhbHQ$aGFzaA",
+            "$pbkdf2-sha256$i=1000",
+            "$argon2id$v=19$m=64,t=1,p=1",
+            "$argon2id$v=19$m=1,t=1,p=1$c2FsdHNhbHQ$aGFzaGhhc2g",
+        ] {
+            assert!(
+                !verifiers.accepts(&SecretHash::from_phc(refused).unwrap()),
+                "{refused}"
+            );
+        }
     }
 }

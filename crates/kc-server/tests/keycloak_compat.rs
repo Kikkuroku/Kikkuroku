@@ -6,7 +6,7 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, LOCATION};
 use axum::http::{Method, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
-use kc_model::Secret;
+use kc_model::ProvidedSecret;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{AdminClientConfig, BootstrapConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -38,7 +38,7 @@ impl Server {
             bootstrap: BootstrapConfig {
                 admin_client: Some(AdminClientConfig {
                     client_id: CLIENT.parse().unwrap(),
-                    secret: Secret::new(SECRET),
+                    secret: ProvidedSecret::parse(SECRET).unwrap(),
                 }),
                 ..BootstrapConfig::default()
             },

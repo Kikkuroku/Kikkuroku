@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use kc_crypto::JwkSet;
+use kc_crypto::{JwkSet, hash_secret};
 use kc_model::ImpersonationExchange;
 use kc_model::{
     AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
     BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
     ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, PostLogoutRedirects,
-    ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
+    ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
+    WebOrigins,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -72,11 +73,15 @@ pub enum ClientAuthenticationRepresentation {
     #[default]
     #[serde(rename = "none")]
     Public,
-    /// `client_secret_basic` or `client_secret_post` with a server-generated secret.
+    /// `client_secret_basic` or `client_secret_post` with a server-generated secret, or with
+    /// `secret` when one is given.
     ClientSecret {
         /// Read-only: when the secret replaced by the last rotation stops being accepted.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         previous_secret_expires_at: Option<Timestamp>,
+        /// Write-only: replaces the secret at once, without a grace period for the old one.
+        #[serde(default, skip_serializing)]
+        secret: Option<ProvidedSecret>,
     },
     /// `private_key_jwt` with the keys at `jwks_uri` or in the JWK Set `jwks`.
     PrivateKeyJwt {
@@ -256,6 +261,7 @@ impl From<&ClientAuthentication> for ClientAuthenticationRepresentation {
                     .previous
                     .as_ref()
                     .and_then(|previous| previous.expires_at),
+                secret: None,
             },
             ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url)) => Self::PrivateKeyJwt {
                 jwks_uri: Some(url.clone()),
@@ -411,7 +417,8 @@ impl OidcRepresentation {
 
 impl ClientAuthenticationRepresentation {
     /// `current` when the method stays secret authentication, otherwise the new method; a
-    /// client switching to secrets gets `fresh_secret`.
+    /// client switching to secrets gets `fresh_secret`, and a given secret always replaces the
+    /// stored one.
     fn authentication(
         self,
         current: ClientAuthentication,
@@ -419,16 +426,19 @@ impl ClientAuthenticationRepresentation {
     ) -> Result<(ClientAuthentication, bool), FieldError> {
         match (self, current) {
             (Self::Public, _) => Ok((ClientAuthentication::None, false)),
+            (
+                Self::ClientSecret {
+                    secret: Some(given),
+                    ..
+                },
+                _,
+            ) => Ok((secret_authentication(hash_secret(given.expose())), false)),
             (Self::ClientSecret { .. }, current @ ClientAuthentication::ClientSecret(_)) => {
                 Ok((current, false))
             }
-            (Self::ClientSecret { .. }, _) => Ok((
-                ClientAuthentication::ClientSecret(ClientSecret::new(StoredSecret {
-                    hash: fresh_secret.clone(),
-                    expires_at: None,
-                })),
-                true,
-            )),
+            (Self::ClientSecret { .. }, _) => {
+                Ok((secret_authentication(fresh_secret.clone()), true))
+            }
             (
                 Self::PrivateKeyJwt {
                     jwks_uri: Some(url),
@@ -460,6 +470,13 @@ impl ClientAuthenticationRepresentation {
             }
         }
     }
+}
+
+fn secret_authentication(hash: SecretHash) -> ClientAuthentication {
+    ClientAuthentication::ClientSecret(ClientSecret::new(StoredSecret {
+        hash,
+        expires_at: None,
+    }))
 }
 
 impl ClientRepresentation {
@@ -518,8 +535,8 @@ impl ClientRepresentation {
 
 #[cfg(test)]
 mod tests {
-    use kc_crypto::hash_secret;
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_crypto::{hash_secret, verify_secret};
+    use kc_model::{MIN_PROVIDED_SECRET_CHARS, RealmId, TenantContext, TenantId};
     use serde_json::json;
 
     use super::*;
@@ -552,9 +569,34 @@ mod tests {
         assert_eq!(
             ClientRepresentation::from(&again.client).authentication,
             ClientAuthenticationRepresentation::ClientSecret {
-                previous_secret_expires_at: None
+                previous_secret_expires_at: None,
+                secret: None,
             }
         );
+    }
+
+    #[test]
+    fn given_secrets_replace_the_stored_one_and_stay_hidden() {
+        let given = "g".repeat(MIN_PROVIDED_SECRET_CHARS);
+        let with_secret = |secret: &str| {
+            json!({
+                "clientId": "backend",
+                "authentication": {"method": "client_secret", "secret": secret},
+                "oidc": {"grantTypes": ["client_credentials"]},
+            })
+        };
+        let applied = representation(with_secret(&given))
+            .apply(base(), &hash_secret("fresh"))
+            .unwrap();
+        assert!(!applied.secret_issued);
+        let ClientAuthentication::ClientSecret(stored) = &applied.client.authentication else {
+            panic!("expected secret authentication");
+        };
+        assert!(verify_secret(&stored.current.hash, &given));
+        assert!(stored.previous.is_none());
+        let shown = serde_json::to_value(ClientRepresentation::from(&applied.client)).unwrap();
+        assert_eq!(shown["authentication"], json!({"method": "client_secret"}));
+        assert!(serde_json::from_value::<ClientRepresentation>(with_secret("short")).is_err());
     }
 
     #[test]

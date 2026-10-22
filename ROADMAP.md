@@ -319,6 +319,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       system tenant's admin realm; the audience is not checked yet
 - [x] Representations: own JSON DTOs, validated into model values, `deny_unknown_fields`,
       write-only secrets
+- [x] Moving credentials in: chosen client secrets (write-only, at least 32 characters) and
+      password hash import (`PUT /users/{id}/password-hash`, PHC hashes a verifier takes)
 - [x] Errors: RFC 9457 problem details with typed kinds and field errors
 - [ ] Pagination and filters: opaque cursors, page-size limit, `next` links — offsets
       (`first`/`max`, limit 1000, `next`) are done, cursors are open

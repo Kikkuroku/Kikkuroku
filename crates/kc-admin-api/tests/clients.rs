@@ -4,7 +4,7 @@ use axum::http::StatusCode;
 use common::{Harness, REALM, TENANT, admin_path};
 use kc_crypto::verify_secret;
 use kc_model::vocabulary::management;
-use kc_model::{ClientAuthentication, ClientId};
+use kc_model::{ClientAuthentication, ClientId, MIN_PROVIDED_SECRET_CHARS};
 use serde_json::{Value, json};
 
 fn public_client(client_id: &str) -> Value {
@@ -203,6 +203,54 @@ async fn confidential_clients_get_a_secret_once_and_a_service_account() {
     assert_eq!(updated.status, StatusCode::OK);
     assert_eq!(updated.body["name"], "Backend");
     assert_eq!(updated.body.get("secret"), None);
+}
+
+#[tokio::test]
+async fn clients_take_a_given_secret_on_creation_and_update() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let with_secret = |secret: &str| {
+        json!({
+            "clientId": "imported",
+            "authentication": {"method": "client_secret", "secret": secret},
+            "oidc": {"grantTypes": ["client_credentials"]},
+        })
+    };
+    let stored_secret = |client: kc_model::Client| match client.authentication {
+        ClientAuthentication::ClientSecret(secret) => secret,
+        other => panic!("expected secret authentication, got {other:?}"),
+    };
+    let first = "f".repeat(MIN_PROVIDED_SECRET_CHARS);
+    let created = harness
+        .post(&admin_path("/clients"), &admin, with_secret(&first))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body.get("secret"), None);
+    assert_eq!(
+        created.body["authentication"],
+        json!({"method": "client_secret"})
+    );
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let stored = stored_secret(stored_client(&harness, &id).await);
+    assert!(verify_secret(&stored.current.hash, &first));
+
+    let second = "s".repeat(MIN_PROVIDED_SECRET_CHARS);
+    let updated = harness
+        .put(
+            &admin_path(&format!("/clients/{id}")),
+            &admin,
+            with_secret(&second),
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    let stored = stored_secret(stored_client(&harness, &id).await);
+    assert!(verify_secret(&stored.current.hash, &second));
+    assert_eq!(stored.previous, None);
+
+    let short = harness
+        .post(&admin_path("/clients"), &admin, with_secret("short"))
+        .await;
+    assert_eq!(short.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

@@ -113,6 +113,10 @@ pub(super) fn routes() -> Router<AdminState> {
             put(super::credentials::set_password),
         )
         .route(
+            &user(&[segment::PASSWORD_HASH]),
+            put(super::credentials::import_password_hash),
+        )
+        .route(
             &user(&[segment::CREDENTIALS]),
             get(super::credentials::list_credentials),
         )

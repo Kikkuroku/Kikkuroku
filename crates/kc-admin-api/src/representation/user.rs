@@ -4,7 +4,7 @@ use kc_core::user_profile::{Access, AttributeChanges, ProfileContext, ProfileTar
 use kc_model::vocabulary::attribute;
 use kc_model::{
     Alias, Attributes, ClientId, ComponentId, Credential, CredentialId, CredentialKind, Realm,
-    Secret, Timestamp, User, UserEmail, UserId, UserOrigin,
+    Secret, SecretHash, Timestamp, User, UserEmail, UserId, UserOrigin,
 };
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +76,17 @@ pub enum UserOriginRepresentation {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PasswordReset {
     pub password: Secret,
+    /// The user must change the password at the next login.
+    #[serde(default)]
+    pub temporary: bool,
+}
+
+/// A password hashed elsewhere, e.g. by the system the user comes from.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PasswordHashImport {
+    /// In PHC string format.
+    pub hash: SecretHash,
     /// The user must change the password at the next login.
     #[serde(default)]
     pub temporary: bool,

@@ -11,8 +11,8 @@ use kc_crypto::verify_password;
 use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
-    CredentialData, EventId, EventKind, LoginEvent, Realm, RealmId, RevokedToken, Secret,
-    SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
+    CredentialData, EventId, EventKind, LoginEvent, ProvidedSecret, Realm, RealmId, RevokedToken,
+    Secret, SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
 };
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{
@@ -44,7 +44,7 @@ async fn server(resolution: TenantResolution) -> Server {
             admin_password: Some(Secret::new("admin-password")),
             admin_client: Some(AdminClientConfig {
                 client_id: ADMIN_CLIENT.parse().unwrap(),
-                secret: Secret::new(ADMIN_SECRET),
+                secret: ProvidedSecret::parse(ADMIN_SECRET).unwrap(),
             }),
         },
         ..ServerConfig::default()
@@ -414,23 +414,19 @@ async fn purge_removes_expired_sessions_and_events_past_retention() {
 
 #[tokio::test]
 async fn bootstrap_refuses_weak_or_built_in_admin_clients() {
+    assert!(ProvidedSecret::parse("short").is_err());
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let config = |client_id: &str, secret: &str| BootstrapConfig {
+    let refused = BootstrapConfig {
         admin_client: Some(AdminClientConfig {
-            client_id: client_id.parse().unwrap(),
-            secret: Secret::new(secret),
+            client_id: admin_cli::CLIENT_ID.parse().unwrap(),
+            secret: ProvidedSecret::parse(ADMIN_SECRET).unwrap(),
         }),
         ..BootstrapConfig::default()
     };
     let system = ServerConfig::default().tenancy.system_tenant;
-    for refused in [
-        config(ADMIN_CLIENT, "short"),
-        config(admin_cli::CLIENT_ID, ADMIN_SECRET),
-    ] {
-        assert!(
-            bootstrap(store.as_ref(), &system, &refused, Utc::now())
-                .await
-                .is_err()
-        );
-    }
+    assert!(
+        bootstrap(store.as_ref(), &system, &refused, Utc::now())
+            .await
+            .is_err()
+    );
 }

@@ -1,9 +1,11 @@
 use std::fmt;
+use std::num::NonZeroU32;
 
 use kc_crypto::{CryptoError, PasswordHashing, verify_password};
 use kc_model::realm::PasswordPolicy;
 use kc_model::{
-    Credential, CredentialData, CredentialId, RealmScoped, SecretHash, Timestamp, User,
+    Credential, CredentialData, CredentialId, CredentialKind, RealmScoped, SecretHash, Timestamp,
+    User,
 };
 use kc_storage::{StorageError, TenantTransaction};
 
@@ -35,86 +37,170 @@ pub async fn change_password(
     if !violations.is_empty() {
         return Ok(Err(violations));
     }
-    let realm = user.realm_context();
-    let credentials = tx.credentials().list_for_user(realm, user.id).await?;
-    let current = credentials
-        .iter()
-        .find(|credential| matches!(credential.data, CredentialData::Password(_)));
-    let history = credentials
-        .iter()
-        .find(|credential| matches!(credential.data, CredentialData::PasswordHistory(_)));
-    let previous: Vec<SecretHash> = current
-        .and_then(password_hash)
-        .into_iter()
-        .chain(history.map(history_hashes).unwrap_or_default())
-        .collect();
-    if let Some(limit) = change.policy.history {
-        let recent: Vec<SecretHash> = previous
-            .iter()
-            .take(to_usize(limit.get()))
-            .cloned()
-            .collect();
-        if reused(recent, password.to_owned()).await {
-            return Ok(Err(vec![PolicyViolation::Reused {
-                history: limit.get(),
-            }]));
-        }
+    let stored = StoredPasswords::load(tx, user).await?;
+    if let Some(limit) = change.policy.history
+        && reused(stored.recent(limit), password.to_owned()).await
+    {
+        return Ok(Err(vec![PolicyViolation::Reused {
+            history: limit.get(),
+        }]));
     }
     let hash = hash(change.hashing, password.to_owned()).await?;
-    let credentials_repo = tx.credentials();
+    stored
+        .replace(tx, user, hash, change.policy, change.now)
+        .await?;
+    Ok(Ok(()))
+}
+
+/// Makes the already hashed `hash` the password of `user`, e.g. one imported from another
+/// system. A hash hides the password from the policy, so only the history is kept up: the
+/// replaced hash joins it and `created_at` becomes `now`.
+///
+/// # Errors
+/// Storage failures.
+pub async fn import_password_hash(
+    tx: &dyn TenantTransaction,
+    user: &User,
+    hash: SecretHash,
+    policy: &PasswordPolicy,
+    now: Timestamp,
+) -> Result<(), StorageError> {
+    StoredPasswords::load(tx, user)
+        .await?
+        .replace(tx, user, hash, policy, now)
+        .await
+}
+
+/// The password and password history credentials of a user.
+struct StoredPasswords {
+    current: Option<Credential>,
+    history: Option<Credential>,
+}
+
+impl StoredPasswords {
+    async fn load(tx: &dyn TenantTransaction, user: &User) -> Result<Self, StorageError> {
+        let credentials = tx
+            .credentials()
+            .list_for_user(user.realm_context(), user.id)
+            .await?;
+        let of_kind = |kind: CredentialKind| {
+            credentials
+                .iter()
+                .find(|credential| credential.kind() == kind)
+                .cloned()
+        };
+        Ok(Self {
+            current: of_kind(CredentialKind::Password),
+            history: of_kind(CredentialKind::PasswordHistory),
+        })
+    }
+
+    /// The current hash, then the remembered ones, newest first.
+    fn previous(&self) -> Vec<SecretHash> {
+        self.current
+            .as_ref()
+            .and_then(password_hash)
+            .into_iter()
+            .chain(
+                self.history
+                    .as_ref()
+                    .map(history_hashes)
+                    .unwrap_or_default(),
+            )
+            .collect()
+    }
+
+    /// The hashes a new password may not match.
+    fn recent(&self, limit: NonZeroU32) -> Vec<SecretHash> {
+        self.previous()
+            .into_iter()
+            .take(to_usize(limit.get()))
+            .collect()
+    }
+
+    /// Stores `hash` as the password and remembers as many previous hashes as `policy` asks.
+    async fn replace(
+        self,
+        tx: &dyn TenantTransaction,
+        user: &User,
+        hash: SecretHash,
+        policy: &PasswordPolicy,
+        now: Timestamp,
+    ) -> Result<(), StorageError> {
+        let kept = policy
+            .history
+            .map_or(0, |limit| to_usize(limit.get()).saturating_sub(1));
+        let remembered: Vec<SecretHash> = self.previous().into_iter().take(kept).collect();
+        store_password(tx, user, self.current, hash, now).await?;
+        store_history(tx, user, self.history, remembered, now).await
+    }
+}
+
+async fn store_password(
+    tx: &dyn TenantTransaction,
+    user: &User,
+    current: Option<Credential>,
+    hash: SecretHash,
+    now: Timestamp,
+) -> Result<(), StorageError> {
+    let data = CredentialData::Password(hash);
+    let credentials = tx.credentials();
     match current {
         Some(credential) => {
-            credentials_repo
+            credentials
                 .update(Credential {
-                    data: CredentialData::Password(hash),
-                    created_at: change.now,
-                    ..credential.clone()
+                    data,
+                    created_at: now,
+                    ..credential
                 })
-                .await?
+                .await
         }
-        None => {
-            credentials_repo
-                .create(Credential::new(
-                    CredentialId::generate(),
-                    realm,
-                    user.id,
-                    CredentialData::Password(hash),
-                    change.now,
-                ))
-                .await?
-        }
-    };
-    let kept = change
-        .policy
-        .history
-        .map_or(0, |limit| to_usize(limit.get()).saturating_sub(1));
-    let remembered: Vec<SecretHash> = previous.into_iter().take(kept).collect();
-    match (history, remembered.is_empty()) {
-        (Some(credential), false) => {
-            credentials_repo
-                .update(Credential {
-                    data: CredentialData::PasswordHistory(remembered),
-                    ..credential.clone()
-                })
-                .await?;
-        }
-        (Some(credential), true) => {
-            credentials_repo.delete(realm, credential.id).await?;
-        }
-        (None, false) => {
-            credentials_repo
-                .create(Credential::new(
-                    CredentialId::generate(),
-                    realm,
-                    user.id,
-                    CredentialData::PasswordHistory(remembered),
-                    change.now,
-                ))
-                .await?;
-        }
-        (None, true) => {}
+        None => credentials.create(new_credential(user, data, now)).await,
     }
-    Ok(Ok(()))
+    .map(|_| ())
+}
+
+/// Keeps `remembered` as the history, dropping the credential when nothing is remembered.
+async fn store_history(
+    tx: &dyn TenantTransaction,
+    user: &User,
+    history: Option<Credential>,
+    remembered: Vec<SecretHash>,
+    now: Timestamp,
+) -> Result<(), StorageError> {
+    let credentials = tx.credentials();
+    match (history, remembered.is_empty()) {
+        (Some(credential), false) => credentials
+            .update(Credential {
+                data: CredentialData::PasswordHistory(remembered),
+                ..credential
+            })
+            .await
+            .map(|_| ()),
+        (Some(credential), true) => credentials
+            .delete(user.realm_context(), credential.id)
+            .await
+            .map(|_| ()),
+        (None, false) => credentials
+            .create(new_credential(
+                user,
+                CredentialData::PasswordHistory(remembered),
+                now,
+            ))
+            .await
+            .map(|_| ()),
+        (None, true) => Ok(()),
+    }
+}
+
+fn new_credential(user: &User, data: CredentialData, now: Timestamp) -> Credential {
+    Credential::new(
+        CredentialId::generate(),
+        user.realm_context(),
+        user.id,
+        data,
+        now,
+    )
 }
 
 /// Whether the password `credential` was set more than `policy.expire_after` before `now`.

@@ -73,6 +73,12 @@ pub fn verify_password(hash: &SecretHash, password: &str) -> bool {
     HashVerifiers::built_in().verify(hash, password)
 }
 
+/// Whether [`verify_password`] can check passwords against `hash`, e.g. one imported from
+/// another system.
+pub fn verifiable_password_hash(hash: &SecretHash) -> bool {
+    HashVerifiers::built_in().accepts(hash)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
