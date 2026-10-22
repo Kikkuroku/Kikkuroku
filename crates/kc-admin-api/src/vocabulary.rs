@@ -116,6 +116,8 @@ pub mod limit {
 
     pub const DEFAULT_PAGE_SIZE: u32 = 100;
     pub const MAX_PAGE_SIZE: u32 = 1_000;
+    /// Attribute pairs in one user search.
+    pub const MAX_ATTRIBUTE_FILTERS: usize = 16;
     /// Longest time a rotated client secret stays valid.
     pub const MAX_SECRET_GRACE: Duration = days(30);
 }
