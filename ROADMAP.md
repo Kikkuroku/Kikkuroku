@@ -356,9 +356,10 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       authentication and authorization are written; FGAP comes with the permissions
 - [x] `realm-admin` composite includes `impersonation`, `view-events`/`manage-events` and the
       `query-*` roles (declared; they grant nothing until their endpoints and FGAP land)
-- [ ] Structured password policy violations (rule key + parameters) when setting passwords;
-      validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
-      before the lookup (no account-existence oracle); `history` and `expire_after` enforced
+- [x] Structured password policy violations (message key + parameters) when setting passwords
+- [x] Validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
+      before the lookup (no account-existence oracle)
+- [ ] Password `history` and `expire_after` enforced
 - [x] Credential metadata, a client's service-account user, group paths in memberships and
       lookup by path
 - [x] Users holding a role (realm and client roles) and attribute search (`q=name:value`)

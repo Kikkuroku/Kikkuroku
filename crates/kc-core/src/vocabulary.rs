@@ -59,3 +59,16 @@ pub(crate) mod separator {
     /// Between the segments of a flow step's path.
     pub(crate) const STEP_PATH: &str = "/";
 }
+
+/// Message keys of password policy violations, shared by pages and APIs.
+pub(crate) mod violation {
+    pub(crate) const TOO_SHORT: &str = "invalidPasswordMinLengthMessage";
+    pub(crate) const TOO_LONG: &str = "invalidPasswordMaxLengthMessage";
+    pub(crate) const DIGITS: &str = "invalidPasswordMinDigitsMessage";
+    pub(crate) const LOWERCASE: &str = "invalidPasswordMinLowerCaseCharsMessage";
+    pub(crate) const UPPERCASE: &str = "invalidPasswordMinUpperCaseCharsMessage";
+    pub(crate) const SPECIAL: &str = "invalidPasswordMinSpecialCharsMessage";
+    pub(crate) const USERNAME: &str = "invalidPasswordNotUsernameMessage";
+    pub(crate) const EMAIL: &str = "invalidPasswordNotEmailMessage";
+    pub(crate) const PATTERN: &str = "invalidPasswordRegexPatternMessage";
+}

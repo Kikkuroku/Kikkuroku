@@ -81,6 +81,20 @@ pub struct PasswordReset {
     pub temporary: bool,
 }
 
+/// A password to check against the policy.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PasswordCheck {
+    pub password: Secret,
+}
+
+/// The rules a checked password breaks; empty when it is acceptable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordVerdict {
+    pub violations: Vec<FieldError>,
+}
+
 /// A number of matching entities.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

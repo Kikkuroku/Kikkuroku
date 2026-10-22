@@ -24,6 +24,7 @@ pub mod segment {
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
     pub const ADMIN_EVENTS: &str = "admin-events";
+    pub const VALIDATE: &str = "validate";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
@@ -54,6 +55,11 @@ pub mod capture {
     pub const USER: &str = "{user}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
+}
+
+/// Message keys of field errors that are not policy violations.
+pub mod message {
+    pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
 }
 
 /// JSON members named in field errors.

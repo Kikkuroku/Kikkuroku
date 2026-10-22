@@ -43,6 +43,7 @@ tenant routes.
 | `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |
 | `/users/{id}/groups/{group}` | same |
 | `PUT /users/{id}/reset-password` (`CredentialRepresentation`) | `PUT /users/{id}/password` (`{"password", "temporary"}`) |
+| — | `POST /users/{id}/password/validate` (`{"password"}`): `{"violations": [...]}` with the same field errors, nothing stored; needs `manage-users` |
 
 Collection items, role mappings and memberships are added with `PUT` and removed with
 `DELETE` on their own path; no `DELETE` carries a body.
@@ -146,7 +147,9 @@ their client and have no password.
   get the realm's default required actions and join its default groups.
 - Passwords are checked against the realm's password policy (history is not checked yet) and
   hashed with Argon2id on the blocking pool; `temporary` adds `update-password`, a permanent
-  password removes it, as in Keycloak.
+  password removes it, as in Keycloak. Every broken rule is a field error whose `message` is
+  Keycloak's message key (`invalidPasswordMinLengthMessage`, ...) and whose `parameters` hold the
+  rule's limit; login pages use the same keys.
 
 ## Errors
 

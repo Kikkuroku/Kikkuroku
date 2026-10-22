@@ -256,7 +256,13 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         .await;
     assert_eq!(weak.status, StatusCode::BAD_REQUEST);
     assert_eq!(weak.fields(), ["password", "password"]);
-
+    assert_eq!(
+        weak.body["errors"],
+        json!([
+            {"field": "password", "message": "invalidPasswordMinLengthMessage", "parameters": ["10"]},
+            {"field": "password", "message": "invalidPasswordNotUsernameMessage"},
+        ])
+    );
     let set = harness
         .put(
             &path,
@@ -412,4 +418,61 @@ async fn users_are_found_by_attributes_and_by_role() {
         )
         .await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn passwords_are_validated_without_being_set() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    harness
+        .put(
+            &admin_path("/settings/password-policy"),
+            &admin,
+            json!({"minLength": 10, "notUsername": true}),
+        )
+        .await;
+    let user = create(&harness, &admin, json!({"username": "jane"})).await;
+    let validate = admin_path(&format!("/users/{user}/password/validate"));
+    let checked = harness
+        .post(&validate, &admin, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(checked.status, StatusCode::OK);
+    assert_eq!(
+        checked.body["violations"],
+        json!([
+            {"field": "password", "message": "invalidPasswordMinLengthMessage", "parameters": ["10"]},
+            {"field": "password", "message": "invalidPasswordNotUsernameMessage"},
+        ])
+    );
+    let accepted = harness
+        .post(
+            &validate,
+            &admin,
+            json!({"password": "correct horse battery"}),
+        )
+        .await;
+    assert_eq!(accepted.body, json!({"violations": []}));
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_USERS])
+        .await;
+    let refused = harness
+        .post(&validate, &viewer, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let nobody = admin_path(&format!("/users/{}/password/validate", UserId::generate()));
+    let hidden = harness
+        .post(&nobody, &viewer, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(hidden.status, StatusCode::FORBIDDEN);
+    let missing = harness
+        .post(&nobody, &admin, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    let empty = harness
+        .post(&validate, &admin, json!({"password": ""}))
+        .await;
+    assert_eq!(
+        empty.body["violations"][0]["message"],
+        "missingPasswordMessage"
+    );
 }

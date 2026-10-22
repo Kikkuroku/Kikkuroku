@@ -1,22 +1,56 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::{PolicyViolation, password_violations};
+use kc_core::password_violations;
 use kc_crypto::PasswordHashing;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    AdminResource, Alias, Credential, CredentialData, CredentialId, CredentialKind, Secret,
+    AdminResource, Alias, Credential, CredentialData, CredentialId, CredentialKind, Realm, Secret,
     SecretHash, User,
 };
 
 use super::users::{self, UserPath};
 use crate::error::{AdminError, FieldError, FieldErrors};
 use crate::extract::{Body, Ids};
-use crate::representation::{CredentialRepresentation, PasswordReset};
+use crate::representation::{
+    CredentialRepresentation, PasswordCheck, PasswordReset, PasswordVerdict,
+};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::vocabulary::{field, segment};
+use crate::vocabulary::{field, message, segment};
 
 const SERVICE_ACCOUNT: &str = "service accounts have no password";
-const EMPTY: &str = "must not be empty";
+
+/// Checks a password against the realm's password policy for the user without setting it.
+/// Authorized like setting the password, before the user is looked up.
+pub(super) async fn validate_password(
+    request: AdminRequest<ManageUsers>,
+    Ids(path): Ids<UserPath>,
+    Body(body): Body<PasswordCheck>,
+) -> Result<Json<PasswordVerdict>, AdminError> {
+    let user = users::find(&request, path.user).await?;
+    if user.is_service_account() {
+        return Err(AdminError::conflict(SERVICE_ACCOUNT));
+    }
+    let violations = policy_errors(&request.realm, &user, body.password.expose());
+    request.close().await?;
+    Ok(Json(PasswordVerdict { violations }))
+}
+
+/// Every way `password` breaks the realm's password policy for `user`.
+fn policy_errors(realm: &Realm, user: &User, password: &str) -> FieldErrors {
+    password
+        .is_empty()
+        .then(|| FieldError::new(field::PASSWORD, message::MISSING_PASSWORD))
+        .into_iter()
+        .chain(
+            password_violations(&realm.credentials.password, password, user)
+                .into_iter()
+                .map(|violation| {
+                    FieldError::new(field::PASSWORD, violation.message_key())
+                        .with_parameters(violation.parameters())
+                }),
+        )
+        .collect()
+}
 
 /// The user's credentials without their secrets, by kind and then creation time.
 pub(super) async fn list_credentials(
@@ -49,17 +83,7 @@ pub(super) async fn set_password(
     if user.is_service_account() {
         return Err(AdminError::conflict(SERVICE_ACCOUNT));
     }
-    let password = body.password.expose();
-    let violations: FieldErrors = password
-        .is_empty()
-        .then(|| FieldError::new(field::PASSWORD, EMPTY))
-        .into_iter()
-        .chain(
-            password_violations(&request.realm.credentials.password, password, &user)
-                .into_iter()
-                .map(|violation| FieldError::new(field::PASSWORD, message(violation))),
-        )
-        .collect();
+    let violations = policy_errors(&request.realm, &user, body.password.expose());
     if !violations.is_empty() {
         return Err(AdminError::validation(violations));
     }
@@ -135,24 +159,4 @@ async fn hash(hashing: PasswordHashing, password: Secret) -> Result<SecretHash, 
             AdminError::internal()
         })?
         .map_err(AdminError::from)
-}
-
-fn message(violation: PolicyViolation) -> String {
-    match violation {
-        PolicyViolation::TooShort { min } => format!("must have at least {min} characters"),
-        PolicyViolation::TooLong { max } => format!("must have at most {max} characters"),
-        PolicyViolation::Digits { min } => format!("must contain at least {min} digits"),
-        PolicyViolation::Lowercase { min } => {
-            format!("must contain at least {min} lower-case letters")
-        }
-        PolicyViolation::Uppercase { min } => {
-            format!("must contain at least {min} upper-case letters")
-        }
-        PolicyViolation::Special { min } => {
-            format!("must contain at least {min} special characters")
-        }
-        PolicyViolation::ContainsUsername => "must not contain the username".to_owned(),
-        PolicyViolation::ContainsEmail => "must not contain the email".to_owned(),
-        PolicyViolation::Pattern => "does not match the required pattern".to_owned(),
-    }
 }
