@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::claims::{MapperRegistry, TokenSubject};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::scope::GrantedScopes;
-use crate::token::{AccessToken, IdToken, RefreshToken, TokenClaims, sign, unreserved};
+use crate::token::{AccessToken, Actor, IdToken, RefreshToken, TokenClaims, sign, unreserved};
 use crate::vocabulary::BEARER;
 
 /// Signs the tokens of one response: the issuer identifier, the realm's keys and the time.
@@ -86,6 +86,13 @@ impl Issuer<'_> {
             client_id: subject.client.client_id.clone(),
             sid: subject.session.as_ref().map(|session| session.id),
             scope: issuance.scopes.scope_claim(),
+            act: subject
+                .session
+                .as_ref()
+                .and_then(|session| session.impersonated_by)
+                .map(|impersonation| Actor {
+                    sub: impersonation.actor,
+                }),
             claims: unreserved(claims, &[]),
         };
         signed(claims, self.signing_key(issuance)?)

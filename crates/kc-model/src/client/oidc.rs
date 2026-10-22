@@ -37,6 +37,17 @@ pub struct OidcSettings {
     pub acr_levels: AcrLevels,
     /// Asked for when a request names no `acr` values.
     pub default_acr_values: Vec<AcrValue>,
+    #[serde(default)]
+    pub impersonation: ImpersonationExchange,
+}
+
+/// Whether the client may exchange a user's token for one of another user it acts for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImpersonationExchange {
+    #[default]
+    Disabled,
+    Enabled,
 }
 
 impl OidcSettings {
@@ -101,6 +112,7 @@ impl Default for OidcSettings {
             signature_algorithm: None,
             acr_levels: AcrLevels::default(),
             default_acr_values: Vec::new(),
+            impersonation: ImpersonationExchange::Disabled,
         }
     }
 }

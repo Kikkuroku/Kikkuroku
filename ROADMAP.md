@@ -310,6 +310,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 
 **HTTP**
 - [x] `kc-admin-api` crate: router under `…/admin/v1`, both tenancy modes, path vocabulary
+- [x] Admin access out of the box: built-in public `admin-cli` (device grant) in every realm;
+      bootstrap service account (`admin_client_id`/`admin_client_secret`) with `realm-admin`
 - [ ] Authentication: bearer access tokens of the admin realm with the `admin-api` audience,
       verified against cached key rings — verified tokens of the realm, the tenant's or the
       system tenant's admin realm; the audience is not checked yet
@@ -337,7 +339,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Authentication: flows CRUD validated against the registry, copy, bindings, required
       actions (enable, order, config), provider descriptions
 - [ ] Keys: public parts, generate, rotate, disable, delete
-- [ ] Events: query login and admin events (type, client, user, IP, time range), event settings
+- [x] Events: query login events (kind, client, user, time range) and admin events (operation,
+      resource, actor, time range) behind `view-events`, event settings; no IP filter
 - [ ] Localization texts per locale; server info for operators (providers, algorithms)
 - [ ] Tenant API (operators): create, suspend, delete with full purge, list; custom domains
       (host → tenant)
@@ -350,13 +353,15 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Responses validated against the generated OpenAPI in integration tests
 - [ ] `docs/migration/m8-admin-api.md` (resource map, FGAP differences) — resource map,
       authentication and authorization are written; FGAP comes with the permissions
-- [ ] `realm-admin` composite includes `impersonation`, `view-events` and the `query-*` roles
+- [x] `realm-admin` composite includes `impersonation`, `view-events`/`manage-events` and the
+      `query-*` roles (declared; they grant nothing until their endpoints and FGAP land)
 - [ ] Structured password policy violations (rule key + parameters) when setting passwords;
       validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
       before the lookup (no account-existence oracle); `history` and `expire_after` enforced
-- [ ] Missing admin endpoints: users holding a role (client and realm), credential metadata,
-      attribute search, admin event query, a client's service-account user, group paths in
-      memberships and lookup by path, user profile metadata (`readOnly`) and configuration
+- [x] Credential metadata, a client's service-account user, group paths in memberships and
+      lookup by path
+- [x] Users holding a role (realm and client roles) and attribute search (`q=name:value`)
+- [ ] Missing admin endpoints: user profile metadata (`readOnly`) and configuration
 - [ ] Subtree admin delegation: resource set `Subtree(GroupId)` bound by id, `AdminTarget` with
       the addressed group or user, `GroupRepository::ancestors` (contract, testkit, backends),
       escalation guards (no granting roles the actor lacks, moves need both subtrees, membership
@@ -678,15 +683,16 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       scope narrowing, optional refresh token, per-client allowed audiences, `act` delegation
       *(internal exchange with audience and scope narrowing done; refresh tokens, allowed
       audiences and `act` open)*
-- [ ] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
+- [x] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
 - [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
 - [ ] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
       client
 - [ ] Introspection enrichment for lightweight tokens (moved from M6 deferred)
 - [ ] Tests and `docs/migration/m18-grants.md`
-- [ ] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonation`, a
+- [x] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonated_by`, a
       new impersonation revokes the previous one, targeting oneself stops it, unknown and
       forbidden targets answer alike
+- [ ] Impersonation sessions end with the actor's session (today they only share its expiry)
 
 ### M19 — SAML 2.0
 

@@ -313,6 +313,7 @@ async fn hints_must_be_id_tokens_of_this_issuer() {
         client_id: app.client_id.clone(),
         sid: Some(login.session.id),
         scope: String::new(),
+        act: None,
         claims: Claims::new(),
     };
 

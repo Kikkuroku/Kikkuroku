@@ -13,6 +13,8 @@ pub mod claim {
     pub const AUTHORIZED_PARTY: &str = "azp";
     pub const CLIENT_ID: &str = "client_id";
     pub const SESSION_ID: &str = "sid";
+    /// The party acting for the subject (RFC 8693 section 4.1).
+    pub const ACTOR: &str = "act";
     pub const SCOPE: &str = "scope";
     pub const NONCE: &str = "nonce";
     pub const ACCESS_TOKEN_HASH: &str = "at_hash";
@@ -120,6 +122,14 @@ pub mod grant_type {
     pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 }
 
+/// The built-in public client administrators sign in with from a terminal (device grant).
+pub mod admin_cli {
+    pub const CLIENT_ID: &str = "admin-cli";
+}
+
+/// Usernames of service accounts: this prefix and the client's `client_id`.
+pub const SERVICE_ACCOUNT_PREFIX: &str = "service-account-";
+
 /// The built-in client holding a realm's admin roles, and those roles.
 pub mod management {
     pub const CLIENT_ID: &str = "realm-management";
@@ -133,6 +143,13 @@ pub mod management {
         pub const MANAGE_CLIENTS: &str = "manage-clients";
         pub const VIEW_USERS: &str = "view-users";
         pub const MANAGE_USERS: &str = "manage-users";
+        pub const VIEW_EVENTS: &str = "view-events";
+        pub const MANAGE_EVENTS: &str = "manage-events";
+        pub const IMPERSONATION: &str = "impersonation";
+        pub const QUERY_USERS: &str = "query-users";
+        pub const QUERY_GROUPS: &str = "query-groups";
+        pub const QUERY_CLIENTS: &str = "query-clients";
+        pub const QUERY_REALMS: &str = "query-realms";
     }
 }
 

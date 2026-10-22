@@ -9,7 +9,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, default_keys, provision_tenant};
 use kc_crypto::hash_secret;
-use kc_model::vocabulary::management;
+use kc_model::vocabulary::{admin_cli, management};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, Secret,
     StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
@@ -41,6 +41,7 @@ async fn server(resolution: TenantResolution) -> Server {
         bootstrap: BootstrapConfig {
             admin_username: Some("admin".parse().unwrap()),
             admin_password: Some(Secret::new("admin-password")),
+            ..BootstrapConfig::default()
         },
         ..ServerConfig::default()
     };
@@ -200,7 +201,13 @@ async fn operators_administer_tenants_through_the_server_in_path_mode() {
         .admin_get("/t/acme/admin/v1/realms/main/clients", None, &token)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(clients["items"][0]["clientId"], management::CLIENT_ID);
+    let client_ids: Vec<&str> = clients["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|client| client["clientId"].as_str())
+        .collect();
+    assert_eq!(client_ids, [admin_cli::CLIENT_ID, management::CLIENT_ID]);
     let (status, _) = server
         .admin_get("/t/acme/admin/v1/realms/main", None, "invalid")
         .await;

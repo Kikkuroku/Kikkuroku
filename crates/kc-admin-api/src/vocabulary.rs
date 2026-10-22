@@ -19,6 +19,11 @@ pub mod segment {
     pub const USERS: &str = "users";
     pub const COUNT: &str = "count";
     pub const PASSWORD: &str = "password";
+    pub const EVENTS: &str = "events";
+    pub const CREDENTIALS: &str = "credentials";
+    pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
+    pub const GROUP_BY_PATH: &str = "group-by-path";
+    pub const ADMIN_EVENTS: &str = "admin-events";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
@@ -47,6 +52,8 @@ pub mod capture {
     pub const COMPOSITE: &str = "{composite}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
+    /// The rest of the path, slashes included.
+    pub const PATH: &str = "{*path}";
 }
 
 /// JSON members named in field errors.
@@ -98,6 +105,8 @@ pub mod separator {
     pub const PATH: &str = "/";
     /// Between a JSON member and its parent in field paths, e.g. `oidc.grant_types`.
     pub const FIELD: &str = ".";
+    /// Between an attribute's name and value in the `q` filter of user listings.
+    pub const ATTRIBUTE: char = ':';
 }
 
 pub mod limit {
@@ -107,6 +116,8 @@ pub mod limit {
 
     pub const DEFAULT_PAGE_SIZE: u32 = 100;
     pub const MAX_PAGE_SIZE: u32 = 1_000;
+    /// Attribute pairs in one user search.
+    pub const MAX_ATTRIBUTE_FILTERS: usize = 16;
     /// Longest time a rotated client secret stays valid.
     pub const MAX_SECRET_GRACE: Duration = days(30);
 }
@@ -118,6 +129,3 @@ pub mod media_type {
     /// Before the parameters of a media type, e.g. `; charset=utf-8`.
     pub const PARAMETERS: char = ';';
 }
-
-/// Usernames of client service accounts: the prefix followed by the lower-cased `client_id`.
-pub const SERVICE_ACCOUNT_PREFIX: &str = "service-account-";

@@ -248,6 +248,7 @@ impl Harness {
             client_id: client.client_id,
             sid: None,
             scope: String::new(),
+            act: None,
             claims: Claims::new(),
         };
         sign(

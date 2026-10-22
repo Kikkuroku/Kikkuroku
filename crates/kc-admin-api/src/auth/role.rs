@@ -13,7 +13,7 @@ pub enum AdminRole {
 }
 
 impl AdminRole {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::RealmAdmin,
         Self::View(AdminArea::Realm),
         Self::Manage(AdminArea::Realm),
@@ -21,6 +21,8 @@ impl AdminRole {
         Self::Manage(AdminArea::Clients),
         Self::View(AdminArea::Users),
         Self::Manage(AdminArea::Users),
+        Self::View(AdminArea::Events),
+        Self::Manage(AdminArea::Events),
     ];
 
     /// The role's name in the `realm-management` client.
@@ -33,6 +35,8 @@ impl AdminRole {
             Self::Manage(AdminArea::Clients) => role::MANAGE_CLIENTS,
             Self::View(AdminArea::Users) => role::VIEW_USERS,
             Self::Manage(AdminArea::Users) => role::MANAGE_USERS,
+            Self::View(AdminArea::Events) => role::VIEW_EVENTS,
+            Self::Manage(AdminArea::Events) => role::MANAGE_EVENTS,
         }
     }
 

@@ -8,6 +8,7 @@ use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_model::{AdminResource, Alias, User, UserId};
 use kc_storage::UserQuery;
 use serde::Deserialize;
+use serde::de::{self, Deserializer};
 
 use super::realm_route;
 use super::roles::{RolePath, find_any as find_role};
@@ -17,9 +18,12 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{Count, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::state::AdminState;
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::limit::MAX_ATTRIBUTE_FILTERS;
+use crate::vocabulary::{capture, segment, separator};
 
 const SERVICE_ACCOUNT: &str = "service accounts are deleted with their client";
+const INVALID_ATTRIBUTE_FILTER: &str = "expected whitespace-separated name:value pairs";
+const TOO_MANY_ATTRIBUTE_FILTERS: &str = "too many name:value pairs";
 
 #[derive(Debug, Deserialize)]
 pub(super) struct UserPath {
@@ -40,6 +44,33 @@ struct UserFilter {
     enabled: Option<bool>,
     email_verified: Option<bool>,
     service_accounts: Option<bool>,
+    /// Whitespace-separated `name:value` pairs, at most [`MAX_ATTRIBUTE_FILTERS`].
+    q: Option<AttributeFilter>,
+}
+
+/// Attribute pairs that must all be among the user's attribute values.
+#[derive(Debug, Default)]
+struct AttributeFilter(Vec<(String, String)>);
+
+impl<'de> Deserialize<'de> for AttributeFilter {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        raw.split_whitespace()
+            .map(|pair| {
+                pair.split_once(separator::ATTRIBUTE)
+                    .filter(|(name, value)| !name.is_empty() && !value.is_empty())
+                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .ok_or_else(|| de::Error::custom(INVALID_ATTRIBUTE_FILTER))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .and_then(|pairs| {
+                if pairs.len() > MAX_ATTRIBUTE_FILTERS {
+                    Err(de::Error::custom(TOO_MANY_ATTRIBUTE_FILTERS))
+                } else {
+                    Ok(Self(pairs))
+                }
+            })
+    }
 }
 
 impl From<UserFilter> for UserQuery {
@@ -53,7 +84,7 @@ impl From<UserFilter> for UserQuery {
             exact: filter.exact.unwrap_or_default(),
             enabled: filter.enabled,
             email_verified: filter.email_verified,
-            attributes: Vec::new(),
+            attributes: filter.q.unwrap_or_default().0,
             include_service_accounts: filter.service_accounts.unwrap_or_default(),
         }
     }
@@ -77,6 +108,10 @@ pub(super) fn routes() -> Router<AdminState> {
         .route(
             &user(&[segment::PASSWORD]),
             put(super::credentials::set_password),
+        )
+        .route(
+            &user(&[segment::CREDENTIALS]),
+            get(super::credentials::list_credentials),
         )
 }
 

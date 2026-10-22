@@ -363,11 +363,11 @@ async fn devices_are_approved_in_the_browser() {
             ])))
             .unwrap()
     };
-    let pending = send(&app, poll()).await;
+    let unconfirmed = send(&app, poll()).await;
     assert!(
-        pending.body.contains("authorization_pending"),
+        !unconfirmed.body.contains("access_token"),
         "{}",
-        pending.body
+        unconfirmed.body
     );
     let early = send(&app, poll()).await;
     assert!(early.body.contains("slow_down"), "{}", early.body);
@@ -392,7 +392,7 @@ async fn devices_are_approved_in_the_browser() {
     .await;
     assert_eq!(page.status, StatusCode::OK);
     let jar = cookies(&page);
-    let approved = send(
+    let confirm = send(
         &app,
         Request::post(form_action(&page.body))
             .header(CONTENT_TYPE, FORM)
@@ -401,6 +401,24 @@ async fn devices_are_approved_in_the_browser() {
                 ("username", "jane"),
                 ("password", PASSWORD),
             ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(confirm.status, StatusCode::OK, "{}", confirm.body);
+    assert!(!confirm.body.contains("Device connected"));
+    let unconfirmed = send(&app, poll()).await;
+    assert!(
+        !unconfirmed.body.contains("access_token"),
+        "{}",
+        unconfirmed.body
+    );
+    let jar = [jar, cookies(&confirm)].concat();
+    let approved = send(
+        &app,
+        Request::post(form_action(&confirm.body))
+            .header(CONTENT_TYPE, FORM)
+            .header(COOKIE, jar.join("; "))
+            .body(Body::from(encoded(&[("consent", "accept")])))
             .unwrap(),
     )
     .await;

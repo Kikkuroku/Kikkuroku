@@ -2,19 +2,22 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::HOST;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
 use axum::http::{Request, StatusCode};
 use chrono::{Duration, Utc};
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::verify_password;
 use kc_model::realm::{EventSettings, LoginEventStorage};
+use kc_model::vocabulary::admin_cli;
 use kc_model::{
     CredentialData, EventId, EventKind, LoginEvent, Realm, RealmId, RevokedToken, Secret,
     SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
 };
 use kc_server::bootstrap::bootstrap;
-use kc_server::config::{BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig};
+use kc_server::config::{
+    AdminClientConfig, BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig,
+};
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, ServerConfig, app, jobs, open_store};
 use kc_storage::{LoginEventQuery, Page, Store, UserQuery};
@@ -39,6 +42,10 @@ async fn server(resolution: TenantResolution) -> Server {
         bootstrap: BootstrapConfig {
             admin_username: Some("admin".parse().unwrap()),
             admin_password: Some(Secret::new("admin-password")),
+            admin_client: Some(AdminClientConfig {
+                client_id: ADMIN_CLIENT.parse().unwrap(),
+                secret: Secret::new(ADMIN_SECRET),
+            }),
         },
         ..ServerConfig::default()
     };
@@ -72,6 +79,13 @@ async fn server(resolution: TenantResolution) -> Server {
 }
 
 impl Server {
+    async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
     async fn get(&self, uri: &str, host: Option<&str>) -> (StatusCode, Value) {
         let request = host
             .into_iter()
@@ -88,6 +102,58 @@ impl Server {
 }
 
 const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
+const MASTER: &str = "/t/system/realms/master/protocol/openid-connect";
+const ADMIN_CLIENT: &str = "automation";
+const ADMIN_SECRET: &str = "automation-secret-with-at-least-32-chars";
+const FORM: &str = "application/x-www-form-urlencoded";
+
+#[tokio::test]
+async fn bootstrap_gives_administrators_a_way_in() {
+    let server = server(TenantResolution::Path).await;
+    let (status, device) = server
+        .send(
+            Request::post(format!("{MASTER}/auth/device"))
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from(format!("client_id={}", admin_cli::CLIENT_ID)))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{device}");
+    assert!(device["device_code"].is_string());
+
+    let (status, token) = server
+        .send(
+            Request::post(format!("{MASTER}/token"))
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from(format!(
+                    "grant_type=client_credentials&client_id={ADMIN_CLIENT}&client_secret={ADMIN_SECRET}"
+                )))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{token}");
+    let (status, _) = server
+        .send(
+            Request::post(format!("{MASTER}/token"))
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from(format!(
+                    "grant_type=client_credentials&client_id={ADMIN_CLIENT}&client_secret=wrong"
+                )))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let bearer = token["access_token"].as_str().unwrap();
+    let (status, realm) = server
+        .send(
+            Request::get("/t/system/admin/v1/realms/master")
+                .header(AUTHORIZATION, format!("Bearer {bearer}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{realm}");
+}
 
 #[tokio::test]
 async fn path_mode_serves_realm_keys_per_tenant() {
@@ -198,10 +264,11 @@ async fn bootstrap_is_idempotent_and_creates_a_working_admin() {
         .search(realm.context(), &UserQuery::default(), Page::ALL)
         .await
         .unwrap();
-    assert_eq!(users.len(), 1);
+    assert_eq!(users.len(), 1, "service accounts are not listed");
+    let admin = &users[0];
     let credentials = tx
         .credentials()
-        .list_for_user(realm.context(), users[0].id)
+        .list_for_user(realm.context(), admin.id)
         .await
         .unwrap();
     let CredentialData::Password(hash) = &credentials[0].data else {
@@ -343,4 +410,27 @@ async fn purge_removes_expired_sessions_and_events_past_retention() {
             .unwrap(),
         [recent]
     );
+}
+
+#[tokio::test]
+async fn bootstrap_refuses_weak_or_built_in_admin_clients() {
+    let store = open_store(&StorageConfig::Memory, None).await.unwrap();
+    let config = |client_id: &str, secret: &str| BootstrapConfig {
+        admin_client: Some(AdminClientConfig {
+            client_id: client_id.parse().unwrap(),
+            secret: Secret::new(secret),
+        }),
+        ..BootstrapConfig::default()
+    };
+    let system = ServerConfig::default().tenancy.system_tenant;
+    for refused in [
+        config(ADMIN_CLIENT, "short"),
+        config(admin_cli::CLIENT_ID, ADMIN_SECRET),
+    ] {
+        assert!(
+            bootstrap(store.as_ref(), &system, &refused, Utc::now())
+                .await
+                .is_err()
+        );
+    }
 }

@@ -37,6 +37,8 @@ pub mod param {
     pub const SUBJECT_TOKEN_TYPE: &str = "subject_token_type";
     pub const REQUESTED_TOKEN_TYPE: &str = "requested_token_type";
     pub const AUDIENCE: &str = "audience";
+    /// The user a token exchange impersonates (as in Keycloak): an id or a username.
+    pub const REQUESTED_SUBJECT: &str = "requested_subject";
     pub const DEVICE_CODE: &str = "device_code";
     pub const USER_CODE: &str = "user_code";
     /// The form parameter carrying a logout token to a client's back-channel logout URL.

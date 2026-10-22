@@ -77,7 +77,7 @@ impl RealmBlueprint {
         };
         Self {
             required_actions: actions::built_in_actions(context),
-            clients: vec![management.client],
+            clients: vec![management.client, management::admin_cli(context)],
             roles: [offline_access, default_roles]
                 .into_iter()
                 .chain(management.roles)
@@ -104,7 +104,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use kc_model::vocabulary::management::{self, role as admin_role};
-    use kc_model::vocabulary::scope;
+    use kc_model::vocabulary::{admin_cli, scope};
+    use kc_model::{ClientAuthentication, GrantType};
     use kc_model::{RealmId, RoleContainer, ScopeBinding, TenantContext, TenantId};
 
     use super::*;
@@ -237,9 +238,15 @@ mod tests {
     #[test]
     fn realm_management_holds_the_admin_roles() {
         let blueprint = blueprint();
-        let [management] = blueprint.clients.as_slice() else {
-            panic!("expected one built-in client");
+        let [management, cli] = blueprint.clients.as_slice() else {
+            panic!("expected the management and admin CLI clients");
         };
+        assert_eq!(cli.client_id, admin_cli::CLIENT_ID);
+        assert_eq!(cli.authentication, ClientAuthentication::None);
+        assert!(
+            cli.oidc()
+                .is_some_and(|o| o.grant_types == BTreeSet::from([GrantType::DeviceCode]))
+        );
         assert_eq!(management.client_id, management::CLIENT_ID);
         assert_eq!(
             management.id,
@@ -262,6 +269,13 @@ mod tests {
                 admin_role::MANAGE_CLIENTS,
                 admin_role::VIEW_USERS,
                 admin_role::MANAGE_USERS,
+                admin_role::VIEW_EVENTS,
+                admin_role::MANAGE_EVENTS,
+                admin_role::IMPERSONATION,
+                admin_role::QUERY_USERS,
+                admin_role::QUERY_GROUPS,
+                admin_role::QUERY_CLIENTS,
+                admin_role::QUERY_REALMS,
             ])
         );
         let realm_admin = admin_roles

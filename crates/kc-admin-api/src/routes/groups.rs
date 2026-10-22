@@ -1,8 +1,10 @@
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
+use futures::future::BoxFuture;
+use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{AdminResource, Group, GroupId};
-use kc_storage::GroupParent;
+use kc_storage::{GroupParent, Page};
 use serde::Deserialize;
 
 use super::realm_route;
@@ -22,6 +24,61 @@ pub(super) struct GroupPath {
     pub(super) group: GroupId,
 }
 
+#[derive(Debug, Deserialize)]
+struct PathLookup {
+    /// `/`-separated names from the root; leading and doubled slashes are ignored.
+    path: String,
+}
+
+/// The realm group at a path such as `engineering/backend`, with its path.
+async fn by_path(
+    request: AdminRequest<ViewUsers>,
+    Ids(lookup): Ids<PathLookup>,
+) -> Result<Json<GroupRepresentation>, AdminError> {
+    let names: Vec<&str> = lookup
+        .path
+        .split(GROUP_PATH)
+        .filter(|name| !name.is_empty())
+        .collect();
+    let group = descend(&request, GroupParent::Realm, &names)
+        .await?
+        .ok_or_else(AdminError::not_found)?;
+    request.close().await?;
+    let path = names
+        .iter()
+        .flat_map(|name| [GROUP_PATH.to_string(), (*name).to_owned()])
+        .collect();
+    Ok(Json(
+        GroupRepresentation::from(&group).with_path(Some(path)),
+    ))
+}
+
+/// The group `names` lead to from `parent`, one name per level.
+fn descend<'a, P: Send + Sync>(
+    request: &'a AdminRequest<P>,
+    parent: GroupParent,
+    names: &'a [&'a str],
+) -> BoxFuture<'a, Result<Option<Group>, AdminError>> {
+    Box::pin(async move {
+        let Some((name, rest)) = names.split_first() else {
+            return Ok(None);
+        };
+        let found = request
+            .tx
+            .groups()
+            .list_children(request.context(), parent, Some(name), Page::ALL)
+            .await?
+            .into_iter()
+            .find(|group| group.name.as_str() == *name);
+        match found {
+            Some(group) if !rest.is_empty() => {
+                descend(request, GroupParent::Group(group.id), rest).await
+            }
+            found => Ok(found),
+        }
+    })
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GroupFilter {
@@ -32,6 +89,10 @@ struct GroupFilter {
 pub(super) fn routes() -> Router<AdminState> {
     let group = |rest: &[&str]| realm_route(&[&[segment::GROUPS, capture::GROUP], rest].concat());
     Router::new()
+        .route(
+            &realm_route(&[segment::GROUP_BY_PATH, capture::PATH]),
+            get(by_path),
+        )
         .route(&realm_route(&[segment::GROUPS]), get(list).post(create))
         .route(&group(&[]), get(read).put(update).delete(remove))
         .route(&group(&[segment::CHILDREN]), get(children))
