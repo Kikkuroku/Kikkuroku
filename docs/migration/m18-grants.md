@@ -30,6 +30,9 @@
 
 - User codes have 8 characters from an alphabet without vowels and ambiguous characters,
   shown as `XXXX-XXXX`; case, spaces and the separator are ignored when typed.
+- Approving a device is always confirmed on a consent page, even for clients without consent and
+  with a single sign-on session, so a link carrying a user code cannot approve on its own
+  (RFC 8628 section 5.4).
 - The login approves the device instead of issuing a code: the device client gets its part of
   the user session, and the next poll returns access, refresh and (with `openid`) ID tokens once.
 - Polling before approval answers `authorization_pending`; a denied device `access_denied`;
