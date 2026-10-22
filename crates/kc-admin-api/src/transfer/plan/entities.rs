@@ -258,6 +258,7 @@ impl Context<'_> {
             name: input.document.name.clone(),
             description: input.document.description.clone(),
             parent_id: input.parent,
+            organization_id: None,
             attributes: input.document.attributes.clone(),
             path: None,
         }

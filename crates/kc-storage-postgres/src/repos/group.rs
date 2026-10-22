@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use kc_model::{EntityKind, Group, GroupId, RealmContext};
+use kc_model::{EntityKind, Group, GroupId, RealmContext, RoleId};
 use kc_storage::{GroupParent, GroupRepository, Page, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 use sqlx::PgConnection;
@@ -13,8 +13,8 @@ use crate::rows::{ensure, id, json, optional_id, parsed, uuid, value};
 use crate::schema::{GroupRoleMappings, Groups};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, closes_cycle, col, contains_ignoring_case, count,
-    differs_optional, has_rows, id_rows, insert, json as to_json, replace_relation, scope_fields,
-    scoped, select, set_of, update,
+    differs_optional, has_rows, id_rows, insert, json as to_json, matching, replace_relation,
+    scope_fields, scoped, select, set_of, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -224,6 +224,28 @@ impl GroupRepository for PgTenantTransaction {
         let condition = scoped::<Groups>(scope)
             .add(col(Groups::OrganizationId).is_null())
             .add(contains_ignoring_case(col(Groups::Name), search));
+        self.find_all(
+            KIND,
+            query(condition)
+                .order_by_expr(by_name(), Order::Asc)
+                .paged(page)
+                .to_owned(),
+            group,
+        )
+        .await
+    }
+
+    async fn groups_with_role(
+        &self,
+        realm: RealmContext,
+        role: RoleId,
+        page: Page,
+    ) -> StorageResult<Vec<Group>> {
+        let scope = self.scope(realm, KIND)?;
+        let holders = select(&[GroupRoleMappings::GroupId])
+            .cond_where(matching(scope, [(GroupRoleMappings::RoleId, uuid(role))]))
+            .to_owned();
+        let condition = scoped::<Groups>(scope).add(col(Groups::Id).in_subquery(holders));
         self.find_all(
             KIND,
             query(condition)

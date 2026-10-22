@@ -1,4 +1,4 @@
-use kc_model::{Attributes, Group, GroupId, GroupName};
+use kc_model::{Attributes, Group, GroupId, GroupName, OrganizationId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,9 @@ pub struct GroupRepresentation {
     /// Unset: a top-level group. Changing it moves the group with its subgroups.
     #[serde(default)]
     pub parent_id: Option<GroupId>,
+    /// Read-only: set for groups of an organization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_id: Option<OrganizationId>,
     #[serde(default)]
     pub attributes: Attributes,
     /// Read-only: names from the root, e.g. `/engineering/backend`; only on single groups.
@@ -31,6 +34,7 @@ impl From<&Group> for GroupRepresentation {
             name: group.name.clone(),
             description: group.description.clone(),
             parent_id: group.parent_id,
+            organization_id: group.organization_id,
             attributes: group.attributes.clone(),
             path: None,
         }

@@ -4,7 +4,7 @@ use std::pin::Pin;
 
 use async_trait::async_trait;
 use kc_model::vocabulary::separator::GROUP_PATH;
-use kc_model::{Group, GroupId, RealmContext};
+use kc_model::{Group, GroupId, RealmContext, RoleId};
 
 use crate::error::StorageResult;
 use crate::query::{GroupParent, Page};
@@ -33,6 +33,14 @@ pub trait GroupRepository: Send + Sync {
         &self,
         realm: RealmContext,
         search: &str,
+        page: Page,
+    ) -> StorageResult<Vec<Group>>;
+    /// Groups of the realm and of its organizations with a direct mapping of `role`; sorted by
+    /// name.
+    async fn groups_with_role(
+        &self,
+        realm: RealmContext,
+        role: RoleId,
         page: Page,
     ) -> StorageResult<Vec<Group>>;
     /// Counts realm groups only.

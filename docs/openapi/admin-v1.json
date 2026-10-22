@@ -1762,6 +1762,14 @@
             "description": "Unique among siblings.",
             "type": "string"
           },
+          "organizationId": {
+            "description": "Read-only: set for groups of an organization.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "parentId": {
             "default": null,
             "description": "Unset: a top-level group. Changing it moves the group with its subgroups.",
@@ -7963,6 +7971,90 @@
         ]
       }
     },
+    "/admin/v1/realms/{realm}/clients/{client}/roles/{role}/groups": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "client",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedGroupRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List the groups holding the role directly",
+        "tags": [
+          "client roles"
+        ]
+      }
+    },
     "/admin/v1/realms/{realm}/clients/{client}/roles/{role}/users": {
       "get": {
         "parameters": [
@@ -11171,6 +11263,81 @@
           }
         },
         "summary": "Add a composite",
+        "tags": [
+          "realm roles"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/roles/{role}/groups": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedGroupRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List the groups holding the role directly",
         "tags": [
           "realm roles"
         ]

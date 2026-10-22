@@ -334,8 +334,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       access tokens are done (scope bindings by id)
 - [ ] Client scopes: CRUD, mappers, realm default and optional scopes — CRUD, mappers and
       scope mappings are done
-- [ ] Roles: realm and client roles, composites, users and groups holding a role — all but
-      the holders are done
+- [x] Roles: realm and client roles, composites, users and groups holding a role
 - [x] Groups: tree CRUD, move, paged children, members, role mappings
 - [x] Users: CRUD with user profile validation, search, count, groups, role mappings
       (direct/effective), required actions

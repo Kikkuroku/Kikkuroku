@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use kc_model::{EntityKind, Group, GroupId, RealmContext, RealmId};
+use kc_model::{EntityKind, Group, GroupId, RealmContext, RealmId, RoleId};
 use kc_storage::vocabulary::field;
 use kc_storage::{GroupParent, GroupRepository, Page, StorageError, StorageResult};
 
@@ -173,6 +173,24 @@ impl GroupRepository for MemoryTenantTransaction {
                     && search_matches(Some(search), [g.name.as_str()])
             });
             page.apply(sorted_by(found, |g| &g.name)).cloned().collect()
+        }))
+    }
+
+    async fn groups_with_role(
+        &self,
+        realm: RealmContext,
+        role: RoleId,
+        page: Page,
+    ) -> StorageResult<Vec<Group>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let holders = state
+                .groups
+                .values()
+                .filter(|g| g.realm_id == realm && g.role_mappings.contains(&role));
+            page.apply(sorted_by(holders, |g| &g.name))
+                .cloned()
+                .collect()
         }))
     }
 

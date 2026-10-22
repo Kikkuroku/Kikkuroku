@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::role::DEFAULT_ROLES_PREFIX;
-use kc_model::{ClientScope, Realm, Role, RoleContainer, RoleId, RoleName};
+use kc_model::{ClientScope, Group, Realm, Role, RoleContainer, RoleId, RoleName};
 
 use super::{Fixture, assert_kind, parse};
 use crate::{ErrorKind, Page, Store};
@@ -93,6 +93,35 @@ pub async fn roles(store: &dyn Store) {
         })
         .await
         .unwrap();
+    let organization = tx
+        .organizations()
+        .create(f.organization("Acme", "acme"))
+        .await
+        .unwrap();
+    let support = tx
+        .groups()
+        .create(
+            f.group("support")
+                .in_organization(organization.id)
+                .with_roles([admin.id]),
+        )
+        .await
+        .unwrap();
+    tx.groups().create(f.group("others")).await.unwrap();
+    let holders = |page| tx.groups().groups_with_role(f.realm, admin.id, page);
+    assert_eq!(
+        holders(Page::ALL)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|g| g.id)
+            .collect::<Vec<_>>(),
+        [group.id, support.id]
+    );
+    assert_eq!(
+        holders(Page::new(1, 1)).await.unwrap(),
+        std::slice::from_ref(&support)
+    );
     let user = tx.users().create(f.user("alice")).await.unwrap();
     tx.users()
         .grant_role(f.realm, user.id, admin.id)
@@ -119,6 +148,7 @@ pub async fn roles(store: &dyn Store) {
     );
 
     assert!(roles.delete(f.realm, admin.id).await.unwrap());
+    assert_eq!(holders(Page::ALL).await.unwrap(), Vec::<Group>::new());
     let composite = roles.get(f.realm, composite.id).await.unwrap().unwrap();
     assert_eq!(composite.composites, BTreeSet::from([client_admin.id]));
     assert!(
