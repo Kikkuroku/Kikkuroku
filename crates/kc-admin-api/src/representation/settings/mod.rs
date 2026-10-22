@@ -8,6 +8,7 @@ mod otp;
 mod password;
 mod sessions;
 mod tokens;
+mod user_profile;
 
 use kc_model::Realm;
 use serde::Serialize;
@@ -30,6 +31,11 @@ pub use self::sessions::{
 };
 pub use self::tokens::{
     ActionTokensRepresentation, RefreshTokensRepresentation, TokenSettingsRepresentation,
+};
+pub use self::user_profile::{
+    AttributeGroupRepresentation, AttributeRepresentation, PermissionsRepresentation,
+    ProfileRoleRepresentation, RequirementRepresentation, UnmanagedAttributesRepresentation,
+    UserProfileRepresentation, ValidationRepresentation,
 };
 use crate::error::FieldErrors;
 

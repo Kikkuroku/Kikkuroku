@@ -34,6 +34,8 @@ tenant routes.
 | `GET /events` (`type`, `client`, `user`, `ipAddress`, `dateFrom`, `dateTo`) | `GET /events` (`kind`, `client`, `user`, `from`, `to`), newest first, paged; no IP filter |
 | `GET /users/{id}/credentials` | same; metadata only (`id`, `kind`, `label`, `createdAt`), never secrets |
 | `GET /clients/{id}/service-account-user` | same (`view-clients`), 404 for clients without the client credentials grant |
+| `GET/PUT /users/profile` (`UPConfig`) | `GET/PUT /settings/user-profile`: attributes, groups, unmanaged attribute policy in camelCase; validations as `{"type": "length", "min": 3}`; duplicate attributes, unknown groups and invalid patterns are field errors |
+| `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: the attributes an administrator sees, each `read_only`, `optional` or `required` |
 | `GET /group-by-path/{path}` | same; also `path` on every group of `GET /users/{id}/groups` |
 | `GET /roles/{name}/users`, `GET /clients/{id}/roles/{name}/users` | `GET /roles/{id}/users`, `GET /clients/{id}/roles/{id}/users`: direct holders, by username, paged; `view-users` |
 | `GET /users?q=name:value …` | whitespace-separated pairs, all must match, at most 16; no quoting, so names and values cannot contain spaces; a pair without `:` is a 400 |

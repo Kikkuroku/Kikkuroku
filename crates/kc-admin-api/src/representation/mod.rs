@@ -32,8 +32,9 @@ pub use self::group::GroupRepresentation;
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;
 pub use self::user::{
-    Count, CredentialRepresentation, PasswordCheck, PasswordReset, PasswordVerdict,
-    UserOriginRepresentation, UserRepresentation,
+    AttributeAccessRepresentation, AttributeMetadataRepresentation, Count,
+    CredentialRepresentation, PasswordCheck, PasswordReset, PasswordVerdict,
+    ProfileMetadataRepresentation, UserOriginRepresentation, UserRepresentation,
 };
 use crate::error::FieldError;
 
