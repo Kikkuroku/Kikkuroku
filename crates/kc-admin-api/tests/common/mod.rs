@@ -96,13 +96,20 @@ impl Response {
 impl Harness {
     /// The system tenant with its admin realm and the tenant `acme` with the realm `main`.
     pub async fn new() -> Self {
+        Self::configured(|state| state).await
+    }
+
+    /// Like [`Harness::new`], with the admin state changed by `configure`.
+    pub async fn configured(configure: impl FnOnce(AdminState) -> AdminState) -> Self {
         let store: Arc<dyn Store> = Arc::new(MemoryStore::new());
         let tenancy = Arc::new(TestTenancy {
             system: SYSTEM.parse().unwrap(),
             admin_realm: ADMIN_REALM.parse().unwrap(),
         });
-        let state = AdminState::new(Arc::clone(&store), tenancy.clone(), Arc::new(StoredKeys))
-            .with_password_hashing(TEST_HASHING);
+        let state = configure(
+            AdminState::new(Arc::clone(&store), tenancy.clone(), Arc::new(StoredKeys))
+                .with_password_hashing(TEST_HASHING),
+        );
         let harness = Self {
             app: Router::new().nest("/t/{tenant}", router(state)),
             store,

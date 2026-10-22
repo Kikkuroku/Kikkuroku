@@ -27,6 +27,8 @@ pub mod segment {
     pub const CREDENTIALS: &str = "credentials";
     pub const LABEL: &str = "label";
     pub const LOGIN_FAILURES: &str = "login-failures";
+    pub const SESSIONS: &str = "sessions";
+    pub const CONSENTS: &str = "consents";
     pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
@@ -63,6 +65,7 @@ pub mod capture {
     pub const USER: &str = "{user}";
     pub const CREDENTIAL: &str = "{credential}";
     pub const MAPPER: &str = "{mapper}";
+    pub const SESSION: &str = "{session}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
 }
