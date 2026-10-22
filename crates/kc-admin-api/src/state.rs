@@ -65,6 +65,8 @@ impl AdminState {
         Self { events, ..self }
     }
 
+    /// Cheaper parameters for tests. Logins rehash every password to
+    /// `PasswordHashing::default()`, so a server keeps the default.
     #[must_use]
     pub fn with_password_hashing(self, hashing: PasswordHashing) -> Self {
         Self { hashing, ..self }
