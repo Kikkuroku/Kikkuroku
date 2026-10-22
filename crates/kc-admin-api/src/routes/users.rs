@@ -78,6 +78,10 @@ pub(super) fn routes() -> Router<AdminState> {
             &user(&[segment::PASSWORD]),
             put(super::credentials::set_password),
         )
+        .route(
+            &user(&[segment::CREDENTIALS]),
+            get(super::credentials::list_credentials),
+        )
 }
 
 /// The user `id` of the request's realm.

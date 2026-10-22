@@ -1,6 +1,7 @@
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
+use futures::future::try_join_all;
 use kc_model::AdminResource;
 
 use super::groups::{self, GroupPath};
@@ -22,7 +23,7 @@ pub(super) fn routes() -> Router<AdminState> {
         .route(&groups(&[capture::GROUP]), put(join).delete(leave))
 }
 
-/// The realm groups the user is a direct member of, sorted by name.
+/// The realm groups the user is a direct member of, sorted by name, with their paths.
 async fn list(
     request: AdminRequest<ViewUsers>,
     Ids(path): Ids<UserPath>,
@@ -38,14 +39,25 @@ async fn list(
         .groups()
         .get_many(request.context(), &ids)
         .await?;
-    request.close().await?;
-    Ok(Json(
+    let represented = try_join_all(
         groups
             .iter()
             .filter(|group| group.organization_id.is_none())
-            .map(GroupRepresentation::from)
-            .collect(),
-    ))
+            .map(|group| {
+                let request = &request;
+                async move {
+                    let path = request
+                        .tx
+                        .groups()
+                        .path(request.context(), group.id)
+                        .await?;
+                    Ok::<_, AdminError>(GroupRepresentation::from(group).with_path(path))
+                }
+            }),
+    )
+    .await?;
+    request.close().await?;
+    Ok(Json(represented))
 }
 
 /// Idempotent.

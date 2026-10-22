@@ -1,9 +1,43 @@
 use std::net::IpAddr;
 
 use kc_model::{
-    AdminEvent, AdminOperation, AdminResource, ClientId, EventId, RealmId, Timestamp, UserId,
+    AdminEvent, AdminOperation, AdminResource, ClientId, ClientIdentifier, EventId, EventKind,
+    LoginEvent, RealmId, StringMap, Timestamp, UserId, UserSessionId,
 };
 use serde::{Deserialize, Serialize};
+
+/// A recorded login event. Read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginEventRepresentation {
+    pub id: EventId,
+    pub time: Timestamp,
+    pub kind: EventKind,
+    pub client_id: Option<ClientIdentifier>,
+    pub user_id: Option<UserId>,
+    pub session_id: Option<UserSessionId>,
+    pub ip_address: Option<IpAddr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(skip_serializing_if = "StringMap::is_empty")]
+    pub details: StringMap,
+}
+
+impl From<&LoginEvent> for LoginEventRepresentation {
+    fn from(event: &LoginEvent) -> Self {
+        Self {
+            id: event.id,
+            time: event.time,
+            kind: event.kind,
+            client_id: event.client_id.clone(),
+            user_id: event.user_id,
+            session_id: event.session_id,
+            ip_address: event.ip_address,
+            error: event.error.clone(),
+            details: event.details.clone(),
+        }
+    }
+}
 
 /// A recorded admin event. Read-only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

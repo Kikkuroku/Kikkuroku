@@ -1,9 +1,10 @@
 mod common;
 
 use axum::http::StatusCode;
+use chrono::{TimeDelta, Utc};
 use common::{Harness, REALM, TENANT, admin_path};
 use kc_model::vocabulary::management;
-use kc_model::{AdminOperation, AdminResource};
+use kc_model::{AdminOperation, AdminResource, EventId, EventKind, LoginEvent};
 use kc_storage::AdminEventQuery;
 use serde_json::json;
 
@@ -196,4 +197,40 @@ async fn changes_are_recorded_as_admin_events_when_the_realm_stores_them() {
         .await;
     let refused = harness.get(&admin_path("/admin-events"), &user_admin).await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn login_events_are_listed_newest_first_and_filtered() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tenant = harness.find_tenant(TENANT).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let now = Utc::now();
+    for (minutes, kind) in [
+        (3, EventKind::Login),
+        (2, EventKind::Logout),
+        (1, EventKind::Login),
+    ] {
+        tx.events()
+            .store_login(LoginEvent::new(
+                EventId::generate(),
+                realm.context(),
+                kind,
+                now - TimeDelta::minutes(minutes),
+            ))
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let logins = harness.get(&admin_path("/events?kind=login"), &admin).await;
+    assert_eq!(logins.status, StatusCode::OK);
+    let items = logins.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(items[0]["time"].as_str() > items[1]["time"].as_str());
+    let errors = harness
+        .get(&admin_path("/events?kind=logout"), &admin)
+        .await;
+    assert_eq!(errors.body["items"].as_array().unwrap().len(), 1);
 }

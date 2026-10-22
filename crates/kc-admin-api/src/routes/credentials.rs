@@ -1,3 +1,4 @@
+use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{PolicyViolation, password_violations};
 use kc_crypto::PasswordHashing;
@@ -10,12 +11,32 @@ use kc_model::{
 use super::users::{self, UserPath};
 use crate::error::{AdminError, FieldError, FieldErrors};
 use crate::extract::{Body, Ids};
-use crate::representation::PasswordReset;
-use crate::request::{AdminRequest, Change, ManageUsers};
+use crate::representation::{CredentialRepresentation, PasswordReset};
+use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::vocabulary::{field, segment};
 
 const SERVICE_ACCOUNT: &str = "service accounts have no password";
 const EMPTY: &str = "must not be empty";
+
+/// The user's credentials without their secrets, by kind and then creation time.
+pub(super) async fn list_credentials(
+    request: AdminRequest<ViewUsers>,
+    Ids(path): Ids<UserPath>,
+) -> Result<Json<Vec<CredentialRepresentation>>, AdminError> {
+    let user = users::find(&request, path.user).await?;
+    let credentials = request
+        .tx
+        .credentials()
+        .list_for_user(request.context(), user.id)
+        .await?;
+    request.close().await?;
+    Ok(Json(
+        credentials
+            .iter()
+            .map(CredentialRepresentation::from)
+            .collect(),
+    ))
+}
 
 /// Replaces the user's password after checking it against the realm's password policy. A
 /// temporary password must be changed at the next login.

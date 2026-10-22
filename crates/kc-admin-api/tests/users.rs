@@ -292,6 +292,12 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         panic!("expected a password");
     };
     assert!(verify_password(hash, "another horse battery"));
+    let listed = harness
+        .get(&admin_path(&format!("/users/{user}/credentials")), &admin)
+        .await;
+    assert_eq!(listed.status, StatusCode::OK);
+    assert_eq!(listed.body[0]["kind"], "password");
+    assert_eq!(listed.body[0].get("data"), None);
     assert_eq!(credential.version, 1);
     let events = tx
         .events()

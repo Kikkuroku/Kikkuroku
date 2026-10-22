@@ -45,6 +45,16 @@ async fn groups_form_a_tree() {
     assert_eq!(names(&top.body["items"]), ["engineering", "sales"]);
     let searched = harness.get(&admin_path("/groups?search=SAL"), &admin).await;
     assert_eq!(names(&searched.body["items"]), ["sales"]);
+    let by_path = harness
+        .get(&admin_path("/group-by-path/engineering/backend"), &admin)
+        .await;
+    assert_eq!(by_path.status, StatusCode::OK);
+    assert_eq!(by_path.body["id"], backend.as_str());
+    assert_eq!(by_path.body["path"], "/engineering/backend");
+    let missing = harness
+        .get(&admin_path("/group-by-path/engineering/frontend"), &admin)
+        .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
     let children = harness
         .get(
             &admin_path(&format!("/groups/{engineering}/children")),
@@ -125,6 +135,7 @@ async fn members_join_and_leave_and_inherit_group_roles() {
         .get(&admin_path(&format!("/users/{user}/groups")), &admin)
         .await;
     assert_eq!(names(&groups.body), ["staff"]);
+    assert_eq!(groups.body[0]["path"], "/staff");
 
     let mapping = admin_path(&format!("/groups/{group}/role-mappings/{role}"));
     assert_eq!(

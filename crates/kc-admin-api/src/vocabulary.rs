@@ -19,6 +19,10 @@ pub mod segment {
     pub const USERS: &str = "users";
     pub const COUNT: &str = "count";
     pub const PASSWORD: &str = "password";
+    pub const EVENTS: &str = "events";
+    pub const CREDENTIALS: &str = "credentials";
+    pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
+    pub const GROUP_BY_PATH: &str = "group-by-path";
     pub const ADMIN_EVENTS: &str = "admin-events";
 }
 
@@ -48,6 +52,8 @@ pub mod capture {
     pub const COMPOSITE: &str = "{composite}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
+    /// The rest of the path, slashes included.
+    pub const PATH: &str = "{*path}";
 }
 
 /// JSON members named in field errors.

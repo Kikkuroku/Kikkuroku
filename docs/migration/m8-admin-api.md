@@ -31,6 +31,10 @@ tenant routes.
 | `/client-scopes` | same |
 | `/groups`, `/groups/{id}/children`, `/groups/{id}/members` | same; moving a group is a `PUT` with another `parentId` |
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, paged |
+| `GET /events` (`type`, `client`, `user`, `ipAddress`, `dateFrom`, `dateTo`) | `GET /events` (`kind`, `client`, `user`, `from`, `to`), newest first, paged; no IP filter |
+| `GET /users/{id}/credentials` | same; metadata only (`id`, `kind`, `label`, `createdAt`), never secrets |
+| `GET /clients/{id}/service-account-user` | same (`view-clients`), 404 for clients without the client credentials grant |
+| `GET /group-by-path/{path}` | same; also `path` on every group of `GET /users/{id}/groups` |
 | `/groups/{id}/role-mappings/realm`, `.../clients/{client}` | `/groups/{id}/role-mappings`, `PUT/DELETE .../role-mappings/{role}` |
 | `/users`, `/users/count` | same filters (`search`, `username`, `email`, `firstName`, `lastName`, `exact`, `enabled`, `emailVerified`, `serviceAccounts`) |
 | `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |

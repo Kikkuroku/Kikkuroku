@@ -16,7 +16,9 @@ use crate::auth::bearer::management_client_id;
 use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
-use crate::representation::{ClientRepresentation, ClientResponse, ClientSecretResponse};
+use crate::representation::{
+    ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
+};
 use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
 use crate::state::AdminState;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
@@ -56,6 +58,30 @@ pub(super) fn routes() -> Router<AdminState> {
             &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::SECRET]),
             post(rotate_secret),
         )
+        .route(
+            &realm_route(&[
+                segment::CLIENTS,
+                capture::CLIENT,
+                segment::SERVICE_ACCOUNT_USER,
+            ]),
+            get(service_account_user),
+        )
+}
+
+/// The user acting for the client in the client credentials grant.
+async fn service_account_user(
+    request: AdminRequest<ViewClients>,
+    Ids(path): Ids<ClientPath>,
+) -> Result<Json<UserRepresentation>, AdminError> {
+    let client = find(&request, path.client).await?;
+    let account = request
+        .tx
+        .users()
+        .get_service_account(request.context(), client.id)
+        .await?
+        .ok_or_else(AdminError::not_found)?;
+    request.close().await?;
+    Ok(Json(UserRepresentation::from(&account)))
 }
 
 /// The client `id` of the request's realm.

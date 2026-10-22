@@ -128,6 +128,14 @@ async fn confidential_clients_get_a_secret_once_and_a_service_account() {
         .unwrap()
         .unwrap();
     assert_eq!(account.username, "service-account-backend");
+    let served = harness
+        .get(
+            &admin_path(&format!("/clients/{id}/service-account-user")),
+            &admin,
+        )
+        .await;
+    assert_eq!(served.status, StatusCode::OK);
+    assert_eq!(served.body["username"], "service-account-backend");
 
     let updated = harness
         .put(
