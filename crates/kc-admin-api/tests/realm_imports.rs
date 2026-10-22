@@ -50,7 +50,8 @@ fn document() -> Value {
                     "subGroups": [{"name": "leads"}]}],
         "users": [{"username": "jane", "email": "jane@example.com",
                    "password": {"hash": hash.as_phc()},
-                   "roles": {"realm": ["reader"]}, "groups": ["/staff/leads"]}],
+                   "roles": {"realm": ["reader"]}, "groups": ["/staff/leads"]},
+                  {"username": "joe", "password": {"value": "joe's plain password"}}],
     })
 }
 
@@ -86,7 +87,7 @@ async fn realm_documents_are_imported_in_one_go() {
     assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.body);
     assert_eq!(imported.body["realm"]["displayName"], "Shop");
     assert_eq!(imported.body["dryRun"], false);
-    assert_eq!(imported.body["created"].as_array().unwrap().len(), 9);
+    assert_eq!(imported.body["created"].as_array().unwrap().len(), 10);
 
     let admin_role = id_of(&harness, &admin, "/roles", "admin").await;
     let composites = harness
@@ -156,6 +157,16 @@ async fn realm_documents_are_imported_in_one_go() {
         panic!("expected a password");
     };
     assert!(verify_password(hash, "jane's password"));
+    let joe = id_of(&harness, &admin, "/users", "joe").await;
+    let credentials = tx
+        .credentials()
+        .list_for_user(realm.context(), joe.parse().unwrap())
+        .await
+        .unwrap();
+    let CredentialData::Password(hash) = &credentials[0].data else {
+        panic!("expected a password");
+    };
+    assert!(verify_password(hash, "joe's plain password"));
 }
 
 #[tokio::test]

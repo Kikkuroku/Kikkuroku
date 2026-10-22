@@ -35,6 +35,8 @@ pub(crate) mod segment {
     pub(crate) const PROFILE: &str = "profile";
     pub(crate) const SETTINGS: &str = "settings";
     pub(crate) const USER_PROFILE: &str = "user-profile";
+    /// The native import of a realm document.
+    pub(crate) const REALM_IMPORTS: &str = "realm-imports";
 }
 
 /// Members of user profiles, native and Keycloak's (`UPConfig`).
@@ -205,6 +207,9 @@ pub(crate) mod import {
     pub(crate) const INCLUDE_IN_TOKEN_SCOPE: &str = "include.in.token.scope";
     pub(crate) const DISPLAY_ON_CONSENT_SCREEN: &str = "display.on.consent.screen";
     pub(crate) const CONSENT_SCREEN_TEXT: &str = "consent.screen.text";
+    /// The native import's strategy for entities the new realm holds already (the blueprint's).
+    pub(crate) const STRATEGY: &str = "strategy";
+    pub(crate) const SKIP: &str = "skip";
 }
 
 /// Route captures.

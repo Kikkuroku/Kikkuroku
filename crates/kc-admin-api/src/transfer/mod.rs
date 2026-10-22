@@ -9,10 +9,11 @@ mod snapshot;
 
 use serde::Serialize;
 
-pub use self::apply::apply;
+pub use self::apply::{Target, apply};
 pub use self::document::{
-    ClientDocument, ClientScopeDocument, FormatVersion, GroupDocument, MapperDocument,
-    PasswordDocument, RealmDocument, RoleDocument, RoleRef, RoleRefs, UserDocument,
+    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FormatVersion,
+    GroupDocument, HashedPassword, MapperDocument, PasswordDocument, PlainPassword, RealmDocument,
+    RoleDocument, RoleRef, RoleRefs, UserDocument,
 };
 pub use self::plan::{Entry, ImportStrategy, Plan, Step, plan};
 pub use self::snapshot::{GroupPath, RoleKey, Snapshot, group_paths};

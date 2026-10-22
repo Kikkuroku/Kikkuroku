@@ -12,7 +12,7 @@ use crate::extract::{Body, Params};
 use crate::representation::RealmRepresentation;
 use crate::request::{Change, ManageRealms, TenantRequest};
 use crate::state::AdminState;
-use crate::transfer::{ImportReport, ImportStrategy, RealmDocument, Snapshot, apply, plan};
+use crate::transfer::{ImportReport, ImportStrategy, RealmDocument, Snapshot, Target, apply, plan};
 use crate::vocabulary::{document as member, segment, separator};
 
 const NAME_REQUIRED: &str = "an imported realm needs a name";
@@ -70,7 +70,13 @@ async fn import(
         request.close().await?;
         return Ok((StatusCode::OK, Json(report)));
     }
-    apply(request.tx.as_ref(), created.context(), planned.steps).await?;
+    let target = Target {
+        tx: request.tx.as_ref(),
+        realm: &created,
+        hashing: request.state.hashing(),
+        now: request.now,
+    };
+    apply(&target, planned.steps).await?;
     let change = Change::create(AdminResource::Realm, &realm_path(&created.name))
         .with_representation(&report.realm);
     request.commit([change]).await?;

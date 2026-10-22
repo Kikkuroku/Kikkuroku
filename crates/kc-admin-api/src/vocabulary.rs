@@ -147,6 +147,7 @@ pub mod document {
     pub const SERVICE_ACCOUNT_ROLES: &str = "serviceAccountRoles";
     pub const PASSWORD: &str = "password";
     pub const HASH: &str = "hash";
+    pub const VALUE: &str = "value";
 }
 
 /// Names the ids of imported entities are derived from, below their realm, client, parent group

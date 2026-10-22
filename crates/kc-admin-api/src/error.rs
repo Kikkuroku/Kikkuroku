@@ -6,6 +6,7 @@ use axum::Json;
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use kc_core::{PasswordChangeError, PolicyViolation};
 use kc_crypto::CryptoError;
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
@@ -245,6 +246,21 @@ impl From<StorageError> for AdminError {
             }
         }
     }
+}
+
+impl From<PasswordChangeError> for AdminError {
+    fn from(err: PasswordChangeError) -> Self {
+        match err {
+            PasswordChangeError::Storage(err) => err.into(),
+            PasswordChangeError::Hashing(err) => err.into(),
+        }
+    }
+}
+
+/// The error on `field` for a password breaking a rule of the realm's policy, with Keycloak's
+/// message key and the rule's limit.
+pub(crate) fn policy_error(field: impl Into<String>, violation: PolicyViolation) -> FieldError {
+    FieldError::new(field, violation.message_key()).with_parameters(violation.parameters())
 }
 
 impl From<CryptoError> for AdminError {

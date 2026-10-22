@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use kc_admin_api::representation::{ClientScopeRepresentation, UserRepresentation};
+use kc_admin_api::transfer::{ClientDocument, RoleDocument, RoleRefs};
 use kc_model::GrantType;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -253,6 +254,30 @@ impl KcClient {
         self.client_id.as_deref()
     }
 
+    /// The client as a realm document holds it, with its `roles` and the roles of its service
+    /// account; client scopes are named, not resolved.
+    pub(crate) fn into_document(
+        self,
+        roles: Vec<RoleDocument>,
+        service_account_roles: RoleRefs,
+    ) -> Result<ClientDocument, CompatError> {
+        let scope_names = self
+            .default_client_scopes
+            .iter()
+            .chain(&self.optional_client_scopes)
+            .flatten()
+            .map(|name| (name.clone(), name.clone()))
+            .collect();
+        let native = self.onto(Value::Object(Map::new()), &scope_names);
+        let client: ClientDocument = serde_json::from_value(native)
+            .map_err(|err| CompatError::status(StatusCode::BAD_REQUEST, &err.to_string()))?;
+        Ok(ClientDocument {
+            roles,
+            service_account_roles,
+            ..client
+        })
+    }
+
     /// `current` (or an empty native client) with the members this representation names.
     fn onto(self, current: Value, scope_ids: &BTreeMap<String, String>) -> Value {
         let oidc = self.oidc_onto(current[client::OIDC].clone());
@@ -432,15 +457,6 @@ pub(crate) async fn create_client(native: &Native, body: KcClient) -> Result<Str
         .expect(Method::POST, &[segment::CLIENTS], &[], Some(&fresh))
         .await?;
     Ok(text(&created[client::ID]).unwrap_or_default())
-}
-
-/// The internal ids of the realm's clients by `clientId`.
-pub(crate) async fn client_ids(native: &Native) -> Result<BTreeMap<String, String>, CompatError> {
-    let clients: Vec<Value> = native.collect(&[segment::CLIENTS], &[], 0, None).await?;
-    Ok(clients
-        .iter()
-        .filter_map(|client| Some((text(&client[param::CLIENT_ID])?, text(&client[client::ID])?)))
-        .collect())
 }
 
 /// Keycloak's partial update: members left out keep their values.

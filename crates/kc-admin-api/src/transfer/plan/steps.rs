@@ -1,6 +1,8 @@
 use kc_model::{ClientIdentifier, Role, ScopeContainer};
 
-use super::entities::{PlannedClient, PlannedGroup, PlannedRole, PlannedScope, PlannedUser};
+use super::entities::{
+    PlannedClient, PlannedGroup, PlannedPassword, PlannedRole, PlannedScope, PlannedUser,
+};
 use super::{Entry, Step, display_path};
 
 /// Every new entity of an import, built and checked.
@@ -153,9 +155,16 @@ impl Planned {
 
 fn user_steps(planned: PlannedUser) -> impl Iterator<Item = Step> {
     let user = planned.user.id;
+    let password = planned.password.map(|password| match password {
+        PlannedPassword::Hashed(credential) => Step::CreateCredential(credential),
+        PlannedPassword::Plain(password) => Step::SetPassword {
+            user: planned.user.clone(),
+            password,
+        },
+    });
     [Step::CreateUser(planned.user)]
         .into_iter()
-        .chain(planned.credential.map(Step::CreateCredential))
+        .chain(password)
         .chain(
             planned
                 .roles

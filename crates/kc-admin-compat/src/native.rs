@@ -18,7 +18,7 @@ const JSON: &str = "application/json";
 #[derive(Clone)]
 pub(crate) struct Native {
     router: Router,
-    /// The native path, e.g. `/t/acme/admin/v1/realms` or `/t/acme/admin/v1/realms/main`.
+    /// The native path, e.g. `/t/acme/admin/v1` or `/t/acme/admin/v1/realms/main`.
     base: String,
     /// The Keycloak-style path, e.g. `/t/acme/admin/realms/main`, for `Location` headers.
     compat_base: String,
@@ -34,12 +34,13 @@ pub(crate) struct Answer {
 impl Native {
     /// The native API behind the Keycloak-style request to `uri`, which addresses `realm`.
     pub(crate) fn new(router: Router, uri: &Uri, headers: &HeaderMap, realm: &str) -> Self {
-        Self::tenant(router, uri, headers).realm(realm)
+        Self::admin(router, uri, headers).realms().realm(realm)
     }
 
-    /// The tenant's native realms API behind the Keycloak-style request to `uri`.
-    pub(crate) fn tenant(router: Router, uri: &Uri, headers: &HeaderMap) -> Self {
-        let compat_realms = [SEPARATOR, segment::ADMIN, SEPARATOR, segment::REALMS].concat();
+    /// The tenant's native admin API (`.../admin/v1`) behind the Keycloak-style request to `uri`.
+    pub(crate) fn admin(router: Router, uri: &Uri, headers: &HeaderMap) -> Self {
+        let compat_admin = [SEPARATOR, segment::ADMIN].concat();
+        let compat_realms = [compat_admin.as_str(), SEPARATOR, segment::REALMS].concat();
         let prefix = uri
             .path()
             .find(&compat_realms)
@@ -50,8 +51,6 @@ impl Native {
             segment::ADMIN,
             SEPARATOR,
             segment::NATIVE_VERSION,
-            SEPARATOR,
-            segment::REALMS,
         ]
         .concat();
         let forwarded = [AUTHORIZATION, HOST]
@@ -61,16 +60,25 @@ impl Native {
         Self {
             router,
             base,
-            compat_base: [prefix, &compat_realms].concat(),
+            compat_base: [prefix, &compat_admin].concat(),
             forwarded,
         }
     }
 
-    /// The native API of `realm`, from the tenant's.
+    /// The tenant's realms, from its admin API.
+    pub(crate) fn realms(&self) -> Self {
+        self.below(segment::REALMS)
+    }
+
+    /// The native API of `realm`, from the tenant's realms.
     pub(crate) fn realm(&self, realm: &str) -> Self {
+        self.below(realm)
+    }
+
+    fn below(&self, segment: &str) -> Self {
         Self {
-            base: [&self.base, SEPARATOR, realm].concat(),
-            compat_base: [&self.compat_base, SEPARATOR, realm].concat(),
+            base: [&self.base, SEPARATOR, segment].concat(),
+            compat_base: [&self.compat_base, SEPARATOR, segment].concat(),
             ..self.clone()
         }
     }

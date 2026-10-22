@@ -1,15 +1,13 @@
 use axum::http::StatusCode;
 use axum::routing::{post, put};
 use axum::{Json, Router};
-use kc_core::{
-    PasswordChange, PasswordChangeError, PolicyViolation, change_password, password_violations,
-};
+use kc_core::{PasswordChange, PolicyViolation, change_password, password_violations};
 use kc_crypto::verifiable_password_hash;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{AdminResource, Alias, Realm, User, UserId};
 
 use super::users::{self, UserPath, user_route};
-use crate::error::{AdminError, FieldError, FieldErrors};
+use crate::error::{AdminError, FieldError, FieldErrors, policy_error};
 use crate::extract::{Body, Ids};
 use crate::representation::{PasswordCheck, PasswordHashImport, PasswordReset, PasswordVerdict};
 use crate::request::{AdminRequest, Change, ManageUsers};
@@ -80,7 +78,7 @@ async fn set_password(
     };
     change_password(request.tx.as_ref(), &user, password, change)
         .await
-        .map_err(change_error)?
+        .map_err(AdminError::from)?
         .map_err(|violations| {
             AdminError::validation(violations.into_iter().map(violation_error).collect())
         })?;
@@ -158,18 +156,10 @@ fn with_update_password(user: User, temporary: bool) -> User {
     }
 }
 
-fn change_error(err: PasswordChangeError) -> AdminError {
-    match err {
-        PasswordChangeError::Storage(err) => err.into(),
-        PasswordChangeError::Hashing(err) => err.into(),
-    }
-}
-
 fn update_password() -> Alias {
     Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
 }
 
 fn violation_error(violation: PolicyViolation) -> FieldError {
-    FieldError::new(field::PASSWORD, violation.message_key())
-        .with_parameters(violation.parameters())
+    policy_error(field::PASSWORD, violation)
 }
