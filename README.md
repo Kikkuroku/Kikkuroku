@@ -11,13 +11,16 @@ crates/
   kc-storage-memory    persistent-data-structure backend (tests, development)
   kc-storage-postgres  PostgreSQL backend with row-level security
   kc-cache             read-through cache decorator for any store
-  kc-crypto            password/secret hashing, OTP, realm keys, JWK/JWKS, JWS
+  kc-crypto            password/secret hashing, OTP, realm keys, JWK/JWKS, JWS, WebAuthn ceremonies
   kc-core              effective roles, realm blueprint, provisioning, password policy, user profile
   kc-oidc              OAuth 2.1 / OIDC: mappers, tokens, client auth, grants, endpoints, logout
   kc-authn             authentication flows: engine, authenticators, conditions, required actions
   kc-login             browser login: authorization request → flow → consent → code, devices
+  kc-broker            identity brokering: IdP connectors, first broker login, IdP mappers
   kc-theme             login pages: renderer port, built-in localized theme (en, pl)
   kc-email             e-mail port, SMTP adapter, localized templates
+  kc-admin-api         admin REST API (/admin/v1): own JSON, authorization, admin events, OpenAPI
+  kc-admin-compat      Keycloak's admin REST API over kc-admin-api (optional feature keycloak-compat)
   kc-server            HTTP server: config, tenancy, routes, cookies, jobs, metrics, tracing
 ```
 
