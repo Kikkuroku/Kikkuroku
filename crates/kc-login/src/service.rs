@@ -896,7 +896,8 @@ impl LoginService {
         Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)))
     }
 
-    /// Asks for missing consent, then finishes the login.
+    /// Asks for missing consent, then finishes the login. Approving a device is always confirmed
+    /// on a consent page, so a link with a user code never approves on its own.
     async fn conclude(
         &self,
         browser: Browser<'_>,
@@ -908,7 +909,8 @@ impl LoginService {
     ) -> LoginResult<Login> {
         let context = browser.realm.context();
         let missing = consent::missing(browser, client, &session, &user).await?;
-        if !missing.is_empty() {
+        let approves_device = session.notes.contains_key(note::DEVICE_USER_CODE);
+        if !missing.is_empty() || approves_device {
             let target = ResponseTarget::of(&session.request);
             let refuse = |reason: Reason| {
                 Login::shown(Outcome::Respond(
