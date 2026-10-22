@@ -197,4 +197,37 @@ mod tests {
             [PolicyViolation::Pattern]
         );
     }
+
+    #[test]
+    fn every_violation_names_its_message_and_limit() {
+        let limited = [
+            PolicyViolation::TooShort { min: 8 },
+            PolicyViolation::TooLong { max: 8 },
+            PolicyViolation::Digits { min: 8 },
+            PolicyViolation::Lowercase { min: 8 },
+            PolicyViolation::Uppercase { min: 8 },
+            PolicyViolation::Special { min: 8 },
+        ];
+        let plain = [
+            PolicyViolation::ContainsUsername,
+            PolicyViolation::ContainsEmail,
+            PolicyViolation::Pattern,
+        ];
+        let keys: std::collections::BTreeSet<&str> = limited
+            .iter()
+            .chain(&plain)
+            .map(|violation| violation.message_key())
+            .collect();
+        assert_eq!(keys.len(), limited.len() + plain.len());
+        assert!(
+            limited
+                .iter()
+                .all(|violation| violation.parameters() == ["8"])
+        );
+        assert!(
+            plain
+                .iter()
+                .all(|violation| violation.parameters().is_empty())
+        );
+    }
 }

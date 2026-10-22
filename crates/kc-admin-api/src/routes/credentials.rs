@@ -12,10 +12,9 @@ use crate::error::{AdminError, FieldError, FieldErrors};
 use crate::extract::{Body, Ids};
 use crate::representation::PasswordReset;
 use crate::request::{AdminRequest, Change, ManageUsers};
-use crate::vocabulary::{field, segment};
+use crate::vocabulary::{field, message, segment};
 
 const SERVICE_ACCOUNT: &str = "service accounts have no password";
-const EMPTY: &str = "must not be empty";
 
 /// Replaces the user's password after checking it against the realm's password policy. A
 /// temporary password must be changed at the next login.
@@ -31,7 +30,7 @@ pub(super) async fn set_password(
     let password = body.password.expose();
     let violations: FieldErrors = password
         .is_empty()
-        .then(|| FieldError::new(field::PASSWORD, EMPTY))
+        .then(|| FieldError::new(field::PASSWORD, message::MISSING_PASSWORD))
         .into_iter()
         .chain(
             password_violations(&request.realm.credentials.password, password, &user)
