@@ -50,6 +50,11 @@ pub mod capture {
     pub const USER: &str = "{user}";
 }
 
+/// Message keys of field errors that are not policy violations.
+pub mod message {
+    pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
+}
+
 /// JSON members named in field errors.
 pub mod field {
     pub const NAME: &str = "name";

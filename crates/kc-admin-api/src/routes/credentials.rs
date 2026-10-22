@@ -13,10 +13,9 @@ use crate::error::{AdminError, FieldError, FieldErrors};
 use crate::extract::{Body, Ids};
 use crate::representation::{PasswordCheck, PasswordReset, PasswordVerdict};
 use crate::request::{AdminRequest, Change, ManageUsers};
-use crate::vocabulary::{field, segment};
+use crate::vocabulary::{field, message, segment};
 
 const SERVICE_ACCOUNT: &str = "service accounts have no password";
-const EMPTY: &str = "must not be empty";
 
 /// Checks a password against the realm's password policy for the user without setting it.
 /// Authorized like setting the password, before the user is looked up.
@@ -26,6 +25,9 @@ pub(super) async fn validate_password(
     Body(body): Body<PasswordCheck>,
 ) -> Result<Json<PasswordVerdict>, AdminError> {
     let user = users::find(&request, path.user).await?;
+    if user.is_service_account() {
+        return Err(AdminError::conflict(SERVICE_ACCOUNT));
+    }
     let violations = policy_errors(&request.realm, &user, body.password.expose());
     request.close().await?;
     Ok(Json(PasswordVerdict { violations }))
@@ -35,7 +37,7 @@ pub(super) async fn validate_password(
 fn policy_errors(realm: &Realm, user: &User, password: &str) -> FieldErrors {
     password
         .is_empty()
-        .then(|| FieldError::new(field::PASSWORD, EMPTY))
+        .then(|| FieldError::new(field::PASSWORD, message::MISSING_PASSWORD))
         .into_iter()
         .chain(
             password_violations(&realm.credentials.password, password, user)

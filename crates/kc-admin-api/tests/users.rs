@@ -283,6 +283,22 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         .post(&validate, &viewer, json!({"password": "jane123"}))
         .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let nobody = admin_path(&format!("/users/{}/password/validate", UserId::generate()));
+    let hidden = harness
+        .post(&nobody, &viewer, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(hidden.status, StatusCode::FORBIDDEN);
+    let missing = harness
+        .post(&nobody, &admin, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    let empty = harness
+        .post(&validate, &admin, json!({"password": ""}))
+        .await;
+    assert_eq!(
+        empty.body["violations"][0]["message"],
+        "missingPasswordMessage"
+    );
 
     let set = harness
         .put(
