@@ -36,3 +36,24 @@
   an unknown, used or expired code `expired_token`. A pending device polling again within the
   realm's interval gets `slow_down`. Token requests roll back on errors, except
   `authorization_pending` and `slow_down`, which keep the recorded poll time.
+
+## Impersonation
+
+Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token exchange with
+`requested_subject`) is only the token exchange here:
+
+- The client must allow it (`OidcSettings::impersonation: Enabled`, off by default) and be
+  confidential; the subject token must be for the client and belong to a user session.
+- The token's user needs `realm-management: impersonation` (part of `realm-admin`).
+- `requested_subject` is a user id or username of an enabled user that is not a service account.
+  Unknown, disabled and forbidden subjects all get `access_denied`, so the exchange tells nothing
+  about which accounts exist; a client without the setting gets `unauthorized_client`.
+- The exchange creates a session of the subject (`UserSession::impersonated_by` names the actor and
+  their session) that expires with the actor's session; tokens of that session carry
+  `act: {"sub": <actor id>}` (RFC 8693 section 4.1). An impersonation token cannot start another
+  impersonation.
+- A new impersonation ends the actor's previous one (`UserSession::impersonating`), and requesting
+  oneself ends it and returns a token of the actor's own session.
+- Only an access token is issued (no refresh token), as for every exchange.
+- Not yet: ending impersonation sessions when the actor's session ends earlier than it expires.
+

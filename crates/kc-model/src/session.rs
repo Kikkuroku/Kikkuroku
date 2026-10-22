@@ -30,6 +30,17 @@ pub struct UserSession {
     pub ip_address: Option<IpAddr>,
     pub broker: Option<BrokerSession>,
     pub notes: StringMap,
+    /// Set on a session someone else acts in.
+    pub impersonated_by: Option<Impersonation>,
+    /// Set on an actor's session while it impersonates: the session it acts in.
+    pub impersonating: Option<UserSessionId>,
+}
+
+/// The user acting in a session that belongs to someone else, and the session they act from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Impersonation {
+    pub actor: UserId,
+    pub actor_session: UserSessionId,
 }
 
 impl UserSession {
@@ -57,6 +68,24 @@ impl UserSession {
             ip_address: None,
             broker: None,
             notes: StringMap::new(),
+            impersonated_by: None,
+            impersonating: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_impersonated_by(self, impersonation: Impersonation) -> Self {
+        Self {
+            impersonated_by: Some(impersonation),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_impersonating(self, session: Option<UserSessionId>) -> Self {
+        Self {
+            impersonating: session,
+            ..self
         }
     }
 

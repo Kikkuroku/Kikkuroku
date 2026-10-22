@@ -1,7 +1,7 @@
 use chrono::Duration;
 use kc_model::{
-    Assurance, AuthenticationLevel, AuthenticationMethod, ClientId, ClientSession, PresentedToken,
-    RefreshTokenState, SessionKind, SignIn, UserId, UserSession, UserSessionId,
+    Assurance, AuthenticationLevel, AuthenticationMethod, ClientId, ClientSession, Impersonation,
+    PresentedToken, RefreshTokenState, SessionKind, SignIn, UserId, UserSession, UserSessionId,
 };
 
 use super::{Fixture, assert_kind, at};
@@ -101,6 +101,26 @@ pub async fn user_sessions(store: &dyn Store) {
         Some(refreshed.clone())
     );
     assert_eq!(refreshed.assurance.methods.len(), 2);
+    let impersonating = sessions
+        .update(refreshed.clone().with_impersonating(Some(second.id)))
+        .await
+        .unwrap();
+    let impersonated = sessions
+        .update(second.clone().with_impersonated_by(Impersonation {
+            actor: alice.id,
+            actor_session: first.id,
+        }))
+        .await
+        .unwrap();
+    assert_eq!(
+        sessions.get(f.realm, first.id, now).await.unwrap(),
+        Some(impersonating.clone())
+    );
+    assert_eq!(
+        sessions.get(f.realm, second.id, now).await.unwrap(),
+        Some(impersonated)
+    );
+    let refreshed = impersonating;
     assert_kind(
         sessions
             .update(UserSession {

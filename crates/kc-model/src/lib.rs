@@ -43,6 +43,7 @@ pub use authentication::{
 pub use authentication_session::{
     AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt, ResponseMode, StepStatus,
 };
+pub use client::ImpersonationExchange;
 pub use client::{
     AccessTokenFormat, BackchannelLogout, Client, ClientAuthentication, ClientProtocol,
     ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, StoredSecret, WebOrigins,
@@ -87,8 +88,8 @@ pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use secret::{Secret, SecretHash};
 pub use session::{
-    BrokerSession, ClientSession, PresentedToken, RefreshTokenState, SessionKind, SignIn,
-    UserSession,
+    BrokerSession, ClientSession, Impersonation, PresentedToken, RefreshTokenState, SessionKind,
+    SignIn, UserSession,
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::Tenant;

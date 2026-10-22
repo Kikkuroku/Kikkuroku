@@ -683,15 +683,16 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       scope narrowing, optional refresh token, per-client allowed audiences, `act` delegation
       *(internal exchange with audience and scope narrowing done; refresh tokens, allowed
       audiences and `act` open)*
-- [ ] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
+- [x] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
 - [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
 - [ ] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
       client
 - [ ] Introspection enrichment for lightweight tokens (moved from M6 deferred)
 - [ ] Tests and `docs/migration/m18-grants.md`
-- [ ] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonation`, a
+- [x] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonated_by`, a
       new impersonation revokes the previous one, targeting oneself stops it, unknown and
       forbidden targets answer alike
+- [ ] Impersonation sessions end with the actor's session (today they only share its expiry)
 
 ### M19 — SAML 2.0
 

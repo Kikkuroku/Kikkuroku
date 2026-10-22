@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_crypto::JwkSet;
+use kc_model::ImpersonationExchange;
 use kc_model::{
     AccessTokenFormat, AcrLevels, AcrValue, AuthenticationFlowId, BackchannelLogout, Client,
     ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType,
@@ -127,6 +128,18 @@ pub struct OidcRepresentation {
     pub acr_levels: AcrLevels,
     /// Asked for when a request names no `acr` values.
     pub default_acr_values: Vec<AcrValue>,
+    /// `enabled` lets the client exchange tokens of administrators holding `impersonation` for
+    /// tokens of the users they act for.
+    #[serde(default)]
+    pub impersonation: ImpersonationRepresentation,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImpersonationRepresentation {
+    #[default]
+    Disabled,
+    Enabled,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -286,6 +299,10 @@ impl From<&OidcSettings> for OidcRepresentation {
             signature_algorithm: oidc.signature_algorithm.map(Into::into),
             acr_levels: oidc.acr_levels.clone(),
             default_acr_values: oidc.default_acr_values.clone(),
+            impersonation: match oidc.impersonation {
+                ImpersonationExchange::Disabled => ImpersonationRepresentation::Disabled,
+                ImpersonationExchange::Enabled => ImpersonationRepresentation::Enabled,
+            },
         }
     }
 }
@@ -337,6 +354,10 @@ impl OidcRepresentation {
             signature_algorithm: self.signature_algorithm.map(Into::into),
             acr_levels: self.acr_levels,
             default_acr_values: self.default_acr_values,
+            impersonation: match self.impersonation {
+                ImpersonationRepresentation::Disabled => ImpersonationExchange::Disabled,
+                ImpersonationRepresentation::Enabled => ImpersonationExchange::Enabled,
+            },
         };
         validated(settings, errors)
     }

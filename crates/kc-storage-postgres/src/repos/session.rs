@@ -3,8 +3,9 @@ use std::net::IpAddr;
 
 use async_trait::async_trait;
 use kc_model::{
-    Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind, RealmContext,
-    RefreshTokenState, SessionKind, StringMap, Timestamp, UserId, UserSession, UserSessionId,
+    Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind, Impersonation,
+    RealmContext, RefreshTokenState, SessionKind, StringMap, Timestamp, UserId, UserSession,
+    UserSessionId,
 };
 use kc_storage::{ClientSessionRepository, StorageError, StorageResult, UserSessionRepository};
 use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order, SelectStatement};
@@ -56,6 +57,10 @@ struct UserSessionState {
     ip_address: Option<IpAddr>,
     broker: Option<BrokerSession>,
     notes: StringMap,
+    #[serde(default)]
+    impersonated_by: Option<Impersonation>,
+    #[serde(default)]
+    impersonating: Option<UserSessionId>,
 }
 
 impl From<&UserSession> for UserSessionState {
@@ -67,6 +72,8 @@ impl From<&UserSession> for UserSessionState {
             ip_address: session.ip_address,
             broker: session.broker.clone(),
             notes: session.notes.clone(),
+            impersonated_by: session.impersonated_by,
+            impersonating: session.impersonating,
         }
     }
 }
@@ -109,6 +116,8 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
         ip_address: state.ip_address,
         broker: state.broker,
         notes: state.notes,
+        impersonated_by: state.impersonated_by,
+        impersonating: state.impersonating,
     })
 }
 

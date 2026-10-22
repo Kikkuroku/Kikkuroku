@@ -36,6 +36,10 @@ pub enum Reason {
     UnsupportedTokenType,
     InvalidSubjectToken,
     SubjectTokenNotForClient,
+    /// The client may not exchange tokens for other users.
+    ImpersonationDisabled,
+    /// The actor may not act for the requested subject, or there is no such subject.
+    ImpersonationRefused,
     InvalidAudience,
     LoginRequired,
     InteractionRequired,
@@ -132,7 +136,9 @@ impl Reason {
             Self::LoginRequired => OAuthErrorKind::LoginRequired,
             Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
             Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
-            Self::AccessDenied | Self::SubjectTokenNotForClient => OAuthErrorKind::AccessDenied,
+            Self::AccessDenied | Self::SubjectTokenNotForClient | Self::ImpersonationRefused => {
+                OAuthErrorKind::AccessDenied
+            }
             Self::UnmetAuthenticationRequirements => {
                 OAuthErrorKind::UnmetAuthenticationRequirements
             }
@@ -169,7 +175,8 @@ impl Reason {
             | Self::PublicClientCredentialsGrant
             | Self::PublicClientIntrospection
             | Self::TokenNotIssuedToClient
-            | Self::NoServiceAccount => OAuthErrorKind::UnauthorizedClient,
+            | Self::NoServiceAccount
+            | Self::ImpersonationDisabled => OAuthErrorKind::UnauthorizedClient,
             Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
             Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) => OAuthErrorKind::InvalidScope,
             Self::InvalidToken | Self::MissingBearerToken => OAuthErrorKind::InvalidToken,
@@ -227,6 +234,8 @@ impl fmt::Display for Reason {
                 f.write_str("the client is not an audience of the subject token")
             }
             Self::InvalidAudience => f.write_str("unknown or disabled audience"),
+            Self::ImpersonationDisabled => f.write_str("the client may not act for other users"),
+            Self::ImpersonationRefused => f.write_str("impersonation is not allowed"),
             Self::LoginRequired => f.write_str("the user must sign in"),
             Self::InteractionRequired => f.write_str("the user must interact"),
             Self::ConsentRequired => f.write_str("the user must consent"),

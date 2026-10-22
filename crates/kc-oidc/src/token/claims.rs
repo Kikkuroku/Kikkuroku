@@ -9,7 +9,7 @@ use crate::claims::Claims;
 use crate::vocabulary::token_type;
 
 /// Claims the token structures set themselves; mappers cannot override them.
-pub const RESERVED_CLAIMS: [&str; 14] = [
+pub const RESERVED_CLAIMS: [&str; 15] = [
     claim::ISSUER,
     claim::AUDIENCE,
     claim::EXPIRES_AT,
@@ -20,6 +20,7 @@ pub const RESERVED_CLAIMS: [&str; 14] = [
     claim::AUTHORIZED_PARTY,
     claim::CLIENT_ID,
     claim::SESSION_ID,
+    claim::ACTOR,
     claim::SCOPE,
     claim::NONCE,
     claim::ACCESS_TOKEN_HASH,
@@ -44,8 +45,17 @@ pub struct AccessToken {
     pub sid: Option<UserSessionId>,
     #[serde(default)]
     pub scope: String,
+    /// Who acts for the subject, in tokens of impersonation sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<Actor>,
     #[serde(flatten)]
     pub claims: Claims,
+}
+
+/// The `act` claim (RFC 8693 section 4.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actor {
+    pub sub: UserId,
 }
 
 impl TokenClaims for AccessToken {

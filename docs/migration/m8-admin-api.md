@@ -89,10 +89,10 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 `manage-*` implies `view-*` of the same area. Handlers declare their action in their
 signature (`AdminRequest<ManageClients>`), so no route runs unauthorized.
 
-`view-events` reads admin events (`manage-events` implies it). `impersonation` and
-`query-users`/`-groups`/`-clients`/`-realms` exist and are part of `realm-admin`, so applications
-can reference them in composites, but they grant nothing yet: impersonation comes in M18, and the
-`query-*`
+`view-events` reads admin events (`manage-events` implies it); `impersonation` allows the
+impersonation token exchange (m18-grants.md). `query-users`/`-groups`/`-clients`/`-realms` exist
+and are part of `realm-admin`, so applications can reference them in composites, but they grant
+nothing yet: the `query-*`
 roles only allow searching what fine-grained permissions let one view (as in Keycloak, where
 `query-users` alone lists nobody). `view-identity-providers`, `view-authorization` and
 `create-client` come with the endpoints that need them. The

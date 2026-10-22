@@ -13,6 +13,8 @@ pub mod claim {
     pub const AUTHORIZED_PARTY: &str = "azp";
     pub const CLIENT_ID: &str = "client_id";
     pub const SESSION_ID: &str = "sid";
+    /// The party acting for the subject (RFC 8693 section 4.1).
+    pub const ACTOR: &str = "act";
     pub const SCOPE: &str = "scope";
     pub const NONCE: &str = "nonce";
     pub const ACCESS_TOKEN_HASH: &str = "at_hash";
