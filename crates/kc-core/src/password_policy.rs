@@ -31,6 +31,10 @@ pub enum PolicyViolation {
     ContainsEmail,
     /// The password does not match the pattern, or the pattern is invalid.
     Pattern,
+    /// The password is the current one or one of the previous `history - 1`.
+    Reused {
+        history: u32,
+    },
 }
 
 impl PolicyViolation {
@@ -46,6 +50,7 @@ impl PolicyViolation {
             Self::ContainsUsername => violation::USERNAME,
             Self::ContainsEmail => violation::EMAIL,
             Self::Pattern => violation::PATTERN,
+            Self::Reused { .. } => violation::HISTORY,
         }
     }
 
@@ -58,6 +63,7 @@ impl PolicyViolation {
             | Self::Uppercase { min }
             | Self::Special { min } => vec![min.to_string()],
             Self::TooLong { max } => vec![max.to_string()],
+            Self::Reused { history } => vec![history.to_string()],
             Self::ContainsUsername | Self::ContainsEmail | Self::Pattern => Vec::new(),
         }
     }

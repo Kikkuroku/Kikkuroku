@@ -103,6 +103,7 @@ proptest! {
                 PolicyViolation::Special { min } => prop_assert_eq!(Some(min), get(policy.min_special)),
                 PolicyViolation::ContainsUsername => prop_assert!(policy.not_username),
                 PolicyViolation::ContainsEmail => prop_assert!(policy.not_email),
+                PolicyViolation::Reused { .. } => prop_assert!(false, "checked by change_password only"),
                 PolicyViolation::Pattern => prop_assert!(policy.pattern.is_some()),
             }
         }
@@ -144,6 +145,7 @@ proptest! {
             PolicyViolation::ContainsUsername => 6,
             PolicyViolation::ContainsEmail => 7,
             PolicyViolation::Pattern => 8,
+            PolicyViolation::Reused { .. } => 9,
         };
         prop_assert!(reported.windows(2).all(|pair| rank(&pair[0]) < rank(&pair[1])));
     }

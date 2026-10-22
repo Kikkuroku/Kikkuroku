@@ -71,4 +71,5 @@ pub(crate) mod violation {
     pub(crate) const USERNAME: &str = "invalidPasswordNotUsernameMessage";
     pub(crate) const EMAIL: &str = "invalidPasswordNotEmailMessage";
     pub(crate) const PATTERN: &str = "invalidPasswordRegexPatternMessage";
+    pub(crate) const HISTORY: &str = "invalidPasswordHistoryMessage";
 }

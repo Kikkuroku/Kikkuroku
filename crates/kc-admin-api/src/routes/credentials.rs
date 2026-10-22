@@ -1,12 +1,10 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::password_violations;
-use kc_crypto::PasswordHashing;
-use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::{
-    AdminResource, Alias, Credential, CredentialData, CredentialId, CredentialKind, Realm, Secret,
-    SecretHash, User,
+use kc_core::{
+    PasswordChange, PasswordChangeError, PolicyViolation, change_password, password_violations,
 };
+use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
+use kc_model::{AdminResource, Alias, CredentialKind, Realm, User};
 
 use super::users::{self, UserPath};
 use crate::error::{AdminError, FieldError, FieldErrors};
@@ -44,15 +42,13 @@ fn policy_errors(realm: &Realm, user: &User, password: &str) -> FieldErrors {
         .chain(
             password_violations(&realm.credentials.password, password, user)
                 .into_iter()
-                .map(|violation| {
-                    FieldError::new(field::PASSWORD, violation.message_key())
-                        .with_parameters(violation.parameters())
-                }),
+                .map(violation_error),
         )
         .collect()
 }
 
-/// The user's credentials without their secrets, by kind and then creation time.
+/// The user's credentials without their secrets, by kind and then creation time; the password
+/// history is internal and left out.
 pub(super) async fn list_credentials(
     request: AdminRequest<ViewUsers>,
     Ids(path): Ids<UserPath>,
@@ -67,6 +63,7 @@ pub(super) async fn list_credentials(
     Ok(Json(
         credentials
             .iter()
+            .filter(|credential| credential.kind() != CredentialKind::PasswordHistory)
             .map(CredentialRepresentation::from)
             .collect(),
     ))
@@ -83,44 +80,28 @@ pub(super) async fn set_password(
     if user.is_service_account() {
         return Err(AdminError::conflict(SERVICE_ACCOUNT));
     }
-    let violations = policy_errors(&request.realm, &user, body.password.expose());
-    if !violations.is_empty() {
-        return Err(AdminError::validation(violations));
+    let password = body.password.expose();
+    if password.is_empty() {
+        return Err(AdminError::validation(vec![FieldError::new(
+            field::PASSWORD,
+            message::MISSING_PASSWORD,
+        )]));
     }
-    let hash = hash(request.state.hashing(), body.password).await?;
-    let ctx = request.context();
-    let current = request
-        .tx
-        .credentials()
-        .list_for_user(ctx, user.id)
-        .await?
-        .into_iter()
-        .find(|credential| credential.kind() == CredentialKind::Password);
-    match current {
-        Some(credential) => {
-            request
-                .tx
-                .credentials()
-                .update(Credential {
-                    data: CredentialData::Password(hash),
-                    ..credential
-                })
-                .await?
-        }
-        None => {
-            request
-                .tx
-                .credentials()
-                .create(Credential::new(
-                    CredentialId::generate(),
-                    ctx,
-                    user.id,
-                    CredentialData::Password(hash),
-                    request.now,
-                ))
-                .await?
-        }
+    let change = PasswordChange {
+        policy: &request.realm.credentials.password,
+        hashing: request.state.hashing(),
+        now: request.now,
     };
+    match change_password(request.tx.as_ref(), &user, password, change).await {
+        Ok(Ok(())) => {}
+        Ok(Err(violations)) => {
+            return Err(AdminError::validation(
+                violations.into_iter().map(violation_error).collect(),
+            ));
+        }
+        Err(PasswordChangeError::Storage(err)) => return Err(err.into()),
+        Err(PasswordChangeError::Hashing(err)) => return Err(err.into()),
+    }
     let id = user.id.to_string();
     let update_password = update_password();
     let required_actions = user
@@ -150,13 +131,7 @@ fn update_password() -> Alias {
     Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
 }
 
-/// Argon2 off the async workers.
-async fn hash(hashing: PasswordHashing, password: Secret) -> Result<SecretHash, AdminError> {
-    tokio::task::spawn_blocking(move || hashing.hash(password.expose()))
-        .await
-        .map_err(|err| {
-            tracing::error!(error = %err, "password hashing failed");
-            AdminError::internal()
-        })?
-        .map_err(AdminError::from)
+fn violation_error(violation: PolicyViolation) -> FieldError {
+    FieldError::new(field::PASSWORD, violation.message_key())
+        .with_parameters(violation.parameters())
 }

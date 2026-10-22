@@ -69,6 +69,8 @@ pub enum CredentialData {
     WebAuthn(WebAuthnCredential),
     /// Unused codes; a code is removed when used.
     RecoveryCodes(Vec<SecretHash>),
+    /// Hashes of the user's previous passwords, newest first; never used to sign in.
+    PasswordHistory(Vec<SecretHash>),
 }
 
 impl CredentialData {
@@ -79,6 +81,7 @@ impl CredentialData {
             Self::WebAuthn(WebAuthnCredential { passkey: true, .. }) => CredentialKind::Passkey,
             Self::WebAuthn(_) => CredentialKind::WebAuthn,
             Self::RecoveryCodes(_) => CredentialKind::RecoveryCodes,
+            Self::PasswordHistory(_) => CredentialKind::PasswordHistory,
         }
     }
 }
@@ -92,15 +95,19 @@ pub enum CredentialKind {
     WebAuthn,
     Otp,
     RecoveryCodes,
+    /// Previous passwords; not a way to sign in.
+    PasswordHistory,
 }
 
 impl CredentialKind {
-    /// How verifying a credential of this kind authenticates the user, for the `amr` claim.
-    pub const fn method(self) -> AuthenticationMethod {
+    /// How verifying a credential of this kind authenticates the user, for the `amr` claim;
+    /// `None` for kinds nobody signs in with.
+    pub const fn method(self) -> Option<AuthenticationMethod> {
         match self {
-            Self::Password => AuthenticationMethod::Password,
-            Self::Passkey | Self::WebAuthn => AuthenticationMethod::HardwareKey,
-            Self::Otp | Self::RecoveryCodes => AuthenticationMethod::OneTimePassword,
+            Self::Password => Some(AuthenticationMethod::Password),
+            Self::Passkey | Self::WebAuthn => Some(AuthenticationMethod::HardwareKey),
+            Self::Otp | Self::RecoveryCodes => Some(AuthenticationMethod::OneTimePassword),
+            Self::PasswordHistory => None,
         }
     }
 }
