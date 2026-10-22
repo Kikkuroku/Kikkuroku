@@ -4,6 +4,7 @@ use axum::{Json, Router};
 use chrono::TimeDelta;
 use kc_core::service_account;
 use kc_crypto::generate_secret;
+use kc_model::vocabulary::admin_cli;
 use kc_model::{
     AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
     UserId,
@@ -22,7 +23,7 @@ use crate::state::AdminState;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
 use crate::vocabulary::{capture, field, segment};
 
-const BUILT_IN: &str = "the realm-management client cannot be deleted or renamed";
+const BUILT_IN: &str = "built-in clients cannot be deleted or renamed";
 const NO_SECRET: &str = "the client does not authenticate with a secret";
 const GRACE_TOO_LONG: &str = "exceeds the longest grace period";
 
@@ -133,7 +134,7 @@ async fn update(
     Body(body): Body<ClientRepresentation>,
 ) -> Result<Json<ClientResponse>, AdminError> {
     let existing = find(&request, path.client).await?;
-    if is_management(&existing) && body.client_id != existing.client_id {
+    if is_built_in(&existing) && body.client_id != existing.client_id {
         return Err(AdminError::conflict(BUILT_IN));
     }
     let (secret, hash) = generate_secret()?;
@@ -156,7 +157,7 @@ async fn remove(
     Ids(path): Ids<ClientPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.client).await?;
-    if is_management(&existing) {
+    if is_built_in(&existing) {
         return Err(AdminError::conflict(BUILT_IN));
     }
     request
@@ -227,8 +228,9 @@ async fn rotate_secret(
     }))
 }
 
-fn is_management(client: &Client) -> bool {
-    client.client_id == management_client_id()
+/// `realm-management` holds the admin roles and `admin-cli` lets administrators sign in.
+fn is_built_in(client: &Client) -> bool {
+    client.client_id == management_client_id() || client.client_id.as_str() == admin_cli::CLIENT_ID
 }
 
 /// Creates the service account of a client using the client credentials grant, unless it

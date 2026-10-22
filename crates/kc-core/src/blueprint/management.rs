@@ -27,10 +27,7 @@ const ROLES: &[(&str, &str)] = &[
     (role::VIEW_USERS, "Read users and groups"),
     (role::MANAGE_USERS, "Change users, groups and their roles"),
     (role::VIEW_EVENTS, "Read login and admin events"),
-    (
-        role::MANAGE_EVENTS,
-        "Change event settings and delete events",
-    ),
+    (role::MANAGE_EVENTS, "Change event settings"),
     (role::IMPERSONATION, "Act as another user"),
     (
         role::QUERY_USERS,

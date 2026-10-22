@@ -9,6 +9,7 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::verify_password;
 use kc_model::realm::{EventSettings, LoginEventStorage};
+use kc_model::vocabulary::admin_cli;
 use kc_model::{
     CredentialData, EventId, EventKind, LoginEvent, Realm, RealmId, RevokedToken, Secret,
     SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
@@ -113,7 +114,7 @@ async fn bootstrap_gives_administrators_a_way_in() {
         .send(
             Request::post(format!("{MASTER}/auth/device"))
                 .header(CONTENT_TYPE, FORM)
-                .body(Body::from("client_id=admin-cli"))
+                .body(Body::from(format!("client_id={}", admin_cli::CLIENT_ID)))
                 .unwrap(),
         )
         .await;
@@ -424,7 +425,7 @@ async fn bootstrap_refuses_weak_or_built_in_admin_clients() {
     let system = ServerConfig::default().tenancy.system_tenant;
     for refused in [
         config(ADMIN_CLIENT, "short"),
-        config("admin-cli", ADMIN_SECRET),
+        config(admin_cli::CLIENT_ID, ADMIN_SECRET),
     ] {
         assert!(
             bootstrap(store.as_ref(), &system, &refused, Utc::now())
