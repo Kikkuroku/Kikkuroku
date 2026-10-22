@@ -5,6 +5,7 @@ mod events;
 mod groups;
 mod memberships;
 mod realm;
+mod realms;
 mod roles;
 mod settings;
 mod users;
@@ -19,6 +20,7 @@ use crate::vocabulary::{capture, segment, separator};
 pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> {
     Router::new()
         .merge(realm::routes())
+        .merge(realms::routes())
         .merge(settings::routes())
         .merge(clients::routes())
         .merge(client_scopes::routes())
@@ -28,6 +30,14 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
         .merge(memberships::routes())
         .merge(events::routes())
         .with_state(state)
+}
+
+/// `/admin/v1/realms`.
+fn realms_route() -> String {
+    [segment::ADMIN, segment::VERSION, segment::REALMS]
+        .iter()
+        .flat_map(|part| [separator::PATH, part])
+        .collect()
 }
 
 /// `/admin/v1/realms/{realm}` followed by `parts`.
