@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use kc_model::realm::{AdminEventStorage, EventSettings, LoginEventStorage};
 use kc_model::{ProviderId, Realm};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -9,7 +10,7 @@ use crate::error::{FieldErrors, validated};
 use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct EventSettingsRepresentation {
     /// Listeners receive every event, stored or not.
@@ -20,14 +21,14 @@ pub struct EventSettingsRepresentation {
     pub admin_events: Option<AdminEventStorageRepresentation>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct LoginEventStorageRepresentation {
     /// `None`: kept forever.
     pub expiration_seconds: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct AdminEventStorageRepresentation {
     pub include_representation: bool,

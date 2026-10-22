@@ -1,27 +1,41 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::get;
-use axum::{Json, Router};
 use kc_core::{RealmBlueprint, create_realm, default_keys};
 use kc_model::{AdminResource, Realm, RealmId, RealmName};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realms_route;
+use crate::api::{Api, Doc, get};
 use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::RealmRepresentation;
 use crate::request::{Change, ManageRealms, TenantRequest, ViewRealms};
-use crate::state::AdminState;
-use crate::vocabulary::{field, segment};
+use crate::vocabulary::{field, segment, tag};
 
 const NAME_REQUIRED: &str = "a new realm needs a name";
 const ADMIN_REALM: &str = "the tenant's admin realm cannot be deleted";
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new().route(&realms_route(), get(list).post(create))
+pub(super) fn routes() -> Api {
+    Api::new(tag::REALMS).route(
+        &realms_route(),
+        get(
+            list,
+            Doc::new("List the tenant's realms")
+                .query::<PageParams>()
+                .ok::<Paged<RealmRepresentation>>(),
+        )
+        .post(
+            create,
+            Doc::new("Create a realm from the blueprint, with fresh keys")
+                .body::<RealmRepresentation>()
+                .created::<RealmRepresentation>(),
+        ),
+    )
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct RealmNamePath {
     realm: String,
 }

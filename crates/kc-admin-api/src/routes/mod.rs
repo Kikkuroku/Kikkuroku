@@ -19,15 +19,26 @@ mod users;
 
 use axum::Router;
 use kc_model::{Client, ClientScope};
+use serde_json::Value;
 
+use crate::api::Api;
 use crate::state::AdminState;
 use crate::vocabulary::{capture, segment, separator};
 
 /// The admin API, below `/admin/v1/realms/{realm}`. Mount it next to the server's realm
 /// routes, i.e. below the tenant prefix when tenants are resolved from the path.
 pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> {
-    Router::new()
-        .merge(realm::routes())
+    api().into_parts().0.with_state(state)
+}
+
+/// The OpenAPI 3.1 document of [`router`], without servers: they depend on how the server
+/// resolves tenants.
+pub fn openapi() -> Value {
+    crate::openapi::document(&api().into_parts().1)
+}
+
+fn api() -> Api {
+    realm::routes()
         .merge(realms::routes())
         .merge(realm_imports::routes())
         .merge(settings::routes())
@@ -46,7 +57,6 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
         .merge(groups::routes())
         .merge(memberships::routes())
         .merge(events::routes())
-        .with_state(state)
 }
 
 /// `/admin/v1/realms`.

@@ -10,6 +10,7 @@ use crate::Timestamp;
 use crate::vocabulary::amr;
 
 /// A level of authentication (LoA): higher levels stand for stronger authentication.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AuthenticationLevel(u32);

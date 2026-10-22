@@ -1,6 +1,5 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{get, post};
-use axum::{Json, Router};
 use chrono::TimeDelta;
 use kc_core::service_account;
 use kc_crypto::generate_secret;
@@ -10,9 +9,11 @@ use kc_model::{
     UserId,
 };
 use kc_storage::ClientQuery;
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
+use crate::api::{Api, Doc, get, post};
 use crate::auth::bearer::management_client_id;
 use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids, Params};
@@ -21,51 +22,52 @@ use crate::representation::{
     ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
-use crate::state::AdminState;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
-use crate::vocabulary::{capture, field, segment};
+use crate::vocabulary::{capture, field, segment, tag};
 
 const BUILT_IN: &str = "built-in clients cannot be deleted or renamed";
 const NO_SECRET: &str = "the client does not authenticate with a secret";
 const GRACE_TOO_LONG: &str = "exceeds the longest grace period";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct ClientPath {
     pub(super) client: ClientId,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct ClientFilter {
     /// Case-insensitive substring of the `client_id`.
     client_id: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct Rotation {
     /// How long the replaced secret stays valid; unset or 0: not at all.
     grace_period_seconds: Option<u64>,
 }
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
-        .route(&realm_route(&[segment::CLIENTS]), get(list).post(create))
+pub(super) fn routes() -> Api {
+    Api::new(tag::CLIENTS)
+        .route(
+            &realm_route(&[segment::CLIENTS]),
+            get(list, Doc::new("List clients").query::<ClientFilter>().query::<PageParams>().ok::<Paged<ClientRepresentation>>())
+                .post(create, Doc::new("Create a client; a generated secret is answered once").body::<ClientRepresentation>().created::<ClientResponse>()),
+        )
         .route(
             &realm_route(&[segment::CLIENTS, capture::CLIENT]),
-            get(read).put(update).delete(remove),
+            get(read, Doc::new("Read a client").ok::<ClientRepresentation>())
+                .put(update, Doc::new("Update a client; a generated secret is answered once").body::<ClientRepresentation>().ok::<ClientResponse>())
+                .delete(remove, Doc::new("Delete a client").no_content()),
         )
         .route(
             &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::SECRET]),
-            post(rotate_secret),
+            post(rotate_secret, Doc::new("Rotate the client's secret, optionally keeping the previous one for a grace period").query::<Rotation>().ok::<ClientSecretResponse>()),
         )
         .route(
-            &realm_route(&[
-                segment::CLIENTS,
-                capture::CLIENT,
-                segment::SERVICE_ACCOUNT_USER,
-            ]),
-            get(service_account_user),
+            &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::SERVICE_ACCOUNT_USER]),
+            get(service_account_user, Doc::new("Read the client's service account").ok::<UserRepresentation>()),
         )
 }
 

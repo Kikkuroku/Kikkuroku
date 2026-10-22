@@ -129,7 +129,7 @@ pub fn app(state: AppState) -> Router {
         TenantResolution::Path => Router::new().nest(paths::TENANT_SCOPE, realm_routes),
         TenantResolution::Host { .. } => realm_routes,
     };
-    let tenant_routes = keycloak_compat(tenant_routes, &state);
+    let tenant_routes = keycloak_compat(tenant_routes, &state).merge(admin::docs(&state));
     let routes = if state.config().management.health_on_public_port {
         routes::health().merge(tenant_routes)
     } else {

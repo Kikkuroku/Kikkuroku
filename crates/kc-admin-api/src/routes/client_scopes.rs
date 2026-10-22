@@ -1,32 +1,59 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::get;
-use axum::{Json, Router};
 use kc_model::{AdminResource, ClientScope, ClientScopeId};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
+use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::ClientScopeRepresentation;
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
-use crate::state::AdminState;
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::{capture, segment, tag};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct ScopePath {
     pub(super) scope: ClientScopeId,
 }
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
+pub(super) fn routes() -> Api {
+    Api::new(tag::CLIENT_SCOPES)
         .route(
             &realm_route(&[segment::CLIENT_SCOPES]),
-            get(list).post(create),
+            get(
+                list,
+                Doc::new("List client scopes")
+                    .query::<PageParams>()
+                    .ok::<Paged<ClientScopeRepresentation>>(),
+            )
+            .post(
+                create,
+                Doc::new("Create a client scope")
+                    .body::<ClientScopeRepresentation>()
+                    .created::<ClientScopeRepresentation>(),
+            ),
         )
         .route(
             &realm_route(&[segment::CLIENT_SCOPES, capture::SCOPE]),
-            get(read).put(update).delete(remove),
+            get(
+                read,
+                Doc::new("Read a client scope").ok::<ClientScopeRepresentation>(),
+            )
+            .put(
+                update,
+                Doc::new("Update a client scope")
+                    .body::<ClientScopeRepresentation>()
+                    .ok::<ClientScopeRepresentation>(),
+            )
+            .delete(
+                remove,
+                Doc::new(
+                    "Delete a client scope, detaching it from clients, realm defaults and consents",
+                )
+                .no_content(),
+            ),
         )
 }
 

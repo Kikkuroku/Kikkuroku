@@ -1,5 +1,6 @@
 use kc_model::realm::TlsRequirement;
 use kc_model::{Realm, RealmId, RealmName};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
@@ -9,7 +10,7 @@ use crate::vocabulary::field;
 const RENAMED: &str = "realms cannot be renamed";
 
 /// A realm's identity and switches; its settings are separate groups.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RealmRepresentation {
     /// Read-only.
@@ -29,7 +30,7 @@ pub struct RealmRepresentation {
 }
 
 /// Which requests must use TLS.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TlsRequired {
     All,

@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use kc_model::Realm;
 use kc_model::realm::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -10,7 +11,7 @@ use crate::error::FieldErrors;
 use crate::representation::{from_seconds, seconds};
 use crate::vocabulary::settings;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "protection",
     rename_all = "snake_case",
@@ -22,7 +23,7 @@ pub enum BruteForceRepresentation {
     Enabled(BruteForcePolicyRepresentation),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct BruteForcePolicyRepresentation {
     pub lockout: LockoutRepresentation,
@@ -41,7 +42,7 @@ pub struct BruteForcePolicyRepresentation {
     pub max_second_factor_failures: Option<NonZeroU32>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "mode",
     rename_all = "snake_case",
@@ -58,7 +59,7 @@ pub enum LockoutRepresentation {
     },
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BackoffRepresentation {
     Linear,

@@ -1,5 +1,6 @@
 use kc_model::Realm;
 use kc_model::realm::{CredentialPolicies, OtpAlgorithm, OtpDigits, OtpKind, OtpPolicy};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -10,7 +11,7 @@ use crate::vocabulary::{field, settings};
 const DIGITS: [(u8, OtpDigits); 2] = [(6, OtpDigits::Six), (8, OtpDigits::Eight)];
 const UNSUPPORTED_DIGITS: &str = "must be 6 or 8";
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct OtpPolicyRepresentation {
     pub algorithm: OtpAlgorithmRepresentation,
@@ -21,7 +22,7 @@ pub struct OtpPolicyRepresentation {
     pub kind: OtpKindRepresentation,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OtpAlgorithmRepresentation {
     #[default]
@@ -30,7 +31,7 @@ pub enum OtpAlgorithmRepresentation {
     Sha512,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",

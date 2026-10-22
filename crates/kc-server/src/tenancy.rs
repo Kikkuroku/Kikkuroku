@@ -2,7 +2,7 @@ use kc_model::{DomainName, RealmName, TenantName};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::paths::{REALMS_SEGMENT, TENANT_SEGMENT, separator};
+use crate::paths::{REALMS_SEGMENT, TENANT_SCOPE, TENANT_SEGMENT, TENANT_VARIABLE, separator};
 
 /// How a request names its tenant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,7 +66,36 @@ impl TenantResolution {
             }
         }
     }
+
+    /// The URL of every tenant's routes with the tenant as the `{tenant}` variable.
+    pub fn tenant_url_template(&self, public_url: &Url) -> UrlTemplate {
+        let base = public_url.as_str().trim_end_matches(separator::PATH);
+        UrlTemplate(match self {
+            Self::Path => [base, TENANT_SCOPE].concat(),
+            Self::Host { domain } => {
+                let port = public_url
+                    .port()
+                    .map(|port| [separator::PORT.to_string(), port.to_string()].concat())
+                    .unwrap_or_default();
+                [
+                    public_url.scheme(),
+                    separator::SCHEME,
+                    TENANT_VARIABLE,
+                    &separator::HOST_LABEL.to_string(),
+                    domain.as_str(),
+                    &port,
+                ]
+                .concat()
+            }
+        })
+    }
 }
+
+/// A URL with variables in braces, as OpenAPI server URLs write them; not a valid URL until
+/// they are filled in, so not a [`Url`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct UrlTemplate(String);
 
 #[cfg(test)]
 mod tests {

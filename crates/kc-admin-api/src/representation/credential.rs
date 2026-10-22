@@ -1,6 +1,7 @@
 use std::net::IpAddr;
 
 use kc_model::{Credential, CredentialId, CredentialKind, LoginFailures, Timestamp};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FieldError, FieldErrors};
@@ -8,7 +9,7 @@ use crate::vocabulary::limit::MAX_CREDENTIAL_LABEL_CHARS;
 use crate::vocabulary::{field, message};
 
 /// A credential without its secret. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CredentialRepresentation {
     pub id: CredentialId,
@@ -30,7 +31,7 @@ impl From<&Credential> for CredentialRepresentation {
 }
 
 /// A new label for a credential.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CredentialLabel {
     pub label: String,
@@ -56,7 +57,7 @@ impl CredentialLabel {
 }
 
 /// A user's failed logins, as brute-force protection counts them. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginFailuresRepresentation {
     /// Temporarily locked out when asked; a permanent lockout disables the user instead.

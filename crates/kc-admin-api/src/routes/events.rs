@@ -1,29 +1,47 @@
-use axum::routing::get;
-use axum::{Json, Router};
+use axum::Json;
 use kc_model::{
     AdminEvent, AdminOperation, AdminResource, ClientIdentifier, EventKind, LoginEvent, Timestamp,
     UserId,
 };
 use kc_storage::{AdminEventQuery, LoginEventQuery};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
+use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::Params;
 use crate::paging::{PageParams, Paged};
 use crate::representation::{AdminEventRepresentation, LoginEventRepresentation};
 use crate::request::{AdminRequest, ViewEvents};
-use crate::state::AdminState;
-use crate::vocabulary::segment;
+use crate::vocabulary::{segment, tag};
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
-        .route(&realm_route(&[segment::EVENTS]), get(login_events))
-        .route(&realm_route(&[segment::ADMIN_EVENTS]), get(admin_events))
+pub(super) fn routes() -> Api {
+    Api::new(tag::EVENTS)
+        .route(
+            &realm_route(&[segment::EVENTS]),
+            get(
+                login_events,
+                Doc::new("Query login events, newest first")
+                    .query::<LoginEventFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<LoginEventRepresentation>>(),
+            ),
+        )
+        .route(
+            &realm_route(&[segment::ADMIN_EVENTS]),
+            get(
+                admin_events,
+                Doc::new("Query admin events, newest first")
+                    .query::<AdminEventFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<AdminEventRepresentation>>(),
+            ),
+        )
 }
 
 /// Unset filters match everything; `from` and `to` are inclusive.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct LoginEventFilter {
     kind: Option<EventKind>,
@@ -64,7 +82,7 @@ async fn login_events(
 }
 
 /// Unset filters match everything; `from` and `to` are inclusive.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct AdminEventFilter {
     operation: Option<AdminOperation>,

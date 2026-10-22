@@ -1,10 +1,11 @@
 use kc_model::{ClientScope, ClientScopeId, ConsentScreen, ScopeName};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
 
 /// A client scope. Its protocol mappers and scope mappings are sub-resources and stay unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientScopeRepresentation {
     /// Read-only.
@@ -21,7 +22,7 @@ pub struct ClientScopeRepresentation {
 }
 
 /// How the scope appears on the consent screen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "display",
     rename_all = "snake_case",

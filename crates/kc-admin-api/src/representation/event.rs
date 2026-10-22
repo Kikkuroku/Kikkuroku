@@ -4,10 +4,11 @@ use kc_model::{
     AdminEvent, AdminOperation, AdminResource, ClientId, ClientIdentifier, EventId, EventKind,
     LoginEvent, RealmId, StringMap, Timestamp, UserId, UserSessionId,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A recorded login event. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginEventRepresentation {
     pub id: EventId,
@@ -40,7 +41,7 @@ impl From<&LoginEvent> for LoginEventRepresentation {
 }
 
 /// A recorded admin event. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminEventRepresentation {
     pub id: EventId,
@@ -56,7 +57,7 @@ pub struct AdminEventRepresentation {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminActorRepresentation {
     pub realm_id: RealmId,

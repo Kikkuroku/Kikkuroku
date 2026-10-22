@@ -6,6 +6,7 @@ use kc_model::{
     Mapping, OrganizationFormat, OrganizationsClaim, ProtocolMapper, ProviderId, RealmRolesClaim,
     RoleId, RoleName, RoleRename, SessionNoteClaim, StringMap, TokenTarget, UserClaim, UserField,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FieldError, FieldErrors};
@@ -15,12 +16,13 @@ const EMPTY: &str = "must not be empty";
 
 /// A protocol mapper of a client or client scope, named by the last segment of its path. Roles
 /// and clients it refers to are `R` and `C`: ids in the admin API, names in documents.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     rename_all = "camelCase",
     deny_unknown_fields,
     bound(deserialize = "R: Deserialize<'de>, C: Deserialize<'de>")
 )]
+#[schemars(rename = "ProtocolMapper{R}{C}")]
 pub struct ProtocolMapperRepresentation<R = RoleId, C = ClientId> {
     /// Read-only: the name in the path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -32,7 +34,7 @@ pub struct ProtocolMapperRepresentation<R = RoleId, C = ClientId> {
 }
 
 /// What a mapper contributes, tagged by `type`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",
@@ -40,6 +42,7 @@ pub struct ProtocolMapperRepresentation<R = RoleId, C = ClientId> {
     deny_unknown_fields,
     bound(deserialize = "R: Deserialize<'de>, C: Deserialize<'de>")
 )]
+#[schemars(rename = "Mapping{R}{C}")]
 pub enum MappingRepresentation<R = RoleId, C = ClientId> {
     Subject,
     AuthTime,
@@ -111,7 +114,7 @@ pub enum MappingRepresentation<R = RoleId, C = ClientId> {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UserPropertyRepresentation {
     Id,
@@ -125,7 +128,7 @@ pub enum UserPropertyRepresentation {
 }
 
 /// Where and how a value is written.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClaimRepresentation {
     pub path: ClaimPath,
@@ -136,7 +139,7 @@ pub struct ClaimRepresentation {
     pub multivalued: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ClaimTypeRepresentation {
     #[default]
@@ -147,7 +150,7 @@ pub enum ClaimTypeRepresentation {
     Json,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "style", rename_all = "snake_case", deny_unknown_fields)]
 pub enum OrganizationFormatRepresentation {
     /// An array of aliases.
@@ -162,7 +165,9 @@ pub enum OrganizationFormatRepresentation {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum TokenTargetRepresentation {
     IdToken,

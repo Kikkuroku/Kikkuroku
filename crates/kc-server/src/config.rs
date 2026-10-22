@@ -70,6 +70,7 @@ pub struct ServerConfig {
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
     /// Talking to identity providers; `None` turns brokering off.
     pub brokering: Option<BrokeringConfig>,
+    pub admin: AdminConfig,
 }
 
 impl ServerConfig {
@@ -109,8 +110,19 @@ impl Default for ServerConfig {
             client_jwks: Some(ClientJwksConfig::default()),
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
             brokering: Some(BrokeringConfig::default()),
+            admin: AdminConfig::default(),
         }
     }
+}
+
+/// What the server publishes about its admin API; nothing by default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AdminConfig {
+    /// Serve the admin API's OpenAPI document at `/admin/v1/openapi.json`.
+    pub openapi: bool,
+    /// Serve Swagger UI for that document at `/admin/v1/swagger-ui`; serves the document too.
+    pub swagger_ui: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

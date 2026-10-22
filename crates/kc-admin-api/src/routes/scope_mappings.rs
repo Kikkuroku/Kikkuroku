@@ -1,26 +1,29 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{get, put};
-use axum::{Json, Router};
 use kc_model::AdminResource;
 
 use super::owners::{MapperOwner, find, owner_path, owner_route};
 use super::roles::{RolePath, find_any as find_role};
+use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::extract::Ids;
 use crate::representation::RoleRepresentation;
 use crate::request::{AdminRequest, Change};
-use crate::state::AdminState;
 use crate::vocabulary::{capture, segment};
 
-pub(super) fn routes<O: MapperOwner>() -> Router<AdminState> {
-    Router::new()
+pub(super) fn routes<O: MapperOwner>() -> Api {
+    Api::new(O::TAG)
         .route(
             &owner_route::<O>(&[segment::SCOPE_MAPPINGS]),
-            get(list::<O>),
+            get(
+                list::<O>,
+                Doc::new("List the scope mappings").ok::<Vec<RoleRepresentation>>(),
+            ),
         )
         .route(
             &owner_route::<O>(&[segment::SCOPE_MAPPINGS, capture::ROLE]),
-            put(add::<O>).delete(remove::<O>),
+            put(add::<O>, Doc::new("Add a scope mapping").no_content())
+                .delete(remove::<O>, Doc::new("Remove a scope mapping").no_content()),
         )
 }
 

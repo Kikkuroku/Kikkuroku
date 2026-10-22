@@ -6,6 +6,7 @@ use kc_model::realm::{
 };
 use kc_model::{AttributeName, ProviderId, Realm, ScopeName, StringMap};
 use regex::Regex;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -19,7 +20,7 @@ const INVALID_PATTERN: &str = "is not a valid regular expression";
 
 /// The realm's declarative user profile. Username and e-mail are part of every profile, whether
 /// listed or not.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UserProfileRepresentation {
     /// In display order.
@@ -30,7 +31,7 @@ pub struct UserProfileRepresentation {
     pub unmanaged_attributes: UnmanagedAttributesRepresentation,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AttributeRepresentation {
     pub name: AttributeName,
@@ -57,7 +58,7 @@ pub struct AttributeRepresentation {
 }
 
 /// Required for `roles`, or only when one of `scopes` is requested.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RequirementRepresentation {
     #[serde(default)]
@@ -67,7 +68,7 @@ pub struct RequirementRepresentation {
 }
 
 /// Who may see and edit the attribute; unset: administrators and users both.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PermissionsRepresentation {
     pub view: BTreeSet<ProfileRoleRepresentation>,
@@ -80,14 +81,16 @@ impl Default for PermissionsRepresentation {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ProfileRoleRepresentation {
     Admin,
     User,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",
@@ -128,7 +131,7 @@ pub enum ValidationRepresentation {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AttributeGroupRepresentation {
     pub name: String,
@@ -141,7 +144,7 @@ pub struct AttributeGroupRepresentation {
 }
 
 /// What happens to attributes the profile does not declare.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UnmanagedAttributesRepresentation {
     #[default]

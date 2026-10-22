@@ -11,9 +11,15 @@ pub(crate) mod param {
     pub(crate) const ALIAS: &str = "alias";
 }
 
+/// The admin API's OpenAPI document and its Swagger UI, outside every tenant.
+pub(crate) const OPENAPI: &str = "/admin/v1/openapi.json";
+pub(crate) const SWAGGER_UI: &str = "/admin/v1/swagger-ui";
+
 /// Prefix of tenant routes in path resolution mode.
 pub(crate) const TENANT_SCOPE: &str = "/t/{tenant}";
 pub(crate) const TENANT_SEGMENT: &str = "t";
+/// The tenant as a variable of URL templates.
+pub(crate) const TENANT_VARIABLE: &str = "{tenant}";
 pub(crate) const REALM_SCOPE: &str = "/realms/{realm}";
 pub(crate) const REALMS_SEGMENT: &str = "realms";
 /// An identity provider alias, below [`kc_broker::vocabulary::path::BROKER`].

@@ -2,6 +2,7 @@ use kc_model::Realm;
 use kc_model::realm::{
     ClientSessionLimits, OfflineSessionLimits, RememberMe, SessionLimits, SessionSettings,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -9,7 +10,7 @@ use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct SessionSettingsRepresentation {
     pub sso: SessionLimitsRepresentation,
@@ -22,14 +23,14 @@ pub struct SessionSettingsRepresentation {
     pub client_offline: ClientSessionLimitsRepresentation,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionLimitsRepresentation {
     pub idle_seconds: u64,
     pub max_lifespan_seconds: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OfflineSessionLimitsRepresentation {
     pub idle_seconds: u64,
@@ -38,7 +39,7 @@ pub struct OfflineSessionLimitsRepresentation {
     pub max_lifespan_seconds: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct ClientSessionLimitsRepresentation {
     pub idle_seconds: Option<u64>,

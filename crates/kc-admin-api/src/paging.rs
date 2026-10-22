@@ -1,4 +1,5 @@
 use kc_storage::Page;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AdminError, FieldError};
@@ -7,7 +8,7 @@ use crate::vocabulary::limit::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
 
 /// `first` (offset, default 0) and `max` (page size, default [`DEFAULT_PAGE_SIZE`], at most
 /// [`MAX_PAGE_SIZE`]) query parameters.
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PageParams {
     first: Option<u32>,
@@ -69,8 +70,9 @@ impl Paging {
 }
 
 /// One page of a listing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "Paged{T}")]
 pub struct Paged<T> {
     pub items: Vec<T>,
     /// `first` of the next page; `None` on the last page.

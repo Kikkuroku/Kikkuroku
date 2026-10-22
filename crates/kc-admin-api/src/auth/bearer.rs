@@ -11,6 +11,7 @@ use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
 use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, ScopeRequest, granted_roles};
 use kc_storage::TenantTransaction;
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::{AdminActor, AdminRole, Reach};
@@ -90,7 +91,7 @@ fn candidates<'a>(tenancy: &'a dyn Tenancy, addressed: Addressed<'a>) -> [Candid
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct UntrustedClaims {
     iss: String,

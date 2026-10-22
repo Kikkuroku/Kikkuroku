@@ -5,9 +5,10 @@ use kc_model::{
     Client, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, Timestamp,
     UserConsent, UserSession, UserSessionId,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionKindRepresentation {
     Online,
@@ -16,7 +17,7 @@ pub enum SessionKindRepresentation {
 }
 
 /// A user session with the clients taking part in it. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserSessionRepresentation {
     pub id: UserSessionId,
@@ -53,7 +54,7 @@ impl UserSessionRepresentation {
 }
 
 /// What a user consented to a client having. Read-only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserConsentRepresentation {
     /// The internal id of the client.

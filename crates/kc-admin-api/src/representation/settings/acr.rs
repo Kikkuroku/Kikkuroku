@@ -1,4 +1,5 @@
 use kc_model::{AcrLevels, Realm};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -7,7 +8,7 @@ use crate::vocabulary::settings;
 
 /// The realm's `acr` values and the levels of authentication they stand for; clients may map
 /// their own.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct AcrLevelsRepresentation {
     pub acr_levels: AcrLevels,

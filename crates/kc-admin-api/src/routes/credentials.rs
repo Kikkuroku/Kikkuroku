@@ -1,42 +1,63 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{delete, get, put};
-use axum::{Json, Router};
 use futures::{TryStreamExt, stream};
 use kc_model::{AdminResource, Credential, CredentialId, CredentialKind, UserId};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::users::{self, UserPath, user_route};
+use crate::api::{Api, Doc, delete, get, put};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::representation::{CredentialLabel, CredentialRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::state::AdminState;
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::{capture, segment, tag};
 
 const HISTORY_NOT_ADDRESSABLE: &str = "the password history goes with the password";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 struct CredentialPath {
     user: UserId,
     credential: CredentialId,
 }
 
 /// The kind of credentials to delete at once.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 struct KindFilter {
     kind: CredentialKind,
 }
 
-pub(super) fn routes() -> Router<AdminState> {
+pub(super) fn routes() -> Api {
     let credential =
         |rest: &[&str]| user_route(&[&[segment::CREDENTIALS, capture::CREDENTIAL], rest].concat());
-    Router::new()
+    Api::new(tag::CREDENTIALS)
         .route(
             &user_route(&[segment::CREDENTIALS]),
-            get(list).delete(remove_kind),
+            get(
+                list,
+                Doc::new("List the user's credentials, without secrets")
+                    .ok::<Vec<CredentialRepresentation>>(),
+            )
+            .delete(
+                remove_kind,
+                Doc::new("Delete every credential of one kind")
+                    .query::<KindFilter>()
+                    .no_content(),
+            ),
         )
-        .route(&credential(&[]), delete(remove))
-        .route(&credential(&[segment::LABEL]), put(relabel))
+        .route(
+            &credential(&[]),
+            delete(remove, Doc::new("Delete a credential").no_content()),
+        )
+        .route(
+            &credential(&[segment::LABEL]),
+            put(
+                relabel,
+                Doc::new("Relabel a credential")
+                    .body::<CredentialLabel>()
+                    .ok::<CredentialRepresentation>(),
+            ),
+        )
 }
 
 /// The user's credentials without their secrets, by kind and then creation time; the password

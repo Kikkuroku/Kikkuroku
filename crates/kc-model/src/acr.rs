@@ -6,6 +6,7 @@ use crate::assurance::AuthenticationLevel;
 use crate::names::AcrValue;
 
 /// Maps `acr` values to the levels of authentication they stand for.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct AcrLevels(BTreeMap<AcrValue, AuthenticationLevel>);

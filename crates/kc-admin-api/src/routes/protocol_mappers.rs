@@ -1,21 +1,21 @@
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::get;
-use axum::{Json, Router};
 use kc_model::{AdminResource, MapperName, MappingReference};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::owners::{MapperOwner, find, owner_path, owner_route};
+use crate::api::{Api, Doc, get};
 use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids};
 use crate::representation::ProtocolMapperRepresentation;
 use crate::request::{AdminRequest, Change};
-use crate::state::AdminState;
 use crate::vocabulary::{capture, field, segment};
 
 const UNKNOWN_ROLE: &str = "unknown role";
 const UNKNOWN_CLIENT: &str = "unknown client";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 struct MapperPath {
     mapper: MapperName,
 }
@@ -42,15 +42,32 @@ impl Outcome {
     }
 }
 
-pub(super) fn routes<O: MapperOwner>() -> Router<AdminState> {
-    Router::new()
+pub(super) fn routes<O: MapperOwner>() -> Api {
+    Api::new(O::TAG)
         .route(
             &owner_route::<O>(&[segment::PROTOCOL_MAPPERS]),
-            get(list::<O>),
+            get(
+                list::<O>,
+                Doc::new("List the protocol mappers").ok::<Vec<ProtocolMapperRepresentation>>(),
+            ),
         )
         .route(
             &owner_route::<O>(&[segment::PROTOCOL_MAPPERS, capture::MAPPER]),
-            get(read::<O>).put(put::<O>).delete(remove::<O>),
+            get(
+                read::<O>,
+                Doc::new("Read a protocol mapper").ok::<ProtocolMapperRepresentation>(),
+            )
+            .put(
+                put::<O>,
+                Doc::new("Create or replace a protocol mapper")
+                    .body::<ProtocolMapperRepresentation>()
+                    .created::<ProtocolMapperRepresentation>()
+                    .ok::<ProtocolMapperRepresentation>(),
+            )
+            .delete(
+                remove::<O>,
+                Doc::new("Delete a protocol mapper").no_content(),
+            ),
         )
 }
 

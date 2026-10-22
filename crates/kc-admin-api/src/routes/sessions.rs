@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use axum::Json;
 use axum::http::StatusCode;
-use axum::routing::{delete, get};
-use axum::{Json, Router};
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
     AdminResource, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, User, UserId,
@@ -14,29 +13,30 @@ use kc_oidc::logout::{
     log_out_user, notify_backchannel,
 };
 use kc_oidc::{Issuer, MapperRegistry};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
 use super::users::{self, UserPath, user_route};
+use crate::api::{Api, Doc, delete, get};
 use crate::error::AdminError;
 use crate::extract::{Ids, Params};
 use crate::representation::{UserConsentRepresentation, UserSessionRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::state::AdminState;
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::{capture, segment, tag};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 struct SessionPath {
     session: UserSessionId,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, JsonSchema)]
 struct ConsentPath {
     client: ClientId,
 }
 
 /// Which of a user's sessions an admin ends.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum Ending {
     /// Online sessions; offline sessions keep backing offline tokens.
@@ -46,7 +46,7 @@ enum Ending {
     All,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct EndOptions {
     #[serde(default)]
@@ -59,20 +59,39 @@ enum Target {
     User(UserId, SessionScope),
 }
 
-pub(super) fn routes() -> Router<AdminState> {
-    Router::new()
+pub(super) fn routes() -> Api {
+    Api::new(tag::SESSIONS)
         .route(
             &user_route(&[segment::SESSIONS]),
-            get(list).delete(end_user_sessions),
+            get(
+                list,
+                Doc::new("List the user's online and offline sessions")
+                    .ok::<Vec<UserSessionRepresentation>>(),
+            )
+            .delete(
+                end_user_sessions,
+                Doc::new("End the user's sessions; with scope=all also every token issued so far")
+                    .query::<EndOptions>()
+                    .no_content(),
+            ),
         )
         .route(
             &realm_route(&[segment::SESSIONS, capture::SESSION]),
-            delete(end_session),
+            delete(end_session, Doc::new("End a session").no_content()),
         )
-        .route(&user_route(&[segment::CONSENTS]), get(consents))
+        .route(
+            &user_route(&[segment::CONSENTS]),
+            get(
+                consents,
+                Doc::new("List the user's consents").ok::<Vec<UserConsentRepresentation>>(),
+            ),
+        )
         .route(
             &user_route(&[segment::CONSENTS, capture::CLIENT]),
-            delete(revoke_consent),
+            delete(
+                revoke_consent,
+                Doc::new("Revoke a consent and with it the client's offline access").no_content(),
+            ),
         )
 }
 

@@ -14,7 +14,7 @@ use crate::error::AdminError;
 use crate::request::{
     AdminRequest, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm,
 };
-use crate::vocabulary::{capture, segment};
+use crate::vocabulary::{capture, segment, tag};
 
 /// What carries protocol mappers and scope mappings, as the admin API reaches it: its route,
 /// who may see and change it, and how it is loaded and stored.
@@ -31,6 +31,8 @@ pub(super) trait MapperOwner:
     const SEGMENT: &'static str;
     /// The capture of an owner's id in routes, e.g. `{client}`.
     const CAPTURE: &'static str;
+    /// The OpenAPI tag of the owner's operations.
+    const TAG: &'static str;
 
     fn addressed(path: Self::Path) -> Self::Id;
 
@@ -53,6 +55,7 @@ impl MapperOwner for Client {
     type Manage = ManageClients;
     const SEGMENT: &'static str = segment::CLIENTS;
     const CAPTURE: &'static str = capture::CLIENT;
+    const TAG: &'static str = tag::CLIENTS;
 
     fn addressed(path: ClientPath) -> ClientId {
         path.client
@@ -83,6 +86,7 @@ impl MapperOwner for ClientScope {
     type Manage = ManageRealm;
     const SEGMENT: &'static str = segment::CLIENT_SCOPES;
     const CAPTURE: &'static str = capture::SCOPE;
+    const TAG: &'static str = tag::CLIENT_SCOPES;
 
     fn addressed(path: ScopePath) -> ClientScopeId {
         path.scope

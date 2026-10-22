@@ -1,8 +1,9 @@
 use kc_model::{Attributes, ClientId, Role, RoleContainer, RoleId, RoleName};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A realm or client role. Composites are managed through their own endpoints.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoleRepresentation {
     /// Read-only.

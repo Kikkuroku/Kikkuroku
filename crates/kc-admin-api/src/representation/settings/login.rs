@@ -1,5 +1,6 @@
 use kc_model::Realm;
 use kc_model::realm::{EmailUsage, LoginSettings};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
@@ -7,7 +8,7 @@ use crate::error::FieldErrors;
 use crate::representation::yes;
 use crate::vocabulary::settings;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 #[expect(clippy::struct_excessive_bools, reason = "independent feature toggles")]
 pub struct LoginSettingsRepresentation {
@@ -18,7 +19,7 @@ pub struct LoginSettingsRepresentation {
     pub email: EmailUsageRepresentation,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "usage",
     rename_all = "snake_case",

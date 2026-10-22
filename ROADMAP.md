@@ -324,7 +324,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Errors: RFC 9457 problem details with typed kinds and field errors
 - [ ] Pagination and filters: opaque cursors, page-size limit, `next` links — offsets
       (`first`/`max`, limit 1000, `next`) are done, cursors are open
-- [ ] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, committed and diffed in CI
+- [x] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, committed and diffed in CI
+      — optional (`admin.openapi`), with Swagger UI behind `admin.swagger_ui`
 - [x] Realms: create (blueprint + default keys), read, update per setting group, delete — on
       tenant-scoped requests (`Scope` for realms and tenants)
 - [x] Admin events for tenant-level changes (realm creation and deletion)
@@ -885,7 +886,9 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
    `If-Match` (needs versions on configuration aggregates); cursors vs offsets. Proposal: `/v1`,
    PUT plus Merge Patch for setting groups, ETags, opaque cursors (keyset storage) for users,
    events and sessions, offsets elsewhere.
-10. OpenAPI tooling (M8): `utoipa` vs `aide`. Proposal: `utoipa`, spec committed and diffed in CI.
+10. OpenAPI tooling (M8): `utoipa` vs `aide`. Decided: neither — `schemars` schemas (JSON
+    Schema 2020-12 is OpenAPI 3.1's dialect) and a document built from the route table the
+    router is built from, so the two cannot drift; spec committed and diffed in CI.
 11. E-mail delivery (M11): send inside the request vs a transactional outbox drained by a job.
     Proposal: outbox — no mail for rolled-back work, retries, survives restarts.
 12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Decided: own

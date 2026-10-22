@@ -15,7 +15,7 @@ use kc_model::{
     StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
 };
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
-use kc_server::config::{BootstrapConfig, StorageConfig, TenancyConfig};
+use kc_server::config::{AdminConfig, BootstrapConfig, StorageConfig, TenancyConfig};
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, ServerConfig, app, open_store};
 use kc_storage::Store;
@@ -32,8 +32,15 @@ struct Server {
 }
 
 async fn server(resolution: TenantResolution) -> Server {
+    configured(resolution, |config| config).await
+}
+
+async fn configured(
+    resolution: TenantResolution,
+    configure: impl FnOnce(ServerConfig) -> ServerConfig,
+) -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
-    let config = ServerConfig {
+    let config = configure(ServerConfig {
         tenancy: TenancyConfig {
             resolution,
             ..TenancyConfig::default()
@@ -44,7 +51,7 @@ async fn server(resolution: TenantResolution) -> Server {
             ..BootstrapConfig::default()
         },
         ..ServerConfig::default()
-    };
+    });
     let (_, master) = bootstrap(
         store.as_ref(),
         &config.tenancy.system_tenant,
@@ -292,4 +299,62 @@ async fn protocol_mappers_set_through_the_admin_api_shape_issued_tokens() {
         .introspect(&format!("{protocol}/token/introspect"), &token)
         .await;
     assert_eq!(after["tier"], "gold");
+}
+
+#[tokio::test]
+async fn the_openapi_document_and_swagger_ui_are_served_when_configured() {
+    let get = |uri: &str| Request::get(uri).body(Body::empty()).unwrap();
+    let silent = server(TenantResolution::Path).await;
+    let (status, _) = silent.send(get("/admin/v1/openapi.json")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let documented = configured(TenantResolution::Path, |config| ServerConfig {
+        admin: AdminConfig {
+            openapi: true,
+            swagger_ui: false,
+        },
+        ..config
+    })
+    .await;
+    let (status, document) = documented.send(get("/admin/v1/openapi.json")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(document["openapi"], "3.1.0");
+    assert_eq!(
+        document["servers"],
+        serde_json::json!([{"url": "http://localhost:8080/t/{tenant}",
+                            "variables": {"tenant": {"default": "system"}}}])
+    );
+    assert!(document["paths"]["/admin/v1/realms/{realm}/clients"]["get"].is_object());
+    let (status, _) = documented.send(get("/admin/v1/swagger-ui")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let browsable = configured(
+        TenantResolution::Host {
+            domain: "auth.example.com".parse().unwrap(),
+        },
+        |config| ServerConfig {
+            admin: AdminConfig {
+                openapi: false,
+                swagger_ui: true,
+            },
+            ..config
+        },
+    )
+    .await;
+    let page = browsable
+        .app
+        .clone()
+        .oneshot(get("/admin/v1/swagger-ui"))
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let html = page.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8(html.to_vec()).unwrap();
+    assert!(html.contains("swagger-ui-bundle.js"));
+    assert!(html.contains("\"/admin/v1/openapi.json\""));
+    let (_, document) = browsable.send(get("/admin/v1/openapi.json")).await;
+    assert_eq!(
+        document["servers"][0]["url"],
+        "http://{tenant}.auth.example.com:8080"
+    );
 }
