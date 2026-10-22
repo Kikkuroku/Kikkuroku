@@ -80,9 +80,14 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 | `realm-admin` | everything (composite of all of the above) |
 
 `manage-*` implies `view-*` of the same area. Handlers declare their action in their
-signature (`AdminRequest<ManageClients>`), so no route runs unauthorized. Keycloak's `query-*`,
-`view-events`/`manage-events`, `view-identity-providers`, `view-authorization`,
-`impersonation` and `create-client` roles come with the endpoints that need them. The
+signature (`AdminRequest<ManageClients>`), so no route runs unauthorized.
+
+`view-events`, `manage-events`, `impersonation` and `query-users`/`-groups`/`-clients`/`-realms`
+exist and are part of `realm-admin`, so applications can reference them in composites, but they
+grant nothing yet: events get their endpoints in M8, impersonation in M18, and the `query-*`
+roles only allow searching what fine-grained permissions let one view (as in Keycloak, where
+`query-users` alone lists nobody). `view-identity-providers`, `view-authorization` and
+`create-client` come with the endpoints that need them. The
 bootstrap administrator gets `realm-admin` of the system tenant's `master` realm.
 
 Getting an admin token (Keycloak 26: `bootstrap-admin user|service`, `admin-cli` with the password

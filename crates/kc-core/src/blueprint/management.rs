@@ -26,6 +26,28 @@ const ROLES: &[(&str, &str)] = &[
     (role::MANAGE_CLIENTS, "Change clients and client roles"),
     (role::VIEW_USERS, "Read users and groups"),
     (role::MANAGE_USERS, "Change users, groups and their roles"),
+    (role::VIEW_EVENTS, "Read login and admin events"),
+    (
+        role::MANAGE_EVENTS,
+        "Change event settings and delete events",
+    ),
+    (role::IMPERSONATION, "Act as another user"),
+    (
+        role::QUERY_USERS,
+        "Search users, limited to the users one may view",
+    ),
+    (
+        role::QUERY_GROUPS,
+        "Search groups, limited to the groups one may view",
+    ),
+    (
+        role::QUERY_CLIENTS,
+        "Search clients, limited to the clients one may view",
+    ),
+    (
+        role::QUERY_REALMS,
+        "List realms, limited to the realms one may view",
+    ),
 ];
 const REALM_ADMIN_DESCRIPTION: &str = "Every admin role of the realm";
 const ADMIN_CLI_NAME: &str = "Admin CLI";

@@ -141,6 +141,13 @@ pub mod management {
         pub const MANAGE_CLIENTS: &str = "manage-clients";
         pub const VIEW_USERS: &str = "view-users";
         pub const MANAGE_USERS: &str = "manage-users";
+        pub const VIEW_EVENTS: &str = "view-events";
+        pub const MANAGE_EVENTS: &str = "manage-events";
+        pub const IMPERSONATION: &str = "impersonation";
+        pub const QUERY_USERS: &str = "query-users";
+        pub const QUERY_GROUPS: &str = "query-groups";
+        pub const QUERY_CLIENTS: &str = "query-clients";
+        pub const QUERY_REALMS: &str = "query-realms";
     }
 }
 

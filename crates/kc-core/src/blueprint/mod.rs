@@ -269,6 +269,13 @@ mod tests {
                 admin_role::MANAGE_CLIENTS,
                 admin_role::VIEW_USERS,
                 admin_role::MANAGE_USERS,
+                admin_role::VIEW_EVENTS,
+                admin_role::MANAGE_EVENTS,
+                admin_role::IMPERSONATION,
+                admin_role::QUERY_USERS,
+                admin_role::QUERY_GROUPS,
+                admin_role::QUERY_CLIENTS,
+                admin_role::QUERY_REALMS,
             ])
         );
         let realm_admin = admin_roles
