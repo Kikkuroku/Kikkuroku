@@ -203,11 +203,17 @@ the commit. The representation is the normalized response body, never a secret o
 and is dropped unless the realm stores representations. Role mappings and group memberships
 have their own resources (`RoleMapping`, `GroupMembership`).
 
+Realm creation and deletion are tenant-level changes: they are recorded as `Realm` events with
+the path `realms/{name}` in the tenant's admin realm, under its event settings and in the same
+transaction (a tenant without an admin realm records none). Keycloak records them in the realm
+of the acting administrator with the bare realm name as path; here that is the same realm for
+the tenant's own administrators, while changes by system administrators stay with the tenant
+they touch instead of landing in the system tenant.
+
 ## Not done yet
 
-- Realm creation and deletion, the tenant API, the remaining setting groups (SMTP,
-  localization, security headers, WebAuthn, OAuth policies, user profile configuration, flow
-  bindings, realm default scopes and groups).
+- The tenant API, the remaining setting groups (SMTP, localization, security headers,
+  WebAuthn, OAuth policies, flow bindings, realm default scopes and groups).
 - Protocol mappers, scope mappings, client scope bindings by name, client initial access,
   credentials metadata, OTP reset, brute-force status, sessions and consents, flows, keys,
   event queries, users and groups holding a role.

@@ -77,3 +77,61 @@ async fn tenant_admins_create_list_and_delete_realms() {
     let gone = harness.get(&realms("/shop"), &tenant_admin).await;
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn realm_changes_are_admin_events_of_the_tenants_admin_realm() {
+    let harness = Harness::new().await;
+    harness.add_realm(TENANT, MASTER).await;
+    let tenant_admin = harness
+        .token(TENANT, MASTER, &[management::role::REALM_ADMIN])
+        .await;
+    let events = realms("/master/admin-events?resource=realm");
+
+    harness
+        .post(&realms(""), &tenant_admin, json!({"name": "quiet"}))
+        .await;
+    harness.delete(&realms("/quiet"), &tenant_admin).await;
+    let disabled = harness.get(&events, &tenant_admin).await;
+    assert_eq!(disabled.status, StatusCode::OK, "{}", disabled.body);
+    assert_eq!(disabled.body["items"], json!([]));
+
+    let enabled = harness
+        .put(
+            &realms("/master/settings/events"),
+            &tenant_admin,
+            json!({"adminEvents": {"includeRepresentation": true}}),
+        )
+        .await;
+    assert_eq!(enabled.status, StatusCode::OK, "{}", enabled.body);
+    let created = harness
+        .post(&realms(""), &tenant_admin, json!({"name": "shop"}))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let deleted = harness.delete(&realms("/shop"), &tenant_admin).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+
+    let recorded = harness.get(&events, &tenant_admin).await;
+    let changes: Vec<(&str, &str)> = recorded.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["resourcePath"] != "settings/events")
+        .map(|event| {
+            (
+                event["operation"].as_str().unwrap(),
+                event["resourcePath"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        changes,
+        [("delete", "realms/shop"), ("create", "realms/shop")]
+    );
+    let creation = &recorded.body["items"][1];
+    assert!(
+        creation["representation"]
+            .as_str()
+            .is_some_and(|representation| representation.contains("\"name\":\"shop\""))
+    );
+    assert!(creation["actor"]["clientId"].is_string());
+}
