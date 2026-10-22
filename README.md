@@ -43,7 +43,8 @@ Run the server (in-memory storage, path-based tenants):
 
 ```sh
 KC_BOOTSTRAP__ADMIN_USERNAME=admin KC_BOOTSTRAP__ADMIN_PASSWORD=change-me \
-KC_BOOTSTRAP__ADMIN_CLIENT_ID=automation KC_BOOTSTRAP__ADMIN_CLIENT_SECRET=change-me-too \
+KC_BOOTSTRAP__ADMIN_CLIENT__CLIENT_ID=automation \
+KC_BOOTSTRAP__ADMIN_CLIENT__SECRET=change-me-to-32-or-more-characters \
   cargo run -p kc-server
 curl localhost:8080/t/system/realms/master/protocol/openid-connect/certs
 ```
@@ -52,7 +53,7 @@ Admin token for automation, then the admin API:
 
 ```sh
 TOKEN=$(curl -s localhost:8080/t/system/realms/master/protocol/openid-connect/token \
-  -d grant_type=client_credentials -d client_id=automation -d client_secret=change-me-too | jq -r .access_token)
+  -d grant_type=client_credentials -d client_id=automation -d client_secret=change-me-to-32-or-more-characters | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/t/system/admin/v1/realms/master
 ```
 
