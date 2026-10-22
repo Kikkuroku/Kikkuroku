@@ -264,9 +264,11 @@ token (Swagger UI's "Authorize").
   serde types themselves (renames, tags, defaults and `deny_unknown_fields` included); tagged
   enums are `oneOf` with a `const` tag, optional members `["…", "null"]`. Every operation can
   answer `4XX` with the `Problem` of the errors section.
-- The document is committed as `docs/openapi/admin-v1.json`; a test fails when it is outdated
-  (`UPDATE_OPENAPI=1 cargo test -p kc-admin-api --test openapi` regenerates it) and another
-  sends every documented operation to the router, which must answer 401 without a token.
+- The document is not committed: it is generated from the code, served by the server,
+  printed by `cargo run -q -p kc-admin-api --example openapi` and attached to releases. Tests check that every schema
+  reference resolves, that every operation declares its path parameters, a summary and a
+  success response, and send every documented operation to the router, which must answer 401
+  without a token.
 
 ## Pagination
 
