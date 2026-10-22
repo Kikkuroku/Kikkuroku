@@ -9,6 +9,7 @@ use crate::representation::settings::{
     AcrLevelsRepresentation, BruteForceRepresentation, EventSettingsRepresentation,
     LoginSettingsRepresentation, OtpPolicyRepresentation, PasswordPolicyRepresentation,
     SessionSettingsRepresentation, SettingsGroup, TokenSettingsRepresentation,
+    UserProfileRepresentation,
 };
 use crate::request::{
     AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
@@ -26,6 +27,7 @@ pub(super) fn routes() -> Router<AdminState> {
         .merge(realm_group::<OtpPolicyRepresentation>())
         .merge(group::<EventSettingsRepresentation, ViewEvents, ManageEvents>())
         .merge(realm_group::<AcrLevelsRepresentation>())
+        .merge(realm_group::<UserProfileRepresentation>())
 }
 
 fn realm_group<G: SettingsGroup>() -> Router<AdminState> {

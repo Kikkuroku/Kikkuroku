@@ -364,7 +364,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Credential metadata, a client's service-account user, group paths in memberships and
       lookup by path
 - [x] Users holding a role (realm and client roles) and attribute search (`q=name:value`)
-- [ ] Missing admin endpoints: user profile metadata (`readOnly`) and configuration
+- [x] User profile configuration (`/settings/user-profile`) and per-user metadata
+      (`/users/{id}/profile`)
 - [ ] Subtree admin delegation: resource set `Subtree(GroupId)` bound by id, `AdminTarget` with
       the addressed group or user, `GroupRepository::ancestors` (contract, testkit, backends),
       escalation guards (no granting roles the actor lacks, moves need both subtrees, membership

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use kc_core::user_profile::{AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
+use kc_core::user_profile::{Access, AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::vocabulary::attribute;
 use kc_model::{
     Alias, Attributes, ClientId, ComponentId, Credential, CredentialId, CredentialKind, Realm,
@@ -349,6 +349,61 @@ mod tests {
                 .unwrap(),
             user
         );
+    }
+}
+
+/// The user's profile as administrators see it: which attributes exist and what they may do
+/// with each. Read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileMetadataRepresentation {
+    /// In display order; hidden attributes are left out.
+    pub attributes: Vec<AttributeMetadataRepresentation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttributeMetadataRepresentation {
+    pub name: String,
+    pub display_name: Option<String>,
+    pub group: Option<String>,
+    pub multivalued: bool,
+    pub access: AttributeAccessRepresentation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttributeAccessRepresentation {
+    ReadOnly,
+    Optional,
+    Required,
+}
+
+impl ProfileMetadataRepresentation {
+    /// What an administrator may do with `user`'s profile in `realm`.
+    pub fn of(realm: &Realm, user: &User) -> Self {
+        Self {
+            attributes: UserProfile::for_realm(realm, ProfileContext::Admin)
+                .attributes(ProfileTarget::Existing(user))
+                .into_iter()
+                .filter_map(|attribute| {
+                    let access = match attribute.access {
+                        Access::Hidden => None,
+                        Access::ReadOnly => Some(AttributeAccessRepresentation::ReadOnly),
+                        Access::Optional => Some(AttributeAccessRepresentation::Optional),
+                        Access::Required => Some(AttributeAccessRepresentation::Required),
+                    }?;
+                    let definition = attribute.definition;
+                    Some(AttributeMetadataRepresentation {
+                        name: definition.name.to_string(),
+                        display_name: definition.display_name.clone(),
+                        group: definition.group.clone(),
+                        multivalued: definition.multivalued,
+                        access,
+                    })
+                })
+                .collect(),
+        }
     }
 }
 

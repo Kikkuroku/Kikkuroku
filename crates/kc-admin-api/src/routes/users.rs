@@ -15,7 +15,9 @@ use super::roles::{RolePath, find_any as find_role};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
-use crate::representation::{Count, RoleRepresentation, UserRepresentation};
+use crate::representation::{
+    Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
+};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::state::AdminState;
 use crate::vocabulary::limit::MAX_ATTRIBUTE_FILTERS;
@@ -96,6 +98,7 @@ pub(super) fn routes() -> Router<AdminState> {
         .route(&realm_route(&[segment::USERS]), get(list).post(create))
         .route(&realm_route(&[segment::USERS, segment::COUNT]), get(count))
         .route(&user(&[]), get(read).put(update).delete(remove))
+        .route(&user(&[segment::PROFILE]), get(profile))
         .route(&user(&[segment::ROLE_MAPPINGS]), get(role_mappings))
         .route(
             &user(&[segment::ROLE_MAPPINGS, segment::EFFECTIVE]),
@@ -261,6 +264,17 @@ async fn remove(
     let change = Change::delete(AdminResource::User, &[segment::USERS, &id]);
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What administrators may do with the user's profile attributes.
+async fn profile(
+    request: AdminRequest<ViewUsers>,
+    Ids(path): Ids<UserPath>,
+) -> Result<Json<ProfileMetadataRepresentation>, AdminError> {
+    let user = find(&request, path.user).await?;
+    let metadata = ProfileMetadataRepresentation::of(&request.realm, &user);
+    request.close().await?;
+    Ok(Json(metadata))
 }
 
 /// Roles granted directly.

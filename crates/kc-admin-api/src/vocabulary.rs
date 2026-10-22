@@ -21,6 +21,7 @@ pub mod segment {
     pub const PASSWORD: &str = "password";
     pub const EVENTS: &str = "events";
     pub const CREDENTIALS: &str = "credentials";
+    pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
     pub const ADMIN_EVENTS: &str = "admin-events";
@@ -37,6 +38,7 @@ pub mod settings {
     pub const OTP_POLICY: &str = "otp-policy";
     pub const EVENTS: &str = "events";
     pub const ACR_LEVELS: &str = "acr-levels";
+    pub const USER_PROFILE: &str = "user-profile";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.
@@ -75,6 +77,9 @@ pub mod field {
     pub const FIRST_NAME: &str = "firstName";
     pub const LAST_NAME: &str = "lastName";
     pub const ATTRIBUTES: &str = "attributes";
+    /// The group of a user profile attribute.
+    pub const ATTRIBUTE_GROUP: &str = "group";
+    pub const VALIDATIONS: &str = "validations";
     pub const EMAIL_VERIFIED: &str = "emailVerified";
     pub const REQUIRED_ACTIONS: &str = "requiredActions";
     pub const PARENT_ID: &str = "parentId";
@@ -111,6 +116,9 @@ pub mod separator {
     pub const PATH: &str = "/";
     /// Between a JSON member and its parent in field paths, e.g. `oidc.grant_types`.
     pub const FIELD: &str = ".";
+    /// Around the index of a list element in field paths, e.g. `attributes[2].name`.
+    pub const INDEX_OPEN: char = '[';
+    pub const INDEX_CLOSE: char = ']';
     /// Between an attribute's name and value in the `q` filter of user listings.
     pub const ATTRIBUTE: char = ':';
 }
