@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use futures::future::BoxFuture;
+use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{AdminResource, Group, GroupId};
 use kc_storage::{GroupParent, Page};
 use serde::Deserialize;
@@ -14,7 +15,7 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::state::AdminState;
-use crate::vocabulary::{capture, field, segment, separator};
+use crate::vocabulary::{capture, field, segment};
 
 const UNKNOWN_PARENT: &str = "unknown group";
 
@@ -36,19 +37,20 @@ async fn by_path(
 ) -> Result<Json<GroupRepresentation>, AdminError> {
     let names: Vec<&str> = lookup
         .path
-        .split(separator::PATH)
+        .split(GROUP_PATH)
         .filter(|name| !name.is_empty())
         .collect();
     let group = descend(&request, GroupParent::Realm, &names)
         .await?
         .ok_or_else(AdminError::not_found)?;
-    let path = request
-        .tx
-        .groups()
-        .path(request.context(), group.id)
-        .await?;
     request.close().await?;
-    Ok(Json(GroupRepresentation::from(&group).with_path(path)))
+    let path = names
+        .iter()
+        .flat_map(|name| [GROUP_PATH.to_string(), (*name).to_owned()])
+        .collect();
+    Ok(Json(
+        GroupRepresentation::from(&group).with_path(Some(path)),
+    ))
 }
 
 /// The group `names` lead to from `parent`, one name per level.

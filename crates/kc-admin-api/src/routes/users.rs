@@ -18,10 +18,12 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{Count, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::state::AdminState;
+use crate::vocabulary::limit::MAX_ATTRIBUTE_FILTERS;
 use crate::vocabulary::{capture, segment, separator};
 
 const SERVICE_ACCOUNT: &str = "service accounts are deleted with their client";
 const INVALID_ATTRIBUTE_FILTER: &str = "expected whitespace-separated name:value pairs";
+const TOO_MANY_ATTRIBUTE_FILTERS: &str = "too many name:value pairs";
 
 #[derive(Debug, Deserialize)]
 pub(super) struct UserPath {
@@ -42,7 +44,7 @@ struct UserFilter {
     enabled: Option<bool>,
     email_verified: Option<bool>,
     service_accounts: Option<bool>,
-    /// Keycloak's `q`: whitespace-separated `name:value` pairs.
+    /// Whitespace-separated `name:value` pairs, at most [`MAX_ATTRIBUTE_FILTERS`].
     q: Option<AttributeFilter>,
 }
 
@@ -60,8 +62,14 @@ impl<'de> Deserialize<'de> for AttributeFilter {
                     .map(|(name, value)| (name.to_owned(), value.to_owned()))
                     .ok_or_else(|| de::Error::custom(INVALID_ATTRIBUTE_FILTER))
             })
-            .collect::<Result<_, _>>()
-            .map(Self)
+            .collect::<Result<Vec<_>, _>>()
+            .and_then(|pairs| {
+                if pairs.len() > MAX_ATTRIBUTE_FILTERS {
+                    Err(de::Error::custom(TOO_MANY_ATTRIBUTE_FILTERS))
+                } else {
+                    Ok(Self(pairs))
+                }
+            })
     }
 }
 

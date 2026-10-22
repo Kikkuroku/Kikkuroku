@@ -299,6 +299,13 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     assert_eq!(listed.status, StatusCode::OK);
     assert_eq!(listed.body[0]["kind"], "password");
     assert_eq!(listed.body[0].get("data"), None);
+    let unknown = harness
+        .get(
+            &admin_path(&format!("/users/{}/credentials", UserId::generate())),
+            &admin,
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     assert_eq!(credential.version, 1);
     let events = tx
         .events()
@@ -369,6 +376,17 @@ async fn users_are_found_by_attributes_and_by_role() {
         .get(&admin_path("/users?q=phoneNumber"), &admin)
         .await;
     assert_eq!(malformed.status, StatusCode::BAD_REQUEST);
+    let both = harness
+        .get(
+            &admin_path("/users?q=phoneNumber:123%20phoneNumber:999"),
+            &admin,
+        )
+        .await;
+    assert_eq!(usernames(&both.body), Vec::<String>::new());
+    let counted = harness
+        .get(&admin_path("/users/count?q=phoneNumber:123"), &admin)
+        .await;
+    assert_eq!(counted.body, json!({"count": 1}));
 
     let role = harness
         .post(&admin_path("/roles"), &admin, json!({"name": "auditor"}))
@@ -387,4 +405,11 @@ async fn users_are_found_by_attributes_and_by_role() {
         .await;
     assert_eq!(holders.status, StatusCode::OK);
     assert_eq!(usernames(&holders.body), ["jane"]);
+    let unknown = harness
+        .get(
+            &admin_path(&format!("/roles/{}/users", kc_model::RoleId::generate())),
+            &admin,
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
 }

@@ -36,7 +36,8 @@ tenant routes.
 | `GET /clients/{id}/service-account-user` | same (`view-clients`), 404 for clients without the client credentials grant |
 | `GET /group-by-path/{path}` | same; also `path` on every group of `GET /users/{id}/groups` |
 | `GET /roles/{name}/users`, `GET /clients/{id}/roles/{name}/users` | `GET /roles/{id}/users`, `GET /clients/{id}/roles/{id}/users`: direct holders, by username, paged; `view-users` |
-| `GET /users?q=name:value …` | same syntax (whitespace-separated pairs, all must match); a pair without `:` is a 400 |
+| `GET /users?q=name:value …` | whitespace-separated pairs, all must match, at most 16; no quoting, so names and values cannot contain spaces; a pair without `:` is a 400 |
+| `GET /roles/{name}/users` needs view of the role's container and `query-users` | `view-users` alone (it already shows every user's role mappings) |
 | `/groups/{id}/role-mappings/realm`, `.../clients/{client}` | `/groups/{id}/role-mappings`, `PUT/DELETE .../role-mappings/{role}` |
 | `/users`, `/users/count` | same filters (`search`, `username`, `email`, `firstName`, `lastName`, `exact`, `enabled`, `emailVerified`, `serviceAccounts`) |
 | `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |
@@ -81,9 +82,10 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
-| `view-realm` / `manage-realm` | realm settings, realm roles, client scopes |
+| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes |
 | `view-clients` / `manage-clients` | clients, client roles, secrets |
 | `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords |
+| `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `realm-admin` | everything (composite of all of the above) |
 
 `manage-*` implies `view-*` of the same area. Handlers declare their action in their
@@ -113,7 +115,7 @@ grant):
   built-in client ids are refused. Like the bootstrap administrator it is created once and never
   changed by later starts.
 
-Protected built-ins: the `realm-management` client cannot be deleted or renamed, its roles and
+Protected built-ins: the `realm-management` and `admin-cli` clients cannot be deleted or renamed, its roles and
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.
 

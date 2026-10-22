@@ -55,6 +55,10 @@ async fn groups_form_a_tree() {
         .get(&admin_path("/group-by-path/engineering/frontend"), &admin)
         .await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    let sloppy = harness
+        .get(&admin_path("/group-by-path//engineering//backend/"), &admin)
+        .await;
+    assert_eq!(sloppy.body["id"], backend.as_str());
     let children = harness
         .get(
             &admin_path(&format!("/groups/{engineering}/children")),
