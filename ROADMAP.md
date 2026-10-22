@@ -360,7 +360,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Structured password policy violations (message key + parameters) when setting passwords
 - [x] Validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
       before the lookup (no account-existence oracle)
-- [ ] Password `history` and `expire_after` enforced
+- [x] Password `history` and `expire_after` enforced (`kc_core::change_password`,
+      `PasswordHistory` credential, `update-password` on login after expiry)
 - [x] Credential metadata, a client's service-account user, group paths in memberships and
       lookup by path
 - [x] Users holding a role (realm and client roles) and attribute search (`q=name:value`)

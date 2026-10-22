@@ -1,0 +1,119 @@
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use chrono::{TimeDelta, TimeZone, Utc};
+use kc_core::{
+    PasswordChange, PolicyViolation, change_password, default_keys, password_expired,
+    provision_tenant,
+};
+use kc_crypto::{PasswordHashing, verify_password};
+use kc_model::realm::PasswordPolicy;
+use kc_model::{CredentialData, RealmId, Tenant, TenantId, Timestamp, User, UserId};
+use kc_storage::Store;
+use kc_storage_memory::MemoryStore;
+
+/// Parameters fast enough for tests.
+const CHEAP: PasswordHashing = PasswordHashing {
+    memory_kib: 64,
+    iterations: 1,
+    parallelism: 1,
+};
+
+fn at(day: u32) -> Timestamp {
+    Utc.with_ymd_and_hms(2026, 1, day, 0, 0, 0)
+        .single()
+        .expect("valid timestamp")
+}
+
+#[tokio::test]
+async fn passwords_are_remembered_for_the_policy_history() {
+    let store = MemoryStore::new();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), at(1));
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), at(1))
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+        .await
+        .unwrap();
+    let policy = PasswordPolicy {
+        history: NonZeroU32::new(3),
+        expire_after: Some(Duration::from_secs(86_400)),
+        ..PasswordPolicy::default()
+    };
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            realm.context(),
+            "jane".parse().unwrap(),
+            at(1),
+        ))
+        .await
+        .unwrap();
+    let change = |day| PasswordChange {
+        policy: &policy,
+        hashing: CHEAP,
+        now: at(day),
+    };
+    for (day, password) in [(1, "first-1"), (2, "second-2"), (3, "third-3")] {
+        assert_eq!(
+            change_password(tx.as_ref(), &user, password, change(day))
+                .await
+                .unwrap(),
+            Ok(())
+        );
+    }
+    let reused = PolicyViolation::Reused { history: 3 };
+    for remembered in ["third-3", "second-2", "first-1"] {
+        assert_eq!(
+            change_password(tx.as_ref(), &user, remembered, change(4))
+                .await
+                .unwrap(),
+            Err(vec![reused])
+        );
+    }
+    assert_eq!(
+        change_password(tx.as_ref(), &user, "fourth-4", change(4))
+            .await
+            .unwrap(),
+        Ok(())
+    );
+    assert_eq!(
+        change_password(tx.as_ref(), &user, "first-1", change(5))
+            .await
+            .unwrap(),
+        Ok(()),
+        "the oldest password left the history"
+    );
+
+    let credentials = tx
+        .credentials()
+        .list_for_user(realm.context(), user.id)
+        .await
+        .unwrap();
+    let password = credentials
+        .iter()
+        .find(|credential| matches!(credential.data, CredentialData::Password(_)))
+        .unwrap();
+    assert_eq!(password.created_at, at(5));
+    let CredentialData::Password(hash) = &password.data else {
+        unreachable!("found by its kind")
+    };
+    assert!(verify_password(hash, "first-1"));
+    let history = credentials
+        .iter()
+        .find_map(|credential| match &credential.data {
+            CredentialData::PasswordHistory(hashes) => Some(hashes.len()),
+            _ => None,
+        });
+    assert_eq!(history, Some(2));
+
+    assert!(!password_expired(
+        &policy,
+        password,
+        at(5) + TimeDelta::hours(23)
+    ));
+    assert!(password_expired(&policy, password, at(6)));
+}

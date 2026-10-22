@@ -1,7 +1,6 @@
 use async_trait::async_trait;
-use kc_core::{PolicyViolation, password_violations};
+use kc_core::{PasswordChange, PasswordChangeError, PolicyViolation, change_password};
 use kc_crypto::PasswordHashing;
-use kc_model::realm::PasswordPolicy;
 use kc_model::{
     Credential, CredentialData, CredentialId, RealmScoped, SecretHash, Timestamp, User,
 };
@@ -39,23 +38,6 @@ pub(crate) fn confirmed_password<'f>(
         Ok(password)
     } else {
         Err(PasswordProblem::Mismatch)
-    }
-}
-
-/// The [confirmed password](confirmed_password) in the `name` field of `form`, when it
-/// satisfies `policy` for `user`.
-pub(crate) fn new_password<'f>(
-    form: &'f Form,
-    name: &str,
-    policy: &PasswordPolicy,
-    user: &User,
-) -> Result<&'f str, PasswordProblem> {
-    let password = confirmed_password(form, name)?;
-    let violations = password_violations(policy, password, user);
-    if violations.is_empty() {
-        Ok(password)
-    } else {
-        Err(PasswordProblem::Policy(violations))
     }
 }
 
@@ -112,17 +94,28 @@ impl RequiredActionProvider for UpdatePassword {
     }
 
     async fn process(&self, ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
-        let policy = &ctx.flow.realm.credentials.password;
-        match new_password(form, field::PASSWORD_NEW, policy, ctx.user) {
-            Ok(password) => {
-                store_password(ctx.flow.tx, ctx.user, password, ctx.flow.request.now).await?;
-                Ok(ActionOutcome::Completed)
+        let password = match confirmed_password(form, field::PASSWORD_NEW) {
+            Ok(password) => password,
+            Err(PasswordProblem::Missing) => {
+                return Ok(page(Some(Message::MissingPassword), Vec::new()));
             }
-            Err(PasswordProblem::Missing) => Ok(page(Some(Message::MissingPassword), Vec::new())),
-            Err(PasswordProblem::Mismatch) => Ok(page(Some(Message::PasswordMismatch), Vec::new())),
+            Err(PasswordProblem::Mismatch) => {
+                return Ok(page(Some(Message::PasswordMismatch), Vec::new()));
+            }
             Err(PasswordProblem::Policy(violations)) => {
-                Ok(page(Some(Message::PasswordPolicy), violations))
+                return Ok(page(Some(Message::PasswordPolicy), violations));
             }
+        };
+        let change = PasswordChange {
+            policy: &ctx.flow.realm.credentials.password,
+            hashing: PasswordHashing::default(),
+            now: ctx.flow.request.now,
+        };
+        match change_password(ctx.flow.tx, ctx.user, password, change).await {
+            Ok(Ok(())) => Ok(ActionOutcome::Completed),
+            Ok(Err(violations)) => Ok(page(Some(Message::PasswordPolicy), violations)),
+            Err(PasswordChangeError::Storage(err)) => Err(err.into()),
+            Err(PasswordChangeError::Hashing(err)) => Err(err.into()),
         }
     }
 }

@@ -6,7 +6,7 @@ use common::{Harness, REALM, TENANT, admin_path};
 use kc_crypto::verify_password;
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::{AdminOperation, AdminResource, CredentialData, User, UserId};
+use kc_model::{AdminOperation, AdminResource, CredentialData, CredentialKind, User, UserId};
 use kc_storage::{AdminEventQuery, Page};
 use serde_json::{Value, json};
 
@@ -238,7 +238,7 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         .put(
             &admin_path("/settings/password-policy"),
             &admin,
-            json!({"minLength": 10, "notUsername": true}),
+            json!({"minLength": 10, "notUsername": true, "history": 2}),
         )
         .await;
     harness
@@ -279,6 +279,14 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     harness
         .put(&path, &admin, json!({"password": "another horse battery"}))
         .await;
+    let reused = harness
+        .put(&path, &admin, json!({"password": "correct horse battery"}))
+        .await;
+    assert_eq!(reused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        reused.body["errors"],
+        json!([{"field": "password", "message": "invalidPasswordHistoryMessage", "parameters": ["2"]}])
+    );
     let read = harness
         .get(&admin_path(&format!("/users/{user}")), &admin)
         .await;
@@ -292,10 +300,12 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         .list_for_user(realm.context(), user.parse::<UserId>().unwrap())
         .await
         .unwrap();
-    let [credential] = credentials.as_slice() else {
-        panic!("expected one password credential");
-    };
-    let CredentialData::Password(hash) = &credential.data else {
+    let kinds: Vec<_> = credentials.iter().map(kc_model::Credential::kind).collect();
+    assert_eq!(
+        kinds,
+        [CredentialKind::Password, CredentialKind::PasswordHistory]
+    );
+    let CredentialData::Password(hash) = &credentials[0].data else {
         panic!("expected a password");
     };
     assert!(verify_password(hash, "another horse battery"));
@@ -312,7 +322,7 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         )
         .await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
-    assert_eq!(credential.version, 1);
+    assert_eq!(credentials[0].version, 1);
     let events = tx
         .events()
         .admin_events(realm.context(), &AdminEventQuery::default(), Page::first(1))

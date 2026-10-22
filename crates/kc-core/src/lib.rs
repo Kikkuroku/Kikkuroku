@@ -1,6 +1,7 @@
 pub mod blueprint;
 pub mod brute_force;
 pub mod events;
+pub mod password_change;
 pub mod password_policy;
 pub mod provisioning;
 pub mod roles;
@@ -12,6 +13,7 @@ mod vocabulary;
 pub use blueprint::{RealmBlueprint, built_in_client, built_in_client_role, built_in_role};
 pub use brute_force::{Factor, Verdict, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
+pub use password_change::{PasswordChange, PasswordChangeError, change_password, password_expired};
 pub use password_policy::{PolicyViolation, password_violations};
 pub use provisioning::{create_realm, default_keys, provision_tenant};
 pub use roles::{effective_roles, expand_composites, expand_roles};

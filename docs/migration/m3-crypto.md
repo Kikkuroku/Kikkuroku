@@ -43,3 +43,15 @@ and `value`) into a PHC string (`$pbkdf2-sha512$i=27500$…$…`) for imports; t
 login then rehashes it with Argon2id. Keycloak's plain `pbkdf2` (HMAC-SHA-1) is not supported.
 Hashes with more than 10 000 000 iterations are refused, so an imported hash cannot stall logins.
 
+## Password history and expiry
+
+`kc_core::change_password` is the one way a password changes (update-password action, admin
+API): it checks the realm's policy, refuses the current password and the previous
+`history - 1` (`invalidPasswordHistoryMessage` with the history size), stores the new Argon2id
+hash with `created_at` set to now, and keeps the replaced hashes, newest first, in a
+`PasswordHistory` credential (Keycloak: a `password-history` credential per entry). The history
+credential never signs anyone in and is not listed by the admin API.
+`expire_after` counts from the password credential's `created_at`; a login with an expired
+password adds `update-password` to the user's required actions. The validate-only admin endpoint
+checks the static rules only, so it cannot be used to test guesses against previous passwords.
+

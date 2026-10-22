@@ -376,6 +376,13 @@ pub async fn credentials(store: &dyn Store) {
         ))
         .await
         .unwrap();
+    let history = credentials
+        .create(credential(
+            alice.id,
+            CredentialData::PasswordHistory(vec![SecretHash::from_phc("$argon2id$b2xk").unwrap()]),
+        ))
+        .await
+        .unwrap();
     assert_kind(
         credentials
             .create(credential(UserId::generate(), password.data.clone()))
@@ -384,9 +391,10 @@ pub async fn credentials(store: &dyn Store) {
     );
     let listed = credentials.list_for_user(f.realm, alice.id).await.unwrap();
     assert_eq!(
-        listed.into_iter().map(|c| c.id).collect::<Vec<_>>(),
-        [passkey.id, password.id, otp.id]
+        listed.iter().map(|c| c.id).collect::<Vec<_>>(),
+        [passkey.id, password.id, otp.id, history.id]
     );
+    assert_eq!(listed[3].data, history.data);
 
     let stored = credentials.get(f.realm, otp.id).await.unwrap().unwrap();
     let updated = credentials

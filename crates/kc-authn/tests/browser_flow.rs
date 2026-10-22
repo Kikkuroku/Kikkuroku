@@ -90,6 +90,52 @@ async fn outdated_password_hashes_are_replaced_after_a_login() {
     assert_eq!(current.version, rehashed.version);
 }
 
+#[tokio::test]
+async fn expired_passwords_must_be_changed_after_the_login() {
+    let f = Fixture::new(|realm| Realm {
+        credentials: kc_model::realm::CredentialPolicies {
+            password: kc_model::realm::PasswordPolicy {
+                expire_after: Some(std::time::Duration::from_secs(86_400)),
+                ..realm.credentials.password.clone()
+            },
+            ..realm.credentials
+        },
+        ..realm
+    })
+    .await;
+    let user = f.user(false).await;
+    let realm = f.realm.context();
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let password = tx
+        .credentials()
+        .list_for_user(realm, user.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|credential| matches!(credential.data, CredentialData::Password(_)))
+        .unwrap();
+    tx.credentials()
+        .update(Credential {
+            created_at: Utc::now() - TimeDelta::days(2),
+            ..password
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let first = f.run(f.session(&[]), None, None).await;
+    f.run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let stored = tx.users().get(realm, user.id).await.unwrap().unwrap();
+    assert!(
+        stored
+            .required_actions
+            .iter()
+            .any(|action| action.as_str() == required_action::UPDATE_PASSWORD)
+    );
+}
+
 /// Parameters of an older deployment.
 const OUTDATED: PasswordHashing = PasswordHashing {
     memory_kib: 64,

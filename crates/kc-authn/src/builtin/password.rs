@@ -1,11 +1,13 @@
 use std::fmt;
 
 use async_trait::async_trait;
-use kc_core::{Factor, Verdict, record_failure};
+use kc_core::{Factor, Verdict, password_expired, record_failure};
 use kc_crypto::{PasswordHashing, verify_password};
 use kc_model::realm::BruteForceProtection;
+use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    Credential, CredentialData, CredentialKind, Email, LoginFailures, SecretHash, User, Username,
+    Alias, Credential, CredentialData, CredentialKind, Email, LoginFailures, SecretHash, User,
+    Username,
 };
 
 use super::webauthn::{
@@ -185,12 +187,43 @@ pub(super) async fn check_password(
     if failures.is_some() {
         ctx.tx.login_failures().delete(realm, user.id).await?;
     }
+    let expired = credential.as_ref().is_some_and(|credential| {
+        password_expired(&ctx.realm.credentials.password, credential, ctx.request.now)
+    });
+    let user = if expired {
+        require_new_password(ctx, user).await?
+    } else {
+        user
+    };
     if let Some(outdated) = credential.filter(|credential| {
         password_of(credential).is_some_and(|hash| PasswordHashing::default().needs_rehash(hash))
     }) {
         rehash(ctx, outdated, password).await?;
     }
     Ok(Ok(user))
+}
+
+/// `user` with `update-password` among their required actions, stored.
+async fn require_new_password(ctx: &StepContext<'_>, user: User) -> AuthResult<User> {
+    let update_password = Alias::parse(UPDATE_PASSWORD)
+        .map_err(|err| AuthError::new(AuthErrorKind::Internal, err))?;
+    if user.required_actions.contains(&update_password) {
+        return Ok(user);
+    }
+    let required_actions = user
+        .required_actions
+        .iter()
+        .cloned()
+        .chain([update_password])
+        .collect();
+    Ok(ctx
+        .tx
+        .users()
+        .update(User {
+            required_actions,
+            ..user
+        })
+        .await?)
 }
 
 /// Replaces a hash made with outdated parameters once the password is known to be right. When a

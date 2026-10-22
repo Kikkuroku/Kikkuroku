@@ -139,7 +139,11 @@ impl State {
         Self {
             session: AuthenticationSession {
                 progress: self.session.progress.with_verified(kind),
-                assurance: self.session.assurance.with_method(kind.method()),
+                assurance: kind
+                    .method()
+                    .map_or(self.session.assurance.clone(), |method| {
+                        self.session.assurance.clone().with_method(method)
+                    }),
                 ..self.session
             },
             ..self
