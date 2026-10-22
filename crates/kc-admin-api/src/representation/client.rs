@@ -3,10 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use kc_crypto::JwkSet;
 use kc_model::ImpersonationExchange;
 use kc_model::{
-    AccessTokenFormat, AcrLevels, AcrValue, AuthenticationFlowId, BackchannelLogout, Client,
-    ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType,
-    HeadlessLogin, JwksSource, OidcSettings, ScopeBinding, Secret, SecretHash, StoredSecret,
-    Timestamp, WebOrigin, WebOrigins,
+    AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
+    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
+    ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, PostLogoutRedirects,
+    ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -108,6 +108,9 @@ pub struct OidcRepresentation {
     /// Compared exactly.
     pub redirect_uris: BTreeSet<Url>,
     pub post_logout_redirect_uris: BTreeSet<Url>,
+    /// `also_redirect_uris` allows the redirect URIs after logout too.
+    #[serde(default)]
+    pub post_logout_redirects: PostLogoutRedirectsRepresentation,
     /// `None`: the origins of the redirect URIs.
     pub web_origins: Option<BTreeSet<WebOrigin>>,
     /// PKCE for a confidential client (always required for public ones).
@@ -115,6 +118,9 @@ pub struct OidcRepresentation {
     pub require_par: bool,
     pub require_dpop: bool,
     pub access_token_format: AccessTokenFormatRepresentation,
+    /// `keycloak_compatible` adds `azp` and `typ: "Bearer"` to access tokens.
+    #[serde(default)]
+    pub access_token_profile: AccessTokenProfileRepresentation,
     /// Lets the client drive logins through the headless JSON API (first-party clients only).
     #[serde(default)]
     pub headless_login: bool,
@@ -140,6 +146,22 @@ pub enum ImpersonationRepresentation {
     #[default]
     Disabled,
     Enabled,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PostLogoutRedirectsRepresentation {
+    #[default]
+    Listed,
+    AlsoRedirectUris,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessTokenProfileRepresentation {
+    #[default]
+    Standard,
+    KeycloakCompatible,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -275,6 +297,12 @@ impl From<&OidcSettings> for OidcRepresentation {
                 .collect(),
             redirect_uris: oidc.redirect_uris.clone(),
             post_logout_redirect_uris: oidc.post_logout_redirect_uris.clone(),
+            post_logout_redirects: match oidc.post_logout_redirects {
+                PostLogoutRedirects::Listed => PostLogoutRedirectsRepresentation::Listed,
+                PostLogoutRedirects::AlsoRedirectUris => {
+                    PostLogoutRedirectsRepresentation::AlsoRedirectUris
+                }
+            },
             web_origins: match &oidc.web_origins {
                 WebOrigins::FromRedirectUris => None,
                 WebOrigins::Listed(origins) => Some(origins.clone()),
@@ -286,6 +314,12 @@ impl From<&OidcSettings> for OidcRepresentation {
             access_token_format: match oidc.access_token_format {
                 AccessTokenFormat::Full => AccessTokenFormatRepresentation::Full,
                 AccessTokenFormat::Lightweight => AccessTokenFormatRepresentation::Lightweight,
+            },
+            access_token_profile: match oidc.access_token_profile {
+                AccessTokenProfile::Standard => AccessTokenProfileRepresentation::Standard,
+                AccessTokenProfile::KeycloakCompatible => {
+                    AccessTokenProfileRepresentation::KeycloakCompatible
+                }
             },
             frontchannel_logout_url: oidc.frontchannel_logout_url.clone(),
             backchannel_logout: oidc.backchannel_logout.as_ref().map(|logout| {
@@ -329,6 +363,12 @@ impl OidcRepresentation {
             grant_types: known.into_iter().filter_map(Result::ok).collect(),
             redirect_uris: self.redirect_uris,
             post_logout_redirect_uris: self.post_logout_redirect_uris,
+            post_logout_redirects: match self.post_logout_redirects {
+                PostLogoutRedirectsRepresentation::Listed => PostLogoutRedirects::Listed,
+                PostLogoutRedirectsRepresentation::AlsoRedirectUris => {
+                    PostLogoutRedirects::AlsoRedirectUris
+                }
+            },
             web_origins: self
                 .web_origins
                 .map_or(WebOrigins::FromRedirectUris, WebOrigins::Listed),
@@ -343,6 +383,12 @@ impl OidcRepresentation {
             access_token_format: match self.access_token_format {
                 AccessTokenFormatRepresentation::Full => AccessTokenFormat::Full,
                 AccessTokenFormatRepresentation::Lightweight => AccessTokenFormat::Lightweight,
+            },
+            access_token_profile: match self.access_token_profile {
+                AccessTokenProfileRepresentation::Standard => AccessTokenProfile::Standard,
+                AccessTokenProfileRepresentation::KeycloakCompatible => {
+                    AccessTokenProfile::KeycloakCompatible
+                }
             },
             frontchannel_logout_url: self.frontchannel_logout_url,
             backchannel_logout: self.backchannel_logout.map(|logout| BackchannelLogout {

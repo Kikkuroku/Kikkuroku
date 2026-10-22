@@ -5,7 +5,7 @@ mod keys;
 mod logout;
 
 pub(crate) use self::claims::unreserved;
-pub use self::claims::{AccessToken, Actor, IdToken, RESERVED_CLAIMS, RefreshToken};
+pub use self::claims::{AccessToken, Actor, IdToken, RESERVED_CLAIMS, RefreshToken, TokenUse};
 pub use self::codec::{TokenClaims, sign, verify};
 pub use self::keys::{KeySource, StoredKeys};
 pub use self::logout::{LogoutEvents, LogoutToken, MissingLogoutEvent};

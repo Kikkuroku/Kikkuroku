@@ -246,6 +246,8 @@ impl Harness {
             iat: now.timestamp(),
             jti: ClientId::generate().to_string(),
             client_id: client.client_id,
+            azp: None,
+            typ: None,
             sid: None,
             scope: String::new(),
             act: None,

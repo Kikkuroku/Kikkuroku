@@ -41,6 +41,12 @@ pub struct AccessToken {
     pub iat: i64,
     pub jti: String,
     pub client_id: ClientIdentifier,
+    /// Only with the Keycloak-compatible profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub azp: Option<ClientIdentifier>,
+    /// Only with the Keycloak-compatible profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typ: Option<TokenUse>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sid: Option<UserSessionId>,
     #[serde(default)]
@@ -56,6 +62,12 @@ pub struct AccessToken {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Actor {
     pub sub: UserId,
+}
+
+/// The `typ` claim of Keycloak-compatible access tokens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TokenUse {
+    Bearer,
 }
 
 impl TokenClaims for AccessToken {
