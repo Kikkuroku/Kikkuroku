@@ -10,6 +10,7 @@ mod random;
 mod recovery;
 mod secret;
 mod token_hash;
+mod verifier;
 mod vocabulary;
 pub mod webauthn;
 
@@ -24,3 +25,6 @@ pub use random::{random_bytes, random_token};
 pub use recovery::{generate_recovery_codes, hash_recovery_code, verify_recovery_code};
 pub use secret::{generate_secret, hash_secret, verify_secret};
 pub use token_hash::{s256_challenge, token_hash};
+pub use verifier::{
+    Argon2Verifier, HashVerifier, HashVerifiers, Pbkdf2Verifier, keycloak_pbkdf2_hash,
+};
