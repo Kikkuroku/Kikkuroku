@@ -30,6 +30,76 @@ pub(crate) mod segment {
     pub(crate) const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub(crate) const CLIENT_SCOPES: &str = "client-scopes";
     pub(crate) const ADMIN_EVENTS: &str = "admin-events";
+    pub(crate) const PROFILE: &str = "profile";
+    pub(crate) const SETTINGS: &str = "settings";
+    pub(crate) const USER_PROFILE: &str = "user-profile";
+}
+
+/// Members of user profiles, native and Keycloak's (`UPConfig`).
+pub(crate) mod profile {
+    pub(crate) const ATTRIBUTES: &str = "attributes";
+    pub(crate) const GROUPS: &str = "groups";
+    pub(crate) const NAME: &str = "name";
+    pub(crate) const DISPLAY_NAME: &str = "displayName";
+    pub(crate) const GROUP: &str = "group";
+    pub(crate) const MULTIVALUED: &str = "multivalued";
+    pub(crate) const REQUIRED: &str = "required";
+    pub(crate) const PERMISSIONS: &str = "permissions";
+    pub(crate) const DEFAULT_VALUE: &str = "defaultValue";
+    pub(crate) const VALIDATIONS: &str = "validations";
+    pub(crate) const ANNOTATIONS: &str = "annotations";
+    pub(crate) const SELECTOR: &str = "selector";
+    pub(crate) const SCOPES: &str = "scopes";
+    pub(crate) const TYPE: &str = "type";
+    pub(crate) const CUSTOM: &str = "custom";
+    pub(crate) const VALIDATOR: &str = "validator";
+    pub(crate) const CONFIG: &str = "config";
+    pub(crate) const MIN: &str = "min";
+    pub(crate) const MAX: &str = "max";
+    pub(crate) const ERROR_MESSAGE: &str = "errorMessage";
+    pub(crate) const KEYCLOAK_ERROR_MESSAGE: &str = "error-message";
+    pub(crate) const VALUES: &str = "values";
+    pub(crate) const OPTIONS: &str = "options";
+    pub(crate) const UNMANAGED_ATTRIBUTES: &str = "unmanagedAttributes";
+    pub(crate) const UNMANAGED_ATTRIBUTE_POLICY: &str = "unmanagedAttributePolicy";
+    pub(crate) const DISABLED: &str = "disabled";
+    pub(crate) const ACCESS: &str = "access";
+    pub(crate) const ACCESS_REQUIRED: &str = "required";
+    pub(crate) const ACCESS_READ_ONLY: &str = "read_only";
+    pub(crate) const READ_ONLY: &str = "readOnly";
+    /// The user query parameter that asks for the profile metadata.
+    pub(crate) const METADATA_PARAM: &str = "userProfileMetadata";
+
+    /// Keycloak's validator names and the native validation types they stand for.
+    pub(crate) const VALIDATORS: [(&str, &str); 11] = [
+        ("length", "length"),
+        ("pattern", "pattern"),
+        ("email", "email"),
+        ("uri", "uri"),
+        ("integer", "integer"),
+        ("double", "double"),
+        ("local-date", "local_date"),
+        ("options", "options"),
+        (
+            "person-name-prohibited-characters",
+            "person_name_prohibited_characters",
+        ),
+        (
+            "username-prohibited-characters",
+            "username_prohibited_characters",
+        ),
+        (
+            "up-username-not-idn-homograph",
+            "username_not_idn_homograph",
+        ),
+    ];
+
+    /// Keycloak's unmanaged attribute policies and the native ones; absent means disabled.
+    pub(crate) const POLICIES: [(&str, &str); 3] = [
+        ("ENABLED", "enabled"),
+        ("ADMIN_VIEW", "admin_view"),
+        ("ADMIN_EDIT", "admin_edit"),
+    ];
 }
 
 /// Members of native clients.

@@ -44,10 +44,12 @@ filled in.
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret`: a fresh secret, `{"type": "secret", "value"}` |
 | `GET /clients/{id}/service-account-user` | same |
 | `GET /admin/realms/{realm}` | `GET` of the realm: `id`, `realm`, `displayName`, `enabled` |
+| `GET/PUT /users/profile` (`UPConfig`) | `GET/PUT /settings/user-profile`: validators as Keycloak's name→config map ↔ typed native validations (unknown validators become `custom`), `selector.scopes` ↔ `selector`, `unmanagedAttributePolicy` (absent: disabled), annotations as strings |
+| `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: `userProfileMetadata.attributes` with `required` and `readOnly` |
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo` as `yyyy-MM-dd` or epoch milliseconds, `first`, `max`) | `GET /admin-events`; types upper case, `time` in milliseconds, `authDetails` from the actor |
 
 Realm roles report the realm name as `containerId`. `GET /clients/{id}/client-secret` answers
 `501`: secrets are stored hashed, so only a regenerated one can be read (once). The password grant
 (`directAccessGrantsEnabled`) is not supported: it is accepted and reported as `false`. Only the
-first of several `operationTypes`/`resourceTypes` filters is applied. The user profile follows in
-the last step of the roadmap item.
+first of several `operationTypes`/`resourceTypes` filters is applied. `userProfileMetadata` lists
+no groups and no validators.

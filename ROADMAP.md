@@ -809,13 +809,11 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       `typ: "Bearer"` claim in access tokens, as Keycloak's adapters expect
 - [x] Keycloak's post-logout `+`: `post_logout_redirects: AlsoRedirectUris` also allows the
       client's redirect URIs after logout
-- [ ] Crate `kc-admin-compat` behind a Cargo feature (off by default): Keycloak's admin REST paths
+- [x] Crate `kc-admin-compat` behind a Cargo feature (off by default): Keycloak's admin REST paths
       and representations for users, groups, clients, client roles by name, role mappings,
       composites, credentials, admin events and the user profile; Keycloak semantics (`Location`
       on create, bare arrays, `first`/`max` without cap, partial `PUT`, `DELETE` with a body,
-      OAuth-style errors) *(users, groups, roles, composites, role mappings, clients, realm and
-      admin events done: crate, in-process translation, feature `keycloak-compat`; user profile
-      open)*
+      OAuth-style errors), translated in process onto the native API (feature `keycloak-compat`)
 - [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
       responses compared
 - [ ] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles

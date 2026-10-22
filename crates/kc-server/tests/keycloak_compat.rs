@@ -531,3 +531,77 @@ async fn keycloak_clients_manage_clients_and_read_admin_events() {
     assert_eq!(entry["resourcePath"], format!("clients/{id}"));
     assert!(entry["time"].as_i64().unwrap() > 0);
 }
+
+#[tokio::test]
+async fn keycloak_clients_configure_the_user_profile() {
+    let server = Server::new().await;
+    let path = format!("{KEYCLOAK}/users/profile");
+    let config = server.call(Method::GET, &path, None).await;
+    assert_eq!(config.status, StatusCode::OK, "{}", config.body);
+    let username = &config.body["attributes"][0];
+    assert_eq!(username["name"], "username");
+    assert!(username["validations"]["length"]["min"].is_number());
+    assert!(username["validations"]["username-prohibited-characters"].is_object());
+    assert_eq!(config.body.get("unmanagedAttributePolicy"), None);
+
+    let attributes: Vec<Value> = config.body["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .chain([json!({
+            "name": "phoneNumber",
+            "displayName": "Phone",
+            "validations": {"pattern": {"pattern": "^[0-9+ ]+$", "error-message": "phone"}, "length": {"max": "20"}},
+            "annotations": {"inputType": "text"},
+            "permissions": {"view": ["admin", "user"], "edit": ["admin"]},
+        })])
+        .collect();
+    let replaced = server
+        .call(
+            Method::PUT,
+            &path,
+            Some(json!({
+                "attributes": attributes,
+                "groups": config.body["groups"],
+                "unmanagedAttributePolicy": "ADMIN_EDIT",
+            })),
+        )
+        .await;
+    assert_eq!(replaced.status, StatusCode::OK, "{}", replaced.body);
+    assert_eq!(replaced.body["unmanagedAttributePolicy"], "ADMIN_EDIT");
+    let phone = replaced.body["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|attribute| attribute["name"] == "phoneNumber")
+        .unwrap();
+    assert_eq!(phone["validations"]["pattern"]["error-message"], "phone");
+    assert_eq!(phone["validations"]["length"]["max"], 20);
+
+    let user = id_of(
+        server
+            .call(
+                Method::POST,
+                &format!("{KEYCLOAK}/users"),
+                Some(json!({"username": "jane", "attributes": {"phoneNumber": ["+48 1"]}})),
+            )
+            .await
+            .location,
+    );
+    let read = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/users/{user}?userProfileMetadata=true"),
+            None,
+        )
+        .await;
+    let metadata = read.body["userProfileMetadata"]["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|attribute| attribute["name"] == "phoneNumber")
+        .unwrap();
+    assert_eq!(metadata["readOnly"], false);
+    assert_eq!(read.body["attributes"]["phoneNumber"], json!(["+48 1"]));
+}
