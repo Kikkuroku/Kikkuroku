@@ -82,6 +82,17 @@ async fn sessions(
     let Some(session) = ctx.tx.user_sessions().get(realm, sid, now).await? else {
         return Ok(None);
     };
+    if let Some(impersonation) = session.impersonated_by {
+        let actor_still_acting = ctx
+            .tx
+            .user_sessions()
+            .get(realm, impersonation.actor_session, now)
+            .await?
+            .is_some_and(|actor| actor.impersonating == Some(session.id));
+        if !actor_still_acting {
+            return Ok(None);
+        }
+    }
     Ok(ctx
         .tx
         .client_sessions()

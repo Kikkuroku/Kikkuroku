@@ -105,6 +105,29 @@ impl Fixture {
         ring
     }
 
+    /// Whether `token` is an active access token at `now`.
+    async fn active(&self, token: &str, now: Timestamp) -> bool {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let keys = StoredKeys
+            .key_ring(tx.as_ref(), self.realm.context())
+            .await
+            .unwrap();
+        let registry = MapperRegistry::default();
+        let ctx = kc_oidc::endpoint::EndpointContext {
+            tx: tx.as_ref(),
+            realm: &self.realm,
+            issuer: kc_oidc::Issuer {
+                url: ISSUER,
+                keys: &keys,
+                now,
+            },
+            registry: &registry,
+        };
+        kc_oidc::endpoint::active_access_token(&ctx, token)
+            .await
+            .is_ok()
+    }
+
     async fn token(
         &self,
         client: &Client,
@@ -804,6 +827,7 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
     assert_eq!(token.act, Some(kc_oidc::Actor { sub: login.user.id }));
     let impersonation_session = token.sid.unwrap();
     assert_ne!(impersonation_session, login.session.id);
+    assert!(f.active(&impersonated.access_token, now).await);
 
     let stopped = exchange(&backend, &login.user.id.to_string())
         .await
@@ -820,6 +844,7 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
         })
         .await;
     assert_eq!(ended, None);
+    assert!(!f.active(&impersonated.access_token, now).await);
 
     let backend = f
         .create(async |tx| {
@@ -831,4 +856,23 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
         .await;
     let disabled = exchange(&backend, "bob").await.unwrap_err();
     assert_eq!(disabled.reason(), &Reason::ImpersonationDisabled);
+
+    let backend = f
+        .create(async |tx| {
+            tx.clients()
+                .update(allowing(&backend, ImpersonationExchange::Enabled))
+                .await
+                .unwrap()
+        })
+        .await;
+    let again = exchange(&backend, "bob").await.unwrap();
+    assert!(f.active(&again.access_token, now).await);
+    f.create(async |tx| {
+        tx.user_sessions()
+            .delete(f.realm.context(), login.session.id)
+            .await
+            .unwrap();
+    })
+    .await;
+    assert!(!f.active(&again.access_token, now).await);
 }

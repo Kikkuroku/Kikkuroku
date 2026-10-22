@@ -694,7 +694,7 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 - [x] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonated_by`, a
       new impersonation revokes the previous one, targeting oneself stops it, unknown and
       forbidden targets answer alike
-- [ ] Impersonation sessions end with the actor's session (today they only share its expiry)
+- [x] Impersonation sessions end with the actor's session
 
 ### M19 — SAML 2.0
 
