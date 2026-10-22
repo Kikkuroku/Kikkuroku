@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 
-use axum::extract::Query;
-use axum::http::Method;
+use axum::extract::{Path, Query};
+use axum::http::{Method, StatusCode};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta, Utc};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::context::Ctx;
+use crate::context::{Ctx, TenantCtx};
 use crate::error::CompatError;
+use crate::import;
 use crate::json::{present, text};
 use crate::roles::page;
 use crate::users::realm_path;
@@ -51,21 +52,49 @@ struct KcAuthDetails {
 }
 
 pub(crate) fn routes(prefix: &str) -> Router<Router> {
+    let realms = [
+        prefix,
+        SEPARATOR,
+        segment::ADMIN,
+        SEPARATOR,
+        segment::REALMS,
+    ]
+    .concat();
     let realm = [prefix, &realm_path()].concat();
-    Router::new().route(&realm, get(read)).route(
-        &[&realm, SEPARATOR, segment::ADMIN_EVENTS].concat(),
-        get(admin_events),
-    )
+    Router::new()
+        .route(&realms, get(list).post(import::import))
+        .route(&realm, get(read).delete(remove))
+        .route(
+            &[&realm, SEPARATOR, segment::ADMIN_EVENTS].concat(),
+            get(admin_events),
+        )
 }
 
 async fn read(Ctx(native): Ctx) -> Result<Json<KcRealm>, CompatError> {
     let realm: Value = native.expect(Method::GET, &[], &[], None::<&()>).await?;
-    Ok(Json(KcRealm {
+    Ok(Json(kc_realm(&realm)))
+}
+
+async fn list(TenantCtx(tenant): TenantCtx) -> Result<Json<Vec<KcRealm>>, CompatError> {
+    let realms: Vec<Value> = tenant.collect(&[], &[], 0, None).await?;
+    Ok(Json(realms.iter().map(kc_realm).collect()))
+}
+
+async fn remove(
+    TenantCtx(tenant): TenantCtx,
+    Path(params): Path<BTreeMap<String, String>>,
+) -> Result<StatusCode, CompatError> {
+    let realm = params.get(param::REALM).map_or("", String::as_str);
+    tenant.empty(Method::DELETE, &[realm], None::<&()>).await
+}
+
+fn kc_realm(realm: &Value) -> KcRealm {
+    KcRealm {
         id: text(&realm[event::ID]),
         realm: text(&realm[event::NAME]),
         display_name: text(&realm[event::DISPLAY_NAME]),
         enabled: realm[event::ENABLED].as_bool(),
-    }))
+    }
 }
 
 /// A Keycloak date filter (`yyyy-MM-dd`, or milliseconds since the epoch) as RFC 3339; a date

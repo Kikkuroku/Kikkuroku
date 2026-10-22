@@ -14,6 +14,20 @@ const NO_REALM: &str = "the path names no realm";
 /// The native API of the realm a Keycloak-style request addresses.
 pub(crate) struct Ctx(pub(crate) Native);
 
+/// The native realms API of the tenant a Keycloak-style request addresses.
+pub(crate) struct TenantCtx(pub(crate) Native);
+
+impl FromRequestParts<Router> for TenantCtx {
+    type Rejection = CompatError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Router) -> Result<Self, CompatError> {
+        let OriginalUri(uri) = OriginalUri::from_request_parts(parts, state)
+            .await
+            .map_err(CompatError::internal)?;
+        Ok(Self(Native::tenant(state.clone(), &uri, &parts.headers)))
+    }
+}
+
 impl FromRequestParts<Router> for Ctx {
     type Rejection = CompatError;
 

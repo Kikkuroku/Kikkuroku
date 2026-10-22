@@ -37,6 +37,16 @@ pub(crate) struct KcGroup {
     attributes: Option<kc_model::Attributes>,
 }
 
+impl KcGroup {
+    pub(crate) fn new(name: &str, attributes: kc_model::Attributes) -> Self {
+        Self {
+            name: Some(name.to_owned()),
+            attributes: Some(attributes),
+            ..Self::default()
+        }
+    }
+}
+
 impl From<GroupRepresentation> for KcGroup {
     fn from(group: GroupRepresentation) -> Self {
         Self {
@@ -157,6 +167,20 @@ async fn created(
     body: KcGroup,
     parent: Option<GroupId>,
 ) -> Result<Response, CompatError> {
+    let id = create_group(native, body, parent).await?;
+    Ok((
+        StatusCode::CREATED,
+        [(LOCATION, native.location(&[segment::GROUPS, &id]))],
+    )
+        .into_response())
+}
+
+/// Creates the group `body` describes below `parent`, or at the top; its id.
+pub(crate) async fn create_group(
+    native: &Native,
+    body: KcGroup,
+    parent: Option<GroupId>,
+) -> Result<String, CompatError> {
     let name = body
         .name
         .as_deref()
@@ -173,12 +197,7 @@ async fn created(
     let stored: GroupRepresentation = native
         .expect(Method::POST, &[segment::GROUPS], &[], Some(&group))
         .await?;
-    let id = stored.id.map(|id| id.to_string()).unwrap_or_default();
-    Ok((
-        StatusCode::CREATED,
-        [(LOCATION, native.location(&[segment::GROUPS, &id]))],
-    )
-        .into_response())
+    Ok(stored.id.map(|id| id.to_string()).unwrap_or_default())
 }
 
 async fn remove(

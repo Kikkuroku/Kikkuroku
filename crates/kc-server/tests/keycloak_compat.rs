@@ -744,3 +744,273 @@ async fn keycloak_exports_move_in_with_their_secrets_and_password_hashes() {
         .await;
     assert_eq!(missing.body, json!([]));
 }
+
+/// A trimmed realm export of Keycloak 26 with its built-in clients, roles and scopes.
+fn keycloak_export(realm: &str, client_secret: &str) -> Value {
+    json!({
+        "realm": realm,
+        "displayName": "Imported",
+        "enabled": true,
+        "sslRequired": "external",
+        "clientScopes": [
+            {"name": "email", "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"}},
+            {"name": "orders", "description": "Order access", "protocol": "openid-connect",
+             "attributes": {"display.on.consent.screen": "true", "consent.screen.text": "Your orders"},
+             "protocolMappers": [{"name": "audience", "protocolMapper": "oidc-audience-mapper"}]},
+            {"name": "role_list", "protocol": "saml", "attributes": {}},
+        ],
+        "roles": {
+            "realm": [
+                {"name": "offline_access", "composite": false},
+                {"name": "uma_authorization", "composite": false},
+                {"name": format!("default-roles-{realm}"), "composite": true, "composites": {
+                    "realm": ["offline_access", "uma_authorization"],
+                    "client": {"account": ["view-profile", "manage-account"]},
+                }},
+                {"name": "operator", "description": "Operates", "attributes": {"tier": ["2"]}},
+                {"name": "admin", "composite": true, "composites": {
+                    "realm": ["operator"],
+                    "client": {"backend": ["reader"]},
+                }},
+            ],
+            "client": {
+                "backend": [{"name": "reader"}, {"name": "writer"}],
+                "account": [{"name": "view-profile"}, {"name": "manage-account"}],
+                "realm-management": [{"name": "realm-admin", "composite": true,
+                    "composites": {"client": {"realm-management": ["view-users"]}}}],
+            },
+        },
+        "clients": [
+            {"clientId": "backend", "publicClient": false, "secret": client_secret,
+             "serviceAccountsEnabled": true, "standardFlowEnabled": false,
+             "defaultClientScopes": ["orders"], "protocol": "openid-connect"},
+            {"clientId": "web", "publicClient": true, "redirectUris": ["https://app.example.com/cb"]},
+            {"clientId": "account", "publicClient": true},
+            {"clientId": "broker", "publicClient": false},
+            {"clientId": "realm-management", "bearerOnly": true},
+            {"clientId": "admin-cli", "publicClient": true},
+            {"clientId": "security-admin-console", "publicClient": true},
+        ],
+        "groups": [{
+            "name": "staff",
+            "path": "/staff",
+            "attributes": {"site": ["krk"]},
+            "realmRoles": ["operator"],
+            "clientRoles": {"backend": ["reader"]},
+            "subGroups": [{"name": "leads", "path": "/staff/leads", "realmRoles": ["admin"]}],
+        }],
+        "users": [
+            {"username": "alice", "email": "alice@example.com", "enabled": true,
+             "credentials": [{"type": "password", "value": "Alice-horse-1"}],
+             "groups": ["/staff/leads"],
+             "realmRoles": [format!("default-roles-{realm}")],
+             "clientRoles": {"backend": ["writer"], "account": ["manage-account"]}},
+            {"username": "service-account-backend", "serviceAccountClientId": "backend",
+             "realmRoles": ["operator"], "clientRoles": {"realm-management": ["view-users"]}},
+        ],
+    })
+}
+
+fn role_names(roles: &Value) -> Vec<&str> {
+    let mut names: Vec<&str> = roles
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|role| role["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one realm export moved in and checked as a Keycloak client sees it"
+)]
+async fn keycloak_realm_exports_are_imported() {
+    let server = Server::new().await;
+    let realms = "/t/system/admin/realms";
+    let imported = format!("{realms}/imported");
+    let secret = "backend-secret-from-keycloak-with-40-chars";
+
+    let created = server
+        .call(
+            Method::POST,
+            realms,
+            Some(keycloak_export("imported", secret)),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.location.as_deref(), Some(imported.as_str()));
+    let listed = server.call(Method::GET, realms, None).await;
+    assert!(
+        listed
+            .body
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|realm| realm["realm"] == "imported"),
+        "{}",
+        listed.body
+    );
+
+    let token = Server::send_on(
+        &server.app,
+        Request::post("/t/system/realms/imported/protocol/openid-connect/token")
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(format!(
+                "grant_type=client_credentials&client_id=backend&client_secret={secret}"
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+
+    let clients = server
+        .call(Method::GET, &format!("{imported}/clients"), None)
+        .await;
+    let client_ids: Vec<&str> = clients
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|client| client["clientId"].as_str().unwrap())
+        .collect();
+    assert!(client_ids.contains(&"web"), "{client_ids:?}");
+    assert!(!client_ids.contains(&"account"), "{client_ids:?}");
+    let backend = clients
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|client| client["clientId"] == "backend")
+        .unwrap();
+    assert!(
+        backend["defaultClientScopes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("orders"))
+    );
+    let backend_id = backend["id"].as_str().unwrap();
+
+    let admin = server
+        .call(
+            Method::GET,
+            &format!("{imported}/roles/admin/composites"),
+            None,
+        )
+        .await;
+    assert_eq!(role_names(&admin.body), ["operator", "reader"]);
+    let operator = server
+        .call(Method::GET, &format!("{imported}/roles/operator"), None)
+        .await;
+    assert_eq!(operator.body["attributes"], json!({"tier": ["2"]}));
+
+    let staff = server
+        .call(
+            Method::GET,
+            &format!("{imported}/group-by-path/staff"),
+            None,
+        )
+        .await;
+    assert_eq!(staff.body["attributes"], json!({"site": ["krk"]}));
+    let leads = server
+        .call(
+            Method::GET,
+            &format!("{imported}/group-by-path/staff/leads"),
+            None,
+        )
+        .await;
+    assert_eq!(leads.status, StatusCode::OK, "{}", leads.body);
+
+    let alice = server
+        .call(
+            Method::GET,
+            &format!("{imported}/users?username=alice&exact=true"),
+            None,
+        )
+        .await;
+    let alice_id = alice.body[0]["id"].as_str().unwrap().to_owned();
+    let mappings = server
+        .call(
+            Method::GET,
+            &format!("{imported}/users/{alice_id}/role-mappings"),
+            None,
+        )
+        .await;
+    assert_eq!(
+        role_names(&mappings.body["realmMappings"]),
+        ["default-roles-imported"]
+    );
+    assert_eq!(
+        role_names(&mappings.body["clientMappings"]["backend"]["mappings"]),
+        ["writer"]
+    );
+    let groups = server
+        .call(
+            Method::GET,
+            &format!("{imported}/users/{alice_id}/groups"),
+            None,
+        )
+        .await;
+    assert_eq!(groups.body[0]["path"], "/staff/leads");
+    let credentials = server
+        .call(
+            Method::GET,
+            &format!("{imported}/users/{alice_id}/credentials"),
+            None,
+        )
+        .await;
+    assert_eq!(credentials.body[0]["type"], "password");
+
+    let account = server
+        .call(
+            Method::GET,
+            &format!("{imported}/clients/{backend_id}/service-account-user"),
+            None,
+        )
+        .await;
+    let account_id = account.body["id"].as_str().unwrap();
+    let account_mappings = server
+        .call(
+            Method::GET,
+            &format!("{imported}/users/{account_id}/role-mappings"),
+            None,
+        )
+        .await;
+    assert!(
+        role_names(&account_mappings.body["realmMappings"]).contains(&"operator"),
+        "{}",
+        account_mappings.body
+    );
+    assert_eq!(
+        role_names(&account_mappings.body["clientMappings"]["realm-management"]["mappings"]),
+        ["view-users"]
+    );
+
+    let removed = server.call(Method::DELETE, &imported, None).await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT, "{}", removed.body);
+    let gone = server.call(Method::GET, &imported, None).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn failed_realm_imports_leave_no_realm_behind() {
+    let server = Server::new().await;
+    let realms = "/t/system/admin/realms";
+    let broken = json!({
+        "realm": "broken",
+        "roles": {"realm": [{"name": "admin", "composite": true,
+            "composites": {"client": {"missing": ["reader"]}}}]},
+    });
+    let refused = server.call(Method::POST, realms, Some(broken)).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    let gone = server
+        .call(Method::GET, &format!("{realms}/broken"), None)
+        .await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND, "{}", gone.body);
+    let again = server
+        .call(Method::POST, realms, Some(json!({"realm": "broken"})))
+        .await;
+    assert_eq!(again.status, StatusCode::CREATED, "{}", again.body);
+}
