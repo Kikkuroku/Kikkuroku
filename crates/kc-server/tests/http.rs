@@ -14,7 +14,9 @@ use kc_model::{
     SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
 };
 use kc_server::bootstrap::bootstrap;
-use kc_server::config::{BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig};
+use kc_server::config::{
+    AdminClientConfig, BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig,
+};
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, ServerConfig, app, jobs, open_store};
 use kc_storage::{LoginEventQuery, Page, Store, UserQuery};
@@ -39,8 +41,10 @@ async fn server(resolution: TenantResolution) -> Server {
         bootstrap: BootstrapConfig {
             admin_username: Some("admin".parse().unwrap()),
             admin_password: Some(Secret::new("admin-password")),
-            admin_client_id: Some(ADMIN_CLIENT.parse().unwrap()),
-            admin_client_secret: Some(Secret::new(ADMIN_SECRET)),
+            admin_client: Some(AdminClientConfig {
+                client_id: ADMIN_CLIENT.parse().unwrap(),
+                secret: Secret::new(ADMIN_SECRET),
+            }),
         },
         ..ServerConfig::default()
     };
@@ -99,7 +103,7 @@ impl Server {
 const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
 const MASTER: &str = "/t/system/realms/master/protocol/openid-connect";
 const ADMIN_CLIENT: &str = "automation";
-const ADMIN_SECRET: &str = "automation-secret";
+const ADMIN_SECRET: &str = "automation-secret-with-at-least-32-chars";
 const FORM: &str = "application/x-www-form-urlencoded";
 
 #[tokio::test]
@@ -127,6 +131,17 @@ async fn bootstrap_gives_administrators_a_way_in() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{token}");
+    let (status, _) = server
+        .send(
+            Request::post(format!("{MASTER}/token"))
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from(format!(
+                    "grant_type=client_credentials&client_id={ADMIN_CLIENT}&client_secret=wrong"
+                )))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     let bearer = token["access_token"].as_str().unwrap();
     let (status, realm) = server
         .send(
@@ -394,4 +409,27 @@ async fn purge_removes_expired_sessions_and_events_past_retention() {
             .unwrap(),
         [recent]
     );
+}
+
+#[tokio::test]
+async fn bootstrap_refuses_weak_or_built_in_admin_clients() {
+    let store = open_store(&StorageConfig::Memory, None).await.unwrap();
+    let config = |client_id: &str, secret: &str| BootstrapConfig {
+        admin_client: Some(AdminClientConfig {
+            client_id: client_id.parse().unwrap(),
+            secret: Secret::new(secret),
+        }),
+        ..BootstrapConfig::default()
+    };
+    let system = ServerConfig::default().tenancy.system_tenant;
+    for refused in [
+        config(ADMIN_CLIENT, "short"),
+        config("admin-cli", ADMIN_SECRET),
+    ] {
+        assert!(
+            bootstrap(store.as_ref(), &system, &refused, Utc::now())
+                .await
+                .is_err()
+        );
+    }
 }

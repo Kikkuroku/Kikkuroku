@@ -120,7 +120,6 @@ pub mod grant_type {
     pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 }
 
-/// The built-in client holding a realm's admin roles, and those roles.
 /// The built-in public client administrators sign in with from a terminal (device grant).
 pub mod admin_cli {
     pub const CLIENT_ID: &str = "admin-cli";
@@ -129,6 +128,7 @@ pub mod admin_cli {
 /// Usernames of service accounts: this prefix and the client's `client_id`.
 pub const SERVICE_ACCOUNT_PREFIX: &str = "service-account-";
 
+/// The built-in client holding a realm's admin roles, and those roles.
 pub mod management {
     pub const CLIENT_ID: &str = "realm-management";
 
