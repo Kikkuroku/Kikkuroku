@@ -39,6 +39,9 @@ pub(crate) struct KcClient {
     enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     public_client: Option<bool>,
+    /// Write-only: secrets are stored hashed.
+    #[serde(default, skip_serializing)]
+    secret: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     standard_flow_enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -130,6 +133,7 @@ fn to_keycloak(native: &Value, scope_names: &BTreeMap<String, String>) -> KcClie
         description: text(&native[client::DESCRIPTION]),
         enabled: native[client::ENABLED].as_bool(),
         public_client: Some(native[client::AUTHENTICATION][client::METHOD] == client::PUBLIC),
+        secret: None,
         standard_flow_enabled: Some(has(GrantType::AuthorizationCode)),
         service_accounts_enabled: Some(has(GrantType::ClientCredentials)),
         direct_access_grants_enabled: Some(false),
@@ -340,15 +344,17 @@ impl KcClient {
         })
     }
 
+    /// Public, or by secret: a given secret replaces the stored one.
     fn authentication(&self) -> Option<Value> {
-        self.public_client.map(|public| {
-            let method = if public {
-                client::PUBLIC
-            } else {
-                client::CLIENT_SECRET
-            };
-            json!({ client::METHOD: method })
-        })
+        match (self.public_client, &self.secret) {
+            (Some(true), _) => Some(json!({ client::METHOD: client::PUBLIC })),
+            (_, Some(secret)) => Some(json!({
+                client::METHOD: client::CLIENT_SECRET,
+                client::SECRET: secret,
+            })),
+            (Some(false), None) => Some(json!({ client::METHOD: client::CLIENT_SECRET })),
+            (None, None) => None,
+        }
     }
 
     fn attribute(&self, name: &str) -> Option<&str> {

@@ -2,11 +2,8 @@ use std::num::NonZeroU32;
 
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use aws_lc_rs::pbkdf2;
-use data_encoding::BASE64_NOPAD;
 use kc_model::SecretHash;
 
-use crate::encoding::from_base64;
-use crate::error::{CryptoError, CryptoResult};
 use crate::vocabulary::phc;
 
 /// Checks passwords against the hashes of one algorithm family; only Argon2id is ever used to
@@ -49,7 +46,7 @@ impl HashVerifier for Argon2Verifier {
 pub struct Pbkdf2Verifier;
 
 impl Pbkdf2Verifier {
-    fn algorithm(algorithm: &str) -> Option<pbkdf2::Algorithm> {
+    pub(crate) fn algorithm(algorithm: &str) -> Option<pbkdf2::Algorithm> {
         match algorithm {
             phc::PBKDF2_SHA256 => Some(pbkdf2::PBKDF2_HMAC_SHA256),
             phc::PBKDF2_SHA512 => Some(pbkdf2::PBKDF2_HMAC_SHA512),
@@ -154,68 +151,38 @@ impl HashVerifiers {
     }
 }
 
-/// A PHC hash from Keycloak's PBKDF2 credential: its `algorithm` (`pbkdf2-sha256` or
-/// `pbkdf2-sha512`), `hashIterations`, and the base64 `salt` and `value`.
-///
-/// # Errors
-/// For other algorithms, zero iterations or malformed base64.
-pub fn keycloak_pbkdf2_hash(
-    algorithm: &str,
-    iterations: u32,
-    salt: &str,
-    value: &str,
-) -> CryptoResult<SecretHash> {
-    let invalid = || CryptoError::malformed(UNSUPPORTED_KEYCLOAK_HASH);
-    if Pbkdf2Verifier::algorithm(algorithm).is_none()
-        || iterations == 0
-        || iterations > MAX_PBKDF2_ITERATIONS
-    {
-        return Err(invalid());
-    }
-    let salt = BASE64_NOPAD.encode(&from_base64(salt)?);
-    let value = BASE64_NOPAD.encode(&from_base64(value)?);
-    SecretHash::from_phc(format!(
-        "{sep}{algorithm}{sep}{param}={iterations}{sep}{salt}{sep}{value}",
-        sep = phc::SEPARATOR,
-        param = phc::ITERATIONS,
-    ))
-    .map_err(|_| invalid())
-}
-
 /// More iterations would let a stored hash stall every login of its user.
 const MAX_PBKDF2_ITERATIONS: u32 = 10_000_000;
 
-const UNSUPPORTED_KEYCLOAK_HASH: &str = "not a supported Keycloak PBKDF2 credential";
-
 #[cfg(test)]
 mod tests {
+    use data_encoding::BASE64_NOPAD;
+
     use super::*;
     use crate::encoding::base64url;
     use crate::password::PasswordHashing;
 
-    /// A Keycloak `pbkdf2-sha512` credential of the password `password`, 27500 iterations.
-    fn keycloak_credential(password: &str) -> (String, String) {
+    fn pbkdf2_hash(password: &str) -> SecretHash {
         let salt = b"0123456789abcdef";
-        let derived = {
-            let mut out = [0_u8; 64];
-            pbkdf2::derive(
-                pbkdf2::PBKDF2_HMAC_SHA512,
-                NonZeroU32::new(27_500).unwrap(),
-                salt,
-                password.as_bytes(),
-                &mut out,
-            );
-            out
-        };
-        let standard = |bytes: &[u8]| data_encoding::BASE64.encode(bytes);
-        (standard(salt), standard(&derived))
+        let mut derived = [0_u8; 64];
+        pbkdf2::derive(
+            pbkdf2::PBKDF2_HMAC_SHA512,
+            NonZeroU32::new(27_500).unwrap(),
+            salt,
+            password.as_bytes(),
+            &mut derived,
+        );
+        SecretHash::from_phc(format!(
+            "$pbkdf2-sha512$i=27500${}${}",
+            BASE64_NOPAD.encode(salt),
+            BASE64_NOPAD.encode(&derived)
+        ))
+        .unwrap()
     }
 
     #[test]
-    fn keycloak_pbkdf2_hashes_verify_and_reject_wrong_passwords() {
-        let (salt, value) = keycloak_credential("correct horse");
-        let hash = keycloak_pbkdf2_hash(phc::PBKDF2_SHA512, 27_500, &salt, &value).unwrap();
-        assert!(hash.as_phc().starts_with("$pbkdf2-sha512$i=27500$"));
+    fn pbkdf2_hashes_verify_and_reject_wrong_passwords() {
+        let hash = pbkdf2_hash("correct horse");
         let verifiers = HashVerifiers::built_in();
         assert!(verifiers.verify(&hash, "correct horse"));
         assert!(!verifiers.verify(&hash, "wrong horse"));
@@ -233,16 +200,12 @@ mod tests {
         assert!(HashVerifiers::built_in().verify(&hash, "secret"));
         let unknown = SecretHash::from_phc(format!("$md5${}", base64url(b"x"))).unwrap();
         assert!(!HashVerifiers::built_in().verify(&unknown, "x"));
-        assert!(keycloak_pbkdf2_hash("pbkdf2", 1, "AA==", "AA==").is_err());
-        assert!(keycloak_pbkdf2_hash(phc::PBKDF2_SHA512, u32::MAX, "AA==", "AA==").is_err());
     }
 
     #[test]
     fn only_complete_hashes_of_handled_algorithms_are_accepted() {
         let verifiers = HashVerifiers::built_in();
-        let (salt, value) = keycloak_credential("x");
-        let pbkdf2 = keycloak_pbkdf2_hash(phc::PBKDF2_SHA512, 27_500, &salt, &value).unwrap();
-        assert!(verifiers.accepts(&pbkdf2));
+        assert!(verifiers.accepts(&pbkdf2_hash("x")));
         assert!(verifiers.accepts(&PasswordHashing::default().hash("x").unwrap()));
         for refused in [
             "$md5$eA",

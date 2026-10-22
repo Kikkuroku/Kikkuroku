@@ -8,20 +8,19 @@ use axum::routing::{get, put};
 use axum::{Json, Router};
 use futures::{TryStreamExt, stream};
 use kc_admin_api::representation::{
-    Count, CredentialRepresentation, GroupRepresentation, UserOriginRepresentation,
-    UserRepresentation,
+    Count, GroupRepresentation, UserOriginRepresentation, UserRepresentation,
 };
 use kc_model::{Alias, Attributes};
 use serde::{Deserialize, Serialize};
 
+use crate::credentials::{KcCredential, NativePassword};
 use crate::error::CompatError;
 use crate::groups::KcGroup;
 use crate::native::Native;
 use crate::vocabulary;
-use crate::vocabulary::{DEFAULT_MAX_RESULTS, SEPARATOR, capture, credential_type, param, segment};
+use crate::vocabulary::{DEFAULT_MAX_RESULTS, SEPARATOR, capture, param, segment};
 
 const UNKNOWN_ACTION: &str = "unknown required action";
-const HASHED_CREDENTIALS: &str = "credentials without a value are not supported";
 
 /// Keycloak's `UserRepresentation`, as far as applications use it. Unknown members are ignored.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -60,38 +59,6 @@ pub(crate) struct KcUser {
     credentials: Vec<KcCredential>,
 }
 
-/// Keycloak's `CredentialRepresentation` when setting a password.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct KcCredential {
-    #[serde(default, rename = "type")]
-    kind: Option<String>,
-    #[serde(default)]
-    value: Option<String>,
-    #[serde(default)]
-    temporary: bool,
-}
-
-/// The native body that sets a password.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct PasswordReset {
-    password: String,
-    temporary: bool,
-}
-
-/// Keycloak's credential listing entry.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KcCredentialMetadata {
-    id: String,
-    #[serde(rename = "type")]
-    kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    user_label: Option<String>,
-    created_date: i64,
-}
-
 #[derive(Debug, Deserialize)]
 struct RealmPath {
     realm: String,
@@ -123,14 +90,6 @@ pub(crate) fn routes(prefix: &str) -> Router<Router> {
         .route(
             &users(&[capture::USER]),
             get(read).put(update).delete(remove),
-        )
-        .route(
-            &users(&[capture::USER, segment::RESET_PASSWORD]),
-            put(reset_password),
-        )
-        .route(
-            &users(&[capture::USER, segment::CREDENTIALS]),
-            get(credentials),
         )
         .route(&users(&[capture::USER, segment::GROUPS]), get(groups))
         .route(
@@ -266,14 +225,14 @@ async fn create(
 async fn complete(
     native: &Native,
     id: &str,
-    password: Option<PasswordReset>,
+    password: Option<NativePassword>,
     groups: &[String],
 ) -> Result<(), CompatError> {
     if let Some(password) = password {
         native
             .empty(
                 Method::PUT,
-                &[segment::USERS, id, segment::PASSWORD],
+                &[segment::USERS, id, password.segment()],
                 Some(&password),
             )
             .await?;
@@ -339,55 +298,6 @@ async fn remove(
     native
         .empty(Method::DELETE, &[segment::USERS, &path.user], None::<&()>)
         .await
-}
-
-async fn reset_password(
-    State(router): State<Router>,
-    OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
-    Path(path): Path<UserPath>,
-    Json(body): Json<KcCredential>,
-) -> Result<StatusCode, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
-    let reset = PasswordReset {
-        password: body.value.unwrap_or_default(),
-        temporary: body.temporary,
-    };
-    native
-        .empty(
-            Method::PUT,
-            &[segment::USERS, &path.user, segment::PASSWORD],
-            Some(&reset),
-        )
-        .await
-}
-
-async fn credentials(
-    State(router): State<Router>,
-    OriginalUri(uri): OriginalUri,
-    headers: HeaderMap,
-    Path(path): Path<UserPath>,
-) -> Result<Json<Vec<KcCredentialMetadata>>, CompatError> {
-    let native = Native::new(router, &uri, &headers, &path.realm);
-    let listed: Vec<CredentialRepresentation> = native
-        .expect(
-            Method::GET,
-            &[segment::USERS, &path.user, segment::CREDENTIALS],
-            &[],
-            None::<&()>,
-        )
-        .await?;
-    Ok(Json(
-        listed
-            .into_iter()
-            .map(|credential| KcCredentialMetadata {
-                id: credential.id.to_string(),
-                kind: credential_type::of(credential.kind).to_owned(),
-                user_label: credential.label,
-                created_date: credential.created_at.timestamp_millis(),
-            })
-            .collect(),
-    ))
 }
 
 async fn groups(
@@ -476,25 +386,6 @@ fn federation_link(origin: Option<UserOriginRepresentation>) -> Option<String> {
     }
 }
 
-impl KcCredential {
-    fn is_password(&self) -> bool {
-        self.kind
-            .as_deref()
-            .is_none_or(|kind| kind == credential_type::PASSWORD)
-    }
-
-    /// The native password reset; credentials carrying only a hash are refused.
-    fn reset(&self) -> Result<PasswordReset, CompatError> {
-        self.value
-            .clone()
-            .map(|password| PasswordReset {
-                password,
-                temporary: self.temporary,
-            })
-            .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, HASHED_CREDENTIALS))
-    }
-}
-
 /// An updated text member: an empty update clears it, no update keeps `current`.
 fn updated_text(update: Option<String>, current: Option<String>) -> Option<String> {
     update.map_or(current, |value| {
@@ -514,11 +405,11 @@ fn replaced_attributes(current: &Attributes, replacement: Attributes) -> Attribu
 
 impl KcUser {
     /// The password a new user starts with, when the body sets one.
-    fn password(&self) -> Result<Option<PasswordReset>, CompatError> {
+    fn password(&self) -> Result<Option<NativePassword>, CompatError> {
         self.credentials
             .iter()
             .find(|credential| credential.is_password())
-            .map(KcCredential::reset)
+            .map(KcCredential::native)
             .transpose()
     }
 

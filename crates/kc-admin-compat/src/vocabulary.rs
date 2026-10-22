@@ -10,6 +10,8 @@ pub(crate) mod segment {
     pub(crate) const COUNT: &str = "count";
     pub(crate) const RESET_PASSWORD: &str = "reset-password";
     pub(crate) const PASSWORD: &str = "password";
+    /// The native import of a hashed password.
+    pub(crate) const PASSWORD_HASH: &str = "password-hash";
     pub(crate) const CREDENTIALS: &str = "credentials";
     pub(crate) const GROUPS: &str = "groups";
     pub(crate) const GROUP_BY_PATH: &str = "group-by-path";

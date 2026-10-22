@@ -38,9 +38,12 @@ a serialization failure) is ignored and its login goes on.
 Argon2id is the only algorithm new passwords are hashed with. Verification goes through the
 `HashVerifier` trait and the `HashVerifiers` registry (Keycloak: `PasswordHashProvider` per
 algorithm): Argon2 with any parameters, and PBKDF2-HMAC-SHA-256/512 as Keycloak stores it.
-`keycloak_pbkdf2_hash` turns a Keycloak credential (`algorithm`, `hashIterations`, base64 `salt`
-and `value`) into a PHC string (`$pbkdf2-sha512$i=27500$…$…`) for imports; the first successful
-login then rehashes it with Argon2id. Keycloak's plain `pbkdf2` (HMAC-SHA-1) is not supported.
+`KeycloakPassword::to_phc` turns a Keycloak credential (`algorithm`, `hashIterations`,
+`additionalParameters`, base64 `salt` and `value`) into a PHC string for imports:
+`$pbkdf2-sha512$i=27500$…$…`, or `$argon2id$v=19$m=7168,t=5,p=1$…$…` from Keycloak's `argon2`
+(`type`, `version`, `memory`, `parallelism`). The result must pass `HashVerifiers::accepts`;
+the first successful login rehashes anything but current Argon2id parameters. Keycloak's plain
+`pbkdf2` (HMAC-SHA-1) is not supported.
 Hashes with more than 10 000 000 iterations are refused, so an imported hash cannot stall logins.
 
 ## Password history and expiry

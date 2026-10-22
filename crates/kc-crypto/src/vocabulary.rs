@@ -41,7 +41,28 @@ pub(crate) mod phc {
     pub(crate) const PBKDF2_SHA512: &str = "pbkdf2-sha512";
     /// The PBKDF2 iteration count parameter.
     pub(crate) const ITERATIONS: &str = "i";
+    /// The Argon2 version, memory (KiB), time (iterations) and parallelism parameters.
+    pub(crate) const VERSION: &str = "v";
+    pub(crate) const MEMORY: &str = "m";
+    pub(crate) const TIME: &str = "t";
+    pub(crate) const PARALLELISM: &str = "p";
     pub(crate) const SEPARATOR: char = '$';
+    pub(crate) const PARAMETER_SEPARATOR: char = ',';
+    pub(crate) const PARAMETER_VALUE: char = '=';
+}
+
+/// Keycloak's password credential data.
+pub(crate) mod keycloak {
+    pub(crate) const ARGON2: &str = "argon2";
+    /// Members of `additionalParameters` of Argon2 credentials.
+    pub(crate) const TYPE: &str = "type";
+    pub(crate) const VERSION: &str = "version";
+    pub(crate) const MEMORY: &str = "memory";
+    pub(crate) const PARALLELISM: &str = "parallelism";
+    /// Argon2 variants, which complete the PHC algorithm id after `argon2`.
+    pub(crate) const ARGON2_TYPES: [&str; 3] = ["id", "i", "d"];
+    /// Keycloak's Argon2 versions and their PHC `v` values.
+    pub(crate) const ARGON2_VERSIONS: [(&str, u32); 2] = [("1.3", 0x13), ("1.0", 0x10)];
 }
 
 /// Key URI format of authenticator apps.
