@@ -213,6 +213,7 @@ pub(crate) struct TenantRequest<P> {
     pub(crate) state: AdminState,
     pub(crate) tenant: Tenant,
     pub(crate) tx: Box<dyn TenantTransaction>,
+    pub(crate) actor: AdminActor,
     pub(crate) now: Timestamp,
     permission: PhantomData<fn() -> P>,
 }
@@ -228,13 +229,14 @@ impl<P: Permission> FromRequestParts<AdminState> for TenantRequest<P> {
             state,
             scope,
             tx,
+            actor,
             now,
-            ..
         } = authorized::<P, Tenant>(parts, state).await?;
         Ok(Self {
             state,
             tenant: scope,
             tx,
+            actor,
             now,
             permission: PhantomData,
         })
@@ -242,8 +244,34 @@ impl<P: Permission> FromRequestParts<AdminState> for TenantRequest<P> {
 }
 
 impl<P> TenantRequest<P> {
-    pub(crate) async fn commit(self) -> Result<(), AdminError> {
-        Ok(self.tx.commit().await?)
+    /// Records `changes` as admin events of the tenant's admin realm, under its event settings,
+    /// commits and then hands the events to listeners. A tenant without an admin realm records
+    /// nothing.
+    pub(crate) async fn commit(
+        self,
+        changes: impl IntoIterator<Item = Change> + Send,
+    ) -> Result<(), AdminError> {
+        let Self {
+            state,
+            tx,
+            actor,
+            now,
+            ..
+        } = self;
+        let admin_realm = tx
+            .realms()
+            .get_by_name(state.tenancy().admin_realm())
+            .await?;
+        let recording = Recording {
+            state: &state,
+            actor: &actor,
+            now,
+        };
+        let dispatches = match &admin_realm {
+            Some(realm) => recording.record(tx.as_ref(), realm, changes).await?,
+            None => Vec::new(),
+        };
+        commit_and_dispatch(tx, dispatches).await
     }
 
     /// Ends a request that changed nothing.
@@ -276,25 +304,59 @@ impl<P> AdminRequest<P> {
             now,
             ..
         } = self;
-        let dispatches: Vec<Dispatch> = stream::iter(changes)
-            .then(|change| {
-                state
-                    .events()
-                    .record_admin(tx.as_ref(), &realm, change.event(&realm, &actor, now))
-            })
-            .try_collect()
-            .await?;
-        tx.commit().await?;
-        for dispatch in dispatches {
-            dispatch.send().await;
-        }
-        Ok(())
+        let recording = Recording {
+            state: &state,
+            actor: &actor,
+            now,
+        };
+        let dispatches = recording.record(tx.as_ref(), &realm, changes).await?;
+        commit_and_dispatch(tx, dispatches).await
     }
 
     /// Ends a request that changed nothing.
     pub(crate) async fn close(self) -> Result<(), AdminError> {
         Ok(self.tx.rollback().await?)
     }
+}
+
+/// Who records admin events, and when.
+struct Recording<'a> {
+    state: &'a AdminState,
+    actor: &'a AdminActor,
+    now: Timestamp,
+}
+
+impl Recording<'_> {
+    /// Stores `changes` as admin events of `realm` within `tx`, as far as its settings say.
+    async fn record(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        changes: impl IntoIterator<Item = Change> + Send,
+    ) -> Result<Vec<Dispatch>, AdminError> {
+        Ok(stream::iter(changes)
+            .then(|change| {
+                self.state.events().record_admin(
+                    tx,
+                    realm,
+                    change.event(realm, self.actor, self.now),
+                )
+            })
+            .try_collect()
+            .await?)
+    }
+}
+
+/// Commits `tx`, then hands the recorded events to their listeners.
+async fn commit_and_dispatch(
+    tx: Box<dyn TenantTransaction>,
+    dispatches: Vec<Dispatch>,
+) -> Result<(), AdminError> {
+    tx.commit().await?;
+    for dispatch in dispatches {
+        dispatch.send().await;
+    }
+    Ok(())
 }
 
 /// The resource path of the realm itself.

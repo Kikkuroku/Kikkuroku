@@ -1687,6 +1687,7 @@ dependencies = [
  "chrono",
  "futures",
  "kc-admin-api",
+ "kc-crypto",
  "kc-model",
  "serde",
  "serde_json",
