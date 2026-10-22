@@ -75,9 +75,10 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
-| `view-realm` / `manage-realm` | realm settings, realm roles, client scopes |
+| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes |
 | `view-clients` / `manage-clients` | clients, client roles, secrets |
 | `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords |
+| `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `realm-admin` | everything (composite of all of the above) |
 
 `manage-*` implies `view-*` of the same area. Handlers declare their action in their
