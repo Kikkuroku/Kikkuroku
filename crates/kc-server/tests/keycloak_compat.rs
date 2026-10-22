@@ -421,3 +421,113 @@ async fn keycloak_clients_manage_roles_mappings_and_groups() {
         .await;
     assert_eq!(names(&top.body), ["root"]);
 }
+
+#[tokio::test]
+async fn keycloak_clients_manage_clients_and_read_admin_events() {
+    let server = Server::new().await;
+    let events = server
+        .call(
+            Method::PUT,
+            &format!("{NATIVE}/settings/events"),
+            Some(json!({"adminEvents": {"includeRepresentation": false}})),
+        )
+        .await;
+    assert_eq!(events.status, StatusCode::OK, "{}", events.body);
+
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": "svc",
+                "publicClient": false,
+                "serviceAccountsEnabled": true,
+                "standardFlowEnabled": false,
+                "directAccessGrantsEnabled": false,
+                "fullScopeAllowed": true,
+                "defaultClientScopes": ["profile"],
+                "attributes": {"access.token.lifespan": "600"},
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = id_of(created.location);
+
+    let found = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/clients?clientId=svc"),
+            None,
+        )
+        .await;
+    let svc = &found.body[0];
+    assert_eq!(svc["id"], id.as_str());
+    assert_eq!(
+        (
+            &svc["publicClient"],
+            &svc["serviceAccountsEnabled"],
+            &svc["standardFlowEnabled"]
+        ),
+        (&json!(false), &json!(true), &json!(false))
+    );
+    assert_eq!(svc["attributes"]["access.token.lifespan"], "600");
+    assert_eq!(svc["defaultClientScopes"], json!(["profile"]));
+
+    let client = format!("{KEYCLOAK}/clients/{id}");
+    let updated = server
+        .call(
+            Method::PUT,
+            &client,
+            Some(json!({"standardFlowEnabled": true, "redirectUris": ["https://svc.example/cb"]})),
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::NO_CONTENT, "{}", updated.body);
+    let read = server.call(Method::GET, &client, None).await;
+    assert_eq!(read.body["standardFlowEnabled"], true);
+    assert_eq!(read.body["serviceAccountsEnabled"], true);
+    assert_eq!(read.body["redirectUris"], json!(["https://svc.example/cb"]));
+
+    let account = server
+        .call(Method::GET, &format!("{client}/service-account-user"), None)
+        .await;
+    assert_eq!(account.body["username"], "service-account-svc");
+
+    let hidden = server
+        .call(Method::GET, &format!("{client}/client-secret"), None)
+        .await;
+    assert_eq!(hidden.status, StatusCode::NOT_IMPLEMENTED);
+    let regenerated = server
+        .call(Method::POST, &format!("{client}/client-secret"), None)
+        .await;
+    assert_eq!(regenerated.body["type"], "secret");
+    let secret = regenerated.body["value"].as_str().unwrap().to_owned();
+    let token = Server::send_on(
+        &server.app,
+        Request::post(format!("{REALM}/token"))
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(format!(
+                "grant_type=client_credentials&client_id=svc&client_secret={secret}"
+            )))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+
+    let realm = server.call(Method::GET, KEYCLOAK, None).await;
+    assert_eq!(realm.body["realm"], "master");
+    let audit = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/admin-events?operationTypes=UPDATE&resourceTypes=CLIENT"),
+            None,
+        )
+        .await;
+    assert_eq!(audit.status, StatusCode::OK, "{}", audit.body);
+    let entry = &audit.body[0];
+    assert_eq!(
+        (&entry["operationType"], &entry["resourceType"]),
+        (&json!("UPDATE"), &json!("CLIENT"))
+    );
+    assert_eq!(entry["resourcePath"], format!("clients/{id}"));
+    assert!(entry["time"].as_i64().unwrap() > 0);
+}
