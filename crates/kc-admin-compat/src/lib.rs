@@ -1,0 +1,19 @@
+//! Keycloak's admin REST API, for applications built against Keycloak: each route translates
+//! Keycloak's paths and representations into calls of the native admin API in the same process,
+//! so authorization, validation and admin events are the native ones.
+
+mod error;
+mod native;
+mod users;
+mod vocabulary;
+
+use axum::Router;
+
+pub use error::CompatError;
+
+/// The Keycloak-style routes below `prefix` (the tenant scope when tenants come from the path,
+/// else empty), answered through `native`: a router serving the native admin API below the same
+/// prefix.
+pub fn router<S: Clone + Send + Sync + 'static>(native: Router, prefix: &str) -> Router<S> {
+    users::routes(prefix).with_state(native)
+}

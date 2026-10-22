@@ -1,0 +1,25 @@
+[package]
+name = "kc-admin-compat"
+description = "Keycloak's admin REST API on top of the native admin API, for existing applications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+futures.workspace = true
+kc-admin-api.workspace = true
+kc-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tower.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

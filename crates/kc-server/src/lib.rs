@@ -129,6 +129,7 @@ pub fn app(state: AppState) -> Router {
         TenantResolution::Path => Router::new().nest(paths::TENANT_SCOPE, realm_routes),
         TenantResolution::Host { .. } => realm_routes,
     };
+    let tenant_routes = keycloak_compat(tenant_routes, &state);
     let routes = if state.config().management.health_on_public_port {
         routes::health().merge(tenant_routes)
     } else {
@@ -262,4 +263,21 @@ fn cached<S: Store>(
             invalidations: None,
         },
     }
+}
+
+/// With the `keycloak-compat` feature, also Keycloak's admin REST API, answered through the
+/// native admin routes of `routes`.
+#[cfg(feature = "keycloak-compat")]
+fn keycloak_compat(routes: Router<AppState>, state: &AppState) -> Router<AppState> {
+    let prefix = match state.config().tenancy.resolution {
+        TenantResolution::Path => paths::TENANT_SCOPE,
+        TenantResolution::Host { .. } => "",
+    };
+    let native = routes.clone().with_state(state.clone());
+    routes.merge(kc_admin_compat::router(native, prefix))
+}
+
+#[cfg(not(feature = "keycloak-compat"))]
+fn keycloak_compat(routes: Router<AppState>, _: &AppState) -> Router<AppState> {
+    routes
 }

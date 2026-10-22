@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 kc-admin-api = { path = "crates/kc-admin-api" }
+kc-admin-compat = { path = "crates/kc-admin-compat" }
 kc-broker = { path = "crates/kc-broker" }
 kc-cache = { path = "crates/kc-cache" }
 kc-crypto = { path = "crates/kc-crypto" }
