@@ -1,11 +1,9 @@
-use argon2::{
-    ARGON2ID_IDENT, Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier,
-    Version,
-};
+use argon2::{ARGON2ID_IDENT, Algorithm, Argon2, Params, PasswordHash, PasswordHasher, Version};
 use kc_model::SecretHash;
 
 use crate::error::{CryptoError, CryptoResult};
 use crate::random::random_bytes;
+use crate::verifier::HashVerifiers;
 
 const VERSION: Version = Version::V0x13;
 const DEFAULT_MEMORY_KIB: u32 = 19_456;
@@ -69,11 +67,10 @@ impl PasswordHashing {
     }
 }
 
-/// Verifies against any Argon2 hash, whatever parameters it was created with.
+/// Verifies with the built-in verifiers: Argon2 with any parameters, and PBKDF2 hashes imported
+/// from Keycloak.
 pub fn verify_password(hash: &SecretHash, password: &str) -> bool {
-    Argon2::default()
-        .verify_password(password.as_bytes(), hash.as_phc())
-        .is_ok()
+    HashVerifiers::built_in().verify(hash, password)
 }
 
 #[cfg(test)]

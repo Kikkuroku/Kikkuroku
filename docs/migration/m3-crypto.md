@@ -32,3 +32,14 @@ After a successful password login, a hash made with other Argon2 parameters than
 ones is replaced in the same transaction (Keycloak: `PasswordHashProvider.policyCheck` on login).
 When two logins race, the first update wins; the other one's write conflict (a stale version or
 a serialization failure) is ignored and its login goes on.
+
+## Password verification
+
+Argon2id is the only algorithm new passwords are hashed with. Verification goes through the
+`HashVerifier` trait and the `HashVerifiers` registry (Keycloak: `PasswordHashProvider` per
+algorithm): Argon2 with any parameters, and PBKDF2-HMAC-SHA-256/512 as Keycloak stores it.
+`keycloak_pbkdf2_hash` turns a Keycloak credential (`algorithm`, `hashIterations`, base64 `salt`
+and `value`) into a PHC string (`$pbkdf2-sha512$i=27500$…$…`) for imports; the first successful
+login then rehashes it with Argon2id. Keycloak's plain `pbkdf2` (HMAC-SHA-1) is not supported.
+Hashes with more than 10 000 000 iterations are refused, so an imported hash cannot stall logins.
+

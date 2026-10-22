@@ -35,6 +35,13 @@ pub(crate) mod jws {
 /// PHC string algorithm identifiers.
 pub(crate) mod phc {
     pub(crate) const SHA256: &str = "sha256";
+    /// Prefix of every Argon2 algorithm id (`argon2id`, `argon2i`, `argon2d`).
+    pub(crate) const ARGON2: &str = "argon2";
+    pub(crate) const PBKDF2_SHA256: &str = "pbkdf2-sha256";
+    pub(crate) const PBKDF2_SHA512: &str = "pbkdf2-sha512";
+    /// The PBKDF2 iteration count parameter.
+    pub(crate) const ITERATIONS: &str = "i";
+    pub(crate) const SEPARATOR: char = '$';
 }
 
 /// Key URI format of authenticator apps.

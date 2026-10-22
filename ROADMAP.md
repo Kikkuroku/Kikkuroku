@@ -83,9 +83,10 @@ server-rendered pages in M7.
 - [x] Default realm keys (RS256, HS512) at provisioning
 - [ ] Key material encryption at rest, X.509 certificates, key import, JWE
 - [x] Rehash on successful login: hashes with outdated Argon2 parameters are replaced
-- [ ] Password verifier registry: Argon2id stays the only encoder; verify-only adapters behind
-      Cargo features (Keycloak pbkdf2 hashes for imports, legacy salted SHA-256); metric of
-      credentials per algorithm
+- [x] Password verifier registry (`HashVerifier`/`HashVerifiers`): Argon2id stays the only
+      encoder; Keycloak's PBKDF2-SHA-256/512 hashes verify and convert for imports
+- [ ] Plugging in further verifiers (e.g. legacy salted SHA-256) through extension wiring (M4);
+      metric of credentials per algorithm
 
 ### M4 — Runtime & server
 - [x] `kc-server` on `axum`: layered config (defaults, TOML, `KC_*` env), `tracing` (plain/JSON)
