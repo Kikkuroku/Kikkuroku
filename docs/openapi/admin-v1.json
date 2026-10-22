@@ -222,6 +222,11 @@
             "const": "group_membership",
             "description": "A user's membership in a group.",
             "type": "string"
+          },
+          {
+            "const": "organization_membership",
+            "description": "A user's membership in an organization.",
+            "type": "string"
           }
         ]
       },
@@ -1286,6 +1291,31 @@
         ],
         "type": "object"
       },
+      "DomainRepresentation": {
+        "additionalProperties": false,
+        "description": "An e-mail domain of an organization.",
+        "properties": {
+          "autoRedirect": {
+            "default": false,
+            "description": "Send users of the domain straight to `identityProvider`.",
+            "type": "boolean"
+          },
+          "identityProvider": {
+            "default": null,
+            "description": "One of the organization's identity providers, for users of the domain.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "EmailUsageRepresentation": {
         "oneOf": [
           {
@@ -1770,6 +1800,22 @@
         "required": [
           "hash"
         ],
+        "type": "object"
+      },
+      "IdentityProviderLinkRepresentation": {
+        "additionalProperties": false,
+        "properties": {
+          "autoMembership": {
+            "default": false,
+            "description": "Users signing in through the provider become members.",
+            "type": "boolean"
+          },
+          "membershipType": {
+            "$ref": "#/components/schemas/MembershipTypeRepresentation",
+            "default": "unmanaged",
+            "description": "The membership those users get."
+          }
+        },
         "type": "object"
       },
       "ImpersonationRepresentation": {
@@ -2928,6 +2974,21 @@
           }
         ]
       },
+      "MembershipTypeRepresentation": {
+        "oneOf": [
+          {
+            "enum": [
+              "unmanaged"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "managed",
+            "description": "The user belongs to the organization: removing the membership deletes the user.",
+            "type": "string"
+          }
+        ]
+      },
       "NewKey": {
         "additionalProperties": false,
         "description": "A key to generate.",
@@ -3160,6 +3221,94 @@
           }
         ]
       },
+      "OrganizationMemberRepresentation": {
+        "description": "A member of an organization. Read-only.",
+        "properties": {
+          "membershipType": {
+            "$ref": "#/components/schemas/MembershipTypeRepresentation"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRepresentation"
+          }
+        },
+        "required": [
+          "user",
+          "membershipType"
+        ],
+        "type": "object"
+      },
+      "OrganizationRepresentation": {
+        "additionalProperties": false,
+        "description": "An organization: a customer of the realm, sharing its clients, roles and flows.",
+        "properties": {
+          "alias": {
+            "description": "alias",
+            "type": "string"
+          },
+          "attributes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "default": {},
+            "type": "object"
+          },
+          "description": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "domains": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DomainRepresentation"
+            },
+            "default": {},
+            "description": "The organization's e-mail domains.",
+            "type": "object"
+          },
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Read-only.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identityProviders": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IdentityProviderLinkRepresentation"
+            },
+            "default": {},
+            "description": "The organization's own identity providers, e.g. its single sign-on.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "redirectUrl": {
+            "default": null,
+            "description": "Where members land after logins that name no other place.",
+            "format": "uri",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "alias"
+        ],
+        "type": "object"
+      },
       "OtpAlgorithmRepresentation": {
         "enum": [
           "sha1",
@@ -3349,6 +3498,54 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/LoginEventRepresentation"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "`first` of the next page; `None` on the last page.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PagedOrganizationMemberRepresentation": {
+        "description": "One page of a listing.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizationMemberRepresentation"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "`first` of the next page; `None` on the last page.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PagedOrganizationRepresentation": {
+        "description": "One page of a listing.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizationRepresentation"
             },
             "type": "array"
           },
@@ -5512,6 +5709,11 @@
                     {
                       "const": "group_membership",
                       "description": "A user's membership in a group.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "organization_membership",
+                      "description": "A user's membership in an organization.",
                       "type": "string"
                     }
                   ]
@@ -9170,6 +9372,474 @@
         ]
       }
     },
+    "/admin/v1/realms/{realm}/organizations": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "description": "Case-insensitive substring of the name or alias.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "first",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedOrganizationRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List or search organizations",
+        "tags": [
+          "organizations"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationRepresentation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRepresentation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Create an organization",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/organizations/{organization}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Delete an organization with its managed members",
+        "tags": [
+          "organizations"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Read an organization",
+        "tags": [
+          "organizations"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationRepresentation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Update an organization",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/organizations/{organization}/members": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "max",
+            "required": false,
+            "schema": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedOrganizationMemberRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List an organization's members",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/organizations/{organization}/members/{user}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Remove a member; managed members are deleted",
+        "tags": [
+          "organizations"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "membershipType",
+            "required": false,
+            "schema": {
+              "default": "unmanaged",
+              "oneOf": [
+                {
+                  "enum": [
+                    "unmanaged"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "managed",
+                  "description": "The user belongs to the organization: removing the membership deletes the user.",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Add a user to an organization",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/admin/v1/realms/{realm}/roles": {
       "get": {
         "parameters": [
@@ -11602,6 +12272,58 @@
           }
         },
         "summary": "Read the user's failed logins",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/users/{user}/organizations": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrganizationRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List the user's organizations",
         "tags": [
           "users"
         ]
