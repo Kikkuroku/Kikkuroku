@@ -214,9 +214,19 @@ pub struct BootstrapConfig {
     pub admin_password: Option<Secret>,
     /// A confidential client whose service account holds `realm-admin`, for automation through
     /// the client credentials grant.
-    pub admin_client_id: Option<ClientIdentifier>,
-    pub admin_client_secret: Option<Secret>,
+    pub admin_client: Option<AdminClientConfig>,
 }
+
+/// The bootstrap admin client. The secret needs at least
+/// [`MIN_ADMIN_CLIENT_SECRET_CHARS`] characters: it reaches every tenant and is stored as a
+/// plain digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminClientConfig {
+    pub client_id: ClientIdentifier,
+    pub secret: Secret,
+}
+
+pub const MIN_ADMIN_CLIENT_SECRET_CHARS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
