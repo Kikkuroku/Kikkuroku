@@ -43,6 +43,18 @@ pub(crate) struct KcRole {
 }
 
 impl KcRole {
+    /// The role `name` of the owner a link falls back to.
+    pub(crate) fn named(name: &str) -> Self {
+        Self {
+            name: Some(name.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
     fn of(role: RoleRepresentation, realm: &str) -> Self {
         Self {
             id: role.id.map(|id| id.to_string()),
@@ -103,7 +115,7 @@ impl Owner {
     }
 }
 
-fn parts(path: &[String]) -> Vec<&str> {
+pub(crate) fn parts(path: &[String]) -> Vec<&str> {
     path.iter().map(String::as_str).collect()
 }
 
@@ -247,27 +259,41 @@ async fn create(
     Json(body): Json<KcRole>,
 ) -> Result<Response, CompatError> {
     let owner = Owner::of(&params);
-    let name = body
-        .name
-        .clone()
-        .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, NO_NAME))?;
-    let role = RoleRepresentation {
-        id: None,
-        name: valid_name(&name)?,
-        description: body.description,
-        attributes: body.attributes.unwrap_or_default(),
-        client: None,
-        composite: false,
-    };
-    native
-        .expect::<RoleRepresentation>(Method::POST, &parts(&owner.roles()), &[], Some(&role))
-        .await?;
+    let name = create_role(&native, &owner, body).await?;
     let location: Vec<String> = owner.roles().into_iter().chain([name]).collect();
     Ok((
         StatusCode::CREATED,
         [(LOCATION, native.location(&parts(&location)))],
     )
         .into_response())
+}
+
+/// Creates `role` of `owner`, without composites; the new role's name.
+pub(crate) async fn create_role(
+    native: &Native,
+    owner: &Owner,
+    role: KcRole,
+) -> Result<String, CompatError> {
+    let name = role
+        .name
+        .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, NO_NAME))?;
+    let native_role = RoleRepresentation {
+        id: None,
+        name: valid_name(&name)?,
+        description: role.description,
+        attributes: role.attributes.unwrap_or_default(),
+        client: None,
+        composite: false,
+    };
+    native
+        .expect::<RoleRepresentation>(
+            Method::POST,
+            &parts(&owner.roles()),
+            &[],
+            Some(&native_role),
+        )
+        .await?;
+    Ok(name)
 }
 
 async fn read(
@@ -325,13 +351,35 @@ async fn role_path(
     params: &BTreeMap<String, String>,
     rest: &[&str],
 ) -> Result<Vec<String>, CompatError> {
-    let owner = Owner::of(params);
-    let role = find_role(native, &owner, role_name(params)).await?;
+    role_path_of(native, &Owner::of(params), role_name(params), rest).await
+}
+
+/// The native path of `owner`'s role `name` followed by `rest`.
+pub(crate) async fn role_path_of(
+    native: &Native,
+    owner: &Owner,
+    name: &str,
+    rest: &[&str],
+) -> Result<Vec<String>, CompatError> {
+    let role = find_role(native, owner, name).await?;
     Ok(owner
         .roles()
         .into_iter()
         .chain(role.id.map(|id| id.to_string()))
         .chain(rest.iter().map(|part| (*part).to_owned()))
+        .collect())
+}
+
+/// The names of `owner`'s roles.
+pub(crate) async fn role_names(
+    native: &Native,
+    owner: &Owner,
+) -> Result<BTreeSet<String>, CompatError> {
+    let roles: Vec<RoleRepresentation> =
+        native.collect(&parts(&owner.roles()), &[], 0, None).await?;
+    Ok(roles
+        .into_iter()
+        .map(|role| role.name.to_string())
         .collect())
 }
 

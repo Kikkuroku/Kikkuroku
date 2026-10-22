@@ -197,6 +197,17 @@ async fn create(
     Json(body): Json<KcUser>,
 ) -> Result<Response, CompatError> {
     let native = Native::new(router, &uri, &headers, &path.realm);
+    let id = create_user(&native, body).await?;
+    Ok((
+        StatusCode::CREATED,
+        [(LOCATION, native.location(&[segment::USERS, &id]))],
+    )
+        .into_response())
+}
+
+/// Creates the user `body` describes, then sets its password and joins its groups; when a later
+/// step fails, the user is deleted again. The new user's id.
+pub(crate) async fn create_user(native: &Native, body: KcUser) -> Result<String, CompatError> {
     let password = body.password()?;
     let groups = body.groups.clone();
     let created: UserRepresentation = native
@@ -208,18 +219,13 @@ async fn create(
         )
         .await?;
     let id = created.id.map(|id| id.to_string()).unwrap_or_default();
-    let completed = complete(&native, &id, password, &groups).await;
-    if let Err(err) = completed {
+    if let Err(err) = complete(native, &id, password, &groups).await {
         native
             .call(Method::DELETE, &[segment::USERS, &id], &[], None::<&()>)
             .await?;
         return Err(err);
     }
-    Ok((
-        StatusCode::CREATED,
-        [(LOCATION, native.location(&[segment::USERS, &id]))],
-    )
-        .into_response())
+    Ok(id)
 }
 
 async fn complete(

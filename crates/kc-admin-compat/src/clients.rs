@@ -249,6 +249,10 @@ fn scope_bindings(
 }
 
 impl KcClient {
+    pub(crate) fn client_id(&self) -> Option<&str> {
+        self.client_id.as_deref()
+    }
+
     /// `current` (or an empty native client) with the members this representation names.
     fn onto(self, current: Value, scope_ids: &BTreeMap<String, String>) -> Value {
         let oidc = self.oidc_onto(current[client::OIDC].clone());
@@ -412,17 +416,31 @@ async fn read(
 }
 
 async fn create(Ctx(native): Ctx, Json(body): Json<KcClient>) -> Result<Response, CompatError> {
-    let names = scopes(&native).await?;
-    let fresh = body.onto(Value::Object(Map::new()), &inverted(&names));
-    let created: Value = native
-        .expect(Method::POST, &[segment::CLIENTS], &[], Some(&fresh))
-        .await?;
-    let id = text(&created[client::ID]).unwrap_or_default();
+    let id = create_client(&native, body).await?;
     Ok((
         StatusCode::CREATED,
         [(LOCATION, native.location(&[segment::CLIENTS, &id]))],
     )
         .into_response())
+}
+
+/// Creates the client `body` describes; its internal id.
+pub(crate) async fn create_client(native: &Native, body: KcClient) -> Result<String, CompatError> {
+    let names = scopes(native).await?;
+    let fresh = body.onto(Value::Object(Map::new()), &inverted(&names));
+    let created: Value = native
+        .expect(Method::POST, &[segment::CLIENTS], &[], Some(&fresh))
+        .await?;
+    Ok(text(&created[client::ID]).unwrap_or_default())
+}
+
+/// The internal ids of the realm's clients by `clientId`.
+pub(crate) async fn client_ids(native: &Native) -> Result<BTreeMap<String, String>, CompatError> {
+    let clients: Vec<Value> = native.collect(&[segment::CLIENTS], &[], 0, None).await?;
+    Ok(clients
+        .iter()
+        .filter_map(|client| Some((text(&client[param::CLIENT_ID])?, text(&client[client::ID])?)))
+        .collect())
 }
 
 /// Keycloak's partial update: members left out keep their values.

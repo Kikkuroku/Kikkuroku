@@ -821,8 +821,9 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       responses compared
 - [ ] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles
       with attributes and composites, groups, service-account role mappings, user profile) —
-      clients with given secrets and users with exported PBKDF2/Argon2 credentials move in
-      through `POST /clients` and `POST /users`; the realm document itself is open
+      `POST /admin/realms` imports scopes, roles, composites, clients (with secrets), groups,
+      users (with exported PBKDF2/Argon2 hashes) and service-account mappings, deleting the
+      realm again on failure; realm settings, mappers and the user profile are open
 - [ ] Migration guide for applications: password grant → headless login or client credentials,
       wildcard redirect URIs → a fixed callback, polling admin events → event sinks
 

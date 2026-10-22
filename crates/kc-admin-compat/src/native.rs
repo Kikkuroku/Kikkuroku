@@ -13,14 +13,14 @@ use crate::vocabulary::{MAX_BODY_BYTES, NATIVE_PAGE_SIZE, QUERY_START, SEPARATOR
 
 const JSON: &str = "application/json";
 
-/// The native admin API of the realm a Keycloak-style request addresses, called in process with
-/// the caller's credentials.
+/// The native admin API of the tenant or realm a Keycloak-style request addresses, called in
+/// process with the caller's credentials.
 #[derive(Clone)]
 pub(crate) struct Native {
     router: Router,
-    /// The native realm path, e.g. `/t/acme/admin/v1/realms/main`.
+    /// The native path, e.g. `/t/acme/admin/v1/realms` or `/t/acme/admin/v1/realms/main`.
     base: String,
-    /// The Keycloak-style realm path, e.g. `/t/acme/admin/realms/main`, for `Location` headers.
+    /// The Keycloak-style path, e.g. `/t/acme/admin/realms/main`, for `Location` headers.
     compat_base: String,
     forwarded: HeaderMap,
 }
@@ -34,18 +34,15 @@ pub(crate) struct Answer {
 impl Native {
     /// The native API behind the Keycloak-style request to `uri`, which addresses `realm`.
     pub(crate) fn new(router: Router, uri: &Uri, headers: &HeaderMap, realm: &str) -> Self {
-        let compat_realm = [
-            SEPARATOR,
-            segment::ADMIN,
-            SEPARATOR,
-            segment::REALMS,
-            SEPARATOR,
-            realm,
-        ]
-        .concat();
+        Self::tenant(router, uri, headers).realm(realm)
+    }
+
+    /// The tenant's native realms API behind the Keycloak-style request to `uri`.
+    pub(crate) fn tenant(router: Router, uri: &Uri, headers: &HeaderMap) -> Self {
+        let compat_realms = [SEPARATOR, segment::ADMIN, SEPARATOR, segment::REALMS].concat();
         let prefix = uri
             .path()
-            .find(&compat_realm)
+            .find(&compat_realms)
             .map_or("", |at| &uri.path()[..at]);
         let base = [
             prefix,
@@ -55,8 +52,6 @@ impl Native {
             segment::NATIVE_VERSION,
             SEPARATOR,
             segment::REALMS,
-            SEPARATOR,
-            realm,
         ]
         .concat();
         let forwarded = [AUTHORIZATION, HOST]
@@ -66,12 +61,21 @@ impl Native {
         Self {
             router,
             base,
-            compat_base: [prefix, &compat_realm].concat(),
+            compat_base: [prefix, &compat_realms].concat(),
             forwarded,
         }
     }
 
-    /// The Keycloak-style URL of `path` below the realm.
+    /// The native API of `realm`, from the tenant's.
+    pub(crate) fn realm(&self, realm: &str) -> Self {
+        Self {
+            base: [&self.base, SEPARATOR, realm].concat(),
+            compat_base: [&self.compat_base, SEPARATOR, realm].concat(),
+            ..self.clone()
+        }
+    }
+
+    /// The Keycloak-style URL of `path` below the realm (or the tenant's realms).
     pub(crate) fn location(&self, path: &[&str]) -> String {
         path.iter().fold(self.compat_base.clone(), |url, part| {
             [&url, SEPARATOR, part].concat()

@@ -186,6 +186,25 @@ pub(crate) mod attribute {
     pub(crate) const SAME_AS_REDIRECT_URIS: &str = "+";
     pub(crate) const LIST_SEPARATOR: &str = "##";
     pub(crate) const TRUE: &str = "true";
+    pub(crate) const FALSE: &str = "false";
+}
+
+/// Keycloak's realm export, as far as an import reads it.
+pub(crate) mod import {
+    /// Clients of every Keycloak realm that have no counterpart here: they, their roles and
+    /// references to them are left out.
+    pub(crate) const KEYCLOAK_ONLY_CLIENTS: [&str; 4] = [
+        "account",
+        "account-console",
+        "broker",
+        "security-admin-console",
+    ];
+    /// `sslRequired` for every request.
+    pub(crate) const TLS_ALL: &str = "all";
+    /// Client scope attributes.
+    pub(crate) const INCLUDE_IN_TOKEN_SCOPE: &str = "include.in.token.scope";
+    pub(crate) const DISPLAY_ON_CONSENT_SCREEN: &str = "display.on.consent.screen";
+    pub(crate) const CONSENT_SCREEN_TEXT: &str = "consent.screen.text";
 }
 
 /// Route captures.

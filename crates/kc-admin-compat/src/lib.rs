@@ -7,6 +7,7 @@ mod context;
 mod credentials;
 mod error;
 mod groups;
+mod import;
 mod json;
 mod mappings;
 mod native;
