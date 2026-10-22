@@ -12,9 +12,8 @@ use kc_model::{
 };
 use kc_storage::{StorageError, Store};
 
-use crate::config::{AdminClientConfig, BootstrapConfig, MIN_ADMIN_CLIENT_SECRET_CHARS};
+use crate::config::{AdminClientConfig, BootstrapConfig};
 
-const WEAK_ADMIN_CLIENT_SECRET: &str = "the bootstrap admin client secret is too short";
 const BUILT_IN_ADMIN_CLIENT: &str = "the bootstrap admin client cannot use a built-in client id";
 
 pub const MASTER_REALM: &str = "master";
@@ -130,9 +129,6 @@ async fn create_admin_client(
     AdminClientConfig { client_id, secret }: &AdminClientConfig,
     now: Timestamp,
 ) -> Result<(), BootstrapError> {
-    if secret.expose().chars().count() < MIN_ADMIN_CLIENT_SECRET_CHARS {
-        return Err(BootstrapError(WEAK_ADMIN_CLIENT_SECRET.into()));
-    }
     if [management::CLIENT_ID, admin_cli::CLIENT_ID].contains(&client_id.as_str()) {
         return Err(BootstrapError(BUILT_IN_ADMIN_CLIENT.into()));
     }

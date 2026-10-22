@@ -2,7 +2,7 @@ mod common;
 
 use axum::http::StatusCode;
 use chrono::Utc;
-use common::{Harness, REALM, TENANT, admin_path};
+use common::{Harness, REALM, TENANT, TEST_HASHING, admin_path};
 use kc_crypto::verify_password;
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
@@ -331,6 +331,67 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     assert_eq!(events[0].operation, AdminOperation::Action);
     assert_eq!(events[0].resource, AdminResource::User);
     assert_eq!(events[0].resource_path, format!("users/{user}/password"));
+    assert_eq!(events[0].representation, None);
+}
+
+#[tokio::test]
+async fn password_hashes_are_imported_when_a_verifier_takes_them() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    harness
+        .put(
+            &admin_path("/settings/events"),
+            &admin,
+            json!({"adminEvents": {"includeRepresentation": true}}),
+        )
+        .await;
+    let user = create(&harness, &admin, json!({"username": "jane"})).await;
+    let path = admin_path(&format!("/users/{user}/password-hash"));
+    let hash = TEST_HASHING.hash("imported horse battery").unwrap();
+
+    let imported = harness
+        .put(
+            &path,
+            &admin,
+            json!({"hash": hash.as_phc(), "temporary": true}),
+        )
+        .await;
+    assert_eq!(imported.status, StatusCode::NO_CONTENT, "{}", imported.body);
+    let read = harness
+        .get(&admin_path(&format!("/users/{user}")), &admin)
+        .await;
+    assert_eq!(read.body["requiredActions"], json!([UPDATE_PASSWORD]));
+
+    let unsupported = harness.put(&path, &admin, json!({"hash": "$md5$eA"})).await;
+    assert_eq!(unsupported.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        unsupported.body["errors"],
+        json!([{"field": "hash", "message": "unsupportedPasswordHashMessage"}])
+    );
+    let malformed = harness.put(&path, &admin, json!({"hash": "plain"})).await;
+    assert_eq!(malformed.status, StatusCode::BAD_REQUEST);
+
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let credentials = tx
+        .credentials()
+        .list_for_user(realm.context(), user.parse::<UserId>().unwrap())
+        .await
+        .unwrap();
+    let CredentialData::Password(stored) = &credentials[0].data else {
+        panic!("expected a password");
+    };
+    assert!(verify_password(stored, "imported horse battery"));
+    let events = tx
+        .events()
+        .admin_events(realm.context(), &AdminEventQuery::default(), Page::first(1))
+        .await
+        .unwrap();
+    assert_eq!(
+        events[0].resource_path,
+        format!("users/{user}/password-hash")
+    );
     assert_eq!(events[0].representation, None);
 }
 

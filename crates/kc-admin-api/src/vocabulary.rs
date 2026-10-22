@@ -19,6 +19,7 @@ pub mod segment {
     pub const USERS: &str = "users";
     pub const COUNT: &str = "count";
     pub const PASSWORD: &str = "password";
+    pub const PASSWORD_HASH: &str = "password-hash";
     pub const EVENTS: &str = "events";
     pub const CREDENTIALS: &str = "credentials";
     pub const PROFILE: &str = "profile";
@@ -62,6 +63,7 @@ pub mod capture {
 /// Message keys of field errors that are not policy violations.
 pub mod message {
     pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
+    pub const UNSUPPORTED_PASSWORD_HASH: &str = "unsupportedPasswordHashMessage";
 }
 
 /// JSON members named in field errors.
@@ -84,6 +86,7 @@ pub mod field {
     pub const REQUIRED_ACTIONS: &str = "requiredActions";
     pub const PARENT_ID: &str = "parentId";
     pub const PASSWORD: &str = "password";
+    pub const HASH: &str = "hash";
     pub const PATTERN: &str = "pattern";
     pub const MAX_LENGTH: &str = "maxLength";
     pub const MAX: &str = "max";

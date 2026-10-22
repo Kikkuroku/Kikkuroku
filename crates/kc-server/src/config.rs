@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use figment::Figment;
 use figment::providers::{Env, Format, Serialized, Toml};
-use kc_model::{ClientIdentifier, Secret, TenantName, Username};
+use kc_model::{ClientIdentifier, ProvidedSecret, Secret, TenantName, Username};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -217,16 +217,12 @@ pub struct BootstrapConfig {
     pub admin_client: Option<AdminClientConfig>,
 }
 
-/// The bootstrap admin client. The secret needs at least
-/// [`MIN_ADMIN_CLIENT_SECRET_CHARS`] characters: it reaches every tenant and is stored as a
-/// plain digest.
+/// The bootstrap admin client.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminClientConfig {
     pub client_id: ClientIdentifier,
-    pub secret: Secret,
+    pub secret: ProvidedSecret,
 }
-
-pub const MIN_ADMIN_CLIENT_SECRET_CHARS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
