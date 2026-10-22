@@ -107,7 +107,7 @@ pub struct OidcRepresentation {
     /// Compared exactly.
     pub redirect_uris: BTreeSet<Url>,
     pub post_logout_redirect_uris: BTreeSet<Url>,
-    /// `also_redirect_uris` allows the redirect URIs after logout too (Keycloak's `+`).
+    /// `also_redirect_uris` allows the redirect URIs after logout too.
     #[serde(default)]
     pub post_logout_redirects: PostLogoutRedirectsRepresentation,
     /// `None`: the origins of the redirect URIs.

@@ -74,6 +74,7 @@ async fn clients_choose_their_access_token_profile() {
                 "oidc": {
                     "redirectUris": ["https://legacy.example.com/callback"],
                     "accessTokenProfile": "keycloak_compatible",
+                    "postLogoutRedirects": "also_redirect_uris",
                 },
             }),
         )
@@ -87,6 +88,14 @@ async fn clients_choose_their_access_token_profile() {
     assert_eq!(
         stored.oidc().unwrap().access_token_profile,
         kc_model::AccessTokenProfile::KeycloakCompatible
+    );
+    assert_eq!(
+        created.body["oidc"]["postLogoutRedirects"],
+        "also_redirect_uris"
+    );
+    assert_eq!(
+        stored.oidc().unwrap().post_logout_redirects,
+        kc_model::PostLogoutRedirects::AlsoRedirectUris
     );
 }
 

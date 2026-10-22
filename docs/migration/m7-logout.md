@@ -76,7 +76,8 @@
   and must equal one of its `post_logout_redirect_uris` exactly (`PostLogoutRedirectUriMismatch`):
   no wildcards, no resolution against the root URL. `state` is only returned on the redirect.
   Keycloak's `+` (the redirect URIs count too) is the typed setting
-  `post_logout_redirects: AlsoRedirectUris`, not a magic list entry.
+  `post_logout_redirects: AlsoRedirectUris` (admin API:
+  `oidc.postLogoutRedirects: "also_redirect_uris"`), not a magic list entry.
 - `ui_locales` keeps the valid tags in order and drops the rest.
 - Confirmation: the session ends without asking when the hint names the browser's session, or
   when the browser has none and the hint names one. Any other browser session needs the user's

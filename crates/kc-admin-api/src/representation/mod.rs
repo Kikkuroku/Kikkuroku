@@ -20,7 +20,8 @@ use serde::{Deserialize, Serialize};
 pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation, AppliedClient,
     BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientRepresentation,
-    ClientResponse, ClientSecretResponse, OidcRepresentation, ScopeBindingRepresentation,
+    ClientResponse, ClientSecretResponse, OidcRepresentation, PostLogoutRedirectsRepresentation,
+    ScopeBindingRepresentation,
 };
 pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
 pub use self::group::GroupRepresentation;

@@ -149,7 +149,7 @@ pub enum PostLogoutRedirects {
     /// Only the post-logout redirect URIs.
     #[default]
     Listed,
-    /// Also the redirect URIs (Keycloak's `+`).
+    /// Also the redirect URIs.
     AlsoRedirectUris,
 }
 
