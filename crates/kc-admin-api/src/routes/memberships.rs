@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use futures::future::try_join_all;
+use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::AdminResource;
 
 use super::groups::{self, GroupPath};
@@ -39,22 +39,23 @@ async fn list(
         .groups()
         .get_many(request.context(), &ids)
         .await?;
-    let represented = try_join_all(
+    let represented: Vec<GroupRepresentation> = stream::iter(
         groups
             .iter()
-            .filter(|group| group.organization_id.is_none())
-            .map(|group| {
-                let request = &request;
-                async move {
-                    let path = request
-                        .tx
-                        .groups()
-                        .path(request.context(), group.id)
-                        .await?;
-                    Ok::<_, AdminError>(GroupRepresentation::from(group).with_path(path))
-                }
-            }),
+            .filter(|group| group.organization_id.is_none()),
     )
+    .then(|group| {
+        let request = &request;
+        async move {
+            let path = request
+                .tx
+                .groups()
+                .path(request.context(), group.id)
+                .await?;
+            Ok::<_, AdminError>(GroupRepresentation::from(group).with_path(path))
+        }
+    })
+    .try_collect()
     .await?;
     request.close().await?;
     Ok(Json(represented))

@@ -197,6 +197,43 @@ async fn changes_are_recorded_as_admin_events_when_the_realm_stores_them() {
         .await;
     let refused = harness.get(&admin_path("/admin-events"), &user_admin).await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let future = harness
+        .get(
+            &admin_path("/admin-events?from=2999-01-01T00:00:00Z"),
+            &admin,
+        )
+        .await;
+    assert_eq!(future.body["items"], json!([]));
+    let stranger = harness
+        .get(
+            &admin_path(&format!(
+                "/admin-events?actor={}",
+                kc_model::UserId::generate()
+            )),
+            &admin,
+        )
+        .await;
+    assert_eq!(stranger.body["items"], json!([]));
+
+    let realm_manager = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_REALM])
+        .await;
+    let disabled = json!({"adminEvents": {"includeRepresentation": false}});
+    let tampering = harness
+        .put(
+            &admin_path("/settings/events"),
+            &realm_manager,
+            disabled.clone(),
+        )
+        .await;
+    assert_eq!(tampering.status, StatusCode::FORBIDDEN);
+    let events_manager = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_EVENTS])
+        .await;
+    let changed = harness
+        .put(&admin_path("/settings/events"), &events_manager, disabled)
+        .await;
+    assert_eq!(changed.status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -229,8 +266,13 @@ async fn login_events_are_listed_newest_first_and_filtered() {
     let items = logins.body["items"].as_array().unwrap();
     assert_eq!(items.len(), 2);
     assert!(items[0]["time"].as_str() > items[1]["time"].as_str());
-    let errors = harness
+    let user_admin = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_USERS])
+        .await;
+    let refused = harness.get(&admin_path("/events"), &user_admin).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let logouts = harness
         .get(&admin_path("/events?kind=logout"), &admin)
         .await;
-    assert_eq!(errors.body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(logouts.body["items"].as_array().unwrap().len(), 1);
 }

@@ -136,6 +136,19 @@ async fn confidential_clients_get_a_secret_once_and_a_service_account() {
         .await;
     assert_eq!(served.status, StatusCode::OK);
     assert_eq!(served.body["username"], "service-account-backend");
+    let public = harness
+        .post(&admin_path("/clients"), &admin, public_client("spa"))
+        .await;
+    let none = harness
+        .get(
+            &admin_path(&format!(
+                "/clients/{}/service-account-user",
+                public.body["id"].as_str().unwrap()
+            )),
+            &admin,
+        )
+        .await;
+    assert_eq!(none.status, StatusCode::NOT_FOUND);
 
     let updated = harness
         .put(

@@ -4,6 +4,7 @@ use axum::{Json, Router};
 use chrono::TimeDelta;
 use kc_core::service_account;
 use kc_crypto::generate_secret;
+use kc_model::vocabulary::admin_cli;
 use kc_model::{
     AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
     UserId,
@@ -24,7 +25,7 @@ use crate::state::AdminState;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
 use crate::vocabulary::{capture, field, segment};
 
-const BUILT_IN: &str = "the realm-management client cannot be deleted or renamed";
+const BUILT_IN: &str = "built-in clients cannot be deleted or renamed";
 const NO_SECRET: &str = "the client does not authenticate with a secret";
 const GRACE_TOO_LONG: &str = "exceeds the longest grace period";
 
@@ -68,18 +69,26 @@ pub(super) fn routes() -> Router<AdminState> {
         )
 }
 
-/// The user acting for the client in the client credentials grant.
+/// The user acting for the client in the client credentials grant; not found while the client
+/// does not use that grant, even when an account was kept from earlier.
 async fn service_account_user(
     request: AdminRequest<ViewClients>,
     Ids(path): Ids<ClientPath>,
 ) -> Result<Json<UserRepresentation>, AdminError> {
     let client = find(&request, path.client).await?;
-    let account = request
-        .tx
-        .users()
-        .get_service_account(request.context(), client.id)
-        .await?
-        .ok_or_else(AdminError::not_found)?;
+    let uses_service_account = client
+        .oidc()
+        .is_some_and(|oidc| oidc.grant_types.contains(&GrantType::ClientCredentials));
+    let account = if uses_service_account {
+        request
+            .tx
+            .users()
+            .get_service_account(request.context(), client.id)
+            .await?
+    } else {
+        None
+    }
+    .ok_or_else(AdminError::not_found)?;
     request.close().await?;
     Ok(Json(UserRepresentation::from(&account)))
 }
@@ -159,7 +168,7 @@ async fn update(
     Body(body): Body<ClientRepresentation>,
 ) -> Result<Json<ClientResponse>, AdminError> {
     let existing = find(&request, path.client).await?;
-    if is_management(&existing) && body.client_id != existing.client_id {
+    if is_built_in(&existing) && body.client_id != existing.client_id {
         return Err(AdminError::conflict(BUILT_IN));
     }
     let (secret, hash) = generate_secret()?;
@@ -182,7 +191,7 @@ async fn remove(
     Ids(path): Ids<ClientPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.client).await?;
-    if is_management(&existing) {
+    if is_built_in(&existing) {
         return Err(AdminError::conflict(BUILT_IN));
     }
     request
@@ -253,8 +262,9 @@ async fn rotate_secret(
     }))
 }
 
-fn is_management(client: &Client) -> bool {
-    client.client_id == management_client_id()
+/// `realm-management` holds the admin roles and `admin-cli` lets administrators sign in.
+fn is_built_in(client: &Client) -> bool {
+    client.client_id == management_client_id() || client.client_id.as_str() == admin_cli::CLIENT_ID
 }
 
 /// Creates the service account of a client using the client credentials grant, unless it
