@@ -284,6 +284,17 @@ async fn client_credentials_issue_an_access_token_for_the_service_account() {
     let token: AccessToken = verify(&response.access_token, f.keys().await.as_ref()).unwrap();
     assert_eq!(token.azp, Some(compatible.client_id.clone()));
     assert_eq!(token.typ, Some(TokenUse::Bearer));
+    let payload = response.access_token.split('.').nth(1).unwrap();
+    let wire: Value = serde_json::from_slice(
+        &data_encoding::BASE64URL_NOPAD
+            .decode(payload.as_bytes())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (&wire["azp"], &wire["typ"]),
+        (&json!("backend"), &json!("Bearer"))
+    );
 }
 
 #[tokio::test]

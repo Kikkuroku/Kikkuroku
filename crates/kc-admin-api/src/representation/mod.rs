@@ -18,9 +18,9 @@ use kc_model::realm::SignatureAlgorithm;
 use serde::{Deserialize, Serialize};
 
 pub use self::client::{
-    AccessTokenFormatRepresentation, AppliedClient, BackchannelLogoutRepresentation,
-    ClientAuthenticationRepresentation, ClientRepresentation, ClientResponse, ClientSecretResponse,
-    OidcRepresentation, ScopeBindingRepresentation,
+    AccessTokenFormatRepresentation, AccessTokenProfileRepresentation, AppliedClient,
+    BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientRepresentation,
+    ClientResponse, ClientSecretResponse, OidcRepresentation, ScopeBindingRepresentation,
 };
 pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
 pub use self::group::GroupRepresentation;
