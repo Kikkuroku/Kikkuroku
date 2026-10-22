@@ -1,36 +1,65 @@
 use futures::{TryStreamExt, stream};
-use kc_model::RealmContext;
-use kc_storage::{StorageResult, TenantTransaction};
+use kc_core::{PasswordChange, change_password};
+use kc_crypto::PasswordHashing;
+use kc_model::{Realm, Timestamp};
+use kc_storage::TenantTransaction;
 
 use super::plan::Step;
+use crate::error::{AdminError, policy_error};
+use crate::vocabulary::document as member;
 
-/// Performs `steps` in order within `tx`, stopping at the first failure.
-pub async fn apply(
-    tx: &dyn TenantTransaction,
-    realm: RealmContext,
-    steps: Vec<Step>,
-) -> StorageResult<()> {
+/// Where an import is performed: the transaction, the realm and how passwords are hashed.
+#[derive(Debug)]
+pub struct Target<'a> {
+    pub tx: &'a dyn TenantTransaction,
+    pub realm: &'a Realm,
+    pub hashing: PasswordHashing,
+    pub now: Timestamp,
+}
+
+/// Performs `steps` in order, stopping at the first failure.
+pub async fn apply(target: &Target<'_>, steps: Vec<Step>) -> Result<(), AdminError> {
     stream::iter(steps.into_iter().map(Ok))
-        .try_for_each(|step| step.run(tx, realm))
+        .try_for_each(|step| step.run(target))
         .await
 }
 
 impl Step {
-    async fn run(self, tx: &dyn TenantTransaction, realm: RealmContext) -> StorageResult<()> {
+    async fn run(self, target: &Target<'_>) -> Result<(), AdminError> {
+        let tx = target.tx;
+        let realm = target.realm.context();
         match self {
-            Self::CreateClientScope(scope) => tx.client_scopes().create(scope).await.map(drop),
-            Self::CreateRole(role) => tx.roles().create(role).await.map(drop),
-            Self::CreateClient(client) => tx.clients().create(client).await.map(drop),
-            Self::CreateUser(user) => tx.users().create(user).await.map(drop),
-            Self::UpdateRole(role) => tx.roles().update(role).await.map(drop),
-            Self::UpdateClientScope(scope) => tx.client_scopes().update(scope).await.map(drop),
-            Self::UpdateClient(client) => tx.clients().update(client).await.map(drop),
-            Self::CreateGroup(group) => tx.groups().create(group).await.map(drop),
+            Self::CreateClientScope(scope) => tx.client_scopes().create(scope).await.map(drop)?,
+            Self::CreateRole(role) => tx.roles().create(role).await.map(drop)?,
+            Self::CreateClient(client) => tx.clients().create(client).await.map(drop)?,
+            Self::CreateUser(user) => tx.users().create(user).await.map(drop)?,
+            Self::UpdateRole(role) => tx.roles().update(role).await.map(drop)?,
+            Self::UpdateClientScope(scope) => tx.client_scopes().update(scope).await.map(drop)?,
+            Self::UpdateClient(client) => tx.clients().update(client).await.map(drop)?,
+            Self::CreateGroup(group) => tx.groups().create(group).await.map(drop)?,
             Self::CreateCredential(credential) => {
-                tx.credentials().create(credential).await.map(drop)
+                tx.credentials().create(credential).await.map(drop)?;
             }
-            Self::GrantRole { user, role } => tx.users().grant_role(realm, user, role).await,
-            Self::JoinGroup { user, group } => tx.users().join_group(realm, user, group).await,
+            Self::SetPassword { user, password } => {
+                let change = PasswordChange {
+                    policy: &target.realm.credentials.password,
+                    hashing: target.hashing,
+                    now: target.now,
+                };
+                change_password(tx, &user, password.expose(), change)
+                    .await?
+                    .map_err(|violations| {
+                        AdminError::validation(
+                            violations
+                                .into_iter()
+                                .map(|violation| policy_error(member::PASSWORD, violation))
+                                .collect(),
+                        )
+                    })?;
+            }
+            Self::GrantRole { user, role } => tx.users().grant_role(realm, user, role).await?,
+            Self::JoinGroup { user, group } => tx.users().join_group(realm, user, group).await?,
         }
+        Ok(())
     }
 }

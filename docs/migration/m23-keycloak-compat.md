@@ -59,26 +59,31 @@ no groups and no validators.
 
 ## Realm import
 
-`POST /admin/realms` takes a Keycloak realm export (`RealmRepresentation`) and replays it as
-native calls, in this order:
+`POST /admin/realms` takes a Keycloak realm export (`RealmRepresentation`), translates it into a
+native realm document (M9, `docs/migration/m9-export-import.md`) and imports that through
+`POST /admin/v1/realm-imports?strategy=skip`: the realm and everything in it are created in one
+transaction, so an import either completes or leaves nothing behind.
 
-1. The realm: `realm`, `displayName`, `enabled`, `sslRequired` (`all`, anything else is
-   `external`), `organizationsEnabled`.
-2. Client scopes the realm lacks, OpenID Connect only (`include.in.token.scope`,
-   `display.on.consent.screen`, `consent.screen.text`).
-3. Realm roles the realm lacks (description, attributes).
-4. Clients the realm lacks, as `POST /clients` takes them, written secrets included. `account`,
-   `account-console`, `broker` and `security-admin-console` have no counterpart and are left
-   out with their roles; references to their roles are dropped.
-5. Client roles of the imported clients, then the composites of realm and client roles.
-6. Groups with their subgroups, attributes and role mappings.
-7. Users as `POST /users` creates them (exported password hashes included), then their role
-   mappings; a user with `serviceAccountClientId` stands for that client's service account and
-   only gets its role mappings.
+| Keycloak export | Realm document |
+|-----------------|----------------|
+| `realm`, `displayName`, `enabled`, `sslRequired` (`all`, anything else is `external`), `organizationsEnabled` | `realm` |
+| `clientScopes` of OpenID Connect (`include.in.token.scope`, `display.on.consent.screen`, `consent.screen.text`) | `clientScopes`, without mappers |
+| `roles.realm` with `composites` | `roles` |
+| `clients` as `POST /clients` takes them, with written secrets, and `roles.client` | `clients` with their `roles`; default and optional client scopes by name |
+| users with `serviceAccountClientId` | `serviceAccountRoles` of that client |
+| `groups` with `subGroups`, attributes and role mappings | `groups` |
+| `users` with credentials (exported PBKDF2/Argon2 hashes, or plain `value`s), required actions, groups and role mappings | `users`; plain passwords are checked against the new realm's password policy and hashed by the server |
 
-Roles a reference names must exist after these steps, else the import answers with the error of
-the failing call. When any step fails, the realm is deleted again, so an import either completes
-or leaves nothing behind.
+`account`, `account-console`, `broker` and `security-admin-console` have no counterpart and are
+left out with their roles, and references to their roles are dropped. `realm-management` and
+`admin-cli` come with every new realm and are kept as they are; so are the blueprint's client
+scopes and roles. Errors of the native import name the member of the translated document, e.g.
+`clients[1].roles[0].composites`.
+
+Differences to the previous call-by-call import:
+- A confidential client needs its secret in the export; no secret nobody would see is
+  generated.
+- A client's default or optional scope must be one of the export's client scopes or the realm's.
 
 Not imported yet: realm settings (token lifespans, sessions, login switches, password policy,
 brute force, events), protocol mappers of clients and client scopes, scope mappings, identity
@@ -86,4 +91,3 @@ providers, user federation, flows, the user profile component, organizations, an
 `realm-management` roles Keycloak has but keycloak-rs does not (`create-client`,
 `view-identity-providers`, `manage-identity-providers`, `view-authorization`,
 `manage-authorization`): mappings to them fail the import.
-

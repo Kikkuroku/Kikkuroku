@@ -787,7 +787,7 @@ fn keycloak_export(realm: &str, client_secret: &str) -> Value {
             {"clientId": "web", "publicClient": true, "redirectUris": ["https://app.example.com/cb"]},
             {"clientId": "account", "publicClient": true},
             {"clientId": "broker", "publicClient": false},
-            {"clientId": "realm-management", "bearerOnly": true},
+            {"clientId": "realm-management", "bearerOnly": true, "publicClient": false},
             {"clientId": "admin-cli", "publicClient": true},
             {"clientId": "security-admin-console", "publicClient": true},
         ],

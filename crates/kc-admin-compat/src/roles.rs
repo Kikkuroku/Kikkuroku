@@ -8,6 +8,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use futures::{TryStreamExt, stream};
 use kc_admin_api::representation::{RoleRepresentation, UserRepresentation};
+use kc_admin_api::transfer::{RoleDocument, RoleRefs};
 use kc_model::{Attributes, RoleName};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -43,16 +44,19 @@ pub(crate) struct KcRole {
 }
 
 impl KcRole {
-    /// The role `name` of the owner a link falls back to.
-    pub(crate) fn named(name: &str) -> Self {
-        Self {
-            name: Some(name.to_owned()),
-            ..Self::default()
-        }
-    }
-
-    pub(crate) fn name(&self) -> Option<&str> {
-        self.name.as_deref()
+    /// The role as a realm document holds it, with `composites`.
+    pub(crate) fn into_document(self, composites: RoleRefs) -> Result<RoleDocument, CompatError> {
+        let name = self
+            .name
+            .as_deref()
+            .and_then(|name| RoleName::parse(name).ok())
+            .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, NO_NAME))?;
+        Ok(RoleDocument {
+            name,
+            description: self.description,
+            attributes: self.attributes.unwrap_or_default(),
+            composites,
+        })
     }
 
     fn of(role: RoleRepresentation, realm: &str) -> Self {
@@ -367,19 +371,6 @@ pub(crate) async fn role_path_of(
         .into_iter()
         .chain(role.id.map(|id| id.to_string()))
         .chain(rest.iter().map(|part| (*part).to_owned()))
-        .collect())
-}
-
-/// The names of `owner`'s roles.
-pub(crate) async fn role_names(
-    native: &Native,
-    owner: &Owner,
-) -> Result<BTreeSet<String>, CompatError> {
-    let roles: Vec<RoleRepresentation> =
-        native.collect(&parts(&owner.roles()), &[], 0, None).await?;
-    Ok(roles
-        .into_iter()
-        .map(|role| role.name.to_string())
         .collect())
 }
 

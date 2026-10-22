@@ -10,7 +10,10 @@ use futures::{TryStreamExt, stream};
 use kc_admin_api::representation::{
     Count, GroupRepresentation, UserOriginRepresentation, UserRepresentation,
 };
-use kc_model::{Alias, Attributes};
+use kc_admin_api::transfer::{
+    HashedPassword, PasswordDocument, PlainPassword, RoleRefs, UserDocument,
+};
+use kc_model::{Alias, Attributes, Secret, SecretHash, Username};
 use serde::{Deserialize, Serialize};
 
 use crate::credentials::{KcCredential, NativePassword};
@@ -21,6 +24,7 @@ use crate::vocabulary;
 use crate::vocabulary::{DEFAULT_MAX_RESULTS, SEPARATOR, capture, param, segment};
 
 const UNKNOWN_ACTION: &str = "unknown required action";
+const INVALID_USERNAME: &str = "a user needs a valid username";
 
 /// Keycloak's `UserRepresentation`, as far as applications use it. Unknown members are ignored.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -429,6 +433,31 @@ impl KcUser {
             .collect()
     }
 
+    /// The user as a realm document holds it, with its role mappings.
+    pub(crate) fn into_document(self, roles: RoleRefs) -> Result<UserDocument, CompatError> {
+        let password = self.password()?.map(password_document).transpose()?;
+        let groups = self.groups.iter().cloned().collect();
+        let native = self.into_native()?;
+        let username = native
+            .username
+            .as_deref()
+            .and_then(|username| Username::parse(username).ok())
+            .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, INVALID_USERNAME))?;
+        Ok(UserDocument {
+            username,
+            email: native.email,
+            email_verified: native.email_verified,
+            first_name: native.first_name,
+            last_name: native.last_name,
+            enabled: native.enabled,
+            attributes: native.attributes,
+            required_actions: native.required_actions,
+            password,
+            roles,
+            groups,
+        })
+    }
+
     /// The native representation of a new user.
     fn into_native(self) -> Result<UserRepresentation, CompatError> {
         Ok(UserRepresentation {
@@ -468,5 +497,20 @@ impl KcUser {
             required_actions,
             ..current
         })
+    }
+}
+
+fn password_document(password: NativePassword) -> Result<PasswordDocument, CompatError> {
+    match password {
+        NativePassword::Plain {
+            password,
+            temporary,
+        } => Ok(PasswordDocument::Plain(PlainPassword {
+            value: Secret::new(password),
+            temporary,
+        })),
+        NativePassword::Hashed { hash, temporary } => SecretHash::from_phc(hash)
+            .map(|hash| PasswordDocument::Hashed(HashedPassword { hash, temporary }))
+            .map_err(|err| CompatError::status(StatusCode::BAD_REQUEST, &err.to_string())),
     }
 }

@@ -68,6 +68,7 @@ fn outline(steps: &[Step]) -> Vec<String> {
             Step::UpdateClient(client) => format!("scope mappings of {}", client.client_id),
             Step::CreateGroup(group) => format!("create group {}", group.name),
             Step::CreateCredential(_) => "create password".to_owned(),
+            Step::SetPassword { .. } => "set password".to_owned(),
             Step::GrantRole { .. } => "grant role".to_owned(),
             Step::JoinGroup { .. } => "join group".to_owned(),
         })
@@ -223,8 +224,8 @@ fn unknown_references_and_invalid_entities_are_field_errors() {
                 "protocolMappers": {"x": {"mapping": {"type": "hardcoded_role", "role": {"name": "ghost"}}}}}],
             "roles": [{"name": "admin", "composites": {"clients": {"nowhere": ["x"]}}}],
             "clients": [
-                {"clientId": "backend", "authentication": {"method": "client_secret"},
-                 "oidc": {"grantTypes": ["client_credentials"]}},
+                {"clientId": "backend", "authentication": {"method": "client_secret", "secret": SECRET},
+                 "oidc": {"grantTypes": ["client_credentials"]}, "clientScopes": {"ghost": "default"}},
                 {"clientId": "web", "oidc": {"redirectUris": ["https://shop.example.com/cb"]},
                  "clientScopes": {"missing": "default"},
                  "serviceAccountRoles": {"realm": ["admin"]}},
@@ -240,7 +241,7 @@ fn unknown_references_and_invalid_entities_are_field_errors() {
         [
             "clientScopes[0].protocolMappers.x.mapping.role",
             "roles[0].composites",
-            "clients[0].authentication",
+            "clients[0].clientScopes",
             "clients[1].clientScopes",
             "clients[1].serviceAccountRoles",
             "users[0].password.hash",
@@ -302,4 +303,58 @@ fn entities_the_realm_holds_are_refused_or_skipped_with_what_they_nest() {
         serde_json::to_value(&plan.skipped).unwrap(),
         json!([{"kind": "client", "clientId": "web"}, {"kind": "group", "path": "/staff"}])
     );
+}
+
+#[test]
+fn plain_passwords_follow_the_realm_policy_and_are_hashed_later() {
+    let base = snapshot();
+    let policy = kc_model::realm::PasswordPolicy {
+        min_length: std::num::NonZeroU32::new(10),
+        not_username: true,
+        ..base.realm.credentials.password.clone()
+    };
+    let snapshot = Snapshot {
+        realm: Realm {
+            credentials: kc_model::realm::CredentialPolicies {
+                password: policy,
+                ..base.realm.credentials.clone()
+            },
+            ..base.realm.clone()
+        },
+        ..base
+    };
+    let weak = planned(
+        &json!({"users": [{"username": "jane", "password": {"value": "jane"}}]}),
+        &snapshot,
+        ImportStrategy::Fail,
+    )
+    .unwrap_err();
+    assert_eq!(
+        fields(&weak),
+        ["users[0].password.value", "users[0].password.value"]
+    );
+    assert_eq!(weak[0].message, "invalidPasswordMinLengthMessage");
+
+    let plan = planned(
+        &json!({"users": [{"username": "jane", "password": {"value": "correct horse battery"}}]}),
+        &snapshot,
+        ImportStrategy::Fail,
+    )
+    .unwrap();
+    assert_eq!(outline(&plan.steps), ["create user jane", "set password"]);
+}
+
+#[test]
+fn documents_carry_the_secrets_of_their_clients() {
+    let client = |authentication: Value| {
+        serde_json::from_value::<RealmDocument>(json!({
+            "version": 1,
+            "realm": {"name": "shop"},
+            "clients": [{"clientId": "backend", "authentication": authentication}],
+        }))
+    };
+    assert!(client(json!({"method": "client_secret"})).is_err());
+    let document = client(json!({"method": "client_secret", "secret": SECRET})).unwrap();
+    let written = serde_json::to_value(&document).unwrap();
+    assert_eq!(written["clients"][0]["authentication"]["secret"], SECRET);
 }

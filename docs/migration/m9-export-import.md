@@ -39,17 +39,21 @@ Rules:
   leaves out what the document nests below it (a client's roles, a group's subgroups). Keys must
   not repeat within the document. A new realm already holds the blueprint's clients
   (`realm-management`, `admin-cli`), roles and scopes, so documents naming them need `skip`.
-- A client authenticating with a secret must carry it (`authentication.secret`, at least 32
-  characters); imports never generate secrets nobody would see.
-- Passwords move as PHC hashes a built-in verifier takes (`password.hash`); `temporary` adds
-  `update-password`. Imported users get neither the realm's default required actions nor its
-  default groups: the document says what they hold.
+- A client authenticating with a secret must carry it (`{"method": "client_secret", "secret"}`,
+  at least 32 characters); imports never generate secrets nobody would see. Unlike the admin
+  API's representation, a document keeps the secret when it is written.
+- Passwords move as `{"hash"}`, a PHC hash a built-in verifier takes, or as `{"value"}` in plain
+  text, which the realm's password policy checks while planning and the server hashes with its
+  configured parameters while applying; `temporary` adds `update-password`. Imported users get
+  neither the realm's default required actions nor its default groups: the document says what
+  they hold.
 - Users are matched by `username`; in realms using e-mails as usernames a clash shows up as a
   conflict when the import is applied.
 
 ## Not done yet
 
-YAML documents and their JSON Schema, export, importing into an existing realm (partial import
-with an authorization of its own), updates and `overwrite`/prune, users in batches, realm
-settings beyond `RealmRepresentation`, identity providers, flows, organizations, the startup
-import directory and `kc-server export|import`, tenant export.
+YAML documents and their JSON Schema, export (and with it secret hashes for clients), importing
+into an existing realm (partial import with an authorization of its own), updates and
+`overwrite`/prune, users in batches, realm settings beyond `RealmRepresentation`, identity
+providers, flows, organizations, the startup import directory and `kc-server export|import`,
+tenant export.

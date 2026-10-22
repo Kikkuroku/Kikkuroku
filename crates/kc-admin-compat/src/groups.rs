@@ -37,16 +37,6 @@ pub(crate) struct KcGroup {
     attributes: Option<kc_model::Attributes>,
 }
 
-impl KcGroup {
-    pub(crate) fn new(name: &str, attributes: kc_model::Attributes) -> Self {
-        Self {
-            name: Some(name.to_owned()),
-            attributes: Some(attributes),
-            ..Self::default()
-        }
-    }
-}
-
 impl From<GroupRepresentation> for KcGroup {
     fn from(group: GroupRepresentation) -> Self {
         Self {

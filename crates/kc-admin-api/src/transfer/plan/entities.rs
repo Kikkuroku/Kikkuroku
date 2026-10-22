@@ -1,25 +1,28 @@
 use std::collections::BTreeSet;
 
-use kc_core::service_account;
 use kc_core::user_profile::{NewUser, ProfileTarget};
+use kc_core::{password_violations, service_account};
 use kc_crypto::verifiable_password_hash;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Alias, Client, ClientId, ClientScope, ClientScopeId, Credential, CredentialData, CredentialId,
     GrantType, Group, GroupId, GroupName, MapperContainer, RealmContext, Role, RoleContainer,
-    RoleId, Timestamp, User, UserId,
+    RoleId, Secret, Timestamp, User, UserId,
 };
 
 use super::names::Names;
 use super::select::GroupInput;
 use super::{both, derived_name, within};
-use crate::error::{FieldError, FieldErrors};
+use crate::error::{FieldError, FieldErrors, policy_error, validated};
 use crate::representation::{
     ClientRepresentation, ClientScopeRepresentation, GroupRepresentation, RoleRepresentation,
     UserRepresentation,
 };
-use crate::transfer::document::{ClientDocument, ClientScopeDocument, RoleDocument, UserDocument};
+use crate::transfer::document::{
+    ClientDocument, ClientScopeDocument, HashedPassword, PasswordDocument, PlainPassword,
+    RoleDocument, UserDocument,
+};
 use crate::transfer::snapshot::{GroupPath, Snapshot};
 use crate::vocabulary::{derivation, document as member, message, separator};
 
@@ -42,6 +45,11 @@ impl Context<'_> {
     fn field(base: &str, member: &str) -> String {
         [base, separator::FIELD, member].concat()
     }
+}
+
+pub(super) enum PlannedPassword {
+    Hashed(Credential),
+    Plain(Secret),
 }
 
 pub(super) struct PlannedScope {
@@ -73,7 +81,7 @@ pub(super) struct PlannedGroup {
 
 pub(super) struct PlannedUser {
     pub(super) user: User,
-    pub(super) credential: Option<Credential>,
+    pub(super) password: Option<PlannedPassword>,
     pub(super) roles: BTreeSet<RoleId>,
     pub(super) groups: BTreeSet<GroupId>,
 }
@@ -163,7 +171,7 @@ impl Context<'_> {
             name: document.name.clone(),
             description: document.description.clone(),
             enabled: document.enabled,
-            authentication: document.authentication.clone(),
+            authentication: document.authentication.clone().into(),
             oidc: document.oidc.clone(),
             root_url: document.root_url.clone(),
             home_url: document.home_url.clone(),
@@ -284,7 +292,7 @@ impl Context<'_> {
         let temporary = document
             .password
             .as_ref()
-            .is_some_and(|password| password.temporary);
+            .is_some_and(PasswordDocument::temporary);
         let required_actions = document
             .required_actions
             .iter()
@@ -314,34 +322,16 @@ impl Context<'_> {
             &self.snapshot.enabled_actions,
         )
         .map_err(|errors| within(field, errors));
-        let credential = document
-            .password
-            .as_ref()
-            .map(|password| {
-                if verifiable_password_hash(&password.hash) {
-                    Ok(Credential::new(
-                        CredentialId::derived(id, derivation::PASSWORD),
-                        self.realm(),
-                        id,
-                        CredentialData::Password(password.hash.clone()),
-                        self.now,
-                    ))
-                } else {
-                    let at = [
-                        field,
-                        separator::FIELD,
-                        member::PASSWORD,
-                        separator::FIELD,
-                        member::HASH,
-                    ]
-                    .concat();
-                    Err(vec![FieldError::new(
-                        at,
-                        message::UNSUPPORTED_PASSWORD_HASH,
-                    )])
-                }
-            })
-            .transpose();
+        let password_field = Self::field(field, member::PASSWORD);
+        let password = match (&document.password, &user) {
+            (None, _) | (Some(PasswordDocument::Plain(_)), Err(_)) => Ok(None),
+            (Some(PasswordDocument::Hashed(hashed)), _) => {
+                self.hashed_password(&password_field, id, hashed).map(Some)
+            }
+            (Some(PasswordDocument::Plain(plain)), Ok(user)) => {
+                self.plain_password(&password_field, user, plain).map(Some)
+            }
+        };
         let roles = self
             .names
             .roles(&document.roles, &Self::field(field, member::ROLES));
@@ -356,14 +346,59 @@ impl Context<'_> {
                 })
                 .and_then(|path| self.names.group(&path, raw, &groups_field))
         }));
-        let ((user, credential), (roles, groups)) =
-            both(both(user, credential), both(roles, groups))?;
+        let ((user, password), (roles, groups)) = both(both(user, password), both(roles, groups))?;
         Ok(PlannedUser {
             user,
-            credential,
+            password,
             roles,
             groups: groups.into_iter().collect(),
         })
+    }
+}
+
+impl Context<'_> {
+    fn hashed_password(
+        &self,
+        field: &str,
+        user: UserId,
+        hashed: &HashedPassword,
+    ) -> Result<PlannedPassword, FieldErrors> {
+        if verifiable_password_hash(&hashed.hash) {
+            Ok(PlannedPassword::Hashed(Credential::new(
+                CredentialId::derived(user, derivation::PASSWORD),
+                self.realm(),
+                user,
+                CredentialData::Password(hashed.hash.clone()),
+                self.now,
+            )))
+        } else {
+            Err(vec![FieldError::new(
+                Self::field(field, member::HASH),
+                message::UNSUPPORTED_PASSWORD_HASH,
+            )])
+        }
+    }
+
+    /// A password the realm's policy accepts for `user`, hashed when the import is applied.
+    fn plain_password(
+        &self,
+        field: &str,
+        user: &User,
+        plain: &PlainPassword,
+    ) -> Result<PlannedPassword, FieldErrors> {
+        let at = Self::field(field, member::VALUE);
+        let password = plain.value.expose();
+        let errors: FieldErrors = password
+            .is_empty()
+            .then(|| FieldError::new(&at, message::MISSING_PASSWORD))
+            .into_iter()
+            .chain(
+                password_violations(&self.snapshot.realm.credentials.password, password, user)
+                    .into_iter()
+                    .map(|violation| policy_error(&at, violation)),
+            )
+            .collect();
+        validated(PlannedPassword::Plain(plain.value.clone()), errors)
     }
 }
 

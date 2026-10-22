@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::{
-    Alias, Attributes, ClientIdentifier, GroupName, MapperName, RoleName, ScopeName, SecretHash,
-    Username,
+    Alias, Attributes, ClientIdentifier, GroupName, MapperName, ProvidedSecret, RoleName,
+    ScopeName, Secret, SecretHash, Username,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 use crate::representation::{
@@ -131,8 +132,7 @@ pub struct RoleDocument {
     pub composites: RoleRefs,
 }
 
-/// A client with its roles, mappers and scope mappings. A client authenticating with a secret
-/// carries it as `authentication.secret`.
+/// A client with its roles, mappers and scope mappings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientDocument {
@@ -144,7 +144,7 @@ pub struct ClientDocument {
     #[serde(default = "yes")]
     pub enabled: bool,
     #[serde(default)]
-    pub authentication: ClientAuthenticationRepresentation,
+    pub authentication: ClientAuthenticationDocument,
     #[serde(default)]
     pub oidc: OidcRepresentation,
     #[serde(default)]
@@ -167,6 +167,44 @@ pub struct ClientDocument {
     /// Roles of the service account; only for clients using the client credentials grant.
     #[serde(default, skip_serializing_if = "RoleRefs::is_empty")]
     pub service_account_roles: RoleRefs,
+}
+
+/// How a client authenticates. Unlike the admin API's representation, a document carries the
+/// secret of a client using one.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "method",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    rename_all_fields = "camelCase"
+)]
+pub enum ClientAuthenticationDocument {
+    #[default]
+    #[serde(rename = "none")]
+    Public,
+    /// At least 32 characters.
+    ClientSecret { secret: ProvidedSecret },
+    PrivateKeyJwt {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks_uri: Option<Url>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks: Option<Value>,
+    },
+}
+
+impl From<ClientAuthenticationDocument> for ClientAuthenticationRepresentation {
+    fn from(authentication: ClientAuthenticationDocument) -> Self {
+        match authentication {
+            ClientAuthenticationDocument::Public => Self::Public,
+            ClientAuthenticationDocument::ClientSecret { secret } => Self::ClientSecret {
+                previous_secret_expires_at: None,
+                secret: Some(secret),
+            },
+            ClientAuthenticationDocument::PrivateKeyJwt { jwks_uri, jwks } => {
+                Self::PrivateKeyJwt { jwks_uri, jwks }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -212,12 +250,38 @@ pub struct UserDocument {
     pub groups: BTreeSet<String>,
 }
 
-/// A password hashed elsewhere, in PHC string format; only hashes a built-in verifier takes.
+/// A user's password: `{"hash"}` hashed elsewhere, or `{"value"}` in plain text, which the
+/// realm's password policy checks and the server hashes on import.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PasswordDocument {
+    Hashed(HashedPassword),
+    Plain(PlainPassword),
+}
+
+impl PasswordDocument {
+    /// The user must change the password at the next login.
+    pub fn temporary(&self) -> bool {
+        match self {
+            Self::Hashed(password) => password.temporary,
+            Self::Plain(password) => password.temporary,
+        }
+    }
+}
+
+/// A password hash in PHC string format; only hashes a built-in verifier takes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PasswordDocument {
+pub struct HashedPassword {
     pub hash: SecretHash,
-    /// The user must change the password at the next login.
+    #[serde(default)]
+    pub temporary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlainPassword {
+    pub value: Secret,
     #[serde(default)]
     pub temporary: bool,
 }

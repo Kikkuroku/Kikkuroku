@@ -1,22 +1,29 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use kc_admin_api::representation::{
     ClientScopeRepresentation, ConsentRepresentation, RealmRepresentation, TlsRequired,
 };
-use kc_model::{Attributes, RealmName, ScopeName};
+use kc_admin_api::transfer::{
+    ClientDocument, ClientScopeDocument, FormatVersion, GroupDocument, RealmDocument, RoleDocument,
+    RoleRefs, UserDocument,
+};
+use kc_model::vocabulary::{admin_cli, management};
+use kc_model::{Attributes, ClientIdentifier, GroupName, RealmName, RoleName, ScopeName};
 use serde::Deserialize;
 
-use super::{ClientIds, internal_client_id};
 use crate::clients::KcClient;
 use crate::error::CompatError;
-use crate::groups::KcGroup;
-use crate::roles::{KcRole, Owner};
+use crate::roles::KcRole;
 use crate::users::KcUser;
 use crate::vocabulary::{attribute, client, import};
 
 const INVALID_REALM: &str = "invalid realm name";
 const INVALID_SCOPE: &str = "invalid client scope name";
+const INVALID_ROLE: &str = "invalid role name";
+const INVALID_CLIENT: &str = "invalid client id";
+const INVALID_GROUP: &str = "invalid group name";
+const UNKNOWN_CLIENT: &str = "a service account names an unknown client";
 
 /// Keycloak's `RealmRepresentation`, the parts an import moves in. Unknown members are ignored.
 #[derive(Debug, Deserialize)]
@@ -65,7 +72,7 @@ pub(crate) struct KcRoles {
     pub(crate) client: BTreeMap<String, Vec<KcRoleImport>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct KcRoleImport {
     #[serde(flatten)]
     pub(crate) role: KcRole,
@@ -180,59 +187,187 @@ impl KcClientScope {
     }
 }
 
-impl KcRoleImport {
-    pub(crate) fn name(&self) -> Option<&str> {
-        self.role.name()
+impl KcRealmImport {
+    /// The realm document of this export: what keycloak-rs can take, Keycloak's own clients,
+    /// their roles and references to them left out. Service accounts become the roles of their
+    /// clients.
+    pub(crate) fn into_document(self) -> Result<RealmDocument, CompatError> {
+        let realm = self.native_realm()?;
+        let client_scopes = self
+            .client_scopes
+            .iter()
+            .filter(|scope| scope.is_openid_connect())
+            .map(KcClientScope::to_document)
+            .collect::<Result<_, _>>()?;
+        let roles = documents(self.roles.realm)?;
+        let (accounts, users): (Vec<KcUserImport>, Vec<KcUserImport>) = self
+            .users
+            .into_iter()
+            .partition(|user| user.service_account_client_id.is_some());
+        let service_accounts = service_accounts(accounts)?;
+        let clients = client_documents(self.clients, &self.roles.client, &service_accounts)?;
+        let groups = self
+            .groups
+            .into_iter()
+            .map(KcGroupImport::into_document)
+            .collect::<Result<_, _>>()?;
+        let users = users
+            .into_iter()
+            .map(|user| user.user.into_document(user.roles.into_refs()?))
+            .collect::<Result<Vec<UserDocument>, _>>()?;
+        Ok(RealmDocument {
+            version: FormatVersion::V1,
+            realm,
+            client_scopes,
+            roles,
+            clients,
+            groups,
+            users,
+        })
+    }
+}
+
+/// The clients of Keycloak's export apart from Keycloak's own and the blueprint's, which every
+/// new realm has already, with their roles and the roles of their service accounts; every
+/// service account must belong to one of them.
+fn client_documents(
+    clients: Vec<KcClient>,
+    roles: &BTreeMap<String, Vec<KcRoleImport>>,
+    service_accounts: &BTreeMap<String, RoleRefs>,
+) -> Result<Vec<ClientDocument>, CompatError> {
+    let kept: Vec<KcClient> = clients
+        .into_iter()
+        .filter(|client| {
+            client
+                .client_id()
+                .is_some_and(|id| !is_keycloak_only(id) && !is_built_in(id))
+        })
+        .collect();
+    let known: BTreeSet<&str> = kept.iter().filter_map(KcClient::client_id).collect();
+    if service_accounts
+        .keys()
+        .any(|client| !known.contains(client.as_str()))
+    {
+        return Err(CompatError::status(StatusCode::BAD_REQUEST, UNKNOWN_CLIENT));
+    }
+    kept.into_iter()
+        .map(|client| {
+            let client_id = client.client_id().unwrap_or_default().to_owned();
+            let client_roles = roles.get(&client_id).cloned().unwrap_or_default();
+            let account = service_accounts
+                .get(&client_id)
+                .cloned()
+                .unwrap_or_default();
+            client.into_document(documents(client_roles)?, account)
+        })
+        .collect()
+}
+
+/// The role mappings of the service accounts by their client's `clientId`; those of
+/// Keycloak's own clients are left out.
+fn service_accounts(
+    accounts: Vec<KcUserImport>,
+) -> Result<BTreeMap<String, RoleRefs>, CompatError> {
+    accounts
+        .into_iter()
+        .filter_map(|account| {
+            account
+                .service_account_client_id
+                .filter(|client| !is_keycloak_only(client))
+                .map(|client| account.roles.into_refs().map(|roles| (client, roles)))
+        })
+        .collect()
+}
+
+fn documents(roles: Vec<KcRoleImport>) -> Result<Vec<RoleDocument>, CompatError> {
+    roles
+        .into_iter()
+        .map(|role| {
+            let composites = role.composites.unwrap_or_default().into_refs()?;
+            role.role.into_document(composites)
+        })
+        .collect()
+}
+
+impl KcClientScope {
+    fn to_document(&self) -> Result<ClientScopeDocument, CompatError> {
+        let native = self.to_native()?;
+        Ok(ClientScopeDocument {
+            name: native.name,
+            description: native.description,
+            consent: native.consent,
+            include_in_token_scope: native.include_in_token_scope,
+            protocol_mappers: BTreeMap::new(),
+            scope_mappings: RoleRefs::default(),
+        })
     }
 }
 
 impl RoleNames {
-    /// The names by the owner of the roles; roles of Keycloak-only clients are left out, other
-    /// clients must be in `clients`.
-    pub(crate) fn by_owner(
-        &self,
-        clients: &ClientIds,
-    ) -> Result<Vec<(Owner, Vec<KcRole>)>, CompatError> {
-        let realm = (!self.realm.is_empty()).then(|| Ok((Owner::Realm, named(&self.realm))));
-        let client = self
-            .client
-            .iter()
-            .filter(|(client_id, _)| !is_keycloak_only(client_id))
-            .map(|(client_id, names)| client_roles(clients, client_id, names));
-        realm.into_iter().chain(client).collect()
+    fn into_refs(self) -> Result<RoleRefs, CompatError> {
+        role_refs(&self.realm, self.client)
     }
 }
 
-/// The roles `names` of the client `client_id`, which the realm must have.
-fn client_roles(
-    clients: &ClientIds,
-    client_id: &str,
-    names: &[String],
-) -> Result<(Owner, Vec<KcRole>), CompatError> {
-    let id = internal_client_id(clients, client_id)?;
-    Ok((Owner::Client(id.to_owned()), named(names)))
+impl KcRoleMappings {
+    fn into_refs(self) -> Result<RoleRefs, CompatError> {
+        role_refs(&self.realm_roles, self.client_roles)
+    }
 }
 
-impl From<KcRoleMappings> for RoleNames {
-    fn from(mappings: KcRoleMappings) -> Self {
-        Self {
-            realm: mappings.realm_roles,
-            client: mappings.client_roles,
-        }
-    }
+/// Roles by natural key from Keycloak's role names; roles of Keycloak's own clients are left
+/// out.
+fn role_refs(
+    realm: &[String],
+    clients: BTreeMap<String, Vec<String>>,
+) -> Result<RoleRefs, CompatError> {
+    let realm = role_names(realm)?;
+    let clients = clients
+        .into_iter()
+        .filter(|(client, _)| !is_keycloak_only(client))
+        .map(|(client, names)| {
+            let client = ClientIdentifier::parse(&client)
+                .map_err(|_| CompatError::status(StatusCode::BAD_REQUEST, INVALID_CLIENT))?;
+            Ok((client, role_names(&names)?))
+        })
+        .collect::<Result<_, CompatError>>()?;
+    Ok(RoleRefs { realm, clients })
+}
+
+fn role_names(names: &[String]) -> Result<BTreeSet<RoleName>, CompatError> {
+    names
+        .iter()
+        .map(|name| {
+            RoleName::parse(name)
+                .map_err(|_| CompatError::status(StatusCode::BAD_REQUEST, INVALID_ROLE))
+        })
+        .collect()
 }
 
 impl KcGroupImport {
-    pub(crate) fn group(&self) -> KcGroup {
-        KcGroup::new(&self.name, self.attributes.clone())
+    fn into_document(self) -> Result<GroupDocument, CompatError> {
+        let name = GroupName::parse(&self.name)
+            .map_err(|_| CompatError::status(StatusCode::BAD_REQUEST, INVALID_GROUP))?;
+        Ok(GroupDocument {
+            name,
+            description: None,
+            attributes: self.attributes,
+            roles: self.roles.into_refs()?,
+            sub_groups: self
+                .sub_groups
+                .into_iter()
+                .map(Self::into_document)
+                .collect::<Result<_, _>>()?,
+        })
     }
+}
+
+/// The clients of the blueprint, which the import keeps as they are.
+fn is_built_in(client_id: &str) -> bool {
+    [management::CLIENT_ID, admin_cli::CLIENT_ID].contains(&client_id)
 }
 
 /// Keycloak's own clients without a counterpart here.
 pub(crate) fn is_keycloak_only(client_id: &str) -> bool {
     import::KEYCLOAK_ONLY_CLIENTS.contains(&client_id)
-}
-
-fn named(names: &[String]) -> Vec<KcRole> {
-    names.iter().map(|name| KcRole::named(name)).collect()
 }

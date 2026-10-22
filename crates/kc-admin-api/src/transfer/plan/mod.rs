@@ -11,7 +11,7 @@ mod steps;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Client, ClientIdentifier, ClientScope, Credential, Group, GroupId, Role, RoleId, RoleName,
-    ScopeName, Timestamp, User, UserId, Username,
+    ScopeName, Secret, Timestamp, User, UserId, Username,
 };
 use serde::{Deserialize, Serialize};
 
@@ -54,8 +54,19 @@ pub enum Step {
     UpdateClient(Client),
     CreateGroup(Group),
     CreateCredential(Credential),
-    GrantRole { user: UserId, role: RoleId },
-    JoinGroup { user: UserId, group: GroupId },
+    /// A password in plain text, checked against the realm's policy already, to be hashed.
+    SetPassword {
+        user: User,
+        password: Secret,
+    },
+    GrantRole {
+        user: UserId,
+        role: RoleId,
+    },
+    JoinGroup {
+        user: UserId,
+        group: GroupId,
+    },
 }
 
 /// A document entity by natural key.

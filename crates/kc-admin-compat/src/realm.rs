@@ -76,7 +76,7 @@ async fn read(Ctx(native): Ctx) -> Result<Json<KcRealm>, CompatError> {
 }
 
 async fn list(TenantCtx(tenant): TenantCtx) -> Result<Json<Vec<KcRealm>>, CompatError> {
-    let realms: Vec<Value> = tenant.collect(&[], &[], 0, None).await?;
+    let realms: Vec<Value> = tenant.realms().collect(&[], &[], 0, None).await?;
     Ok(Json(realms.iter().map(kc_realm).collect()))
 }
 
@@ -85,7 +85,10 @@ async fn remove(
     Path(params): Path<BTreeMap<String, String>>,
 ) -> Result<StatusCode, CompatError> {
     let realm = params.get(param::REALM).map_or("", String::as_str);
-    tenant.empty(Method::DELETE, &[realm], None::<&()>).await
+    tenant
+        .realms()
+        .empty(Method::DELETE, &[realm], None::<&()>)
+        .await
 }
 
 fn kc_realm(realm: &Value) -> KcRealm {
