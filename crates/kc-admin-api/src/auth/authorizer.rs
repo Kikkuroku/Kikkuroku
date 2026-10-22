@@ -56,10 +56,8 @@ mod tests {
     #[test]
     fn realm_admins_reach_their_realm_only() {
         let admin = actor(Reach::Realm, [AdminRole::RealmAdmin]);
-        let own = AdminTarget { realm: admin.realm };
-        let sibling = AdminTarget {
-            realm: admin.realm.tenant().realm(RealmId::generate()),
-        };
+        let own = AdminTarget::Realm(admin.realm);
+        let sibling = AdminTarget::Realm(admin.realm.tenant().realm(RealmId::generate()));
         assert!(RoleAuthorizer::decide(&admin, VIEW_USERS, &own).is_ok());
         assert_eq!(
             RoleAuthorizer::decide(&admin, VIEW_USERS, &sibling),
@@ -70,12 +68,9 @@ mod tests {
     #[test]
     fn tenant_admins_reach_every_realm_of_their_tenant() {
         let admin = actor(Reach::Tenant, [AdminRole::Manage(AdminArea::Users)]);
-        let sibling = AdminTarget {
-            realm: admin.realm.tenant().realm(RealmId::generate()),
-        };
-        let foreign = AdminTarget {
-            realm: TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
-        };
+        let sibling = AdminTarget::Realm(admin.realm.tenant().realm(RealmId::generate()));
+        let foreign =
+            AdminTarget::Realm(TenantContext::new(TenantId::generate()).realm(RealmId::generate()));
         assert!(RoleAuthorizer::decide(&admin, VIEW_USERS, &sibling).is_ok());
         assert!(RoleAuthorizer::decide(&admin, VIEW_USERS, &foreign).is_err());
         let operator = AdminActor {
@@ -86,11 +81,30 @@ mod tests {
     }
 
     #[test]
+    fn only_tenant_and_system_admins_reach_a_tenant() {
+        const MANAGE_REALMS: AdminAction = AdminAction::Manage(AdminArea::Realms);
+        let realm_admin = actor(Reach::Realm, [AdminRole::RealmAdmin]);
+        let own_tenant = AdminTarget::Tenant(realm_admin.realm.tenant());
+        assert!(RoleAuthorizer::decide(&realm_admin, MANAGE_REALMS, &own_tenant).is_err());
+        let tenant_admin = AdminActor {
+            reach: Reach::Tenant,
+            ..realm_admin.clone()
+        };
+        assert!(RoleAuthorizer::decide(&tenant_admin, MANAGE_REALMS, &own_tenant).is_ok());
+        let other = AdminTarget::Tenant(TenantContext::new(TenantId::generate()));
+        assert!(RoleAuthorizer::decide(&tenant_admin, MANAGE_REALMS, &other).is_err());
+        let user_admin = AdminActor {
+            reach: Reach::Tenant,
+            roles: BTreeSet::from([AdminRole::Manage(AdminArea::Users)]),
+            ..realm_admin
+        };
+        assert!(RoleAuthorizer::decide(&user_admin, MANAGE_REALMS, &own_tenant).is_err());
+    }
+
+    #[test]
     fn roles_must_cover_the_action() {
         let viewer = actor(Reach::Realm, [AdminRole::View(AdminArea::Clients)]);
-        let target = AdminTarget {
-            realm: viewer.realm,
-        };
+        let target = AdminTarget::Realm(viewer.realm);
         assert!(RoleAuthorizer::decide(&viewer, VIEW_USERS, &target).is_err());
         assert!(
             RoleAuthorizer::decide(&viewer, AdminAction::View(AdminArea::Clients), &target).is_ok()
@@ -101,14 +115,7 @@ mod tests {
         );
         let nobody = actor(Reach::AllTenants, BTreeSet::new());
         assert!(
-            RoleAuthorizer::decide(
-                &nobody,
-                VIEW_USERS,
-                &AdminTarget {
-                    realm: nobody.realm
-                }
-            )
-            .is_err()
+            RoleAuthorizer::decide(&nobody, VIEW_USERS, &AdminTarget::Realm(nobody.realm)).is_err()
         );
     }
 }

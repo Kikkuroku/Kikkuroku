@@ -323,8 +323,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Pagination and filters: opaque cursors, page-size limit, `next` links — offsets
       (`first`/`max`, limit 1000, `next`) are done, cursors are open
 - [ ] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, committed and diffed in CI
-- [ ] Realms: create (blueprint + default keys), read, update per setting group, delete —
-      read, update and seven setting groups are done
+- [x] Realms: create (blueprint + default keys), read, update per setting group, delete — on
+      tenant-scoped requests (`Scope` for realms and tenants)
+- [ ] Admin events for tenant-level changes (realm creation and deletion)
 - [ ] Clients: CRUD, secret rotation (shown once), service account, scope bindings, scope
       mappings, typed protocol mappers; client initial access tokens — CRUD, rotation,
       automatic service accounts and scope bindings by id are done

@@ -25,23 +25,25 @@ impl AdminRole {
         Self::Manage(AdminArea::Events),
     ];
 
-    /// The role's name in the `realm-management` client.
-    pub const fn name(self) -> &'static str {
+    /// The role's name in the `realm-management` client; `None` for areas only `realm-admin`
+    /// covers.
+    pub const fn name(self) -> Option<&'static str> {
         match self {
-            Self::RealmAdmin => role::REALM_ADMIN,
-            Self::View(AdminArea::Realm) => role::VIEW_REALM,
-            Self::Manage(AdminArea::Realm) => role::MANAGE_REALM,
-            Self::View(AdminArea::Clients) => role::VIEW_CLIENTS,
-            Self::Manage(AdminArea::Clients) => role::MANAGE_CLIENTS,
-            Self::View(AdminArea::Users) => role::VIEW_USERS,
-            Self::Manage(AdminArea::Users) => role::MANAGE_USERS,
-            Self::View(AdminArea::Events) => role::VIEW_EVENTS,
-            Self::Manage(AdminArea::Events) => role::MANAGE_EVENTS,
+            Self::RealmAdmin => Some(role::REALM_ADMIN),
+            Self::View(AdminArea::Realm) => Some(role::VIEW_REALM),
+            Self::Manage(AdminArea::Realm) => Some(role::MANAGE_REALM),
+            Self::View(AdminArea::Clients) => Some(role::VIEW_CLIENTS),
+            Self::Manage(AdminArea::Clients) => Some(role::MANAGE_CLIENTS),
+            Self::View(AdminArea::Users) => Some(role::VIEW_USERS),
+            Self::Manage(AdminArea::Users) => Some(role::MANAGE_USERS),
+            Self::View(AdminArea::Events) => Some(role::VIEW_EVENTS),
+            Self::Manage(AdminArea::Events) => Some(role::MANAGE_EVENTS),
+            Self::View(AdminArea::Realms) | Self::Manage(AdminArea::Realms) => None,
         }
     }
 
     pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|role| role.name() == name)
+        Self::ALL.into_iter().find(|role| role.name() == Some(name))
     }
 
     pub fn grants(self, action: AdminAction) -> bool {
@@ -63,7 +65,7 @@ mod tests {
     #[test]
     fn names_round_trip() {
         for role in AdminRole::ALL {
-            assert_eq!(AdminRole::parse(role.name()), Some(role));
+            assert_eq!(role.name().and_then(AdminRole::parse), Some(role));
         }
         assert_eq!(AdminRole::parse("offline_access"), None);
     }

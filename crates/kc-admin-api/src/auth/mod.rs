@@ -8,7 +8,7 @@ use std::fmt;
 use std::net::IpAddr;
 
 use async_trait::async_trait;
-use kc_model::{ClientId, RealmContext, UserId};
+use kc_model::{ClientId, RealmContext, TenantContext, UserId};
 
 pub use self::authorizer::RoleAuthorizer;
 pub use self::role::AdminRole;
@@ -24,6 +24,8 @@ pub enum AdminArea {
     Users,
     /// Login and admin events.
     Events,
+    /// The realms of a tenant: creating, listing and deleting them.
+    Realms,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -60,8 +62,8 @@ pub struct AdminActor {
 impl AdminActor {
     pub fn reaches(&self, target: &AdminTarget) -> bool {
         match self.reach {
-            Reach::Realm => self.realm == target.realm,
-            Reach::Tenant => self.realm.tenant_id() == target.realm.tenant_id(),
+            Reach::Realm => *target == AdminTarget::Realm(self.realm),
+            Reach::Tenant => self.realm.tenant() == target.tenant(),
             Reach::AllTenants => true,
         }
     }
@@ -79,8 +81,20 @@ impl AdminActor {
 
 /// What an admin request operates on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AdminTarget {
-    pub realm: RealmContext,
+pub enum AdminTarget {
+    /// One realm and everything in it.
+    Realm(RealmContext),
+    /// A tenant as a whole: its realms.
+    Tenant(TenantContext),
+}
+
+impl AdminTarget {
+    pub const fn tenant(self) -> TenantContext {
+        match self {
+            Self::Realm(realm) => realm.tenant(),
+            Self::Tenant(tenant) => tenant,
+        }
+    }
 }
 
 /// The actor may not perform the action on the target.

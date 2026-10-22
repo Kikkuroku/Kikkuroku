@@ -23,6 +23,7 @@ tenant routes.
 
 | Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}`) |
 |----------|-----------------------------------------------|
+| `GET /admin/realms`, `POST /admin/realms`, `DELETE /admin/realms/{realm}` | `GET/POST /admin/v1/realms` (paged; a new realm comes from the blueprint with fresh keys), `DELETE /admin/v1/realms/{realm}`; only tokens of the tenant's or the system's admin realm with `realm-admin`; the admin realm cannot be deleted |
 | `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events,acr-levels}` |
 | `/clients`, `/clients/{id}` | same, ids are internal client ids; `clientId` filter |
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret?gracePeriodSeconds=` |
@@ -62,6 +63,13 @@ revocation, enabled client and user, `revoked_before` of realm, client and user)
 | the addressed realm | that realm |
 | the realm `master` of the addressed tenant (the tenant's admin realm) | every realm of the tenant |
 | the realm `master` of the system tenant (operators) | every realm of every tenant |
+
+Requests address a scope (`request::Scope`): one realm, or a tenant as a whole for its realms.
+Every scope goes through one pipeline — authenticate against the realms allowed to address it,
+open the tenant's transaction, load the scope, authorize the action on its target
+(`AdminTarget::Realm` or `AdminTarget::Tenant`). Realm tokens never reach a tenant target, so a
+realm's own admins cannot create or delete realms. Tenant-level changes record no admin events
+yet.
 
 This settles decision 1 for the admin API: Keycloak's `master` realm becomes the system
 tenant's admin realm, and each tenant may have its own admin realm called `master`. Tokens of

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::marker::PhantomData;
 use std::net::SocketAddr;
 
@@ -9,7 +10,8 @@ use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::Dispatch;
 use kc_model::{
-    AdminEvent, AdminOperation, AdminResource, EventId, Realm, RealmContext, RealmName, Timestamp,
+    AdminEvent, AdminOperation, AdminResource, EventId, Realm, RealmContext, RealmName, Tenant,
+    Timestamp,
 };
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -17,7 +19,7 @@ use serde::Serialize;
 use crate::auth::bearer::{Addressed, authenticate, bearer_token};
 use crate::auth::{AdminAction, AdminActor, AdminArea, AdminTarget};
 use crate::error::AdminError;
-use crate::state::AdminState;
+use crate::state::{AdminState, Tenancy};
 use crate::vocabulary::{param, separator};
 
 /// The action a handler performs, checked before it runs.
@@ -44,13 +46,132 @@ permissions! {
     ManageUsers => AdminAction::Manage(AdminArea::Users);
     ViewEvents => AdminAction::View(AdminArea::Events);
     ManageEvents => AdminAction::Manage(AdminArea::Events);
+    ViewRealms => AdminAction::View(AdminArea::Realms);
+    ManageRealms => AdminAction::Manage(AdminArea::Realms);
+}
+
+/// What an admin request addresses. Every scope goes through the same pipeline: the caller is
+/// authenticated before anything is looked up (so unauthenticated callers cannot tell which
+/// tenants and realms exist), then the scope is loaded within its tenant's transaction and the
+/// action is authorized on its target.
+pub(crate) trait Scope: Sized + Send {
+    /// The realm whose own tokens may address the scope; tokens of the tenant's and of the
+    /// system tenant's admin realms always may.
+    fn issuing_realm(params: &BTreeMap<String, String>, tenancy: &dyn Tenancy)
+    -> Option<RealmName>;
+
+    /// The addressed scope within its tenant.
+    fn load(
+        tx: &dyn TenantTransaction,
+        tenant: &Tenant,
+        params: &BTreeMap<String, String>,
+    ) -> impl Future<Output = Result<Self, AdminError>> + Send;
+
+    fn target(&self) -> AdminTarget;
+}
+
+/// One realm, named by the path; may be disabled, admins manage disabled realms too.
+impl Scope for Realm {
+    fn issuing_realm(params: &BTreeMap<String, String>, _: &dyn Tenancy) -> Option<RealmName> {
+        params
+            .get(param::REALM)
+            .and_then(|realm| RealmName::parse(realm).ok())
+    }
+
+    async fn load(
+        tx: &dyn TenantTransaction,
+        _: &Tenant,
+        params: &BTreeMap<String, String>,
+    ) -> Result<Self, AdminError> {
+        let name = params
+            .get(param::REALM)
+            .and_then(|realm| RealmName::parse(realm).ok())
+            .ok_or_else(AdminError::not_found)?;
+        tx.realms()
+            .get_by_name(&name)
+            .await?
+            .ok_or_else(AdminError::not_found)
+    }
+
+    fn target(&self) -> AdminTarget {
+        AdminTarget::Realm(self.context())
+    }
+}
+
+/// A whole tenant; only its admin realm's and the system's tokens reach it.
+impl Scope for Tenant {
+    fn issuing_realm(_: &BTreeMap<String, String>, tenancy: &dyn Tenancy) -> Option<RealmName> {
+        Some(tenancy.admin_realm().clone())
+    }
+
+    fn load(
+        _: &dyn TenantTransaction,
+        tenant: &Tenant,
+        _: &BTreeMap<String, String>,
+    ) -> impl Future<Output = Result<Self, AdminError>> + Send {
+        std::future::ready(Ok(tenant.clone()))
+    }
+
+    fn target(&self) -> AdminTarget {
+        AdminTarget::Tenant(self.context())
+    }
+}
+
+/// A request allowed to perform `P` on the scope `S`, with a transaction of its tenant.
+struct Authorized<S> {
+    state: AdminState,
+    scope: S,
+    tx: Box<dyn TenantTransaction>,
+    actor: AdminActor,
+    now: Timestamp,
+}
+
+async fn authorized<P: Permission, S: Scope>(
+    parts: &mut Parts,
+    state: &AdminState,
+) -> Result<Authorized<S>, AdminError> {
+    let Path(params) = Path::<BTreeMap<String, String>>::from_request_parts(parts, state)
+        .await
+        .map_err(|_| AdminError::not_found())?;
+    let host = parts.headers.get(HOST).and_then(|host| host.to_str().ok());
+    let tenant_name = state
+        .tenancy()
+        .tenant_name(host, &params)
+        .ok_or_else(AdminError::not_found)?;
+    let issuing_realm =
+        S::issuing_realm(&params, state.tenancy()).ok_or_else(AdminError::not_found)?;
+    let token = bearer_token(&parts.headers)?;
+    let ip_address = parts
+        .extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(address)| address.ip());
+    let now = Utc::now();
+    let addressed = Addressed {
+        tenant: &tenant_name,
+        realm: &issuing_realm,
+    };
+    let actor = authenticate(state, addressed, token, now, ip_address).await?;
+    let tenant = state
+        .enabled_tenant(&tenant_name)
+        .await?
+        .ok_or_else(AdminError::not_found)?;
+    let tx = state.store().begin(tenant.context()).await?;
+    let scope = S::load(tx.as_ref(), &tenant, &params).await?;
+    state
+        .authorizer()
+        .authorize(&actor, P::ACTION, &scope.target())
+        .await?;
+    Ok(Authorized {
+        state: state.clone(),
+        scope,
+        tx,
+        actor,
+        now,
+    })
 }
 
 /// An authenticated admin request allowed to perform `P` on the addressed realm, with a
 /// transaction bound to the realm's tenant.
-///
-/// The caller is authenticated before the addressed tenant and realm are looked up, so
-/// unauthenticated callers cannot tell which exist.
 pub(crate) struct AdminRequest<P> {
     pub(crate) state: AdminState,
     /// May be disabled: admins manage disabled realms too.
@@ -68,54 +189,66 @@ impl<P: Permission> FromRequestParts<AdminState> for AdminRequest<P> {
         parts: &mut Parts,
         state: &AdminState,
     ) -> Result<Self, Self::Rejection> {
-        let Path(params) = Path::<BTreeMap<String, String>>::from_request_parts(parts, state)
-            .await
-            .map_err(|_| AdminError::not_found())?;
-        let host = parts.headers.get(HOST).and_then(|host| host.to_str().ok());
-        let tenant_name = state
-            .tenancy()
-            .tenant_name(host, &params)
-            .ok_or_else(AdminError::not_found)?;
-        let realm_name = params
-            .get(param::REALM)
-            .and_then(|realm| RealmName::parse(realm).ok())
-            .ok_or_else(AdminError::not_found)?;
-        let token = bearer_token(&parts.headers)?;
-        let ip_address = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(address)| address.ip());
-        let now = Utc::now();
-        let addressed = Addressed {
-            tenant: &tenant_name,
-            realm: &realm_name,
-        };
-        let actor = authenticate(state, addressed, token, now, ip_address).await?;
-        let tenant = state
-            .enabled_tenant(&tenant_name)
-            .await?
-            .ok_or_else(AdminError::not_found)?;
-        let tx = state.store().begin(tenant.context()).await?;
-        let realm = tx
-            .realms()
-            .get_by_name(&realm_name)
-            .await?
-            .ok_or_else(AdminError::not_found)?;
-        let target = AdminTarget {
-            realm: realm.context(),
-        };
-        state
-            .authorizer()
-            .authorize(&actor, P::ACTION, &target)
-            .await?;
+        let Authorized {
+            state,
+            scope,
+            tx,
+            actor,
+            now,
+        } = authorized::<P, Realm>(parts, state).await?;
         Ok(Self {
-            state: state.clone(),
-            realm,
+            state,
+            realm: scope,
             tx,
             actor,
             now,
             permission: PhantomData,
         })
+    }
+}
+
+/// An authenticated admin request allowed to perform `P` on the addressed tenant as a whole,
+/// with a transaction bound to it.
+pub(crate) struct TenantRequest<P> {
+    pub(crate) state: AdminState,
+    pub(crate) tenant: Tenant,
+    pub(crate) tx: Box<dyn TenantTransaction>,
+    pub(crate) now: Timestamp,
+    permission: PhantomData<fn() -> P>,
+}
+
+impl<P: Permission> FromRequestParts<AdminState> for TenantRequest<P> {
+    type Rejection = AdminError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AdminState,
+    ) -> Result<Self, Self::Rejection> {
+        let Authorized {
+            state,
+            scope,
+            tx,
+            now,
+            ..
+        } = authorized::<P, Tenant>(parts, state).await?;
+        Ok(Self {
+            state,
+            tenant: scope,
+            tx,
+            now,
+            permission: PhantomData,
+        })
+    }
+}
+
+impl<P> TenantRequest<P> {
+    pub(crate) async fn commit(self) -> Result<(), AdminError> {
+        Ok(self.tx.commit().await?)
+    }
+
+    /// Ends a request that changed nothing.
+    pub(crate) async fn close(self) -> Result<(), AdminError> {
+        Ok(self.tx.rollback().await?)
     }
 }
 

@@ -10,7 +10,10 @@ use crate::request::{AdminRequest, Change, ManageRealm, REALM_PATH, ViewRealm};
 use crate::state::AdminState;
 
 pub(super) fn routes() -> Router<AdminState> {
-    Router::new().route(&realm_route(&[]), get(read).put(update))
+    Router::new().route(
+        &realm_route(&[]),
+        get(read).put(update).delete(super::realms::remove),
+    )
 }
 
 async fn read(request: AdminRequest<ViewRealm>) -> Result<Json<RealmRepresentation>, AdminError> {
