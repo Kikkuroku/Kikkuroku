@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::CompatError;
 use crate::groups::KcGroup;
 use crate::native::Native;
+use crate::vocabulary;
 use crate::vocabulary::{DEFAULT_MAX_RESULTS, SEPARATOR, capture, credential_type, param, segment};
 
 const UNKNOWN_ACTION: &str = "unknown required action";
@@ -48,6 +49,9 @@ pub(crate) struct KcUser {
     created_timestamp: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     federation_link: Option<String>,
+    /// Only when asked for with `userProfileMetadata=true`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    user_profile_metadata: Option<serde_json::Value>,
     /// Group paths to join; only on creation.
     #[serde(default, skip_serializing)]
     groups: Vec<String>,
@@ -204,12 +208,24 @@ async fn read(
     OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
     Path(path): Path<UserPath>,
+    Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<KcUser>, CompatError> {
     let native = Native::new(router, &uri, &headers, &path.realm);
     let user: UserRepresentation = native
         .expect(Method::GET, &[segment::USERS, &path.user], &[], None::<&()>)
         .await?;
-    Ok(Json(user.into()))
+    let wants_metadata = query
+        .get(vocabulary::profile::METADATA_PARAM)
+        .is_some_and(|value| value == vocabulary::attribute::TRUE);
+    let user_profile_metadata = if wants_metadata {
+        Some(crate::profile::metadata(&native, &path.user).await?)
+    } else {
+        None
+    };
+    Ok(Json(KcUser {
+        user_profile_metadata,
+        ..user.into()
+    }))
 }
 
 /// Creates the user, then sets its password and joins its groups; when a later step fails, the
@@ -461,6 +477,7 @@ impl From<UserRepresentation> for KcUser {
                     .collect(),
             ),
             created_timestamp: user.created_at.map(|at| at.timestamp_millis()),
+            user_profile_metadata: None,
             federation_link: match user.origin {
                 Some(UserOriginRepresentation::Federated { component }) => {
                     Some(component.to_string())

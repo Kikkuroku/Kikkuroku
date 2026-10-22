@@ -8,6 +8,7 @@ mod error;
 mod groups;
 mod mappings;
 mod native;
+mod profile;
 mod realm;
 mod roles;
 mod users;
@@ -27,5 +28,6 @@ pub fn router<S: Clone + Send + Sync + 'static>(native: Router, prefix: &str) ->
         .merge(mappings::routes(prefix))
         .merge(clients::routes(prefix))
         .merge(realm::routes(prefix))
+        .merge(profile::routes(prefix))
         .with_state(native)
 }
