@@ -211,3 +211,213 @@ async fn keycloak_clients_manage_users_through_the_compatible_api() {
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
     assert!(gone.body["errorMessage"].is_string());
 }
+
+fn id_of(location: Option<String>) -> String {
+    location.unwrap().rsplit('/').next().unwrap().to_owned()
+}
+
+fn names(listed: &Value) -> Vec<&str> {
+    listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item.get("name").or_else(|| item.get("username")))
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "roles, mappings and groups as a Keycloak client uses them"
+)]
+async fn keycloak_clients_manage_roles_mappings_and_groups() {
+    let server = Server::new().await;
+    let client = server
+        .call(
+            Method::POST,
+            &format!("{NATIVE}/clients"),
+            Some(json!({"clientId": "app", "oidc": {"redirectUris": ["https://app.example/cb"]}})),
+        )
+        .await;
+    assert_eq!(client.status, StatusCode::CREATED, "{}", client.body);
+    let client = client.body["id"].as_str().unwrap().to_owned();
+    let client_roles = format!("{KEYCLOAK}/clients/{client}/roles");
+
+    let viewer = server
+        .call(
+            Method::POST,
+            &client_roles,
+            Some(json!({"name": "viewer", "attributes": {"kind": ["read"]}})),
+        )
+        .await;
+    assert_eq!(viewer.status, StatusCode::CREATED, "{}", viewer.body);
+    assert!(viewer.location.unwrap().ends_with("/roles/viewer"));
+    let described = server
+        .call(
+            Method::PUT,
+            &format!("{client_roles}/viewer"),
+            Some(json!({"description": "Reads"})),
+        )
+        .await;
+    assert_eq!(
+        described.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        described.body
+    );
+    let read = server
+        .call(Method::GET, &format!("{client_roles}/viewer"), None)
+        .await;
+    assert_eq!(read.body["description"], "Reads");
+    assert_eq!(read.body["attributes"], json!({"kind": ["read"]}));
+    assert_eq!(read.body["clientRole"], true);
+
+    let operator = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/roles"),
+            Some(json!({"name": "operator"})),
+        )
+        .await;
+    assert_eq!(operator.status, StatusCode::CREATED, "{}", operator.body);
+    let composed = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/roles/operator/composites"),
+            Some(json!([{"name": "viewer", "clientRole": true, "containerId": client}])),
+        )
+        .await;
+    assert_eq!(composed.status, StatusCode::NO_CONTENT, "{}", composed.body);
+    let of_client = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/roles/operator/composites/clients/{client}"),
+            None,
+        )
+        .await;
+    assert_eq!(names(&of_client.body), ["viewer"]);
+    let of_realm = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/roles/operator/composites/realm"),
+            None,
+        )
+        .await;
+    assert_eq!(of_realm.body, json!([]));
+
+    let bob = id_of(
+        server
+            .call(
+                Method::POST,
+                &format!("{KEYCLOAK}/users"),
+                Some(json!({"username": "bob"})),
+            )
+            .await
+            .location,
+    );
+    let mappings = format!("{KEYCLOAK}/users/{bob}/role-mappings");
+    let granted = server
+        .call(
+            Method::POST,
+            &format!("{mappings}/clients/{client}"),
+            Some(json!([{"name": "viewer"}])),
+        )
+        .await;
+    assert_eq!(granted.status, StatusCode::NO_CONTENT, "{}", granted.body);
+    let all = server.call(Method::GET, &mappings, None).await;
+    assert_eq!(all.body["clientMappings"]["app"]["id"], client.as_str());
+    assert_eq!(
+        names(&all.body["clientMappings"]["app"]["mappings"]),
+        ["viewer"]
+    );
+    let holders = server
+        .call(Method::GET, &format!("{client_roles}/viewer/users"), None)
+        .await;
+    assert_eq!(names(&holders.body), ["bob"]);
+
+    let revoked = server
+        .call(
+            Method::DELETE,
+            &format!("{mappings}/clients/{client}"),
+            Some(json!([{"name": "viewer"}])),
+        )
+        .await;
+    assert_eq!(revoked.status, StatusCode::NO_CONTENT, "{}", revoked.body);
+    let realm_granted = server
+        .call(
+            Method::POST,
+            &format!("{mappings}/realm"),
+            Some(json!([{"name": "operator"}])),
+        )
+        .await;
+    assert_eq!(realm_granted.status, StatusCode::NO_CONTENT);
+    let direct = server
+        .call(Method::GET, &format!("{mappings}/clients/{client}"), None)
+        .await;
+    assert_eq!(direct.body, json!([]));
+    let effective = server
+        .call(
+            Method::GET,
+            &format!("{mappings}/clients/{client}/composite"),
+            None,
+        )
+        .await;
+    assert_eq!(names(&effective.body), ["viewer"]);
+
+    let root = id_of(
+        server
+            .call(
+                Method::POST,
+                &format!("{KEYCLOAK}/groups"),
+                Some(json!({"name": "root"})),
+            )
+            .await
+            .location,
+    );
+    let eu = id_of(
+        server
+            .call(
+                Method::POST,
+                &format!("{KEYCLOAK}/groups/{root}/children"),
+                Some(json!({"name": "eu"})),
+            )
+            .await
+            .location,
+    );
+    let by_path = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/group-by-path/root/eu"),
+            None,
+        )
+        .await;
+    assert_eq!(
+        (&by_path.body["id"], &by_path.body["path"]),
+        (&json!(eu), &json!("/root/eu"))
+    );
+    let parent = server
+        .call(Method::GET, &format!("{KEYCLOAK}/groups/{root}"), None)
+        .await;
+    assert_eq!(parent.body["subGroupCount"], 1);
+    let joined = server
+        .call(
+            Method::PUT,
+            &format!("{KEYCLOAK}/users/{bob}/groups/{eu}"),
+            None,
+        )
+        .await;
+    assert_eq!(joined.status, StatusCode::NO_CONTENT);
+    let members = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/groups/{eu}/members"),
+            None,
+        )
+        .await;
+    assert_eq!(names(&members.body), ["bob"]);
+    let top = server
+        .call(Method::GET, &format!("{KEYCLOAK}/groups"), None)
+        .await;
+    assert_eq!(names(&top.body), ["root"]);
+}

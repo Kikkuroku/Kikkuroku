@@ -813,8 +813,8 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
       and representations for users, groups, clients, client roles by name, role mappings,
       composites, credentials, admin events and the user profile; Keycloak semantics (`Location`
       on create, bare arrays, `first`/`max` without cap, partial `PUT`, `DELETE` with a body,
-      OAuth-style errors) *(users done: crate, in-process translation, feature
-      `keycloak-compat`; groups, clients, roles, events and user profile open)*
+      OAuth-style errors) *(users, groups, roles, composites and role mappings done: crate,
+      in-process translation, feature `keycloak-compat`; clients, events and user profile open)*
 - [ ] Differential tests: the same requests against Keycloak 26 (testcontainers) and keycloak-rs,
       responses compared
 - [ ] Import of a Keycloak realm JSON subset (clients with given secrets, scopes and mappers, roles
