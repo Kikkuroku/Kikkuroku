@@ -14,8 +14,9 @@ use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, hash_secret};
 use kc_model::vocabulary::management;
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, RealmId,
-    RealmName, RoleContainer, StoredSecret, Tenant, TenantId, TenantName, User, UserId, UserOrigin,
+    Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, ClientSession,
+    GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, SessionKind, StoredSecret,
+    Tenant, TenantId, TenantName, User, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::{AccessToken, Claims, StoredKeys, sign};
 use kc_storage::{Page, Store};
@@ -245,6 +246,74 @@ impl Harness {
         }
         let ring = KeyRing::load(&tx.keys().list(ctx).await.unwrap()).unwrap();
         tx.commit().await.unwrap();
+        self.signed(&tenant, &realm, &ring, client.client_id, None)
+    }
+
+    /// An access token of the user `user` of `tenant/realm`, issued in a new session to a new
+    /// client; `full_scope` is the client's.
+    pub async fn user_token(
+        &self,
+        tenant: &str,
+        realm: &str,
+        user: UserId,
+        full_scope: bool,
+    ) -> String {
+        let tenant = self.find_tenant(tenant).await;
+        let tx = self.store.begin(tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get_by_name(&realm.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let ctx = realm.context();
+        let client = tx
+            .clients()
+            .create(Client {
+                full_scope_allowed: full_scope,
+                ..Client::new(
+                    ClientId::generate(),
+                    ctx,
+                    format!("app-{}", ClientId::generate()).parse().unwrap(),
+                )
+            })
+            .await
+            .unwrap();
+        let now = Utc::now();
+        let session = tx
+            .user_sessions()
+            .create(UserSession::new(
+                UserSessionId::generate(),
+                ctx,
+                user,
+                SessionKind::Online,
+                now,
+                now + TOKEN_LIFESPAN,
+            ))
+            .await
+            .unwrap();
+        tx.client_sessions()
+            .put(ClientSession::new(
+                &session,
+                client.id,
+                now,
+                now + TOKEN_LIFESPAN,
+            ))
+            .await
+            .unwrap();
+        let ring = KeyRing::load(&tx.keys().list(ctx).await.unwrap()).unwrap();
+        tx.commit().await.unwrap();
+        self.signed(&tenant, &realm, &ring, client.client_id, Some(session.id))
+    }
+
+    fn signed(
+        &self,
+        tenant: &Tenant,
+        realm: &Realm,
+        ring: &KeyRing,
+        client_id: ClientIdentifier,
+        sid: Option<UserSessionId>,
+    ) -> String {
         let now = Utc::now();
         let claims = AccessToken {
             iss: self.tenancy.issuer(&tenant.name, &realm.name),
@@ -252,10 +321,10 @@ impl Harness {
             exp: (now + TOKEN_LIFESPAN).timestamp(),
             iat: now.timestamp(),
             jti: ClientId::generate().to_string(),
-            client_id: client.client_id,
+            client_id,
             azp: None,
             typ: None,
-            sid: None,
+            sid,
             scope: String::new(),
             act: None,
             claims: Claims::new(),

@@ -246,10 +246,12 @@ async fn members_join_and_leave_and_managed_members_go_with_the_organization() {
         .put(&member(&acme, &alice), &admin, Value::Null)
         .await;
     assert_eq!(again.status, StatusCode::NO_CONTENT);
-    assert_eq!(
-        join(&harness, &admin, &acme, &alice, "managed").await,
-        StatusCode::CONFLICT
-    );
+    for retyped in ["managed", "unmanaged"] {
+        assert_eq!(
+            join(&harness, &admin, &acme, &alice, retyped).await,
+            StatusCode::NO_CONTENT
+        );
+    }
     assert_eq!(
         join(&harness, &admin, &acme, &bob, "managed").await,
         StatusCode::NO_CONTENT
@@ -414,47 +416,51 @@ async fn service_accounts_cannot_join() {
 }
 
 #[tokio::test]
-async fn organizations_need_realm_roles_and_members_user_roles() {
+async fn organization_roles_cover_organizations_and_adding_members_needs_user_roles() {
     let harness = Harness::new().await;
     let admin = harness.admin().await;
     enable_organizations(&harness, &admin).await;
     let acme = organization(&harness, &admin, "Acme", "acme").await;
     let alice = created_id(&harness, &admin, "/users", json!({"username": "alice"})).await;
-    let users_admin = harness
-        .token(TENANT, REALM, &[role::VIEW_USERS, role::MANAGE_USERS])
-        .await;
-    let realm_viewer = harness.token(TENANT, REALM, &[role::VIEW_REALM]).await;
+    let token = async |roles: &[&str]| harness.token(TENANT, REALM, roles).await;
+    let viewer = token(&[role::VIEW_ORGANIZATIONS]).await;
+    let manager = token(&[role::MANAGE_ORGANIZATIONS]).await;
+    let member_admin = token(&[role::MANAGE_ORGANIZATIONS, role::MANAGE_USERS]).await;
+    let realm_admin = token(&[role::MANAGE_REALM]).await;
+    let users_admin = token(&[role::MANAGE_USERS]).await;
+    let organizations = admin_path("/organizations");
+    let members = admin_path(&format!("/organizations/{acme}/members"));
+    let alice_in_acme = member(&acme, &alice);
 
-    let listed = harness
-        .get(&admin_path("/organizations"), &realm_viewer)
-        .await;
+    let listed = harness.get(&organizations, &viewer).await;
     assert_eq!(aliases(&listed.body["items"]), ["acme"]);
-    let created = harness
-        .post(
-            &admin_path("/organizations"),
-            &realm_viewer,
-            json!({"name": "Globex", "alias": "globex"}),
-        )
-        .await;
-    assert_eq!(created.status, StatusCode::FORBIDDEN);
-    let not_users = harness
-        .get(
-            &admin_path(&format!("/organizations/{acme}/members")),
-            &realm_viewer,
-        )
-        .await;
-    assert_eq!(not_users.status, StatusCode::FORBIDDEN);
+    assert_eq!(harness.get(&members, &viewer).await.status, StatusCode::OK);
+    let globex = json!({"name": "Globex", "alias": "globex"});
+    for (token, expected) in [
+        (&viewer, StatusCode::FORBIDDEN),
+        (&realm_admin, StatusCode::FORBIDDEN),
+        (&manager, StatusCode::CREATED),
+    ] {
+        let created = harness.post(&organizations, token, globex.clone()).await;
+        assert_eq!(created.status, expected);
+    }
+    for token in [&realm_admin, &users_admin] {
+        let listed = harness.get(&organizations, token).await;
+        assert_eq!(listed.status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            harness.get(&members, token).await.status,
+            StatusCode::FORBIDDEN
+        );
+    }
 
-    let joined = harness
-        .put(
-            &admin_path(&format!("/organizations/{acme}/members/{alice}")),
-            &users_admin,
-            Value::Null,
-        )
-        .await;
-    assert_eq!(joined.status, StatusCode::NO_CONTENT);
-    let not_realm = harness
-        .delete(&admin_path(&format!("/organizations/{acme}")), &users_admin)
-        .await;
-    assert_eq!(not_realm.status, StatusCode::FORBIDDEN);
+    for (token, expected) in [
+        (&manager, StatusCode::FORBIDDEN),
+        (&users_admin, StatusCode::FORBIDDEN),
+        (&member_admin, StatusCode::NO_CONTENT),
+    ] {
+        let joined = harness.put(&alice_in_acme, token, Value::Null).await;
+        assert_eq!(joined.status, expected);
+    }
+    let left = harness.delete(&alice_in_acme, &manager).await;
+    assert_eq!(left.status, StatusCode::NO_CONTENT);
 }

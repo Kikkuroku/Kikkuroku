@@ -99,9 +99,50 @@ pub enum MembershipType {
     Managed,
 }
 
+/// What a member administers in its own organization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrganizationAdmin {
+    /// Reads the organization, its members and its groups.
+    View,
+    /// Also manages its groups and their members, removes members and appoints admins.
+    Manage,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrganizationMember {
     pub organization_id: OrganizationId,
     pub user_id: UserId,
     pub membership_type: MembershipType,
+    /// Set for members who administer the organization.
+    pub admin: Option<OrganizationAdmin>,
+}
+
+impl OrganizationMember {
+    #[must_use]
+    pub fn new(
+        organization_id: OrganizationId,
+        user_id: UserId,
+        membership_type: MembershipType,
+    ) -> Self {
+        Self {
+            organization_id,
+            user_id,
+            membership_type,
+            admin: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_membership_type(self, membership_type: MembershipType) -> Self {
+        Self {
+            membership_type,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_admin(self, admin: Option<OrganizationAdmin>) -> Self {
+        Self { admin, ..self }
+    }
 }

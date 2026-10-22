@@ -271,6 +271,8 @@ mod tests {
                 admin_role::MANAGE_USERS,
                 admin_role::VIEW_EVENTS,
                 admin_role::MANAGE_EVENTS,
+                admin_role::VIEW_ORGANIZATIONS,
+                admin_role::MANAGE_ORGANIZATIONS,
                 admin_role::IMPERSONATION,
                 admin_role::QUERY_USERS,
                 admin_role::QUERY_GROUPS,

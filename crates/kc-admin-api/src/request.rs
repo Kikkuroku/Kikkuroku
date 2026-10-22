@@ -7,11 +7,11 @@ use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::header::HOST;
 use axum::http::request::Parts;
 use chrono::Utc;
-use futures::{StreamExt, TryStreamExt, stream};
+use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::Dispatch;
 use kc_model::{
-    AdminEvent, AdminOperation, AdminResource, EventId, Realm, RealmContext, RealmName, Tenant,
-    TenantName, Timestamp,
+    AdminEvent, AdminOperation, AdminResource, EventId, OrganizationId, Realm, RealmContext,
+    RealmName, Tenant, TenantName, Timestamp,
 };
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -22,32 +22,70 @@ use crate::error::AdminError;
 use crate::state::{AdminState, Tenancy};
 use crate::vocabulary::{param, separator};
 
-/// The action a handler performs, checked before it runs.
+/// What a handler does, checked before it runs.
 pub(crate) trait Permission: Send + Sync + 'static {
-    const ACTION: AdminAction;
+    /// Each one is authorized.
+    const ACTIONS: &'static [AdminAction];
+    /// What the actions are authorized on.
+    const TARGET: Target = Target::Scope;
+}
+
+/// What a permission's actions are authorized on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// The addressed realm or tenant.
+    Scope,
+    /// The organization the path names, within the addressed realm; its admins may act on it.
+    Organization,
+}
+
+impl Target {
+    fn resolve(
+        self,
+        scope: AdminTarget,
+        params: &BTreeMap<String, String>,
+    ) -> Result<AdminTarget, AdminError> {
+        match self {
+            Self::Scope => Ok(scope),
+            Self::Organization => params
+                .get(param::ORGANIZATION)
+                .and_then(|id| id.parse::<OrganizationId>().ok())
+                .and_then(|organization| scope.organization(organization))
+                .ok_or_else(AdminError::not_found),
+        }
+    }
 }
 
 macro_rules! permissions {
-    ($($name:ident => $action:expr;)*) => {$(
+    ($($name:ident => [$($action:expr),+] $(on $target:ident)?;)*) => {$(
         pub(crate) enum $name {}
 
         impl Permission for $name {
-            const ACTION: AdminAction = $action;
+            const ACTIONS: &'static [AdminAction] = &[$($action),+];
+            $(const TARGET: Target = Target::$target;)?
         }
     )*};
 }
 
 permissions! {
-    ViewRealm => AdminAction::View(AdminArea::Realm);
-    ManageRealm => AdminAction::Manage(AdminArea::Realm);
-    ViewClients => AdminAction::View(AdminArea::Clients);
-    ManageClients => AdminAction::Manage(AdminArea::Clients);
-    ViewUsers => AdminAction::View(AdminArea::Users);
-    ManageUsers => AdminAction::Manage(AdminArea::Users);
-    ViewEvents => AdminAction::View(AdminArea::Events);
-    ManageEvents => AdminAction::Manage(AdminArea::Events);
-    ViewRealms => AdminAction::View(AdminArea::Realms);
-    ManageRealms => AdminAction::Manage(AdminArea::Realms);
+    ViewRealm => [AdminAction::View(AdminArea::Realm)];
+    ManageRealm => [AdminAction::Manage(AdminArea::Realm)];
+    ViewClients => [AdminAction::View(AdminArea::Clients)];
+    ManageClients => [AdminAction::Manage(AdminArea::Clients)];
+    ViewUsers => [AdminAction::View(AdminArea::Users)];
+    ManageUsers => [AdminAction::Manage(AdminArea::Users)];
+    ViewEvents => [AdminAction::View(AdminArea::Events)];
+    ManageEvents => [AdminAction::Manage(AdminArea::Events)];
+    ViewRealms => [AdminAction::View(AdminArea::Realms)];
+    ManageRealms => [AdminAction::Manage(AdminArea::Realms)];
+    ViewOrganizations => [AdminAction::View(AdminArea::Organizations)];
+    ManageOrganizations => [AdminAction::Manage(AdminArea::Organizations)];
+    ViewOrganization => [AdminAction::View(AdminArea::Organizations)] on Organization;
+    ManageOrganization => [AdminAction::Manage(AdminArea::Organizations)] on Organization;
+    ManageOrganizationUsers => [
+        AdminAction::Manage(AdminArea::Organizations),
+        AdminAction::Manage(AdminArea::Users)
+    ] on Organization;
 }
 
 /// What an admin request addresses. Every scope goes through the same pipeline: the caller is
@@ -158,10 +196,13 @@ async fn authorized<P: Permission, S: Scope>(
         .ok_or_else(AdminError::not_found)?;
     let tx = state.store().begin(tenant.context()).await?;
     let scope = S::load(tx.as_ref(), &tenant, &params).await?;
-    state
-        .authorizer()
-        .authorize(&actor, P::ACTION, &scope.target())
-        .await?;
+    let target = P::TARGET.resolve(scope.target(), &params)?;
+    future::try_join_all(
+        P::ACTIONS
+            .iter()
+            .map(|action| state.authorizer().authorize(&actor, *action, &target)),
+    )
+    .await?;
     Ok(Authorized {
         state: state.clone(),
         tenant: tenant_name,

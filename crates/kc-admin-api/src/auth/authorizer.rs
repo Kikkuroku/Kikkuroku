@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use super::{AdminAction, AdminActor, AdminAuthorizer, AdminTarget, Denied};
 
 /// Grants an action when the target lies within the actor's reach and one of its admin roles
-/// covers the action.
+/// covers the action, or when the target is an organization the actor administers as a member.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RoleAuthorizer;
 
@@ -13,7 +13,8 @@ impl RoleAuthorizer {
         action: AdminAction,
         target: &AdminTarget,
     ) -> Result<(), Denied> {
-        (actor.reaches(target) && actor.roles.iter().any(|role| role.grants(action)))
+        let by_role = actor.reaches(target) && actor.roles.iter().any(|role| role.grants(action));
+        (by_role || actor.administers(target, action))
             .then_some(())
             .ok_or(Denied::new(action))
     }
@@ -33,9 +34,11 @@ impl AdminAuthorizer for RoleAuthorizer {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    use kc_model::{ClientId, RealmId, TenantContext, TenantId, UserId};
+    use kc_model::{
+        ClientId, OrganizationAdmin, OrganizationId, RealmId, TenantContext, TenantId, UserId,
+    };
 
     use super::*;
     use crate::auth::{AdminArea, AdminRole, Reach};
@@ -47,6 +50,7 @@ mod tests {
             user_id: UserId::generate(),
             client_id: ClientId::generate(),
             roles: roles.into_iter().collect(),
+            organizations: BTreeMap::new(),
             ip_address: None,
         }
     }
@@ -117,5 +121,41 @@ mod tests {
         assert!(
             RoleAuthorizer::decide(&nobody, VIEW_USERS, &AdminTarget::Realm(nobody.realm)).is_err()
         );
+    }
+
+    #[test]
+    fn organization_admins_act_on_their_organization_only() {
+        const VIEW: AdminAction = AdminAction::View(AdminArea::Organizations);
+        const MANAGE: AdminAction = AdminAction::Manage(AdminArea::Organizations);
+        let (acme, globex) = (OrganizationId::generate(), OrganizationId::generate());
+        let member = AdminActor {
+            organizations: BTreeMap::from([
+                (acme, OrganizationAdmin::Manage),
+                (globex, OrganizationAdmin::View),
+            ]),
+            ..actor(Reach::Realm, [])
+        };
+        let realm = AdminTarget::Realm(member.realm);
+        let organization = |id| realm.organization(id).unwrap();
+        assert!(RoleAuthorizer::decide(&member, MANAGE, &organization(acme)).is_ok());
+        assert!(RoleAuthorizer::decide(&member, VIEW, &organization(globex)).is_ok());
+        assert!(RoleAuthorizer::decide(&member, MANAGE, &organization(globex)).is_err());
+        let other = OrganizationId::generate();
+        assert!(RoleAuthorizer::decide(&member, VIEW, &organization(other)).is_err());
+        assert!(RoleAuthorizer::decide(&member, VIEW, &realm).is_err());
+        let users = AdminAction::Manage(AdminArea::Users);
+        assert!(RoleAuthorizer::decide(&member, users, &organization(acme)).is_err());
+        let elsewhere = AdminTarget::Realm(member.realm.tenant().realm(RealmId::generate()))
+            .organization(acme)
+            .unwrap();
+        assert!(RoleAuthorizer::decide(&member, VIEW, &elsewhere).is_err());
+
+        let organization_manager =
+            actor(Reach::Realm, [AdminRole::Manage(AdminArea::Organizations)]);
+        let any = AdminTarget::Realm(organization_manager.realm)
+            .organization(other)
+            .unwrap();
+        assert!(RoleAuthorizer::decide(&organization_manager, MANAGE, &any).is_ok());
+        assert!(RoleAuthorizer::decide(&organization_manager, users, &any).is_err());
     }
 }

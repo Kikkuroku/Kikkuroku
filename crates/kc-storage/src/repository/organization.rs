@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use async_trait::async_trait;
 use kc_model::{
     Alias, DomainName, MembershipType, Organization, OrganizationId, OrganizationMember,
@@ -40,8 +38,8 @@ pub trait OrganizationRepository: Send + Sync {
     /// Also deletes memberships, invitations and organization groups.
     async fn delete(&self, realm: RealmContext, id: OrganizationId) -> StorageResult<bool>;
 
-    /// `false` if the user already is a member (the membership type is left unchanged);
-    /// `NotFound` for a missing organization, `InvalidReference` for a missing user.
+    /// A member without admin; `false` if the user already is a member (the membership is left
+    /// unchanged). `NotFound` for a missing organization, `InvalidReference` for a missing user.
     async fn add_member(
         &self,
         realm: RealmContext,
@@ -60,7 +58,14 @@ pub trait OrganizationRepository: Send + Sync {
         realm: RealmContext,
         organization: OrganizationId,
         user: UserId,
-    ) -> StorageResult<Option<MembershipType>>;
+    ) -> StorageResult<Option<OrganizationMember>>;
+    /// Replaces the membership type and the admin of an existing member; `false` if the user is
+    /// not a member of the organization.
+    async fn update_member(
+        &self,
+        realm: RealmContext,
+        member: OrganizationMember,
+    ) -> StorageResult<bool>;
     /// Sorted by user id.
     async fn members(
         &self,
@@ -68,9 +73,10 @@ pub trait OrganizationRepository: Send + Sync {
         organization: OrganizationId,
         page: Page,
     ) -> StorageResult<Vec<OrganizationMember>>;
-    async fn organizations_of(
+    /// The user's memberships in the realm's organizations; sorted by organization id.
+    async fn memberships_of(
         &self,
         realm: RealmContext,
         user: UserId,
-    ) -> StorageResult<BTreeSet<OrganizationId>>;
+    ) -> StorageResult<Vec<OrganizationMember>>;
 }

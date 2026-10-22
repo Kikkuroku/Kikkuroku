@@ -10,7 +10,7 @@ use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::extract::Ids;
 use crate::representation::GroupRepresentation;
-use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::request::{AdminRequest, Change};
 use crate::vocabulary::{capture, segment};
 
 pub(super) fn routes<O: GroupOwner>() -> Api {
@@ -36,7 +36,7 @@ pub(super) fn routes<O: GroupOwner>() -> Api {
 
 /// The owner's groups the user is a direct member of, sorted by name, with their paths.
 async fn list<O: GroupOwner>(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<GroupRepresentation>>, AdminError> {
@@ -73,7 +73,7 @@ async fn list<O: GroupOwner>(
 
 /// Idempotent.
 async fn join<O: GroupOwner>(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<O::Manage>,
     Ids(owner): Ids<O::Path>,
     Ids(user): Ids<UserPath>,
     Ids(group): Ids<GroupPath>,
@@ -96,7 +96,7 @@ async fn join<O: GroupOwner>(
 }
 
 async fn leave<O: GroupOwner>(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<O::Manage>,
     Ids(owner): Ids<O::Path>,
     Ids(user): Ids<UserPath>,
     Ids(group): Ids<GroupPath>,

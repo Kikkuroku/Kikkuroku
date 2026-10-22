@@ -109,8 +109,9 @@ the client's mappers. The `admin-api` audience restriction of the roadmap is not
 
 `AdminAuthorizer` is the extension point (`authorize(actor, action, target) -> Result<(),
 Denied>`); `RoleAuthorizer` is the built-in, pure implementation: the target realm must be
-within the actor's reach and one of its roles must grant the action. Fine-grained permissions
-(FGAP v2) will implement the same trait.
+within the actor's reach and one of its roles must grant the action, or the target is an
+organization the actor administers as a member (m15-organizations.md). Fine-grained
+permissions (FGAP v2) will implement the same trait.
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
@@ -118,10 +119,13 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 | `view-clients` / `manage-clients` | clients, client roles, secrets, the clients' mappers and scope mappings |
 | `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
+| `view-organizations` / `manage-organizations` | organizations, their members and groups (m15-organizations.md) |
 | `realm-admin` | everything (composite of all of the above) |
 
-`manage-*` implies `view-*` of the same area. Handlers declare their action in their
-signature (`AdminRequest<ManageClients>`), so no route runs unauthorized.
+`manage-*` implies `view-*` of the same area. Handlers declare their permission in their
+signature (`AdminRequest<ManageClients>`), so no route runs unauthorized. A permission is one
+or more actions, all required (`ManageOrganizationUsers`: organizations and users), on the
+addressed realm or on the organization the path names.
 
 `view-events` reads admin events (`manage-events` implies it); `impersonation` allows the
 impersonation token exchange (m18-grants.md). `query-users`/`-groups`/`-clients`/`-realms` exist

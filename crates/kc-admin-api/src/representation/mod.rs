@@ -46,8 +46,9 @@ pub use self::event::{
 pub use self::group::GroupRepresentation;
 pub use self::key::{KeyChange, KeyRepresentation, KeyRotation, NewKey};
 pub use self::organization::{
-    DomainRepresentation, IdentityProviderLinkRepresentation, MembershipOptions,
-    MembershipTypeRepresentation, OrganizationMemberRepresentation, OrganizationRepresentation,
+    AdminAppointment, DomainRepresentation, IdentityProviderLinkRepresentation, MembershipOptions,
+    MembershipTypeRepresentation, OrganizationAdminRepresentation,
+    OrganizationMemberRepresentation, OrganizationRepresentation,
 };
 pub use self::protocol_mapper::{
     ClaimRepresentation, ClaimTypeRepresentation, MappingRepresentation,

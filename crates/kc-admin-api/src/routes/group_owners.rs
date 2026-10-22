@@ -7,7 +7,10 @@ use serde::de::DeserializeOwned;
 use super::organizations::{self, OrganizationPath};
 use super::{realm_route, users};
 use crate::error::AdminError;
-use crate::request::AdminRequest;
+use crate::request::{
+    AdminRequest, ManageOrganization, ManageOrganizationUsers, ManageUsers, Permission,
+    ViewOrganization, ViewUsers,
+};
 use crate::vocabulary::{capture, segment, tag};
 
 /// What groups belong to, as the admin API reaches it: the realm, or one of its organizations.
@@ -16,6 +19,12 @@ use crate::vocabulary::{capture, segment, tag};
 pub(super) trait GroupOwner: Send + Sync + Sized + 'static {
     /// The path parameters naming an owner.
     type Path: DeserializeOwned + Send + 'static;
+    /// Reading the owner's groups, their members and role mappings.
+    type View: Permission;
+    /// Changing the owner's groups and their members.
+    type Manage: Permission;
+    /// Granting and revoking the roles of the owner's groups.
+    type MapRoles: Permission;
     /// Route segments between the realm and the owner's groups.
     const PREFIX: &'static [&'static str];
     /// The collection, below [`Self::PREFIX`], of the users whose memberships the owner manages.
@@ -56,6 +65,9 @@ pub(super) struct RealmOwnerPath {}
 #[async_trait]
 impl GroupOwner for Realm {
     type Path = RealmOwnerPath;
+    type View = ViewUsers;
+    type Manage = ManageUsers;
+    type MapRoles = ManageUsers;
     const PREFIX: &'static [&'static str] = &[];
     const USERS: &'static str = segment::USERS;
     const TAG: &'static str = tag::GROUPS;
@@ -96,6 +108,9 @@ impl GroupOwner for Realm {
 #[async_trait]
 impl GroupOwner for Organization {
     type Path = OrganizationPath;
+    type View = ViewOrganization;
+    type Manage = ManageOrganization;
+    type MapRoles = ManageOrganizationUsers;
     const PREFIX: &'static [&'static str] = &[segment::ORGANIZATIONS, capture::ORGANIZATION];
     const USERS: &'static str = segment::MEMBERS;
     const TAG: &'static str = tag::ORGANIZATIONS;
