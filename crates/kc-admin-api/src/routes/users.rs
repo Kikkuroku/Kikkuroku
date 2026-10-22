@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use kc_core::effective_roles;
 use kc_core::user_profile::{NewUser, ProfileTarget};
@@ -77,6 +77,10 @@ pub(super) fn routes() -> Router<AdminState> {
         .route(
             &user(&[segment::PASSWORD]),
             put(super::credentials::set_password),
+        )
+        .route(
+            &user(&[segment::PASSWORD, segment::VALIDATE]),
+            post(super::credentials::validate_password),
         )
 }
 

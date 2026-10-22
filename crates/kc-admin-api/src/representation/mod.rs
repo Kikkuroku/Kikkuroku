@@ -26,7 +26,10 @@ pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
 pub use self::group::GroupRepresentation;
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;
-pub use self::user::{Count, PasswordReset, UserOriginRepresentation, UserRepresentation};
+pub use self::user::{
+    Count, PasswordCheck, PasswordReset, PasswordVerdict, UserOriginRepresentation,
+    UserRepresentation,
+};
 use crate::error::FieldError;
 
 const NOT_POSITIVE: &str = "must be positive";

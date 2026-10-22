@@ -262,6 +262,27 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
             {"field": "password", "message": "invalidPasswordNotUsernameMessage"},
         ])
     );
+    let validate = admin_path(&format!("/users/{user}/password/validate"));
+    let checked = harness
+        .post(&validate, &admin, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(checked.status, StatusCode::OK);
+    assert_eq!(checked.body["violations"], weak.body["errors"]);
+    let accepted = harness
+        .post(
+            &validate,
+            &admin,
+            json!({"password": "correct horse battery"}),
+        )
+        .await;
+    assert_eq!(accepted.body, json!({"violations": []}));
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_USERS])
+        .await;
+    let refused = harness
+        .post(&validate, &viewer, json!({"password": "jane123"}))
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
 
     let set = harness
         .put(

@@ -35,6 +35,7 @@ tenant routes.
 | `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |
 | `/users/{id}/groups/{group}` | same |
 | `PUT /users/{id}/reset-password` (`CredentialRepresentation`) | `PUT /users/{id}/password` (`{"password", "temporary"}`) |
+| — | `POST /users/{id}/password/validate` (`{"password"}`): `{"violations": [...]}` with the same field errors, nothing stored; needs `manage-users` |
 
 Collection items, role mappings and memberships are added with `PUT` and removed with
 `DELETE` on their own path; no `DELETE` carries a body.

@@ -19,6 +19,7 @@ pub mod segment {
     pub const USERS: &str = "users";
     pub const COUNT: &str = "count";
     pub const PASSWORD: &str = "password";
+    pub const VALIDATE: &str = "validate";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
