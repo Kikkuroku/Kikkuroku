@@ -2,10 +2,11 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::TimeDelta;
+use kc_core::service_account;
 use kc_crypto::generate_secret;
 use kc_model::{
     AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
-    User, UserId, UserOrigin, Username,
+    UserId,
 };
 use kc_storage::ClientQuery;
 use serde::Deserialize;
@@ -19,7 +20,7 @@ use crate::representation::{ClientRepresentation, ClientResponse, ClientSecretRe
 use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
 use crate::state::AdminState;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
-use crate::vocabulary::{SERVICE_ACCOUNT_PREFIX, capture, field, segment};
+use crate::vocabulary::{capture, field, segment};
 
 const BUILT_IN: &str = "the realm-management client cannot be deleted or renamed";
 const NO_SECRET: &str = "the client does not authenticate with a secret";
@@ -249,17 +250,10 @@ async fn ensure_service_account(
     {
         return Ok(());
     }
-    let username = Username::parse(&[SERVICE_ACCOUNT_PREFIX, client.client_id.as_str()].concat())
+    let account = service_account(request.context(), client, UserId::generate(), request.now)
         .map_err(|err| {
-        AdminError::validation(vec![FieldError::new(field::CLIENT_ID, err.to_string())])
-    })?;
-    request
-        .tx
-        .users()
-        .create(
-            User::new(UserId::generate(), request.context(), username, request.now)
-                .with_origin(UserOrigin::ServiceAccount(client.id)),
-        )
-        .await?;
+            AdminError::validation(vec![FieldError::new(field::CLIENT_ID, err.to_string())])
+        })?;
+    request.tx.users().create(account).await?;
     Ok(())
 }

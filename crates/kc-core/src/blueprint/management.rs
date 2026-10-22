@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 
+use kc_model::vocabulary::admin_cli;
 use kc_model::vocabulary::management::{CLIENT_ID, role};
 use kc_model::{
-    Client, ClientId, ClientIdentifier, OidcSettings, RealmContext, RealmId, Role, RoleId, RoleName,
+    Client, ClientId, ClientIdentifier, GrantType, OidcSettings, RealmContext, RealmId, Role,
+    RoleId, RoleName,
 };
 
 use super::derivation_name;
@@ -26,6 +28,9 @@ const ROLES: &[(&str, &str)] = &[
     (role::MANAGE_USERS, "Change users, groups and their roles"),
 ];
 const REALM_ADMIN_DESCRIPTION: &str = "Every admin role of the realm";
+const ADMIN_CLI_NAME: &str = "Admin CLI";
+const ADMIN_CLI_DESCRIPTION: &str =
+    "Public client administrators sign in with from a terminal through the device grant";
 
 /// Id of the built-in client with the OAuth `client_id` `client_id`.
 pub fn built_in_client(realm: RealmId, client_id: &str) -> ClientId {
@@ -80,5 +85,24 @@ pub(super) fn management(realm: RealmContext) -> Management {
     Management {
         roles: leaves.into_iter().chain([realm_admin]).collect(),
         client,
+    }
+}
+
+/// The `admin-cli` client: public, device grant only, so administrators sign in from a terminal
+/// through their browser.
+pub(super) fn admin_cli(realm: RealmContext) -> Client {
+    Client {
+        name: Some(ADMIN_CLI_NAME.to_owned()),
+        description: Some(ADMIN_CLI_DESCRIPTION.to_owned()),
+        ..Client::new(
+            built_in_client(realm.realm_id(), admin_cli::CLIENT_ID),
+            realm,
+            ClientIdentifier::parse(admin_cli::CLIENT_ID)
+                .expect("the admin CLI client id is valid"),
+        )
+        .with_oidc(OidcSettings {
+            grant_types: BTreeSet::from([GrantType::DeviceCode]),
+            ..OidcSettings::default()
+        })
     }
 }

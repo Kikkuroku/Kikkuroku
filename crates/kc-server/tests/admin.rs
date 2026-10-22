@@ -41,6 +41,7 @@ async fn server(resolution: TenantResolution) -> Server {
         bootstrap: BootstrapConfig {
             admin_username: Some("admin".parse().unwrap()),
             admin_password: Some(Secret::new("admin-password")),
+            ..BootstrapConfig::default()
         },
         ..ServerConfig::default()
     };
@@ -200,7 +201,13 @@ async fn operators_administer_tenants_through_the_server_in_path_mode() {
         .admin_get("/t/acme/admin/v1/realms/main/clients", None, &token)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(clients["items"][0]["clientId"], management::CLIENT_ID);
+    let client_ids: Vec<&str> = clients["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|client| client["clientId"].as_str())
+        .collect();
+    assert_eq!(client_ids, ["admin-cli", management::CLIENT_ID]);
     let (status, _) = server
         .admin_get("/t/acme/admin/v1/realms/main", None, "invalid")
         .await;

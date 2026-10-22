@@ -118,6 +118,3 @@ pub mod media_type {
     /// Before the parameters of a media type, e.g. `; charset=utf-8`.
     pub const PARAMETERS: char = ';';
 }
-
-/// Usernames of client service accounts: the prefix followed by the lower-cased `client_id`.
-pub const SERVICE_ACCOUNT_PREFIX: &str = "service-account-";
