@@ -13,14 +13,19 @@ use crate::vocabulary::field;
 
 const EMPTY: &str = "must not be empty";
 
-/// A protocol mapper of a client or client scope, named by the last segment of its path.
+/// A protocol mapper of a client or client scope, named by the last segment of its path. Roles
+/// and clients it refers to are `R` and `C`: ids in the admin API, names in documents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProtocolMapperRepresentation {
+#[serde(
+    rename_all = "camelCase",
+    deny_unknown_fields,
+    bound(deserialize = "R: Deserialize<'de>, C: Deserialize<'de>")
+)]
+pub struct ProtocolMapperRepresentation<R = RoleId, C = ClientId> {
     /// Read-only: the name in the path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<MapperName>,
-    pub mapping: MappingRepresentation,
+    pub mapping: MappingRepresentation<R, C>,
     /// The tokens receiving the claim; role mappings change the roles of every token.
     #[serde(default = "default_targets")]
     pub targets: BTreeSet<TokenTargetRepresentation>,
@@ -32,9 +37,10 @@ pub struct ProtocolMapperRepresentation {
     tag = "type",
     rename_all = "snake_case",
     rename_all_fields = "camelCase",
-    deny_unknown_fields
+    deny_unknown_fields,
+    bound(deserialize = "R: Deserialize<'de>, C: Deserialize<'de>")
 )]
-pub enum MappingRepresentation {
+pub enum MappingRepresentation<R = RoleId, C = ClientId> {
     Subject,
     AuthTime,
     FullName,
@@ -70,7 +76,7 @@ pub enum MappingRepresentation {
         claim: ClaimPath,
         /// Only the roles of this client.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        client: Option<ClientId>,
+        client: Option<C>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prefix: Option<String>,
     },
@@ -80,7 +86,7 @@ pub enum MappingRepresentation {
         full_path: bool,
     },
     ClientAudience {
-        client: ClientId,
+        client: C,
     },
     CustomAudience {
         audience: String,
@@ -91,10 +97,10 @@ pub enum MappingRepresentation {
         format: OrganizationFormatRepresentation,
     },
     HardcodedRole {
-        role: RoleId,
+        role: R,
     },
     RoleRename {
-        role: RoleId,
+        role: R,
         name: RoleName,
     },
     /// Evaluated by the mapper registered as `provider`; ignored when none is.
@@ -200,7 +206,72 @@ impl ProtocolMapperRepresentation {
     }
 }
 
-impl MappingRepresentation {
+impl<R, C> ProtocolMapperRepresentation<R, C> {
+    /// The mapper with its role and client references replaced through `role` and `client`.
+    pub fn resolve<R2, C2, E>(
+        self,
+        role: impl FnOnce(R) -> Result<R2, E>,
+        client: impl FnOnce(C) -> Result<C2, E>,
+    ) -> Result<ProtocolMapperRepresentation<R2, C2>, E> {
+        Ok(ProtocolMapperRepresentation {
+            name: self.name,
+            mapping: self.mapping.resolve(role, client)?,
+            targets: self.targets,
+        })
+    }
+}
+
+impl<R, C> MappingRepresentation<R, C> {
+    /// The mapping with its role or client reference replaced through `role` or `client`.
+    pub fn resolve<R2, C2, E>(
+        self,
+        role: impl FnOnce(R) -> Result<R2, E>,
+        client: impl FnOnce(C) -> Result<C2, E>,
+    ) -> Result<MappingRepresentation<R2, C2>, E> {
+        use MappingRepresentation as M;
+        Ok(match self {
+            M::Subject => M::Subject,
+            M::AuthTime => M::AuthTime,
+            M::FullName => M::FullName,
+            M::Address => M::Address,
+            M::AudienceResolve => M::AudienceResolve,
+            M::AllowedWebOrigins => M::AllowedWebOrigins,
+            M::Acr => M::Acr,
+            M::Amr => M::Amr,
+            M::UserProperty { property, claim } => M::UserProperty { property, claim },
+            M::UserAttribute { attribute, claim } => M::UserAttribute { attribute, claim },
+            M::SessionNote { note, claim } => M::SessionNote { note, claim },
+            M::Hardcoded { value, claim } => M::Hardcoded { value, claim },
+            M::RealmRoles { claim, prefix } => M::RealmRoles { claim, prefix },
+            M::ClientRoles {
+                claim,
+                client: only,
+                prefix,
+            } => M::ClientRoles {
+                claim,
+                client: only.map(client).transpose()?,
+                prefix,
+            },
+            M::Groups { claim, full_path } => M::Groups { claim, full_path },
+            M::ClientAudience { client: audience } => M::ClientAudience {
+                client: client(audience)?,
+            },
+            M::CustomAudience { audience } => M::CustomAudience { audience },
+            M::Organizations { claim, format } => M::Organizations { claim, format },
+            M::HardcodedRole { role: granted } => M::HardcodedRole {
+                role: role(granted)?,
+            },
+            M::RoleRename {
+                role: renamed,
+                name,
+            } => M::RoleRename {
+                role: role(renamed)?,
+                name,
+            },
+            M::Custom { provider, config } => M::Custom { provider, config },
+        })
+    }
+
     /// An error for a member that must not be empty but is.
     fn empty_member(&self) -> Option<FieldError> {
         match self {

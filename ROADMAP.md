@@ -396,20 +396,23 @@ our own format.
 Needs: M8 (representations).
 
 - [ ] Format: versioned YAML/JSON document per realm on M8's representations; references by
-      natural keys (client id, role name, group path, scope name), never internal ids
+      natural keys (client id, role name, group path, scope name), never internal ids — JSON
+      version 1 with client scopes, roles, clients, groups and users is done
 - [ ] JSON Schema generated from the types (`schemars`), published with the docs
 - [ ] Export: configuration, optionally users (credential hashes, consents, links, memberships)
       streamed in pages; secrets excluded unless explicitly requested
 - [ ] Import planning (pure): parse → resolve references → plan of creates/updates/deletes;
-      dry run prints the plan
+      dry run prints the plan — creates with derived ids and dry runs are done
 - [ ] Import apply: configuration in one transaction, users in batches; strategies fail / skip /
-      overwrite, optional prune (converge to the document)
+      overwrite, optional prune (converge to the document) — one transaction with fail / skip
+      is done
 - [ ] Startup import directory (idempotent) and `kc-server export|import` subcommands
-- [ ] Admin endpoints: realm export, partial import with strategy
+- [ ] Admin endpoints: realm export, partial import with strategy — importing a new realm
+      (`POST /admin/v1/realm-imports`) is done
 - [ ] Tenant export/import (all realms) for moving tenants between clusters
 - [ ] Tests: round trip (export → import into empty realm → equal export), blueprint import;
       fuzz target for the importer
-- [ ] `docs/migration/m9-export-import.md`
+- [x] `docs/migration/m9-export-import.md`
 
 ### M10 — Observability & operations
 

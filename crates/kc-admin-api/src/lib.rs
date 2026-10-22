@@ -10,6 +10,7 @@ pub mod representation;
 mod request;
 mod routes;
 mod state;
+pub mod transfer;
 pub mod vocabulary;
 
 pub use crate::auth::{

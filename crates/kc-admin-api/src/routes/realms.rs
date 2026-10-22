@@ -83,6 +83,6 @@ pub(super) async fn remove(
 }
 
 /// The resource path of a realm, below its tenant.
-fn realm_path(name: &RealmName) -> [&str; 2] {
+pub(super) fn realm_path(name: &RealmName) -> [&str; 2] {
     [segment::REALMS, name.as_str()]
 }
