@@ -2,7 +2,8 @@ use kc_model::{Attributes, Group, GroupId, GroupName};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// A realm group. Role mappings and members are managed through their own endpoints.
+/// A group of the realm or of an organization. Role mappings and members are managed through
+/// their own endpoints.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GroupRepresentation {

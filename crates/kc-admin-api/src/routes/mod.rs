@@ -3,6 +3,7 @@ mod client_scopes;
 mod clients;
 mod credentials;
 mod events;
+mod group_owners;
 mod groups;
 mod keys;
 mod login_failures;
@@ -21,7 +22,7 @@ mod settings;
 mod users;
 
 use axum::Router;
-use kc_model::{Client, ClientScope};
+use kc_model::{Client, ClientScope, Organization, Realm};
 use serde_json::Value;
 
 use crate::api::Api;
@@ -57,12 +58,14 @@ fn api() -> Api {
         .merge(credentials::routes())
         .merge(login_failures::routes())
         .merge(sessions::routes())
-        .merge(groups::routes())
-        .merge(memberships::routes())
+        .merge(groups::routes::<Realm>())
+        .merge(memberships::routes::<Realm>())
         .merge(events::routes())
         .merge(keys::routes())
         .merge(authentication::routes())
         .merge(organizations::routes())
+        .merge(groups::routes::<Organization>())
+        .merge(memberships::routes::<Organization>())
 }
 
 /// `/admin/v1/realms`.

@@ -3,41 +3,45 @@ use axum::http::StatusCode;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::AdminResource;
 
+use super::group_owners::{GroupOwner, owner_path, owner_route};
 use super::groups::{self, GroupPath};
-use super::realm_route;
-use super::users::{self, UserPath};
+use super::users::UserPath;
 use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::extract::Ids;
 use crate::representation::GroupRepresentation;
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::vocabulary::{capture, segment, tag};
+use crate::vocabulary::{capture, segment};
 
-pub(super) fn routes() -> Api {
+pub(super) fn routes<O: GroupOwner>() -> Api {
     let groups = |rest: &[&str]| {
-        realm_route(&[&[segment::USERS, capture::USER, segment::GROUPS], rest].concat())
+        owner_route::<O>(&[&[O::USERS, capture::USER, segment::GROUPS], rest].concat())
     };
-    Api::new(tag::USERS)
+    Api::new(O::MEMBERS_TAG)
         .route(
             &groups(&[]),
             get(
-                list,
+                list::<O>,
                 Doc::new("List the user's groups").ok::<Vec<GroupRepresentation>>(),
             ),
         )
         .route(
             &groups(&[capture::GROUP]),
-            put(join, Doc::new("Add the user to a group").no_content())
-                .delete(leave, Doc::new("Remove the user from a group").no_content()),
+            put(join::<O>, Doc::new("Add the user to a group").no_content()).delete(
+                leave::<O>,
+                Doc::new("Remove the user from a group").no_content(),
+            ),
         )
 }
 
-/// The realm groups the user is a direct member of, sorted by name, with their paths.
-async fn list(
+/// The owner's groups the user is a direct member of, sorted by name, with their paths.
+async fn list<O: GroupOwner>(
     request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<GroupRepresentation>>, AdminError> {
-    let user = users::find(&request, path.user).await?;
+    let owner = O::load(&request, owner).await?;
+    let user = owner.member(&request, path.user).await?;
     let ids = request
         .tx
         .users()
@@ -48,36 +52,35 @@ async fn list(
         .groups()
         .get_many(request.context(), &ids)
         .await?;
-    let represented: Vec<GroupRepresentation> = stream::iter(
-        groups
-            .iter()
-            .filter(|group| group.organization_id.is_none()),
-    )
-    .then(|group| {
-        let request = &request;
-        async move {
-            let path = request
-                .tx
-                .groups()
-                .path(request.context(), group.id)
-                .await?;
-            Ok::<_, AdminError>(GroupRepresentation::from(group).with_path(path))
-        }
-    })
-    .try_collect()
-    .await?;
+    let represented: Vec<GroupRepresentation> =
+        stream::iter(groups.iter().filter(|group| owner.owns(group)))
+            .then(|group| {
+                let request = &request;
+                async move {
+                    let path = request
+                        .tx
+                        .groups()
+                        .path(request.context(), group.id)
+                        .await?;
+                    Ok::<_, AdminError>(GroupRepresentation::from(group).with_path(path))
+                }
+            })
+            .try_collect()
+            .await?;
     request.close().await?;
     Ok(Json(represented))
 }
 
 /// Idempotent.
-async fn join(
+async fn join<O: GroupOwner>(
     request: AdminRequest<ManageUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(user): Ids<UserPath>,
     Ids(group): Ids<GroupPath>,
 ) -> Result<StatusCode, AdminError> {
-    let user = users::find(&request, user.user).await?;
-    let group = groups::find(&request, group.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let user = owner.member(&request, user.user).await?;
+    let group = groups::find(&request, &owner, group.group).await?;
     request
         .tx
         .users()
@@ -86,19 +89,21 @@ async fn join(
     let (user_id, group_id) = (user.id.to_string(), group.id.to_string());
     let change = Change::create(
         AdminResource::GroupMembership,
-        &[segment::USERS, &user_id, segment::GROUPS, &group_id],
+        &owner_path(&owner, &[O::USERS, &user_id, segment::GROUPS, &group_id]),
     );
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn leave(
+async fn leave<O: GroupOwner>(
     request: AdminRequest<ManageUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(user): Ids<UserPath>,
     Ids(group): Ids<GroupPath>,
 ) -> Result<StatusCode, AdminError> {
-    let user = users::find(&request, user.user).await?;
-    let group = groups::find(&request, group.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let user = owner.member(&request, user.user).await?;
+    let group = groups::find(&request, &owner, group.group).await?;
     if !request
         .tx
         .users()
@@ -110,7 +115,7 @@ async fn leave(
     let (user_id, group_id) = (user.id.to_string(), group.id.to_string());
     let change = Change::delete(
         AdminResource::GroupMembership,
-        &[segment::USERS, &user_id, segment::GROUPS, &group_id],
+        &owner_path(&owner, &[O::USERS, &user_id, segment::GROUPS, &group_id]),
     );
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)
