@@ -2,9 +2,12 @@ use std::fmt;
 
 use async_trait::async_trait;
 use kc_core::{Factor, Verdict, record_failure};
-use kc_crypto::verify_password;
+use kc_crypto::{PasswordHashing, verify_password};
 use kc_model::realm::BruteForceProtection;
-use kc_model::{CredentialData, CredentialKind, Email, LoginFailures, SecretHash, User, Username};
+use kc_model::{
+    Credential, CredentialData, CredentialKind, Email, LoginFailures, SecretHash, User, Username,
+};
+use kc_storage::ErrorKind as StorageErrorKind;
 
 use super::webauthn::{
     conditional_passkey, passkey_verified, signed_in_with_passkey, verify_assertion,
@@ -13,6 +16,7 @@ use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
+use crate::required_action::hash_password;
 use crate::vocabulary::field;
 use crate::webauthn::{Role, Verifier, answers_ceremony};
 
@@ -125,20 +129,24 @@ pub(super) async fn find_user(ctx: &StepContext<'_>, name: &str) -> AuthResult<O
     }
 }
 
-pub(super) async fn password_hash(
+pub(super) async fn password_credential(
     ctx: &StepContext<'_>,
     user: &User,
-) -> AuthResult<Option<SecretHash>> {
+) -> AuthResult<Option<Credential>> {
     Ok(ctx
         .tx
         .credentials()
         .list_for_user(ctx.realm.context(), user.id)
         .await?
         .into_iter()
-        .find_map(|credential| match credential.data {
-            CredentialData::Password(hash) => Some(hash),
-            _ => None,
-        }))
+        .find(|credential| password_of(credential).is_some()))
+}
+
+fn password_of(credential: &Credential) -> Option<&SecretHash> {
+    match &credential.data {
+        CredentialData::Password(hash) => Some(hash),
+        _ => None,
+    }
 }
 
 /// `user` when `password` is theirs, else the message to show. `None` stands for a name
@@ -163,11 +171,12 @@ pub(super) async fn check_password(
         verify(decoy()?, password.to_owned()).await?;
         return Ok(Err(Message::InvalidCredentials));
     }
-    let (hash, stored) = match password_hash(ctx, &user).await? {
-        Some(hash) => (hash, true),
-        None => (decoy()?, false),
+    let credential = password_credential(ctx, &user).await?;
+    let hash = match credential.as_ref().and_then(password_of) {
+        Some(hash) => hash.clone(),
+        None => decoy()?,
     };
-    if !(verify(hash, password.to_owned()).await? && stored) {
+    if !(verify(hash, password.to_owned()).await? && credential.is_some()) {
         record(ctx, &user, failures, Factor::First).await?;
         return Ok(Err(Message::InvalidCredentials));
     }
@@ -177,7 +186,26 @@ pub(super) async fn check_password(
     if failures.is_some() {
         ctx.tx.login_failures().delete(realm, user.id).await?;
     }
+    if let Some(outdated) = credential.filter(|credential| {
+        password_of(credential).is_some_and(|hash| PasswordHashing::default().needs_rehash(hash))
+    }) {
+        rehash(ctx, outdated, password).await?;
+    }
     Ok(Ok(user))
+}
+
+/// Replaces a hash made with outdated parameters once the password is known to be right. A
+/// concurrent login that rehashed first wins.
+async fn rehash(ctx: &StepContext<'_>, credential: Credential, password: &str) -> AuthResult<()> {
+    let hash = hash_password(password.to_owned()).await?;
+    let updated = Credential {
+        data: CredentialData::Password(hash),
+        ..credential
+    };
+    match ctx.tx.credentials().update(updated).await {
+        Err(err) if err.kind() != StorageErrorKind::StaleVersion => Err(err.into()),
+        _ => Ok(()),
+    }
 }
 
 fn decoy() -> AuthResult<SecretHash> {
