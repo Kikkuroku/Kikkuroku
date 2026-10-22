@@ -24,6 +24,7 @@ mod max_len {
     pub(super) const PROVIDER_ID: usize = 128;
     pub(super) const ATTRIBUTE_NAME: usize = 64;
     pub(super) const ROLE_NAME: usize = 255;
+    pub(super) const MAPPER_NAME: usize = 255;
     pub(super) const GROUP_NAME: usize = 255;
     pub(super) const USERNAME: usize = 255;
     pub(super) const MESSAGE_KEY: usize = 128;
@@ -196,6 +197,13 @@ name_types! {
         field: "role name",
         normalize: trimmed,
         validate: |field, v| bounded(field, v, max_len::ROLE_NAME).and_then(|()| printable(field, v)),
+    }
+
+    /// The name of a protocol mapper, unique within its client or client scope.
+    MapperName {
+        field: "mapper name",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::MAPPER_NAME).and_then(|()| printable(field, v)),
     }
 
     /// `/` is reserved as the path separator.

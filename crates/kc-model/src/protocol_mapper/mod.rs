@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 pub use self::claim::{Claim, ClaimPath, ClaimType};
 pub use self::mapping::{
     Audience, AudienceClaim, ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim,
-    HardcodedRole, Mapping, OrganizationFormat, OrganizationsClaim, RealmRolesClaim, RoleRename,
-    SessionNoteClaim, UserClaim, UserField,
+    HardcodedRole, Mapping, MappingReference, OrganizationFormat, OrganizationsClaim,
+    RealmRolesClaim, RoleRename, SessionNoteClaim, UserClaim, UserField,
 };
+use crate::ids::RoleId;
+use crate::names::MapperName;
 
 /// What a mapper contributes to tokens and which tokens receive it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +36,68 @@ impl ProtocolMapper {
 }
 
 /// Mappers keyed by their unique name.
-pub type ProtocolMappers = BTreeMap<String, ProtocolMapper>;
+pub type ProtocolMappers = BTreeMap<MapperName, ProtocolMapper>;
+
+/// What carries protocol mappers: clients and client scopes.
+pub trait MapperContainer: Sized {
+    fn protocol_mappers(&self) -> &ProtocolMappers;
+
+    #[must_use]
+    fn with_protocol_mappers(self, mappers: ProtocolMappers) -> Self;
+
+    /// Adds `mapper` as `name`, replacing a mapper of that name.
+    #[must_use]
+    fn with_mapper(self, name: MapperName, mapper: ProtocolMapper) -> Self {
+        let mappers = self
+            .protocol_mappers()
+            .clone()
+            .into_iter()
+            .chain([(name, mapper)])
+            .collect();
+        self.with_protocol_mappers(mappers)
+    }
+
+    #[must_use]
+    fn without_mapper(self, name: &MapperName) -> Self {
+        let mappers = self
+            .protocol_mappers()
+            .iter()
+            .filter(|(existing, _)| *existing != name)
+            .map(|(existing, mapper)| (existing.clone(), mapper.clone()))
+            .collect();
+        self.with_protocol_mappers(mappers)
+    }
+}
+
+/// What lets roles into the tokens of clients without full scope: clients and client scopes.
+pub trait ScopeContainer: Sized {
+    fn scope_mappings(&self) -> &BTreeSet<RoleId>;
+
+    #[must_use]
+    fn with_scope_mappings(self, roles: BTreeSet<RoleId>) -> Self;
+
+    #[must_use]
+    fn with_scope_mapping(self, role: RoleId) -> Self {
+        let roles = self
+            .scope_mappings()
+            .iter()
+            .copied()
+            .chain([role])
+            .collect();
+        self.with_scope_mappings(roles)
+    }
+
+    #[must_use]
+    fn without_scope_mapping(self, role: RoleId) -> Self {
+        let roles = self
+            .scope_mappings()
+            .iter()
+            .copied()
+            .filter(|mapped| *mapped != role)
+            .collect();
+        self.with_scope_mappings(roles)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

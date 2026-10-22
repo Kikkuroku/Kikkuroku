@@ -9,6 +9,7 @@ mod client_scope;
 mod credential;
 mod event;
 mod group;
+mod protocol_mapper;
 mod realm;
 mod role;
 pub mod settings;
@@ -33,6 +34,11 @@ pub use self::event::{
     AdminActorRepresentation, AdminEventRepresentation, LoginEventRepresentation,
 };
 pub use self::group::GroupRepresentation;
+pub use self::protocol_mapper::{
+    ClaimRepresentation, ClaimTypeRepresentation, MappingRepresentation,
+    OrganizationFormatRepresentation, ProtocolMapperRepresentation, TokenTargetRepresentation,
+    UserPropertyRepresentation,
+};
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;
 pub use self::user::{

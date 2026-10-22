@@ -143,6 +143,49 @@ pub struct RoleRename {
     pub name: RoleName,
 }
 
+/// An entity of the realm a mapping refers to, which must exist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MappingReference {
+    Role(RoleId),
+    Client(ClientId),
+}
+
+impl Mapping {
+    /// The role or client the mapping refers to, if any.
+    pub fn reference(&self) -> Option<MappingReference> {
+        match self {
+            Self::HardcodedRole(HardcodedRole { role })
+            | Self::RoleRename(RoleRename { role, .. }) => Some(MappingReference::Role(*role)),
+            Self::ClientRoles(ClientRolesClaim {
+                client: Some(client),
+                ..
+            })
+            | Self::Audience(AudienceClaim {
+                audience: Audience::Client(client),
+            }) => Some(MappingReference::Client(*client)),
+            Self::Subject
+            | Self::AuthTime
+            | Self::FullName
+            | Self::Address
+            | Self::AudienceResolve
+            | Self::AllowedWebOrigins
+            | Self::Acr
+            | Self::Amr
+            | Self::User(_)
+            | Self::SessionNote(_)
+            | Self::Hardcoded(_)
+            | Self::RealmRoles(_)
+            | Self::ClientRoles(ClientRolesClaim { client: None, .. })
+            | Self::Groups(_)
+            | Self::Audience(AudienceClaim {
+                audience: Audience::Custom(_),
+            })
+            | Self::Organizations(_)
+            | Self::Custom(_) => None,
+        }
+    }
+}
+
 /// Evaluated by the mapper registered as `provider`; ignored when none is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomMapping {

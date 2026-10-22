@@ -5,14 +5,18 @@ mod events;
 mod groups;
 mod login_failures;
 mod memberships;
+mod owners;
 mod passwords;
+mod protocol_mappers;
 mod realm;
 mod realms;
 mod roles;
+mod scope_mappings;
 mod settings;
 mod users;
 
 use axum::Router;
+use kc_model::{Client, ClientScope};
 
 use crate::state::AdminState;
 use crate::vocabulary::{capture, segment, separator};
@@ -26,6 +30,10 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
         .merge(settings::routes())
         .merge(clients::routes())
         .merge(client_scopes::routes())
+        .merge(protocol_mappers::routes::<Client>())
+        .merge(protocol_mappers::routes::<ClientScope>())
+        .merge(scope_mappings::routes::<Client>())
+        .merge(scope_mappings::routes::<ClientScope>())
         .merge(roles::routes())
         .merge(users::routes())
         .merge(passwords::routes())

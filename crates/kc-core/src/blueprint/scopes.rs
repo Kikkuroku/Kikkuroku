@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use kc_model::vocabulary::{attribute, claim, scope};
 use kc_model::{
-    ClaimType, ClientScope, ClientScopeId, ConsentScreen, Mapping, ProtocolMapper, RealmContext,
-    RoleId, ScopeBinding, ScopeName, UserField,
+    ClaimType, ClientScope, ClientScopeId, ConsentScreen, MapperContainer, MapperName, Mapping,
+    ProtocolMapper, RealmContext, RoleId, ScopeBinding, ScopeName, UserField,
 };
 
 use super::derivation_name;
@@ -53,6 +53,7 @@ pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Ve
                 .mappers
                 .into_iter()
                 .fold(scope, |scope, (name, mapper)| {
+                    let name = MapperName::parse(name).expect("built-in mapper names are valid");
                     scope.with_mapper(name, mapper)
                 });
             BuiltInScope {
