@@ -15,6 +15,7 @@ use kc_model::{Alias, Attributes};
 use serde::{Deserialize, Serialize};
 
 use crate::error::CompatError;
+use crate::groups::KcGroup;
 use crate::native::Native;
 use crate::vocabulary::{DEFAULT_MAX_RESULTS, SEPARATOR, capture, credential_type, param, segment};
 
@@ -85,26 +86,6 @@ struct KcCredentialMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
     user_label: Option<String>,
     created_date: i64,
-}
-
-/// Keycloak's `GroupRepresentation`, brief.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct KcGroup {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) path: Option<String>,
-}
-
-impl From<GroupRepresentation> for KcGroup {
-    fn from(group: GroupRepresentation) -> Self {
-        Self {
-            id: group.id.map(|id| id.to_string()).unwrap_or_default(),
-            name: group.name.to_string(),
-            path: group.path,
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]

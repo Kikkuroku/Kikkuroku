@@ -13,6 +13,17 @@ pub(crate) mod segment {
     pub(crate) const CREDENTIALS: &str = "credentials";
     pub(crate) const GROUPS: &str = "groups";
     pub(crate) const GROUP_BY_PATH: &str = "group-by-path";
+    pub(crate) const CHILDREN: &str = "children";
+    pub(crate) const MEMBERS: &str = "members";
+    pub(crate) const ROLES: &str = "roles";
+    pub(crate) const CLIENTS: &str = "clients";
+    pub(crate) const COMPOSITES: &str = "composites";
+    pub(crate) const REALM: &str = "realm";
+    pub(crate) const ROLE_MAPPINGS: &str = "role-mappings";
+    /// Keycloak's effective role mappings.
+    pub(crate) const COMPOSITE: &str = "composite";
+    /// The native effective role mappings.
+    pub(crate) const EFFECTIVE: &str = "effective";
 }
 
 /// Route captures.
@@ -20,10 +31,26 @@ pub(crate) mod capture {
     pub(crate) const REALM: &str = "{realm}";
     pub(crate) const USER: &str = "{user}";
     pub(crate) const GROUP: &str = "{group}";
+    pub(crate) const CLIENT: &str = "{client}";
+    pub(crate) const ROLE_NAME: &str = "{role}";
+    /// A second client in the same path (composites of another client).
+    pub(crate) const OTHER_CLIENT: &str = "{other}";
+    /// The rest of the path, slashes included.
+    pub(crate) const PATH: &str = "{*path}";
 }
 
 /// Query parameters.
 pub(crate) mod param {
+    pub(crate) const REALM: &str = "realm";
+    pub(crate) const USER: &str = "user";
+    pub(crate) const GROUP: &str = "group";
+    pub(crate) const CLIENT: &str = "client";
+    pub(crate) const ROLE_NAME: &str = "role";
+    pub(crate) const OTHER_CLIENT: &str = "other";
+    pub(crate) const PATH: &str = "path";
+    pub(crate) const SEARCH: &str = "search";
+    /// The OAuth `client_id` member of a native client.
+    pub(crate) const CLIENT_ID: &str = "clientId";
     pub(crate) const FIRST: &str = "first";
     pub(crate) const MAX: &str = "max";
     /// Native filters with the same name and meaning in both APIs.

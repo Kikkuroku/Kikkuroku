@@ -32,10 +32,13 @@ Keycloak semantics reproduced:
 | `PUT /users/{id}/reset-password` | `PUT /users/{id}/password` |
 | `GET /users/{id}/credentials` | `GET /users/{id}/credentials` (types `password`, `otp`, `webauthn`, `webauthn-passwordless`, `recovery-authn-codes`) |
 | `GET /users/{id}/groups`, `PUT/DELETE /users/{id}/groups/{group}` | same native paths |
+| `GET/POST /groups`, `GET/DELETE /groups/{id}`, `GET/POST /groups/{id}/children`, `GET /groups/{id}/members`, `GET /group-by-path/{path}` | native groups; `subGroupCount` on single groups |
+| `/roles/{name}…` and `/clients/{id}/roles/{name}…`: list, create, read, partial `PUT`, delete, `composites` (`GET`, `POST`/`DELETE` with a list), `composites/realm`, `composites/clients/{id}`, `users` | roles are found by name (native `search`), then addressed by id; composites change one native call per role |
+| `GET /users/{id}/role-mappings` (`realmMappings`, `clientMappings` by `clientId`), `…/realm`, `…/clients/{id}`, `…/composite`, `POST`/`DELETE` with a list | native direct and effective mappings; roles in bodies by `id`, else by `name` (and `containerId`) |
 
 Not supported: credentials given only as hashes (`secretData`/`credentialData`) in `POST /users`
 answer 400; use the import with `keycloak_pbkdf2_hash` instead. `serviceAccountClientId` is not
 filled in.
 
-Groups, clients, roles, role mappings, composites, admin events and the user profile follow in
-the next steps of the roadmap item.
+Realm roles report the realm name as `containerId`. Clients, admin events and the user profile
+follow in the next step of the roadmap item.
