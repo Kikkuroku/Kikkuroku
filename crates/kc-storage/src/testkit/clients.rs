@@ -3,8 +3,9 @@ use std::collections::BTreeMap;
 use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::scope::{EMAIL, PROFILE};
 use kc_model::{
-    ClientAuthentication, ClientScopeId, ClientSecret, Mapping, ProtocolMapper, Realm, Role,
-    RoleId, ScopeBinding, SecretHash, StoredSecret, TokenTarget, UserConsent, UserOrigin,
+    ClientAuthentication, ClientScopeId, ClientSecret, MapperContainer, Mapping, ProtocolMapper,
+    Realm, Role, RoleId, ScopeBinding, SecretHash, StoredSecret, TokenTarget, UserConsent,
+    UserOrigin,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -17,7 +18,7 @@ pub async fn clients(store: &dyn Store) {
 
     let web = clients
         .create(f.client("web-app").with_mapper(
-            "email",
+            parse("email"),
             ProtocolMapper::new(Mapping::Subject, [TokenTarget::AccessToken]),
         ))
         .await

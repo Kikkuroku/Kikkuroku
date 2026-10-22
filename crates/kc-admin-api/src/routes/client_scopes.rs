@@ -14,8 +14,8 @@ use crate::state::AdminState;
 use crate::vocabulary::{capture, segment};
 
 #[derive(Debug, Deserialize)]
-struct ScopePath {
-    scope: ClientScopeId,
+pub(super) struct ScopePath {
+    pub(super) scope: ClientScopeId,
 }
 
 pub(super) fn routes() -> Router<AdminState> {

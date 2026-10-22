@@ -1,0 +1,157 @@
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
+use kc_model::{AdminResource, MapperName, MappingReference};
+use serde::Deserialize;
+
+use super::owners::{MapperOwner, find, owner_path, owner_route};
+use crate::error::{AdminError, FieldError};
+use crate::extract::{Body, Ids};
+use crate::representation::ProtocolMapperRepresentation;
+use crate::request::{AdminRequest, Change};
+use crate::state::AdminState;
+use crate::vocabulary::{capture, field, segment};
+
+const UNKNOWN_ROLE: &str = "unknown role";
+const UNKNOWN_CLIENT: &str = "unknown client";
+
+#[derive(Debug, Deserialize)]
+struct MapperPath {
+    mapper: MapperName,
+}
+
+/// Whether a `PUT` created a mapper or replaced one.
+enum Outcome {
+    Created,
+    Replaced,
+}
+
+impl Outcome {
+    fn status(&self) -> StatusCode {
+        match self {
+            Self::Created => StatusCode::CREATED,
+            Self::Replaced => StatusCode::OK,
+        }
+    }
+
+    fn change(&self, path: &[String]) -> Change {
+        match self {
+            Self::Created => Change::create(AdminResource::ProtocolMapper, path),
+            Self::Replaced => Change::update(AdminResource::ProtocolMapper, path),
+        }
+    }
+}
+
+pub(super) fn routes<O: MapperOwner>() -> Router<AdminState> {
+    Router::new()
+        .route(
+            &owner_route::<O>(&[segment::PROTOCOL_MAPPERS]),
+            get(list::<O>),
+        )
+        .route(
+            &owner_route::<O>(&[segment::PROTOCOL_MAPPERS, capture::MAPPER]),
+            get(read::<O>).put(put::<O>).delete(remove::<O>),
+        )
+}
+
+/// The owner's mappers by name.
+async fn list<O: MapperOwner>(
+    request: AdminRequest<O::View>,
+    Ids(path): Ids<O::Path>,
+) -> Result<Json<Vec<ProtocolMapperRepresentation>>, AdminError> {
+    let owner: O = find(&request, path).await?;
+    request.close().await?;
+    Ok(Json(
+        owner
+            .protocol_mappers()
+            .iter()
+            .map(|(name, mapper)| ProtocolMapperRepresentation::of(name, mapper))
+            .collect(),
+    ))
+}
+
+async fn read<O: MapperOwner>(
+    request: AdminRequest<O::View>,
+    Ids(path): Ids<O::Path>,
+    Ids(MapperPath { mapper }): Ids<MapperPath>,
+) -> Result<Json<ProtocolMapperRepresentation>, AdminError> {
+    let owner: O = find(&request, path).await?;
+    let representation = owner
+        .protocol_mappers()
+        .get(&mapper)
+        .map(|found| ProtocolMapperRepresentation::of(&mapper, found))
+        .ok_or_else(AdminError::not_found)?;
+    request.close().await?;
+    Ok(Json(representation))
+}
+
+/// Creates or replaces the mapper; the role or client it refers to must be in the realm.
+async fn put<O: MapperOwner>(
+    request: AdminRequest<O::Manage>,
+    Ids(path): Ids<O::Path>,
+    Ids(MapperPath { mapper: name }): Ids<MapperPath>,
+    Body(body): Body<ProtocolMapperRepresentation>,
+) -> Result<(StatusCode, Json<ProtocolMapperRepresentation>), AdminError> {
+    let owner: O = find(&request, path).await?;
+    let mapper = body.apply()?;
+    if let Some(reference) = mapper.mapping.reference() {
+        resolve(&request, reference).await?;
+    }
+    let outcome = if owner.protocol_mappers().contains_key(&name) {
+        Outcome::Replaced
+    } else {
+        Outcome::Created
+    };
+    let representation = ProtocolMapperRepresentation::of(&name, &mapper);
+    let stored = O::store(request.tx.as_ref(), owner.with_mapper(name.clone(), mapper)).await?;
+    let change = outcome
+        .change(&owner_path(
+            &stored,
+            &[segment::PROTOCOL_MAPPERS, name.as_str()],
+        ))
+        .with_representation(&representation);
+    request.commit([change]).await?;
+    Ok((outcome.status(), Json(representation)))
+}
+
+async fn remove<O: MapperOwner>(
+    request: AdminRequest<O::Manage>,
+    Ids(path): Ids<O::Path>,
+    Ids(MapperPath { mapper }): Ids<MapperPath>,
+) -> Result<StatusCode, AdminError> {
+    let owner: O = find(&request, path).await?;
+    if !owner.protocol_mappers().contains_key(&mapper) {
+        return Err(AdminError::not_found());
+    }
+    let stored = O::store(request.tx.as_ref(), owner.without_mapper(&mapper)).await?;
+    let change = Change::delete(
+        AdminResource::ProtocolMapper,
+        &owner_path(&stored, &[segment::PROTOCOL_MAPPERS, mapper.as_str()]),
+    );
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Fails with a field error unless the role or client `reference` names is in the realm.
+async fn resolve<P>(
+    request: &AdminRequest<P>,
+    reference: MappingReference,
+) -> Result<(), AdminError> {
+    let missing = match reference {
+        MappingReference::Role(role) => request
+            .tx
+            .roles()
+            .get(request.context(), role)
+            .await?
+            .is_none()
+            .then(|| FieldError::new(field::MAPPING_ROLE, UNKNOWN_ROLE)),
+        MappingReference::Client(client) => request
+            .tx
+            .clients()
+            .get(request.context(), client)
+            .await?
+            .is_none()
+            .then(|| FieldError::new(field::MAPPING_CLIENT, UNKNOWN_CLIENT)),
+    };
+    missing.map_or(Ok(()), |error| Err(AdminError::validation(vec![error])))
+}

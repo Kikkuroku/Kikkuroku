@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::yes;
 
-/// A client scope. Protocol mappers and scope mappings are not part of it and stay unchanged.
+/// A client scope. Its protocol mappers and scope mappings are sub-resources and stay unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientScopeRepresentation {

@@ -140,6 +140,26 @@ impl Server {
         body["access_token"].as_str().unwrap().to_owned()
     }
 
+    async fn admin_put(&self, uri: &str, token: &str, body: &Value) -> (StatusCode, Value) {
+        let request = Request::put(uri)
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        self.send(request).await
+    }
+
+    async fn introspect(&self, uri: &str, token: &str) -> Value {
+        let form = format!("client_id={OPERATOR}&client_secret={SECRET}&token={token}");
+        let request = Request::post(uri)
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(form))
+            .unwrap();
+        let (status, body) = self.send(request).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
     async fn admin_get(&self, uri: &str, host: Option<&str>, token: &str) -> (StatusCode, Value) {
         let request = host
             .into_iter()
@@ -236,4 +256,40 @@ async fn operators_administer_tenants_through_the_server_in_host_mode() {
         .await;
     assert_eq!(status, StatusCode::OK, "{realm}");
     assert_eq!(realm["name"], "main");
+}
+
+#[tokio::test]
+async fn protocol_mappers_set_through_the_admin_api_shape_issued_tokens() {
+    let server = server(TenantResolution::Path).await;
+    server.operator_client().await;
+    let protocol = "/t/system/realms/master/protocol/openid-connect";
+    let clients = "/t/system/admin/v1/realms/master/clients";
+    let token = server.token(&format!("{protocol}/token"), None).await;
+    let (status, found) = server
+        .admin_get(&format!("{clients}?clientId={OPERATOR}"), None, &token)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    let client = found["items"][0]["id"].as_str().unwrap().to_owned();
+    let before = server
+        .introspect(&format!("{protocol}/token/introspect"), &token)
+        .await;
+    assert_eq!(before["active"], true);
+    assert_eq!(before.get("tier"), None);
+
+    let (status, mapper) = server
+        .admin_put(
+            &format!("{clients}/{client}/protocol-mappers/tier"),
+            &token,
+            &serde_json::json!({
+                "mapping": {"type": "hardcoded", "value": "gold", "claim": {"path": "tier"}},
+                "targets": ["access_token", "introspection"],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapper}");
+    let token = server.token(&format!("{protocol}/token"), None).await;
+    let after = server
+        .introspect(&format!("{protocol}/token/introspect"), &token)
+        .await;
+    assert_eq!(after["tier"], "gold");
 }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{ClientScopeId, RealmId, RoleId, TenantId};
 use crate::names::ScopeName;
-use crate::protocol_mapper::{ProtocolMapper, ProtocolMappers};
+use crate::protocol_mapper::{MapperContainer, ProtocolMappers, ScopeContainer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -47,19 +47,6 @@ impl ClientScope {
     }
 
     #[must_use]
-    pub fn with_mapper(self, name: impl Into<String>, mapper: ProtocolMapper) -> Self {
-        let protocol_mappers = self
-            .protocol_mappers
-            .into_iter()
-            .chain([(name.into(), mapper)])
-            .collect();
-        Self {
-            protocol_mappers,
-            ..self
-        }
-    }
-
-    #[must_use]
     pub fn with_consent_screen(self, consent_screen: ConsentScreen) -> Self {
         Self {
             consent_screen,
@@ -69,6 +56,32 @@ impl ClientScope {
 }
 
 impl_realm_scoped!(ClientScope => ClientScope);
+
+impl MapperContainer for ClientScope {
+    fn protocol_mappers(&self) -> &ProtocolMappers {
+        &self.protocol_mappers
+    }
+
+    fn with_protocol_mappers(self, protocol_mappers: ProtocolMappers) -> Self {
+        Self {
+            protocol_mappers,
+            ..self
+        }
+    }
+}
+
+impl ScopeContainer for ClientScope {
+    fn scope_mappings(&self) -> &BTreeSet<RoleId> {
+        &self.scope_mappings
+    }
+
+    fn with_scope_mappings(self, scope_mappings: BTreeSet<RoleId>) -> Self {
+        Self {
+            scope_mappings,
+            ..self
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

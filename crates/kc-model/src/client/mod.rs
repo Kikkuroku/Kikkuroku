@@ -19,7 +19,7 @@ use crate::context::{RealmContext, impl_realm_scoped};
 use crate::error::ValidationError;
 use crate::ids::{AuthenticationFlowId, ClientId, ClientScopeId, RealmId, RoleId, TenantId};
 use crate::names::{AcrValue, ClientIdentifier};
-use crate::protocol_mapper::{ProtocolMapper, ProtocolMappers};
+use crate::protocol_mapper::{MapperContainer, ProtocolMappers, ScopeContainer};
 use crate::realm::Realm;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,19 +102,6 @@ impl Client {
         }
     }
 
-    #[must_use]
-    pub fn with_mapper(self, name: impl Into<String>, mapper: ProtocolMapper) -> Self {
-        let protocol_mappers = self
-            .protocol_mappers
-            .into_iter()
-            .chain([(name.into(), mapper)])
-            .collect();
-        Self {
-            protocol_mappers,
-            ..self
-        }
-    }
-
     pub fn is_public(&self) -> bool {
         matches!(self.authentication, ClientAuthentication::None)
     }
@@ -158,6 +145,32 @@ impl Client {
 }
 
 impl_realm_scoped!(Client => Client);
+
+impl MapperContainer for Client {
+    fn protocol_mappers(&self) -> &ProtocolMappers {
+        &self.protocol_mappers
+    }
+
+    fn with_protocol_mappers(self, protocol_mappers: ProtocolMappers) -> Self {
+        Self {
+            protocol_mappers,
+            ..self
+        }
+    }
+}
+
+impl ScopeContainer for Client {
+    fn scope_mappings(&self) -> &BTreeSet<RoleId> {
+        &self.scope_mappings
+    }
+
+    fn with_scope_mappings(self, scope_mappings: BTreeSet<RoleId>) -> Self {
+        Self {
+            scope_mappings,
+            ..self
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

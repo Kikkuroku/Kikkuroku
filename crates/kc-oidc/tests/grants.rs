@@ -559,7 +559,9 @@ async fn offline_access_binds_refresh_tokens_to_an_offline_session() {
 
 #[tokio::test]
 async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audience() {
-    use kc_model::{Audience, AudienceClaim, Mapping, ProtocolMapper, TokenTarget};
+    use kc_model::{
+        Audience, AudienceClaim, MapperContainer, Mapping, ProtocolMapper, TokenTarget,
+    };
     use kc_oidc::vocabulary::exchanged_token_type;
 
     let f = Fixture::new().await;
@@ -584,7 +586,7 @@ async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audienc
         .create(async |tx| {
             tx.clients()
                 .update(login.client.clone().with_mapper(
-                    "backend audience",
+                    "backend audience".parse().unwrap(),
                     ProtocolMapper::new(
                         Mapping::Audience(AudienceClaim {
                             audience: Audience::Client(backend.id),
@@ -722,7 +724,8 @@ async fn devices_poll_until_the_user_approves() {
 async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
     use kc_model::vocabulary::management;
     use kc_model::{
-        Audience, AudienceClaim, ImpersonationExchange, Mapping, ProtocolMapper, TokenTarget,
+        Audience, AudienceClaim, ImpersonationExchange, MapperContainer, Mapping, ProtocolMapper,
+        TokenTarget,
     };
     use kc_oidc::vocabulary::exchanged_token_type;
 
@@ -750,7 +753,7 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
         .create(async |tx| {
             tx.clients()
                 .update(login.client.clone().with_mapper(
-                    "backend audience",
+                    "backend audience".parse().unwrap(),
                     ProtocolMapper::new(
                         Mapping::Audience(AudienceClaim {
                             audience: Audience::Client(backend.id),

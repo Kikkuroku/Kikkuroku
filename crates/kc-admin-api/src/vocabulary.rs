@@ -9,6 +9,8 @@ pub mod segment {
     pub const CLIENTS: &str = "clients";
     pub const SECRET: &str = "secret";
     pub const CLIENT_SCOPES: &str = "client-scopes";
+    pub const PROTOCOL_MAPPERS: &str = "protocol-mappers";
+    pub const SCOPE_MAPPINGS: &str = "scope-mappings";
     pub const ROLES: &str = "roles";
     pub const COMPOSITES: &str = "composites";
     pub const GROUPS: &str = "groups";
@@ -59,6 +61,7 @@ pub mod capture {
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
     pub const CREDENTIAL: &str = "{credential}";
+    pub const MAPPER: &str = "{mapper}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
 }
@@ -119,6 +122,10 @@ pub mod field {
     pub const LOGIN_EVENTS: &str = "loginEvents";
     pub const ADMIN_EVENTS: &str = "adminEvents";
     pub const EXPIRATION: &str = "expirationSeconds";
+    pub const MAPPING_ROLE: &str = "mapping.role";
+    pub const MAPPING_CLIENT: &str = "mapping.client";
+    pub const MAPPING_NOTE: &str = "mapping.note";
+    pub const MAPPING_AUDIENCE: &str = "mapping.audience";
 }
 
 pub mod separator {

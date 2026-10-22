@@ -71,7 +71,8 @@ pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
 pub use localized_texts::LocalizedTexts;
 pub use names::{
     AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
-    MessageKey, ProviderId, RealmName, RoleName, ScopeName, TenantName, Username, WebOrigin,
+    MapperName, MessageKey, ProviderId, RealmName, RoleName, ScopeName, TenantName, Username,
+    WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, MembershipType, Organization, OrganizationDomain,
@@ -79,9 +80,9 @@ pub use organization::{
 };
 pub use protocol_mapper::{
     Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,
-    GroupsClaim, HardcodedClaim, HardcodedRole, Mapping, OrganizationFormat, OrganizationsClaim,
-    ProtocolMapper, ProtocolMappers, RealmRolesClaim, RoleRename, SessionNoteClaim, TokenTarget,
-    UserClaim, UserField,
+    GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer, Mapping, MappingReference,
+    OrganizationFormat, OrganizationsClaim, ProtocolMapper, ProtocolMappers, RealmRolesClaim,
+    RoleRename, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim, UserField,
 };
 pub use realm::Realm;
 pub use required_action::RequiredAction;

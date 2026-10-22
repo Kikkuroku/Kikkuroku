@@ -30,6 +30,8 @@ tenant routes.
 | `/clients/{id}/roles/{role-name}`, `/roles/{role-name}`, `/roles-by-id/{id}` | `/clients/{id}/roles/{role}` and `/roles/{role}` by role id |
 | `/roles-by-id/{id}/composites` (bodies with role lists) | `GET .../composites`, `PUT/DELETE .../composites/{role}` one role at a time |
 | `/client-scopes` | same |
+| `/clients/{id}/protocol-mappers/models`, `.../models/{id}`, `.../add-models` (`protocolMapper` id and a string `config`) | `GET /clients/{id}/protocol-mappers`, `GET/PUT/DELETE .../protocol-mappers/{name}`: typed mappings addressed by name, see below; the same below `/client-scopes/{id}` |
+| `/clients/{id}/scope-mappings/realm`, `.../clients/{client}` (role lists), `.../available`, `.../composite` | `GET /clients/{id}/scope-mappings` (direct), `PUT/DELETE .../scope-mappings/{role}` one role at a time, for realm and client roles alike; the same below `/client-scopes/{id}`; no `available` or `composite` listings |
 | `/groups`, `/groups/{id}/children`, `/groups/{id}/members` | same; moving a group is a `PUT` with another `parentId` |
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, paged |
 | `GET /events` (`type`, `client`, `user`, `ipAddress`, `dateFrom`, `dateTo`) | `GET /events` (`kind`, `client`, `user`, `from`, `to`), newest first, paged; no IP filter |
@@ -99,8 +101,8 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
-| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes |
-| `view-clients` / `manage-clients` | clients, client roles, secrets |
+| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings |
+| `view-clients` / `manage-clients` | clients, client roles, secrets, the clients' mappers and scope mappings |
 | `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords, credentials, login failures |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `realm-admin` | everything (composite of all of the above) |
@@ -155,8 +157,8 @@ their client and have no password.
   client credentials grant gets its service account (`service-account-<client_id>`)
   automatically; it stays when the grant is removed.
 - New clients get the realm's default client scopes unless `clientScopes` is sent. Protocol
-  mappers and scope mappings are not part of the client and client scope representations
-  yet and are kept on updates.
+  mappers and scope mappings are sub-resources of clients and client scopes and are kept when
+  those are updated.
 - Users: username, e-mail, names and `attributes` are the user profile and are validated by
   `kc_core::user_profile` in the admin context (permissions, requirements, validations,
   e-mail as username, unmanaged attribute policy). Its errors keep Keycloak's message keys and
@@ -172,6 +174,41 @@ their client and have no password.
 - Imported password hashes bypass the policy, which cannot look into a hash; the replaced
   password still joins the history. Hashes of other algorithms than Argon2id are replaced with
   Argon2id at the next successful login.
+
+## Protocol mappers
+
+A mapper is addressed by its name, unique within its client or client scope (1 to 255
+printable characters); Keycloak's mapper ids are gone. `PUT .../protocol-mappers/{name}`
+creates (201) or replaces (200) it and answers the mapper; a `name` in the body is ignored. The
+body is `{"mapping": {...}, "targets": [...]}`: `mapping` is tagged by `type` and carries typed
+members instead of Keycloak's string `config`, and `targets` (default `id_token`,
+`access_token`, `user_info`, `introspection`) replaces the `*.claim` switches. Claims are
+`{"path", "type", "multivalued"}` with `type` one of `string`, `long`, `int`, `boolean`,
+`json` (Keycloak's `claim.name`, `jsonType.label`, `multivalued`). Referenced roles and clients
+are ids and must exist in the realm, else a field error on `mapping.role` or `mapping.client`.
+
+| Keycloak `protocolMapper` | `type` |
+|---------------------------|--------|
+| `oidc-sub-mapper` | `subject` |
+| `oidc-usersessionmodel-note-mapper` for `AUTH_TIME` | `auth_time` |
+| `oidc-usersessionmodel-note-mapper` | `session_note` (`note`, `claim`) |
+| `oidc-usermodel-property-mapper` | `user_property` (`property`: `id`, `username`, `email`, `email_verified`, `first_name`, `last_name`, `created_at`) |
+| `oidc-usermodel-attribute-mapper` | `user_attribute` (`attribute`, `claim`) |
+| `oidc-full-name-mapper`, `oidc-address-mapper` | `full_name`, `address` |
+| `oidc-hardcoded-claim-mapper` | `hardcoded` (`value`, `claim`) |
+| `oidc-usermodel-realm-role-mapper` | `realm_roles` (`claim` path, `prefix`) |
+| `oidc-usermodel-client-role-mapper` | `client_roles` (`claim` path with `${client_id}`, `client`, `prefix`) |
+| `oidc-group-membership-mapper` | `groups` (`claim` path, `fullPath`) |
+| `oidc-audience-mapper` | `client_audience` (`client`) or `custom_audience` (`audience`) |
+| `oidc-audience-resolve-mapper`, `oidc-allowed-origins-mapper` | `audience_resolve`, `allowed_web_origins` |
+| `oidc-acr-mapper`, `oidc-amr-mapper` | `acr`, `amr` |
+| `oidc-organization-membership-mapper` | `organizations` (`claim` path, `format`: `{"style": "aliases"}` or `{"style": "detailed", "id", "attributes"}`) |
+| `oidc-hardcoded-role-mapper`, `oidc-role-name-mapper` | `hardcoded_role` (`role`), `role_rename` (`role`, `name`) |
+| other providers | `custom` (`provider`, `config`), evaluated by a registered extension and ignored without one |
+
+Mapper changes are `ProtocolMapper` admin events on
+`clients/{id}/protocol-mappers/{name}` (or `client-scopes/...`) with the mapper as
+representation; scope mappings are `ScopeMapping` events on `.../scope-mappings/{role}`.
 
 ## Errors
 
@@ -219,8 +256,7 @@ they touch instead of landing in the system tenant.
 
 - The tenant API, the remaining setting groups (SMTP, localization, security headers,
   WebAuthn, OAuth policies, flow bindings, realm default scopes and groups).
-- Protocol mappers, scope mappings, client scope bindings by name, client initial access,
-  sessions and consents, flows, keys,
+- Client scope bindings by name, client initial access, sessions and consents, flows, keys,
   event queries, users and groups holding a role.
 - `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
   Patch for setting groups, keyset cursors, OpenAPI (decision 10), FGAP and

@@ -171,6 +171,8 @@ pub enum AdminResource {
     UserLoginFailure,
     /// A role granted to a user or a group.
     RoleMapping,
+    /// A role a client or client scope lets into tokens.
+    ScopeMapping,
     /// A user's membership in a group.
     GroupMembership,
     UserSession,
