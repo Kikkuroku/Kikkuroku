@@ -42,9 +42,28 @@ tx.commit().await?;
 Run the server (in-memory storage, path-based tenants):
 
 ```sh
-KC_BOOTSTRAP__ADMIN_USERNAME=admin KC_BOOTSTRAP__ADMIN_PASSWORD=change-me cargo run -p kc-server
+KC_BOOTSTRAP__ADMIN_USERNAME=admin KC_BOOTSTRAP__ADMIN_PASSWORD=change-me \
+KC_BOOTSTRAP__ADMIN_CLIENT_ID=automation KC_BOOTSTRAP__ADMIN_CLIENT_SECRET=change-me-too \
+  cargo run -p kc-server
 curl localhost:8080/t/system/realms/master/protocol/openid-connect/certs
 ```
+
+Admin token for automation, then the admin API:
+
+```sh
+TOKEN=$(curl -s localhost:8080/t/system/realms/master/protocol/openid-connect/token \
+  -d grant_type=client_credentials -d client_id=automation -d client_secret=change-me-too | jq -r .access_token)
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/t/system/admin/v1/realms/master
+```
+
+People sign in with the device grant of the built-in `admin-cli` client:
+`curl localhost:8080/t/system/realms/master/protocol/openid-connect/auth/device -d client_id=admin-cli`,
+open `verification_uri_complete`, sign in as `admin`, then poll the token endpoint with
+`grant_type=urn:ietf:params:oauth:grant-type:device_code`.
+
+A local playground with a demo realm, a demo app and Mailpit for e-mails:
+`cargo run -p kc-server --no-default-features --example demo` and
+`python3 crates/kc-server/examples/demo-app.py` (see the example's header).
 
 With PostgreSQL: `KC_STORAGE__KIND=postgres KC_STORAGE__URL=postgres://kc_app:...@host/kc` (the
 role must own the schema and must not be superuser or `BYPASSRLS`).

@@ -1,12 +1,14 @@
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use kc_core::{built_in_client_role, default_keys, provision_tenant};
-use kc_crypto::{CryptoError, PasswordHashing};
+use kc_core::{built_in_client_role, default_keys, provision_tenant, service_account};
+use kc_crypto::{CryptoError, PasswordHashing, hash_secret};
 use kc_model::vocabulary::management;
 use kc_model::{
-    Credential, CredentialData, CredentialId, Realm, RealmId, RealmName, Secret, Tenant, TenantId,
-    TenantName, Timestamp, User, UserId, Username,
+    Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, Credential,
+    CredentialData, CredentialId, GrantType, OidcSettings, Realm, RealmId, RealmName, Secret,
+    StoredSecret, Tenant, TenantId, TenantName, Timestamp, User, UserId, Username,
 };
 use kc_storage::{StorageError, Store};
 
@@ -39,6 +41,10 @@ pub async fn bootstrap(
     };
     if let (Some(username), Some(password)) = (&config.admin_username, &config.admin_password) {
         create_admin(store, &realm, username, password, now).await?;
+    }
+    if let (Some(client_id), Some(secret)) = (&config.admin_client_id, &config.admin_client_secret)
+    {
+        create_admin_client(store, &realm, client_id, secret, now).await?;
     }
     Ok((tenant, realm))
 }
@@ -113,6 +119,57 @@ async fn create_admin(
         .await?;
     tx.commit().await?;
     tracing::info!(%username, "created the initial administrator");
+    Ok(())
+}
+
+async fn create_admin_client(
+    store: &dyn Store,
+    realm: &Realm,
+    client_id: &ClientIdentifier,
+    secret: &Secret,
+    now: Timestamp,
+) -> Result<(), BootstrapError> {
+    let tx = store.begin(realm.context().tenant()).await?;
+    if tx
+        .clients()
+        .get_by_client_id(realm.context(), client_id)
+        .await?
+        .is_some()
+    {
+        return Ok(tx.rollback().await?);
+    }
+    let client = tx
+        .clients()
+        .create(
+            Client::new(ClientId::generate(), realm.context(), client_id.clone())
+                .with_oidc(OidcSettings {
+                    grant_types: BTreeSet::from([GrantType::ClientCredentials]),
+                    ..OidcSettings::default()
+                })
+                .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+                    StoredSecret {
+                        hash: hash_secret(secret.expose()),
+                        expires_at: None,
+                    },
+                ))),
+        )
+        .await?;
+    let account = service_account(realm.context(), &client, UserId::generate(), now)
+        .map_err(|err| BootstrapError(Box::new(err)))?;
+    let account = tx.users().create(account).await?;
+    tx.users()
+        .grant_role(
+            realm.context(),
+            account.id,
+            built_in_client_role(
+                realm.id,
+                management::CLIENT_ID,
+                management::role::REALM_ADMIN,
+            ),
+        )
+        .await?;
+    tx.commit().await?;
+    tracing::info!(%client_id, "created the bootstrap admin client");
     Ok(())
 }
 

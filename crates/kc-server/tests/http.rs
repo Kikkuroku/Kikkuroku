@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::HOST;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
 use axum::http::{Request, StatusCode};
 use chrono::{Duration, Utc};
 use http_body_util::BodyExt;
@@ -39,6 +39,8 @@ async fn server(resolution: TenantResolution) -> Server {
         bootstrap: BootstrapConfig {
             admin_username: Some("admin".parse().unwrap()),
             admin_password: Some(Secret::new("admin-password")),
+            admin_client_id: Some(ADMIN_CLIENT.parse().unwrap()),
+            admin_client_secret: Some(Secret::new(ADMIN_SECRET)),
         },
         ..ServerConfig::default()
     };
@@ -72,6 +74,13 @@ async fn server(resolution: TenantResolution) -> Server {
 }
 
 impl Server {
+    async fn send(&self, request: Request<Body>) -> (StatusCode, Value) {
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
     async fn get(&self, uri: &str, host: Option<&str>) -> (StatusCode, Value) {
         let request = host
             .into_iter()
@@ -88,6 +97,47 @@ impl Server {
 }
 
 const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
+const MASTER: &str = "/t/system/realms/master/protocol/openid-connect";
+const ADMIN_CLIENT: &str = "automation";
+const ADMIN_SECRET: &str = "automation-secret";
+const FORM: &str = "application/x-www-form-urlencoded";
+
+#[tokio::test]
+async fn bootstrap_gives_administrators_a_way_in() {
+    let server = server(TenantResolution::Path).await;
+    let (status, device) = server
+        .send(
+            Request::post(format!("{MASTER}/auth/device"))
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from("client_id=admin-cli"))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{device}");
+    assert!(device["device_code"].is_string());
+
+    let (status, token) = server
+        .send(
+            Request::post(format!("{MASTER}/token"))
+                .header(CONTENT_TYPE, FORM)
+                .body(Body::from(format!(
+                    "grant_type=client_credentials&client_id={ADMIN_CLIENT}&client_secret={ADMIN_SECRET}"
+                )))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{token}");
+    let bearer = token["access_token"].as_str().unwrap();
+    let (status, realm) = server
+        .send(
+            Request::get("/t/system/admin/v1/realms/master")
+                .header(AUTHORIZATION, format!("Bearer {bearer}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{realm}");
+}
 
 #[tokio::test]
 async fn path_mode_serves_realm_keys_per_tenant() {
@@ -198,10 +248,11 @@ async fn bootstrap_is_idempotent_and_creates_a_working_admin() {
         .search(realm.context(), &UserQuery::default(), Page::ALL)
         .await
         .unwrap();
-    assert_eq!(users.len(), 1);
+    assert_eq!(users.len(), 1, "service accounts are not listed");
+    let admin = &users[0];
     let credentials = tx
         .credentials()
-        .list_for_user(realm.context(), users[0].id)
+        .list_for_user(realm.context(), admin.id)
         .await
         .unwrap();
     let CredentialData::Password(hash) = &credentials[0].data else {

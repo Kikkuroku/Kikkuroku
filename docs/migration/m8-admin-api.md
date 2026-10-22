@@ -85,6 +85,17 @@ signature (`AdminRequest<ManageClients>`), so no route runs unauthorized. Keyclo
 `impersonation` and `create-client` roles come with the endpoints that need them. The
 bootstrap administrator gets `realm-admin` of the system tenant's `master` realm.
 
+Getting an admin token (Keycloak 26: `bootstrap-admin user|service`, `admin-cli` with the password
+grant):
+
+- People: the device grant of the built-in `admin-cli` client of the admin realm
+  (`POST …/protocol/openid-connect/auth/device` with `client_id=admin-cli`, approve in the
+  browser, poll the token endpoint).
+- Automation: `KC_BOOTSTRAP__ADMIN_CLIENT_ID` and `KC_BOOTSTRAP__ADMIN_CLIENT_SECRET` create a
+  confidential client in the system tenant's `master` realm whose service account holds
+  `realm-admin`; it uses the client credentials grant. Like the bootstrap administrator it is
+  created once and never changed by later starts.
+
 Protected built-ins: the `realm-management` client cannot be deleted or renamed, its roles and
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.

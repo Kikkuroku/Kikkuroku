@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use figment::Figment;
 use figment::providers::{Env, Format, Serialized, Toml};
-use kc_model::{Secret, TenantName, Username};
+use kc_model::{ClientIdentifier, Secret, TenantName, Username};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -212,6 +212,10 @@ impl From<CacheConfig> for kc_cache::CacheConfig {
 pub struct BootstrapConfig {
     pub admin_username: Option<Username>,
     pub admin_password: Option<Secret>,
+    /// A confidential client whose service account holds `realm-admin`, for automation through
+    /// the client credentials grant.
+    pub admin_client_id: Option<ClientIdentifier>,
+    pub admin_client_secret: Option<Secret>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
