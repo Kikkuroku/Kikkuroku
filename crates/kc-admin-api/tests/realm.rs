@@ -266,8 +266,13 @@ async fn login_events_are_listed_newest_first_and_filtered() {
     let items = logins.body["items"].as_array().unwrap();
     assert_eq!(items.len(), 2);
     assert!(items[0]["time"].as_str() > items[1]["time"].as_str());
-    let errors = harness
+    let user_admin = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_USERS])
+        .await;
+    let refused = harness.get(&admin_path("/events"), &user_admin).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let logouts = harness
         .get(&admin_path("/events?kind=logout"), &admin)
         .await;
-    assert_eq!(errors.body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(logouts.body["items"].as_array().unwrap().len(), 1);
 }

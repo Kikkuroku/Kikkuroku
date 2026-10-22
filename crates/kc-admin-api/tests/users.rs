@@ -298,6 +298,13 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     assert_eq!(listed.status, StatusCode::OK);
     assert_eq!(listed.body[0]["kind"], "password");
     assert_eq!(listed.body[0].get("data"), None);
+    let unknown = harness
+        .get(
+            &admin_path(&format!("/users/{}/credentials", UserId::generate())),
+            &admin,
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     assert_eq!(credential.version, 1);
     let events = tx
         .events()

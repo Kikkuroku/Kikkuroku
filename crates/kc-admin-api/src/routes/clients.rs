@@ -69,18 +69,26 @@ pub(super) fn routes() -> Router<AdminState> {
         )
 }
 
-/// The user acting for the client in the client credentials grant.
+/// The user acting for the client in the client credentials grant; not found while the client
+/// does not use that grant, even when an account was kept from earlier.
 async fn service_account_user(
     request: AdminRequest<ViewClients>,
     Ids(path): Ids<ClientPath>,
 ) -> Result<Json<UserRepresentation>, AdminError> {
     let client = find(&request, path.client).await?;
-    let account = request
-        .tx
-        .users()
-        .get_service_account(request.context(), client.id)
-        .await?
-        .ok_or_else(AdminError::not_found)?;
+    let uses_service_account = client
+        .oidc()
+        .is_some_and(|oidc| oidc.grant_types.contains(&GrantType::ClientCredentials));
+    let account = if uses_service_account {
+        request
+            .tx
+            .users()
+            .get_service_account(request.context(), client.id)
+            .await?
+    } else {
+        None
+    }
+    .ok_or_else(AdminError::not_found)?;
     request.close().await?;
     Ok(Json(UserRepresentation::from(&account)))
 }
