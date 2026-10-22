@@ -29,6 +29,8 @@ pub mod segment {
     pub const LOGIN_FAILURES: &str = "login-failures";
     pub const SESSIONS: &str = "sessions";
     pub const CONSENTS: &str = "consents";
+    pub const KEYS: &str = "keys";
+    pub const ROTATIONS: &str = "rotations";
     pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
@@ -66,6 +68,7 @@ pub mod capture {
     pub const CREDENTIAL: &str = "{credential}";
     pub const MAPPER: &str = "{mapper}";
     pub const SESSION: &str = "{session}";
+    pub const KEY: &str = "{key}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
     pub const OPEN: &str = "{";
@@ -172,6 +175,7 @@ pub mod tag {
     pub const SESSIONS: &str = "sessions and consents";
     pub const GROUPS: &str = "groups";
     pub const EVENTS: &str = "events";
+    pub const KEYS: &str = "keys";
 }
 
 /// Members of realm documents named in field errors.

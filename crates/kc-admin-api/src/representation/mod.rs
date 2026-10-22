@@ -9,6 +9,7 @@ mod client_scope;
 mod credential;
 mod event;
 mod group;
+mod key;
 mod protocol_mapper;
 mod realm;
 mod role;
@@ -36,6 +37,7 @@ pub use self::event::{
     AdminActorRepresentation, AdminEventRepresentation, LoginEventRepresentation,
 };
 pub use self::group::GroupRepresentation;
+pub use self::key::{KeyChange, KeyRepresentation, KeyRotation, NewKey};
 pub use self::protocol_mapper::{
     ClaimRepresentation, ClaimTypeRepresentation, MappingRepresentation,
     OrganizationFormatRepresentation, ProtocolMapperRepresentation, TokenTargetRepresentation,

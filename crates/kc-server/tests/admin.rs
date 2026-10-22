@@ -147,6 +147,15 @@ impl Server {
         body["access_token"].as_str().unwrap().to_owned()
     }
 
+    async fn admin_post(&self, uri: &str, token: &str, body: &Value) -> (StatusCode, Value) {
+        let request = Request::post(uri)
+            .header(AUTHORIZATION, format!("Bearer {token}"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        self.send(request).await
+    }
+
     async fn admin_put(&self, uri: &str, token: &str, body: &Value) -> (StatusCode, Value) {
         let request = Request::put(uri)
             .header(AUTHORIZATION, format!("Bearer {token}"))
@@ -357,4 +366,30 @@ async fn the_openapi_document_and_swagger_ui_are_served_when_configured() {
         document["servers"][0]["url"],
         "http://{tenant}.auth.example.com:8080"
     );
+}
+
+#[tokio::test]
+async fn rotated_keys_sign_new_tokens_while_old_ones_still_verify() {
+    let server = server(TenantResolution::Path).await;
+    server.operator_client().await;
+    let protocol = "/t/system/realms/master/protocol/openid-connect";
+    let header = |token: &str| token.split('.').next().unwrap().to_owned();
+    let before = server.token(&format!("{protocol}/token"), None).await;
+
+    let (status, rotated) = server
+        .admin_post(
+            "/t/system/admin/v1/realms/master/keys/rotations",
+            &before,
+            &serde_json::json!({"algorithm": "RS256"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{rotated}");
+    let after = server.token(&format!("{protocol}/token"), None).await;
+    assert_ne!(header(&before), header(&after));
+    for token in [&before, &after] {
+        let introspected = server
+            .introspect(&format!("{protocol}/token/introspect"), token)
+            .await;
+        assert_eq!(introspected["active"], true);
+    }
 }
