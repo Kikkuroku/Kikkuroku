@@ -117,8 +117,7 @@ pub struct OidcRepresentation {
     pub require_par: bool,
     pub require_dpop: bool,
     pub access_token_format: AccessTokenFormatRepresentation,
-    /// `keycloak_compatible` adds `azp` and `typ: "Bearer"` for relying parties built against
-    /// Keycloak.
+    /// `keycloak_compatible` adds `azp` and `typ: "Bearer"` to access tokens.
     #[serde(default)]
     pub access_token_profile: AccessTokenProfileRepresentation,
     /// Lets the client drive logins through the headless JSON API (first-party clients only).

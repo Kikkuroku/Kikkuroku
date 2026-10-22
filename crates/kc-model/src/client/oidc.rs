@@ -160,7 +160,7 @@ pub enum AccessTokenProfile {
     /// RFC 9068: `client_id`, no `azp` and no `typ` claim.
     #[default]
     Standard,
-    /// Also `azp` and `typ: "Bearer"`, which relying parties built against Keycloak check.
+    /// Also `azp` and `typ: "Bearer"`.
     KeycloakCompatible,
 }
 

@@ -62,6 +62,35 @@ async fn public_clients_get_the_realm_default_scopes_and_no_secret() {
 }
 
 #[tokio::test]
+async fn clients_choose_their_access_token_profile() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            json!({
+                "clientId": "legacy",
+                "oidc": {
+                    "redirectUris": ["https://legacy.example.com/callback"],
+                    "accessTokenProfile": "keycloak_compatible",
+                },
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["oidc"]["accessTokenProfile"],
+        "keycloak_compatible"
+    );
+    let stored = stored_client(&harness, created.body["id"].as_str().unwrap()).await;
+    assert_eq!(
+        stored.oidc().unwrap().access_token_profile,
+        kc_model::AccessTokenProfile::KeycloakCompatible
+    );
+}
+
+#[tokio::test]
 async fn clients_map_their_own_acr_values() {
     let harness = Harness::new().await;
     let admin = harness.admin().await;
