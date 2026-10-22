@@ -58,5 +58,8 @@ Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token e
 - A new impersonation ends the actor's previous one (`UserSession::impersonating`), and requesting
   oneself ends it and returns a token of the actor's own session.
 - Only an access token is issued (no refresh token), as for every exchange.
-- Not yet: ending impersonation sessions when the actor's session ends earlier than it expires.
+- Tokens of an impersonation session are only valid while the actor's session exists and still
+  names it (`impersonating`), so the actor's logout, a new impersonation or its end invalidate
+  them at once, on every endpoint that checks tokens (userinfo, introspection, exchange, admin
+  API).
 
