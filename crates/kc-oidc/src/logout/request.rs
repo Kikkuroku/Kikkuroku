@@ -110,15 +110,14 @@ impl PostLogoutRedirect {
         )
     }
 
-    /// `uri` if `client` registered exactly this URI.
+    /// `uri` if `client` allows exactly this URI after logout.
     fn registered(client: Option<&Client>, uri: &str, state: Option<&str>) -> OAuthResult<Self> {
         let client = client.ok_or(Reason::PostLogoutRedirectWithoutClient)?;
         client
             .oidc()
             .and_then(|settings| {
                 settings
-                    .post_logout_redirect_uris
-                    .iter()
+                    .post_logout_uris()
                     .find(|registered| registered.as_str() == uri)
             })
             .map(|uri| Self {
@@ -166,7 +165,7 @@ fn ui_locales(raw: Option<&str>) -> Vec<Locale> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use kc_model::{ClientId, OidcSettings, RealmId, TenantContext, TenantId};
+    use kc_model::{ClientId, OidcSettings, PostLogoutRedirects, RealmId, TenantContext, TenantId};
 
     use super::*;
 
@@ -240,6 +239,29 @@ mod tests {
             reason(PostLogoutRedirect::registered(None, LOGGED_OUT, None)),
             Reason::PostLogoutRedirectWithoutClient
         );
+    }
+
+    #[test]
+    fn redirect_uris_count_after_logout_only_when_the_client_says_so() {
+        const CALLBACK: &str = "https://app.example/callback";
+        let listed = client().with_oidc(OidcSettings {
+            redirect_uris: BTreeSet::from([Url::parse(CALLBACK).unwrap()]),
+            ..client().oidc().cloned().unwrap()
+        });
+        assert_eq!(
+            reason(PostLogoutRedirect::registered(
+                Some(&listed),
+                CALLBACK,
+                None
+            )),
+            Reason::PostLogoutRedirectUriMismatch
+        );
+        let also = listed.clone().with_oidc(OidcSettings {
+            post_logout_redirects: PostLogoutRedirects::AlsoRedirectUris,
+            ..listed.oidc().cloned().unwrap()
+        });
+        assert!(PostLogoutRedirect::registered(Some(&also), CALLBACK, None).is_ok());
+        assert!(PostLogoutRedirect::registered(Some(&also), LOGGED_OUT, None).is_ok());
     }
 
     #[test]

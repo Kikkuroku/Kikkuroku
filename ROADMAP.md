@@ -796,7 +796,8 @@ Needs: M8 (admin services), M9 (import), M18 (impersonation).
 
 - [x] Compatibility token profile per client (`access_token_profile`): `azp` and a
       `typ: "Bearer"` claim in access tokens, as Keycloak's adapters expect
-- [ ] `post_logout_redirect_uris` value `+` reuses the client's redirect URIs
+- [x] Keycloak's post-logout `+`: `post_logout_redirects: AlsoRedirectUris` also allows the
+      client's redirect URIs after logout
 - [ ] Crate `kc-admin-compat` behind a Cargo feature (off by default): Keycloak's admin REST paths
       and representations for users, groups, clients, client roles by name, role mappings,
       composites, credentials, admin events and the user profile; Keycloak semantics (`Location`

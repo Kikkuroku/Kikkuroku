@@ -20,6 +20,8 @@ pub struct OidcSettings {
     /// Compared exactly (no wildcards).
     pub redirect_uris: BTreeSet<Url>,
     pub post_logout_redirect_uris: BTreeSet<Url>,
+    #[serde(default)]
+    pub post_logout_redirects: PostLogoutRedirects,
     pub web_origins: WebOrigins,
     /// PKCE for confidential clients too (always required for public clients).
     pub require_pkce: bool,
@@ -42,6 +44,17 @@ pub struct OidcSettings {
 }
 
 impl OidcSettings {
+    /// Every URI browsers may be sent to after logout.
+    pub fn post_logout_uris(&self) -> impl Iterator<Item = &Url> {
+        let redirect_uris = match self.post_logout_redirects {
+            PostLogoutRedirects::Listed => None,
+            PostLogoutRedirects::AlsoRedirectUris => Some(&self.redirect_uris),
+        };
+        self.post_logout_redirect_uris
+            .iter()
+            .chain(redirect_uris.into_iter().flatten())
+    }
+
     pub(crate) fn validate(&self, public_client: bool) -> Result<(), ValidationError> {
         let needs_redirect = self.grant_types.contains(&GrantType::AuthorizationCode);
         let confidential_only = [GrantType::ClientCredentials, GrantType::TokenExchange];
@@ -91,6 +104,7 @@ impl Default for OidcSettings {
             grant_types: BTreeSet::from([GrantType::AuthorizationCode, GrantType::RefreshToken]),
             redirect_uris: BTreeSet::new(),
             post_logout_redirect_uris: BTreeSet::new(),
+            post_logout_redirects: PostLogoutRedirects::Listed,
             web_origins: WebOrigins::default(),
             require_pkce: true,
             require_par: false,
@@ -126,6 +140,17 @@ pub enum AccessTokenFormat {
     /// Only claims of mappers that target lightweight access tokens; clients introspect the
     /// token for the rest.
     Lightweight,
+}
+
+/// Where browsers may go after logout.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PostLogoutRedirects {
+    /// Only the post-logout redirect URIs.
+    #[default]
+    Listed,
+    /// Also the redirect URIs (Keycloak's `+`).
+    AlsoRedirectUris,
 }
 
 /// Claims access tokens carry beyond RFC 9068.

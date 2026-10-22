@@ -4,8 +4,8 @@ use kc_crypto::JwkSet;
 use kc_model::{
     AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
     BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
-    ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, ScopeBinding, Secret,
-    SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
+    ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, PostLogoutRedirects,
+    ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -107,6 +107,9 @@ pub struct OidcRepresentation {
     /// Compared exactly.
     pub redirect_uris: BTreeSet<Url>,
     pub post_logout_redirect_uris: BTreeSet<Url>,
+    /// `also_redirect_uris` allows the redirect URIs after logout too (Keycloak's `+`).
+    #[serde(default)]
+    pub post_logout_redirects: PostLogoutRedirectsRepresentation,
     /// `None`: the origins of the redirect URIs.
     pub web_origins: Option<BTreeSet<WebOrigin>>,
     /// PKCE for a confidential client (always required for public ones).
@@ -131,6 +134,14 @@ pub struct OidcRepresentation {
     pub acr_levels: AcrLevels,
     /// Asked for when a request names no `acr` values.
     pub default_acr_values: Vec<AcrValue>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PostLogoutRedirectsRepresentation {
+    #[default]
+    Listed,
+    AlsoRedirectUris,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -274,6 +285,12 @@ impl From<&OidcSettings> for OidcRepresentation {
                 .collect(),
             redirect_uris: oidc.redirect_uris.clone(),
             post_logout_redirect_uris: oidc.post_logout_redirect_uris.clone(),
+            post_logout_redirects: match oidc.post_logout_redirects {
+                PostLogoutRedirects::Listed => PostLogoutRedirectsRepresentation::Listed,
+                PostLogoutRedirects::AlsoRedirectUris => {
+                    PostLogoutRedirectsRepresentation::AlsoRedirectUris
+                }
+            },
             web_origins: match &oidc.web_origins {
                 WebOrigins::FromRedirectUris => None,
                 WebOrigins::Listed(origins) => Some(origins.clone()),
@@ -330,6 +347,12 @@ impl OidcRepresentation {
             grant_types: known.into_iter().filter_map(Result::ok).collect(),
             redirect_uris: self.redirect_uris,
             post_logout_redirect_uris: self.post_logout_redirect_uris,
+            post_logout_redirects: match self.post_logout_redirects {
+                PostLogoutRedirectsRepresentation::Listed => PostLogoutRedirects::Listed,
+                PostLogoutRedirectsRepresentation::AlsoRedirectUris => {
+                    PostLogoutRedirects::AlsoRedirectUris
+                }
+            },
             web_origins: self
                 .web_origins
                 .map_or(WebOrigins::FromRedirectUris, WebOrigins::Listed),
