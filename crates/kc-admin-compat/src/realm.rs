@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::context::Ctx;
 use crate::error::CompatError;
+use crate::json::{present, text};
 use crate::roles::page;
 use crate::users::realm_path;
 use crate::vocabulary::{SEPARATOR, event, param, segment};
@@ -57,10 +58,6 @@ pub(crate) fn routes(prefix: &str) -> Router<Router> {
     )
 }
 
-fn text(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
-}
-
 async fn read(Ctx(native): Ctx) -> Result<Json<KcRealm>, CompatError> {
     let realm: Value = native.expect(Method::GET, &[], &[], None::<&()>).await?;
     Ok(Json(KcRealm {
@@ -81,16 +78,31 @@ fn instant(raw: &str, end_of_day: bool) -> Option<String> {
         .or_else(|| {
             NaiveDate::parse_from_str(raw, event::DATE_FORMAT)
                 .ok()
-                .map(|date| {
-                    let start = date.and_time(NaiveTime::MIN).and_utc();
-                    if end_of_day {
-                        start + TimeDelta::days(1) - TimeDelta::milliseconds(1)
-                    } else {
-                        start
-                    }
-                })
+                .map(|date| day_bound(date, end_of_day))
         })?;
     Some(at.to_rfc3339())
+}
+
+/// The first, or with `end_of_day` the last, millisecond of `date`.
+fn day_bound(date: NaiveDate, end_of_day: bool) -> DateTime<Utc> {
+    let start = date.and_time(NaiveTime::MIN).and_utc();
+    if end_of_day {
+        start + TimeDelta::days(1) - TimeDelta::milliseconds(1)
+    } else {
+        start
+    }
+}
+
+/// Milliseconds since the epoch of an RFC 3339 instant; zero when there is none.
+fn epoch_millis(value: &Value) -> i64 {
+    value
+        .as_str()
+        .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
+        .map_or(0, |time| time.timestamp_millis())
+}
+
+fn upper(value: &Value) -> String {
+    value.as_str().map(str::to_uppercase).unwrap_or_default()
 }
 
 async fn admin_events(
@@ -98,23 +110,14 @@ async fn admin_events(
     Query(query): Query<BTreeMap<String, String>>,
 ) -> Result<Json<Vec<KcAdminEvent>>, CompatError> {
     let lower = |name: &str| query.get(name).map(|value| value.to_lowercase());
-    let filters: Vec<(&'static str, String)> = [
+    let date = |name: &str, end_of_day| query.get(name).and_then(|raw| instant(raw, end_of_day));
+    let filters: Vec<(&'static str, String)> = present([
         (event::OPERATION, lower(event::OPERATION_TYPES)),
         (event::RESOURCE, lower(event::RESOURCE_TYPES)),
         (event::ACTOR, query.get(event::AUTH_USER).cloned()),
-        (
-            event::FROM,
-            query
-                .get(event::DATE_FROM)
-                .and_then(|raw| instant(raw, false)),
-        ),
-        (
-            event::TO,
-            query.get(event::DATE_TO).and_then(|raw| instant(raw, true)),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(name, value)| value.map(|value| (name, value)))
+        (event::FROM, date(event::DATE_FROM, false)),
+        (event::TO, date(event::DATE_TO, true)),
+    ])
     .collect();
     let (first, max) = page(&query);
     let events: Vec<Value> = native
@@ -125,12 +128,8 @@ async fn admin_events(
 
 fn to_keycloak(native: &Value) -> KcAdminEvent {
     let actor = &native[event::ACTOR];
-    let upper = |value: &Value| value.as_str().map(str::to_uppercase).unwrap_or_default();
     KcAdminEvent {
-        time: native[event::TIME]
-            .as_str()
-            .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
-            .map_or(0, |time| time.timestamp_millis()),
+        time: epoch_millis(&native[event::TIME]),
         realm_id: text(&actor[event::REALM_ID]),
         auth_details: KcAuthDetails {
             realm_id: text(&actor[event::REALM_ID]),

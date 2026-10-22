@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::context::Ctx;
 use crate::error::CompatError;
+use crate::json::text;
 use crate::native::Native;
 use crate::users::{KcUser, realm_path};
 use crate::vocabulary::{SEPARATOR, capture, param, segment};
@@ -57,11 +58,12 @@ impl KcRole {
         }
     }
 
-    /// Where the role lives: a client's roles for client roles, else the realm's.
-    fn owner(&self) -> Owner {
+    /// Where the role lives: the client or realm its body names, else `fallback`.
+    fn owner_or(&self, fallback: &Owner) -> Owner {
         match (&self.container_id, self.client_role) {
+            (None, _) => fallback.clone(),
             (Some(client), true) => Owner::Client(client.clone()),
-            _ => Owner::Realm,
+            (Some(_), false) => Owner::Realm,
         }
     }
 }
@@ -74,7 +76,8 @@ pub(crate) enum Owner {
 }
 
 impl Owner {
-    fn of(params: &BTreeMap<String, String>) -> Self {
+    /// The realm, or the client the path names.
+    pub(crate) fn of(params: &BTreeMap<String, String>) -> Self {
         params
             .get(param::CLIENT)
             .map_or(Self::Realm, |client| Self::Client(client.clone()))
@@ -129,18 +132,42 @@ pub(crate) async fn role_id(
 ) -> Result<String, CompatError> {
     match (&role.id, &role.name) {
         (Some(id), _) => Ok(id.clone()),
-        (None, Some(name)) => {
-            let container = if role.container_id.is_some() {
-                role.owner()
-            } else {
-                owner.clone()
-            };
-            find_role(native, &container, name)
-                .await
-                .map(|found| found.id.map(|id| id.to_string()).unwrap_or_default())
-        }
+        (None, Some(name)) => find_role(native, &role.owner_or(owner), name)
+            .await
+            .map(|found| found.id.map(|id| id.to_string()).unwrap_or_default()),
         (None, None) => Err(CompatError::status(StatusCode::BAD_REQUEST, NO_NAME)),
     }
+}
+
+/// Sends `method` to `prefix` followed by the id of each role, one role at a time as the native
+/// API links roles.
+pub(crate) async fn link_roles(
+    native: &Native,
+    prefix: &[&str],
+    roles: &[KcRole],
+    owner: &Owner,
+    method: Method,
+) -> Result<StatusCode, CompatError> {
+    stream::iter(roles.iter().map(Ok))
+        .try_for_each(|role| link_role(native, prefix, role, owner, method.clone()))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn link_role(
+    native: &Native,
+    prefix: &[&str],
+    role: &KcRole,
+    owner: &Owner,
+    method: Method,
+) -> Result<(), CompatError> {
+    let id = role_id(native, role, owner).await?;
+    let path: Vec<&str> = prefix.iter().copied().chain([id.as_str()]).collect();
+    native.empty(method, &path, None::<&()>).await.map(|_| ())
+}
+
+fn valid_name(name: &str) -> Result<RoleName, CompatError> {
+    RoleName::parse(name).map_err(|_| CompatError::status(StatusCode::BAD_REQUEST, NO_NAME))
 }
 
 pub(crate) fn routes(prefix: &str) -> Router<Router> {
@@ -226,8 +253,7 @@ async fn create(
         .ok_or_else(|| CompatError::status(StatusCode::BAD_REQUEST, NO_NAME))?;
     let role = RoleRepresentation {
         id: None,
-        name: RoleName::parse(&name)
-            .map_err(|_| CompatError::status(StatusCode::BAD_REQUEST, NO_NAME))?,
+        name: valid_name(&name)?,
         description: body.description,
         attributes: body.attributes.unwrap_or_default(),
         client: None,
@@ -262,11 +288,12 @@ async fn update(
     let owner = Owner::of(&params);
     let current = find_role(&native, &owner, role_name(&params)).await?;
     let id = current.id.map(|id| id.to_string()).unwrap_or_default();
-    let name = match body.name {
-        Some(name) => RoleName::parse(&name)
-            .map_err(|_| CompatError::status(StatusCode::BAD_REQUEST, NO_NAME))?,
-        None => current.name,
-    };
+    let name = body
+        .name
+        .as_deref()
+        .map(valid_name)
+        .transpose()?
+        .unwrap_or(current.name);
     let updated = RoleRepresentation {
         id: None,
         name,
@@ -384,23 +411,7 @@ async fn change_composites(
     method: Method,
 ) -> Result<StatusCode, CompatError> {
     let path = role_path(native, params, &[segment::COMPOSITES]).await?;
-    let owner = Owner::of(params);
-    stream::iter(roles.iter().map(Ok))
-        .try_for_each(|role| {
-            let path = &path;
-            let owner = &owner;
-            let method = method.clone();
-            async move {
-                let id = role_id(native, role, owner).await?;
-                let target: Vec<String> = path.iter().cloned().chain([id]).collect();
-                native
-                    .empty(method, &parts(&target), None::<&()>)
-                    .await
-                    .map(|_| ())
-            }
-        })
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
+    link_roles(native, &parts(&path), roles, &Owner::of(params), method).await
 }
 
 async fn users(
@@ -455,45 +466,50 @@ pub(crate) async fn mappings(
         .collect();
     let client_ids: BTreeMap<String, String> = stream::iter(clients.into_iter().map(Ok))
         .and_then(|client| async move {
-            let found: Value = native
-                .expect(Method::GET, &[segment::CLIENTS, &client], &[], None::<&()>)
-                .await?;
-            let client_id = found[param::CLIENT_ID]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned();
+            let client_id = client_id_of(native, &client).await?;
             Ok::<_, CompatError>((client, client_id))
         })
         .try_collect()
         .await?;
     let (realm_roles, client_roles): (Vec<_>, Vec<_>) =
         roles.into_iter().partition(|role| role.client.is_none());
-    let client_mappings = client_ids
-        .iter()
-        .map(|(client, client_id)| {
-            let mappings = client_roles
-                .iter()
-                .filter(|role| role.client.is_some_and(|id| id.to_string() == *client))
-                .cloned()
-                .map(|role| KcRole::of(role, realm))
-                .collect();
-            (
-                client_id.clone(),
-                KcClientMappings {
-                    id: client.clone(),
-                    client: client_id.clone(),
-                    mappings,
-                },
-            )
-        })
-        .collect();
     Ok(KcMappings {
-        realm_mappings: realm_roles
+        realm_mappings: of_owner(realm_roles, &Owner::Realm, realm),
+        client_mappings: client_ids
             .into_iter()
-            .map(|role| KcRole::of(role, realm))
+            .map(|(client, client_id)| {
+                let mappings =
+                    KcClientMappings::of(client, client_id.clone(), &client_roles, realm);
+                (client_id, mappings)
+            })
             .collect(),
-        client_mappings,
     })
+}
+
+/// The public `clientId` of the client with the internal id `client`.
+async fn client_id_of(native: &Native, client: &str) -> Result<String, CompatError> {
+    let found: Value = native
+        .expect(Method::GET, &[segment::CLIENTS, client], &[], None::<&()>)
+        .await?;
+    Ok(text(&found[param::CLIENT_ID]).unwrap_or_default())
+}
+
+impl KcClientMappings {
+    /// The roles of `client` among `roles`.
+    fn of(client: String, client_id: String, roles: &[RoleRepresentation], realm: &str) -> Self {
+        let owner = Owner::Client(client.clone());
+        let mappings = roles
+            .iter()
+            .filter(|role| owner.matches(role))
+            .cloned()
+            .map(|role| KcRole::of(role, realm))
+            .collect();
+        Self {
+            id: client,
+            client: client_id,
+            mappings,
+        }
+    }
 }
 
 /// Converts native roles of `owner` for Keycloak.

@@ -94,6 +94,21 @@ pub(crate) mod profile {
         ),
     ];
 
+    /// Keycloak's validator config members and the native ones.
+    pub(crate) const CONFIG_RENAMES: [(&str, &str); 2] =
+        [(KEYCLOAK_ERROR_MESSAGE, ERROR_MESSAGE), (OPTIONS, VALUES)];
+
+    /// The members of a Keycloak attribute the native profile takes as they are.
+    pub(crate) const NATIVE_ATTRIBUTE_MEMBERS: [&str; 7] = [
+        NAME,
+        DISPLAY_NAME,
+        GROUP,
+        MULTIVALUED,
+        REQUIRED,
+        PERMISSIONS,
+        DEFAULT_VALUE,
+    ];
+
     /// Keycloak's unmanaged attribute policies and the native ones; absent means disabled.
     pub(crate) const POLICIES: [(&str, &str); 3] = [
         ("ENABLED", "enabled"),

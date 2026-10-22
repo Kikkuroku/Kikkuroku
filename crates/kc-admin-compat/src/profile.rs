@@ -5,9 +5,12 @@ use serde_json::{Map, Value, json};
 
 use crate::context::Ctx;
 use crate::error::CompatError;
+use crate::json::{
+    elements, members, only, renamed, reversed, stringified, translated, with_members, without,
+};
 use crate::native::Native;
 use crate::users::realm_path;
-use crate::vocabulary::profile::{POLICIES, VALIDATORS};
+use crate::vocabulary::profile::{CONFIG_RENAMES, NATIVE_ATTRIBUTE_MEMBERS, POLICIES, VALIDATORS};
 use crate::vocabulary::{SEPARATOR, profile, segment};
 
 pub(crate) fn routes(prefix: &str) -> Router<Router> {
@@ -49,201 +52,161 @@ pub(crate) async fn metadata(native: &Native, user: &str) -> Result<Value, Compa
             None::<&()>,
         )
         .await?;
-    let attributes: Vec<Value> = profile[profile::ATTRIBUTES]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|attribute| {
-            let access = attribute[profile::ACCESS].as_str().unwrap_or_default();
-            json!({
-                profile::NAME: attribute[profile::NAME],
-                profile::DISPLAY_NAME: attribute[profile::DISPLAY_NAME],
-                profile::GROUP: attribute[profile::GROUP],
-                profile::MULTIVALUED: attribute[profile::MULTIVALUED],
-                profile::REQUIRED: access == profile::ACCESS_REQUIRED,
-                profile::READ_ONLY: access == profile::ACCESS_READ_ONLY,
-            })
-        })
+    let attributes: Vec<Value> = elements(&profile[profile::ATTRIBUTES])
+        .map(attribute_metadata)
         .collect();
     Ok(json!({ profile::ATTRIBUTES: attributes, profile::GROUPS: [] }))
 }
 
-fn object(value: &Value) -> Map<String, Value> {
-    value.as_object().cloned().unwrap_or_default()
-}
-
-fn renamed(map: &Map<String, Value>, renames: &[(&str, &str)]) -> Map<String, Value> {
-    map.iter()
-        .map(|(name, value)| {
-            let name = renames
-                .iter()
-                .find(|(from, _)| from == name)
-                .map_or(name.as_str(), |(_, to)| to);
-            (name.to_owned(), value.clone())
-        })
-        .collect()
+/// One attribute of Keycloak's `userProfileMetadata`.
+fn attribute_metadata(attribute: &Value) -> Value {
+    let access = attribute[profile::ACCESS].as_str().unwrap_or_default();
+    json!({
+        profile::NAME: attribute[profile::NAME],
+        profile::DISPLAY_NAME: attribute[profile::DISPLAY_NAME],
+        profile::GROUP: attribute[profile::GROUP],
+        profile::MULTIVALUED: attribute[profile::MULTIVALUED],
+        profile::REQUIRED: access == profile::ACCESS_REQUIRED,
+        profile::READ_ONLY: access == profile::ACCESS_READ_ONLY,
+    })
 }
 
 /// Keycloak's `UPConfig` of a native user profile.
 fn to_keycloak(config: &Value) -> Value {
-    let attributes: Vec<Value> = config[profile::ATTRIBUTES]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|attribute| {
-            let validations: Map<String, Value> = attribute[profile::VALIDATIONS]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(validation_to_keycloak)
-                .collect();
-            let selector = attribute[profile::SELECTOR]
-                .as_array()
-                .map(|scopes| json!({ profile::SCOPES: scopes }));
-            let members = object(attribute)
-                .into_iter()
-                .filter(|(name, _)| {
-                    ![profile::VALIDATIONS, profile::SELECTOR].contains(&name.as_str())
-                })
-                .chain([(profile::VALIDATIONS.to_owned(), Value::Object(validations))])
-                .chain(selector.map(|selector| (profile::SELECTOR.to_owned(), selector)))
-                .collect();
-            Value::Object(members)
-        })
+    let attributes: Vec<Value> = elements(&config[profile::ATTRIBUTES])
+        .map(attribute_to_keycloak)
         .collect();
-    let policy = config[profile::UNMANAGED_ATTRIBUTES]
-        .as_str()
-        .and_then(|policy| POLICIES.iter().find(|(_, native)| *native == policy))
-        .map(|(keycloak, _)| Value::from(*keycloak));
-    let members: Map<String, Value> = [
-        (profile::ATTRIBUTES, Some(Value::from(attributes))),
-        (profile::GROUPS, Some(config[profile::GROUPS].clone())),
-        (profile::UNMANAGED_ATTRIBUTE_POLICY, policy),
-    ]
-    .into_iter()
-    .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value)))
-    .collect();
-    Value::Object(members)
+    with_members(
+        Value::Object(Map::new()),
+        [
+            (profile::ATTRIBUTES, Some(Value::from(attributes))),
+            (profile::GROUPS, Some(config[profile::GROUPS].clone())),
+            (
+                profile::UNMANAGED_ATTRIBUTE_POLICY,
+                policy_to_keycloak(&config[profile::UNMANAGED_ATTRIBUTES]),
+            ),
+        ],
+    )
 }
 
+fn attribute_to_keycloak(attribute: &Value) -> Value {
+    let validations: Map<String, Value> = elements(&attribute[profile::VALIDATIONS])
+        .map(validation_to_keycloak)
+        .collect();
+    let selector = attribute[profile::SELECTOR]
+        .as_array()
+        .map(|scopes| json!({ profile::SCOPES: scopes }));
+    let kept = without(
+        members(attribute),
+        &[profile::VALIDATIONS, profile::SELECTOR],
+    );
+    with_members(
+        Value::Object(kept),
+        [
+            (profile::VALIDATIONS, Some(Value::Object(validations))),
+            (profile::SELECTOR, selector),
+        ],
+    )
+}
+
+/// Keycloak leaves the policy out when unmanaged attributes are disabled.
+fn policy_to_keycloak(policy: &Value) -> Option<Value> {
+    policy
+        .as_str()
+        .and_then(|native| translated(&reversed(&POLICIES), native))
+        .map(Value::from)
+}
+
+/// A native validation as one entry of Keycloak's validator map.
 fn validation_to_keycloak(validation: &Value) -> (String, Value) {
     let kind = validation[profile::TYPE].as_str().unwrap_or_default();
-    let config: Map<String, Value> = object(validation)
-        .into_iter()
-        .filter(|(name, _)| name != profile::TYPE)
-        .collect();
-    match VALIDATORS.iter().find(|(_, native)| *native == kind) {
-        Some((name, _)) => (
-            (*name).to_owned(),
-            Value::Object(renamed(
-                &config,
-                &[
-                    (profile::ERROR_MESSAGE, profile::KEYCLOAK_ERROR_MESSAGE),
-                    (profile::VALUES, profile::OPTIONS),
-                ],
-            )),
+    let config = without(members(validation), &[profile::TYPE]);
+    match translated(&reversed(&VALIDATORS), kind) {
+        Some(name) => (
+            name.to_owned(),
+            Value::Object(renamed(config, &reversed(&CONFIG_RENAMES))),
         ),
-        None => (
-            config[profile::VALIDATOR]
-                .as_str()
-                .unwrap_or(kind)
-                .to_owned(),
-            config[profile::CONFIG].clone(),
-        ),
+        None => custom_validator_to_keycloak(&config, kind),
     }
+}
+
+fn custom_validator_to_keycloak(config: &Map<String, Value>, kind: &str) -> (String, Value) {
+    let name = config
+        .get(profile::VALIDATOR)
+        .and_then(Value::as_str)
+        .unwrap_or(kind);
+    let settings = config.get(profile::CONFIG).cloned().unwrap_or_default();
+    (name.to_owned(), settings)
 }
 
 /// The native user profile of Keycloak's `UPConfig`.
 fn to_native(config: &Value) -> Value {
-    let attributes: Vec<Value> = config[profile::ATTRIBUTES]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|attribute| {
-            let validations: Vec<Value> = object(&attribute[profile::VALIDATIONS])
-                .iter()
-                .map(|(name, config)| validation_to_native(name, config))
-                .collect();
-            let selector = attribute[profile::SELECTOR][profile::SCOPES].clone();
-            let annotations: Map<String, Value> = object(&attribute[profile::ANNOTATIONS])
-                .into_iter()
-                .map(|(name, value)| (name, Value::from(text(&value))))
-                .collect();
-            let members = object(attribute)
-                .into_iter()
-                .filter(|(name, _)| {
-                    [
-                        profile::NAME,
-                        profile::DISPLAY_NAME,
-                        profile::GROUP,
-                        profile::MULTIVALUED,
-                        profile::REQUIRED,
-                        profile::PERMISSIONS,
-                        profile::DEFAULT_VALUE,
-                    ]
-                    .contains(&name.as_str())
-                })
-                .chain([
-                    (profile::VALIDATIONS.to_owned(), Value::from(validations)),
-                    (profile::ANNOTATIONS.to_owned(), Value::Object(annotations)),
-                ])
-                .chain((!selector.is_null()).then(|| (profile::SELECTOR.to_owned(), selector)))
-                .collect();
-            Value::Object(members)
-        })
+    let attributes: Vec<Value> = elements(&config[profile::ATTRIBUTES])
+        .map(attribute_to_native)
         .collect();
-    let policy = config[profile::UNMANAGED_ATTRIBUTE_POLICY]
-        .as_str()
-        .and_then(|policy| POLICIES.iter().find(|(keycloak, _)| *keycloak == policy))
-        .map_or(profile::DISABLED, |(_, native)| native);
+    let groups: Vec<Value> = elements(&config[profile::GROUPS]).cloned().collect();
     json!({
         profile::ATTRIBUTES: attributes,
-        profile::GROUPS: config[profile::GROUPS].as_array().cloned().unwrap_or_default(),
-        profile::UNMANAGED_ATTRIBUTES: policy,
+        profile::GROUPS: groups,
+        profile::UNMANAGED_ATTRIBUTES: policy_to_native(&config[profile::UNMANAGED_ATTRIBUTE_POLICY]),
     })
 }
 
+fn attribute_to_native(attribute: &Value) -> Value {
+    let validations: Vec<Value> = members(&attribute[profile::VALIDATIONS])
+        .iter()
+        .map(|(name, config)| validation_to_native(name, config))
+        .collect();
+    let annotations = stringified(members(&attribute[profile::ANNOTATIONS]));
+    let selector = Some(attribute[profile::SELECTOR][profile::SCOPES].clone())
+        .filter(|scopes| !scopes.is_null());
+    let kept = only(members(attribute), &NATIVE_ATTRIBUTE_MEMBERS);
+    with_members(
+        Value::Object(kept),
+        [
+            (profile::VALIDATIONS, Some(Value::from(validations))),
+            (profile::ANNOTATIONS, Some(Value::Object(annotations))),
+            (profile::SELECTOR, selector),
+        ],
+    )
+}
+
+/// An absent policy means unmanaged attributes are disabled.
+fn policy_to_native(policy: &Value) -> &'static str {
+    policy
+        .as_str()
+        .and_then(|keycloak| translated(&POLICIES, keycloak))
+        .unwrap_or(profile::DISABLED)
+}
+
+/// One entry of Keycloak's validator map as a native validation; validators without a native
+/// counterpart become `custom`.
 fn validation_to_native(name: &str, config: &Value) -> Value {
-    let config = object(config);
-    match VALIDATORS.iter().find(|(keycloak, _)| *keycloak == name) {
-        Some((_, kind)) => {
-            let numbers = [profile::MIN, profile::MAX];
-            let members: Map<String, Value> = renamed(
-                &config,
-                &[
-                    (profile::KEYCLOAK_ERROR_MESSAGE, profile::ERROR_MESSAGE),
-                    (profile::OPTIONS, profile::VALUES),
-                ],
-            )
-            .into_iter()
-            .map(|(member, value)| {
-                let value = match (&value, numbers.contains(&member.as_str())) {
-                    (Value::String(number), true) => number
-                        .parse::<i64>()
-                        .map(Value::from)
-                        .or_else(|_| number.parse::<f64>().map(Value::from))
-                        .unwrap_or_else(|_| value.clone()),
-                    _ => value,
-                };
-                (member, value)
-            })
-            .chain([(profile::TYPE.to_owned(), Value::from(*kind))])
-            .collect();
-            Value::Object(members)
-        }
+    let config = members(config);
+    match translated(&VALIDATORS, name) {
+        Some(kind) => Value::Object(
+            renamed(config, &CONFIG_RENAMES)
+                .into_iter()
+                .map(numeric_bounds)
+                .chain([(profile::TYPE.to_owned(), Value::from(kind))])
+                .collect(),
+        ),
         None => json!({
             profile::TYPE: profile::CUSTOM,
             profile::VALIDATOR: name,
-            profile::CONFIG: config
-                .into_iter()
-                .map(|(member, value)| (member, Value::from(text(&value))))
-                .collect::<Map<String, Value>>(),
+            profile::CONFIG: stringified(config),
         }),
     }
 }
 
-fn text(value: &Value) -> String {
-    value
-        .as_str()
-        .map_or_else(|| value.to_string(), str::to_owned)
+/// Keycloak sends `min` and `max` as strings; the native validations take numbers.
+fn numeric_bounds((member, value): (String, Value)) -> (String, Value) {
+    let is_bound = [profile::MIN, profile::MAX].contains(&member.as_str());
+    let number = value.as_str().filter(|_| is_bound).and_then(|text| {
+        text.parse::<i64>()
+            .map(Value::from)
+            .or_else(|_| text.parse::<f64>().map(Value::from))
+            .ok()
+    });
+    (member, number.unwrap_or(value))
 }

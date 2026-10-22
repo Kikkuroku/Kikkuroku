@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::context::Ctx;
 use crate::error::CompatError;
+use crate::json::{into_members, members, present, strings, text, with_members, without};
 use crate::native::Native;
 use crate::roles::page;
 use crate::users::{KcUser, realm_path};
@@ -117,60 +118,11 @@ async fn scopes(native: &Native) -> Result<BTreeMap<String, String>, CompatError
         .collect())
 }
 
-fn strings(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// Keycloak's view of a native client.
 fn to_keycloak(native: &Value, scope_names: &BTreeMap<String, String>) -> KcClient {
     let oidc = &native[client::OIDC];
     let grants = strings(&oidc[client::GRANT_TYPES]);
-    let has = |grant: GrantType| grants.iter().any(|name| name == grant.as_str());
-    let text = |value: &Value| value.as_str().map(str::to_owned);
-    let bound = |binding: &str| {
-        native[client::CLIENT_SCOPES]
-            .as_object()
-            .map(|scopes| {
-                scopes
-                    .iter()
-                    .filter(|(_, kind)| kind.as_str() == Some(binding))
-                    .filter_map(|(id, _)| scope_names.get(id).cloned())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let attributes = [
-        (
-            attribute::ACCESS_TOKEN_LIFESPAN,
-            oidc[client::ACCESS_TOKEN_LIFESPAN]
-                .as_u64()
-                .map(|seconds| seconds.to_string()),
-        ),
-        (
-            attribute::DEVICE_GRANT,
-            Some(has(GrantType::DeviceCode).to_string()),
-        ),
-        (
-            attribute::TOKEN_EXCHANGE,
-            Some(has(GrantType::TokenExchange).to_string()),
-        ),
-        (
-            attribute::POST_LOGOUT_REDIRECT_URIS,
-            Some(post_logout_attribute(oidc)),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value)))
-    .collect();
+    let has = |grant: GrantType| granted(&grants, grant);
     KcClient {
         id: text(&native[client::ID]),
         client_id: text(&native[param::CLIENT_ID]),
@@ -188,10 +140,51 @@ fn to_keycloak(native: &Value, scope_names: &BTreeMap<String, String>) -> KcClie
         root_url: text(&native[client::ROOT_URL]),
         base_url: text(&native[client::HOME_URL]),
         protocol: Some(client::OPENID_CONNECT.to_owned()),
-        default_client_scopes: Some(bound(client::DEFAULT)),
-        optional_client_scopes: Some(bound(client::OPTIONAL)),
-        attributes: Some(attributes),
+        default_client_scopes: Some(bound_scopes(native, client::DEFAULT, scope_names)),
+        optional_client_scopes: Some(bound_scopes(native, client::OPTIONAL, scope_names)),
+        attributes: Some(keycloak_attributes(oidc, &grants)),
     }
+}
+
+fn granted(grants: &[String], grant: GrantType) -> bool {
+    grants.iter().any(|name| name == grant.as_str())
+}
+
+/// The names of the client scopes bound to `native` as `binding`.
+fn bound_scopes(
+    native: &Value,
+    binding: &str,
+    scope_names: &BTreeMap<String, String>,
+) -> Vec<String> {
+    members(&native[client::CLIENT_SCOPES])
+        .into_iter()
+        .filter(|(_, kind)| kind.as_str() == Some(binding))
+        .filter_map(|(id, _)| scope_names.get(&id).cloned())
+        .collect()
+}
+
+/// The Keycloak client attributes standing for native OIDC settings.
+fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, String> {
+    let lifespan = oidc[client::ACCESS_TOKEN_LIFESPAN]
+        .as_u64()
+        .map(|seconds| seconds.to_string());
+    present([
+        (attribute::ACCESS_TOKEN_LIFESPAN, lifespan),
+        (
+            attribute::DEVICE_GRANT,
+            Some(granted(grants, GrantType::DeviceCode).to_string()),
+        ),
+        (
+            attribute::TOKEN_EXCHANGE,
+            Some(granted(grants, GrantType::TokenExchange).to_string()),
+        ),
+        (
+            attribute::POST_LOGOUT_REDIRECT_URIS,
+            Some(post_logout_attribute(oidc)),
+        ),
+    ])
+    .map(|(name, value)| (name.to_owned(), value))
+    .collect()
 }
 
 /// Keycloak's `post.logout.redirect.uris`: `+` for the redirect URIs, then the listed ones.
@@ -202,22 +195,6 @@ fn post_logout_attribute(oidc: &Value) -> String {
         .chain(strings(&oidc[client::POST_LOGOUT_REDIRECT_URIS]))
         .collect::<Vec<_>>()
         .join(attribute::LIST_SEPARATOR)
-}
-
-/// `object` with each named member replaced by its value, when it has one (later members of
-/// a collected map win).
-fn with_members<'a>(
-    object: Value,
-    members: impl IntoIterator<Item = (&'a str, Option<Value>)>,
-) -> Value {
-    let updates: Map<String, Value> = members
-        .into_iter()
-        .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value)))
-        .collect();
-    match object {
-        Value::Object(current) => Value::Object(current.into_iter().chain(updates).collect()),
-        _ => Value::Object(updates),
-    }
 }
 
 /// `grants` with `kinds` added when `enabled` says so, removed when it says not.
@@ -257,10 +234,8 @@ fn scope_bindings(
     optional: Option<Vec<String>>,
     scope_ids: &BTreeMap<String, String>,
 ) -> Map<String, Value> {
-    [(default, client::DEFAULT), (optional, client::OPTIONAL)]
-        .into_iter()
-        .filter_map(|(names, binding)| names.map(|names| (names, binding)))
-        .flat_map(|(names, binding)| {
+    present([(client::DEFAULT, default), (client::OPTIONAL, optional)])
+        .flat_map(|(binding, names)| {
             names
                 .into_iter()
                 .filter_map(|name| scope_ids.get(&name).cloned())
@@ -272,67 +247,13 @@ fn scope_bindings(
 impl KcClient {
     /// `current` (or an empty native client) with the members this representation names.
     fn onto(self, current: Value, scope_ids: &BTreeMap<String, String>) -> Value {
-        let oidc = current
-            .get(client::OIDC)
-            .cloned()
-            .filter(Value::is_object)
-            .unwrap_or_else(|| Value::Object(Map::new()));
-        let attributes = self.attributes.unwrap_or_default();
-        let flag = |name: &str| attributes.get(name).map(|value| value == attribute::TRUE);
-        let grants = [
-            (
-                &[GrantType::AuthorizationCode, GrantType::RefreshToken][..],
-                self.standard_flow_enabled,
-            ),
-            (
-                &[GrantType::ClientCredentials][..],
-                self.service_accounts_enabled,
-            ),
-            (&[GrantType::DeviceCode][..], flag(attribute::DEVICE_GRANT)),
-            (
-                &[GrantType::TokenExchange][..],
-                flag(attribute::TOKEN_EXCHANGE),
-            ),
-        ]
-        .into_iter()
-        .fold(
-            strings(&oidc[client::GRANT_TYPES]),
-            |grants, (kinds, enabled)| toggled(grants, kinds, enabled),
-        );
-        let post_logout = attributes
-            .get(attribute::POST_LOGOUT_REDIRECT_URIS)
-            .map(|listed| post_logout_members(listed));
-        let oidc = with_members(
-            oidc,
-            [
-                (client::GRANT_TYPES, Some(json!(grants))),
-                (client::REDIRECT_URIS, self.redirect_uris.map(Value::from)),
-                (client::WEB_ORIGINS, self.web_origins.map(Value::from)),
-                (
-                    client::ACCESS_TOKEN_LIFESPAN,
-                    attributes
-                        .get(attribute::ACCESS_TOKEN_LIFESPAN)
-                        .and_then(|seconds| seconds.parse::<u64>().ok())
-                        .map(Value::from),
-                ),
-                (
-                    client::POST_LOGOUT_REDIRECTS,
-                    post_logout.as_ref().map(|(mode, _)| mode.clone()),
-                ),
-                (
-                    client::POST_LOGOUT_REDIRECT_URIS,
-                    post_logout.map(|(_, uris)| uris),
-                ),
-            ],
-        );
+        let oidc = self.oidc_onto(current[client::OIDC].clone());
+        let authentication = self.authentication();
         let bindings = scope_bindings(
             self.default_client_scopes,
             self.optional_client_scopes,
             scope_ids,
         );
-        let authentication = self.public_client.map(|public| {
-            json!({ client::METHOD: if public { client::PUBLIC } else { client::CLIENT_SECRET } })
-        });
         with_members(
             current,
             [
@@ -358,6 +279,80 @@ impl KcClient {
                 ),
             ],
         )
+    }
+
+    /// The native OIDC settings `oidc` with the members this representation names.
+    fn oidc_onto(&self, oidc: Value) -> Value {
+        let grants = self.grants_onto(strings(&oidc[client::GRANT_TYPES]));
+        let lifespan = self
+            .attribute(attribute::ACCESS_TOKEN_LIFESPAN)
+            .and_then(|seconds| seconds.parse::<u64>().ok())
+            .map(Value::from);
+        let post_logout = self
+            .attribute(attribute::POST_LOGOUT_REDIRECT_URIS)
+            .map(post_logout_members);
+        with_members(
+            oidc,
+            [
+                (client::GRANT_TYPES, Some(json!(grants))),
+                (
+                    client::REDIRECT_URIS,
+                    self.redirect_uris.clone().map(Value::from),
+                ),
+                (
+                    client::WEB_ORIGINS,
+                    self.web_origins.clone().map(Value::from),
+                ),
+                (client::ACCESS_TOKEN_LIFESPAN, lifespan),
+                (
+                    client::POST_LOGOUT_REDIRECTS,
+                    post_logout.as_ref().map(|(mode, _)| mode.clone()),
+                ),
+                (
+                    client::POST_LOGOUT_REDIRECT_URIS,
+                    post_logout.map(|(_, uris)| uris),
+                ),
+            ],
+        )
+    }
+
+    /// `grants` with the grant types this representation turns on or off.
+    fn grants_onto(&self, grants: Vec<String>) -> Vec<String> {
+        let flag = |name: &str| self.attribute(name).map(|value| value == attribute::TRUE);
+        [
+            (
+                &[GrantType::AuthorizationCode, GrantType::RefreshToken][..],
+                self.standard_flow_enabled,
+            ),
+            (
+                &[GrantType::ClientCredentials][..],
+                self.service_accounts_enabled,
+            ),
+            (&[GrantType::DeviceCode][..], flag(attribute::DEVICE_GRANT)),
+            (
+                &[GrantType::TokenExchange][..],
+                flag(attribute::TOKEN_EXCHANGE),
+            ),
+        ]
+        .into_iter()
+        .fold(grants, |grants, (kinds, enabled)| {
+            toggled(grants, kinds, enabled)
+        })
+    }
+
+    fn authentication(&self) -> Option<Value> {
+        self.public_client.map(|public| {
+            let method = if public {
+                client::PUBLIC
+            } else {
+                client::CLIENT_SECRET
+            };
+            json!({ client::METHOD: method })
+        })
+    }
+
+    fn attribute(&self, name: &str) -> Option<&str> {
+        self.attributes.as_ref()?.get(name).map(String::as_str)
     }
 }
 
@@ -416,7 +411,7 @@ async fn create(Ctx(native): Ctx, Json(body): Json<KcClient>) -> Result<Response
     let created: Value = native
         .expect(Method::POST, &[segment::CLIENTS], &[], Some(&fresh))
         .await?;
-    let id = created[client::ID].as_str().unwrap_or_default().to_owned();
+    let id = text(&created[client::ID]).unwrap_or_default();
     Ok((
         StatusCode::CREATED,
         [(LOCATION, native.location(&[segment::CLIENTS, &id]))],
@@ -432,16 +427,10 @@ async fn update(
 ) -> Result<StatusCode, CompatError> {
     let path = [segment::CLIENTS, client_of(&params)];
     let current: Value = native.expect(Method::GET, &path, &[], None::<&()>).await?;
-    let read_only = [client::ID, client::SECRET];
-    let current = match current {
-        Value::Object(members) => Value::Object(
-            members
-                .into_iter()
-                .filter(|(name, _)| !read_only.contains(&name.as_str()))
-                .collect(),
-        ),
-        other => other,
-    };
+    let current = Value::Object(without(
+        into_members(current),
+        &[client::ID, client::SECRET],
+    ));
     let names = scopes(&native).await?;
     let merged = body.onto(current, &inverted(&names));
     native
@@ -481,10 +470,7 @@ async fn regenerate_secret(
         .await?;
     Ok(Json(KcSecret {
         kind: client::SECRET,
-        value: rotated[client::SECRET]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
+        value: text(&rotated[client::SECRET]).unwrap_or_default(),
     }))
 }
 

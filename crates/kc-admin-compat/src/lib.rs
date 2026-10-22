@@ -6,6 +6,7 @@ mod clients;
 mod context;
 mod error;
 mod groups;
+mod json;
 mod mappings;
 mod native;
 mod profile;
