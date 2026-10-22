@@ -136,7 +136,7 @@ async fn create(
         ),
         |client, (scope, binding)| client.with_scope(*scope, *binding),
     );
-    let applied = body.apply(base, &hash)?;
+    let applied = body.apply(base, Some(&hash))?;
     let client = request.tx.clients().create(applied.client).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
@@ -172,7 +172,7 @@ async fn update(
         return Err(AdminError::conflict(BUILT_IN));
     }
     let (secret, hash) = generate_secret()?;
-    let applied = body.apply(existing, &hash)?;
+    let applied = body.apply(existing, Some(&hash))?;
     let client = request.tx.clients().update(applied.client).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);

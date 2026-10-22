@@ -11,6 +11,7 @@ pub mod segment {
     pub const CLIENT_SCOPES: &str = "client-scopes";
     pub const PROTOCOL_MAPPERS: &str = "protocol-mappers";
     pub const SCOPE_MAPPINGS: &str = "scope-mappings";
+    pub const REALM_IMPORTS: &str = "realm-imports";
     pub const ROLES: &str = "roles";
     pub const COMPOSITES: &str = "composites";
     pub const GROUPS: &str = "groups";
@@ -126,6 +127,40 @@ pub mod field {
     pub const MAPPING_CLIENT: &str = "mapping.client";
     pub const MAPPING_NOTE: &str = "mapping.note";
     pub const MAPPING_AUDIENCE: &str = "mapping.audience";
+}
+
+/// Members of realm documents named in field errors.
+pub mod document {
+    pub const REALM: &str = "realm";
+    pub const CLIENT_SCOPES: &str = "clientScopes";
+    pub const ROLES: &str = "roles";
+    pub const CLIENTS: &str = "clients";
+    pub const GROUPS: &str = "groups";
+    pub const USERS: &str = "users";
+    pub const SUB_GROUPS: &str = "subGroups";
+    pub const NAME: &str = "name";
+    pub const CLIENT_ID: &str = "clientId";
+    pub const USERNAME: &str = "username";
+    pub const PROTOCOL_MAPPERS: &str = "protocolMappers";
+    pub const SCOPE_MAPPINGS: &str = "scopeMappings";
+    pub const COMPOSITES: &str = "composites";
+    pub const SERVICE_ACCOUNT_ROLES: &str = "serviceAccountRoles";
+    pub const PASSWORD: &str = "password";
+    pub const HASH: &str = "hash";
+}
+
+/// Names the ids of imported entities are derived from, below their realm, client, parent group
+/// or user; distinct from the names of built-in entities.
+pub mod derivation {
+    pub const SEPARATOR: &str = ":";
+    pub const CLIENT_SCOPE: &str = "imported-client-scope";
+    pub const CLIENT: &str = "imported-client";
+    pub const REALM_ROLE: &str = "imported-realm-role";
+    pub const CLIENT_ROLE: &str = "imported-client-role";
+    pub const GROUP: &str = "imported-group";
+    pub const USER: &str = "imported-user";
+    pub const SERVICE_ACCOUNT: &str = "imported-service-account";
+    pub const PASSWORD: &str = "imported-password";
 }
 
 pub mod separator {

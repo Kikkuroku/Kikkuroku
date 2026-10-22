@@ -20,6 +20,7 @@ use crate::vocabulary::field;
 const UNKNOWN_GRANT_TYPE: &str = "unknown grant type";
 const ONE_KEY_SOURCE: &str = "set exactly one of jwks_uri and jwks";
 const INVALID_JWKS: &str = "not a JWK Set";
+const SECRET_REQUIRED: &str = "a client starting to use a secret needs one here";
 
 /// A client. `authentication` never contains secrets: a secret is generated when a client
 /// starts using secret authentication and returned once, next to the representation.
@@ -417,12 +418,12 @@ impl OidcRepresentation {
 
 impl ClientAuthenticationRepresentation {
     /// `current` when the method stays secret authentication, otherwise the new method; a
-    /// client switching to secrets gets `fresh_secret`, and a given secret always replaces the
-    /// stored one.
+    /// client switching to secrets gets `fresh_secret` (and without one must be given a
+    /// secret), and a given secret always replaces the stored one.
     fn authentication(
         self,
         current: ClientAuthentication,
-        fresh_secret: &SecretHash,
+        fresh_secret: Option<&SecretHash>,
     ) -> Result<(ClientAuthentication, bool), FieldError> {
         match (self, current) {
             (Self::Public, _) => Ok((ClientAuthentication::None, false)),
@@ -436,9 +437,9 @@ impl ClientAuthenticationRepresentation {
             (Self::ClientSecret { .. }, current @ ClientAuthentication::ClientSecret(_)) => {
                 Ok((current, false))
             }
-            (Self::ClientSecret { .. }, _) => {
-                Ok((secret_authentication(fresh_secret.clone()), true))
-            }
+            (Self::ClientSecret { .. }, _) => fresh_secret
+                .map(|fresh| (secret_authentication(fresh.clone()), true))
+                .ok_or_else(|| FieldError::new(field::AUTHENTICATION, SECRET_REQUIRED)),
             (
                 Self::PrivateKeyJwt {
                     jwks_uri: Some(url),
@@ -482,10 +483,11 @@ fn secret_authentication(hash: SecretHash) -> ClientAuthentication {
 impl ClientRepresentation {
     /// `base` with this representation applied. Client scopes are kept when unset; protocol
     /// mappers and scope mappings are not part of the representation and stay unchanged.
+    /// Without `fresh_secret`, a client switching to secret authentication must be given one.
     pub fn apply(
         self,
         base: Client,
-        fresh_secret: &SecretHash,
+        fresh_secret: Option<&SecretHash>,
     ) -> Result<AppliedClient, FieldErrors> {
         let authentication = self
             .authentication
@@ -558,11 +560,11 @@ mod tests {
             "authentication": {"method": "client_secret"},
             "oidc": {"grantTypes": ["client_credentials"]},
         }));
-        let applied = confidential.clone().apply(base(), &fresh).unwrap();
+        let applied = confidential.clone().apply(base(), Some(&fresh)).unwrap();
         assert!(applied.secret_issued);
         assert_eq!(applied.client.client_id, "backend");
         let again = confidential
-            .apply(applied.client.clone(), &hash_secret("other"))
+            .apply(applied.client.clone(), Some(&hash_secret("other")))
             .unwrap();
         assert!(!again.secret_issued);
         assert_eq!(again.client.authentication, applied.client.authentication);
@@ -586,7 +588,7 @@ mod tests {
             })
         };
         let applied = representation(with_secret(&given))
-            .apply(base(), &hash_secret("fresh"))
+            .apply(base(), Some(&hash_secret("fresh")))
             .unwrap();
         assert!(!applied.secret_issued);
         let ClientAuthentication::ClientSecret(stored) = &applied.client.authentication else {
@@ -607,7 +609,7 @@ mod tests {
             "oidc": {"grantTypes": ["password"], "accessTokenLifespanSeconds": 0},
         }));
         let fields: Vec<String> = invalid
-            .apply(base(), &hash_secret("x"))
+            .apply(base(), Some(&hash_secret("x")))
             .unwrap_err()
             .into_iter()
             .map(|e| e.field)
@@ -628,7 +630,9 @@ mod tests {
             "clientId": "web",
             "oidc": {"grantTypes": ["client_credentials"]},
         }));
-        let errors = public_service.apply(base(), &hash_secret("x")).unwrap_err();
+        let errors = public_service
+            .apply(base(), Some(&hash_secret("x")))
+            .unwrap_err();
         assert_eq!(errors[0].field, "oidc");
     }
 
@@ -640,7 +644,7 @@ mod tests {
             "oidc": {"grantTypes": ["client_credentials"]},
         }));
         assert_eq!(
-            invalid.apply(base(), &hash_secret("x")).unwrap_err()[0].field,
+            invalid.apply(base(), Some(&hash_secret("x"))).unwrap_err()[0].field,
             "authentication.jwks"
         );
     }
@@ -652,7 +656,7 @@ mod tests {
         let applied = representation(
             json!({"clientId": "web", "oidc": {"redirectUris": ["https://app.example.com/cb"]}}),
         )
-        .apply(client, &hash_secret("x"))
+        .apply(client, Some(&hash_secret("x")))
         .unwrap();
         assert_eq!(
             applied.client.client_scopes,

@@ -9,6 +9,7 @@ mod owners;
 mod passwords;
 mod protocol_mappers;
 mod realm;
+mod realm_imports;
 mod realms;
 mod roles;
 mod scope_mappings;
@@ -27,6 +28,7 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
     Router::new()
         .merge(realm::routes())
         .merge(realms::routes())
+        .merge(realm_imports::routes())
         .merge(settings::routes())
         .merge(clients::routes())
         .merge(client_scopes::routes())
@@ -47,8 +49,14 @@ pub fn router<S: Clone + Send + Sync + 'static>(state: AdminState) -> Router<S> 
 
 /// `/admin/v1/realms`.
 fn realms_route() -> String {
-    [segment::ADMIN, segment::VERSION, segment::REALMS]
+    tenant_route(&[segment::REALMS])
+}
+
+/// `/admin/v1` followed by `parts`.
+fn tenant_route(parts: &[&str]) -> String {
+    [segment::ADMIN, segment::VERSION]
         .iter()
+        .chain(parts)
         .flat_map(|part| [separator::PATH, part])
         .collect()
 }

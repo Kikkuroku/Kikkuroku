@@ -1,0 +1,257 @@
+mod common;
+
+use axum::http::StatusCode;
+use common::{Harness, TENANT, TEST_HASHING};
+use kc_crypto::verify_password;
+use kc_model::vocabulary::management;
+use kc_model::{CredentialData, CredentialKind};
+use serde_json::{Value, json};
+
+const MASTER: &str = "master";
+const SECRET: &str = "a-secret-of-at-least-thirty-two-characters";
+
+fn imports(query: &str) -> String {
+    format!("/t/{TENANT}/admin/v1/realm-imports{query}")
+}
+
+fn shop(suffix: &str) -> String {
+    format!("/t/{TENANT}/admin/v1/realms/shop{suffix}")
+}
+
+async fn tenant_admin(harness: &Harness) -> String {
+    harness.add_realm(TENANT, MASTER).await;
+    harness
+        .token(TENANT, MASTER, &[management::role::REALM_ADMIN])
+        .await
+}
+
+fn document() -> Value {
+    let hash = TEST_HASHING.hash("jane's password").unwrap();
+    json!({
+        "version": 1,
+        "realm": {"name": "shop", "displayName": "Shop"},
+        "clientScopes": [{
+            "name": "billing",
+            "scopeMappings": {"realm": ["reader"]},
+            "protocolMappers": {"plan": {"mapping": {"type": "user_attribute", "attribute": "plan",
+                                                     "claim": {"path": "plan"}}}},
+        }],
+        "roles": [{"name": "admin", "composites": {"realm": ["reader"]}}, {"name": "reader"}],
+        "clients": [
+            {"clientId": "web", "oidc": {"redirectUris": ["https://shop.example.com/cb"]},
+             "clientScopes": {"billing": "default"},
+             "roles": [{"name": "editor"}]},
+            {"clientId": "backend",
+             "authentication": {"method": "client_secret", "secret": SECRET},
+             "oidc": {"grantTypes": ["client_credentials"]},
+             "serviceAccountRoles": {"realm": ["admin"]}},
+        ],
+        "groups": [{"name": "staff", "roles": {"clients": {"web": ["editor"]}},
+                    "subGroups": [{"name": "leads"}]}],
+        "users": [{"username": "jane", "email": "jane@example.com",
+                   "password": {"hash": hash.as_phc()},
+                   "roles": {"realm": ["reader"]}, "groups": ["/staff/leads"]}],
+    })
+}
+
+fn names(listed: &Value) -> Vec<&str> {
+    listed
+        .as_array()
+        .or_else(|| listed["items"].as_array())
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["name"].as_str().or_else(|| item["clientId"].as_str()))
+        .collect()
+}
+
+async fn id_of(harness: &Harness, admin: &str, path: &str, name: &str) -> String {
+    let listed = harness.get(&shop(path), admin).await;
+    listed.body["items"]
+        .as_array()
+        .or_else(|| listed.body.as_array())
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == name || item["clientId"] == name || item["username"] == name)
+        .and_then(|item| item["id"].as_str())
+        .unwrap_or_else(|| panic!("{name} not in {}", listed.body))
+        .to_owned()
+}
+
+#[tokio::test]
+async fn realm_documents_are_imported_in_one_go() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+
+    let imported = harness.post(&imports(""), &admin, document()).await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.body);
+    assert_eq!(imported.body["realm"]["displayName"], "Shop");
+    assert_eq!(imported.body["dryRun"], false);
+    assert_eq!(imported.body["created"].as_array().unwrap().len(), 9);
+
+    let admin_role = id_of(&harness, &admin, "/roles", "admin").await;
+    let composites = harness
+        .get(&shop(&format!("/roles/{admin_role}/composites")), &admin)
+        .await;
+    assert_eq!(names(&composites.body), ["reader"]);
+
+    let billing = id_of(&harness, &admin, "/client-scopes", "billing").await;
+    let mappings = harness
+        .get(
+            &shop(&format!("/client-scopes/{billing}/scope-mappings")),
+            &admin,
+        )
+        .await;
+    assert_eq!(names(&mappings.body), ["reader"]);
+    let mappers = harness
+        .get(
+            &shop(&format!("/client-scopes/{billing}/protocol-mappers")),
+            &admin,
+        )
+        .await;
+    assert_eq!(mappers.body[0]["name"], "plan");
+
+    let backend = id_of(&harness, &admin, "/clients", "backend").await;
+    let account = harness
+        .get(
+            &shop(&format!("/clients/{backend}/service-account-user")),
+            &admin,
+        )
+        .await;
+    assert_eq!(account.status, StatusCode::OK, "{}", account.body);
+    let account_roles = harness
+        .get(
+            &shop(&format!(
+                "/users/{}/role-mappings",
+                account.body["id"].as_str().unwrap()
+            )),
+            &admin,
+        )
+        .await;
+    assert_eq!(names(&account_roles.body), ["admin"]);
+
+    let leads = harness
+        .get(&shop("/group-by-path/staff/leads"), &admin)
+        .await;
+    assert_eq!(leads.status, StatusCode::OK, "{}", leads.body);
+    let jane = id_of(&harness, &admin, "/users", "jane").await;
+    let groups = harness
+        .get(&shop(&format!("/users/{jane}/groups")), &admin)
+        .await;
+    assert_eq!(groups.body[0]["path"], "/staff/leads");
+    let roles = harness
+        .get(&shop(&format!("/users/{jane}/role-mappings")), &admin)
+        .await;
+    assert_eq!(names(&roles.body), ["reader"]);
+
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, "shop").await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let credentials = tx
+        .credentials()
+        .list_for_user(realm.context(), jane.parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(credentials[0].kind(), CredentialKind::Password);
+    let CredentialData::Password(hash) = &credentials[0].data else {
+        panic!("expected a password");
+    };
+    assert!(verify_password(hash, "jane's password"));
+}
+
+#[tokio::test]
+async fn dry_runs_report_the_plan_and_keep_nothing() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+
+    let planned = harness
+        .post(&imports("?dryRun=true"), &admin, document())
+        .await;
+    assert_eq!(planned.status, StatusCode::OK, "{}", planned.body);
+    assert_eq!(planned.body["dryRun"], true);
+    assert_eq!(
+        planned.body["created"][0],
+        json!({"kind": "client_scope", "name": "billing"})
+    );
+    assert_eq!(
+        harness.get(&shop(""), &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn failed_imports_leave_no_realm_behind() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let broken = json!({
+        "version": 1,
+        "realm": {"name": "shop"},
+        "users": [{"username": "jane", "roles": {"realm": ["ghost"]}}],
+    });
+
+    let refused = harness.post(&imports(""), &admin, broken).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.fields(), ["users[0].roles"]);
+    assert_eq!(refused.body["errors"][0]["parameters"], json!(["ghost"]));
+    assert_eq!(
+        harness.get(&shop(""), &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let unsupported = harness
+        .post(
+            &imports(""),
+            &admin,
+            json!({"version": 2, "realm": {"name": "shop"}}),
+        )
+        .await;
+    assert_eq!(unsupported.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn built_in_entities_are_refused_or_skipped() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let with_built_in = || {
+        json!({
+            "version": 1,
+            "realm": {"name": "shop"},
+            "clientScopes": [{"name": "profile"}, {"name": "billing"}],
+        })
+    };
+
+    let refused = harness.post(&imports(""), &admin, with_built_in()).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.fields(), ["clientScopes[0].name"]);
+    let skipped = harness
+        .post(&imports("?strategy=skip"), &admin, with_built_in())
+        .await;
+    assert_eq!(skipped.status, StatusCode::CREATED, "{}", skipped.body);
+    assert_eq!(
+        skipped.body["skipped"],
+        json!([{"kind": "client_scope", "name": "profile"}])
+    );
+    assert_eq!(
+        skipped.body["created"],
+        json!([{"kind": "client_scope", "name": "billing"}])
+    );
+}
+
+#[tokio::test]
+async fn only_tenant_admins_import_realms() {
+    let harness = Harness::new().await;
+    harness.add_realm(TENANT, MASTER).await;
+    let realm_admin = harness.admin().await;
+    let viewer = harness
+        .token(TENANT, MASTER, &[management::role::VIEW_REALM])
+        .await;
+    assert_eq!(
+        harness
+            .post(&imports(""), &realm_admin, document())
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        harness.post(&imports(""), &viewer, document()).await.status,
+        StatusCode::FORBIDDEN
+    );
+}
