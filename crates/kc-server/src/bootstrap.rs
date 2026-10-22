@@ -4,15 +4,18 @@ use std::fmt;
 
 use kc_core::{built_in_client_role, default_keys, provision_tenant, service_account};
 use kc_crypto::{CryptoError, PasswordHashing, hash_secret};
-use kc_model::vocabulary::management;
+use kc_model::vocabulary::{admin_cli, management};
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, Credential,
-    CredentialData, CredentialId, GrantType, OidcSettings, Realm, RealmId, RealmName, Secret,
-    StoredSecret, Tenant, TenantId, TenantName, Timestamp, User, UserId, Username,
+    Client, ClientAuthentication, ClientId, ClientSecret, Credential, CredentialData, CredentialId,
+    GrantType, OidcSettings, Realm, RealmId, RealmName, Secret, StoredSecret, Tenant, TenantId,
+    TenantName, Timestamp, User, UserId, Username,
 };
 use kc_storage::{StorageError, Store};
 
-use crate::config::BootstrapConfig;
+use crate::config::{AdminClientConfig, BootstrapConfig, MIN_ADMIN_CLIENT_SECRET_CHARS};
+
+const WEAK_ADMIN_CLIENT_SECRET: &str = "the bootstrap admin client secret is too short";
+const BUILT_IN_ADMIN_CLIENT: &str = "the bootstrap admin client cannot use a built-in client id";
 
 pub const MASTER_REALM: &str = "master";
 const SYSTEM_TENANT_DISPLAY_NAME: &str = "System";
@@ -42,9 +45,8 @@ pub async fn bootstrap(
     if let (Some(username), Some(password)) = (&config.admin_username, &config.admin_password) {
         create_admin(store, &realm, username, password, now).await?;
     }
-    if let (Some(client_id), Some(secret)) = (&config.admin_client_id, &config.admin_client_secret)
-    {
-        create_admin_client(store, &realm, client_id, secret, now).await?;
+    if let Some(admin_client) = &config.admin_client {
+        create_admin_client(store, &realm, admin_client, now).await?;
     }
     Ok((tenant, realm))
 }
@@ -125,10 +127,15 @@ async fn create_admin(
 async fn create_admin_client(
     store: &dyn Store,
     realm: &Realm,
-    client_id: &ClientIdentifier,
-    secret: &Secret,
+    AdminClientConfig { client_id, secret }: &AdminClientConfig,
     now: Timestamp,
 ) -> Result<(), BootstrapError> {
+    if secret.expose().chars().count() < MIN_ADMIN_CLIENT_SECRET_CHARS {
+        return Err(BootstrapError(WEAK_ADMIN_CLIENT_SECRET.into()));
+    }
+    if [management::CLIENT_ID, admin_cli::CLIENT_ID].contains(&client_id.as_str()) {
+        return Err(BootstrapError(BUILT_IN_ADMIN_CLIENT.into()));
+    }
     let tx = store.begin(realm.context().tenant()).await?;
     if tx
         .clients()
