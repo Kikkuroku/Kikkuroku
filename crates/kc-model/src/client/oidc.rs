@@ -27,6 +27,8 @@ pub struct OidcSettings {
     pub require_dpop: bool,
     pub access_token_format: AccessTokenFormat,
     #[serde(default)]
+    pub access_token_profile: AccessTokenProfile,
+    #[serde(default)]
     pub headless_login: HeadlessLogin,
     pub frontchannel_logout_url: Option<Url>,
     pub backchannel_logout: Option<BackchannelLogout>,
@@ -94,6 +96,7 @@ impl Default for OidcSettings {
             require_par: false,
             require_dpop: false,
             access_token_format: AccessTokenFormat::Full,
+            access_token_profile: AccessTokenProfile::Standard,
             headless_login: HeadlessLogin::Disabled,
             frontchannel_logout_url: None,
             backchannel_logout: None,
@@ -123,6 +126,17 @@ pub enum AccessTokenFormat {
     /// Only claims of mappers that target lightweight access tokens; clients introspect the
     /// token for the rest.
     Lightweight,
+}
+
+/// Claims access tokens carry beyond RFC 9068.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessTokenProfile {
+    /// RFC 9068: `client_id`, no `azp` and no `typ` claim.
+    #[default]
+    Standard,
+    /// Also `azp` and `typ: "Bearer"`, which relying parties built against Keycloak check.
+    KeycloakCompatible,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

@@ -8,7 +8,8 @@ use url::Url;
 
 pub use self::authentication::{ClientAuthentication, ClientSecret, JwksSource, StoredSecret};
 pub use self::oidc::{
-    AccessTokenFormat, BackchannelLogout, GrantType, HeadlessLogin, OidcSettings, WebOrigins,
+    AccessTokenFormat, AccessTokenProfile, BackchannelLogout, GrantType, HeadlessLogin,
+    OidcSettings, WebOrigins,
 };
 use crate::Timestamp;
 use crate::acr::AcrLevels;

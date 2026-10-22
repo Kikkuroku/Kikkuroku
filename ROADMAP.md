@@ -794,8 +794,8 @@ Goal: existing Keycloak-based applications run against keycloak-rs without code 
 an opt-in profile at the edges; the core and the own APIs stay as they are.
 Needs: M8 (admin services), M9 (import), M18 (impersonation).
 
-- [ ] Compatibility token profile per realm or client: `azp` in every access token and a
-      `typ: "Bearer"` claim, as Keycloak's adapters expect
+- [x] Compatibility token profile per client (`access_token_profile`): `azp` and a
+      `typ: "Bearer"` claim in access tokens, as Keycloak's adapters expect
 - [ ] `post_logout_redirect_uris` value `+` reuses the client's redirect URIs
 - [ ] Crate `kc-admin-compat` behind a Cargo feature (off by default): Keycloak's admin REST paths
       and representations for users, groups, clients, client roles by name, role mappings,

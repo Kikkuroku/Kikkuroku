@@ -25,5 +25,5 @@ pub use params::Params;
 pub use scope::{GrantedScopes, ScopeRequest};
 pub use token::{
     AccessToken, IdToken, KeySource, LogoutEvents, LogoutToken, MissingLogoutEvent,
-    RESERVED_CLAIMS, RefreshToken, StoredKeys, TokenClaims, sign, verify,
+    RESERVED_CLAIMS, RefreshToken, StoredKeys, TokenClaims, TokenUse, sign, verify,
 };

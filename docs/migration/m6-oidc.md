@@ -19,7 +19,10 @@
 - Every JWT carries an explicit `typ` header (RFC 8725): access tokens `at+jwt` (RFC 9068),
   ID tokens `JWT`, refresh tokens `refresh+jwt`. Verification checks the header, so one kind
   of token can never be used as another.
-- Access tokens carry `client_id` (RFC 9068) instead of `azp` and no `typ` claim;
+- Access tokens carry `client_id` (RFC 9068) instead of `azp` and no `typ` claim, unless the
+  client's `access_token_profile` is `KeycloakCompatible`: then they also carry `azp` and
+  `typ: "Bearer"`, which relying parties built against Keycloak check (the JWT header stays
+  `at+jwt`);
   `session_state` is gone (`sid` remains). `sub` comes from the `basic` scope's mapper as in
   Keycloak 25+.
 - Reserved claims (`iss`, `aud`, `exp`, `iat`, `jti`, `client_id`, `sid`, `scope`, ...) are

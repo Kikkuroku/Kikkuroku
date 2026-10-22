@@ -311,6 +311,8 @@ async fn hints_must_be_id_tokens_of_this_issuer() {
         iat: now.timestamp(),
         jti: claims.jti.clone(),
         client_id: app.client_id.clone(),
+        azp: None,
+        typ: None,
         sid: Some(login.session.id),
         scope: String::new(),
         claims: Claims::new(),

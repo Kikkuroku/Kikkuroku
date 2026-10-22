@@ -8,16 +8,16 @@ use kc_model::realm::RefreshTokenPolicy;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientSecret, ClientSession, GrantType, OidcSettings,
-    Realm, RealmId, Role, RoleId, ScopeBinding, SessionKind, StoredSecret, Tenant, TenantId,
-    Timestamp, User, UserId, UserOrigin, UserSession, UserSessionId,
+    AccessTokenProfile, Client, ClientAuthentication, ClientId, ClientSecret, ClientSession,
+    GrantType, OidcSettings, Realm, RealmId, Role, RoleId, ScopeBinding, SessionKind, StoredSecret,
+    Tenant, TenantId, Timestamp, User, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
 use kc_oidc::grant::{AuthorizationCode, GrantContext, TokenEndpoint};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{
     AccessToken, IdToken, KeySource, MapperRegistry, OAuthResult, Params, Reason, RefreshToken,
-    StoredKeys, TokenResponse, verify,
+    StoredKeys, TokenResponse, TokenUse, verify,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -267,6 +267,23 @@ async fn client_credentials_issue_an_access_token_for_the_service_account() {
     let roles = token.claims["realm_access"]["roles"].as_array().unwrap();
     assert!(roles.contains(&json!("reader")));
     assert!(roles.contains(&json!("offline_access")));
+    assert_eq!((token.azp, token.typ), (None, None));
+
+    let compatible = client.clone().with_oidc(OidcSettings {
+        access_token_profile: AccessTokenProfile::KeycloakCompatible,
+        ..client.oidc().cloned().unwrap()
+    });
+    let response = f
+        .token(
+            &compatible,
+            &[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())],
+            now,
+        )
+        .await
+        .unwrap();
+    let token: AccessToken = verify(&response.access_token, f.keys().await.as_ref()).unwrap();
+    assert_eq!(token.azp, Some(compatible.client_id.clone()));
+    assert_eq!(token.typ, Some(TokenUse::Bearer));
 }
 
 #[tokio::test]

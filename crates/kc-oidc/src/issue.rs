@@ -5,8 +5,8 @@ use kc_crypto::{KeyRing, SigningKey, token_hash};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::claim;
 use kc_model::{
-    AccessTokenFormat, Client, ClientSession, KeyAlgorithm, ProtocolMapper, Realm, Timestamp,
-    TokenTarget,
+    AccessTokenFormat, AccessTokenProfile, Client, ClientSession, KeyAlgorithm, ProtocolMapper,
+    Realm, Timestamp, TokenTarget,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::claims::{MapperRegistry, TokenSubject};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::scope::GrantedScopes;
-use crate::token::{AccessToken, IdToken, RefreshToken, TokenClaims, sign, unreserved};
+use crate::token::{AccessToken, IdToken, RefreshToken, TokenClaims, TokenUse, sign, unreserved};
 use crate::vocabulary::BEARER;
 
 /// Signs the tokens of one response: the issuer identifier, the realm's keys and the time.
@@ -77,6 +77,9 @@ impl Issuer<'_> {
             .registry
             .map_claims(issuance.mappers.iter().copied(), target, subject)
             .into_parts();
+        let compatible = subject.client.oidc().is_some_and(|settings| {
+            settings.access_token_profile == AccessTokenProfile::KeycloakCompatible
+        });
         let claims = AccessToken {
             iss: self.url.to_owned(),
             aud: audiences,
@@ -84,6 +87,8 @@ impl Issuer<'_> {
             iat: self.now.timestamp(),
             jti: new_jti(),
             client_id: subject.client.client_id.clone(),
+            azp: compatible.then(|| subject.client.client_id.clone()),
+            typ: compatible.then_some(TokenUse::Bearer),
             sid: subject.session.as_ref().map(|session| session.id),
             scope: issuance.scopes.scope_claim(),
             claims: unreserved(claims, &[]),

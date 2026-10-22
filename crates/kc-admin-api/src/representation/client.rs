@@ -2,10 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kc_crypto::JwkSet;
 use kc_model::{
-    AccessTokenFormat, AcrLevels, AcrValue, AuthenticationFlowId, BackchannelLogout, Client,
-    ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType,
-    HeadlessLogin, JwksSource, OidcSettings, ScopeBinding, Secret, SecretHash, StoredSecret,
-    Timestamp, WebOrigin, WebOrigins,
+    AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
+    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
+    ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, ScopeBinding, Secret,
+    SecretHash, StoredSecret, Timestamp, WebOrigin, WebOrigins,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -114,6 +114,10 @@ pub struct OidcRepresentation {
     pub require_par: bool,
     pub require_dpop: bool,
     pub access_token_format: AccessTokenFormatRepresentation,
+    /// `keycloak_compatible` adds `azp` and `typ: "Bearer"` for relying parties built against
+    /// Keycloak.
+    #[serde(default)]
+    pub access_token_profile: AccessTokenProfileRepresentation,
     /// Lets the client drive logins through the headless JSON API (first-party clients only).
     #[serde(default)]
     pub headless_login: bool,
@@ -127,6 +131,14 @@ pub struct OidcRepresentation {
     pub acr_levels: AcrLevels,
     /// Asked for when a request names no `acr` values.
     pub default_acr_values: Vec<AcrValue>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessTokenProfileRepresentation {
+    #[default]
+    Standard,
+    KeycloakCompatible,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -274,6 +286,12 @@ impl From<&OidcSettings> for OidcRepresentation {
                 AccessTokenFormat::Full => AccessTokenFormatRepresentation::Full,
                 AccessTokenFormat::Lightweight => AccessTokenFormatRepresentation::Lightweight,
             },
+            access_token_profile: match oidc.access_token_profile {
+                AccessTokenProfile::Standard => AccessTokenProfileRepresentation::Standard,
+                AccessTokenProfile::KeycloakCompatible => {
+                    AccessTokenProfileRepresentation::KeycloakCompatible
+                }
+            },
             frontchannel_logout_url: oidc.frontchannel_logout_url.clone(),
             backchannel_logout: oidc.backchannel_logout.as_ref().map(|logout| {
                 BackchannelLogoutRepresentation {
@@ -326,6 +344,12 @@ impl OidcRepresentation {
             access_token_format: match self.access_token_format {
                 AccessTokenFormatRepresentation::Full => AccessTokenFormat::Full,
                 AccessTokenFormatRepresentation::Lightweight => AccessTokenFormat::Lightweight,
+            },
+            access_token_profile: match self.access_token_profile {
+                AccessTokenProfileRepresentation::Standard => AccessTokenProfile::Standard,
+                AccessTokenProfileRepresentation::KeycloakCompatible => {
+                    AccessTokenProfile::KeycloakCompatible
+                }
             },
             frontchannel_logout_url: self.frontchannel_logout_url,
             backchannel_logout: self.backchannel_logout.map(|logout| BackchannelLogout {
