@@ -62,6 +62,18 @@ People sign in with the device grant of the built-in `admin-cli` client:
 open `verification_uri_complete`, sign in as `admin`, then poll the token endpoint with
 `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
 
+The admin API's OpenAPI 3.1 document is generated from the code (the route table and the
+representation types), so it is not committed; releases attach it. To get it:
+
+```sh
+# without a server; the document lists no servers, as they depend on tenant resolution
+cargo run -q -p kc-admin-api --example openapi > admin-v1.json
+
+# from a running server, with the tenants' URLs as servers; Swagger UI is optional
+KC_ADMIN__OPENAPI=true KC_ADMIN__SWAGGER_UI=true cargo run -p kc-server
+curl localhost:8080/admin/v1/openapi.json   # Swagger UI: http://localhost:8080/admin/v1/swagger-ui
+```
+
 A local playground with a demo realm, a demo app and Mailpit for e-mails:
 `cargo run -p kc-server --no-default-features --example demo` and
 `python3 crates/kc-server/examples/demo-app.py` (see the example's header).
