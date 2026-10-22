@@ -5,7 +5,7 @@ use kc_core::PolicyViolation;
 use kc_model::{Secret, StringMap};
 use serde::Serialize;
 
-use crate::vocabulary::{autocomplete, violation};
+use crate::vocabulary::autocomplete;
 
 /// What a template sees as `page`.
 #[derive(Debug, Serialize)]
@@ -271,17 +271,13 @@ impl<'a> ErrorModel<'a> {
 
 impl ViolationModel {
     fn of(violation: PolicyViolation) -> Self {
-        let (key, value) = match violation {
-            PolicyViolation::TooShort { min } => (violation::TOO_SHORT, min.to_string()),
-            PolicyViolation::TooLong { max } => (violation::TOO_LONG, max.to_string()),
-            PolicyViolation::Digits { min } => (violation::DIGITS, min.to_string()),
-            PolicyViolation::Lowercase { min } => (violation::LOWERCASE, min.to_string()),
-            PolicyViolation::Uppercase { min } => (violation::UPPERCASE, min.to_string()),
-            PolicyViolation::Special { min } => (violation::SPECIAL, min.to_string()),
-            PolicyViolation::ContainsUsername => (violation::USERNAME, String::new()),
-            PolicyViolation::ContainsEmail => (violation::EMAIL, String::new()),
-            PolicyViolation::Pattern => (violation::PATTERN, String::new()),
-        };
-        Self { key, value }
+        Self {
+            key: violation.message_key(),
+            value: violation
+                .parameters()
+                .into_iter()
+                .next()
+                .unwrap_or_default(),
+        }
     }
 }

@@ -1,5 +1,5 @@
 use axum::http::StatusCode;
-use kc_core::{PolicyViolation, password_violations};
+use kc_core::password_violations;
 use kc_crypto::PasswordHashing;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
@@ -36,7 +36,10 @@ pub(super) async fn set_password(
         .chain(
             password_violations(&request.realm.credentials.password, password, &user)
                 .into_iter()
-                .map(|violation| FieldError::new(field::PASSWORD, message(violation))),
+                .map(|violation| {
+                    FieldError::new(field::PASSWORD, violation.message_key())
+                        .with_parameters(violation.parameters())
+                }),
         )
         .collect();
     if !violations.is_empty() {
@@ -114,24 +117,4 @@ async fn hash(hashing: PasswordHashing, password: Secret) -> Result<SecretHash, 
             AdminError::internal()
         })?
         .map_err(AdminError::from)
-}
-
-fn message(violation: PolicyViolation) -> String {
-    match violation {
-        PolicyViolation::TooShort { min } => format!("must have at least {min} characters"),
-        PolicyViolation::TooLong { max } => format!("must have at most {max} characters"),
-        PolicyViolation::Digits { min } => format!("must contain at least {min} digits"),
-        PolicyViolation::Lowercase { min } => {
-            format!("must contain at least {min} lower-case letters")
-        }
-        PolicyViolation::Uppercase { min } => {
-            format!("must contain at least {min} upper-case letters")
-        }
-        PolicyViolation::Special { min } => {
-            format!("must contain at least {min} special characters")
-        }
-        PolicyViolation::ContainsUsername => "must not contain the username".to_owned(),
-        PolicyViolation::ContainsEmail => "must not contain the email".to_owned(),
-        PolicyViolation::Pattern => "does not match the required pattern".to_owned(),
-    }
 }

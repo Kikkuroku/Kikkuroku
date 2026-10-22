@@ -4,6 +4,8 @@ use kc_model::User;
 use kc_model::realm::PasswordPolicy;
 use regex::Regex;
 
+use crate::vocabulary::violation;
+
 /// A rule of the realm's password policy a password breaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PolicyViolation {
@@ -29,6 +31,36 @@ pub enum PolicyViolation {
     ContainsEmail,
     /// The password does not match the pattern, or the pattern is invalid.
     Pattern,
+}
+
+impl PolicyViolation {
+    /// The message key of the broken rule.
+    pub const fn message_key(self) -> &'static str {
+        match self {
+            Self::TooShort { .. } => violation::TOO_SHORT,
+            Self::TooLong { .. } => violation::TOO_LONG,
+            Self::Digits { .. } => violation::DIGITS,
+            Self::Lowercase { .. } => violation::LOWERCASE,
+            Self::Uppercase { .. } => violation::UPPERCASE,
+            Self::Special { .. } => violation::SPECIAL,
+            Self::ContainsUsername => violation::USERNAME,
+            Self::ContainsEmail => violation::EMAIL,
+            Self::Pattern => violation::PATTERN,
+        }
+    }
+
+    /// The parameters of the message: the rule's limit, if it has one.
+    pub fn parameters(self) -> Vec<String> {
+        match self {
+            Self::TooShort { min }
+            | Self::Digits { min }
+            | Self::Lowercase { min }
+            | Self::Uppercase { min }
+            | Self::Special { min } => vec![min.to_string()],
+            Self::TooLong { max } => vec![max.to_string()],
+            Self::ContainsUsername | Self::ContainsEmail | Self::Pattern => Vec::new(),
+        }
+    }
 }
 
 /// Every rule of `policy` that `password` of `user` breaks; empty when it is acceptable.

@@ -30,19 +30,6 @@ pub mod template {
     pub const FORM_POST: &str = "form-post.html";
 }
 
-/// Message keys of password policy violations; the value replaces `{0}`.
-pub mod violation {
-    pub const TOO_SHORT: &str = "invalidPasswordMinLengthMessage";
-    pub const TOO_LONG: &str = "invalidPasswordMaxLengthMessage";
-    pub const DIGITS: &str = "invalidPasswordMinDigitsMessage";
-    pub const LOWERCASE: &str = "invalidPasswordMinLowerCaseCharsMessage";
-    pub const UPPERCASE: &str = "invalidPasswordMinUpperCaseCharsMessage";
-    pub const SPECIAL: &str = "invalidPasswordMinSpecialCharsMessage";
-    pub const USERNAME: &str = "invalidPasswordNotUsernameMessage";
-    pub const EMAIL: &str = "invalidPasswordNotEmailMessage";
-    pub const PATTERN: &str = "invalidPasswordRegexPatternMessage";
-}
-
 /// `autocomplete` tokens of user profile attributes on forms.
 pub mod autocomplete {
     use kc_model::vocabulary::attribute;

@@ -116,7 +116,9 @@ their client and have no password.
   get the realm's default required actions and join its default groups.
 - Passwords are checked against the realm's password policy (history is not checked yet) and
   hashed with Argon2id on the blocking pool; `temporary` adds `update-password`, a permanent
-  password removes it, as in Keycloak.
+  password removes it, as in Keycloak. Every broken rule is a field error whose `message` is
+  Keycloak's message key (`invalidPasswordMinLengthMessage`, ...) and whose `parameters` hold the
+  rule's limit; login pages use the same keys.
 
 ## Errors
 

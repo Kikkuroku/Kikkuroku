@@ -255,6 +255,13 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         .await;
     assert_eq!(weak.status, StatusCode::BAD_REQUEST);
     assert_eq!(weak.fields(), ["password", "password"]);
+    assert_eq!(
+        weak.body["errors"],
+        json!([
+            {"field": "password", "message": "invalidPasswordMinLengthMessage", "parameters": ["10"]},
+            {"field": "password", "message": "invalidPasswordNotUsernameMessage"},
+        ])
+    );
 
     let set = harness
         .put(

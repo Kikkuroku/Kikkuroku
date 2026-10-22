@@ -351,8 +351,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] `docs/migration/m8-admin-api.md` (resource map, FGAP differences) — resource map,
       authentication and authorization are written; FGAP comes with the permissions
 - [ ] `realm-admin` composite includes `impersonation`, `view-events` and the `query-*` roles
-- [ ] Structured password policy violations (rule key + parameters) when setting passwords;
-      validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
+- [x] Structured password policy violations (message key + parameters) when setting passwords
+- [ ] Validate-only `POST …/users/{id}/password/validate`, authorised like setting the password
       before the lookup (no account-existence oracle); `history` and `expire_after` enforced
 - [ ] Missing admin endpoints: users holding a role (client and realm), credential metadata,
       attribute search, admin event query, a client's service-account user, group paths in
