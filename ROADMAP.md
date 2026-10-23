@@ -595,15 +595,18 @@ logout follow.
 ### M15 — Organizations
 
 Goal: B2B realms with members, invitations, domain-based IdP routing and organization claims.
-Needs: M14 (IdP routing), M11 (invitation e-mail), M8.
+Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
 
 - [ ] Admin API: organizations, domains (verified flag), members (managed/unmanaged), linked
       IdPs (domain, redirect on e-mail match), organization groups, export/import
+      *(organizations, domains, linked IdPs and members done; organization groups and
+      export/import open)*
 - [ ] Invitations: create, resend, revoke, list by status; `org-invite` action token; accepting
       registers or links the user and adds membership
 - [ ] Organization authenticator (identity-first): resolve by e-mail domain or requested
       organization, redirect to the linked IdP, show only the organization's IdPs
 - [ ] Brokered logins through an organization IdP add membership; managed member lifecycle
+      *(removing a managed member or its organization deletes the user)*
 - [ ] `organization` scope forms (`organization`, `organization:<alias>`, `organization:*`),
       selection page for several memberships, `organization` claim mapper (+ group membership)
 - [ ] Member e-mail domain validation in the user profile

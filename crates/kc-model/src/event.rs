@@ -182,6 +182,8 @@ pub enum AdminResource {
     IdentityProvider,
     IdentityProviderMapper,
     Organization,
+    /// A user's membership in an organization.
+    OrganizationMembership,
     AuthenticationFlow,
     RequiredAction,
     Component,

@@ -7,6 +7,7 @@ mod groups;
 mod keys;
 mod login_failures;
 mod memberships;
+mod organizations;
 mod owners;
 mod passwords;
 mod protocol_mappers;
@@ -61,6 +62,7 @@ fn api() -> Api {
         .merge(events::routes())
         .merge(keys::routes())
         .merge(authentication::routes())
+        .merge(organizations::routes())
 }
 
 /// `/admin/v1/realms`.
