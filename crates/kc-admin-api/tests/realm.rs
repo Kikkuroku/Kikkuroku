@@ -276,3 +276,97 @@ async fn login_events_are_listed_newest_first_and_filtered() {
         .await;
     assert_eq!(logouts.body["items"].as_array().unwrap().len(), 1);
 }
+
+async fn created_id(harness: &Harness, admin: &str, path: &str, body: serde_json::Value) -> String {
+    let created = harness.post(&admin_path(path), admin, body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    created.body["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn new_clients_get_the_realm_default_client_scopes() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let path = admin_path("/settings/default-client-scopes");
+    let defaults = harness.get(&path, &admin).await;
+    assert_eq!(defaults.status, StatusCode::OK, "{}", defaults.body);
+    assert_eq!(defaults.body["clientScopes"].as_object().unwrap().len(), 10);
+
+    let billing = created_id(
+        &harness,
+        &admin,
+        "/client-scopes",
+        json!({"name": "billing"}),
+    )
+    .await;
+    let replaced = harness
+        .put(
+            &path,
+            &admin,
+            json!({"clientScopes": {billing.clone(): "optional"}}),
+        )
+        .await;
+    assert_eq!(replaced.status, StatusCode::OK, "{}", replaced.body);
+    let client = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            json!({"clientId": "web", "oidc": {"redirectUris": ["https://web.example.com/cb"]}}),
+        )
+        .await;
+    assert_eq!(client.status, StatusCode::CREATED, "{}", client.body);
+    assert_eq!(client.body["clientScopes"], json!({billing: "optional"}));
+
+    let ghost = kc_model::ClientScopeId::generate().to_string();
+    let unknown = harness
+        .put(
+            &path,
+            &admin,
+            json!({"clientScopes": {ghost.clone(): "default"}}),
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+    assert_eq!(unknown.fields(), ["clientScopes"]);
+    assert_eq!(unknown.body["errors"][0]["parameters"], json!([ghost]));
+}
+
+#[tokio::test]
+async fn only_realm_groups_are_default_groups() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let path = admin_path("/settings/default-groups");
+    assert_eq!(harness.get(&path, &admin).await.body, json!({"groups": []}));
+    let staff = created_id(&harness, &admin, "/groups", json!({"name": "staff"})).await;
+    let replaced = harness
+        .put(&path, &admin, json!({"groups": [staff.clone()]}))
+        .await;
+    assert_eq!(replaced.status, StatusCode::OK, "{}", replaced.body);
+    assert_eq!(replaced.body, json!({"groups": [staff]}));
+
+    harness
+        .put(
+            &admin_path(""),
+            &admin,
+            json!({"name": REALM, "organizationsEnabled": true}),
+        )
+        .await;
+    let acme = created_id(
+        &harness,
+        &admin,
+        "/organizations",
+        json!({"name": "Acme", "alias": "acme"}),
+    )
+    .await;
+    let devs = created_id(
+        &harness,
+        &admin,
+        &format!("/organizations/{acme}/groups"),
+        json!({"name": "devs"}),
+    )
+    .await;
+    let refused = harness
+        .put(&path, &admin, json!({"groups": [devs.clone()]}))
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.body["errors"][0]["parameters"], json!([devs]));
+}

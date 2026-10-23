@@ -62,6 +62,8 @@ pub mod settings {
     pub const EVENTS: &str = "events";
     pub const ACR_LEVELS: &str = "acr-levels";
     pub const USER_PROFILE: &str = "user-profile";
+    pub const DEFAULT_CLIENT_SCOPES: &str = "default-client-scopes";
+    pub const DEFAULT_GROUPS: &str = "default-groups";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.
@@ -108,6 +110,8 @@ pub mod message {
 /// JSON members named in field errors.
 pub mod field {
     pub const NAME: &str = "name";
+    pub const CLIENT_SCOPES: &str = "clientScopes";
+    pub const GROUPS: &str = "groups";
     /// The first administrator of a new tenant.
     pub const ADMIN: &str = "admin";
     pub const CLIENT_ID: &str = "clientId";

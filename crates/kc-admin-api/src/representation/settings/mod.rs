@@ -2,6 +2,7 @@
 
 mod acr;
 mod brute_force;
+mod defaults;
 mod events;
 mod login;
 mod otp;
@@ -10,7 +11,10 @@ mod sessions;
 mod tokens;
 mod user_profile;
 
-use kc_model::Realm;
+use std::future::Future;
+
+use kc_model::{Realm, RealmContext};
+use kc_storage::TenantTransaction;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -19,6 +23,7 @@ pub use self::brute_force::{
     BackoffRepresentation, BruteForcePolicyRepresentation, BruteForceRepresentation,
     LockoutRepresentation,
 };
+pub use self::defaults::{DefaultClientScopesRepresentation, DefaultGroupsRepresentation};
 pub use self::events::{
     AdminEventStorageRepresentation, EventSettingsRepresentation, LoginEventStorageRepresentation,
 };
@@ -37,7 +42,7 @@ pub use self::user_profile::{
     ProfileRoleRepresentation, RequirementRepresentation, UnmanagedAttributesRepresentation,
     UserProfileRepresentation, ValidationRepresentation,
 };
-use crate::error::FieldErrors;
+use crate::error::{AdminError, FieldErrors};
 
 /// A group of realm settings with its own endpoint below `settings/`.
 pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
@@ -48,4 +53,15 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
 
     /// The realm with this group replaced.
     fn apply(self, realm: Realm) -> Result<Realm, FieldErrors>;
+
+    /// Refuses references to entities the realm does not hold, as field errors; most groups
+    /// refer to none.
+    fn verify(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: RealmContext,
+    ) -> impl Future<Output = Result<(), AdminError>> + Send {
+        let _ = (tx, realm);
+        std::future::ready(Ok(()))
+    }
 }
