@@ -612,6 +612,8 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
       *(removing a managed member or its organization deletes the user)*
 - [ ] `organization` scope forms (`organization`, `organization:<alias>`, `organization:*`),
       selection page for several memberships, `organization` claim mapper (+ group membership)
+      *(scope forms, the selection page and the claim narrowed to the chosen organizations are
+      done; group membership in the claim is open)*
 - [ ] Member e-mail domain validation in the user profile
 - [ ] Account API: my organizations; organization membership events
 - [ ] Tests and `docs/migration/m15-organizations.md`

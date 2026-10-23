@@ -8,6 +8,7 @@ use kc_model::{
 use kc_storage::{StorageResult, TenantTransaction};
 
 use super::mapper::RoleGrant;
+use crate::organization::OrganizationSelection;
 
 /// Everything mappers read: who a token is about, for which client, with which roles.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +64,8 @@ pub struct SubjectRequest<'a> {
     pub grant: &'a RoleGrant,
     /// The mappers that will run; data no mapper reads is not loaded.
     pub mappers: &'a [&'a ProtocolMapper],
+    /// The organizations the login chose for the token.
+    pub organizations: &'a OrganizationSelection,
 }
 
 impl TokenSubject {
@@ -81,7 +84,7 @@ impl TokenSubject {
             Vec::new()
         };
         let organizations = if needs(|m| matches!(m, Mapping::Organizations(_))) {
-            organizations(tx, realm, request.user).await?
+            organizations(tx, realm, request.user, request.organizations).await?
         } else {
             Vec::new()
         };
@@ -208,12 +211,14 @@ async fn organizations(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
     user: &User,
+    selection: &OrganizationSelection,
 ) -> StorageResult<Vec<Organization>> {
     let memberships = tx.organizations().memberships_of(realm, user.id).await?;
     stream::iter(memberships)
         .then(|member| async move { tx.organizations().get(realm, member.organization_id).await })
         .try_filter_map(|organization| async move {
-            Ok(organization.filter(|organization| organization.enabled))
+            Ok(organization
+                .filter(|organization| organization.enabled && selection.keeps(organization)))
         })
         .try_collect()
         .await

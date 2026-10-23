@@ -9,6 +9,7 @@ mod identity;
 mod invitation;
 mod logout;
 mod mail;
+mod question;
 mod restart;
 mod service;
 pub mod vocabulary;

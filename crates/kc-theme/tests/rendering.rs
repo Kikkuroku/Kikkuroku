@@ -356,3 +356,23 @@ fn joining_an_organization_names_it_and_posts_the_answer() {
     assert!(html.contains(r#"name="join" value="decline""#));
     assert!(!html.contains("Acme <Rockets>"));
 }
+
+#[test]
+fn choosing_an_organization_offers_each_of_them() {
+    let page = Page::SelectOrganization {
+        organizations: vec![
+            kc_authn::OrganizationChoice {
+                alias: "acme".to_owned(),
+                name: "Acme <Rockets>".to_owned(),
+            },
+            kc_authn::OrganizationChoice {
+                alias: "globex".to_owned(),
+                name: "Globex".to_owned(),
+            },
+        ],
+    };
+    let html = flow(&page);
+    assert!(html.contains("Choose an organization"));
+    assert!(html.contains(r#"name="organization" value="acme">Acme &lt;Rockets&gt;</button>"#));
+    assert!(html.contains(r#"name="organization" value="globex">Globex</button>"#));
+}

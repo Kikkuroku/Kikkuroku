@@ -131,6 +131,28 @@ Accepting (Keycloak's `InviteOrgActionTokenHandler` and its registration link):
 - Links of revoked, expired or accepted invitations, of disabled organizations or clients, and
   of realms with organizations off show the expired-link page.
 
+## Organization scope
+
+The built-in client scope `organization` carries the `organization` claim (aliases by default,
+or objects with ids and attributes). Client scopes have a typed `parameter`: `organization`
+lets the scope be requested as `organization:<argument>`; scopes without one refuse arguments
+(`profile:x` stays `invalid_scope`). Keycloak recognises its organization scope by name and
+handles dynamic scopes separately.
+
+| Requested | Token is about |
+|-----------|----------------|
+| `organization` (or the scope as a default scope) | the user's only organization; with several, the one the user chooses on a page asking for it (`interaction_required` with `prompt=none`); none without memberships |
+| `organization:<alias>` (repeatable) | those organizations; a user who is no member of one gets `access_denied` |
+| `organization:*` | every organization of the user |
+
+- The choice is made once the user is known and the required actions are done, before consent,
+  and kept as a note of the client session, so refresh tokens and userinfo keep it. Tokens of
+  logins that did not ask the scope (client credentials, token exchange) name every
+  organization of the user.
+- The `scope` of issued tokens names `organization` without the argument (Keycloak repeats the
+  requested form).
+- Realms with organizations off put no organization into tokens.
+
 ## Semantics
 
 - Creating an organization is refused (409) while the realm has `organizationsEnabled` off.

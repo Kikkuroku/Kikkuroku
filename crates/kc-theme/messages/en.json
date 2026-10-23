@@ -55,6 +55,8 @@
   "joinOrganizationTitle": "Join {0}",
   "joinOrganizationText": "{0} invited you to join it. Members of an organization share its applications and settings.",
   "doJoin": "Join",
+  "selectOrganizationTitle": "Choose an organization",
+  "selectOrganizationText": "You are a member of several organizations. Choose the one to sign in for.",
   "invitationForAnotherAddressMessage": "This invitation is for another e-mail address. Sign in with the account it was sent to.",
   "doDecline": "Decline",
   "deviceTitle": "Connect a device",

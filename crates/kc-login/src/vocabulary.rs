@@ -10,6 +10,10 @@ pub mod note {
     pub const DEVICE_USER_CODE: &str = "device-user-code";
     /// Set once the consent page was shown.
     pub const CONSENT_PHASE: &str = "consent-phase";
+    /// Set once the page asking for one of the user's organizations was shown.
+    pub const ORGANIZATION_PHASE: &str = "organization-phase";
+    /// Notes the client session keeps when the login signs the user in.
+    pub const FOR_CLIENT_SESSION: [&str; 1] = [kc_oidc::vocabulary::note::ORGANIZATIONS];
     /// The alias of the realm flow the session runs; the browser flow when unset.
     pub const FLOW: &str = "flow";
     /// Set when the session only runs required actions and ends without signing the user in.

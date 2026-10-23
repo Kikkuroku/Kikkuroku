@@ -52,7 +52,7 @@ pub use client::{
     PostLogoutRedirects, StoredSecret, WebOrigins,
 };
 pub use client_initial_access::ClientInitialAccess;
-pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding};
+pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
 pub use component::Component;
 pub use context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};
 pub use credential::{

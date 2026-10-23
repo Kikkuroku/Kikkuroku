@@ -1,6 +1,6 @@
 use std::iter;
 
-use kc_authn::{FormError, FormField, Message, Page};
+use kc_authn::{FormError, FormField, Message, OrganizationChoice, Page};
 use kc_core::PolicyViolation;
 use kc_model::{Secret, StringMap};
 use serde::Serialize;
@@ -52,6 +52,9 @@ pub(crate) enum PageModel<'a> {
     JoinOrganization {
         organization: &'a str,
     },
+    SelectOrganization {
+        organizations: Vec<OrganizationModel<'a>>,
+    },
     Problem {
         message: &'a str,
     },
@@ -77,6 +80,22 @@ pub(crate) enum PageModel<'a> {
     Confirm {
         key: &'a str,
     },
+}
+
+/// An organization the user may choose.
+#[derive(Debug, Serialize)]
+pub(crate) struct OrganizationModel<'a> {
+    alias: &'a str,
+    name: &'a str,
+}
+
+impl<'a> OrganizationModel<'a> {
+    fn of(choice: &'a OrganizationChoice) -> Self {
+        Self {
+            alias: &choice.alias,
+            name: &choice.name,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -181,6 +200,9 @@ impl<'a> PageModel<'a> {
             },
             Page::Consent { client, scopes } => Self::Consent { client, scopes },
             Page::JoinOrganization { organization } => Self::JoinOrganization { organization },
+            Page::SelectOrganization { organizations } => Self::SelectOrganization {
+                organizations: organizations.iter().map(OrganizationModel::of).collect(),
+            },
             Page::EmailSent | Page::Terms => Self::Message { message: None },
             Page::VerifyEmail { address, message } => Self::VerifyEmail {
                 address: address.as_str(),

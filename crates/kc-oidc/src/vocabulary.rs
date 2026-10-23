@@ -118,6 +118,17 @@ pub mod scheme {
 pub mod note {
     /// The `acr` of the authentication that created the session.
     pub const ACR: &str = "acr";
+    /// The ids of the organizations the login chose for the organization scope,
+    /// space-delimited.
+    pub const ORGANIZATIONS: &str = "organizations";
+}
+
+/// Scopes requested with an argument, as `name:argument`.
+pub mod scope_argument {
+    /// Between a scope's name and its argument.
+    pub const SEPARATOR: char = ':';
+    /// The argument that asks for all of something, e.g. `organization:*`.
+    pub const ANY: &str = "*";
 }
 
 /// Namespaces of single-use entries.

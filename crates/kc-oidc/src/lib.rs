@@ -7,6 +7,7 @@ mod error;
 pub mod grant;
 mod issue;
 pub mod logout;
+pub mod organization;
 mod params;
 mod scope;
 pub mod single_use;

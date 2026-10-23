@@ -9,6 +9,7 @@ use crate::access::granted_roles;
 use crate::claims::{RoleGrant, SubjectRequest, TokenSubject};
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
+use crate::organization::OrganizationSelection;
 use crate::scope::GrantedScopes;
 
 /// Mappers of the granted scopes, then the client's own.
@@ -37,6 +38,7 @@ pub(crate) async fn load_subject(
     scopes: &GrantedScopes,
     mappers: &[&ProtocolMapper],
     acr: Option<&str>,
+    organizations: &OrganizationSelection,
 ) -> OAuthResult<TokenSubject> {
     let realm = ctx.realm.context();
     let effective = effective_roles(ctx.tx, realm, user.id).await?;
@@ -54,6 +56,7 @@ pub(crate) async fn load_subject(
             acr,
             grant: &grant,
             mappers,
+            organizations,
         },
     )
     .await?)
@@ -113,6 +116,7 @@ impl SessionTokens<'_> {
             self.scopes,
             &mappers,
             self.acr,
+            &OrganizationSelection::of(&self.client_session.notes),
         )
         .await?;
         let issuance = Issuance {

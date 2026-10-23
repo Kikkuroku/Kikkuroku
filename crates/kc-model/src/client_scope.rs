@@ -16,6 +16,17 @@ pub enum ScopeBinding {
     Optional,
 }
 
+/// What a scope's argument names when it is requested as `name:argument`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScopeParameter {
+    /// The scope takes no argument.
+    #[default]
+    None,
+    /// An organization by alias, or `*` for every organization of the user.
+    Organization,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClientScope {
     pub id: ClientScopeId,
@@ -28,6 +39,7 @@ pub struct ClientScope {
     pub protocol_mappers: ProtocolMappers,
     /// Roles this scope lets into tokens of clients without full scope.
     pub scope_mappings: BTreeSet<RoleId>,
+    pub parameter: ScopeParameter,
 }
 
 impl ClientScope {
@@ -43,7 +55,13 @@ impl ClientScope {
             include_in_token_scope: true,
             protocol_mappers: ProtocolMappers::new(),
             scope_mappings: BTreeSet::new(),
+            parameter: ScopeParameter::None,
         }
+    }
+
+    #[must_use]
+    pub fn with_parameter(self, parameter: ScopeParameter) -> Self {
+        Self { parameter, ..self }
     }
 
     #[must_use]

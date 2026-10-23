@@ -19,6 +19,8 @@ pub mod field {
     /// [`JOIN_ACCEPT`] joins the organization that sent an invitation; anything else declines.
     pub const JOIN: &str = "join";
     pub const JOIN_ACCEPT: &str = "accept";
+    /// The alias of the organization the user chose.
+    pub const ORGANIZATION: &str = "organization";
     /// WebAuthn responses, base64url as the browser script fills them in.
     pub const CLIENT_DATA_JSON: &str = "clientDataJSON";
     pub const ATTESTATION_OBJECT: &str = "attestationObject";

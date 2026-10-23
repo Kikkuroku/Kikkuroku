@@ -99,6 +99,7 @@ impl Context<'_> {
             description: document.description.clone(),
             consent: document.consent.clone(),
             include_in_token_scope: document.include_in_token_scope,
+            parameter: document.parameter,
         }
         .apply(ClientScope::new(id, self.realm(), document.name.clone()));
         both(

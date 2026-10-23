@@ -12,6 +12,7 @@ pub mod template {
     pub const CONSENT: &str = "consent.html";
     pub const TERMS: &str = "terms.html";
     pub const JOIN_ORGANIZATION: &str = "join-organization.html";
+    pub const SELECT_ORGANIZATION: &str = "select-organization.html";
     pub const DEVICE: &str = "device.html";
     pub const DEVICE_APPROVED: &str = "device-approved.html";
     pub const REGISTER: &str = "register.html";

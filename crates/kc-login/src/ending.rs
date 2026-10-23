@@ -4,6 +4,7 @@ use kc_model::{AuthenticationSession, Client, User, UserSession};
 
 use crate::error::LoginResult;
 use crate::invitation::Joining;
+use crate::question::{self, Asked, Asking};
 use crate::service::{Browser, Login, LoginService, Outcome};
 use crate::vocabulary::note;
 
@@ -41,13 +42,13 @@ pub(crate) fn of(session: &AuthenticationSession) -> &'static dyn Ending {
     }
 }
 
-/// Answers the client's authorization request, after asking for missing consent.
+/// Answers the client's authorization request once the questions before it are settled.
 struct Authorization;
 
 #[async_trait]
 impl Ending for Authorization {
     fn answering(&self, session: &AuthenticationSession) -> bool {
-        session.notes.contains_key(note::CONSENT_PHASE)
+        question::answering(session)
     }
 
     async fn end(&self, service: &LoginService, ready: Ready<'_>) -> LoginResult<Login> {
@@ -59,9 +60,16 @@ impl Ending for Authorization {
             sso,
             answer,
         } = ready;
-        service
-            .conclude(browser, client, session, user, sso, answer)
-            .await
+        let asking = Asking {
+            service,
+            browser,
+            client,
+            user: &user,
+        };
+        match question::ask_all(asking, session, answer.as_ref()).await? {
+            Asked::Settled(session) => service.conclude(browser, client, *session, user, sso).await,
+            Asked::Ended(login) => Ok(*login),
+        }
     }
 }
 

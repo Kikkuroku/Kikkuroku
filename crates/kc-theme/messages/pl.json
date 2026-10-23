@@ -55,6 +55,8 @@
   "joinOrganizationTitle": "Dołącz do {0}",
   "joinOrganizationText": "Organizacja {0} zaprasza Cię do siebie. Członkowie organizacji korzystają z jej aplikacji i ustawień.",
   "doJoin": "Dołącz",
+  "selectOrganizationTitle": "Wybierz organizację",
+  "selectOrganizationText": "Należysz do kilku organizacji. Wybierz tę, w której chcesz się zalogować.",
   "invitationForAnotherAddressMessage": "To zaproszenie jest dla innego adresu e-mail. Zaloguj się na konto, na które je wysłano.",
   "doDecline": "Odrzuć",
   "deviceTitle": "Połącz urządzenie",

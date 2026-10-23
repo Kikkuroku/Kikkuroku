@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
-    ClientScope, ClientScopeId, ConsentScreen, EntityKind, ProtocolMappers, RealmContext, ScopeName,
+    ClientScope, ClientScopeId, ConsentScreen, EntityKind, ProtocolMappers, RealmContext,
+    ScopeName, ScopeParameter,
 };
 use kc_storage::{ClientScopeRepository, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
@@ -38,6 +39,8 @@ struct Settings {
     consent_screen: ConsentScreen,
     include_in_token_scope: bool,
     protocol_mappers: ProtocolMappers,
+    #[serde(default)]
+    parameter: ScopeParameter,
 }
 
 impl From<&ClientScope> for Settings {
@@ -47,6 +50,7 @@ impl From<&ClientScope> for Settings {
             consent_screen: scope.consent_screen.clone(),
             include_in_token_scope: scope.include_in_token_scope,
             protocol_mappers: scope.protocol_mappers.clone(),
+            parameter: scope.parameter,
         }
     }
 }
@@ -63,6 +67,7 @@ fn client_scope(row: &PgRow) -> OpResult<ClientScope> {
         include_in_token_scope: settings.include_in_token_scope,
         protocol_mappers: settings.protocol_mappers,
         scope_mappings: json(row, Computed::ScopeMappings)?,
+        parameter: settings.parameter,
     })
 }
 

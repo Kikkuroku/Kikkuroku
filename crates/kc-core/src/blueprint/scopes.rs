@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use kc_model::vocabulary::{attribute, claim, scope};
 use kc_model::{
     ClaimType, ClientScope, ClientScopeId, ConsentScreen, MapperContainer, MapperName, Mapping,
-    ProtocolMapper, RealmContext, RoleId, ScopeBinding, ScopeName, UserField,
+    ProtocolMapper, RealmContext, RoleId, ScopeBinding, ScopeName, ScopeParameter, UserField,
 };
 
 use super::derivation_name;
@@ -22,6 +22,7 @@ struct Spec {
     name: &'static str,
     description: &'static str,
     binding: ScopeBinding,
+    parameter: ScopeParameter,
     consent: ConsentScreen,
     include_in_token_scope: bool,
     mappers: Vec<(&'static str, ProtocolMapper)>,
@@ -33,6 +34,7 @@ pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Ve
         .map(|spec| {
             let scope = ClientScope {
                 description: Some(spec.description.to_owned()),
+                parameter: spec.parameter,
                 consent_screen: spec.consent,
                 include_in_token_scope: spec.include_in_token_scope,
                 scope_mappings: if spec.name == scope::OFFLINE_ACCESS {
@@ -74,6 +76,7 @@ fn specs() -> Vec<Spec> {
             name: scope::BASIC,
             description: "Subject and authentication time",
             binding: ScopeBinding::Default,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
             mappers: vec![
@@ -88,6 +91,7 @@ fn specs() -> Vec<Spec> {
             name: scope::PROFILE,
             description: "OpenID Connect standard profile claims",
             binding: ScopeBinding::Default,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![
@@ -158,6 +162,7 @@ fn specs() -> Vec<Spec> {
             name: scope::EMAIL,
             description: "OpenID Connect standard e-mail claims",
             binding: ScopeBinding::Default,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![
@@ -179,6 +184,7 @@ fn specs() -> Vec<Spec> {
             name: scope::ROLES,
             description: "User roles in the access token",
             binding: ScopeBinding::Default,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: false,
             mappers: vec![
@@ -194,6 +200,7 @@ fn specs() -> Vec<Spec> {
             name: scope::WEB_ORIGINS,
             description: "Allowed web origins in the access token",
             binding: ScopeBinding::Default,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
             mappers: vec![(
@@ -205,6 +212,7 @@ fn specs() -> Vec<Spec> {
             name: scope::ACR,
             description: "Authentication context class reference and methods",
             binding: ScopeBinding::Default,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
             mappers: vec![
@@ -219,6 +227,7 @@ fn specs() -> Vec<Spec> {
             name: scope::ADDRESS,
             description: "OpenID Connect standard address claim",
             binding: ScopeBinding::Optional,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![(mapper::ADDRESS, plain(Mapping::Address, ALL_TOKENS))],
@@ -227,6 +236,7 @@ fn specs() -> Vec<Spec> {
             name: scope::PHONE,
             description: "OpenID Connect standard phone claims",
             binding: ScopeBinding::Optional,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![
@@ -252,6 +262,7 @@ fn specs() -> Vec<Spec> {
             name: scope::OFFLINE_ACCESS,
             description: "Offline tokens",
             binding: ScopeBinding::Optional,
+            parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![],
@@ -260,6 +271,7 @@ fn specs() -> Vec<Spec> {
             name: scope::ORGANIZATION,
             description: "Organizations the subject belongs to",
             binding: ScopeBinding::Optional,
+            parameter: ScopeParameter::Organization,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![(mapper::ORGANIZATION, organizations())],

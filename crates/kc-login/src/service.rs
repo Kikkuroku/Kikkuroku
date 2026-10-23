@@ -15,8 +15,8 @@ use kc_model::realm::RememberMe;
 use kc_model::{
     AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
-    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, Timestamp, User, UserId,
-    UserSession, UserSessionId,
+    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, StringMap, Timestamp, User,
+    UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -899,8 +899,7 @@ impl LoginService {
         Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)))
     }
 
-    /// Asks for missing consent, then finishes the login. Approving a device is always confirmed
-    /// on a consent page, so a link with a user code never approves on its own.
+    /// Finishes the login once the questions before answering the client are settled.
     pub(crate) async fn conclude(
         &self,
         browser: Browser<'_>,
@@ -908,45 +907,7 @@ impl LoginService {
         session: AuthenticationSession,
         user: User,
         sso: Option<(UserSession, User)>,
-        consent_answer: Option<Form>,
     ) -> LoginResult<Login> {
-        let context = browser.realm.context();
-        let missing = consent::missing(browser, client, &session, &user).await?;
-        let approves_device = session.notes.contains_key(note::DEVICE_USER_CODE);
-        if !missing.is_empty() || approves_device {
-            let target = ResponseTarget::of(&session.request);
-            let refuse = |reason: Reason| {
-                Login::shown(Outcome::Respond(
-                    target.error(browser.issuer.url, &reason.into()),
-                ))
-            };
-            match consent_answer.as_ref().map(consent::accepted) {
-                Some(true) => consent::grant(browser, client, &user, &missing).await?,
-                Some(false) => {
-                    browser
-                        .tx
-                        .authentication_sessions()
-                        .delete(context, session.id)
-                        .await?;
-                    return Ok(refuse(Reason::AccessDenied));
-                }
-                None if session.request.prompt.contains(&Prompt::None) => {
-                    return Ok(refuse(Reason::ConsentRequired));
-                }
-                None => {
-                    let page = consent::page(client, &missing);
-                    return self
-                        .show(
-                            browser,
-                            client,
-                            with_note(session, note::CONSENT_PHASE),
-                            page,
-                            Vec::new(),
-                        )
-                        .await;
-                }
-            }
-        }
         let session = browser.tx.authentication_sessions().update(session).await?;
         let sso = sso
             .filter(|(sso, _)| sso.user_id == user.id)
@@ -1030,6 +991,8 @@ struct Signing {
     achieved: Achievement,
     acr: AcrValue,
     broker: Option<BrokerSession>,
+    /// The login's notes its client session keeps.
+    notes: StringMap,
 }
 
 impl Signing {
@@ -1053,6 +1016,7 @@ impl Signing {
             sign_in: &self.achieved.sign_in,
             acr: Some(self.acr.as_str()),
             broker: self.broker.as_ref(),
+            notes: &self.notes,
             now: browser.issuer.now,
         }
     }
@@ -1075,6 +1039,12 @@ impl LoginService {
             achieved,
             acr,
             broker: broker_session(session),
+            notes: session
+                .notes
+                .iter()
+                .filter(|(key, _)| note::FOR_CLIENT_SESSION.contains(&key.as_str()))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
         })
     }
 

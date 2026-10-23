@@ -13,6 +13,7 @@ use super::{Grant, GrantContext};
 use crate::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
+use crate::organization::OrganizationSelection;
 use crate::params::Params;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::{exchanged_token_type, note, param};
@@ -242,7 +243,16 @@ async fn issue(
         .into_iter()
         .chain(audience.as_ref())
         .collect();
-    let loaded = load_subject(ctx, user, session, granted, &mappers, acr).await?;
+    let loaded = load_subject(
+        ctx,
+        user,
+        session,
+        granted,
+        &mappers,
+        acr,
+        &OrganizationSelection::Unrestricted,
+    )
+    .await?;
     let bounds = session.map(|session| {
         ClientSession::new(session, ctx.client.id, ctx.issuer.now, session.expires_at)
     });
