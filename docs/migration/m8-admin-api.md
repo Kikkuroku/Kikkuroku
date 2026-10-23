@@ -23,7 +23,8 @@ tenant routes.
 
 | Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}`) |
 |----------|-----------------------------------------------|
-| `GET /admin/realms`, `POST /admin/realms`, `DELETE /admin/realms/{realm}` | `GET/POST /admin/v1/realms` (paged; a new realm comes from the blueprint with fresh keys), `DELETE /admin/v1/realms/{realm}`; only tokens of the tenant's or the system's admin realm with `realm-admin`; the admin realm cannot be deleted |
+| `GET /admin/realms`, `POST /admin/realms`, `DELETE /admin/realms/{realm}` | `GET/POST /admin/v1/realms` (paged; a new realm comes from the blueprint with fresh keys), `DELETE /admin/v1/realms/{realm}`; only tokens of the tenant's or the system's admin realm with `view-realms`/`manage-realms`; the admin realm cannot be deleted |
+| No tenants (one installation, realms only) | `GET/POST /admin/v1/tenants`, `GET/PUT/DELETE /admin/v1/tenants/{name}` for operators, through the system tenant (see Tenants) |
 | `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events,acr-levels}` |
 | `/clients`, `/clients/{id}` | same, ids are internal client ids; `clientId` filter |
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret?gracePeriodSeconds=` |
@@ -85,12 +86,13 @@ revocation, enabled client and user, `revoked_before` of realm, client and user)
 | the realm `master` of the addressed tenant (the tenant's admin realm) | every realm of the tenant |
 | the realm `master` of the system tenant (operators) | every realm of every tenant |
 
-Requests address a scope (`request::Scope`): one realm, or a tenant as a whole for its realms.
-Every scope goes through one pipeline — authenticate against the realms allowed to address it,
-open the tenant's transaction, load the scope, authorize the action on its target
-(`AdminTarget::Realm` or `AdminTarget::Tenant`). Realm tokens never reach a tenant target, so a
-realm's own admins cannot create or delete realms. Tenant-level changes record no admin events
-yet.
+Requests address a scope (`request::Scope`): one realm, a tenant as a whole for its realms, or
+the installation for its tenants (addressed through the system tenant only). Every scope goes
+through one pipeline — authenticate against the realms allowed to address it, open the
+tenant's transaction, load the scope, authorize the action on its target (`AdminTarget::Realm`,
+`AdminTarget::Tenant` or `AdminTarget::Installation`). Realm tokens never reach a tenant
+target, so a realm's own admins cannot create or delete realms, and only operators reach the
+installation.
 
 This settles decision 1 for the admin API: Keycloak's `master` realm becomes the system
 tenant's admin realm, and each tenant may have its own admin realm called `master`. Tokens of
@@ -120,7 +122,16 @@ permissions (FGAP v2) will implement the same trait.
 | `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `view-organizations` / `manage-organizations` | organizations, their members and groups (m15-organizations.md) |
-| `realm-admin` | everything (composite of all of the above) |
+| `view-realms` / `manage-realms` | only in admin realms: listing, creating, importing and deleting the tenant's realms (the system tenant's: every tenant's) |
+| `view-tenants` / `manage-tenants` | only in the system tenant's admin realm: the installation's tenants |
+| `realm-admin` | everything (composite of all of the above the realm holds) |
+
+The blueprint gives a realm the roles of what its admins administer
+(`kc_core::Administration`): every realm the roles above `view-realms`, a tenant's admin realm
+also `view-realms`/`manage-realms`, the system tenant's admin realm also `view-tenants`/
+`manage-tenants`. Keycloak has `create-realm` in its `master` realm and no tenants; regular
+realms here hold no roles they could never use. Realm exports compare built-ins with the
+blueprint of the realm's own administration.
 
 `manage-*` implies `view-*` of the same area. Handlers declare their permission in their
 signature (`AdminRequest<ManageClients>`), so no route runs unauthorized. A permission is one
@@ -281,6 +292,27 @@ is a 400 on `max`) and answer `{"items": [...], "next": <first of the next page>
 Storage is asked for one item more than requested to know whether a next page exists. Keyset
 cursors for users, events and sessions (decision 9) are open.
 
+## Tenants (operators)
+
+Operators manage tenants through the system tenant (`/t/system/admin/v1/tenants` in path mode,
+`system.{domain}/admin/v1/tenants` in host mode); addressed through any other tenant the
+endpoints answer 404. Only tokens of the system tenant's admin realm reach them, with
+`view-tenants` or `manage-tenants` (or `realm-admin` there).
+
+| Endpoint | |
+|----------|-|
+| `GET /tenants` | the tenants by name, paged |
+| `POST /tenants` | `{"name", "displayName"?, "enabled"?, "admin"?: {"username", "password", "temporary"?}}`: the tenant with its admin realm `master` (blueprint with `view-realms`/`manage-realms`, fresh keys) and, when given, its first administrator holding `realm-admin`; the password is checked against the new realm's policy and hashed with the server's parameters; `temporary` (the default) adds `update-password`. A taken name answers 409 |
+| `GET /tenants/{name}` | one tenant |
+| `PUT /tenants/{name}` | `displayName` and `enabled`; the name cannot change. `enabled: false` suspends the tenant: none of its realms serves logins or tokens and its admins' tokens are refused (401) until it is resumed |
+| `DELETE /tenants/{name}` | deletes the tenant with everything it holds (`TenantRepository::delete` purges every row of the tenant) |
+
+The system tenant can be neither suspended nor deleted (409). `kc_core::provision` creates a
+tenant and its first realm in two transactions and deletes the tenant again when the realm
+fails; the first administrator is created in the realm's transaction (`appoint_admin`, also used
+by the server's bootstrap). Changes are recorded as `Tenant` admin events with the path
+`tenants/{name}` in the system tenant's admin realm, after the tenant itself is committed.
+
 ## Admin events
 
 Every mutation records an `AdminEvent` through `EventPublisher::record_admin` in the mutating
@@ -299,8 +331,9 @@ they touch instead of landing in the system tenant.
 
 ## Not done yet
 
-- The tenant API, the remaining setting groups (SMTP, localization, security headers,
-  WebAuthn, OAuth policies, flow bindings, realm default scopes and groups).
+- Custom domains for tenants (host → tenant), the remaining setting groups (SMTP,
+  localization, security headers, WebAuthn, OAuth policies, flow bindings, realm default scopes
+  and groups).
 - Client scope bindings by name, client initial access, session listings and counts per client,
   descriptions of providers' configuration, imported keys,
   event queries.

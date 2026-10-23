@@ -11,15 +11,21 @@ pub mod sessions;
 pub mod user_profile;
 mod vocabulary;
 
-pub use blueprint::{RealmBlueprint, built_in_client, built_in_client_role, built_in_role};
+pub use blueprint::{
+    Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
+};
 pub use brute_force::{Factor, Verdict, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
 pub use keys::{Rotation, new_key, priority_above, rotation, signers_lost};
 pub use password_change::{
-    PasswordChange, PasswordChangeError, change_password, import_password_hash, password_expired,
+    PasswordChange, PasswordChangeError, change_password, hash_password, import_password_hash,
+    password_expired,
 };
 pub use password_policy::{PolicyViolation, password_violations};
-pub use provisioning::{create_realm, default_keys, provision_tenant};
+pub use provisioning::{
+    FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,
+    provision_tenant,
+};
 pub use roles::{effective_roles, expand_composites, expand_roles, group_roles};
 pub use service_account::service_account;
 pub use sessions::{client_session_expiry, user_session_expiry};

@@ -14,7 +14,7 @@ pub enum AdminRole {
 }
 
 impl AdminRole {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 15] = [
         Self::RealmAdmin,
         Self::View(AdminArea::Realm),
         Self::Manage(AdminArea::Realm),
@@ -26,29 +26,35 @@ impl AdminRole {
         Self::Manage(AdminArea::Events),
         Self::View(AdminArea::Organizations),
         Self::Manage(AdminArea::Organizations),
+        Self::View(AdminArea::Realms),
+        Self::Manage(AdminArea::Realms),
+        Self::View(AdminArea::Tenants),
+        Self::Manage(AdminArea::Tenants),
     ];
 
-    /// The role's name in the `realm-management` client; `None` for areas only `realm-admin`
-    /// covers.
-    pub const fn name(self) -> Option<&'static str> {
+    /// The role's name in the `realm-management` client.
+    pub const fn name(self) -> &'static str {
         match self {
-            Self::RealmAdmin => Some(role::REALM_ADMIN),
-            Self::View(AdminArea::Realm) => Some(role::VIEW_REALM),
-            Self::Manage(AdminArea::Realm) => Some(role::MANAGE_REALM),
-            Self::View(AdminArea::Clients) => Some(role::VIEW_CLIENTS),
-            Self::Manage(AdminArea::Clients) => Some(role::MANAGE_CLIENTS),
-            Self::View(AdminArea::Users) => Some(role::VIEW_USERS),
-            Self::Manage(AdminArea::Users) => Some(role::MANAGE_USERS),
-            Self::View(AdminArea::Events) => Some(role::VIEW_EVENTS),
-            Self::Manage(AdminArea::Events) => Some(role::MANAGE_EVENTS),
-            Self::View(AdminArea::Organizations) => Some(role::VIEW_ORGANIZATIONS),
-            Self::Manage(AdminArea::Organizations) => Some(role::MANAGE_ORGANIZATIONS),
-            Self::View(AdminArea::Realms) | Self::Manage(AdminArea::Realms) => None,
+            Self::RealmAdmin => role::REALM_ADMIN,
+            Self::View(AdminArea::Realm) => role::VIEW_REALM,
+            Self::Manage(AdminArea::Realm) => role::MANAGE_REALM,
+            Self::View(AdminArea::Clients) => role::VIEW_CLIENTS,
+            Self::Manage(AdminArea::Clients) => role::MANAGE_CLIENTS,
+            Self::View(AdminArea::Users) => role::VIEW_USERS,
+            Self::Manage(AdminArea::Users) => role::MANAGE_USERS,
+            Self::View(AdminArea::Events) => role::VIEW_EVENTS,
+            Self::Manage(AdminArea::Events) => role::MANAGE_EVENTS,
+            Self::View(AdminArea::Organizations) => role::VIEW_ORGANIZATIONS,
+            Self::Manage(AdminArea::Organizations) => role::MANAGE_ORGANIZATIONS,
+            Self::View(AdminArea::Realms) => role::VIEW_REALMS,
+            Self::Manage(AdminArea::Realms) => role::MANAGE_REALMS,
+            Self::View(AdminArea::Tenants) => role::VIEW_TENANTS,
+            Self::Manage(AdminArea::Tenants) => role::MANAGE_TENANTS,
         }
     }
 
     pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|role| role.name() == Some(name))
+        Self::ALL.into_iter().find(|role| role.name() == name)
     }
 
     pub fn grants(self, action: AdminAction) -> bool {
@@ -84,7 +90,7 @@ mod tests {
     #[test]
     fn names_round_trip() {
         for role in AdminRole::ALL {
-            assert_eq!(role.name().and_then(AdminRole::parse), Some(role));
+            assert_eq!(AdminRole::parse(role.name()), Some(role));
         }
         assert_eq!(AdminRole::parse("offline_access"), None);
     }

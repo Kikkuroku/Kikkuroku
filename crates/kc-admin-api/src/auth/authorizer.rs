@@ -106,6 +106,25 @@ mod tests {
     }
 
     #[test]
+    fn only_operators_reach_the_installation() {
+        const MANAGE_TENANTS: AdminAction = AdminAction::Manage(AdminArea::Tenants);
+        let installation = AdminTarget::Installation;
+        let tenant_admin = actor(Reach::Tenant, [AdminRole::RealmAdmin]);
+        assert!(RoleAuthorizer::decide(&tenant_admin, MANAGE_TENANTS, &installation).is_err());
+        let operator = AdminActor {
+            reach: Reach::AllTenants,
+            roles: BTreeSet::from([AdminRole::Manage(AdminArea::Tenants)]),
+            ..tenant_admin
+        };
+        assert!(RoleAuthorizer::decide(&operator, MANAGE_TENANTS, &installation).is_ok());
+        let realm_operator = AdminActor {
+            roles: BTreeSet::from([AdminRole::Manage(AdminArea::Realms)]),
+            ..operator
+        };
+        assert!(RoleAuthorizer::decide(&realm_operator, MANAGE_TENANTS, &installation).is_err());
+    }
+
+    #[test]
     fn roles_must_cover_the_action() {
         let viewer = actor(Reach::Realm, [AdminRole::View(AdminArea::Clients)]);
         let target = AdminTarget::Realm(viewer.realm);

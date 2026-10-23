@@ -292,8 +292,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Blueprint (decision 8): built-in `realm-management` client with typed admin roles
       (`view-*`, `manage-*`, `query-*`, `impersonation`, composite `realm-admin`); tenant and
       operator roles — the client with `view-`/`manage-` realm, clients, users, events and
-      organizations, `realm-admin`, `impersonation` and the declared `query-*` roles exists;
-      IdP, tenant and operator roles are open
+      organizations, `realm-admin`, `impersonation`, the declared `query-*` roles, and the
+      realms and tenants roles of admin realms exists; IdP roles are open
 - [ ] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
       resource set, scopes, policies — model, contract, testkit, backends
 - [ ] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
@@ -351,8 +351,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       resource, actor, time range) behind `view-events`, event settings; no IP filter
 - [ ] Localization texts per locale; server info for operators (providers, algorithms)
 - [ ] Tenant API (operators): create, suspend, delete with full purge, list; custom domains
-      (host → tenant)
-- [ ] Bootstrap: tenant provisioning creates the admin realm and the first tenant admin
+      (host → tenant) — all but custom domains is done
+- [x] Bootstrap: tenant provisioning creates the admin realm and the first tenant admin
       (decision 1), idempotent
 
 **Tests / docs**

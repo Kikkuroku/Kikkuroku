@@ -2,16 +2,19 @@
 
 Keycloak's `RealmManager.createRealm` mutates a fresh realm step by step (default roles,
 clients, client scopes, flows, required actions, keys). Here `RealmBlueprint::new(realm)` is a
-pure function returning every built-in entity with ids derived from the realm id;
-`create_realm(tx, blueprint)` persists it and `provision_tenant` creates a tenant with its
-first realm (compensating by deleting the tenant if the realm cannot be created).
+pure function returning every built-in entity with ids derived from the realm id
+(`RealmBlueprint::administering(realm, administration)` for admin realms, which add the
+roles of the realms or tenants they administer); `create_realm(tx, blueprint)` persists it and
+`provision` creates a tenant with its first realm and optionally its first administrator
+(compensating by deleting the tenant if the realm cannot be created; `provision_tenant` is the
+short form for a plain first realm).
 
 ## Contents
 
 | Kind | Built-ins |
 |------|-----------|
 | Roles | `offline_access`, `default-roles-<realm>` (composite of `offline_access`) |
-| Clients | `admin-cli` (public, device grant only) and `realm-management` (no grant types; holds the admin roles `view-realm`, `manage-realm`, `view-clients`, `manage-clients`, `view-users`, `manage-users`, `view-events`, `manage-events`, `impersonation`, `query-users`, `query-groups`, `query-clients`, `query-realms` and the composite `realm-admin`, see [m8-admin-api.md](m8-admin-api.md)) |
+| Clients | `admin-cli` (public, device grant only) and `realm-management` (no grant types; holds the admin roles `view-realm`, `manage-realm`, `view-clients`, `manage-clients`, `view-users`, `manage-users`, `view-events`, `manage-events`, `impersonation`, `query-users`, `query-groups`, `query-clients`, `query-realms`, in admin realms `view-realms`/`manage-realms` and in the system tenant's also `view-tenants`/`manage-tenants`, and the composite `realm-admin`, see [m8-admin-api.md](m8-admin-api.md)) |
 | Default client scopes | `basic`, `profile`, `email`, `roles`, `web-origins`, `acr` |
 | Optional client scopes | `address`, `phone`, `offline_access` (maps the role), `organization` |
 | Flows | `browser`, `registration`, `reset-credentials`, `clients` |

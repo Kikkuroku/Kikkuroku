@@ -211,7 +211,17 @@ async fn export_realm(
     Params(params): Params<ExportParams>,
 ) -> Result<Json<RealmDocument>, AdminError> {
     let options = params.options();
-    let contents = Contents::load(request.tx.as_ref(), request.realm.clone(), options).await?;
+    let administration = request
+        .state
+        .tenancy()
+        .administration(&request.tenant, &request.realm.name);
+    let contents = Contents::load(
+        request.tx.as_ref(),
+        request.realm.clone(),
+        administration,
+        options,
+    )
+    .await?;
     request.close().await?;
     export(&contents, options)
         .map(Json)

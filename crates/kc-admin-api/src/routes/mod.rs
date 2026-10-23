@@ -19,6 +19,7 @@ mod roles;
 mod scope_mappings;
 mod sessions;
 mod settings;
+mod tenants;
 mod transfers;
 mod users;
 
@@ -46,6 +47,7 @@ fn api() -> Api {
     realm::routes()
         .merge(realms::routes())
         .merge(transfers::routes())
+        .merge(tenants::routes())
         .merge(settings::routes())
         .merge(clients::routes())
         .merge(client_scopes::routes())

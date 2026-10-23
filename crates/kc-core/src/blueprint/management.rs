@@ -7,7 +7,7 @@ use kc_model::{
     RoleId, RoleName,
 };
 
-use super::derivation_name;
+use super::{Administration, derivation_name};
 use crate::vocabulary::{id_namespace, separator};
 
 const CLIENT_NAME: &str = "Realm management";
@@ -79,8 +79,38 @@ pub(super) struct Management {
     pub(super) roles: Vec<Role>,
 }
 
+/// Roles of admin realms, for the realms they administer.
+const REALMS_ROLES: &[(&str, &str)] = &[
+    (role::VIEW_REALMS, "Read the realms this realm administers"),
+    (
+        role::MANAGE_REALMS,
+        "Create and delete the realms this realm administers",
+    ),
+];
+
+/// Roles of the system tenant's admin realm, for the installation's tenants.
+const TENANTS_ROLES: &[(&str, &str)] = &[
+    (role::VIEW_TENANTS, "Read the installation's tenants"),
+    (
+        role::MANAGE_TENANTS,
+        "Create, suspend and delete the installation's tenants",
+    ),
+];
+
+impl Administration {
+    /// The admin roles of a realm administering this much, besides `realm-admin`.
+    fn roles(self) -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+        let (realms, tenants): (&[_], &[_]) = match self {
+            Self::Realm => (&[], &[]),
+            Self::Tenant => (REALMS_ROLES, &[]),
+            Self::AllTenants => (REALMS_ROLES, TENANTS_ROLES),
+        };
+        ROLES.iter().chain(realms).chain(tenants)
+    }
+}
+
 /// The `realm-management` client: a role container that cannot obtain tokens itself.
-pub(super) fn management(realm: RealmContext) -> Management {
+pub(super) fn management(realm: RealmContext, administration: Administration) -> Management {
     let client = Client {
         name: Some(CLIENT_NAME.to_owned()),
         description: Some(CLIENT_DESCRIPTION.to_owned()),
@@ -103,8 +133,8 @@ pub(super) fn management(realm: RealmContext) -> Management {
         )
         .with_description(description)
     };
-    let leaves: Vec<Role> = ROLES
-        .iter()
+    let leaves: Vec<Role> = administration
+        .roles()
         .map(|(name, description)| role(name, description))
         .collect();
     let realm_admin = role(role::REALM_ADMIN, REALM_ADMIN_DESCRIPTION)

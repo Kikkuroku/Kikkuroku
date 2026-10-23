@@ -10,7 +10,7 @@ use axum::http::{HeaderMap, Method, Request, StatusCode};
 use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_admin_api::{AdminState, Tenancy, router};
-use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
+use kc_core::{RealmBlueprint, TenantProvisioning, create_realm, default_keys, provision};
 use kc_crypto::{KeyRing, PasswordHashing, hash_secret};
 use kc_model::vocabulary::management;
 use kc_model::{
@@ -121,23 +121,26 @@ impl Harness {
         harness
     }
 
+    /// A tenant with its first realm; admin realms get the roles of what they administer.
     pub async fn tenant(&self, tenant: &str, realm: &str) -> Tenant {
         let now = Utc::now();
         let tenant = Tenant::new(TenantId::generate(), tenant.parse().unwrap(), now);
-        let realm_id = RealmId::generate();
-        let keys = default_keys(tenant.context().realm(realm_id), now)
-            .await
-            .unwrap();
-        provision_tenant(
-            self.store.as_ref(),
-            tenant,
-            realm_id,
+        let realm = Realm::new(
+            RealmId::generate(),
+            tenant.context(),
             realm.parse().unwrap(),
-            keys,
-        )
-        .await
-        .unwrap()
-        .0
+        );
+        let administration = self.tenancy.administration(&tenant.name, &realm.name);
+        let provisioning = TenantProvisioning {
+            keys: default_keys(realm.context(), now).await.unwrap(),
+            realm: RealmBlueprint::administering(realm, administration),
+            admin: None,
+            tenant,
+        };
+        provision(self.store.as_ref(), provisioning)
+            .await
+            .unwrap()
+            .0
     }
 
     /// Adds a realm (with its built-ins and keys) to an existing tenant.
@@ -149,10 +152,10 @@ impl Harness {
             realm.parse().unwrap(),
         );
         let keys = default_keys(realm.context(), Utc::now()).await.unwrap();
+        let administration = self.tenancy.administration(&tenant.name, &realm.name);
         let tx = self.store.begin(tenant.context()).await.unwrap();
-        let realm = create_realm(tx.as_ref(), RealmBlueprint::new(realm), keys)
-            .await
-            .unwrap();
+        let blueprint = RealmBlueprint::administering(realm, administration);
+        let realm = create_realm(tx.as_ref(), blueprint, keys).await.unwrap();
         tx.commit().await.unwrap();
         realm
     }

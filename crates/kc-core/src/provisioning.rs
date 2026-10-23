@@ -1,13 +1,14 @@
 use std::future::Future;
 
 use kc_crypto::{CryptoResult, generate_key};
+use kc_model::vocabulary::management;
 use kc_model::{
-    KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey, RealmKeyId, RealmName, Tenant,
-    TenantContext, Timestamp,
+    Credential, KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey, RealmKeyId, RealmName,
+    Tenant, Timestamp, User,
 };
 use kc_storage::{StorageResult, Store, TenantTransaction};
 
-use crate::blueprint::RealmBlueprint;
+use crate::blueprint::{RealmBlueprint, built_in_client_role};
 use crate::keys::DEFAULT_KEY_PRIORITY;
 
 /// Fresh signing keys for a new realm: RS256 for tokens, HS512 for internal tokens. Key
@@ -54,20 +55,39 @@ pub async fn create_realm(
     tx.realms().update(blueprint.realm).await
 }
 
+/// A new tenant with its first realm, usually its admin realm, and optionally the realm's first
+/// administrator.
+#[derive(Debug, Clone)]
+pub struct TenantProvisioning {
+    pub tenant: Tenant,
+    pub realm: RealmBlueprint,
+    pub keys: Vec<RealmKey>,
+    pub admin: Option<FirstAdmin>,
+}
+
+/// A user holding `realm-admin` in the realm it belongs to, with a password.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstAdmin {
+    pub user: User,
+    pub password: Credential,
+}
+
 /// Creates a tenant together with its first realm. Spans two transactions; when the realm
 /// cannot be created the tenant is deleted again and the realm error is returned.
-pub async fn provision_tenant(
+pub async fn provision(
     store: &dyn Store,
-    tenant: Tenant,
-    realm_id: RealmId,
-    realm_name: RealmName,
-    keys: Vec<RealmKey>,
+    provisioning: TenantProvisioning,
 ) -> StorageResult<(Tenant, Realm)> {
+    let TenantProvisioning {
+        tenant,
+        realm,
+        keys,
+        admin,
+    } = provisioning;
     let sys = store.begin_system().await?;
     let tenant = sys.tenants().create(tenant).await?;
     sys.commit().await?;
-    let blueprint = RealmBlueprint::new(Realm::new(realm_id, tenant.context(), realm_name));
-    match create_committed(store, tenant.context(), blueprint, keys).await {
+    match Box::pin(create_committed(store, &tenant, realm, keys, admin)).await {
         Ok(realm) => Ok((tenant, realm)),
         Err(err) => {
             let _compensated = delete_tenant(store, &tenant).await;
@@ -76,14 +96,56 @@ pub async fn provision_tenant(
     }
 }
 
+/// [`provision`] with a realm administering itself and no administrator.
+pub async fn provision_tenant(
+    store: &dyn Store,
+    tenant: Tenant,
+    realm_id: RealmId,
+    realm_name: RealmName,
+    keys: Vec<RealmKey>,
+) -> StorageResult<(Tenant, Realm)> {
+    let realm = Realm::new(realm_id, tenant.context(), realm_name);
+    let provisioning = TenantProvisioning {
+        tenant,
+        realm: RealmBlueprint::new(realm),
+        keys,
+        admin: None,
+    };
+    Box::pin(provision(store, provisioning)).await
+}
+
+/// Stores `admin` in `realm` and grants it `realm-admin`.
+pub async fn appoint_admin(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    admin: FirstAdmin,
+) -> StorageResult<User> {
+    let FirstAdmin { user, password } = admin;
+    let user = tx.users().create(user).await?;
+    tx.credentials().create(password).await?;
+    let realm_admin = built_in_client_role(
+        realm.id,
+        management::CLIENT_ID,
+        management::role::REALM_ADMIN,
+    );
+    tx.users()
+        .grant_role(realm.context(), user.id, realm_admin)
+        .await?;
+    Ok(user)
+}
+
 async fn create_committed(
     store: &dyn Store,
-    tenant: TenantContext,
+    tenant: &Tenant,
     blueprint: RealmBlueprint,
     keys: Vec<RealmKey>,
+    admin: Option<FirstAdmin>,
 ) -> StorageResult<Realm> {
-    let tx = store.begin(tenant).await?;
+    let tx = store.begin(tenant.context()).await?;
     let realm = create_realm(tx.as_ref(), blueprint, keys).await?;
+    if let Some(admin) = admin {
+        appoint_admin(tx.as_ref(), &realm, admin).await?;
+    }
     tx.commit().await?;
     Ok(realm)
 }

@@ -23,6 +23,16 @@ fn derivation_name(namespace: &str, name: &str) -> String {
     [namespace, separator::ID_NAMESPACE, name].concat()
 }
 
+/// What a realm's admins administer: the realm itself, every realm of its tenant (the tenant's
+/// admin realm), or every tenant (the system tenant's admin realm).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Administration {
+    #[default]
+    Realm,
+    Tenant,
+    AllTenants,
+}
+
 /// Everything a new realm starts with. Pure: ids of built-in entities are derived from the
 /// realm id, so the same realm always yields the same blueprint.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,12 +49,19 @@ pub struct RealmBlueprint {
 }
 
 impl RealmBlueprint {
+    /// A realm administering itself.
+    #[must_use]
+    pub fn new(realm: Realm) -> Self {
+        Self::administering(realm, Administration::Realm)
+    }
+
+    /// A realm whose admin roles reach as far as `administration`.
     #[must_use]
     #[expect(
         clippy::missing_panics_doc,
         reason = "built-in names are valid for every realm name"
     )]
-    pub fn new(realm: Realm) -> Self {
+    pub fn administering(realm: Realm, administration: Administration) -> Self {
         let context = realm.context();
         let role = |name: &str| {
             Role::realm_role(
@@ -62,7 +79,7 @@ impl RealmBlueprint {
         .with_composites([offline_access.id]);
         let scopes = scopes::built_in_scopes(context, offline_access.id);
         let flows = flows::built_in_flows(context);
-        let management = management::management(context);
+        let management = management::management(context, administration);
         let realm = Realm {
             flows: FlowBindings {
                 first_broker_login: realm.flows.first_broker_login,
@@ -232,6 +249,39 @@ mod tests {
                 .roles
                 .iter()
                 .any(|r| r.name == format!("{DEFAULT_ROLES_PREFIX}acme").as_str())
+        );
+    }
+
+    #[test]
+    fn admin_realms_hold_the_roles_of_what_they_administer() {
+        let names = |administration| -> BTreeSet<String> {
+            let blueprint = RealmBlueprint::administering(blueprint().realm, administration);
+            let realm_admin = blueprint
+                .roles
+                .iter()
+                .find(|r| r.name == admin_role::REALM_ADMIN)
+                .unwrap();
+            blueprint
+                .roles
+                .iter()
+                .filter(|r| realm_admin.composites.contains(&r.id))
+                .map(|r| r.name.to_string())
+                .collect()
+        };
+        let realm = names(Administration::Realm);
+        let tenant = names(Administration::Tenant);
+        let all = names(Administration::AllTenants);
+        let added = |wider: &BTreeSet<String>, narrower: &BTreeSet<String>| {
+            wider.difference(narrower).cloned().collect::<Vec<_>>()
+        };
+        assert!(!realm.contains(admin_role::MANAGE_REALMS));
+        assert_eq!(
+            added(&tenant, &realm),
+            [admin_role::MANAGE_REALMS, admin_role::VIEW_REALMS]
+        );
+        assert_eq!(
+            added(&all, &tenant),
+            [admin_role::MANAGE_TENANTS, admin_role::VIEW_TENANTS]
         );
     }
 
