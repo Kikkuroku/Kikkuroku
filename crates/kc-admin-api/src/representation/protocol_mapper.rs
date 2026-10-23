@@ -3,8 +3,9 @@ use std::collections::BTreeSet;
 use kc_model::{
     AttributeName, Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientId,
     ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim, HardcodedRole, MapperName,
-    Mapping, OrganizationFormat, OrganizationsClaim, ProtocolMapper, ProviderId, RealmRolesClaim,
-    RoleId, RoleName, RoleRename, SessionNoteClaim, StringMap, TokenTarget, UserClaim, UserField,
+    Mapping, OrganizationDetail, OrganizationFormat, OrganizationsClaim, ProtocolMapper,
+    ProviderId, RealmRolesClaim, RoleId, RoleName, RoleRename, SessionNoteClaim, StringMap,
+    TokenTarget, UserClaim, UserField,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -150,19 +151,56 @@ pub enum ClaimTypeRepresentation {
     Json,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "style", rename_all = "snake_case", deny_unknown_fields)]
 pub enum OrganizationFormatRepresentation {
     /// An array of aliases.
     #[default]
     Aliases,
-    /// An object keyed by alias.
+    /// An object keyed by alias; each organization's entry holds `details`.
     Detailed {
         #[serde(default)]
-        id: bool,
-        #[serde(default)]
-        attributes: bool,
+        details: BTreeSet<OrganizationDetailRepresentation>,
     },
+}
+
+/// What an organization's entry in a detailed claim holds.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum OrganizationDetailRepresentation {
+    /// The organization's id, as `id`.
+    Id,
+    /// The organization's attributes, each as a member of its own.
+    Attributes,
+    /// The paths of the organization's groups the user is a direct member of, as `groups`.
+    Groups,
+    /// The roles the organization's groups grant the token, as `realm_access` and
+    /// `resource_access`.
+    Roles,
+}
+
+impl From<OrganizationDetail> for OrganizationDetailRepresentation {
+    fn from(detail: OrganizationDetail) -> Self {
+        match detail {
+            OrganizationDetail::Id => Self::Id,
+            OrganizationDetail::Attributes => Self::Attributes,
+            OrganizationDetail::Groups => Self::Groups,
+            OrganizationDetail::Roles => Self::Roles,
+        }
+    }
+}
+
+impl From<OrganizationDetailRepresentation> for OrganizationDetail {
+    fn from(detail: OrganizationDetailRepresentation) -> Self {
+        match detail {
+            OrganizationDetailRepresentation::Id => Self::Id,
+            OrganizationDetailRepresentation::Attributes => Self::Attributes,
+            OrganizationDetailRepresentation::Groups => Self::Groups,
+            OrganizationDetailRepresentation::Roles => Self::Roles,
+        }
+    }
 }
 
 #[derive(
@@ -331,7 +369,7 @@ impl From<&Mapping> for MappingRepresentation {
             Mapping::Audience(AudienceClaim { audience }) => audience_mapping(audience),
             Mapping::Organizations(OrganizationsClaim { claim, format }) => Self::Organizations {
                 claim: claim.clone(),
-                format: (*format).into(),
+                format: format.clone().into(),
             },
             Mapping::HardcodedRole(HardcodedRole { role }) => Self::HardcodedRole { role: *role },
             Mapping::RoleRename(RoleRename { role, name }) => Self::RoleRename {
@@ -497,7 +535,9 @@ impl From<OrganizationFormat> for OrganizationFormatRepresentation {
     fn from(format: OrganizationFormat) -> Self {
         match format {
             OrganizationFormat::Aliases => Self::Aliases,
-            OrganizationFormat::Detailed { id, attributes } => Self::Detailed { id, attributes },
+            OrganizationFormat::Detailed { details } => Self::Detailed {
+                details: details.into_iter().map(Into::into).collect(),
+            },
         }
     }
 }
@@ -506,9 +546,9 @@ impl From<OrganizationFormatRepresentation> for OrganizationFormat {
     fn from(format: OrganizationFormatRepresentation) -> Self {
         match format {
             OrganizationFormatRepresentation::Aliases => Self::Aliases,
-            OrganizationFormatRepresentation::Detailed { id, attributes } => {
-                Self::Detailed { id, attributes }
-            }
+            OrganizationFormatRepresentation::Detailed { details } => Self::Detailed {
+                details: details.into_iter().map(Into::into).collect(),
+            },
         }
     }
 }
@@ -574,7 +614,7 @@ mod tests {
             json!({"type": "client_audience", "client": client}),
             json!({"type": "custom_audience", "audience": "https://api.example.com"}),
             json!({"type": "organizations", "claim": "organization",
-                   "format": {"style": "detailed", "id": true, "attributes": false}}),
+                   "format": {"style": "detailed", "details": ["id", "groups"]}}),
             json!({"type": "hardcoded_role", "role": role}),
             json!({"type": "role_rename", "role": role, "name": "renamed"}),
             json!({"type": "custom", "provider": "script", "config": {"a": "b"}}),

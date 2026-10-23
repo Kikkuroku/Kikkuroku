@@ -58,8 +58,8 @@ pub use self::organization::{
 };
 pub use self::protocol_mapper::{
     ClaimRepresentation, ClaimTypeRepresentation, MappingRepresentation,
-    OrganizationFormatRepresentation, ProtocolMapperRepresentation, TokenTargetRepresentation,
-    UserPropertyRepresentation,
+    OrganizationDetailRepresentation, OrganizationFormatRepresentation,
+    ProtocolMapperRepresentation, TokenTargetRepresentation, UserPropertyRepresentation,
 };
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;

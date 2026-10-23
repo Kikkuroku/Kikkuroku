@@ -153,6 +153,22 @@ handles dynamic scopes separately.
   requested form).
 - Realms with organizations off put no organization into tokens.
 
+The claim's format is `{"style": "aliases"}` (an array of aliases) or
+`{"style": "detailed", "details": [...]}`: an object keyed by alias whose entries hold the
+chosen details:
+
+| Detail | Member of the entry |
+|--------|---------------------|
+| `id` | `id` |
+| `attributes` | each attribute of the organization |
+| `groups` | `groups`: paths of the organization's groups the user is a direct member of |
+| `roles` | `realm_access.roles` and `resource_access.<client>.roles`: the roles the organization's groups (and their ancestors) grant, expanded through composites, as far as the token carries them |
+
+Keycloak adds groups and their role mappings through a separate mapper ("Organization Group
+Membership", `addGroupRoleMappings`) that writes into the organization claim and does not limit
+the roles to what the client may carry; here they are details of the same mapper and roles
+outside the token's grant (a client without full scope) stay out.
+
 ## Semantics
 
 - Creating an organization is refused (409) while the realm has `organizationsEnabled` off.

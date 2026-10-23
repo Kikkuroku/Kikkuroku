@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use super::claim::{Claim, ClaimPath};
@@ -120,14 +122,40 @@ pub struct OrganizationsClaim {
     pub format: OrganizationFormat,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OrganizationFormat {
     /// An array of aliases.
     #[default]
     Aliases,
-    /// An object keyed by alias.
-    Detailed { id: bool, attributes: bool },
+    /// An object keyed by alias; each organization's entry holds `details`.
+    Detailed {
+        details: BTreeSet<OrganizationDetail>,
+    },
+}
+
+impl OrganizationFormat {
+    pub fn includes(&self, detail: OrganizationDetail) -> bool {
+        match self {
+            Self::Aliases => false,
+            Self::Detailed { details } => details.contains(&detail),
+        }
+    }
+}
+
+/// What an organization's entry in a detailed claim holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrganizationDetail {
+    /// The organization's id, as `id`.
+    Id,
+    /// The organization's attributes, each as a member of its own.
+    Attributes,
+    /// The paths of the organization's groups the user is a direct member of, as `groups`.
+    Groups,
+    /// The roles the organization's groups grant the token, as `realm_access` and
+    /// `resource_access`.
+    Roles,
 }
 
 /// Grants `role` to every token.

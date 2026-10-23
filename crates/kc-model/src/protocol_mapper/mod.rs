@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 pub use self::claim::{Claim, ClaimPath, ClaimType};
 pub use self::mapping::{
     Audience, AudienceClaim, ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim,
-    HardcodedRole, Mapping, MappingReference, OrganizationFormat, OrganizationsClaim,
-    RealmRolesClaim, RoleRename, SessionNoteClaim, UserClaim, UserField,
+    HardcodedRole, Mapping, MappingReference, OrganizationDetail, OrganizationFormat,
+    OrganizationsClaim, RealmRolesClaim, RoleRename, SessionNoteClaim, UserClaim, UserField,
 };
 use crate::ids::RoleId;
 use crate::names::MapperName;

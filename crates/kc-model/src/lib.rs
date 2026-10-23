@@ -83,8 +83,9 @@ pub use organization::{
 pub use protocol_mapper::{
     Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,
     GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer, Mapping, MappingReference,
-    OrganizationFormat, OrganizationsClaim, ProtocolMapper, ProtocolMappers, RealmRolesClaim,
-    RoleRename, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim, UserField,
+    OrganizationDetail, OrganizationFormat, OrganizationsClaim, ProtocolMapper, ProtocolMappers,
+    RealmRolesClaim, RoleRename, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim,
+    UserField,
 };
 pub use realm::Realm;
 pub use required_action::RequiredAction;

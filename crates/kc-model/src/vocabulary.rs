@@ -45,8 +45,14 @@ pub mod claim {
     pub const REALM_ROLES: &str = "realm_access.roles";
     pub const CLIENT_ROLES: &str = "resource_access.${client_id}.roles";
     pub const ORGANIZATION: &str = "organization";
-    /// Member of a detailed organization claim.
-    pub const ORGANIZATION_ID: &str = "id";
+    /// Members of an organization's entry in a detailed organization claim.
+    pub mod organization {
+        pub const ID: &str = "id";
+        pub const GROUPS: &str = "groups";
+        pub const REALM_ACCESS: &str = "realm_access";
+        pub const RESOURCE_ACCESS: &str = "resource_access";
+        pub const ROLES: &str = "roles";
+    }
 
     /// Members of the `address` claim (OIDC Core 5.1.1).
     pub mod address {
