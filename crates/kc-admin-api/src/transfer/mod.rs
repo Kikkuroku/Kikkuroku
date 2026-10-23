@@ -16,8 +16,8 @@ pub use self::document::{
     GroupDocument, HashedPassword, MapperDocument, PasswordDocument, PlainPassword, RealmDocument,
     RoleDocument, RoleRef, RoleRefs, UserDocument,
 };
-pub use self::plan::{Entry, ImportStrategy, Plan, Step, plan};
-pub use self::snapshot::{GroupPath, RoleKey, Snapshot, group_paths};
+pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
+pub use self::snapshot::{GroupPath, RoleKey, ServiceAccount, Snapshot, group_paths};
 use crate::representation::RealmRepresentation;
 
 /// What an import did, or would do in a dry run.
@@ -26,7 +26,16 @@ use crate::representation::RealmRepresentation;
 pub struct ImportReport {
     pub realm: RealmRepresentation,
     pub dry_run: bool,
-    pub created: Vec<Entry>,
-    /// Document entities the realm held already.
-    pub skipped: Vec<Entry>,
+    #[serde(flatten)]
+    pub entries: Entries,
+}
+
+impl ImportReport {
+    pub fn of(plan: &Plan, dry_run: bool) -> Self {
+        Self {
+            realm: RealmRepresentation::from(&plan.realm),
+            dry_run,
+            entries: plan.entries.clone(),
+        }
+    }
 }

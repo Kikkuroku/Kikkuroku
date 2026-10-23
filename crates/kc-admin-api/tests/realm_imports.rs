@@ -266,3 +266,158 @@ async fn only_tenant_admins_import_realms() {
         StatusCode::FORBIDDEN
     );
 }
+
+fn shop_imports(query: &str) -> String {
+    shop(&format!("/imports{query}"))
+}
+
+/// `document()` a release later: `admin` and `/staff/leads` are gone, `web` has a new role and
+/// the service account of `backend` holds `reader` instead of `admin`.
+fn next_release() -> Value {
+    json!({
+        "version": 1,
+        "realm": {"name": "shop", "displayName": "Shop v2"},
+        "clientScopes": [{"name": "billing", "scopeMappings": {"realm": ["reader"]},
+            "protocolMappers": {"plan": {"mapping": {"type": "user_attribute", "attribute": "plan",
+                                                     "claim": {"path": "plan"}}}}}],
+        "roles": [{"name": "reader"}],
+        "clients": [
+            {"clientId": "web", "oidc": {"redirectUris": ["https://shop.example.com/cb"]},
+             "clientScopes": {"billing": "default"},
+             "roles": [{"name": "editor"}, {"name": "viewer"}]},
+            {"clientId": "backend",
+             "authentication": {"method": "client_secret", "secret": SECRET},
+             "oidc": {"grantTypes": ["client_credentials"]},
+             "serviceAccountRoles": {"realm": ["reader"]}},
+        ],
+        "groups": [{"name": "staff", "roles": {"clients": {"web": ["editor"]}}}],
+        "users": [{"username": "jane"}],
+    })
+}
+
+#[tokio::test]
+async fn documents_converge_existing_realms() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let created = harness.post(&imports(""), &admin, document()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let converge = "?strategy=overwrite&prune=true";
+
+    let planned = harness
+        .post(
+            &shop_imports(&format!("{converge}&dryRun=true")),
+            &admin,
+            next_release(),
+        )
+        .await;
+    assert_eq!(planned.status, StatusCode::OK, "{}", planned.body);
+    assert_eq!(
+        planned.body["deleted"],
+        json!([{"kind": "role", "name": "admin"}, {"kind": "group", "path": "/staff/leads"}])
+    );
+    assert!(names(&harness.get(&shop("/roles"), &admin).await.body).contains(&"admin"));
+
+    let applied = harness
+        .post(&shop_imports(converge), &admin, next_release())
+        .await;
+    assert_eq!(applied.status, StatusCode::OK, "{}", applied.body);
+    assert_eq!(applied.body["realm"]["displayName"], "Shop v2");
+    assert_eq!(
+        applied.body["created"],
+        json!([{"kind": "role", "client": "web", "name": "viewer"}])
+    );
+    assert_eq!(
+        applied.body["updated"],
+        json!([{"kind": "realm", "name": "shop"}, {"kind": "client", "clientId": "backend"}])
+    );
+    assert_eq!(
+        applied.body["skipped"],
+        json!([{"kind": "user", "username": "jane"}])
+    );
+    let roles = harness.get(&shop("/roles"), &admin).await;
+    assert!(!names(&roles.body).contains(&"admin"), "{}", roles.body);
+    assert_eq!(
+        harness
+            .get(&shop("/group-by-path/staff/leads"), &admin)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let backend = id_of(&harness, &admin, "/clients", "backend").await;
+    let account = harness
+        .get(
+            &shop(&format!("/clients/{backend}/service-account-user")),
+            &admin,
+        )
+        .await;
+    let account_roles = harness
+        .get(
+            &shop(&format!(
+                "/users/{}/role-mappings",
+                account.body["id"].as_str().unwrap()
+            )),
+            &admin,
+        )
+        .await;
+    assert_eq!(names(&account_roles.body), ["reader"]);
+    assert_eq!(
+        harness.get(&shop(""), &admin).await.body["displayName"],
+        "Shop v2"
+    );
+
+    let again = harness
+        .post(&shop_imports(converge), &admin, next_release())
+        .await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.body);
+    for changed in ["created", "updated", "deleted"] {
+        assert_eq!(again.body[changed], json!([]), "{changed}: {}", again.body);
+    }
+}
+
+#[tokio::test]
+async fn realm_imports_need_to_manage_the_realm_clients_and_users() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let created = harness.post(&imports(""), &admin, document()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let clients_and_users = harness
+        .token(
+            TENANT,
+            "shop",
+            &[
+                management::role::MANAGE_CLIENTS,
+                management::role::MANAGE_USERS,
+            ],
+        )
+        .await;
+    let everything = harness
+        .token(
+            TENANT,
+            "shop",
+            &[
+                management::role::MANAGE_REALM,
+                management::role::MANAGE_CLIENTS,
+                management::role::MANAGE_USERS,
+            ],
+        )
+        .await;
+
+    let refused = harness
+        .post(
+            &shop_imports("?strategy=skip"),
+            &clients_and_users,
+            document(),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let skipped = harness
+        .post(&shop_imports("?strategy=skip"), &everything, document())
+        .await;
+    assert_eq!(skipped.status, StatusCode::OK, "{}", skipped.body);
+    assert_eq!(skipped.body["created"], json!([]));
+    let conflicting = harness
+        .post(&shop_imports(""), &everything, document())
+        .await;
+    assert_eq!(conflicting.status, StatusCode::BAD_REQUEST);
+    assert_eq!(conflicting.fields()[0], "clientScopes[0].name");
+}

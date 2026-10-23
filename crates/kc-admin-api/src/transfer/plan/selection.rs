@@ -1,39 +1,47 @@
-use std::collections::BTreeMap;
-
 use kc_model::{
-    ClientId, ClientIdentifier, ClientScopeId, RealmId, RoleContainer, RoleId, RoleName, ScopeName,
+    ClientId, ClientIdentifier, ClientScope, RealmId, Role, RoleContainer, RoleName, ScopeName,
     Username,
 };
 
-use super::entities::{Context, PlannedScope};
+use super::entities::{Context, PlannedClient, PlannedGroup, PlannedUser};
+use super::leftovers::Leftovers;
 use super::names::Names;
 use super::select::{GroupInput, GroupScope, Judge, Selected, select, select_groups};
-use super::steps::Planned;
-use super::{Entry, ImportStrategy, all, both, derived_name};
+use super::written::Written;
+use super::{Entry, ImportStrategy, all, both, ids};
 use crate::error::FieldErrors;
 use crate::transfer::document::{
     ClientDocument, ClientScopeDocument, RealmDocument, RoleDocument, UserDocument,
 };
 use crate::transfer::snapshot::Snapshot;
-use crate::vocabulary::{derivation, document as member, separator};
+use crate::vocabulary::{document as member, separator};
 
-type Fresh<'a, T> = Selected<(String, &'a T)>;
+type Chosen<'a, T> = Selected<(String, &'a T)>;
 
-/// The document's entities the import creates, each with its field in the document.
+/// The document's entities the import writes, each with its field in the document.
 pub(super) struct Selection<'a> {
     realm: RealmId,
-    scopes: Fresh<'a, ClientScopeDocument>,
-    roles: Fresh<'a, RoleDocument>,
-    clients: Fresh<'a, ClientDocument>,
-    /// The roles of each new client, in the order of `clients`.
-    client_roles: Vec<Fresh<'a, RoleDocument>>,
+    scopes: Chosen<'a, ClientScopeDocument>,
+    roles: Chosen<'a, RoleDocument>,
+    clients: Chosen<'a, ClientDocument>,
+    /// The roles of each imported client, in the order of `clients`.
+    client_roles: Vec<Chosen<'a, RoleDocument>>,
     groups: Selected<GroupInput<'a>>,
-    users: Fresh<'a, UserDocument>,
+    users: Chosen<'a, UserDocument>,
+}
+
+/// Every entity the import writes, built and checked.
+pub(super) struct Built {
+    pub(super) scopes: Vec<Written<ClientScope>>,
+    pub(super) roles: Vec<Written<Role>>,
+    pub(super) clients: Vec<PlannedClient>,
+    pub(super) groups: Vec<PlannedGroup>,
+    pub(super) users: Vec<PlannedUser>,
 }
 
 impl<'a> Selection<'a> {
-    /// The new entities of `document`; fails on repeated keys and, unless skipping, on keys
-    /// the realm holds.
+    /// The entities of `document` the import writes; fails on repeated keys and, with the
+    /// `fail` strategy, on keys the realm holds.
     pub(super) fn of(
         document: &'a RealmDocument,
         snapshot: &Snapshot,
@@ -41,9 +49,9 @@ impl<'a> Selection<'a> {
     ) -> Result<Self, FieldErrors> {
         let clients = select_clients(&document.clients, snapshot, strategy);
         let client_roles = clients
-            .fresh
+            .imported
             .iter()
-            .map(|(field, client)| select_client_roles(field, client, strategy))
+            .map(|(field, client)| select_client_roles(field, client, snapshot, strategy))
             .collect();
         let selection = Self {
             realm: snapshot.realm.id,
@@ -100,65 +108,83 @@ impl<'a> Selection<'a> {
             .collect()
     }
 
-    /// The realm's entities and the new ones, by natural key.
-    pub(super) fn names(&self, snapshot: &Snapshot) -> Names {
-        let clients = self.client_ids();
-        let new_scopes = self.scopes.fresh.iter().map(|(_, scope)| {
-            let name = derived_name(derivation::CLIENT_SCOPE, scope.name.as_str());
-            (
-                scope.name.clone(),
-                ClientScopeId::derived(self.realm, &name),
-            )
+    /// The realm's entities that stay and the imported ones, by natural key.
+    pub(super) fn names(&self, snapshot: &Snapshot, leftovers: &Leftovers) -> Names {
+        let clients: Vec<(ClientIdentifier, ClientId)> = self
+            .clients
+            .imported
+            .iter()
+            .map(|(_, client)| {
+                let id = snapshot.clients.get(&client.client_id).map_or_else(
+                    || ids::client(self.realm, &client.client_id),
+                    |held| held.id,
+                );
+                (client.client_id.clone(), id)
+            })
+            .collect();
+        let scopes = self.scopes.imported.iter().map(|(_, scope)| {
+            let id = snapshot
+                .scopes
+                .get(&scope.name)
+                .map_or_else(|| ids::scope(self.realm, &scope.name), |held| held.id);
+            (scope.name.clone(), id)
         });
-        let new_realm_roles = self.roles.fresh.iter().map(|(_, role)| {
-            let name = derived_name(derivation::REALM_ROLE, role.name.as_str());
-            (
-                (None, role.name.clone()),
-                RoleId::derived(self.realm, &name),
-            )
-        });
-        let new_client_roles =
-            self.clients
-                .fresh
-                .iter()
-                .zip(&self.client_roles)
-                .flat_map(|((_, client), roles)| {
-                    let id = clients[&client.client_id];
-                    roles.fresh.iter().map(move |(_, role)| {
-                        let name = derived_name(derivation::CLIENT_ROLE, role.name.as_str());
-                        (
-                            (Some(client.client_id.clone()), role.name.clone()),
-                            RoleId::derived(id, &name),
-                        )
-                    })
-                });
+        let role = |client: Option<(&ClientIdentifier, ClientId)>, name: &RoleName| {
+            let key = (client.map(|(client_id, _)| client_id.clone()), name.clone());
+            let container =
+                client.map_or(RoleContainer::Realm, |(_, id)| RoleContainer::Client(id));
+            let id = snapshot
+                .roles
+                .get(&key)
+                .map_or_else(|| ids::role(self.realm, container, name), |held| held.id);
+            (key, id)
+        };
+        let realm_roles = self
+            .roles
+            .imported
+            .iter()
+            .map(|(_, document)| role(None, &document.name));
+        let client_roles = clients
+            .iter()
+            .zip(&self.client_roles)
+            .flat_map(|((client_id, id), roles)| {
+                roles
+                    .imported
+                    .iter()
+                    .map(move |(_, document)| role(Some((client_id, *id)), &document.name))
+            })
+            .collect::<Vec<_>>();
         Names {
             scopes: snapshot
                 .scopes
-                .clone()
-                .into_iter()
-                .chain(new_scopes)
-                .collect(),
-            clients: snapshot
-                .clients
-                .clone()
-                .into_iter()
-                .chain(clients.clone())
+                .iter()
+                .filter(|(name, _)| leftovers.keeps_scope(name))
+                .map(|(name, scope)| (name.clone(), scope.id))
+                .chain(scopes)
                 .collect(),
             roles: snapshot
                 .roles
-                .clone()
-                .into_iter()
-                .chain(new_realm_roles)
-                .chain(new_client_roles)
+                .iter()
+                .filter(|(key, _)| leftovers.keeps_role(key))
+                .map(|(key, role)| (key.clone(), role.id))
+                .chain(realm_roles)
+                .chain(client_roles)
+                .collect(),
+            clients: snapshot
+                .clients
+                .iter()
+                .filter(|(client_id, _)| leftovers.keeps_client(client_id))
+                .map(|(client_id, client)| (client_id.clone(), client.id))
+                .chain(clients)
                 .collect(),
             groups: snapshot
                 .groups
-                .clone()
-                .into_iter()
+                .iter()
+                .filter(|(path, _)| leftovers.keeps_group(path))
+                .map(|(path, group)| (path.clone(), group.id))
                 .chain(
                     self.groups
-                        .fresh
+                        .imported
                         .iter()
                         .map(|input| (input.path.clone(), input.id)),
                 )
@@ -166,46 +192,40 @@ impl<'a> Selection<'a> {
         }
     }
 
-    fn client_ids(&self) -> BTreeMap<ClientIdentifier, ClientId> {
-        self.clients
-            .fresh
-            .iter()
-            .map(|(_, client)| {
-                let name = derived_name(derivation::CLIENT, client.client_id.as_str());
-                (
-                    client.client_id.clone(),
-                    ClientId::derived(self.realm, &name),
-                )
-            })
-            .collect()
-    }
-
-    /// Every new entity built and checked, or every error.
-    pub(super) fn planned(&self, context: &Context<'_>) -> Result<Planned, FieldErrors> {
-        let scopes: Result<Vec<PlannedScope>, _> = all(self
+    /// Every imported entity built and checked, or every error.
+    pub(super) fn built(&self, context: &Context<'_>) -> Result<Built, FieldErrors> {
+        let scopes = all(self
             .scopes
-            .fresh
+            .imported
             .iter()
             .map(|(field, scope)| context.scope(field, scope)));
-        let roles = all(self.roles.fresh.iter().map(|(field, role)| {
-            let id = context.names.roles[&(None, role.name.clone())];
-            context.role(field, role, id, RoleContainer::Realm)
+        let roles = all(self.roles.imported.iter().map(|(field, role)| {
+            context.role(
+                field,
+                role,
+                &(None, role.name.clone()),
+                RoleContainer::Realm,
+            )
         }));
         let clients = all(self
             .clients
-            .fresh
+            .imported
             .iter()
             .zip(&self.client_roles)
-            .map(|((field, client), roles)| context.client(field, client, &roles.fresh)));
-        let groups = all(self.groups.fresh.iter().map(|input| context.group(input)));
+            .map(|((field, client), roles)| context.client(field, client, &roles.imported)));
+        let groups = all(self
+            .groups
+            .imported
+            .iter()
+            .map(|input| context.group(input)));
         let users = all(self
             .users
-            .fresh
+            .imported
             .iter()
             .map(|(field, user)| context.user(field, user)));
         let ((scopes, roles), (clients, (groups, users))) =
             both(both(scopes, roles), both(clients, both(groups, users)))?;
-        Ok(Planned {
+        Ok(Built {
             scopes,
             roles,
             clients,
@@ -219,7 +239,7 @@ fn select_scopes<'a>(
     scopes: &'a [ClientScopeDocument],
     snapshot: &Snapshot,
     strategy: ImportStrategy,
-) -> Fresh<'a, ClientScopeDocument> {
+) -> Chosen<'a, ClientScopeDocument> {
     let exists = |name: &ScopeName| snapshot.scopes.contains_key(name);
     let entry = |name: &ScopeName| Entry::ClientScope { name: name.clone() };
     let judge = Judge {
@@ -236,23 +256,20 @@ fn select_scopes<'a>(
     )
 }
 
-fn role_entry(name: &RoleName) -> Entry {
-    Entry::Role {
-        client: None,
-        name: name.clone(),
-    }
-}
-
 fn select_realm_roles<'a>(
     roles: &'a [RoleDocument],
     snapshot: &Snapshot,
     strategy: ImportStrategy,
-) -> Fresh<'a, RoleDocument> {
+) -> Chosen<'a, RoleDocument> {
     let exists = |name: &RoleName| snapshot.roles.contains_key(&(None, name.clone()));
+    let entry = |name: &RoleName| Entry::Role {
+        client: None,
+        name: name.clone(),
+    };
     let judge = Judge {
         key_member: member::NAME,
         exists: &exists,
-        entry: &role_entry,
+        entry: &entry,
         strategy,
     };
     select(roles, member::ROLES, |role| role.name.clone(), &judge)
@@ -262,7 +279,7 @@ fn select_clients<'a>(
     clients: &'a [ClientDocument],
     snapshot: &Snapshot,
     strategy: ImportStrategy,
-) -> Fresh<'a, ClientDocument> {
+) -> Chosen<'a, ClientDocument> {
     let exists = |client_id: &ClientIdentifier| snapshot.clients.contains_key(client_id);
     let entry = |client_id: &ClientIdentifier| Entry::Client {
         client_id: client_id.clone(),
@@ -281,27 +298,36 @@ fn select_clients<'a>(
     )
 }
 
-/// The roles of a new client: none of them exists yet, but names must not repeat.
+/// The roles of an imported client: a new client has none yet, an overwritten one's are
+/// overwritten too.
 fn select_client_roles<'a>(
     field: &str,
     client: &'a ClientDocument,
+    snapshot: &Snapshot,
     strategy: ImportStrategy,
-) -> Fresh<'a, RoleDocument> {
+) -> Chosen<'a, RoleDocument> {
+    let key = |name: &RoleName| (Some(client.client_id.clone()), name.clone());
+    let exists = |name: &RoleName| snapshot.roles.contains_key(&key(name));
+    let entry = |name: &RoleName| Entry::Role {
+        client: Some(client.client_id.clone()),
+        name: name.clone(),
+    };
     let judge = Judge {
         key_member: member::NAME,
-        exists: &|_: &RoleName| false,
-        entry: &role_entry,
+        exists: &exists,
+        entry: &entry,
         strategy,
     };
     let at = [field, separator::FIELD, member::ROLES].concat();
     select(&client.roles, &at, |role| role.name.clone(), &judge)
 }
 
+/// Users the realm holds are never overwritten: with `overwrite` they are skipped.
 fn select_users<'a>(
     users: &'a [UserDocument],
     snapshot: &Snapshot,
     strategy: ImportStrategy,
-) -> Fresh<'a, UserDocument> {
+) -> Chosen<'a, UserDocument> {
     let exists = |username: &Username| snapshot.users.contains_key(username);
     let entry = |username: &Username| Entry::User {
         username: username.clone(),
@@ -310,7 +336,10 @@ fn select_users<'a>(
         key_member: member::USERNAME,
         exists: &exists,
         entry: &entry,
-        strategy,
+        strategy: match strategy {
+            ImportStrategy::Overwrite => ImportStrategy::Skip,
+            kept => kept,
+        },
     };
     select(users, member::USERS, |user| user.username.clone(), &judge)
 }

@@ -6,14 +6,15 @@ use kc_crypto::verifiable_password_hash;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    Alias, Client, ClientId, ClientScope, ClientScopeId, Credential, CredentialData, CredentialId,
-    GrantType, Group, GroupId, GroupName, MapperContainer, RealmContext, Role, RoleContainer,
-    RoleId, Secret, Timestamp, User, UserId,
+    Alias, Client, ClientScope, ClientScopeId, Credential, CredentialData, GrantType, Group,
+    GroupId, GroupName, MapperContainer, RealmContext, Role, RoleContainer, RoleId, ScopeContainer,
+    Secret, Timestamp, User, UserId,
 };
 
 use super::names::Names;
 use super::select::GroupInput;
-use super::{both, derived_name, within};
+use super::written::{Outcome, Written};
+use super::{both, ids, within};
 use crate::error::{FieldError, FieldErrors, policy_error, validated};
 use crate::representation::{
     ClientRepresentation, ClientScopeRepresentation, GroupRepresentation, RoleRepresentation,
@@ -23,8 +24,8 @@ use crate::transfer::document::{
     ClientDocument, ClientScopeDocument, HashedPassword, PasswordDocument, PlainPassword,
     RoleDocument, UserDocument,
 };
-use crate::transfer::snapshot::{GroupPath, Snapshot};
-use crate::vocabulary::{derivation, document as member, message, separator};
+use crate::transfer::snapshot::{GroupPath, RoleKey, Snapshot};
+use crate::vocabulary::{document as member, message, separator};
 
 const NO_SERVICE_ACCOUNT: &str = "the client does not use the client credentials grant";
 const MALFORMED_GROUP_PATH: &str = "not a group path";
@@ -52,30 +53,54 @@ pub(super) enum PlannedPassword {
     Plain(Secret),
 }
 
-pub(super) struct PlannedScope {
-    pub(super) scope: ClientScope,
-    pub(super) scope_mappings: BTreeSet<RoleId>,
-}
-
-pub(super) struct PlannedRole {
-    pub(super) role: Role,
-    pub(super) composites: BTreeSet<RoleId>,
-}
-
 pub(super) struct PlannedClient {
-    pub(super) client: Client,
-    pub(super) scope_mappings: BTreeSet<RoleId>,
-    pub(super) roles: Vec<PlannedRole>,
+    pub(super) client: Written<Client>,
+    pub(super) roles: Vec<Written<Role>>,
     pub(super) service_account: Option<PlannedServiceAccount>,
 }
 
-pub(super) struct PlannedServiceAccount {
-    pub(super) user: User,
-    pub(super) roles: BTreeSet<RoleId>,
+impl PlannedClient {
+    /// The client's outcome; changing only its service account's roles updates it too.
+    pub(super) fn outcome(&self) -> Outcome {
+        let account_changes = self
+            .service_account
+            .as_ref()
+            .is_some_and(PlannedServiceAccount::changes);
+        match self.client.outcome() {
+            Outcome::Unchanged if account_changes => Outcome::Updated,
+            outcome => outcome,
+        }
+    }
+}
+
+/// The service account of a client using the client credentials grant.
+pub(super) enum PlannedServiceAccount {
+    /// The client has none yet.
+    New {
+        user: Box<User>,
+        roles: BTreeSet<RoleId>,
+    },
+    /// The client's account, with the roles it gains and loses.
+    Held {
+        user: UserId,
+        grants: BTreeSet<RoleId>,
+        revokes: BTreeSet<RoleId>,
+    },
+}
+
+impl PlannedServiceAccount {
+    fn changes(&self) -> bool {
+        match self {
+            Self::New { .. } => true,
+            Self::Held {
+                grants, revokes, ..
+            } => !grants.is_empty() || !revokes.is_empty(),
+        }
+    }
 }
 
 pub(super) struct PlannedGroup {
-    pub(super) group: Group,
+    pub(super) group: Written<Group>,
     pub(super) path: GroupPath,
 }
 
@@ -91,8 +116,12 @@ impl Context<'_> {
         &self,
         field: &str,
         document: &ClientScopeDocument,
-    ) -> Result<PlannedScope, FieldErrors> {
-        let id = self.names.scopes[&document.name];
+    ) -> Result<Written<ClientScope>, FieldErrors> {
+        let current = self.snapshot.scopes.get(&document.name).cloned();
+        let base = current.clone().unwrap_or_else(|| {
+            let id = self.names.scopes[&document.name];
+            ClientScope::new(id, self.realm(), document.name.clone())
+        });
         let scope = ClientScopeRepresentation {
             id: None,
             name: document.name.clone(),
@@ -101,7 +130,7 @@ impl Context<'_> {
             include_in_token_scope: document.include_in_token_scope,
             parameter: document.parameter,
         }
-        .apply(ClientScope::new(id, self.realm(), document.name.clone()));
+        .apply(base);
         both(
             self.names.mappers(
                 &document.protocol_mappers,
@@ -112,20 +141,30 @@ impl Context<'_> {
                 &Self::field(field, member::SCOPE_MAPPINGS),
             ),
         )
-        .map(|(mappers, scope_mappings)| PlannedScope {
-            scope: scope.with_protocol_mappers(mappers),
-            scope_mappings,
+        .map(|(mappers, scope_mappings)| {
+            let unlinked = scope.with_protocol_mappers(mappers);
+            Written {
+                complete: unlinked.clone().with_scope_mappings(scope_mappings),
+                bare: unlinked,
+                current,
+            }
         })
     }
 
+    /// The role `key` names, held by `container`.
     pub(super) fn role(
         &self,
         field: &str,
         document: &RoleDocument,
-        id: RoleId,
+        key: &RoleKey,
         container: RoleContainer,
-    ) -> Result<PlannedRole, FieldErrors> {
-        let role = RoleRepresentation {
+    ) -> Result<Written<Role>, FieldErrors> {
+        let current = self.snapshot.roles.get(key).cloned();
+        let base = current.clone().unwrap_or_else(|| {
+            let id = self.names.roles[key];
+            Role::new(id, self.realm(), container, document.name.clone())
+        });
+        let unlinked = RoleRepresentation {
             id: None,
             name: document.name.clone(),
             description: document.description.clone(),
@@ -133,18 +172,20 @@ impl Context<'_> {
             client: None,
             composite: false,
         }
-        .apply(Role::new(
-            id,
-            self.realm(),
-            container,
-            document.name.clone(),
-        ));
+        .apply(base);
         self.names
             .roles(
                 &document.composites,
                 &Self::field(field, member::COMPOSITES),
             )
-            .map(|composites| PlannedRole { role, composites })
+            .map(|composites| Written {
+                complete: Role {
+                    composites,
+                    ..unlinked.clone()
+                },
+                bare: unlinked,
+                current,
+            })
     }
 
     pub(super) fn client(
@@ -153,7 +194,11 @@ impl Context<'_> {
         document: &ClientDocument,
         roles: &[(String, &RoleDocument)],
     ) -> Result<PlannedClient, FieldErrors> {
-        let id = self.names.clients[&document.client_id];
+        let current = self.snapshot.clients.get(&document.client_id).cloned();
+        let base = current
+            .clone()
+            .unwrap_or_else(|| self.client_base(document));
+        let id = base.id;
         let scopes =
             document
                 .client_scopes
@@ -179,10 +224,10 @@ impl Context<'_> {
             consent_required: document.consent_required,
             full_scope_allowed: document.full_scope_allowed,
             client_scopes: scopes.clone().ok().flatten(),
-            browser_flow: None,
-            revoked_before: None,
+            browser_flow: base.browser_flow,
+            revoked_before: base.revoked_before,
         }
-        .apply(self.client_base(document, id), None)
+        .apply(base, None)
         .map_err(|errors| within(field, errors));
         let service_account = applied
             .as_ref()
@@ -199,26 +244,28 @@ impl Context<'_> {
             &Self::field(field, member::SCOPE_MAPPINGS),
         );
         let roles = super::all(roles.iter().map(|(role_field, role)| {
-            let role_id = RoleId::derived(
-                id,
-                &derived_name(derivation::CLIENT_ROLE, role.name.as_str()),
-            );
-            self.role(role_field, role, role_id, RoleContainer::Client(id))
+            let key = (Some(document.client_id.clone()), role.name.clone());
+            self.role(role_field, role, &key, RoleContainer::Client(id))
         }));
         let (((_, applied), (service_account, mappers)), (scope_mappings, roles)) = both(
             both(both(scopes, applied), both(service_account, mappers)),
             both(scope_mappings, roles),
         )?;
+        let unlinked = applied.client.with_protocol_mappers(mappers);
         Ok(PlannedClient {
-            client: applied.client.with_protocol_mappers(mappers),
-            scope_mappings,
+            client: Written {
+                complete: unlinked.clone().with_scope_mappings(scope_mappings),
+                bare: unlinked,
+                current,
+            },
             roles,
             service_account,
         })
     }
 
     /// A new client with the realm's default client scopes, as the admin API creates one.
-    fn client_base(&self, document: &ClientDocument, id: ClientId) -> Client {
+    fn client_base(&self, document: &ClientDocument) -> Client {
+        let id = self.names.clients[&document.client_id];
         self.snapshot.realm.defaults.client_scopes.iter().fold(
             Client::new(id, self.realm(), document.client_id.clone()),
             |client, (scope, binding): (&ClientScopeId, _)| client.with_scope(*scope, *binding),
@@ -242,18 +289,36 @@ impl Context<'_> {
                 Err(vec![FieldError::new(at, NO_SERVICE_ACCOUNT)])
             };
         }
-        let id = UserId::derived(client.id, derivation::SERVICE_ACCOUNT);
+        let roles = self.names.roles(&document.service_account_roles, &at);
+        if let Some(held) = self.snapshot.service_accounts.get(&client.id) {
+            return roles.map(|roles| {
+                Some(PlannedServiceAccount::Held {
+                    user: held.user,
+                    grants: roles.difference(&held.roles).copied().collect(),
+                    revokes: held.roles.difference(&roles).copied().collect(),
+                })
+            });
+        }
+        let id = ids::service_account(client.id);
         let user = service_account(self.realm(), client, id, self.now).map_err(|err| {
             vec![FieldError::new(
                 Self::field(field, member::CLIENT_ID),
                 err.to_string(),
             )]
         });
-        both(user, self.names.roles(&document.service_account_roles, &at))
-            .map(|(user, roles)| Some(PlannedServiceAccount { user, roles }))
+        both(user, roles).map(|(user, roles)| {
+            Some(PlannedServiceAccount::New {
+                user: Box::new(user),
+                roles,
+            })
+        })
     }
 
     pub(super) fn group(&self, input: &GroupInput<'_>) -> Result<PlannedGroup, FieldErrors> {
+        let current = self.snapshot.groups.get(&input.path).cloned();
+        let base = current
+            .clone()
+            .unwrap_or_else(|| Group::new(input.id, self.realm(), input.document.name.clone()));
         let group = GroupRepresentation {
             id: None,
             name: input.document.name.clone(),
@@ -263,21 +328,20 @@ impl Context<'_> {
             attributes: input.document.attributes.clone(),
             path: None,
         }
-        .apply(Group::new(
-            input.id,
-            self.realm(),
-            input.document.name.clone(),
-        ));
+        .apply(base);
         self.names
             .roles(
                 &input.document.roles,
                 &Self::field(&input.field, member::ROLES),
             )
             .map(|role_mappings| PlannedGroup {
-                group: Group {
-                    role_mappings,
-                    ..group
-                },
+                group: Written::whole(
+                    Group {
+                        role_mappings,
+                        ..group
+                    },
+                    current,
+                ),
                 path: input.path.clone(),
             })
     }
@@ -287,10 +351,7 @@ impl Context<'_> {
         field: &str,
         document: &UserDocument,
     ) -> Result<PlannedUser, FieldErrors> {
-        let id = UserId::derived(
-            self.snapshot.realm.id,
-            &derived_name(derivation::USER, document.username.as_str()),
-        );
+        let id = ids::user(self.snapshot.realm.id, &document.username);
         let temporary = document
             .password
             .as_ref()
@@ -367,7 +428,7 @@ impl Context<'_> {
     ) -> Result<PlannedPassword, FieldErrors> {
         if verifiable_password_hash(&hashed.hash) {
             Ok(PlannedPassword::Hashed(Credential::new(
-                CredentialId::derived(user, derivation::PASSWORD),
+                ids::password(user),
                 self.realm(),
                 user,
                 CredentialData::Password(hashed.hash.clone()),

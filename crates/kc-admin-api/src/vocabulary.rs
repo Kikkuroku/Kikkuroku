@@ -12,6 +12,7 @@ pub mod segment {
     pub const PROTOCOL_MAPPERS: &str = "protocol-mappers";
     pub const SCOPE_MAPPINGS: &str = "scope-mappings";
     pub const REALM_IMPORTS: &str = "realm-imports";
+    pub const IMPORTS: &str = "imports";
     pub const ROLES: &str = "roles";
     pub const COMPOSITES: &str = "composites";
     pub const GROUPS: &str = "groups";
