@@ -230,3 +230,70 @@ async fn built_in_roles_cannot_be_deleted_or_renamed() {
         StatusCode::CONFLICT
     );
 }
+
+#[tokio::test]
+async fn groups_holding_a_role_include_organization_groups() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let id = |response: &common::Response| response.body["id"].as_str().unwrap().to_owned();
+    let role = id(&harness
+        .post(&admin_path("/roles"), &admin, json!({"name": "auditor"}))
+        .await);
+    harness
+        .put(
+            &admin_path(""),
+            &admin,
+            json!({"name": REALM, "organizationsEnabled": true}),
+        )
+        .await;
+    let organization = id(&harness
+        .post(
+            &admin_path("/organizations"),
+            &admin,
+            json!({"name": "Acme", "alias": "acme"}),
+        )
+        .await);
+    let organization_groups = format!("/organizations/{organization}/groups");
+    let create = async |path: &str, name: &str| {
+        id(&harness
+            .post(&admin_path(path), &admin, json!({"name": name}))
+            .await)
+    };
+    let staff = create("/groups", "staff").await;
+    create("/groups", "unrelated").await;
+    let audit = create(&organization_groups, "acme-audit").await;
+    for (path, group) in [("/groups", &staff), (organization_groups.as_str(), &audit)] {
+        let granted = harness
+            .put(
+                &admin_path(&format!("{path}/{group}/role-mappings/{role}")),
+                &admin,
+                Value::Null,
+            )
+            .await;
+        assert_eq!(granted.status, StatusCode::NO_CONTENT);
+    }
+
+    let holders = harness
+        .get(&admin_path(&format!("/roles/{role}/groups")), &admin)
+        .await;
+    assert_eq!(holders.status, StatusCode::OK);
+    assert_eq!(names(&holders.body), ["acme-audit", "staff"]);
+    assert_eq!(holders.body["items"][0]["organizationId"], organization);
+    assert_eq!(holders.body["items"][1].get("organizationId"), None);
+    let paged = harness
+        .get(&admin_path(&format!("/roles/{role}/groups?max=1")), &admin)
+        .await;
+    assert_eq!(names(&paged.body), ["acme-audit"]);
+    assert_eq!(paged.body["next"], 1);
+
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_REALM])
+        .await;
+    assert_eq!(
+        harness
+            .get(&admin_path(&format!("/roles/{role}/groups")), &viewer)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+}

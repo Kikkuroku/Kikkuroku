@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
-use kc_model::{Group, GroupId, RealmContext, RealmScoped};
+use kc_model::{Group, GroupId, RealmContext, RealmScoped, RoleId};
 use kc_storage::{GroupParent, GroupRepository, Page, StorageResult};
 
 use super::sorted_by;
@@ -64,6 +64,18 @@ impl GroupRepository for CachedTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<Group>> {
         self.inner.groups().search(realm, search, page).await
+    }
+
+    async fn groups_with_role(
+        &self,
+        realm: RealmContext,
+        role: RoleId,
+        page: Page,
+    ) -> StorageResult<Vec<Group>> {
+        self.inner
+            .groups()
+            .groups_with_role(realm, role, page)
+            .await
     }
 
     async fn count(&self, realm: RealmContext, top_level_only: bool) -> StorageResult<u64> {

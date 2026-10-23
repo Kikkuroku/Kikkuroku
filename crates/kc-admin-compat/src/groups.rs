@@ -181,6 +181,7 @@ pub(crate) async fn create_group(
         name,
         description: None,
         parent_id: parent,
+        organization_id: None,
         attributes: body.attributes.unwrap_or_default(),
         path: None,
     };

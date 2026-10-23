@@ -14,7 +14,7 @@ use crate::auth::bearer::management_client_id;
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
-use crate::representation::{RoleRepresentation, UserRepresentation};
+use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
 use crate::request::{
     AdminRequest, Change, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm, ViewUsers,
 };
@@ -152,6 +152,15 @@ fn owned_by<O: Owner>(base: &[&str]) -> Api {
             ),
         )
         .route(
+            &route(&[capture::ROLE, segment::GROUPS]),
+            get(
+                groups::<O>,
+                Doc::new("List the groups holding the role directly")
+                    .query::<PageParams>()
+                    .ok::<Paged<GroupRepresentation>>(),
+            ),
+        )
+        .route(
             &route(&[capture::ROLE, segment::COMPOSITES, capture::COMPOSITE]),
             put(add_composite::<O>, Doc::new("Add a composite").no_content()).delete(
                 remove_composite::<O>,
@@ -286,6 +295,27 @@ async fn users<O: Owner>(
     Ok(Json(
         paging.finish(holders, |user| UserRepresentation::from(&user)),
     ))
+}
+
+/// Groups of the realm and of its organizations, by name.
+async fn groups<O: Owner>(
+    request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
+    Ids(path): Ids<RolePath>,
+    Params(page): Params<PageParams>,
+) -> Result<Json<Paged<GroupRepresentation>>, AdminError> {
+    let paging = page.paging()?;
+    let container = O::container(&request, owner).await?;
+    let role = find(&request, container, path.role).await?;
+    let holders = request
+        .tx
+        .groups()
+        .groups_with_role(request.context(), role.id, paging.probe())
+        .await?;
+    request.close().await?;
+    Ok(Json(paging.finish(holders, |group| {
+        GroupRepresentation::from(&group)
+    })))
 }
 
 async fn update<O: Owner>(

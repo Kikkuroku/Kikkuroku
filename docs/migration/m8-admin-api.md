@@ -58,6 +58,7 @@ tenant routes.
 | `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: the attributes an administrator sees, each `read_only`, `optional` or `required` |
 | `GET /group-by-path/{path}` | same; also `path` on every group of `GET /users/{id}/groups` |
 | `GET /roles/{name}/users`, `GET /clients/{id}/roles/{name}/users` | `GET /roles/{id}/users`, `GET /clients/{id}/roles/{id}/users`: direct holders, by username, paged; `view-users` |
+| `GET /roles/{name}/groups`, `GET /clients/{id}/roles/{name}/groups` | `GET /roles/{id}/groups`, `GET /clients/{id}/roles/{id}/groups`: groups with a direct mapping, realm and organization groups alike (`organizationId` on the latter), by name, paged; `view-users` |
 | `GET /users?q=name:value …` | whitespace-separated pairs, all must match, at most 16; no quoting, so names and values cannot contain spaces; a pair without `:` is a 400 |
 | `GET /roles/{name}/users` needs view of the role's container and `query-users` | `view-users` alone (it already shows every user's role mappings) |
 | `/groups/{id}/role-mappings/realm`, `.../clients/{client}` | `/groups/{id}/role-mappings`, `PUT/DELETE .../role-mappings/{role}` |
@@ -296,7 +297,7 @@ they touch instead of landing in the system tenant.
   WebAuthn, OAuth policies, flow bindings, realm default scopes and groups).
 - Client scope bindings by name, client initial access, session listings and counts per client,
   descriptions of providers' configuration, imported keys,
-  event queries, users and groups holding a role.
+  event queries.
 - `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
   Patch for setting groups, keyset cursors, OpenAPI shaped for client generation, FGAP and
   permission-filtered listings, the `admin-api` audience, password history.
