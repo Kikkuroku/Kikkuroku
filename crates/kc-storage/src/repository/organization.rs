@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
-    Alias, DomainName, MembershipType, Organization, OrganizationId, OrganizationMember,
-    RealmContext, UserId,
+    Alias, DomainName, IdentityProviderId, MembershipType, Organization, OrganizationId,
+    OrganizationMember, RealmContext, UserId,
 };
 
 use crate::error::StorageResult;
@@ -26,6 +26,12 @@ pub trait OrganizationRepository: Send + Sync {
         realm: RealmContext,
         domain: &DomainName,
     ) -> StorageResult<Option<Organization>>;
+    /// Organizations linking the identity provider `provider`; sorted by name.
+    async fn linked_to(
+        &self,
+        realm: RealmContext,
+        provider: IdentityProviderId,
+    ) -> StorageResult<Vec<Organization>>;
     /// `search` is a case-insensitive substring of name or alias; sorted by name.
     async fn search(
         &self,

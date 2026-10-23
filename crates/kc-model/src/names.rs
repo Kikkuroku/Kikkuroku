@@ -289,6 +289,15 @@ name_types! {
 #[serde(try_from = "String", into = "String")]
 pub struct WebOrigin(String);
 
+impl Email {
+    /// The domain after the `@`, when it is a valid domain name.
+    pub fn domain(&self) -> Option<DomainName> {
+        self.as_str()
+            .split_once(EMAIL_DOMAIN)
+            .and_then(|(_, domain)| DomainName::parse(domain).ok())
+    }
+}
+
 impl WebOrigin {
     pub fn parse(raw: &str) -> Result<Self, ValidationError> {
         const FIELD: &str = "web origin";

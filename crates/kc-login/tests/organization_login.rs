@@ -1,0 +1,410 @@
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use chrono::Utc;
+use kc_authn::vocabulary::field;
+use kc_authn::{Form, Page};
+use kc_broker::testkit::{FakeClientCheck, FakeIdp};
+use kc_broker::{Broker, Connectors, OidcConnector};
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
+use kc_login::{Browser, Login, LoginService, Outcome};
+use kc_model::{
+    Alias, Client, ClientId, Credential, CredentialData, CredentialId, FederatedIdentity,
+    GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink, MembershipType,
+    OidcProviderConfig, OidcSettings, Organization, OrganizationDomain, OrganizationId,
+    ProviderClientAuthentication, Realm, RealmContext, RealmId, Secret, Tenant, TenantId, User,
+    UserId,
+};
+use kc_oidc::authorize::AuthorizationResponse;
+use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_oidc::{Issuer, KeySource, Params, StoredKeys};
+use kc_storage::{Store, TenantTransaction};
+use kc_storage_memory::MemoryStore;
+use serde_json::json;
+use url::Url;
+
+const ISSUER: &str = "https://auth.example/realms/main";
+const UPSTREAM: &str = "https://upstream.example";
+const ALIAS: &str = "corp";
+const CLIENT_ID: &str = "main-realm";
+const CLIENT_SECRET: &str = "upstream-secret";
+const REDIRECT_URI: &str = "https://app.example/cb";
+const PASSWORD: &str = "correct horse battery staple";
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
+struct Fixture {
+    store: MemoryStore,
+    tenant: Tenant,
+    realm: Realm,
+    acme: OrganizationId,
+    idp: FakeIdp,
+    service: LoginService,
+}
+
+#[derive(Default, Clone)]
+struct Jar {
+    binding: Option<Secret>,
+}
+
+impl Jar {
+    fn absorb(self, login: &Login) -> Self {
+        Self {
+            binding: login.cookies.binding.clone().or(self.binding),
+        }
+    }
+}
+
+impl Fixture {
+    /// A realm with organizations; the provider `corp`; Acme, whose verified domain
+    /// `acme.example` redirects to `corp` and whose `corp` users become managed members; jane
+    /// with a password and no organization; sam, without a password, linked to `corp`.
+    async fn new() -> Self {
+        let idp = upstream();
+        let store = MemoryStore::new();
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let (tenant, realm) =
+            provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+                .await
+                .unwrap();
+        let tx = store.begin(tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .update(Realm {
+                organizations_enabled: true,
+                ..realm
+            })
+            .await
+            .unwrap();
+        let ctx = realm.context();
+        let client = realm.defaults.client_scopes.iter().fold(
+            Client::new(ClientId::generate(), ctx, "spa".parse().unwrap()).with_oidc(
+                OidcSettings {
+                    grant_types: [GrantType::AuthorizationCode].into(),
+                    redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
+                    ..OidcSettings::default()
+                },
+            ),
+            |client, (id, binding)| client.with_scope(*id, *binding),
+        );
+        tx.clients().create(client).await.unwrap();
+        let corp = tx.identity_providers().create(corp(ctx)).await.unwrap();
+        let acme = tx.organizations().create(acme(ctx, corp.id)).await.unwrap();
+        local_users(tx.as_ref(), ctx).await;
+        tx.commit().await.unwrap();
+        let broker = Broker::new(Connectors::new(Arc::new(OidcConnector::new(
+            Arc::new(idp.http()),
+            Arc::new(idp.jwks()),
+        ))));
+        Self {
+            store,
+            tenant,
+            realm,
+            acme: acme.id,
+            idp,
+            service: LoginService::new(
+                kc_authn::FlowEngine::new(kc_authn::builtin::built_in()),
+                kc_authn::RequiredActions::built_in(),
+            )
+            .with_broker(broker),
+        }
+    }
+
+    async fn keys(&self) -> Arc<KeyRing> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let keys = StoredKeys
+            .key_ring(tx.as_ref(), self.realm.context())
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        keys
+    }
+
+    async fn with_browser<T>(&self, jar: &Jar, run: impl AsyncFnOnce(Browser<'_>) -> T) -> T {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let keys = self.keys().await;
+        let result = run(Browser {
+            tx: tx.as_ref(),
+            realm: &self.realm,
+            issuer: Issuer {
+                url: ISSUER,
+                keys: &keys,
+                now: Utc::now(),
+            },
+            ip_address: None,
+            binding: jar.binding.as_ref(),
+            identity: None,
+            restart: None,
+        })
+        .await;
+        tx.commit().await.unwrap();
+        result
+    }
+
+    async fn authorize(&self, scope: &str) -> Login {
+        let challenge = s256_challenge(VERIFIER);
+        let params = Params::parse(
+            [
+                (param::CLIENT_ID, "spa"),
+                (param::RESPONSE_TYPE, response_type::CODE),
+                (param::REDIRECT_URI, REDIRECT_URI),
+                (param::SCOPE, scope),
+                (param::CODE_CHALLENGE, &challenge),
+                (param::CODE_CHALLENGE_METHOD, pkce::S256),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+        .unwrap();
+        self.with_browser(&Jar::default(), async |browser| {
+            Box::pin(self.service.authorize(browser, &params))
+                .await
+                .unwrap()
+        })
+        .await
+    }
+
+    async fn submit(&self, jar: &Jar, login: &Login, fields: &[(&str, &str)]) -> Login {
+        let Outcome::Page { session, .. } = &login.outcome else {
+            panic!("a page was expected, got {:?}", login.outcome)
+        };
+        let form = Form::new(
+            fields
+                .iter()
+                .map(|&(name, value)| (name.to_owned(), value.to_owned())),
+        );
+        Box::pin(self.with_browser(jar, async |browser| {
+            self.service.answer(browser, *session, form).await.unwrap()
+        }))
+        .await
+    }
+
+    /// Starts a login asking for `scope` and names `username` on the identity-first page.
+    async fn named(&self, scope: &str, username: &str) -> (Jar, Login) {
+        let started = self.authorize(scope).await;
+        assert!(
+            matches!(
+                &started.outcome,
+                Outcome::Page {
+                    page: Page::Username { .. },
+                    ..
+                }
+            ),
+            "the identity-first page was expected, got {:?}",
+            started.outcome
+        );
+        let jar = Jar::default().absorb(&started);
+        let named = self
+            .submit(&jar, &started, &[(field::USERNAME, username)])
+            .await;
+        (jar, named)
+    }
+
+    async fn callback(&self, jar: &Jar, answer: &Url) -> Login {
+        let params = Params::parse(answer.query_pairs().into_owned()).unwrap();
+        let alias: Alias = ALIAS.parse().unwrap();
+        self.with_browser(jar, async |browser| {
+            Box::pin(self.service.broker_endpoint(browser, &alias, &params))
+                .await
+                .unwrap()
+        })
+        .await
+    }
+
+    async fn membership(&self, username: &str) -> Option<MembershipType> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let user = tx
+            .users()
+            .get_by_username(self.realm.context(), &username.parse().unwrap())
+            .await
+            .unwrap()?;
+        let membership = tx
+            .organizations()
+            .membership(self.realm.context(), self.acme, user.id)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        membership.map(|member| member.membership_type)
+    }
+}
+
+fn upstream() -> FakeIdp {
+    FakeIdp::new(
+        UPSTREAM,
+        CLIENT_ID,
+        FakeClientCheck::Secret(Secret::new(CLIENT_SECRET)),
+    )
+    .with_user(json!({
+        "sub": "u-max",
+        "preferred_username": "max",
+        "email": "max@acme.example",
+        "email_verified": true,
+    }))
+}
+
+fn corp(ctx: RealmContext) -> IdentityProvider {
+    IdentityProvider::new(
+        IdentityProviderId::generate(),
+        ctx,
+        ALIAS.parse().unwrap(),
+        OidcProviderConfig::new(
+            UPSTREAM,
+            CLIENT_ID.parse().unwrap(),
+            ProviderClientAuthentication::ClientSecretPost {
+                secret: Secret::new(CLIENT_SECRET),
+            },
+        )
+        .into(),
+    )
+}
+
+/// Acme: `corp` users become managed members, and its verified domain redirects to `corp`.
+fn acme(ctx: RealmContext, corp: IdentityProviderId) -> Organization {
+    Organization::new(
+        OrganizationId::generate(),
+        ctx,
+        "Acme",
+        "acme".parse().unwrap(),
+    )
+    .with_identity_provider(
+        corp,
+        IdentityProviderLink {
+            auto_membership: true,
+            membership_type: MembershipType::Managed,
+        },
+    )
+    .with_domain(
+        "acme.example".parse().unwrap(),
+        OrganizationDomain {
+            verified: true,
+            identity_provider: Some(corp),
+            auto_redirect: true,
+        },
+    )
+}
+
+/// jane with a password and no organization; sam without a password, linked to `corp`.
+async fn local_users(tx: &dyn TenantTransaction, ctx: RealmContext) {
+    let now = Utc::now();
+    let jane = tx
+        .users()
+        .create(
+            User::new(UserId::generate(), ctx, "jane".parse().unwrap(), now)
+                .with_email("jane@globex.example".parse().unwrap(), true),
+        )
+        .await
+        .unwrap();
+    tx.credentials()
+        .create(Credential::new(
+            CredentialId::generate(),
+            ctx,
+            jane.id,
+            CredentialData::Password(PasswordHashing::default().hash(PASSWORD).unwrap()),
+            now,
+        ))
+        .await
+        .unwrap();
+    let sam = tx
+        .users()
+        .create(
+            User::new(UserId::generate(), ctx, "sam".parse().unwrap(), now)
+                .with_email("sam@elsewhere.example".parse().unwrap(), true),
+        )
+        .await
+        .unwrap();
+    tx.federated_identities()
+        .create(FederatedIdentity::new(
+            ctx,
+            sam.id,
+            ALIAS.parse().unwrap(),
+            "u-sam",
+        ))
+        .await
+        .unwrap();
+}
+
+fn to_provider(login: &Login) -> &Url {
+    match &login.outcome {
+        Outcome::Redirect(location) if location.as_str().starts_with(UPSTREAM) => location,
+        other => panic!("a redirect to the provider was expected, got {other:?}"),
+    }
+}
+
+fn issued_code(login: &Login) -> bool {
+    matches!(
+        &login.outcome,
+        Outcome::Respond(AuthorizationResponse::Redirect(url))
+            if url.query_pairs().any(|(name, _)| name == param::CODE)
+    )
+}
+
+#[tokio::test]
+async fn addresses_of_a_redirecting_domain_sign_in_at_the_organization_and_join_it() {
+    let f = Fixture::new().await;
+    let (jar, named) = f.named("openid", "max@acme.example").await;
+    let answer = f.idp.sign_in(to_provider(&named), "u-max").await;
+    let done = f.callback(&jar, &answer).await;
+    assert!(issued_code(&done), "got {:?}", done.outcome);
+    assert_eq!(f.membership("max").await, Some(MembershipType::Managed));
+}
+
+#[tokio::test]
+async fn others_go_on_to_their_password_with_their_name_filled_in() {
+    let f = Fixture::new().await;
+    let (jar, named) = f.named("openid", "jane").await;
+    let Outcome::Page {
+        page: Page::Login { username, .. },
+        ..
+    } = &named.outcome
+    else {
+        panic!("the password page was expected, got {:?}", named.outcome)
+    };
+    assert_eq!(username.as_deref(), Some("jane"));
+    let signed_in = f
+        .submit(
+            &jar,
+            &named,
+            &[(field::USERNAME, "jane"), (field::PASSWORD, PASSWORD)],
+        )
+        .await;
+    assert!(issued_code(&signed_in), "got {:?}", signed_in.outcome);
+    assert_eq!(f.membership("jane").await, None);
+}
+
+#[tokio::test]
+async fn accounts_without_a_password_go_to_the_provider_of_their_organization() {
+    let f = Fixture::new().await;
+    let (_, unknown_organization) = f.named("openid", "sam").await;
+    assert!(
+        matches!(
+            &unknown_organization.outcome,
+            Outcome::Page {
+                page: Page::Login { .. },
+                ..
+            }
+        ),
+        "no organization, no routing: got {:?}",
+        unknown_organization.outcome
+    );
+    let (_, named) = f.named("openid organization:acme", "sam").await;
+    to_provider(&named);
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let sam = tx
+        .users()
+        .get_by_username(f.realm.context(), &"sam".parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    tx.organizations()
+        .add_member(f.realm.context(), f.acme, sam.id, MembershipType::Unmanaged)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (_, member) = f.named("openid", "sam").await;
+    to_provider(&member);
+}

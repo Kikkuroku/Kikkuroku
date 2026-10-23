@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
-    Alias, DomainName, MembershipType, Organization, OrganizationId, OrganizationMember,
-    RealmContext, RealmScoped, UserId,
+    Alias, DomainName, IdentityProviderId, MembershipType, Organization, OrganizationId,
+    OrganizationMember, RealmContext, RealmScoped, UserId,
 };
 use kc_storage::{OrganizationRepository, Page, StorageResult};
 
@@ -46,6 +46,14 @@ impl OrganizationRepository for CachedTenantTransaction {
         let load = self.inner.organizations().get_by_domain(realm, domain);
         self.realm_level(realm, Lookup::OrganizationByDomain(domain.clone()), load)
             .await
+    }
+
+    async fn linked_to(
+        &self,
+        realm: RealmContext,
+        provider: IdentityProviderId,
+    ) -> StorageResult<Vec<Organization>> {
+        self.inner.organizations().linked_to(realm, provider).await
     }
 
     async fn search(

@@ -116,15 +116,7 @@ fn browser() -> Vec<Step> {
             sub_flow::ORGANIZATION,
             None,
             Alternative,
-            vec![Sub(
-                sub_flow::CONDITIONAL_ORGANIZATION,
-                None,
-                Conditional,
-                vec![
-                    Authenticator(auth::CONDITIONAL_USER_CONFIGURED, Required),
-                    Authenticator(auth::ORGANIZATION, Alternative),
-                ],
-            )],
+            vec![Authenticator(auth::ORGANIZATION, Alternative)],
         ),
         Sub(
             sub_flow::FORMS,

@@ -169,6 +169,30 @@ Membership", `addGroupRoleMappings`) that writes into the organization claim and
 the roles to what the client may carry; here they are details of the same mapper and roles
 outside the token's grant (a client without full scope) stay out.
 
+## Identity-first login
+
+The browser flow's `organization` sub-flow holds the `organization` authenticator directly;
+Keycloak wraps it in a conditional sub-flow with "user configured", which here would never run
+before the user is known. The step is skipped in realms with organizations off or without any
+organization, and when the user is known already (single sign-on).
+
+- It asks who is signing in (a `login_hint`, e.g. an invitation's address, answers for them).
+- The organization is the one the request names (`organization:<alias>`), else the one owning
+  the domain of the address given (or of the user's address), else the user's only
+  organization.
+- The user goes to an identity provider of that organization when they have no password or
+  passkey and exactly one of their linked providers belongs to the organization (their home
+  provider), or when the domain is verified and redirects (`autoRedirect`) to a provider.
+  Unverified domains never redirect, since they could send anybody's logins to a provider of
+  the organization's choosing.
+- Anyone else goes on to the password form with their name filled in. Unknown names take the
+  same path, so the step does not tell them apart from known ones.
+
+Signing in through an identity provider that organizations link with `autoMembership` makes
+the user a member of each of them (enabled ones), with the link's membership type, both for new
+accounts and after linking an existing one; existing memberships stay as they are. Keycloak
+does this in the first broker login flow (`idp-add-organization-member`).
+
 ## Semantics
 
 - Creating an organization is refused (409) while the realm has `organizationsEnabled` off.
@@ -197,7 +221,7 @@ outside the token's grant (a client without full scope) stay out.
 ## Not done yet
 
 - Organization-owned roles.
-- Identity-first routing by e-mail domain, brokered logins adding members, the `organization`
-  scope forms and selection page.
+- Showing only the organization's identity providers on its login pages: login pages list no
+  identity providers yet.
 - An IdP linked to at most one organization is not enforced yet.
 - Organizations in realm documents (export/import).

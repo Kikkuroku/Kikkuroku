@@ -7,6 +7,7 @@ mod credential;
 mod identity_first;
 mod identity_provider;
 mod level;
+mod organization;
 mod otp;
 mod password;
 mod recovery_code;
@@ -31,6 +32,7 @@ pub use self::credential::CredentialPresence;
 pub use self::identity_first::{PasswordForm, UsernameForm};
 pub use self::identity_provider::IdentityProviderRedirector;
 pub use self::level::LevelOfAuthentication;
+pub use self::organization::OrganizationIdentityFirst;
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
 pub use self::recovery_code::RecoveryCodeForm;
@@ -114,7 +116,7 @@ fn login_steps(verifier: &Verifier) -> Vec<(&'static str, Provider)> {
         ),
         (
             authenticator::ORGANIZATION,
-            Provider::Authenticator(Arc::new(Unavailable)),
+            Provider::Authenticator(Arc::new(OrganizationIdentityFirst)),
         ),
     ]
 }

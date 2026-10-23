@@ -18,7 +18,7 @@ use crate::form::Form;
 use crate::outcome::{Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
 use crate::required_action::hash_password;
-use crate::vocabulary::field;
+use crate::vocabulary::{field, note};
 use crate::webauthn::{Role, Verifier, answers_ceremony};
 
 /// Verified for unknown users so that the response time does not reveal which usernames
@@ -48,7 +48,7 @@ impl Authenticator for UsernamePasswordForm {
         if signed_in_with_passkey(ctx) {
             return Ok(Outcome::Success(None));
         }
-        login_page(ctx, ctx.session.request.login_hint.clone(), None).await
+        login_page(ctx, username_hint(ctx), None).await
     }
 
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
@@ -77,6 +77,16 @@ impl Authenticator for UsernamePasswordForm {
             Err(message) => login_page(ctx, Some(username.to_owned()), Some(message)).await,
         }
     }
+}
+
+/// The name to fill in: the client's `login_hint`, else the name the user gave a step that
+/// passed them on.
+pub(super) fn username_hint(ctx: &StepContext<'_>) -> Option<String> {
+    ctx.session
+        .request
+        .login_hint
+        .clone()
+        .or_else(|| ctx.session.notes.get(note::USERNAME_HINT).cloned())
 }
 
 async fn login_page(
