@@ -3,6 +3,7 @@ mod clients;
 mod credentials;
 mod events;
 mod groups;
+mod keys;
 mod login_failures;
 mod memberships;
 mod owners;
@@ -57,6 +58,7 @@ fn api() -> Api {
         .merge(groups::routes())
         .merge(memberships::routes())
         .merge(events::routes())
+        .merge(keys::routes())
 }
 
 /// `/admin/v1/realms`.

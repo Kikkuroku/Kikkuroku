@@ -345,7 +345,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       (`revoked_before`), offline sessions, revoke consents
 - [ ] Authentication: flows CRUD validated against the registry, copy, bindings, required
       actions (enable, order, config), provider descriptions
-- [ ] Keys: public parts, generate, rotate, disable, delete
+- [x] Keys: public parts, generate, rotate, disable, delete
 - [x] Events: query login events (kind, client, user, time range) and admin events (operation,
       resource, actor, time range) behind `view-events`, event settings; no IP filter
 - [ ] Localization texts per locale; server info for operators (providers, algorithms)

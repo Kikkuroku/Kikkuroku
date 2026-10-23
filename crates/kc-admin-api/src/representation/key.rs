@@ -1,0 +1,71 @@
+use kc_crypto::SigningKey;
+use kc_model::{KeyAlgorithm, KeyStatus, RealmKey, RealmKeyId, Timestamp};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// A realm key without its private part. Read-only.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyRepresentation {
+    pub id: RealmKeyId,
+    /// What tokens name the key by in their `kid` header.
+    pub kid: String,
+    pub algorithm: KeyAlgorithm,
+    /// `active` keys sign and verify, `passive` ones only verify, `disabled` ones neither.
+    pub status: KeyStatus,
+    /// Among the active keys of an algorithm, the highest signs.
+    pub priority: i32,
+    pub created_at: Timestamp,
+    /// The public key as a JWK; none for symmetric keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_key: Option<Value>,
+}
+
+impl KeyRepresentation {
+    /// Parses the key to find its public part: CPU-bound for RSA keys.
+    #[must_use]
+    pub fn of(key: &RealmKey) -> Self {
+        let public_key = SigningKey::load(key)
+            .ok()
+            .and_then(|loaded| loaded.public_jwk())
+            .and_then(|jwk| serde_json::to_value(jwk).ok());
+        Self {
+            id: key.id,
+            kid: key.kid.clone(),
+            algorithm: key.algorithm,
+            status: key.status,
+            priority: key.priority,
+            created_at: key.created_at,
+            public_key,
+        }
+    }
+}
+
+/// A key to generate.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NewKey {
+    pub algorithm: KeyAlgorithm,
+    /// Unset: above every key of the algorithm.
+    #[serde(default)]
+    pub priority: Option<i32>,
+    #[serde(default)]
+    pub status: KeyStatus,
+}
+
+/// A rotation: a new active key of `algorithm` above every other, and the algorithm's other
+/// active keys passive.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeyRotation {
+    pub algorithm: KeyAlgorithm,
+}
+
+/// A key's new status and priority.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeyChange {
+    pub status: KeyStatus,
+    pub priority: i32,
+}

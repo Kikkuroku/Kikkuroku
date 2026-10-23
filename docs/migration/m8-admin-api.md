@@ -46,6 +46,8 @@ tenant routes.
 | `DELETE /sessions/{session}` (`isOffline`) | same, for online and offline sessions alike |
 | `GET /users/{id}/consents`, `DELETE /users/{id}/consents/{clientId}` | same, the client by internal id; revoking a consent also ends the client's part of the user's offline sessions and offline sessions left without clients, as Keycloak revokes the offline tokens |
 | `POST /logout-all`, `POST /push-revocation` | `revokedBefore` of `/settings/tokens` (the realm) or of a client; ending every session of a realm at once is not done |
+| `GET /keys` (`KeysMetadataRepresentation`: active `kid`s by algorithm, keys with provider, `publicKey`, `certificate`) | `GET /keys`: `id`, `kid`, `algorithm`, `status` (`active` signs and verifies, `passive` only verifies, `disabled` neither), `priority`, `createdAt` and the public part as a JWK; never private material, no certificates |
+| Key providers as components (`rsa-generated`, `hmac-generated`, `ecdsa-generated`, … with `priority`, `active`, `enabled`) | `POST /keys` (`{"algorithm", "priority"?, "status"?}`) generates a key, by default above every key of its algorithm; `POST /keys/rotations` (`{"algorithm"}`) adds a signing key above them and makes the algorithm's other active keys passive; `PUT /keys/{id}` (`{"status", "priority"}`); `DELETE /keys/{id}`. A change leaving an algorithm without an active key is a 409. Imported keys (`rsa`, `java-keystore`) are not done |
 | `GET /clients/{id}/service-account-user` | same (`view-clients`), 404 for clients without the client credentials grant |
 | `GET/PUT /users/profile` (`UPConfig`) | `GET/PUT /settings/user-profile`: attributes, groups, unmanaged attribute policy in camelCase; validations as `{"type": "length", "min": 3}`; duplicate attributes, unknown groups and invalid patterns are field errors |
 | `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: the attributes an administrator sees, each `read_only`, `optional` or `required` |
@@ -106,7 +108,7 @@ within the actor's reach and one of its roles must grant the action. Fine-graine
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
-| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings |
+| `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings, keys |
 | `view-clients` / `manage-clients` | clients, client roles, secrets, the clients' mappers and scope mappings |
 | `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
@@ -288,7 +290,7 @@ they touch instead of landing in the system tenant.
 - The tenant API, the remaining setting groups (SMTP, localization, security headers,
   WebAuthn, OAuth policies, flow bindings, realm default scopes and groups).
 - Client scope bindings by name, client initial access, session listings and counts per client,
-  flows, keys,
+  flows, imported keys,
   event queries, users and groups holding a role.
 - `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
   Patch for setting groups, keyset cursors, OpenAPI shaped for client generation, FGAP and

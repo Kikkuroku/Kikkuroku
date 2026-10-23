@@ -1680,6 +1680,117 @@
         ],
         "type": "object"
       },
+      "KeyAlgorithm": {
+        "description": "JWS algorithms keys can be used with, serialized with their JOSE names.",
+        "enum": [
+          "RS256",
+          "RS384",
+          "RS512",
+          "PS256",
+          "PS384",
+          "PS512",
+          "ES256",
+          "ES384",
+          "ES512",
+          "EdDSA",
+          "HS256",
+          "HS384",
+          "HS512"
+        ],
+        "type": "string"
+      },
+      "KeyChange": {
+        "additionalProperties": false,
+        "description": "A key's new status and priority.",
+        "properties": {
+          "priority": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KeyStatus"
+          }
+        },
+        "required": [
+          "status",
+          "priority"
+        ],
+        "type": "object"
+      },
+      "KeyRepresentation": {
+        "description": "A realm key without its private part. Read-only.",
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/KeyAlgorithm"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kid": {
+            "description": "What tokens name the key by in their `kid` header.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Among the active keys of an algorithm, the highest signs.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "publicKey": {
+            "description": "The public key as a JWK; none for symmetric keys."
+          },
+          "status": {
+            "$ref": "#/components/schemas/KeyStatus",
+            "description": "`active` keys sign and verify, `passive` ones only verify, `disabled` ones neither."
+          }
+        },
+        "required": [
+          "id",
+          "kid",
+          "algorithm",
+          "status",
+          "priority",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "KeyRotation": {
+        "additionalProperties": false,
+        "description": "A rotation: a new active key of `algorithm` above every other, and the algorithm's other\nactive keys passive.",
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/KeyAlgorithm"
+          }
+        },
+        "required": [
+          "algorithm"
+        ],
+        "type": "object"
+      },
+      "KeyStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "disabled"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "active",
+            "description": "Signs and verifies.",
+            "type": "string"
+          },
+          {
+            "const": "passive",
+            "description": "Only verifies tokens signed before rotation.",
+            "type": "string"
+          }
+        ]
+      },
       "LockoutRepresentation": {
         "oneOf": [
           {
@@ -2686,6 +2797,32 @@
             "type": "object"
           }
         ]
+      },
+      "NewKey": {
+        "additionalProperties": false,
+        "description": "A key to generate.",
+        "properties": {
+          "algorithm": {
+            "$ref": "#/components/schemas/KeyAlgorithm"
+          },
+          "priority": {
+            "default": null,
+            "description": "Unset: above every key of the algorithm.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/KeyStatus",
+            "default": "active"
+          }
+        },
+        "required": [
+          "algorithm"
+        ],
+        "type": "object"
       },
       "OfflineSessionLimitsRepresentation": {
         "additionalProperties": false,
@@ -7893,6 +8030,246 @@
         "summary": "Grant a role to the group",
         "tags": [
           "groups"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/keys": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KeyRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List the realm's keys with their public parts",
+        "tags": [
+          "keys"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewKey"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRepresentation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Generate a key",
+        "tags": [
+          "keys"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/keys/rotations": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRotation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRepresentation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Rotate an algorithm's keys: a new signing key, the previous ones passive",
+        "tags": [
+          "keys"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/keys/{key}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Delete a key",
+        "tags": [
+          "keys"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Change a key's status and priority",
+        "tags": [
+          "keys"
         ]
       }
     },

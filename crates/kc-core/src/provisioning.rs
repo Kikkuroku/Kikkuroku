@@ -8,8 +8,7 @@ use kc_model::{
 use kc_storage::{StorageResult, Store, TenantTransaction};
 
 use crate::blueprint::RealmBlueprint;
-
-const DEFAULT_KEY_PRIORITY: i32 = 100;
+use crate::keys::DEFAULT_KEY_PRIORITY;
 
 /// Fresh signing keys for a new realm: RS256 for tokens, HS512 for internal tokens. Key
 /// generation is CPU-bound and runs on the blocking thread pool.
