@@ -1,20 +1,12 @@
 mod common;
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use axum::http::{Method, StatusCode};
 use common::{Harness, REALM, TENANT};
 use serde_json::Value;
 
-/// Regenerated with `UPDATE_OPENAPI=1 cargo test -p kc-admin-api --test openapi`.
-const COMMITTED: &str = "../../docs/openapi/admin-v1.json";
-const UPDATE: &str = "UPDATE_OPENAPI";
 const SOME_ID: &str = "0190f6a0-0000-7000-8000-000000000000";
-
-fn committed() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(COMMITTED)
-}
 
 fn operations(document: &Value) -> Vec<(String, Method, Value)> {
     document["paths"]
@@ -58,19 +50,6 @@ fn concrete(path: &str, operation: &Value) -> String {
         .collect::<Vec<_>>()
         .join("/");
     format!("/t/{TENANT}{filled}")
-}
-
-#[test]
-fn the_committed_document_is_current() {
-    let generated = serde_json::to_string_pretty(&kc_admin_api::openapi()).unwrap() + "\n";
-    if std::env::var_os(UPDATE).is_some() {
-        std::fs::write(committed(), &generated).unwrap();
-    }
-    let on_disk = std::fs::read_to_string(committed()).unwrap_or_default();
-    assert!(
-        on_disk == generated,
-        "docs/openapi/admin-v1.json is outdated; regenerate it with {UPDATE}=1"
-    );
 }
 
 #[test]

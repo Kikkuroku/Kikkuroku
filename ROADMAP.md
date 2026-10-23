@@ -324,8 +324,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Errors: RFC 9457 problem details with typed kinds and field errors
 - [ ] Pagination and filters: opaque cursors, page-size limit, `next` links — offsets
       (`first`/`max`, limit 1000, `next`) are done, cursors are open
-- [x] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, committed and diffed in CI
-      — optional (`admin.openapi`), with Swagger UI behind `admin.swagger_ui`
+- [x] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, generated from the route
+      table — optional (`admin.openapi`), with Swagger UI behind `admin.swagger_ui`
 - [x] Realms: create (blueprint + default keys), read, update per setting group, delete — on
       tenant-scoped requests (`Scope` for realms and tenants)
 - [x] Admin events for tenant-level changes (realm creation and deletion)
@@ -803,7 +803,8 @@ Needs: everything planned for 1.0.
 - [ ] Docs site (mdBook): getting started, generated configuration reference, rendered OpenAPI,
       concepts, operations, Keycloak concept map from `docs/migration`
 - [ ] Stability policy: semver for `/v1` APIs, configuration and the export format
-- [ ] Release automation: changelog, tagged binaries and images
+- [ ] Release automation: changelog, tagged binaries and images, the admin API's OpenAPI
+      document as a release asset
 - [ ] OpenID certification of the passing profiles
 - [ ] Server guarantees: no 3xx on token, userinfo, JWKS, admin and extension endpoints; NUL and
       other hostile input rejected in validated newtypes; JWKS keeps passive keys during rotation;
@@ -891,7 +892,8 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
    events and sessions, offsets elsewhere.
 10. OpenAPI tooling (M8): `utoipa` vs `aide`. Decided: neither — `schemars` schemas (JSON
     Schema 2020-12 is OpenAPI 3.1's dialect) and a document built from the route table the
-    router is built from, so the two cannot drift; spec committed and diffed in CI.
+    router is built from, so the two cannot drift. The spec is not committed: the server serves
+    it, `cargo run -p kc-admin-api --example openapi` prints it, and releases attach it.
 11. E-mail delivery (M11): send inside the request vs a transactional outbox drained by a job.
     Proposal: outbox — no mail for rolled-back work, retries, survives restarts.
 12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Decided: own

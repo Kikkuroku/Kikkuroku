@@ -11,13 +11,16 @@ crates/
   kc-storage-memory    persistent-data-structure backend (tests, development)
   kc-storage-postgres  PostgreSQL backend with row-level security
   kc-cache             read-through cache decorator for any store
-  kc-crypto            password/secret hashing, OTP, realm keys, JWK/JWKS, JWS
+  kc-crypto            password/secret hashing, OTP, realm keys, JWK/JWKS, JWS, WebAuthn ceremonies
   kc-core              effective roles, realm blueprint, provisioning, password policy, user profile
   kc-oidc              OAuth 2.1 / OIDC: mappers, tokens, client auth, grants, endpoints, logout
   kc-authn             authentication flows: engine, authenticators, conditions, required actions
   kc-login             browser login: authorization request → flow → consent → code, devices
+  kc-broker            identity brokering: IdP connectors, first broker login, IdP mappers
   kc-theme             login pages: renderer port, built-in localized theme (en, pl)
   kc-email             e-mail port, SMTP adapter, localized templates
+  kc-admin-api         admin REST API (/admin/v1): own JSON, authorization, admin events, OpenAPI
+  kc-admin-compat      Keycloak's admin REST API over kc-admin-api (optional feature keycloak-compat)
   kc-server            HTTP server: config, tenancy, routes, cookies, jobs, metrics, tracing
 ```
 
@@ -61,6 +64,18 @@ People sign in with the device grant of the built-in `admin-cli` client:
 `curl localhost:8080/t/system/realms/master/protocol/openid-connect/auth/device -d client_id=admin-cli`,
 open `verification_uri_complete`, sign in as `admin`, then poll the token endpoint with
 `grant_type=urn:ietf:params:oauth:grant-type:device_code`.
+
+The admin API's OpenAPI 3.1 document is generated from the code (the route table and the
+representation types), so it is not committed; releases attach it. To get it:
+
+```sh
+# without a server; the document lists no servers, as they depend on tenant resolution
+cargo run -q -p kc-admin-api --example openapi > admin-v1.json
+
+# from a running server, with the tenants' URLs as servers; Swagger UI is optional
+KC_ADMIN__OPENAPI=true KC_ADMIN__SWAGGER_UI=true cargo run -p kc-server
+curl localhost:8080/admin/v1/openapi.json   # Swagger UI: http://localhost:8080/admin/v1/swagger-ui
+```
 
 A local playground with a demo realm, a demo app and Mailpit for e-mails:
 `cargo run -p kc-server --no-default-features --example demo` and
