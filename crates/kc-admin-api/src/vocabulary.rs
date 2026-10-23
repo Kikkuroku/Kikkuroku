@@ -31,6 +31,12 @@ pub mod segment {
     pub const CONSENTS: &str = "consents";
     pub const KEYS: &str = "keys";
     pub const ROTATIONS: &str = "rotations";
+    pub const AUTHENTICATION: &str = "authentication";
+    pub const FLOWS: &str = "flows";
+    pub const COPIES: &str = "copies";
+    pub const BINDINGS: &str = "bindings";
+    pub const REQUIRED_ACTIONS: &str = "required-actions";
+    pub const PROVIDERS: &str = "providers";
     pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
@@ -69,6 +75,8 @@ pub mod capture {
     pub const MAPPER: &str = "{mapper}";
     pub const SESSION: &str = "{session}";
     pub const KEY: &str = "{key}";
+    pub const FLOW: &str = "{flow}";
+    pub const ACTION: &str = "{action}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
     pub const OPEN: &str = "{";
@@ -133,6 +141,15 @@ pub mod field {
     pub const LOGIN_EVENTS: &str = "loginEvents";
     pub const ADMIN_EVENTS: &str = "adminEvents";
     pub const EXPIRATION: &str = "expirationSeconds";
+    pub const STEPS: &str = "steps";
+    pub const PROVIDER: &str = "provider";
+    pub const FORM: &str = "form";
+    pub const BROWSER: &str = "browser";
+    pub const REGISTRATION: &str = "registration";
+    pub const RESET_CREDENTIALS: &str = "resetCredentials";
+    pub const CLIENT_AUTHENTICATION: &str = "clientAuthentication";
+    pub const FIRST_BROKER_LOGIN: &str = "firstBrokerLogin";
+    pub const DEFAULT_ACTION: &str = "defaultAction";
     pub const MAPPING_ROLE: &str = "mapping.role";
     pub const MAPPING_CLIENT: &str = "mapping.client";
     pub const MAPPING_NOTE: &str = "mapping.note";
@@ -176,6 +193,7 @@ pub mod tag {
     pub const GROUPS: &str = "groups";
     pub const EVENTS: &str = "events";
     pub const KEYS: &str = "keys";
+    pub const AUTHENTICATION: &str = "authentication";
 }
 
 /// Members of realm documents named in field errors.

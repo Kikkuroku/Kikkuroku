@@ -19,7 +19,7 @@ use crate::error::Problem;
 use crate::vocabulary::{capture, media_type, openapi};
 
 /// The path captures that hold ids.
-const ID_CAPTURES: [&str; 9] = [
+const ID_CAPTURES: [&str; 10] = [
     capture::CLIENT,
     capture::SCOPE,
     capture::ROLE,
@@ -29,6 +29,7 @@ const ID_CAPTURES: [&str; 9] = [
     capture::CREDENTIAL,
     capture::SESSION,
     capture::KEY,
+    capture::FLOW,
 ];
 
 /// The document describing `operations`.

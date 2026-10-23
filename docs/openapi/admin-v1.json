@@ -1525,6 +1525,136 @@
         ],
         "type": "object"
       },
+      "FlowBindingsRepresentation": {
+        "additionalProperties": false,
+        "description": "The flows the realm runs, by id; unset: none.",
+        "properties": {
+          "browser": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientAuthentication": {
+            "default": null,
+            "description": "A client authentication flow.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstBrokerLogin": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registration": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resetCredentials": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "FlowCopy": {
+        "additionalProperties": false,
+        "description": "A copy of a flow under another alias.",
+        "properties": {
+          "alias": {
+            "description": "alias",
+            "type": "string"
+          },
+          "description": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "alias"
+        ],
+        "type": "object"
+      },
+      "FlowKindRepresentation": {
+        "oneOf": [
+          {
+            "enum": [
+              "user"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "client",
+            "description": "Client authentication; built in only.",
+            "type": "string"
+          }
+        ]
+      },
+      "FlowRepresentation": {
+        "additionalProperties": false,
+        "description": "An authentication flow with its steps.",
+        "properties": {
+          "alias": {
+            "description": "alias",
+            "type": "string"
+          },
+          "builtIn": {
+            "default": false,
+            "description": "Read-only: built-in flows cannot be changed or deleted, only copied.",
+            "type": "boolean"
+          },
+          "description": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Read-only.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FlowKindRepresentation",
+            "default": "user",
+            "description": "Read-only: flows created through the API authenticate users."
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StepRepresentation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "alias"
+        ],
+        "type": "object"
+      },
       "FormatVersion": {
         "description": "The versions of the document format this build reads.",
         "format": "uint32",
@@ -3658,6 +3788,44 @@
         ],
         "type": "object"
       },
+      "ProviderKindRepresentation": {
+        "oneOf": [
+          {
+            "enum": [
+              "authenticator",
+              "condition"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "form",
+            "description": "Renders a sub-flow (its `form`).",
+            "type": "string"
+          },
+          {
+            "const": "form_action",
+            "description": "A step of a sub-flow rendered by a form.",
+            "type": "string"
+          }
+        ]
+      },
+      "ProviderRepresentation": {
+        "description": "A flow step provider the server offers.",
+        "properties": {
+          "id": {
+            "description": "provider id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProviderKindRepresentation"
+          }
+        },
+        "required": [
+          "id",
+          "kind"
+        ],
+        "type": "object"
+      },
       "RealmDocument": {
         "additionalProperties": false,
         "description": "A realm with what it holds. Entities refer to each other by natural keys (scope names,\n`clientId`s, role names, group paths, usernames), never by internal ids.",
@@ -3785,6 +3953,79 @@
           }
         ]
       },
+      "RequiredActionChange": {
+        "additionalProperties": false,
+        "description": "What can change about a required action.",
+        "properties": {
+          "config": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "type": "object"
+          },
+          "defaultAction": {
+            "default": false,
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "priority": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "priority"
+        ],
+        "type": "object"
+      },
+      "RequiredActionRepresentation": {
+        "description": "A required action of the realm. The alias, name and provider are read-only.",
+        "properties": {
+          "alias": {
+            "description": "alias",
+            "type": "string"
+          },
+          "config": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "defaultAction": {
+            "description": "Assigned to every new user.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "description": "Lower runs first.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "provider": {
+            "description": "provider id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alias",
+          "name",
+          "provider",
+          "enabled",
+          "defaultAction",
+          "priority",
+          "config"
+        ],
+        "type": "object"
+      },
       "RequirementRepresentation": {
         "additionalProperties": false,
         "description": "Required for `roles`, or only when one of `scopes` is requested.",
@@ -3808,6 +4049,16 @@
           }
         },
         "type": "object"
+      },
+      "RequirementRepresentation2": {
+        "description": "Within one level, every `required` step must succeed, or else one `alternative` step;\n`conditional` sub-flows run when their conditions hold.",
+        "enum": [
+          "required",
+          "alternative",
+          "conditional",
+          "disabled"
+        ],
+        "type": "string"
       },
       "RoleDocument": {
         "additionalProperties": false,
@@ -4056,6 +4307,91 @@
           "EdDSA"
         ],
         "type": "string"
+      },
+      "StepRepresentation": {
+        "description": "A step: an authenticator (or a condition, or a form action), or a sub-flow with steps of its\nown. A step sent back with its `id` keeps it, so logins in progress keep their place.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "config": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "provider": {
+                "description": "provider id",
+                "type": "string"
+              },
+              "requirement": {
+                "$ref": "#/components/schemas/RequirementRepresentation2"
+              },
+              "type": {
+                "const": "authenticator",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requirement",
+              "provider"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "form": {
+                "description": "Renders the sub-flow's form actions as one page.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "requirement": {
+                "$ref": "#/components/schemas/RequirementRepresentation2"
+              },
+              "steps": {
+                "default": [],
+                "items": {
+                  "$ref": "#/components/schemas/StepRepresentation"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "sub_flow",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requirement",
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "TlsRequired": {
         "description": "Which requests must use TLS.",
@@ -5250,6 +5586,534 @@
         "summary": "Query admin events, newest first",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/authentication/bindings": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowBindingsRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Read which flows the realm runs",
+        "tags": [
+          "authentication"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowBindingsRepresentation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowBindingsRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Choose the flows the realm runs",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/authentication/flows": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlowRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List the realm's flows",
+        "tags": [
+          "authentication"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowRepresentation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowRepresentation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Create a flow, checked against the server's providers",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/authentication/flows/{flow}": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Delete a flow nothing is bound to",
+        "tags": [
+          "authentication"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Read a flow",
+        "tags": [
+          "authentication"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowRepresentation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Replace a flow's alias, description and steps",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/authentication/flows/{flow}/copies": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "flow",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowRepresentation"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Copy a flow under another alias",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/authentication/providers": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List the flow step providers the server offers",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/authentication/required-actions": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RequiredActionRepresentation"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "List the required actions, in order",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/admin/v1/realms/{realm}/authentication/required-actions/{action}": {
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "realm",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequiredActionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequiredActionRepresentation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "An RFC 9457 problem"
+          }
+        },
+        "summary": "Enable, order or configure a required action",
+        "tags": [
+          "authentication"
         ]
       }
     },

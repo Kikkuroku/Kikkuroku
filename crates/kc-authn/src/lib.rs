@@ -1,4 +1,5 @@
 pub mod builtin;
+mod check;
 mod config;
 mod engine;
 mod error;
@@ -11,6 +12,7 @@ pub mod required_action;
 pub mod vocabulary;
 mod webauthn;
 
+pub use check::{FlowProblem, StepPath, StepProblem};
 pub use config::{ConfigEntries, ConfigError, ConfigErrorKind, StepConfig};
 pub use engine::{FlowContext, FlowEngine, FlowResult, Run};
 pub use error::{AuthError, AuthErrorKind, AuthResult};

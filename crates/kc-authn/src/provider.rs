@@ -138,6 +138,11 @@ impl Registry {
         self.providers.get(id)
     }
 
+    /// Every provider, by id.
+    pub fn providers(&self) -> impl Iterator<Item = (&ProviderId, &Provider)> {
+        self.providers.iter()
+    }
+
     pub fn is_condition(&self, id: &ProviderId) -> bool {
         matches!(self.get(id), Some(Provider::Condition(_)))
     }
