@@ -7,13 +7,13 @@ use serde::Deserialize;
 
 use super::realms::realm_path;
 use super::{realm_route, tenant_route};
-use crate::api::{Api, Doc, post};
+use crate::api::{Api, Doc, get, post};
 use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Params};
-use crate::request::{AdminRequest, Change, ImportIntoRealm, ManageRealms, TenantRequest};
+use crate::request::{AdminRequest, Change, ManageRealms, TenantRequest, TransferRealm};
 use crate::transfer::{
-    ImportPolicy, ImportReport, ImportStrategy, Pruning, RealmDocument, Snapshot, Target, apply,
-    plan,
+    Contents, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning, RealmDocument,
+    Secrets, Snapshot, Target, Users, apply, export, plan,
 };
 use crate::vocabulary::{document as member, segment, separator, tag};
 
@@ -41,6 +41,34 @@ struct ImportOptions {
     /// Plan the import without keeping anything.
     #[serde(default)]
     dry_run: bool,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct ExportParams {
+    /// Include the realm's local users with their roles and group memberships.
+    #[serde(default)]
+    users: bool,
+    /// Include the hashes of client secrets and, with users, of passwords.
+    #[serde(default)]
+    secrets: bool,
+}
+
+impl ExportParams {
+    fn options(&self) -> ExportOptions {
+        ExportOptions {
+            users: if self.users {
+                Users::Included
+            } else {
+                Users::Omitted
+            },
+            secrets: if self.secrets {
+                Secrets::Hashed
+            } else {
+                Secrets::Omitted
+            },
+        }
+    }
 }
 
 impl ImportOptions {
@@ -83,6 +111,17 @@ pub(super) fn routes() -> Api {
                 .query::<ImportOptions>()
                 .body::<RealmDocument>()
                 .ok::<ImportReport>(),
+            ),
+        )
+        .route(
+            &realm_route(&[segment::DOCUMENT]),
+            get(
+                export_realm,
+                Doc::new(
+                    "The realm as a realm document; the blueprint's entities only once changed",
+                )
+                .query::<ExportParams>()
+                .ok::<RealmDocument>(),
             ),
         )
 }
@@ -142,7 +181,7 @@ async fn import_realm(
 /// realm holds are refused, skipped or overwritten by the strategy, and pruning deletes what
 /// earlier imports created and the document leaves out.
 async fn import(
-    request: AdminRequest<ImportIntoRealm>,
+    request: AdminRequest<TransferRealm>,
     Params(options): Params<ImportOptions>,
     Body(document): Body<RealmDocument>,
 ) -> Result<Json<ImportReport>, AdminError> {
@@ -164,4 +203,17 @@ async fn import(
         Change::action(AdminResource::Realm, &[segment::IMPORTS]).with_representation(&report);
     request.with_realm(planned.realm).commit([change]).await?;
     Ok(Json(report))
+}
+
+/// What the realm holds as a document another realm can import.
+async fn export_realm(
+    request: AdminRequest<TransferRealm>,
+    Params(params): Params<ExportParams>,
+) -> Result<Json<RealmDocument>, AdminError> {
+    let options = params.options();
+    let contents = Contents::load(request.tx.as_ref(), request.realm.clone(), options).await?;
+    request.close().await?;
+    export(&contents, options)
+        .map(Json)
+        .map_err(|dangling| AdminError::conflict(dangling.to_string()))
 }

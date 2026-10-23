@@ -14,12 +14,12 @@ mod owners;
 mod passwords;
 mod protocol_mappers;
 mod realm;
-mod realm_imports;
 mod realms;
 mod roles;
 mod scope_mappings;
 mod sessions;
 mod settings;
+mod transfers;
 mod users;
 
 use axum::Router;
@@ -45,7 +45,7 @@ pub fn openapi() -> Value {
 fn api() -> Api {
     realm::routes()
         .merge(realms::routes())
-        .merge(realm_imports::routes())
+        .merge(transfers::routes())
         .merge(settings::routes())
         .merge(clients::routes())
         .merge(client_scopes::routes())

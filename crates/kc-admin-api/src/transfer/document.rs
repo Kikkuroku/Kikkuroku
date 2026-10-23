@@ -175,7 +175,8 @@ pub struct ClientDocument {
 }
 
 /// How a client authenticates. Unlike the admin API's representation, a document carries the
-/// secret of a client using one.
+/// secret of a client using one, in plain text or hashed; without one, a client the realm holds
+/// keeps its secret.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "method",
@@ -187,8 +188,10 @@ pub enum ClientAuthenticationDocument {
     #[default]
     #[serde(rename = "none")]
     Public,
-    /// At least 32 characters.
-    ClientSecret { secret: ProvidedSecret },
+    ClientSecret {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret: Option<SecretDocument>,
+    },
     PrivateKeyJwt {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jwks_uri: Option<Url>,
@@ -197,17 +200,45 @@ pub enum ClientAuthenticationDocument {
     },
 }
 
-impl From<ClientAuthenticationDocument> for ClientAuthenticationRepresentation {
-    fn from(authentication: ClientAuthenticationDocument) -> Self {
-        match authentication {
-            ClientAuthenticationDocument::Public => Self::Public,
-            ClientAuthenticationDocument::ClientSecret { secret } => Self::ClientSecret {
+/// A client secret: at least 32 characters in plain text, or `{"hash"}` as exported.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum SecretDocument {
+    Plain(ProvidedSecret),
+    Hashed(HashedSecret),
+}
+
+/// A client secret's hash in PHC string format, as the server stores it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HashedSecret {
+    pub hash: SecretHash,
+}
+
+impl ClientAuthenticationDocument {
+    /// The admin API's representation; a hashed secret is not part of it.
+    pub(crate) fn representation(&self) -> ClientAuthenticationRepresentation {
+        match self.clone() {
+            Self::Public => ClientAuthenticationRepresentation::Public,
+            Self::ClientSecret { secret } => ClientAuthenticationRepresentation::ClientSecret {
                 previous_secret_expires_at: None,
-                secret: Some(secret),
+                secret: match secret {
+                    Some(SecretDocument::Plain(secret)) => Some(secret),
+                    Some(SecretDocument::Hashed(_)) | None => None,
+                },
             },
-            ClientAuthenticationDocument::PrivateKeyJwt { jwks_uri, jwks } => {
-                Self::PrivateKeyJwt { jwks_uri, jwks }
+            Self::PrivateKeyJwt { jwks_uri, jwks } => {
+                ClientAuthenticationRepresentation::PrivateKeyJwt { jwks_uri, jwks }
             }
+        }
+    }
+
+    pub(crate) fn secret_hash(&self) -> Option<&SecretHash> {
+        match self {
+            Self::ClientSecret {
+                secret: Some(SecretDocument::Hashed(hashed)),
+            } => Some(&hashed.hash),
+            _ => None,
         }
     }
 }

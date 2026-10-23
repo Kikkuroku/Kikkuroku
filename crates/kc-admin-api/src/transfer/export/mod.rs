@@ -1,0 +1,170 @@
+//! A realm's document, the inverse of an import: entities refer to each other by natural key,
+//! and the blueprint's entities show up only once they were changed.
+
+mod contents;
+mod keys;
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use kc_core::RealmBlueprint;
+use kc_model::{Client, ClientScope, Realm, Role, RoleContainer};
+
+pub use self::contents::{Contents, UserContents};
+use self::keys::Keys;
+use super::document::{FormatVersion, RealmDocument, RoleDocument};
+use crate::representation::RealmRepresentation;
+
+/// Whether an export shows the realm's local users.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Users {
+    #[default]
+    Omitted,
+    Included,
+}
+
+/// Whether an export shows the hashes of client secrets and passwords.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Secrets {
+    #[default]
+    Omitted,
+    Hashed,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExportOptions {
+    pub users: Users,
+    pub secrets: Secrets,
+}
+
+/// A protocol mapper referring to a role or client that no longer exists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DanglingReference {
+    /// The mapper, e.g. `clients/web/protocolMappers/audience`.
+    pub at: String,
+}
+
+impl fmt::Display for DanglingReference {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} refers to a role or client that no longer exists",
+            self.at
+        )
+    }
+}
+
+/// The document of the realm `contents` shows, entities sorted by natural key.
+pub fn export(
+    contents: &Contents,
+    options: ExportOptions,
+) -> Result<RealmDocument, DanglingReference> {
+    let keys = Keys::of(contents);
+    let pristine = Pristine::of(&contents.realm);
+    let client_scopes = sorted(
+        contents
+            .scopes
+            .iter()
+            .filter(|scope| !pristine.scope(scope))
+            .map(|scope| keys.scope(scope))
+            .collect::<Result<Vec<_>, _>>()?,
+        |scope| scope.name.clone(),
+    );
+    let roles = sorted(
+        contents
+            .roles
+            .iter()
+            .filter(|role| role.container == RoleContainer::Realm && !pristine.role(role))
+            .map(|role| keys.role(role))
+            .collect(),
+        |role| role.name.clone(),
+    );
+    let clients = sorted(
+        contents
+            .clients
+            .iter()
+            .filter_map(|client| {
+                let roles = client_roles(contents, client, &pristine, &keys);
+                let shown = !pristine.client(client) || !roles.is_empty();
+                shown.then(|| {
+                    let account = contents.service_accounts.get(&client.id);
+                    keys.client(client, roles, account, options.secrets)
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        |client| client.client_id.clone(),
+    );
+    let users = sorted(
+        contents.users.iter().map(|user| keys.user(user)).collect(),
+        |user| user.username.clone(),
+    );
+    Ok(RealmDocument {
+        version: FormatVersion::V1,
+        realm: RealmRepresentation {
+            id: None,
+            ..RealmRepresentation::from(&contents.realm)
+        },
+        client_scopes,
+        roles,
+        clients,
+        groups: keys.groups(&contents.groups, None),
+        users,
+    })
+}
+
+/// The roles of `client` a document shows: all of them, or only the changed ones of a
+/// blueprint client.
+fn client_roles(
+    contents: &Contents,
+    client: &Client,
+    pristine: &Pristine,
+    keys: &Keys,
+) -> Vec<RoleDocument> {
+    sorted(
+        contents
+            .roles
+            .iter()
+            .filter(|role| role.container == RoleContainer::Client(client.id))
+            .filter(|role| !pristine.role(role))
+            .map(|role| keys.role(role))
+            .collect(),
+        |role| role.name.clone(),
+    )
+}
+
+fn sorted<T, K: Ord>(items: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {
+    items
+        .into_iter()
+        .map(|item| (key(&item), item))
+        .collect::<BTreeMap<K, T>>()
+        .into_values()
+        .collect()
+}
+
+/// The blueprint's entities as a new realm holds them.
+struct Pristine {
+    blueprint: RealmBlueprint,
+}
+
+impl Pristine {
+    fn of(realm: &Realm) -> Self {
+        Self {
+            blueprint: RealmBlueprint::new(realm.clone()),
+        }
+    }
+
+    fn scope(&self, scope: &ClientScope) -> bool {
+        self.blueprint.client_scopes.contains(scope)
+    }
+
+    fn role(&self, role: &Role) -> bool {
+        self.blueprint.roles.contains(role)
+    }
+
+    fn client(&self, client: &Client) -> bool {
+        self.blueprint.clients.contains(client)
+    }
+}
+
+#[cfg(test)]
+mod tests;

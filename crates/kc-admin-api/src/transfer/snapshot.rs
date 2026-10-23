@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::{TryStreamExt, stream};
+use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Alias, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName, Realm, Role,
     RoleContainer, RoleId, RoleName, ScopeName, UserId, Username,
@@ -126,6 +127,13 @@ impl Snapshot {
             enabled_actions,
         })
     }
+}
+
+/// `/a/b`.
+pub(crate) fn display_path(path: &GroupPath) -> String {
+    path.iter()
+        .flat_map(|name| [GROUP_PATH.to_string(), name.to_string()])
+        .collect()
 }
 
 /// Every group of `groups` whose ancestors are all among them, by path.

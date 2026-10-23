@@ -11,7 +11,6 @@ mod selection;
 mod steps;
 mod written;
 
-use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId, Credential, Group, GroupId,
     Realm, RealmName, Role, RoleId, RoleName, ScopeName, Secret, Timestamp, User, UserId, Username,
@@ -24,7 +23,7 @@ use self::leftovers::Leftovers;
 use self::selection::Selection;
 use self::written::{Outcome, Written};
 use super::document::RealmDocument;
-use super::snapshot::{GroupPath, Snapshot};
+use super::snapshot::{Snapshot, display_path};
 use crate::error::FieldErrors;
 use crate::vocabulary::document as member;
 use crate::vocabulary::separator::{INDEX_CLOSE, INDEX_OPEN};
@@ -259,13 +258,6 @@ fn within(field: &str, errors: FieldErrors) -> FieldErrors {
 /// `field[index]`.
 fn indexed(field: &str, index: usize) -> String {
     format!("{field}{INDEX_OPEN}{index}{INDEX_CLOSE}")
-}
-
-/// `/a/b`.
-fn display_path(path: &GroupPath) -> String {
-    path.iter()
-        .flat_map(|name| [GROUP_PATH.to_string(), name.to_string()])
-        .collect()
 }
 
 #[cfg(test)]

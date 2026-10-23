@@ -40,6 +40,7 @@ harness panics only when an oracle is violated:
 | `claim_path` | claim path text | valid paths survive display and serde and address the value written to them |
 | `token` | arbitrary bytes | rejected as access, ID and refresh token, and by the authorization code and refresh token grants of a provisioned in-memory realm |
 | `webauthn` | CBOR bytes (seeds: the WebAuthn specification's attestation objects) | `CoseKey::parse` and registration do not panic and a registered key parses again; read as authenticator data and signature, no assertion verifies |
+| `realm_document` | realm document JSON | documents survive serde and plan the same way twice; once imported into a provisioned in-memory realm with `overwrite` and pruning, importing them again creates, changes and deletes nothing |
 
 Seeds live in `fuzz/seeds/<target>/` and are committed; the working corpus (`fuzz/corpus/`),
 crashes (`fuzz/artifacts/`) and coverage are git-ignored.

@@ -4,6 +4,7 @@
 
 mod apply;
 mod document;
+mod export;
 mod plan;
 mod snapshot;
 
@@ -13,8 +14,11 @@ use serde::Serialize;
 pub use self::apply::{Target, apply};
 pub use self::document::{
     ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FormatVersion,
-    GroupDocument, HashedPassword, MapperDocument, PasswordDocument, PlainPassword, RealmDocument,
-    RoleDocument, RoleRef, RoleRefs, UserDocument,
+    GroupDocument, HashedPassword, HashedSecret, MapperDocument, PasswordDocument, PlainPassword,
+    RealmDocument, RoleDocument, RoleRef, RoleRefs, SecretDocument, UserDocument,
+};
+pub use self::export::{
+    Contents, DanglingReference, ExportOptions, Secrets, UserContents, Users, export,
 };
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
 pub use self::snapshot::{GroupPath, RoleKey, ServiceAccount, Snapshot, group_paths};

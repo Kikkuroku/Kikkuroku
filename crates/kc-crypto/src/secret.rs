@@ -3,7 +3,7 @@ use aws_lc_rs::digest::{SHA256, digest};
 use kc_model::vocabulary::separator::PHC_FIELD;
 use kc_model::{Secret, SecretHash};
 
-use crate::encoding::base64url;
+use crate::encoding::{base64url, from_base64url};
 use crate::error::CryptoResult;
 use crate::random::random_token;
 use crate::vocabulary::phc;
@@ -20,6 +20,15 @@ pub fn hash_secret(secret: &str) -> SecretHash {
     let encoded = base64url(digest(&SHA256, secret.as_bytes()).as_ref());
     SecretHash::from_phc([PHC_FIELD, phc::SHA256, PHC_FIELD, &encoded].concat())
         .expect("a $-prefixed digest is a valid PHC string")
+}
+
+/// Whether `hash` is a secret hash [`verify_secret`] can check, e.g. one exported elsewhere.
+pub fn verifiable_secret_hash(hash: &SecretHash) -> bool {
+    let prefix = [PHC_FIELD, phc::SHA256, PHC_FIELD].concat();
+    hash.as_phc()
+        .strip_prefix(prefix.as_str())
+        .and_then(|digest| from_base64url(digest).ok())
+        .is_some_and(|digest| digest.len() == SHA256.output_len())
 }
 
 /// Constant-time check of `candidate` against `hash`.
@@ -49,5 +58,19 @@ mod tests {
         assert!(verify_secret(&hash, secret.expose()));
         assert!(!verify_secret(&hash, "guess"));
         assert_eq!(secret.expose().len(), 43);
+    }
+
+    #[test]
+    fn only_secret_hashes_are_verifiable() {
+        assert!(verifiable_secret_hash(&hash_secret("secret")));
+        for other in [
+            "$sha256$c2hvcnQ",
+            "$argon2id$v=19$m=64,t=1,p=1$c2FsdA$aGFzaA",
+        ] {
+            assert!(
+                !verifiable_secret_hash(&SecretHash::from_phc(other).unwrap()),
+                "{other}"
+            );
+        }
     }
 }
