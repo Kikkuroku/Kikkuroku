@@ -1,0 +1,156 @@
+use async_trait::async_trait;
+use kc_model::{Group, GroupId, GroupName, Organization, Realm, RealmContext, User, UserId};
+use kc_storage::GroupParent;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use super::organizations::{self, OrganizationPath};
+use super::{realm_route, users};
+use crate::error::AdminError;
+use crate::request::AdminRequest;
+use crate::vocabulary::{capture, segment, tag};
+
+/// What groups belong to, as the admin API reaches it: the realm, or one of its organizations.
+/// Each owner sees only its own groups, and only its own members join them.
+#[async_trait]
+pub(super) trait GroupOwner: Send + Sync + Sized + 'static {
+    /// The path parameters naming an owner.
+    type Path: DeserializeOwned + Send + 'static;
+    /// Route segments between the realm and the owner's groups.
+    const PREFIX: &'static [&'static str];
+    /// The collection, below [`Self::PREFIX`], of the users whose memberships the owner manages.
+    const USERS: &'static str;
+    /// The OpenAPI tag of the owner's group operations.
+    const TAG: &'static str;
+    /// The OpenAPI tag of its members' group memberships.
+    const MEMBERS_TAG: &'static str;
+
+    async fn load<P: Send + Sync>(
+        request: &AdminRequest<P>,
+        path: Self::Path,
+    ) -> Result<Self, AdminError>;
+
+    /// The parent of the owner's top-level groups.
+    fn root(&self) -> GroupParent;
+
+    /// A new top-level group of the owner.
+    fn group(&self, id: GroupId, realm: RealmContext, name: GroupName) -> Group;
+
+    fn owns(&self, group: &Group) -> bool;
+
+    /// The owner's resource path below the realm, as recorded in admin events.
+    fn resource(&self) -> Vec<String>;
+
+    /// The user `id`, if the owner manages the user's memberships.
+    async fn member<P: Send + Sync>(
+        &self,
+        request: &AdminRequest<P>,
+        id: UserId,
+    ) -> Result<User, AdminError>;
+}
+
+/// The realm itself names no owner beyond the realm in the path.
+#[derive(Debug, Deserialize)]
+pub(super) struct RealmOwnerPath {}
+
+#[async_trait]
+impl GroupOwner for Realm {
+    type Path = RealmOwnerPath;
+    const PREFIX: &'static [&'static str] = &[];
+    const USERS: &'static str = segment::USERS;
+    const TAG: &'static str = tag::GROUPS;
+    const MEMBERS_TAG: &'static str = tag::USERS;
+
+    async fn load<P: Send + Sync>(
+        request: &AdminRequest<P>,
+        _: RealmOwnerPath,
+    ) -> Result<Self, AdminError> {
+        Ok(request.realm.clone())
+    }
+
+    fn root(&self) -> GroupParent {
+        GroupParent::Realm
+    }
+
+    fn group(&self, id: GroupId, realm: RealmContext, name: GroupName) -> Group {
+        Group::new(id, realm, name)
+    }
+
+    fn owns(&self, group: &Group) -> bool {
+        group.organization_id.is_none()
+    }
+
+    fn resource(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    async fn member<P: Send + Sync>(
+        &self,
+        request: &AdminRequest<P>,
+        id: UserId,
+    ) -> Result<User, AdminError> {
+        users::find(request, id).await
+    }
+}
+
+#[async_trait]
+impl GroupOwner for Organization {
+    type Path = OrganizationPath;
+    const PREFIX: &'static [&'static str] = &[segment::ORGANIZATIONS, capture::ORGANIZATION];
+    const USERS: &'static str = segment::MEMBERS;
+    const TAG: &'static str = tag::ORGANIZATIONS;
+    const MEMBERS_TAG: &'static str = tag::ORGANIZATIONS;
+
+    async fn load<P: Send + Sync>(
+        request: &AdminRequest<P>,
+        path: OrganizationPath,
+    ) -> Result<Self, AdminError> {
+        organizations::find(request, path.organization).await
+    }
+
+    fn root(&self) -> GroupParent {
+        GroupParent::Organization(self.id)
+    }
+
+    fn group(&self, id: GroupId, realm: RealmContext, name: GroupName) -> Group {
+        Group::new(id, realm, name).in_organization(self.id)
+    }
+
+    fn owns(&self, group: &Group) -> bool {
+        group.organization_id == Some(self.id)
+    }
+
+    fn resource(&self) -> Vec<String> {
+        vec![segment::ORGANIZATIONS.to_owned(), self.id.to_string()]
+    }
+
+    /// Only members of the organization.
+    async fn member<P: Send + Sync>(
+        &self,
+        request: &AdminRequest<P>,
+        id: UserId,
+    ) -> Result<User, AdminError> {
+        let user = users::find(request, id).await?;
+        request
+            .tx
+            .organizations()
+            .membership(request.context(), self.id, user.id)
+            .await?
+            .map(|_| user)
+            .ok_or_else(AdminError::not_found)
+    }
+}
+
+/// `/admin/v1/realms/{realm}`, the owner's prefix, then `rest`.
+pub(super) fn owner_route<O: GroupOwner>(rest: &[&str]) -> String {
+    realm_route(&[O::PREFIX, rest].concat())
+}
+
+/// The resource path of `owner` below the realm, followed by `rest`.
+pub(super) fn owner_path<O: GroupOwner>(owner: &O, rest: &[&str]) -> Vec<String> {
+    owner
+        .resource()
+        .into_iter()
+        .chain(rest.iter().map(ToString::to_string))
+        .collect()
+}

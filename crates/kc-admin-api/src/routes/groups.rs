@@ -7,7 +7,7 @@ use kc_storage::{GroupParent, Page};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::realm_route;
+use super::group_owners::{GroupOwner, owner_path, owner_route};
 use super::roles::{RolePath, find_any as find_role};
 use crate::api::{Api, Doc, get, put};
 use crate::error::{AdminError, FieldError};
@@ -15,7 +15,7 @@ use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::vocabulary::{capture, field, segment, tag};
+use crate::vocabulary::{capture, field, segment};
 
 const UNKNOWN_PARENT: &str = "unknown group";
 
@@ -30,17 +30,138 @@ struct PathLookup {
     path: String,
 }
 
-/// The realm group at a path such as `engineering/backend`, with its path.
-async fn by_path(
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct GroupFilter {
+    /// Case-insensitive substring of the name.
+    search: Option<String>,
+}
+
+pub(super) fn routes<O: GroupOwner>() -> Api {
+    let group =
+        |rest: &[&str]| owner_route::<O>(&[&[segment::GROUPS, capture::GROUP], rest].concat());
+    Api::new(O::TAG)
+        .route(
+            &owner_route::<O>(&[segment::GROUP_BY_PATH, capture::PATH]),
+            get(
+                by_path::<O>,
+                Doc::new("Read a group by its path").ok::<GroupRepresentation>(),
+            ),
+        )
+        .route(
+            &owner_route::<O>(&[segment::GROUPS]),
+            get(
+                list::<O>,
+                Doc::new("List or search top-level groups")
+                    .query::<GroupFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<GroupRepresentation>>(),
+            )
+            .post(
+                create::<O>,
+                Doc::new("Create a group")
+                    .body::<GroupRepresentation>()
+                    .created::<GroupRepresentation>(),
+            ),
+        )
+        .route(
+            &group(&[]),
+            get(
+                read::<O>,
+                Doc::new("Read a group").ok::<GroupRepresentation>(),
+            )
+            .put(
+                update::<O>,
+                Doc::new("Update or move a group")
+                    .body::<GroupRepresentation>()
+                    .ok::<GroupRepresentation>(),
+            )
+            .delete(
+                remove::<O>,
+                Doc::new("Delete a group with its subgroups").no_content(),
+            ),
+        )
+        .route(
+            &group(&[segment::CHILDREN]),
+            get(
+                children::<O>,
+                Doc::new("List a group's subgroups")
+                    .query::<GroupFilter>()
+                    .query::<PageParams>()
+                    .ok::<Paged<GroupRepresentation>>(),
+            ),
+        )
+        .route(
+            &group(&[segment::MEMBERS]),
+            get(
+                members::<O>,
+                Doc::new("List a group's members")
+                    .query::<PageParams>()
+                    .ok::<Paged<UserRepresentation>>(),
+            ),
+        )
+        .route(
+            &group(&[segment::ROLE_MAPPINGS]),
+            get(
+                role_mappings::<O>,
+                Doc::new("List the roles granted to the group").ok::<Vec<RoleRepresentation>>(),
+            ),
+        )
+        .route(
+            &group(&[segment::ROLE_MAPPINGS, capture::ROLE]),
+            put(
+                grant_role::<O>,
+                Doc::new("Grant a role to the group").no_content(),
+            )
+            .delete(
+                revoke_role::<O>,
+                Doc::new("Revoke a role from the group").no_content(),
+            ),
+        )
+}
+
+/// The group `id` of `owner`.
+pub(super) async fn find<O: GroupOwner, P>(
+    request: &AdminRequest<P>,
+    owner: &O,
+    id: GroupId,
+) -> Result<Group, AdminError> {
+    request
+        .tx
+        .groups()
+        .get(request.context(), id)
+        .await?
+        .filter(|group| owner.owns(group))
+        .ok_or_else(AdminError::not_found)
+}
+
+/// Fails unless the parent a representation names is a group of `owner`.
+async fn check_parent<O: GroupOwner, P>(
+    request: &AdminRequest<P>,
+    owner: &O,
+    body: &GroupRepresentation,
+) -> Result<(), AdminError> {
+    match body.parent_id {
+        None => Ok(()),
+        Some(parent) => find(request, owner, parent).await.map(|_| ()).map_err(|_| {
+            AdminError::validation(vec![FieldError::new(field::PARENT_ID, UNKNOWN_PARENT)])
+        }),
+    }
+}
+
+/// The group at a path such as `engineering/backend`, with its path.
+async fn by_path<O: GroupOwner>(
     request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(lookup): Ids<PathLookup>,
 ) -> Result<Json<GroupRepresentation>, AdminError> {
+    let owner = O::load(&request, owner).await?;
     let names: Vec<&str> = lookup
         .path
         .split(GROUP_PATH)
         .filter(|name| !name.is_empty())
         .collect();
-    let group = descend(&request, GroupParent::Realm, &names)
+    let group = descend(&request, owner.root(), &names)
         .await?
         .ok_or_else(AdminError::not_found)?;
     request.close().await?;
@@ -79,128 +200,20 @@ fn descend<'a, P: Send + Sync>(
     })
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-struct GroupFilter {
-    /// Case-insensitive substring of the name.
-    search: Option<String>,
-}
-
-pub(super) fn routes() -> Api {
-    let group = |rest: &[&str]| realm_route(&[&[segment::GROUPS, capture::GROUP], rest].concat());
-    Api::new(tag::GROUPS)
-        .route(
-            &realm_route(&[segment::GROUP_BY_PATH, capture::PATH]),
-            get(
-                by_path,
-                Doc::new("Read a group by its path").ok::<GroupRepresentation>(),
-            ),
-        )
-        .route(
-            &realm_route(&[segment::GROUPS]),
-            get(
-                list,
-                Doc::new("List or search top-level groups")
-                    .query::<GroupFilter>()
-                    .query::<PageParams>()
-                    .ok::<Paged<GroupRepresentation>>(),
-            )
-            .post(
-                create,
-                Doc::new("Create a group")
-                    .body::<GroupRepresentation>()
-                    .created::<GroupRepresentation>(),
-            ),
-        )
-        .route(
-            &group(&[]),
-            get(read, Doc::new("Read a group").ok::<GroupRepresentation>())
-                .put(
-                    update,
-                    Doc::new("Update or move a group")
-                        .body::<GroupRepresentation>()
-                        .ok::<GroupRepresentation>(),
-                )
-                .delete(
-                    remove,
-                    Doc::new("Delete a group with its subgroups").no_content(),
-                ),
-        )
-        .route(
-            &group(&[segment::CHILDREN]),
-            get(
-                children,
-                Doc::new("List a group's subgroups")
-                    .query::<GroupFilter>()
-                    .query::<PageParams>()
-                    .ok::<Paged<GroupRepresentation>>(),
-            ),
-        )
-        .route(
-            &group(&[segment::MEMBERS]),
-            get(
-                members,
-                Doc::new("List a group's members")
-                    .query::<PageParams>()
-                    .ok::<Paged<UserRepresentation>>(),
-            ),
-        )
-        .route(
-            &group(&[segment::ROLE_MAPPINGS]),
-            get(
-                role_mappings,
-                Doc::new("List the roles granted to the group").ok::<Vec<RoleRepresentation>>(),
-            ),
-        )
-        .route(
-            &group(&[segment::ROLE_MAPPINGS, capture::ROLE]),
-            put(
-                grant_role,
-                Doc::new("Grant a role to the group").no_content(),
-            )
-            .delete(
-                revoke_role,
-                Doc::new("Revoke a role from the group").no_content(),
-            ),
-        )
-}
-
-/// The realm group `id`; organization groups are managed with their organization.
-pub(super) async fn find<P>(request: &AdminRequest<P>, id: GroupId) -> Result<Group, AdminError> {
-    request
-        .tx
-        .groups()
-        .get(request.context(), id)
-        .await?
-        .filter(|group| group.organization_id.is_none())
-        .ok_or_else(AdminError::not_found)
-}
-
-/// Fails unless the parent a representation names is a realm group.
-async fn check_parent<P>(
-    request: &AdminRequest<P>,
-    body: &GroupRepresentation,
-) -> Result<(), AdminError> {
-    match body.parent_id {
-        None => Ok(()),
-        Some(parent) => find(request, parent).await.map(|_| ()).map_err(|_| {
-            AdminError::validation(vec![FieldError::new(field::PARENT_ID, UNKNOWN_PARENT)])
-        }),
-    }
-}
-
-async fn list(
+async fn list<O: GroupOwner>(
     request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
     Params(filter): Params<GroupFilter>,
     Params(page): Params<PageParams>,
 ) -> Result<Json<Paged<GroupRepresentation>>, AdminError> {
     let paging = page.paging()?;
+    let owner = O::load(&request, owner).await?;
     let groups = request
         .tx
         .groups()
         .list_children(
             request.context(),
-            GroupParent::Realm,
+            owner.root(),
             filter.search.as_deref(),
             paging.probe(),
         )
@@ -211,12 +224,14 @@ async fn list(
     ))
 }
 
-async fn create(
+async fn create<O: GroupOwner>(
     request: AdminRequest<ManageUsers>,
+    Ids(owner): Ids<O::Path>,
     Body(body): Body<GroupRepresentation>,
 ) -> Result<(StatusCode, Json<GroupRepresentation>), AdminError> {
-    check_parent(&request, &body).await?;
-    let base = Group::new(GroupId::generate(), request.context(), body.name.clone());
+    let owner = O::load(&request, owner).await?;
+    check_parent(&request, &owner, &body).await?;
+    let base = owner.group(GroupId::generate(), request.context(), body.name.clone());
     let group = request.tx.groups().create(body.apply(base)).await?;
     let path = request
         .tx
@@ -225,17 +240,22 @@ async fn create(
         .await?;
     let representation = GroupRepresentation::from(&group).with_path(path);
     let id = group.id.to_string();
-    let change = Change::create(AdminResource::Group, &[segment::GROUPS, &id])
-        .with_representation(&representation);
+    let change = Change::create(
+        AdminResource::Group,
+        &owner_path(&owner, &[segment::GROUPS, &id]),
+    )
+    .with_representation(&representation);
     request.commit([change]).await?;
     Ok((StatusCode::CREATED, Json(representation)))
 }
 
-async fn read(
+async fn read<O: GroupOwner>(
     request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<Json<GroupRepresentation>, AdminError> {
-    let group = find(&request, path.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let group = find(&request, &owner, path.group).await?;
     let group_path = request
         .tx
         .groups()
@@ -248,13 +268,15 @@ async fn read(
 }
 
 /// Renames or moves the group; moving it below itself or a descendant is a conflict.
-async fn update(
+async fn update<O: GroupOwner>(
     request: AdminRequest<ManageUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Body(body): Body<GroupRepresentation>,
 ) -> Result<Json<GroupRepresentation>, AdminError> {
-    let existing = find(&request, path.group).await?;
-    check_parent(&request, &body).await?;
+    let owner = O::load(&request, owner).await?;
+    let existing = find(&request, &owner, path.group).await?;
+    check_parent(&request, &owner, &body).await?;
     let group = request.tx.groups().update(body.apply(existing)).await?;
     let group_path = request
         .tx
@@ -263,37 +285,47 @@ async fn update(
         .await?;
     let representation = GroupRepresentation::from(&group).with_path(group_path);
     let id = group.id.to_string();
-    let change = Change::update(AdminResource::Group, &[segment::GROUPS, &id])
-        .with_representation(&representation);
+    let change = Change::update(
+        AdminResource::Group,
+        &owner_path(&owner, &[segment::GROUPS, &id]),
+    )
+    .with_representation(&representation);
     request.commit([change]).await?;
     Ok(Json(representation))
 }
 
 /// Also deletes subgroups and memberships.
-async fn remove(
+async fn remove<O: GroupOwner>(
     request: AdminRequest<ManageUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<StatusCode, AdminError> {
-    let group = find(&request, path.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let group = find(&request, &owner, path.group).await?;
     request
         .tx
         .groups()
         .delete(request.context(), group.id)
         .await?;
     let id = group.id.to_string();
-    let change = Change::delete(AdminResource::Group, &[segment::GROUPS, &id]);
+    let change = Change::delete(
+        AdminResource::Group,
+        &owner_path(&owner, &[segment::GROUPS, &id]),
+    );
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn children(
+async fn children<O: GroupOwner>(
     request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Params(filter): Params<GroupFilter>,
     Params(page): Params<PageParams>,
 ) -> Result<Json<Paged<GroupRepresentation>>, AdminError> {
     let paging = page.paging()?;
-    let group = find(&request, path.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let group = find(&request, &owner, path.group).await?;
     let children = request
         .tx
         .groups()
@@ -311,13 +343,15 @@ async fn children(
 }
 
 /// Direct members, sorted by username.
-async fn members(
+async fn members<O: GroupOwner>(
     request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Params(page): Params<PageParams>,
 ) -> Result<Json<Paged<UserRepresentation>>, AdminError> {
     let paging = page.paging()?;
-    let group = find(&request, path.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let group = find(&request, &owner, path.group).await?;
     let members = request
         .tx
         .users()
@@ -330,11 +364,13 @@ async fn members(
 }
 
 /// Roles granted to members of the group and of its subgroups.
-async fn role_mappings(
+async fn role_mappings<O: GroupOwner>(
     request: AdminRequest<ViewUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
-    let group = find(&request, path.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let group = find(&request, &owner, path.group).await?;
     let roles = request
         .tx
         .roles()
@@ -345,12 +381,14 @@ async fn role_mappings(
 }
 
 /// Idempotent.
-async fn grant_role(
+async fn grant_role<O: GroupOwner>(
     request: AdminRequest<ManageUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Ids(role): Ids<RolePath>,
 ) -> Result<StatusCode, AdminError> {
-    let group = find(&request, path.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let group = find(&request, &owner, path.group).await?;
     let role = find_role(&request, role.role).await?;
     let (group_id, role_id) = (group.id.to_string(), role.id.to_string());
     request
@@ -360,18 +398,23 @@ async fn grant_role(
         .await?;
     let change = Change::create(
         AdminResource::RoleMapping,
-        &[segment::GROUPS, &group_id, segment::ROLE_MAPPINGS, &role_id],
+        &owner_path(
+            &owner,
+            &[segment::GROUPS, &group_id, segment::ROLE_MAPPINGS, &role_id],
+        ),
     );
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn revoke_role(
+async fn revoke_role<O: GroupOwner>(
     request: AdminRequest<ManageUsers>,
+    Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Ids(role): Ids<RolePath>,
 ) -> Result<StatusCode, AdminError> {
-    let group = find(&request, path.group).await?;
+    let owner = O::load(&request, owner).await?;
+    let group = find(&request, &owner, path.group).await?;
     if !group.role_mappings.contains(&role.role) {
         return Err(AdminError::not_found());
     }
@@ -392,7 +435,10 @@ async fn revoke_role(
         .await?;
     let change = Change::delete(
         AdminResource::RoleMapping,
-        &[segment::GROUPS, &group_id, segment::ROLE_MAPPINGS, &role_id],
+        &owner_path(
+            &owner,
+            &[segment::GROUPS, &group_id, segment::ROLE_MAPPINGS, &role_id],
+        ),
     );
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)

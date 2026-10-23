@@ -599,7 +599,7 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
 
 - [ ] Admin API: organizations, domains (verified flag), members (managed/unmanaged), linked
       IdPs (domain, redirect on e-mail match), organization groups, export/import
-      *(organizations, domains, linked IdPs and members done; organization groups and
+      *(organizations, domains, linked IdPs, members and organization groups done;
       export/import open)*
 - [ ] Invitations: create, resend, revoke, list by status; `org-invite` action token; accepting
       registers or links the user and adds membership

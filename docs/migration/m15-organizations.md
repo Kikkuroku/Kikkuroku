@@ -16,7 +16,38 @@ hard isolation layer; a tenant owns realms, a realm holds organizations.
 | `GET /organizations/{id}/members` (`search`, `exact`, `membershipType`, `first`, `max`) | `GET /organizations/{id}/members`: `{"user", "membershipType"}`, sorted by user id, paged; `view-users`; no filters yet |
 | `DELETE /organizations/{id}/members/{member}` | same |
 | `GET /organizations/members/{member}/organizations` | `GET /users/{id}/organizations`, sorted by name; `view-users` |
+| `PUT /organizations/{id}/members/{member}/membership-type` | not done yet; adding a member again with another type is a 409 |
 | `/organizations/{id}/members/invite-user`, `invite-existing-user` | not done yet |
+
+## Organization groups
+
+Groups of an organization use the same handlers as realm groups, below
+`/organizations/{id}`; an owner (the realm or one organization) decides which groups a route
+sees and which users may join them.
+
+| Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}/organizations/{id}`) |
+|----------|-----------------------------------------------|
+| `GET /groups` (`search`, `q`, `exact`, `populateHierarchy`, `subGroupsCount`, `briefRepresentation`) | `GET /groups` (`search`, paged): top-level groups |
+| `POST /groups` (with an `id`: moves the group to the top level), `POST /groups/{group}/children` | `POST /groups`, with `parentId` for subgroups; moving is a `PUT` with another `parentId`, as for realm groups |
+| `GET/PUT/DELETE /groups/{group}`, `GET /groups/{group}/children` | same |
+| `GET /groups/group-by-path/{path}` | `GET /group-by-path/{path}` |
+| `/groups/{group}/role-mappings/realm`, `.../clients/{client}` | `GET /groups/{group}/role-mappings`, `PUT/DELETE .../role-mappings/{role}`, realm and client roles alike |
+| `GET /groups/{group}/members` | same, by username, paged |
+| `PUT/DELETE /groups/{group}/members/{user}` (400 for non-members, 409 when already in the group) | `PUT/DELETE /members/{user}/groups/{group}`, as `/users/{id}/groups/{group}` for realm groups; 404 for users who are not members, joining is idempotent |
+| `GET /members/{member}/groups` | same, with paths |
+
+- Realm group routes never show organization groups, and an organization's routes show only
+  its own groups. A group, parent or member of another owner is a 404 (a foreign `parentId` a
+  field error), so the same names may exist in the realm and in every organization.
+- Organization groups take shared realm and client roles; their members hold them like the
+  roles of realm groups (`/users/{id}/role-mappings/effective`, tokens).
+- Keycloak checks `view-organizations`/`manage-organizations` (or `manage-realm`) plus user
+  permissions. Here groups and memberships are user administration (`view-users`/
+  `manage-users`) for realm and organization groups alike; dedicated organization roles come
+  with delegated organization administrators.
+- Admin events use `Group`, `GroupMembership` and `RoleMapping` with paths below
+  `organizations/{id}/`, where Keycloak has `ORGANIZATION_GROUP` and
+  `ORGANIZATION_GROUP_MEMBERSHIP`.
 
 ## Semantics
 
@@ -47,8 +78,8 @@ hard isolation layer; a tenant owns realms, a realm holds organizations.
 
 ## Not done yet
 
-- Organization groups and their role mappings, invitations, delegated organization
-  administrators, organization-owned roles.
+- Invitations, delegated organization administrators with `view-`/`manage-organizations`,
+  organization-owned roles, changing a member's membership type.
 - Identity-first routing by e-mail domain, brokered logins adding members, the `organization`
   scope forms and selection page.
 - An IdP linked to at most one organization is not enforced yet.
