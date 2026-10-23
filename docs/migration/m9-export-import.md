@@ -11,34 +11,64 @@ API's representations, in which entities refer to each other by natural keys onl
 | References by id (`id`, `containerId`) or by name, depending on the member | references by natural key only: scope names, `clientId`s, role names (`{"realm": [...], "clients": {"<clientId>": [...]}}`, or `{"client"?, "name"}` in mappers), group paths, usernames |
 | Service accounts as users with `serviceAccountClientId` | `clients[].serviceAccountRoles`; the account itself follows from the client credentials grant |
 | `POST /admin/realms` with a full representation | `POST /admin/v1/realm-imports` (`ManageRealms` on the tenant), see below |
-| `POST /admin/realms/{realm}/partialImport` with `ifResourceExists: FAIL / SKIP / OVERWRITE` | `?strategy=fail` (default) or `skip`; overwriting is not done yet |
-| Imported ids kept from the export | ids derived from the realm and the natural key (UUID v5), so an import is repeatable |
+| `POST /admin/realms/{realm}/partialImport` with `ifResourceExists: FAIL / SKIP / OVERWRITE` | `POST /admin/v1/realms/{realm}/imports` with `?strategy=fail` (default), `skip` or `overwrite`, plus `prune` and `dryRun`; it needs `manage-realm`, `manage-clients` and `manage-users` together |
+| Partial import results: `added`, `overwritten`, `skipped` counts and one admin event per resource | `created`, `updated`, `unchanged`, `skipped`, `deleted` lists by natural key; one `ACTION` admin event on the realm (`imports`) with the report |
+| No way to remove what a file no longer holds | `prune=true` deletes what earlier imports created and the document leaves out |
+| Imported ids kept from the export | ids derived from the realm and the natural key (UUID v5), so an import is repeatable and imported entities are recognised later |
 
 ## Importing a realm
 
 `POST /admin/v1/realm-imports` creates the realm from the blueprint with fresh keys and fills it
 with the document in the same transaction, so a failing import leaves nothing behind.
-`?dryRun=true` plans everything against the new realm and keeps nothing. The answer lists what
-was (or would be) created and skipped: `{"realm", "dryRun", "created": [...], "skipped":
-[...]}` with entries such as `{"kind": "role", "client": "web", "name": "editor"}`.
+`POST /admin/v1/realms/{realm}/imports` writes a document into an existing realm, also in one
+transaction. `?dryRun=true` plans everything and keeps nothing. The answer lists what was (or
+would be) done: `{"realm", "dryRun", "created", "updated", "unchanged", "skipped", "deleted"}`
+with entries such as `{"kind": "role", "client": "web", "name": "editor"}` (the realm's settings
+are `{"kind": "realm", "name"}`). An import that changes nothing records no admin event.
 
-1. `Snapshot::load` reads what the document can refer to or collide with: client scopes, clients,
-   roles, group paths, the users it names and the enabled required actions.
-2. `plan(document, snapshot, strategy, now)` is pure. It selects the new entities, derives their
-   ids, resolves every reference against the realm's and the new entities, and builds each
-   entity through the admin API representation's `apply`, so imports validate like the admin
-   API does (user profile, required actions, client settings, claim paths). Every error is
-   reported at once on its path in the document, e.g. `clients[1].roles[0].composites` with the
-   unknown role in `parameters`.
-3. `apply` performs the steps in dependency order: client scopes, realm roles, clients and their
-   roles, service accounts, then composites and scope mappings once every role exists, then
-   groups (parents first) and users with passwords, role mappings and memberships.
+1. `Snapshot::load` reads what the document can refer to, collide with or leave out: client
+   scopes, clients, roles and realm groups as they are stored, the users the document names,
+   the service accounts of the clients it names with their roles, and the enabled required
+   actions.
+2. `plan(document, snapshot, policy, now)` is pure. It selects the entities the import writes,
+   derives the ids of new ones, resolves every reference against the realm's entities that stay
+   and the imported ones, and builds each entity through the admin API representation's
+   `apply`, so imports validate like the admin API does (user profile, required actions, client
+   settings, claim paths). Every error is reported at once on its path in the document, e.g.
+   `clients[1].roles[0].composites` with the unknown role in `parameters`. Each written entity
+   knows the realm's entity it replaces, so an overwrite equal to what is stored is reported as
+   `unchanged` and takes no step.
+3. `apply` performs the steps in dependency order: the realm's settings, new client scopes,
+   realm roles, clients and their roles, then composites, scope mappings and overwritten
+   entities once every role exists, then the clients' service accounts with their roles, groups
+   (parents first) and users with passwords, role mappings and memberships, and the deletions
+   last.
 
 Rules:
 - `fail` refuses a document entity whose key the realm holds; `skip` keeps the realm's entity and
-  leaves out what the document nests below it (a client's roles, a group's subgroups). Keys must
-  not repeat within the document. A new realm already holds the blueprint's clients
-  (`realm-management`, `admin-cli`), roles and scopes, so documents naming them need `skip`.
+  leaves out what the document nests below it (a client's roles, a group's subgroups);
+  `overwrite` replaces it with the document's, keeping its id. Keys must not repeat within the
+  document. A new realm already holds the blueprint's clients (`realm-management`, `admin-cli`),
+  roles and scopes, so documents naming them need `skip` or `overwrite`.
+- Overwriting converges an entity to the document: its settings, protocol mappers, scope
+  mappings, composites and group role mappings become the document's, an overwritten client's
+  roles are overwritten or created, and its service account gains and loses roles until it holds
+  the document's `serviceAccountRoles`. What a document cannot say stays: a client's browser flow
+  override and revocation time, its client scopes when the document leaves `clientScopes` out
+  (a new client gets the realm's defaults), and a service account when the client stops using the
+  client credentials grant (as in the admin API). The realm's settings (`displayName`, `enabled`,
+  `tlsRequired`, `organizationsEnabled`) are overwritten only with `overwrite`; with `fail` and
+  `skip` the `realm` member only has to name the realm, if it names one at all.
+- Users are never overwritten: with `overwrite`, users the realm holds are skipped. Their
+  passwords, roles and memberships change at runtime and belong to the admin API.
+- `prune=true` deletes client scopes, realm roles, clients (with their roles and service
+  account), roles of overwritten clients, and groups that the document leaves out, but only
+  those an import created: an entity whose id is the one derived from its natural key. The
+  blueprint's entities, everything created through the admin API, and entities renamed since
+  their import always stay, and so does what the document nests below an entity it skips. A
+  group is deleted only with all of its subgroups, so a group holding a subgroup created
+  otherwise stays. Users are never deleted. A document referring to an entity the import
+  deletes is refused like one naming an unknown entity.
 - A client authenticating with a secret must carry it (`{"method": "client_secret", "secret"}`,
   at least 32 characters); imports never generate secrets nobody would see. Unlike the admin
   API's representation, a document keeps the secret when it is written.
@@ -52,8 +82,7 @@ Rules:
 
 ## Not done yet
 
-YAML documents and their JSON Schema, export (and with it secret hashes for clients), importing
-into an existing realm (partial import with an authorization of its own), updates and
-`overwrite`/prune, users in batches, realm settings beyond `RealmRepresentation`, identity
-providers, flows, organizations, the startup import directory and `kc-server export|import`,
-tenant export.
+YAML documents and their JSON Schema, export (and with it secret hashes for clients), users in
+batches, realm settings beyond `RealmRepresentation`, identity providers, flows, organizations,
+the startup import directory and `kc-server export|import`, tenant export, and the compatibility
+profile's `partialImport` on top of `imports`.

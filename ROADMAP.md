@@ -403,14 +403,15 @@ Needs: M8 (representations).
 - [ ] JSON Schema generated from the types (`schemars`), published with the docs
 - [ ] Export: configuration, optionally users (credential hashes, consents, links, memberships)
       streamed in pages; secrets excluded unless explicitly requested
-- [ ] Import planning (pure): parse → resolve references → plan of creates/updates/deletes;
-      dry run prints the plan — creates with derived ids and dry runs are done
+- [x] Import planning (pure): parse → resolve references → plan of creates/updates/deletes;
+      dry run prints the plan
 - [ ] Import apply: configuration in one transaction, users in batches; strategies fail / skip /
-      overwrite, optional prune (converge to the document) — one transaction with fail / skip
-      is done
+      overwrite, optional prune (converge to the document) — one transaction with every
+      strategy and pruning of imported entities is done; users in batches are not
 - [ ] Startup import directory (idempotent) and `kc-server export|import` subcommands
 - [ ] Admin endpoints: realm export, partial import with strategy — importing a new realm
-      (`POST /admin/v1/realm-imports`) is done
+      (`POST /admin/v1/realm-imports`) and into an existing one
+      (`POST /admin/v1/realms/{realm}/imports`) is done
 - [ ] Tenant export/import (all realms) for moving tenants between clusters
 - [ ] Tests: round trip (export → import into empty realm → equal export), blueprint import;
       fuzz target for the importer

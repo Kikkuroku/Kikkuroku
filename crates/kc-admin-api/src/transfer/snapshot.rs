@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use futures::{TryStreamExt, stream};
 use kc_model::{
-    Alias, ClientId, ClientIdentifier, ClientScopeId, Group, GroupId, GroupName, Realm,
+    Alias, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName, Realm, Role,
     RoleContainer, RoleId, RoleName, ScopeName, UserId, Username,
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction};
@@ -15,18 +15,28 @@ pub type GroupPath = Vec<GroupName>;
 /// A role by its client's `clientId` (none for realm roles) and its name.
 pub type RoleKey = (Option<ClientIdentifier>, RoleName);
 
-/// What a realm holds that a document can refer to or collide with, by natural key. Users are
-/// only those a document names.
+/// What a realm holds that a document can refer to, collide with or leave out, by natural key.
+/// Users are only those a document names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub realm: Realm,
-    pub scopes: BTreeMap<ScopeName, ClientScopeId>,
-    pub clients: BTreeMap<ClientIdentifier, ClientId>,
-    pub roles: BTreeMap<RoleKey, RoleId>,
-    pub groups: BTreeMap<GroupPath, GroupId>,
+    pub scopes: BTreeMap<ScopeName, ClientScope>,
+    pub clients: BTreeMap<ClientIdentifier, Client>,
+    pub roles: BTreeMap<RoleKey, Role>,
+    /// Realm groups; organizations' groups are not part of documents.
+    pub groups: BTreeMap<GroupPath, Group>,
     pub users: BTreeMap<Username, UserId>,
+    /// The service accounts of the clients a document names.
+    pub service_accounts: BTreeMap<ClientId, ServiceAccount>,
     /// Aliases of the realm's enabled required actions.
     pub enabled_actions: BTreeSet<Alias>,
+}
+
+/// A client's service account with the roles granted to it directly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceAccount {
+    pub user: UserId,
+    pub roles: BTreeSet<RoleId>,
 }
 
 impl Snapshot {
@@ -42,38 +52,59 @@ impl Snapshot {
             .list(ctx)
             .await?
             .into_iter()
-            .map(|scope| (scope.name, scope.id))
+            .map(|scope| (scope.name.clone(), scope))
             .collect();
-        let clients: BTreeMap<ClientIdentifier, ClientId> = tx
+        let clients: BTreeMap<ClientIdentifier, Client> = tx
             .clients()
             .search(ctx, &ClientQuery::default(), Page::ALL)
             .await?
             .into_iter()
-            .map(|client| (client.client_id, client.id))
+            .map(|client| (client.client_id.clone(), client))
             .collect();
-        let containers = [(None, RoleContainer::Realm)].into_iter().chain(
-            clients
-                .iter()
-                .map(|(client_id, id)| (Some(client_id.clone()), RoleContainer::Client(*id))),
-        );
+        let containers = [(None, RoleContainer::Realm)]
+            .into_iter()
+            .chain(clients.iter().map(|(client_id, client)| {
+                (Some(client_id.clone()), RoleContainer::Client(client.id))
+            }));
         let roles = stream::iter(containers.map(Ok))
             .and_then(|(owner, container)| async move {
                 let roles = tx.roles().list(ctx, container, None, Page::ALL).await?;
                 Ok(roles
                     .into_iter()
-                    .map(move |role| ((owner.clone(), role.name), role.id)))
+                    .map(move |role| ((owner.clone(), role.name.clone()), role)))
             })
             .try_fold(BTreeMap::new(), |all, roles| async move {
                 Ok(all.into_iter().chain(roles).collect())
             })
             .await?;
-        let groups = group_paths(&tx.groups().search(ctx, "", Page::ALL).await?);
+        let groups = group_paths(tx.groups().search(ctx, "", Page::ALL).await?);
         let users = stream::iter(document.users.iter().map(|user| Ok(&user.username)))
             .and_then(|username| async move {
                 let user = tx.users().get_by_username(ctx, username).await?;
                 Ok(user.map(|user| (user.username, user.id)))
             })
             .try_filter_map(|user| async move { Ok(user) })
+            .try_collect()
+            .await?;
+        let named = document
+            .clients
+            .iter()
+            .filter_map(|named| clients.get(&named.client_id).map(|client| client.id));
+        let service_accounts = stream::iter(named.map(Ok))
+            .and_then(|client| async move {
+                let Some(user) = tx.users().get_service_account(ctx, client).await? else {
+                    return Ok(None);
+                };
+                let roles = tx.users().role_mappings(ctx, user.id).await?;
+                Ok(Some((
+                    client,
+                    ServiceAccount {
+                        user: user.id,
+                        roles,
+                    },
+                )))
+            })
+            .try_filter_map(|account| async move { Ok(account) })
             .try_collect()
             .await?;
         let enabled_actions = tx
@@ -91,23 +122,35 @@ impl Snapshot {
             roles,
             groups,
             users,
+            service_accounts,
             enabled_actions,
         })
     }
 }
 
-/// The path of every group whose ancestors are all among `groups`.
-pub fn group_paths(groups: &[Group]) -> BTreeMap<GroupPath, GroupId> {
-    let by_id: BTreeMap<GroupId, &Group> = groups.iter().map(|group| (group.id, group)).collect();
-    groups
-        .iter()
-        .filter_map(|group| path_of(&by_id, group, groups.len()).map(|path| (path, group.id)))
+/// Every group of `groups` whose ancestors are all among them, by path.
+pub fn group_paths(groups: Vec<Group>) -> BTreeMap<GroupPath, Group> {
+    let paths: Vec<Option<GroupPath>> = {
+        let by_id: BTreeMap<_, &Group> = groups.iter().map(|group| (group.id, group)).collect();
+        groups
+            .iter()
+            .map(|group| path_of(&by_id, group, groups.len()))
+            .collect()
+    };
+    paths
+        .into_iter()
+        .zip(groups)
+        .filter_map(|(path, group)| path.map(|path| (path, group)))
         .collect()
 }
 
 /// Names from the root to `group`; `None` when an ancestor is missing or the parents form a
 /// cycle (more than `limit` steps).
-fn path_of(by_id: &BTreeMap<GroupId, &Group>, group: &Group, limit: usize) -> Option<GroupPath> {
+fn path_of(
+    by_id: &BTreeMap<kc_model::GroupId, &Group>,
+    group: &Group,
+    limit: usize,
+) -> Option<GroupPath> {
     let ancestry = std::iter::successors(Some(Some(group)), |current| {
         current.and_then(|group| group.parent_id.map(|parent| by_id.get(&parent).copied()))
     })
@@ -125,7 +168,7 @@ fn path_of(by_id: &BTreeMap<GroupId, &Group>, group: &Group, limit: usize) -> Op
 
 #[cfg(test)]
 mod tests {
-    use kc_model::{RealmId, TenantContext, TenantId};
+    use kc_model::{GroupId, RealmId, TenantContext, TenantId};
 
     use super::*;
 
@@ -146,9 +189,11 @@ mod tests {
         let staff = group("staff", None);
         let leads = group("leads", Some(staff.id));
         let orphan = group("orphan", Some(GroupId::generate()));
-        let paths = group_paths(&[leads.clone(), staff.clone(), orphan]);
-        let found: Vec<(Vec<&str>, GroupId)> =
-            paths.iter().map(|(path, id)| (names(path), *id)).collect();
+        let paths = group_paths(vec![leads.clone(), staff.clone(), orphan]);
+        let found: Vec<(Vec<&str>, GroupId)> = paths
+            .iter()
+            .map(|(path, group)| (names(path), group.id))
+            .collect();
         assert_eq!(
             found,
             [

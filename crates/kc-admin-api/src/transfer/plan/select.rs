@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
-use kc_model::{GroupId, RealmId};
+use kc_model::{Group, GroupId, RealmId};
 
-use super::{Entry, ImportStrategy, derived_name, display_path, indexed};
+use super::{Entry, ImportStrategy, display_path, ids, indexed};
 use crate::error::{FieldError, FieldErrors};
 use crate::transfer::document::GroupDocument;
 use crate::transfer::snapshot::GroupPath;
-use crate::vocabulary::{derivation, document as member};
+use crate::vocabulary::{document as member, separator};
 
 const DUPLICATE: &str = "appears more than once in the document";
 const EXISTS: &str = "already exists in the realm";
@@ -14,8 +14,8 @@ const EXISTS: &str = "already exists in the realm";
 /// Document entities split by what the import does with them.
 #[derive(Debug)]
 pub(super) struct Selected<I> {
-    /// New to the realm, to be created.
-    pub(super) fresh: Vec<I>,
+    /// Written by the import: new to the realm, or replacing the realm's entity.
+    pub(super) imported: Vec<I>,
     pub(super) skipped: Vec<Entry>,
     pub(super) errors: FieldErrors,
 }
@@ -23,9 +23,19 @@ pub(super) struct Selected<I> {
 impl<I> Selected<I> {
     fn merge(self, other: Self) -> Self {
         Self {
-            fresh: self.fresh.into_iter().chain(other.fresh).collect(),
+            imported: self.imported.into_iter().chain(other.imported).collect(),
             skipped: self.skipped.into_iter().chain(other.skipped).collect(),
             errors: self.errors.into_iter().chain(other.errors).collect(),
+        }
+    }
+}
+
+impl<I> Default for Selected<I> {
+    fn default() -> Self {
+        Self {
+            imported: Vec::new(),
+            skipped: Vec::new(),
+            errors: Vec::new(),
         }
     }
 }
@@ -39,8 +49,28 @@ pub(super) struct Judge<'k, K> {
     pub(super) strategy: ImportStrategy,
 }
 
-/// The items of the list at `field` that are new, each with its field; items the realm holds
-/// are skipped or refused by the strategy, and repeated keys are refused.
+/// What an import does with one item of a list.
+enum Verdict {
+    Import,
+    Skip(Entry),
+    Refuse(&'static str),
+}
+
+impl<K> Judge<'_, K> {
+    fn verdict(&self, key: &K, repeated: bool) -> Verdict {
+        if repeated {
+            return Verdict::Refuse(DUPLICATE);
+        }
+        match (self.strategy, (self.exists)(key)) {
+            (_, false) | (ImportStrategy::Overwrite, true) => Verdict::Import,
+            (ImportStrategy::Skip, true) => Verdict::Skip((self.entry)(key)),
+            (ImportStrategy::Fail, true) => Verdict::Refuse(EXISTS),
+        }
+    }
+}
+
+/// The items of the list at `field` the import writes, each with its field; items the realm
+/// holds are overwritten, skipped or refused by the strategy, and repeated keys are refused.
 pub(super) fn select<'a, T, K: Ord>(
     items: &'a [T],
     field: &str,
@@ -54,46 +84,34 @@ pub(super) fn select<'a, T, K: Ord>(
         .rev()
         .map(|(index, key)| (key, index))
         .collect();
-    let judged: Vec<(String, &T, &K, bool)> = items
+    items
         .iter()
         .zip(&keys)
         .enumerate()
-        .map(|(index, (item, key))| (indexed(field, index), item, key, first[key] != index))
-        .collect();
-    let error = |field: &str, message: &str| {
-        FieldError::new(
-            [field, crate::vocabulary::separator::FIELD, judge.key_member].concat(),
-            message,
-        )
-    };
-    Selected {
-        fresh: judged
-            .iter()
-            .filter(|(_, _, key, repeated)| !repeated && !(judge.exists)(key))
-            .map(|(field, item, _, _)| (field.clone(), *item))
-            .collect(),
-        skipped: judged
-            .iter()
-            .filter(|(_, _, key, repeated)| {
-                !repeated && (judge.exists)(key) && judge.strategy == ImportStrategy::Skip
-            })
-            .map(|(_, _, key, _)| (judge.entry)(key))
-            .collect(),
-        errors: judged
-            .iter()
-            .filter_map(|(field, _, key, repeated)| {
-                if *repeated {
-                    Some(error(field, DUPLICATE))
-                } else {
-                    ((judge.exists)(key) && judge.strategy == ImportStrategy::Fail)
-                        .then(|| error(field, EXISTS))
-                }
-            })
-            .collect(),
-    }
+        .map(|(index, (item, key))| {
+            let at = indexed(field, index);
+            match judge.verdict(key, first[key] != index) {
+                Verdict::Import => Selected {
+                    imported: vec![(at, item)],
+                    ..Selected::default()
+                },
+                Verdict::Skip(entry) => Selected {
+                    skipped: vec![entry],
+                    ..Selected::default()
+                },
+                Verdict::Refuse(message) => Selected {
+                    errors: vec![FieldError::new(
+                        [at.as_str(), separator::FIELD, judge.key_member].concat(),
+                        message,
+                    )],
+                    ..Selected::default()
+                },
+            }
+        })
+        .fold(Selected::default(), Selected::merge)
 }
 
-/// A new group of the document, with the id it gets.
+/// A group of the document the import writes, with the id it has or gets.
 #[derive(Debug)]
 pub(super) struct GroupInput<'a> {
     pub(super) field: String,
@@ -103,15 +121,15 @@ pub(super) struct GroupInput<'a> {
     pub(super) document: &'a GroupDocument,
 }
 
-/// Where groups are selected: the realm's group paths and the import strategy.
+/// Where groups are selected: the realm's groups by path and the import strategy.
 pub(super) struct GroupScope<'a> {
     pub(super) realm: RealmId,
-    pub(super) existing: &'a BTreeMap<GroupPath, GroupId>,
+    pub(super) existing: &'a BTreeMap<GroupPath, Group>,
     pub(super) strategy: ImportStrategy,
 }
 
-/// The new groups of the tree `groups` at `field` below `parent`, parents first. A group the
-/// realm holds is skipped or refused with everything below it.
+/// The groups of the tree `groups` at `field` below `parent` the import writes, parents first.
+/// A group the realm holds is overwritten, or skipped or refused with everything below it.
 pub(super) fn select_groups<'a>(
     groups: &'a [GroupDocument],
     field: &str,
@@ -138,27 +156,23 @@ pub(super) fn select_groups<'a>(
     };
     let level = select(groups, field, path_of, &judge);
     let base = Selected {
-        fresh: Vec::new(),
+        imported: Vec::new(),
         skipped: level.skipped,
         errors: level.errors,
     };
     level
-        .fresh
+        .imported
         .into_iter()
         .map(|(field, document)| {
             let path = path_of(document);
-            let id = GroupId::derived(
-                parent.map_or(*scope.realm.as_uuid(), |(_, id)| *id.as_uuid()),
-                &derived_name(derivation::GROUP, document.name.as_str()),
+            let parent_id = parent.map(|(_, id)| id);
+            let id = scope.existing.get(&path).map_or_else(
+                || ids::group(scope.realm, parent_id, &document.name),
+                |group| group.id,
             );
             let below = select_groups(
                 &document.sub_groups,
-                &[
-                    field.as_str(),
-                    crate::vocabulary::separator::FIELD,
-                    member::SUB_GROUPS,
-                ]
-                .concat(),
+                &[field.as_str(), separator::FIELD, member::SUB_GROUPS].concat(),
                 Some((&path, id)),
                 scope,
             );
@@ -166,11 +180,11 @@ pub(super) fn select_groups<'a>(
                 field,
                 path,
                 id,
-                parent: parent.map(|(_, id)| id),
+                parent: parent_id,
                 document,
             };
             Selected {
-                fresh: [input].into_iter().chain(below.fresh).collect(),
+                imported: [input].into_iter().chain(below.imported).collect(),
                 skipped: below.skipped,
                 errors: below.errors,
             }

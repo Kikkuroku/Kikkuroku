@@ -1,0 +1,54 @@
+//! Ids of imported entities, derived from their realm (or owner) and natural key: the same
+//! document imported twice yields the same ids, and an entity whose id is its derived one is
+//! known to come from an import.
+
+use kc_model::{
+    ClientId, ClientIdentifier, ClientScopeId, CredentialId, GroupId, GroupName, RealmId,
+    RoleContainer, RoleId, RoleName, ScopeName, UserId, Username,
+};
+
+use crate::vocabulary::derivation;
+
+pub(super) fn scope(realm: RealmId, name: &ScopeName) -> ClientScopeId {
+    ClientScopeId::derived(realm, &named(derivation::CLIENT_SCOPE, name.as_str()))
+}
+
+/// A realm role, or a role of the client `container` names.
+pub(super) fn role(realm: RealmId, container: RoleContainer, name: &RoleName) -> RoleId {
+    match container {
+        RoleContainer::Realm => {
+            RoleId::derived(realm, &named(derivation::REALM_ROLE, name.as_str()))
+        }
+        RoleContainer::Client(client) => {
+            RoleId::derived(client, &named(derivation::CLIENT_ROLE, name.as_str()))
+        }
+    }
+}
+
+pub(super) fn client(realm: RealmId, client_id: &ClientIdentifier) -> ClientId {
+    ClientId::derived(realm, &named(derivation::CLIENT, client_id.as_str()))
+}
+
+/// A group below `parent`, or a top-level group.
+pub(super) fn group(realm: RealmId, parent: Option<GroupId>, name: &GroupName) -> GroupId {
+    GroupId::derived(
+        parent.map_or(*realm.as_uuid(), |parent| *parent.as_uuid()),
+        &named(derivation::GROUP, name.as_str()),
+    )
+}
+
+pub(super) fn user(realm: RealmId, username: &Username) -> UserId {
+    UserId::derived(realm, &named(derivation::USER, username.as_str()))
+}
+
+pub(super) fn service_account(client: ClientId) -> UserId {
+    UserId::derived(client, derivation::SERVICE_ACCOUNT)
+}
+
+pub(super) fn password(user: UserId) -> CredentialId {
+    CredentialId::derived(user, derivation::PASSWORD)
+}
+
+fn named(namespace: &str, key: &str) -> String {
+    [namespace, derivation::SEPARATOR, key].concat()
+}
