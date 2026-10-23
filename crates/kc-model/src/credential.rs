@@ -111,6 +111,11 @@ impl CredentialKind {
             Self::PasswordHistory => None,
         }
     }
+
+    /// Whether a credential of this kind signs the user in on its own (a first factor).
+    pub const fn first_factor(self) -> bool {
+        matches!(self, Self::Password | Self::Passkey)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

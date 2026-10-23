@@ -12,6 +12,7 @@ use kc_oidc::Params;
 
 use crate::error::LoginResult;
 use crate::identity::sso_session;
+use crate::membership;
 use crate::service::{Browser, Login, LoginService, Outcome, failure_code, with_note};
 use crate::vocabulary::{event_error, note};
 
@@ -82,6 +83,7 @@ impl LoginService {
             .await?
         {
             Arrival::SignedIn(user) => {
+                membership::join_through(browser, &provider, &user).await?;
                 let session = signed_in(session, &user, &identity, browser.issuer.now)?;
                 Box::pin(self.proceed(browser, &client, session, sso, None)).await
             }
@@ -120,6 +122,7 @@ impl LoginService {
             .broker
             .link(context(browser), &provider, identity, user.clone())
             .await?;
+        membership::join_through(browser, &provider, &user).await?;
         let session = signed_in(
             without_pending_link(session),
             &user,

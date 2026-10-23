@@ -46,7 +46,6 @@ pub(crate) mod mapper {
 /// Sub-flows of the built-in authentication flows.
 pub(crate) mod sub_flow {
     pub(crate) const ORGANIZATION: &str = "organization";
-    pub(crate) const CONDITIONAL_ORGANIZATION: &str = "conditional organization";
     pub(crate) const FORMS: &str = "forms";
     pub(crate) const CONDITIONAL_SECOND_FACTOR: &str = "conditional 2fa";
     pub(crate) const REGISTRATION_FORM: &str = "registration form";

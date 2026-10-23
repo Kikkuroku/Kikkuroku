@@ -48,6 +48,14 @@ impl OrganizationScope {
         })
     }
 
+    /// The alias of the one organization the scope names, if it names one.
+    pub fn named(&self) -> Option<&str> {
+        match self {
+            Self::Aliases(aliases) if aliases.len() == 1 => aliases.first().map(String::as_str),
+            Self::Any | Self::Aliases(_) | Self::All => None,
+        }
+    }
+
     /// Which of `memberships`, the user's enabled organizations, the token is about.
     pub fn resolve(&self, memberships: Vec<Organization>) -> Resolution {
         match self {

@@ -3,7 +3,7 @@ use std::net::IpAddr;
 
 use chrono::TimeDelta;
 use kc_authn::level::{Achievement, FlowLevels, SsoDecision};
-use kc_authn::vocabulary::field;
+use kc_authn::vocabulary::{field, note as authn_note};
 use kc_authn::{
     ActionsResult, AuthError, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
     Message, Notification, Page, Redirect, RequiredActions, Run,
@@ -15,16 +15,17 @@ use kc_model::realm::RememberMe;
 use kc_model::{
     AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
-    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, StringMap, Timestamp, User,
-    UserId, UserSession, UserSessionId,
+    ClientScope, EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, StringMap,
+    Timestamp, User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
     resolve, validate,
 };
 use kc_oidc::grant::{decide_device, pending_device};
+use kc_oidc::organization::OrganizationScope;
 use kc_oidc::vocabulary::param;
-use kc_oidc::{Issuer, Params, Reason};
+use kc_oidc::{GrantedScopes, Issuer, Params, Reason, ScopeRequest};
 use kc_storage::TenantTransaction;
 use url::Url;
 
@@ -371,6 +372,9 @@ impl LoginService {
             Err(err) => return Ok(refused(browser, err)),
         };
         let realm_scopes = browser.tx.client_scopes().list(context).await?;
+        let hint = client
+            .as_ref()
+            .and_then(|client| organization_hint(client, realm_scopes.clone(), &params));
         let request = match validate(client.as_ref(), realm_scopes, &params) {
             Ok(request) => request,
             Err(err) => return Ok(refused(browser, err)),
@@ -405,13 +409,14 @@ impl LoginService {
                 now,
             )
             .with_requested_level(requested_level);
+            let session = hinted(session, hint);
             let login = Box::pin(self.silently(browser, &client, session, sso)).await?;
             return Ok(login.with_binding(new_binding));
         }
         let session = browser
             .tx
             .authentication_sessions()
-            .create(
+            .create(hinted(
                 AuthenticationSession::new(
                     AuthenticationSessionId::generate(),
                     context,
@@ -422,7 +427,8 @@ impl LoginService {
                     browser.login_expiry(),
                 )
                 .with_requested_level(requested_level),
-            )
+                hint,
+            ))
             .await?;
         let login = self.proceed(browser, &client, session, sso, None).await?;
         let restart = restart_cookie(
@@ -1068,6 +1074,27 @@ impl LoginService {
             .await?;
         let identity = identity_of(browser, &user_session)?;
         Ok((user_session, identity))
+    }
+}
+
+/// The alias of the one organization the request's organization scope names, which
+/// identity-first login routes by.
+fn organization_hint(
+    client: &Client,
+    realm_scopes: Vec<ClientScope>,
+    params: &Params,
+) -> Option<String> {
+    let request = ScopeRequest::parse(params.get(param::SCOPE));
+    let granted = GrantedScopes::grant(client, realm_scopes, &request).ok()?;
+    OrganizationScope::of(&granted, &request)?
+        .named()
+        .map(str::to_owned)
+}
+
+fn hinted(session: AuthenticationSession, hint: Option<String>) -> AuthenticationSession {
+    match hint {
+        Some(alias) => with_value(session, authn_note::ORGANIZATION_HINT, &alias),
+        None => session,
     }
 }
 

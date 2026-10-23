@@ -421,7 +421,8 @@ async fn signed_in_browsers_go_straight_to_joining() {
     let f = Fixture::new().await;
     let started = f.authorize(&Jar::default()).await;
     let jar = Jar::default().absorb(&started);
-    let signed_in = f.submit(&jar, &started, &credentials("jane")).await;
+    let named = f.submit(&jar, &started, &[(field::USERNAME, "jane")]).await;
+    let signed_in = f.submit(&jar, &named, &credentials("jane")).await;
     let jar = jar.absorb(&signed_in);
     assert!(jar.identity.is_some());
 

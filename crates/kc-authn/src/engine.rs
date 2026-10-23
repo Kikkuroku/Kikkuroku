@@ -728,6 +728,12 @@ fn after_outcome(state: State, step: &FlowStep, outcome: Outcome) -> (State, Nex
             state.with_status(step, StepStatus::Attempted),
             Next::Continue,
         ),
+        Outcome::Passed { notes } => (
+            state
+                .with_notes(notes)
+                .with_status(step, StepStatus::Attempted),
+            Next::Continue,
+        ),
     }
 }
 

@@ -281,6 +281,33 @@ impl OrganizationRepository for PgTenantTransaction {
         self.find_one(KIND, query(condition), organization).await
     }
 
+    async fn linked_to(
+        &self,
+        realm: RealmContext,
+        provider: IdentityProviderId,
+    ) -> StorageResult<Vec<Organization>> {
+        let scope = self.scope(realm, KIND)?;
+        let linking = select(&[OrganizationIdentityProviders::OrganizationId])
+            .cond_where(matching(
+                scope,
+                [(
+                    OrganizationIdentityProviders::IdentityProviderId,
+                    uuid(provider),
+                )],
+            ))
+            .to_owned();
+        let condition =
+            scoped::<Organizations>(scope).add(col(Organizations::Id).in_subquery(linking));
+        self.find_all(
+            KIND,
+            query(condition)
+                .order_by_expr(byte_order(col(Organizations::Name)), Order::Asc)
+                .to_owned(),
+            organization,
+        )
+        .await
+    }
+
     async fn search(
         &self,
         realm: RealmContext,

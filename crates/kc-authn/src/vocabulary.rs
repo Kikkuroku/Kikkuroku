@@ -87,6 +87,10 @@ pub mod note {
     /// The hashes of the recovery codes shown, separated by
     /// [`CONFIG_LIST_SEPARATOR`](super::CONFIG_LIST_SEPARATOR).
     pub const RECOVERY_CODES: &str = "recovery-codes";
+    /// The name the user gave a step that passed them on; later forms fill it in.
+    pub const USERNAME_HINT: &str = "username-hint";
+    /// The alias of the organization the authorization request names.
+    pub const ORGANIZATION_HINT: &str = "organization-hint";
 }
 
 /// Name the id of the user a registration creates is derived under from its authentication

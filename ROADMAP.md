@@ -607,9 +607,10 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
 - [x] Invitations: create, resend, revoke, list by status; `org-invite` action token; accepting
       registers or links the user and adds membership
 - [ ] Organization authenticator (identity-first): resolve by e-mail domain or requested
-      organization, redirect to the linked IdP, show only the organization's IdPs
-- [ ] Brokered logins through an organization IdP add membership; managed member lifecycle
-      *(removing a managed member or its organization deletes the user)*
+      organization, redirect to the linked IdP, show only the organization's IdPs *(routing by
+      the requested organization, the domain or the user's only organization to the home or
+      the domain's provider is done; login pages list no providers yet)*
+- [x] Brokered logins through an organization IdP add membership; managed member lifecycle
 - [x] `organization` scope forms (`organization`, `organization:<alias>`, `organization:*`),
       selection page for several memberships, `organization` claim mapper (+ group membership)
 - [ ] Member e-mail domain validation in the user profile

@@ -41,6 +41,9 @@ pub enum Outcome {
     Failure(Failure),
     /// Did not apply; the flow goes on without it.
     Attempted,
+    /// Did not apply; the flow goes on without it, keeping `notes` for later steps (e.g. the
+    /// name the user gave).
+    Passed { notes: StringMap },
 }
 
 /// Where a step sends the browser instead of showing a page.

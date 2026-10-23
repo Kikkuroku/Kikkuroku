@@ -1,8 +1,8 @@
 use chrono::Duration;
 use kc_model::{
-    ClientId, InvitationStatus, InvitationTarget, MembershipType, Organization, OrganizationAdmin,
-    OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
-    OrganizationMember, UserId,
+    ClientId, IdentityProviderId, IdentityProviderLink, InvitationStatus, InvitationTarget,
+    MembershipType, Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
+    OrganizationInvitation, OrganizationInvitationId, OrganizationMember, UserId,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -24,6 +24,36 @@ pub async fn organizations(store: &dyn Store) {
         .create(f.organization("Globex", "globex"))
         .await
         .unwrap();
+    let corp = tx
+        .identity_providers()
+        .create(f.provider("corp"))
+        .await
+        .unwrap();
+    let initech = organizations
+        .create(
+            f.organization("Initech", "initech")
+                .with_identity_provider(corp.id, IdentityProviderLink::default()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        organizations
+            .linked_to(f.realm, corp.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|o| o.id)
+            .collect::<Vec<_>>(),
+        [initech.id]
+    );
+    assert_eq!(
+        organizations
+            .linked_to(f.realm, IdentityProviderId::generate())
+            .await
+            .unwrap(),
+        Vec::<Organization>::new()
+    );
+    assert!(organizations.delete(f.realm, initech.id).await.unwrap());
     assert_kind(
         organizations.create(f.organization("Other", "acme")).await,
         ErrorKind::Duplicate,

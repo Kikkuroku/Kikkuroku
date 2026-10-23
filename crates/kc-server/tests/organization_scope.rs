@@ -236,8 +236,8 @@ async fn post_form(
     .await
 }
 
-/// `username` signs in to `spa` asking for `scope`; the response to the credentials and the
-/// browser's cookies.
+/// `username` signs in to `spa` asking for `scope`, naming themselves on the identity-first page
+/// and then giving their password; the response to the credentials and the browser's cookies.
 async fn sign_in(app: &Router, scope: &str, username: &str) -> (Response, Vec<String>) {
     sign_in_to(app, "spa", scope, username).await
 }
@@ -267,9 +267,11 @@ async fn sign_in_to(
     .await;
     assert_eq!(page.status, StatusCode::OK, "{}", page.body);
     let jar = cookies(&page);
+    let named = post_form(app, &page, &jar, &[("username", username)]).await;
+    assert_eq!(named.status, StatusCode::OK, "{}", named.body);
     let answered = post_form(
         app,
-        &page,
+        &named,
         &jar,
         &[("username", username), ("password", PASSWORD)],
     )

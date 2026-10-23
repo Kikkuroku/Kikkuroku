@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
-    Alias, DomainName, EntityKind, MembershipType, Organization, OrganizationId,
-    OrganizationMember, RealmContext, RealmId, UserId,
+    Alias, DomainName, EntityKind, IdentityProviderId, MembershipType, Organization,
+    OrganizationId, OrganizationMember, RealmContext, RealmId, UserId,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{OrganizationRepository, Page, StorageError, StorageResult};
@@ -184,6 +184,21 @@ impl OrganizationRepository for MemoryTenantTransaction {
                 .values()
                 .find(|o| o.realm_id == realm && o.domains.contains_key(domain))
                 .cloned()
+        }))
+    }
+
+    async fn linked_to(
+        &self,
+        realm: RealmContext,
+        provider: IdentityProviderId,
+    ) -> StorageResult<Vec<Organization>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let linking = state
+                .organizations
+                .values()
+                .filter(|o| o.realm_id == realm && o.identity_providers.contains_key(&provider));
+            sorted_by(linking, |o| &o.name).cloned().collect()
         }))
     }
 
