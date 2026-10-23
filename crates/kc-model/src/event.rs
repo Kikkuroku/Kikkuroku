@@ -184,6 +184,8 @@ pub enum AdminResource {
     Organization,
     /// A user's membership in an organization.
     OrganizationMembership,
+    /// An invitation into an organization.
+    OrganizationInvitation,
     AuthenticationFlow,
     RequiredAction,
     Component,

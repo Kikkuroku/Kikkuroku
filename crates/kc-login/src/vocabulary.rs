@@ -33,6 +33,8 @@ pub mod action_token {
     pub const RESET_CREDENTIALS_TYPE: &str = "reset-credentials+jwt";
     /// `typ` of tokens that let a user complete required actions an administrator chose.
     pub const EXECUTE_ACTIONS_TYPE: &str = "execute-actions+jwt";
+    /// `typ` of tokens that invite into an organization.
+    pub const ORGANIZATION_INVITATION_TYPE: &str = "org-invite+jwt";
     pub const VERIFY_EMAIL: &str = "verify-email";
     pub const RESET_CREDENTIALS: &str = "reset-credentials";
     /// Namespace of the single-use entries that mark tokens as used.

@@ -1,0 +1,7 @@
+{{ msg.organizationInvitationBody | fill(organization, realm.title) }}
+
+{{ link }}
+
+{{ msg.linkExpiration | fill(expiration) }}
+
+{{ msg.organizationInvitationIgnore }}

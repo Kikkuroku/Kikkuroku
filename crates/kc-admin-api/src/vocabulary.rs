@@ -39,6 +39,8 @@ pub mod segment {
     pub const PROVIDERS: &str = "providers";
     pub const ORGANIZATIONS: &str = "organizations";
     pub const ADMINISTRATION: &str = "administration";
+    pub const INVITATIONS: &str = "invitations";
+    pub const RESENDS: &str = "resends";
     pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
@@ -81,6 +83,7 @@ pub mod capture {
     pub const FLOW: &str = "{flow}";
     pub const ACTION: &str = "{action}";
     pub const ORGANIZATION: &str = "{organization}";
+    pub const INVITATION: &str = "{invitation}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
     pub const OPEN: &str = "{";
@@ -163,6 +166,7 @@ pub mod field {
     pub const IDENTITY_PROVIDERS: &str = "identityProviders";
     pub const IDENTITY_PROVIDER: &str = "identityProvider";
     pub const AUTO_REDIRECT: &str = "autoRedirect";
+    pub const REDIRECT_URI: &str = "redirectUri";
 }
 
 /// Members and values of the OpenAPI document.

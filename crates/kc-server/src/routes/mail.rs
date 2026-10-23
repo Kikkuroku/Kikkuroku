@@ -1,5 +1,5 @@
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_email::{Audience, Email, Mailbox};
+use kc_email::{Audience, Email, Mailbox, Notice};
 use kc_login::Mail;
 use kc_model::realm::SmtpSettings;
 use kc_model::{Locale, Realm};
@@ -8,13 +8,48 @@ use kc_storage::TenantTransaction;
 use crate::error::ApiError;
 use crate::state::AppState;
 
+/// The language of pages and e-mails when nothing else decides.
+const DEFAULT_LOCALE: &str = "en";
+
+/// An e-mail to render: its recipient, their language and what it tells them.
+pub(crate) trait Letter: Sync {
+    fn to(&self) -> &kc_model::Email;
+
+    /// The language the recipient chose, when they did.
+    fn locale(&self) -> Option<&Locale>;
+
+    fn notice(&self) -> Notice<'_>;
+}
+
+impl Letter for Mail {
+    fn to(&self) -> &kc_model::Email {
+        &self.to
+    }
+
+    fn locale(&self) -> Option<&Locale> {
+        self.locale.as_ref()
+    }
+
+    fn notice(&self) -> Notice<'_> {
+        Mail::notice(self)
+    }
+}
+
+/// The realm's default language, else the server's.
+pub(crate) fn realm_locale(realm: &Realm) -> Locale {
+    realm.localization.as_ref().map_or_else(
+        || Locale::parse(DEFAULT_LOCALE).expect("the default locale is valid"),
+        |localization| localization.default_locale.clone(),
+    )
+}
+
 /// `mails` rendered with the realm's texts, each in its recipient's language when the realm
 /// supports it, else in `fallback`. Empty when the realm has no mail settings.
-pub(super) async fn compose(
+pub(crate) async fn compose<L: Letter>(
     state: &AppState,
     tx: &dyn TenantTransaction,
     realm: &Realm,
-    mails: &[Mail],
+    mails: &[L],
     fallback: &Locale,
 ) -> Result<Vec<Email>, ApiError> {
     let Some(settings) = realm.email.as_ref().filter(|_| !mails.is_empty()) else {
@@ -28,8 +63,8 @@ pub(super) async fn compose(
     stream::iter(mails)
         .then(|mail| async move {
             let locale = mail
-                .locale
-                .clone()
+                .locale()
+                .cloned()
                 .filter(|locale| match &realm.localization {
                     Some(localization) => localization.supports(locale),
                     None => supported.contains(&locale.as_str()),
@@ -49,7 +84,7 @@ pub(super) async fn compose(
             Ok::<_, ApiError>(match renderer.render(mail.notice(), audience) {
                 Ok(content) => Some(Email::from_realm(
                     settings,
-                    Mailbox::new(mail.to.clone()),
+                    Mailbox::new(mail.to().clone()),
                     content,
                 )),
                 Err(err) => {
@@ -65,7 +100,7 @@ pub(super) async fn compose(
 
 /// Sends `emails` through the realm's mail settings in the background, so that responses take
 /// as long whether they sent an e-mail or not.
-pub(super) fn deliver(state: &AppState, settings: Option<&SmtpSettings>, emails: Vec<Email>) {
+pub(crate) fn deliver(state: &AppState, settings: Option<&SmtpSettings>, emails: Vec<Email>) {
     let Some(settings) = settings.filter(|_| !emails.is_empty()) else {
         return;
     };

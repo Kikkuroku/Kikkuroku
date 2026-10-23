@@ -20,6 +20,12 @@ pub enum Notice<'a> {
     VerifyEmail { link: &'a Url, lifespan: Duration },
     /// Lets the user choose new credentials by opening `link`.
     PasswordReset { link: &'a Url, lifespan: Duration },
+    /// Invites into the organization named `organization`; opening `link` accepts.
+    OrganizationInvitation {
+        organization: &'a str,
+        link: &'a Url,
+        lifespan: Duration,
+    },
     /// Shows an administrator that the realm's mail settings work.
     TestConnection,
 }
@@ -67,13 +73,19 @@ const PASSWORD_RESET: Files = Files {
     html: template::password_reset::HTML,
 };
 
+const ORGANIZATION_INVITATION: Files = Files {
+    subject: template::organization_invitation::SUBJECT,
+    text: template::organization_invitation::TEXT,
+    html: template::organization_invitation::HTML,
+};
+
 const TEST_CONNECTION: Files = Files {
     subject: template::test_connection::SUBJECT,
     text: template::test_connection::TEXT,
     html: template::test_connection::HTML,
 };
 
-const TEMPLATES: [(&str, &str); 10] = [
+const TEMPLATES: [(&str, &str); 13] = [
     (template::BASE, include_str!("../../templates/base.html")),
     (
         template::verify_email::SUBJECT,
@@ -100,6 +112,18 @@ const TEMPLATES: [(&str, &str); 10] = [
         include_str!("../../templates/password-reset/body.html"),
     ),
     (
+        template::organization_invitation::SUBJECT,
+        include_str!("../../templates/organization-invitation/subject.txt"),
+    ),
+    (
+        template::organization_invitation::TEXT,
+        include_str!("../../templates/organization-invitation/body.txt"),
+    ),
+    (
+        template::organization_invitation::HTML,
+        include_str!("../../templates/organization-invitation/body.html"),
+    ),
+    (
         template::test_connection::SUBJECT,
         include_str!("../../templates/test-connection/subject.txt"),
     ),
@@ -123,23 +147,33 @@ impl Notice<'_> {
         match self {
             Self::VerifyEmail { .. } => &VERIFY_EMAIL,
             Self::PasswordReset { .. } => &PASSWORD_RESET,
+            Self::OrganizationInvitation { .. } => &ORGANIZATION_INVITATION,
             Self::TestConnection => &TEST_CONNECTION,
         }
     }
 
     fn link(&self) -> Option<&Url> {
         match self {
-            Self::VerifyEmail { link, .. } | Self::PasswordReset { link, .. } => Some(link),
+            Self::VerifyEmail { link, .. }
+            | Self::PasswordReset { link, .. }
+            | Self::OrganizationInvitation { link, .. } => Some(link),
             Self::TestConnection => None,
         }
     }
 
     fn lifespan(&self) -> Option<Duration> {
         match self {
-            Self::VerifyEmail { lifespan, .. } | Self::PasswordReset { lifespan, .. } => {
-                Some(*lifespan)
-            }
+            Self::VerifyEmail { lifespan, .. }
+            | Self::PasswordReset { lifespan, .. }
+            | Self::OrganizationInvitation { lifespan, .. } => Some(*lifespan),
             Self::TestConnection => None,
+        }
+    }
+
+    fn organization(&self) -> Option<&str> {
+        match self {
+            Self::OrganizationInvitation { organization, .. } => Some(organization),
+            Self::VerifyEmail { .. } | Self::PasswordReset { .. } | Self::TestConnection => None,
         }
     }
 }
@@ -201,6 +235,7 @@ impl EmailRenderer for EmailTemplates {
             msg => messages,
             link => notice.link().map(Url::as_str),
             expiration => expiration,
+            organization => notice.organization(),
         };
         let files = notice.files();
         let subject = HeaderText::new(&self.render_template(files.subject, &base)?);

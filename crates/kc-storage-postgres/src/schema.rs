@@ -120,7 +120,10 @@ realm_tables! {
     RequiredActions { Id, Alias, Name, Priority, Settings }
     RealmDefaultGroups { GroupId }
     RealmDefaultClientScopes { ScopeId, Binding }
-    OrganizationInvitations { Id, OrganizationId, Email, FirstName, LastName, CreatedAt, ExpiresAt }
+    OrganizationInvitations {
+        Id, OrganizationId, Email, FirstName, LastName, ClientId, RedirectUri, CreatedAt,
+        ExpiresAt
+    }
     ClientInitialAccess { Id, CreatedAt, ExpiresAt, Count, Remaining }
     RevokedTokens { TokenId, ExpiresAt }
     LocalizedTexts { Locale, Texts }

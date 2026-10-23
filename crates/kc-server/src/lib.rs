@@ -4,6 +4,7 @@ pub mod bootstrap;
 pub mod config;
 mod context;
 mod error;
+mod invitations;
 pub mod jobs;
 mod jwks;
 mod keys;

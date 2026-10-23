@@ -17,7 +17,9 @@ hard isolation layer; a tenant owns realms, a realm holds organizations.
 | `DELETE /organizations/{id}/members/{member}` | same |
 | `GET /organizations/members/{member}/organizations` | `GET /users/{id}/organizations`, sorted by name; `view-users` |
 | FGAP v2 permissions on single organizations | `PUT /organizations/{id}/members/{user}/administration` (`{"access": "view"\|"manage"}`) makes a member an admin of its organization, `DELETE` ends it; see [Organization admins](#organization-admins) |
-| `/organizations/{id}/members/invite-user`, `invite-existing-user` | not done yet |
+| `POST /organizations/{id}/members/invite-user` (form: `email`, `firstName`, `lastName`, `clientId`), `invite-existing-user` (form: user id) | `POST /organizations/{id}/invitations` (`{"email", "firstName"?, "lastName"?, "clientId", "redirectUri"?}`) for new and existing users alike; see [Invitations](#invitations) |
+| `GET /organizations/{id}/invitations` (`status`, `email`, `search`, `firstName`, `lastName`, `first`, `max`) | same with `status` (`pending`, `expired`), by e-mail, paged |
+| `GET/DELETE /organizations/{id}/invitations/{invitation}`, `POST .../resend` | `GET/DELETE /organizations/{id}/invitations/{invitation}`, `POST .../resends` |
 
 ## Organization groups
 
@@ -80,6 +82,35 @@ their organization from their application, with tokens of the realm itself:
   without full scope do not carry it. Tokens of the admin realms never do.
 - The administration ends with the membership. Admin events record the admin as the actor.
 
+## Invitations
+
+An invitation names an e-mail address, optionally a name, and its target: a client of the
+realm and one of that client's redirect URIs, where the invitee lands after joining (the given
+`redirectUri`, else the organization's `redirectUrl` when the client has it, else the client's
+only redirect URI; anything else is a field error). Keycloak defaults to the `account` console
+and resolves the target from the client's base URL; there is no account console yet, and only
+registered redirect URIs are trusted.
+
+- Making an invitation needs `manage-organizations` or a `manage` admin of the organization:
+  inviting is how organization admins bring people in, since they cannot add existing users.
+  The invitee decides by accepting.
+- It is refused (409) while the realm has organizations off, the organization is disabled,
+  the address belongs to a member already, or the address has a pending invitation (resend it
+  instead). An expired invitation for the address is replaced.
+- Invitations last as long as action links an administrator sends
+  (`tokens.actionTokens.adminIssuedSeconds`); resending renews pending and expired ones alike.
+  Revoking deletes the invitation, which makes its links useless.
+- The admin API hands invitations to an `InvitationDelivery` port after the commit. The server
+  mails them through the realm's mail settings, in the invitee's language when they have an
+  account, with the template `organization-invitation`; a realm without mail settings refuses
+  invitations (409), as does an admin API without a delivery.
+- The mailed link carries an `org-invite+jwt` token (HS512, like action tokens): the issuer,
+  the client (`azp`), the organization (`org`) and the invitation (`inv`), expiring with the
+  invitation. It holds no user and no address: the stored invitation is the authority, so
+  revoking or accepting it ends every link. Keycloak's token names the user or the address.
+- Admin events use the resource `OrganizationInvitation`: `create`, `delete`, and `action` on
+  `.../invitations/{id}/resends`. Keycloak records `ORGANIZATION_MEMBERSHIP` actions.
+
 ## Semantics
 
 - Creating an organization is refused (409) while the realm has `organizationsEnabled` off.
@@ -107,8 +138,9 @@ their organization from their application, with tokens of the realm itself:
 
 ## Not done yet
 
-- Invitations, organization-owned roles, creating users as members of an organization (so
-  organization admins can onboard people without `manage-users`).
+- Accepting invitations: opening the link, signing in or registering with the invited address,
+  confirming, and joining.
+- Organization-owned roles.
 - Identity-first routing by e-mail domain, brokered logins adding members, the `organization`
   scope forms and selection page.
 - An IdP linked to at most one organization is not enforced yet.

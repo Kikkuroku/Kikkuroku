@@ -12,6 +12,7 @@ use kc_storage::Store;
 
 use crate::auth::{AdminAuthorizer, RoleAuthorizer};
 use crate::error::AdminError;
+use crate::invitation::{InvitationDelivery, NoDelivery};
 
 /// How the server addresses tenants and realms. Implemented by the server, which owns tenant
 /// resolution and issuer URLs.
@@ -44,11 +45,12 @@ pub struct AdminState {
     hashing: PasswordHashing,
     backchannel: Arc<dyn BackchannelNotifier>,
     authenticators: Arc<Registry>,
+    invitations: Arc<dyn InvitationDelivery>,
 }
 
 impl AdminState {
-    /// Role-based authorization, no event listeners, the default password hashing and no
-    /// back-channel logout.
+    /// Role-based authorization, no event listeners, the default password hashing, no
+    /// back-channel logout and no delivery of invitations.
     pub fn new(store: Arc<dyn Store>, tenancy: Arc<dyn Tenancy>, keys: Arc<dyn KeySource>) -> Self {
         Self {
             store,
@@ -59,6 +61,16 @@ impl AdminState {
             hashing: PasswordHashing::default(),
             backchannel: Arc::new(NoBackchannel),
             authenticators: Arc::new(builtin::built_in()),
+            invitations: Arc::new(NoDelivery),
+        }
+    }
+
+    /// How organization invitations reach their invitees.
+    #[must_use]
+    pub fn with_invitations(self, invitations: Arc<dyn InvitationDelivery>) -> Self {
+        Self {
+            invitations,
+            ..self
         }
     }
 
@@ -128,6 +140,10 @@ impl AdminState {
 
     pub(crate) fn backchannel(&self) -> Arc<dyn BackchannelNotifier> {
         Arc::clone(&self.backchannel)
+    }
+
+    pub(crate) fn invitations(&self) -> Arc<dyn InvitationDelivery> {
+        Arc::clone(&self.invitations)
     }
 
     /// The enabled tenant called `name`.

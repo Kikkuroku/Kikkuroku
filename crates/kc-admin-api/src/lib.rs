@@ -6,6 +6,7 @@ mod api;
 pub mod auth;
 mod error;
 mod extract;
+pub mod invitation;
 mod openapi;
 mod paging;
 pub mod representation;
