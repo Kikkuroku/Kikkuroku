@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
-    Email, EntityKind, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
-    RealmContext,
+    Email, EntityKind, InvitationTarget, OrganizationId, OrganizationInvitation,
+    OrganizationInvitationId, RealmContext,
 };
 use kc_storage::{OrganizationInvitationRepository, Page, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, parsed, uuid, value};
+use crate::rows::{ensure, id, parsed, url, uuid, value};
 use crate::schema::OrganizationInvitations as Table;
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, insert, matching, scope_fields, select, update,
@@ -19,7 +19,7 @@ use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::OrganizationInvitation;
 
-const COLUMNS: [Table; 9] = [
+const COLUMNS: [Table; 11] = [
     Table::TenantId,
     Table::RealmId,
     Table::Id,
@@ -27,6 +27,8 @@ const COLUMNS: [Table; 9] = [
     Table::Email,
     Table::FirstName,
     Table::LastName,
+    Table::ClientId,
+    Table::RedirectUri,
     Table::CreatedAt,
     Table::ExpiresAt,
 ];
@@ -40,6 +42,10 @@ fn invitation(row: &PgRow) -> OpResult<OrganizationInvitation> {
         email: parsed(row, Table::Email)?,
         first_name: value(row, Table::FirstName)?,
         last_name: value(row, Table::LastName)?,
+        target: InvitationTarget {
+            client_id: id(row, Table::ClientId)?,
+            redirect_uri: url(row, Table::RedirectUri)?,
+        },
         created_at: value(row, Table::CreatedAt)?,
         expires_at: value(row, Table::ExpiresAt)?,
     })
@@ -50,6 +56,14 @@ fn fields(invitation: &OrganizationInvitation) -> Fields<Table> {
         (Table::Email, Expr::val(invitation.email.as_str())),
         (Table::FirstName, Expr::val(invitation.first_name.clone())),
         (Table::LastName, Expr::val(invitation.last_name.clone())),
+        (
+            Table::ClientId,
+            Expr::val(uuid(invitation.target.client_id)),
+        ),
+        (
+            Table::RedirectUri,
+            Expr::val(invitation.target.redirect_uri.as_str()),
+        ),
         (Table::CreatedAt, Expr::val(invitation.created_at)),
         (Table::ExpiresAt, Expr::val(invitation.expires_at)),
     ]

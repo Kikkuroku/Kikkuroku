@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p>{{ msg.organizationInvitationBody | fill(organization, realm.title) }}</p>
+<p><a href="{{ link }}" rel="nofollow">{{ msg.organizationInvitationAction | fill(organization) }}</a></p>
+<p>{{ msg.linkExpiration | fill(expiration) }}</p>
+<p>{{ msg.organizationInvitationIgnore }}</p>
+{% endblock %}

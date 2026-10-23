@@ -1,7 +1,8 @@
 use chrono::Duration;
 use kc_model::{
-    InvitationStatus, MembershipType, Organization, OrganizationAdmin, OrganizationDomain,
-    OrganizationId, OrganizationInvitation, OrganizationInvitationId, OrganizationMember, UserId,
+    ClientId, InvitationStatus, InvitationTarget, MembershipType, Organization, OrganizationAdmin,
+    OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
+    OrganizationMember, UserId,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -223,12 +224,17 @@ pub async fn organization_invitations(store: &dyn Store) {
         .create(f.organization("Globex", "globex"))
         .await
         .unwrap();
+    let target = InvitationTarget {
+        client_id: ClientId::generate(),
+        redirect_uri: parse("https://app.example.com/welcome"),
+    };
     let invite = |organization, email: &str| {
         OrganizationInvitation::new(
             OrganizationInvitationId::generate(),
             f.realm,
             organization,
             parse(email),
+            target.clone(),
             at(),
             at() + Duration::hours(12),
         )
@@ -261,7 +267,15 @@ pub async fn organization_invitations(store: &dyn Store) {
         .get_by_email(f.realm, acme.id, &parse("bob@example.com"))
         .await
         .unwrap();
-    assert_eq!(found.map(|i| i.id), Some(bob.id));
+    assert_eq!(found.as_ref(), Some(&bob));
+    let named = invitations
+        .update(
+            bob.clone()
+                .with_names(Some("Bob".to_owned()), Some("Builder".to_owned())),
+        )
+        .await
+        .unwrap();
+    assert_eq!(invitations.get(f.realm, bob.id).await.unwrap(), Some(named));
     let emails: Vec<String> = invitations
         .list_for_organization(f.realm, acme.id, Page::ALL)
         .await

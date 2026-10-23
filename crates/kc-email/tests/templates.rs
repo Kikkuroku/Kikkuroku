@@ -108,6 +108,37 @@ fn password_reset_emails_carry_the_link() {
 }
 
 #[test]
+fn organization_invitations_name_the_organization() {
+    let link = Url::parse(LINK).unwrap();
+    let invitation = |locale| {
+        render(
+            Notice::OrganizationInvitation {
+                organization: "Acme <Rockets>",
+                link: &link,
+                lifespan: hours(12),
+            },
+            locale,
+        )
+    };
+
+    let english = invitation("en");
+    assert_eq!(
+        english.subject.as_str(),
+        "Invitation to join Acme <Rockets>"
+    );
+    assert!(
+        english
+            .text
+            .contains("You were invited to join Acme <Rockets> on main.")
+    );
+    assert!(english.text.contains(LINK));
+    assert!(english.html.contains("Join Acme &lt;Rockets&gt;</a>"));
+    let polish = invitation("pl");
+    assert_eq!(polish.subject.as_str(), "Zaproszenie do Acme <Rockets>");
+    assert!(polish.text.contains("Link wygaśnie za 12 godzin."));
+}
+
+#[test]
 fn realm_names_are_escaped_in_html_only() {
     let realm = Realm {
         display_name: Some("<b>ACME</b> & Co".to_owned()),

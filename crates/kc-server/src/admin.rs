@@ -13,6 +13,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::bootstrap::MASTER_REALM;
+use crate::invitations::MailedInvitations;
 use crate::paths::{self, param};
 use crate::state::AppState;
 use crate::tenancy::{TenantResolution, UrlTemplate};
@@ -66,7 +67,8 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
             Arc::clone(&state.oidc().keys),
         )
         .with_backchannel(Arc::clone(&state.oidc().backchannel))
-        .with_authenticators(state.oidc().login.engine().registry().clone()),
+        .with_authenticators(state.oidc().login.engine().registry().clone())
+        .with_invitations(Arc::new(MailedInvitations::new(state.clone()))),
     )
 }
 

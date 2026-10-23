@@ -103,19 +103,29 @@ impl<K: ActionKind> ActionToken<K> {
 
     /// The token signed with the realm's HS512 key.
     pub fn sign(&self, issuer: &Issuer<'_>) -> OAuthResult<String> {
-        let key = issuer
-            .keys
-            .signer(KeyAlgorithm::Hs512)
-            .ok_or(Reason::NoSigningKey)?;
-        sign(self, key)
+        signed(self, issuer)
     }
 
     /// The link that opens the token.
     pub fn url(&self, issuer: &Issuer<'_>) -> OAuthResult<Url> {
-        let token = self.sign(issuer)?;
-        Url::parse_with_params(&[issuer.url, link::PATH].concat(), [(link::KEY, token)])
-            .map_err(|_| internal())
+        link_url(self, issuer)
     }
+}
+
+/// `claims` signed with the realm's HS512 key.
+pub(super) fn signed<T: TokenClaims>(claims: &T, issuer: &Issuer<'_>) -> OAuthResult<String> {
+    let key = issuer
+        .keys
+        .signer(KeyAlgorithm::Hs512)
+        .ok_or(Reason::NoSigningKey)?;
+    sign(claims, key)
+}
+
+/// The link to the realm's action endpoint that carries `claims`.
+pub(super) fn link_url<T: TokenClaims>(claims: &T, issuer: &Issuer<'_>) -> OAuthResult<Url> {
+    let token = signed(claims, issuer)?;
+    Url::parse_with_params(&[issuer.url, link::PATH].concat(), [(link::KEY, token)])
+        .map_err(|_| internal())
 }
 
 fn internal() -> OAuthError {

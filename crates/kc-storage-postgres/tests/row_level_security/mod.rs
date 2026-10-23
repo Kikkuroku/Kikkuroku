@@ -199,6 +199,10 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             context,
             organization.id,
             parse("bob@example.com"),
+            kc_model::InvitationTarget {
+                client_id: ClientId::generate(),
+                redirect_uri: parse("https://app.example.com/welcome"),
+            },
             at(),
             at() + Duration::days(1),
         ))

@@ -77,8 +77,8 @@ pub use names::{
     WebOrigin,
 };
 pub use organization::{
-    IdentityProviderLink, InvitationStatus, MembershipType, Organization, OrganizationAdmin,
-    OrganizationDomain, OrganizationInvitation, OrganizationMember,
+    IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,
+    OrganizationAdmin, OrganizationDomain, OrganizationInvitation, OrganizationMember,
 };
 pub use protocol_mapper::{
     Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,

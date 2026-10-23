@@ -18,6 +18,12 @@ pub mod template {
         pub const HTML: &str = "password-reset/body.html";
     }
 
+    pub mod organization_invitation {
+        pub const SUBJECT: &str = "organization-invitation/subject.txt";
+        pub const TEXT: &str = "organization-invitation/body.txt";
+        pub const HTML: &str = "organization-invitation/body.html";
+    }
+
     pub mod test_connection {
         pub const SUBJECT: &str = "test-connection/subject.txt";
         pub const TEXT: &str = "test-connection/body.txt";

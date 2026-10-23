@@ -1,6 +1,7 @@
 //! Action links: e-mailed URLs whose signed, single-use token lets the user do one thing, e.g.
 //! verify their address or reset their credentials.
 
+mod invitation;
 mod kind;
 mod kinds;
 mod open;
@@ -13,6 +14,7 @@ use kc_model::{Alias, Client, Realm, UserId};
 use kc_oidc::{Issuer, OAuthResult};
 use url::Url;
 
+pub use self::invitation::InvitationToken;
 pub use self::kind::{ActionKind, Applied, Continuation, LinkContext};
 pub use self::kinds::{ExecuteActionsLink, ResetCredentialsLink, VerifyEmailLink};
 pub use self::registry::{ActionTokens, VerifiedLink};

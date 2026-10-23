@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use sqlx::postgres::{PgQueryResult, PgRow};
 use sqlx::types::Json;
 use sqlx::{Decode, Postgres, Row, Type};
+use url::Url;
 use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
@@ -65,6 +66,10 @@ where
     T::Error: std::error::Error + Send + Sync + 'static,
 {
     T::try_from(value::<String>(row, column)?).map_err(|error| decode_error(column, error))
+}
+
+pub(crate) fn url(row: &PgRow, column: impl Iden + Copy) -> OpResult<Url> {
+    Url::parse(&value::<String>(row, column)?).map_err(|error| decode_error(column, error))
 }
 
 pub(crate) fn json<T: DeserializeOwned>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T> {

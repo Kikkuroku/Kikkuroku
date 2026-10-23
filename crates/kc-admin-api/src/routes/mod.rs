@@ -5,6 +5,7 @@ mod credentials;
 mod events;
 mod group_owners;
 mod groups;
+mod invitations;
 mod keys;
 mod login_failures;
 mod memberships;
@@ -64,6 +65,7 @@ fn api() -> Api {
         .merge(keys::routes())
         .merge(authentication::routes())
         .merge(organizations::routes())
+        .merge(invitations::routes())
         .merge(groups::routes::<Organization>())
         .merge(memberships::routes::<Organization>())
 }

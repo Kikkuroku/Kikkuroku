@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 use crate::Timestamp;
 use crate::context::{RealmContext, impl_realm_scoped};
-use crate::ids::{OrganizationId, OrganizationInvitationId, RealmId, TenantId};
+use crate::ids::{ClientId, OrganizationId, OrganizationInvitationId, RealmId, TenantId};
 use crate::names::Email;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,8 +15,17 @@ pub struct OrganizationInvitation {
     pub email: Email,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
+    pub target: InvitationTarget,
     pub created_at: Timestamp,
     pub expires_at: Timestamp,
+}
+
+/// Where an invitation leads: the client the invitee signs in to, and the redirect URI of that
+/// client the invitee lands on after joining.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InvitationTarget {
+    pub client_id: ClientId,
+    pub redirect_uri: Url,
 }
 
 impl OrganizationInvitation {
@@ -25,6 +35,7 @@ impl OrganizationInvitation {
         realm: RealmContext,
         organization_id: OrganizationId,
         email: Email,
+        target: InvitationTarget,
         created_at: Timestamp,
         expires_at: Timestamp,
     ) -> Self {
@@ -36,8 +47,18 @@ impl OrganizationInvitation {
             email,
             first_name: None,
             last_name: None,
+            target,
             created_at,
             expires_at,
+        }
+    }
+
+    #[must_use]
+    pub fn with_names(self, first_name: Option<String>, last_name: Option<String>) -> Self {
+        Self {
+            first_name,
+            last_name,
+            ..self
         }
     }
 
@@ -84,6 +105,10 @@ mod tests {
             realm,
             OrganizationId::generate(),
             Email::parse("bob@example.com").unwrap(),
+            InvitationTarget {
+                client_id: ClientId::generate(),
+                redirect_uri: Url::parse("https://app.example.com/welcome").unwrap(),
+            },
             created,
             created + Duration::hours(12),
         );

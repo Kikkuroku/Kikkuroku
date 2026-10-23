@@ -57,7 +57,6 @@ mod accept_language {
 }
 
 const HTTPS: &str = "https";
-const DEFAULT_LOCALE: &str = "en";
 
 /// The browser's cookies relevant to logins.
 pub(super) struct BrowserCookies {
@@ -643,13 +642,7 @@ fn negotiate_locale(
         .filter_map(|tag| tag.trim().split(accept_language::SUBTAG).next())
         .filter_map(|language| Locale::parse(&language.to_ascii_lowercase()).ok())
         .find(supported)
-        .or_else(|| {
-            realm
-                .localization
-                .as_ref()
-                .map(|localization| localization.default_locale.clone())
-        })
-        .unwrap_or_else(|| Locale::parse(DEFAULT_LOCALE).expect("the default locale is valid"))
+        .unwrap_or_else(|| mail::realm_locale(realm))
 }
 
 /// `view` as an HTML response with `status`.
