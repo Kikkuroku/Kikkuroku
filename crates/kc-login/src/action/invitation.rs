@@ -47,4 +47,9 @@ impl InvitationToken {
     pub fn url(&self, issuer: &Issuer<'_>) -> OAuthResult<Url> {
         link_url(self, issuer)
     }
+
+    /// Whether the token is this realm's (`issuer`) and has not expired.
+    pub fn valid_for(&self, issuer: &Issuer<'_>) -> bool {
+        self.iss == issuer.url && self.exp > issuer.now.timestamp()
+    }
 }

@@ -14,9 +14,9 @@ use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
 use kc_model::{
     AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
-    AuthenticationSessionId, AuthorizationRequest, Client, ClientIdentifier, EventId, EventKind,
-    LoginEvent, Prompt, Realm, Secret, SecretHash, Timestamp, User, UserId, UserSession,
-    UserSessionId,
+    AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
+    EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, Timestamp, User, UserId,
+    UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -30,6 +30,7 @@ use url::Url;
 
 use crate::action::ActionTokens;
 use crate::consent;
+use crate::ending::{self, Ready};
 use crate::error::{LoginError, LoginResult};
 use crate::flows::LoginFlow;
 use crate::identity::{identity_cookie, sso_session};
@@ -641,7 +642,8 @@ impl LoginService {
             Ok(identified) => identified,
             Err(login) => return Ok(login),
         };
-        let (session, user, consent_answer) = if session.notes.contains_key(note::CONSENT_PHASE) {
+        let ending = ending::of(&session);
+        let (session, user, answer) = if ending.answering(&session) {
             (session, user, answer)
         } else {
             match self
@@ -668,19 +670,15 @@ impl LoginService {
                 }
             }
         };
-        let login = if session.notes.contains_key(note::END_AFTER_ACTIONS) {
-            browser
-                .tx
-                .authentication_sessions()
-                .delete(browser.realm.context(), session.id)
-                .await?;
-            Login::shown(Outcome::Info {
-                message: Message::AccountUpdated,
-                link: Some(session.request.redirect_uri),
-            })
-        } else {
-            Box::pin(self.conclude(browser, client, session, user, sso, consent_answer)).await?
+        let ready = Ready {
+            browser,
+            client,
+            session,
+            user,
+            sso,
+            answer,
         };
+        let login = Box::pin(ending.end(self, ready)).await?;
         Ok(login.with_event(event))
     }
 
@@ -903,7 +901,7 @@ impl LoginService {
 
     /// Asks for missing consent, then finishes the login. Approving a device is always confirmed
     /// on a consent page, so a link with a user code never approves on its own.
-    async fn conclude(
+    pub(crate) async fn conclude(
         &self,
         browser: Browser<'_>,
         client: &Client,
@@ -958,7 +956,7 @@ impl LoginService {
     }
 
     /// Shows `page` and sends the e-mails `notifications` ask for.
-    async fn show(
+    pub(crate) async fn show(
         &self,
         browser: Browser<'_>,
         client: &Client,
@@ -990,37 +988,15 @@ impl LoginService {
         user: &User,
         sso: Option<&UserSession>,
     ) -> LoginResult<Login> {
-        let broker = broker_session(session);
-        let flow = self.flow(browser, client, LoginFlow::of(session)).await?;
-        let achieved = Achievement::of(&self.levels(&flow)?, sso, session, browser.issuer.now);
-        let acr = client
-            .acr_levels(browser.realm)
-            .acr_of(achieved.level, session.request.acr.values());
-        let completion = Completion {
-            tx: browser.tx,
-            realm: browser.realm,
-            client,
-            session,
-            user,
-            sso,
-            ip_address: browser.ip_address,
-            remember_me: session.notes.contains_key(note::REMEMBER_ME),
-            sign_in: &achieved.sign_in,
-            acr: Some(acr.as_str()),
-            broker: broker.as_ref(),
-            now: browser.issuer.now,
-        };
+        let signing = self.signing(browser, client, session, sso).await?;
+        let completion = signing.completion(browser, client, session, user, sso);
         if let Some(user_code) = session.notes.get(note::DEVICE_USER_CODE) {
             return self
                 .approve_device(browser, client, session, user, &completion, user_code)
                 .await;
         }
         let completed = complete(completion).await?;
-        let identity = Identity {
-            value: identity_cookie(&browser.issuer, &completed.user_session)?,
-            expires_at: completed.user_session.expires_at,
-            persistent: completed.user_session.remember_me,
-        };
+        let identity = identity_of(browser, &completed.user_session)?;
         let event = self
             .event(
                 browser,
@@ -1046,6 +1022,92 @@ impl LoginService {
             mails: Vec::new(),
         })
     }
+}
+
+/// What signing the browser in at the end of a login records: the levels the login reached,
+/// the ACR they map to, and the identity provider session it came through.
+struct Signing {
+    achieved: Achievement,
+    acr: AcrValue,
+    broker: Option<BrokerSession>,
+}
+
+impl Signing {
+    fn completion<'a>(
+        &'a self,
+        browser: Browser<'a>,
+        client: &'a Client,
+        session: &'a AuthenticationSession,
+        user: &'a User,
+        sso: Option<&'a UserSession>,
+    ) -> Completion<'a> {
+        Completion {
+            tx: browser.tx,
+            realm: browser.realm,
+            client,
+            session,
+            user,
+            sso,
+            ip_address: browser.ip_address,
+            remember_me: session.notes.contains_key(note::REMEMBER_ME),
+            sign_in: &self.achieved.sign_in,
+            acr: Some(self.acr.as_str()),
+            broker: self.broker.as_ref(),
+            now: browser.issuer.now,
+        }
+    }
+}
+
+impl LoginService {
+    async fn signing(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: &AuthenticationSession,
+        sso: Option<&UserSession>,
+    ) -> LoginResult<Signing> {
+        let flow = self.flow(browser, client, LoginFlow::of(session)).await?;
+        let achieved = Achievement::of(&self.levels(&flow)?, sso, session, browser.issuer.now);
+        let acr = client
+            .acr_levels(browser.realm)
+            .acr_of(achieved.level, session.request.acr.values());
+        Ok(Signing {
+            achieved,
+            acr,
+            broker: broker_session(session),
+        })
+    }
+
+    /// Signs the browser in as `user` without answering the client and ends the authentication
+    /// session: the single sign-on session, refreshed or new, and the cookie naming it.
+    pub(crate) async fn sign_in(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: &AuthenticationSession,
+        user: &User,
+        sso: Option<&UserSession>,
+    ) -> LoginResult<(UserSession, Identity)> {
+        let signing = self.signing(browser, client, session, sso).await?;
+        let user_session =
+            establish_session(&signing.completion(browser, client, session, user, sso)).await?;
+        browser
+            .tx
+            .authentication_sessions()
+            .delete(browser.realm.context(), session.id)
+            .await?;
+        let identity = identity_of(browser, &user_session)?;
+        Ok((user_session, identity))
+    }
+}
+
+/// The identity cookie naming `user_session`.
+fn identity_of(browser: Browser<'_>, user_session: &UserSession) -> LoginResult<Identity> {
+    Ok(Identity {
+        value: identity_cookie(&browser.issuer, user_session)?,
+        expires_at: user_session.expires_at,
+        persistent: user_session.remember_me,
+    })
 }
 
 /// A session whose user is known, the answer still to process, and the event of identifying

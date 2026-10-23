@@ -239,6 +239,16 @@ async fn invitations_are_mailed_with_a_link_into_the_organization() {
     assert_eq!(claims["inv"], invitation["id"]);
     assert_eq!(claims["azp"], "app");
 
+    let opened = Request::get(link.path().to_owned() + "?" + link.query().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let response = server.app.clone().oneshot(opened).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let page = response.into_body().collect().await.unwrap().to_bytes();
+    let page = String::from_utf8_lossy(&page);
+    assert!(page.contains(r#"name="email""#), "{page}");
+    assert!(page.contains(r#"value="newcomer@example.com""#), "{page}");
+
     let (status, _) = server
         .post(
             &format!(

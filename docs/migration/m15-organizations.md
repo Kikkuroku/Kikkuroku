@@ -111,6 +111,26 @@ registered redirect URIs are trusted.
 - Admin events use the resource `OrganizationInvitation`: `create`, `delete`, and `action` on
   `.../invitations/{id}/resends`. Keycloak records `ORGANIZATION_MEMBERSHIP` actions.
 
+Accepting (Keycloak's `InviteOrgActionTokenHandler` and its registration link):
+
+- Opening the link starts a login for the invitation's client with the invited address as
+  `login_hint`: the registration form, its address filled in, when no account has the address
+  (also when the realm does not offer registration otherwise: the invitation is the permission),
+  else the sign-in. Switching between the two keeps the invitation; a browser that is signed in
+  already goes straight to the question below.
+- Once the flow and the required actions are done, the user must have the invited address;
+  anyone else gets `invitationForAnotherAddressMessage` and the invitation stays. A page asks
+  whether to join the organization, also after a fresh login (Keycloak asks only when the
+  browser was signed in already).
+- Joining adds an unmanaged membership, verifies the invited address (the invitation reached
+  the user there), deletes the invitation, signs the browser in and redirects to the
+  invitation's redirect URI without an authorization code: the application signs the user in
+  as usual, through the new single sign-on session. Declining ends the login and keeps the
+  invitation.
+- Login events `JOIN_ORGANIZATION` and `LOGIN` are recorded (Keycloak: `INVITE_ORG`).
+- Links of revoked, expired or accepted invitations, of disabled organizations or clients, and
+  of realms with organizations off show the expired-link page.
+
 ## Semantics
 
 - Creating an organization is refused (409) while the realm has `organizationsEnabled` off.
@@ -138,8 +158,6 @@ registered redirect URIs are trusted.
 
 ## Not done yet
 
-- Accepting invitations: opening the link, signing in or registering with the invited address,
-  confirming, and joining.
 - Organization-owned roles.
 - Identity-first routing by e-mail domain, brokered logins adding members, the `organization`
   scope forms and selection page.

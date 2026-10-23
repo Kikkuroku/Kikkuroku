@@ -49,6 +49,9 @@ pub(crate) enum PageModel<'a> {
         client: &'a str,
         scopes: &'a [String],
     },
+    JoinOrganization {
+        organization: &'a str,
+    },
     Problem {
         message: &'a str,
     },
@@ -177,6 +180,7 @@ impl<'a> PageModel<'a> {
                 message: key(*message),
             },
             Page::Consent { client, scopes } => Self::Consent { client, scopes },
+            Page::JoinOrganization { organization } => Self::JoinOrganization { organization },
             Page::EmailSent | Page::Terms => Self::Message { message: None },
             Page::VerifyEmail { address, message } => Self::VerifyEmail {
                 address: address.as_str(),

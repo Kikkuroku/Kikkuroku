@@ -154,6 +154,10 @@ pub enum Page {
     },
     /// Asks the user to accept the realm's terms and conditions.
     Terms,
+    /// Asks the user whether to join `organization`, which invited them.
+    JoinOrganization {
+        organization: String,
+    },
     /// The registration form: the profile attributes a new user fills in, the password fields,
     /// and what is wrong with the last submission.
     Register {
@@ -254,6 +258,8 @@ pub enum Message {
     AuthenticatorNotAllowed,
     InvalidRecoveryCode,
     RecoveryCodesNotSaved,
+    /// An invitation is for an e-mail address the signed-in user does not have.
+    InvitationForAnotherAddress,
 }
 
 impl Message {
@@ -285,6 +291,7 @@ impl Message {
             Self::AuthenticatorNotAllowed => message::AUTHENTICATOR_NOT_ALLOWED,
             Self::InvalidRecoveryCode => message::INVALID_RECOVERY_CODE,
             Self::RecoveryCodesNotSaved => message::RECOVERY_CODES_NOT_SAVED,
+            Self::InvitationForAnotherAddress => message::INVITATION_FOR_ANOTHER_ADDRESS,
         }
     }
 }

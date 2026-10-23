@@ -16,6 +16,9 @@ pub mod field {
     /// [`TERMS_ACCEPT`] accepts the terms; anything else declines them.
     pub const TERMS: &str = "terms";
     pub const TERMS_ACCEPT: &str = "accept";
+    /// [`JOIN_ACCEPT`] joins the organization that sent an invitation; anything else declines.
+    pub const JOIN: &str = "join";
+    pub const JOIN_ACCEPT: &str = "accept";
     /// WebAuthn responses, base64url as the browser script fills them in.
     pub const CLIENT_DATA_JSON: &str = "clientDataJSON";
     pub const ATTESTATION_OBJECT: &str = "attestationObject";
@@ -62,6 +65,7 @@ pub mod message {
     pub const AUTHENTICATOR_NOT_ALLOWED: &str = "webauthn-error-registration-not-allowed";
     pub const INVALID_RECOVERY_CODE: &str = "recovery-codes-error-invalid";
     pub const RECOVERY_CODES_NOT_SAVED: &str = "recovery-codes-error-not-saved";
+    pub const INVITATION_FOR_ANOTHER_ADDRESS: &str = "invitationForAnotherAddressMessage";
 }
 
 /// Authentication session notes.

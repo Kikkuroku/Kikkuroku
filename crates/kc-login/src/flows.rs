@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use kc_model::vocabulary::flow;
 use kc_model::{
     Assurance, AuthenticationFlowId, AuthenticationSession, Client, EventKind, FlowProgress, Realm,
-    StringMap,
 };
 
 use crate::vocabulary::note;
@@ -63,14 +62,20 @@ impl LoginFlow {
     }
 
     /// `session` starting the flow over: no progress, no user, nothing proved or pending, no
-    /// notes.
+    /// notes but those saying what the login is for.
     pub(crate) fn restart(self, session: AuthenticationSession) -> AuthenticationSession {
+        let notes = session
+            .notes
+            .into_iter()
+            .filter(|(key, _)| note::KEPT_ACROSS_FLOWS.contains(&key.as_str()))
+            .chain([(note::FLOW.to_owned(), self.alias().to_owned())])
+            .collect();
         AuthenticationSession {
             progress: FlowProgress::default(),
             assurance: Assurance::default(),
             user_id: None,
             required_actions: BTreeSet::new(),
-            notes: StringMap::from([(note::FLOW.to_owned(), self.alias().to_owned())]),
+            notes,
             ..session
         }
     }

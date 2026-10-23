@@ -126,6 +126,8 @@ pub enum EventKind {
     RevokeGrant,
     UserDisabledByTemporaryLockout,
     UserDisabledByPermanentLockout,
+    /// The user accepted an invitation into an organization.
+    JoinOrganization,
 }
 
 /// A change made through the admin API.

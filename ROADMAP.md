@@ -604,9 +604,8 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
 - [x] Organization admin roles (`view-`/`manage-organizations`) and organization admins:
       members appointed `view` or `manage` administer their own organization with tokens of the
       realm (groups, group members, removing members, appointing admins)
-- [ ] Invitations: create, resend, revoke, list by status; `org-invite` action token; accepting
-      registers or links the user and adds membership *(managing invitations and mailing the
-      `org-invite` link are done; accepting is open)*
+- [x] Invitations: create, resend, revoke, list by status; `org-invite` action token; accepting
+      registers or links the user and adds membership
 - [ ] Organization authenticator (identity-first): resolve by e-mail domain or requested
       organization, redirect to the linked IdP, show only the organization's IdPs
 - [ ] Brokered logins through an organization IdP add membership; managed member lifecycle
