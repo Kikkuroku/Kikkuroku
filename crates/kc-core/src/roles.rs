@@ -58,6 +58,24 @@ pub async fn effective_roles(
     role_closure(tx, realm, BTreeSet::new(), roots).await
 }
 
+/// The roles `groups` grant their members: the mappings of the groups and of their ancestors,
+/// expanded through composites.
+pub async fn group_roles(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    groups: BTreeSet<GroupId>,
+) -> StorageResult<BTreeSet<RoleId>> {
+    let groups = with_ancestors(tx, realm, groups).await?;
+    let roots = tx
+        .groups()
+        .get_many(realm, &groups)
+        .await?
+        .into_iter()
+        .flat_map(|group| group.role_mappings)
+        .collect();
+    role_closure(tx, realm, BTreeSet::new(), roots).await
+}
+
 /// `roots` together with every role reachable through composites, loaded from storage.
 pub async fn expand_roles(
     tx: &dyn TenantTransaction,

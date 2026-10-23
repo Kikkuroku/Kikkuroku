@@ -9,12 +9,15 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, UnverifiedJws, s256_challenge};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, MembershipType,
-    OidcSettings, Organization, OrganizationId, Realm, RealmId, Tenant, TenantId, User, UserId,
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, Group, GroupId,
+    MapperContainer, Mapping, MembershipType, OidcSettings, Organization, OrganizationDetail,
+    OrganizationFormat, OrganizationId, OrganizationsClaim, ProtocolMapper, Realm, RealmId, Role,
+    RoleId, Tenant, TenantId, TokenTarget, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::StorageConfig;
 use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_storage::TenantTransaction;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use url::Url;
@@ -26,8 +29,9 @@ const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const FORM: &str = "application/x-www-form-urlencoded";
 const SESSION_MARKER: &str = "session=";
 
-/// A realm with organizations, the client `spa`, the organizations Acme and Globex, jane in
-/// both of them and joe in Acme only.
+/// A realm with organizations; the clients `spa`, `portal` (also a detailed `orgs` claim) and
+/// `narrow` (the same without full scope); the organizations Acme and Globex; jane in both of
+/// them and in Acme's group `support`, which grants `ticket-agent`; joe in Acme only.
 async fn server() -> Router {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let now = Utc::now();
@@ -54,16 +58,19 @@ async fn server() -> Router {
         })
         .await
         .unwrap();
+    for client in clients(&realm) {
+        tx.clients().create(client).await.unwrap();
+    }
     let ctx = realm.context();
-    let client = realm.defaults.client_scopes.iter().fold(
-        Client::new(ClientId::generate(), ctx, "spa".parse().unwrap()).with_oidc(OidcSettings {
-            grant_types: [GrantType::AuthorizationCode, GrantType::RefreshToken].into(),
-            redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
-            ..OidcSettings::default()
-        }),
-        |client, (id, binding)| client.with_scope(*id, *binding),
-    );
-    tx.clients().create(client).await.unwrap();
+    let agent = tx
+        .roles()
+        .create(Role::realm_role(
+            RoleId::generate(),
+            ctx,
+            "ticket-agent".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
     let organization = async |name: &str, alias: &str| {
         tx.organizations()
             .create(Organization::new(
@@ -78,36 +85,92 @@ async fn server() -> Router {
     };
     let acme = organization("Acme", "acme").await;
     let globex = organization("Globex", "globex").await;
-    for (username, organizations) in [("jane", vec![acme, globex]), ("joe", vec![acme])] {
-        let user = tx
-            .users()
-            .create(User::new(
-                UserId::generate(),
-                ctx,
-                username.parse().unwrap(),
-                now,
-            ))
+    let support = tx
+        .groups()
+        .create(
+            Group::new(GroupId::generate(), ctx, "support".parse().unwrap())
+                .in_organization(acme)
+                .with_roles([agent.id]),
+        )
+        .await
+        .unwrap();
+    let jane = user(tx.as_ref(), &realm, "jane").await;
+    let joe = user(tx.as_ref(), &realm, "joe").await;
+    for (user, organization) in [(jane, acme), (jane, globex), (joe, acme)] {
+        tx.organizations()
+            .add_member(ctx, organization, user, MembershipType::Unmanaged)
             .await
             .unwrap();
-        tx.credentials()
-            .create(Credential::new(
-                CredentialId::generate(),
-                ctx,
-                user.id,
-                CredentialData::Password(PasswordHashing::default().hash(PASSWORD).unwrap()),
-                now,
-            ))
-            .await
-            .unwrap();
-        for organization in organizations {
-            tx.organizations()
-                .add_member(ctx, organization, user.id, MembershipType::Unmanaged)
-                .await
-                .unwrap();
-        }
     }
+    tx.users().join_group(ctx, jane, support.id).await.unwrap();
     tx.commit().await.unwrap();
     app(AppState::new(store, ServerConfig::default()))
+}
+
+fn clients(realm: &Realm) -> [Client; 3] {
+    let client = |client_id: &str| {
+        realm.defaults.client_scopes.iter().fold(
+            Client::new(
+                ClientId::generate(),
+                realm.context(),
+                client_id.parse().unwrap(),
+            )
+            .with_oidc(OidcSettings {
+                grant_types: [GrantType::AuthorizationCode, GrantType::RefreshToken].into(),
+                redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
+                ..OidcSettings::default()
+            }),
+            |client, (id, binding)| client.with_scope(*id, *binding),
+        )
+    };
+    let detailed = ProtocolMapper::new(
+        Mapping::Organizations(OrganizationsClaim {
+            claim: "orgs".parse().unwrap(),
+            format: OrganizationFormat::Detailed {
+                details: BTreeSet::from([
+                    OrganizationDetail::Id,
+                    OrganizationDetail::Groups,
+                    OrganizationDetail::Roles,
+                ]),
+            },
+        }),
+        [TokenTarget::AccessToken],
+    );
+    [
+        client("spa"),
+        client("portal").with_mapper("orgs".parse().unwrap(), detailed.clone()),
+        Client {
+            full_scope_allowed: false,
+            ..client("narrow").with_mapper("orgs".parse().unwrap(), detailed)
+        },
+    ]
+}
+
+/// The user `username` with [`PASSWORD`].
+async fn user(tx: &dyn TenantTransaction, realm: &Realm, username: &str) -> UserId {
+    let now = Utc::now();
+    let ctx = realm.context();
+    let user = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            ctx,
+            username.parse().unwrap(),
+            now,
+        ))
+        .await
+        .unwrap();
+    tx.credentials()
+        .create(Credential::new(
+            CredentialId::generate(),
+            ctx,
+            user.id,
+            CredentialData::Password(PasswordHashing::default().hash(PASSWORD).unwrap()),
+            now,
+        ))
+        .await
+        .unwrap();
+    user.id
 }
 
 struct Response {
@@ -176,9 +239,18 @@ async fn post_form(
 /// `username` signs in to `spa` asking for `scope`; the response to the credentials and the
 /// browser's cookies.
 async fn sign_in(app: &Router, scope: &str, username: &str) -> (Response, Vec<String>) {
+    sign_in_to(app, "spa", scope, username).await
+}
+
+async fn sign_in_to(
+    app: &Router,
+    client: &str,
+    scope: &str,
+    username: &str,
+) -> (Response, Vec<String>) {
     let challenge = s256_challenge(VERIFIER);
     let query = encoded(&[
-        (param::CLIENT_ID, "spa"),
+        (param::CLIENT_ID, client),
         (param::RESPONSE_TYPE, response_type::CODE),
         (param::REDIRECT_URI, REDIRECT_URI),
         (param::SCOPE, scope),
@@ -230,12 +302,16 @@ async fn token(app: &Router, fields: &[(&str, &str)]) -> Value {
 }
 
 async fn exchange(app: &Router, redirect: &Response) -> Value {
+    exchange_for(app, "spa", redirect).await
+}
+
+async fn exchange_for(app: &Router, client: &str, redirect: &Response) -> Value {
     let code = query(&location(redirect), param::CODE).expect("a code");
     token(
         app,
         &[
             (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
-            (param::CLIENT_ID, "spa"),
+            (param::CLIENT_ID, client),
             (param::CODE, &code),
             (param::REDIRECT_URI, REDIRECT_URI),
             (param::CODE_VERIFIER, VERIFIER),
@@ -246,9 +322,13 @@ async fn exchange(app: &Router, redirect: &Response) -> Value {
 
 /// The `organization` claim of the response's access token.
 fn organizations(tokens: &Value) -> Value {
+    access_claim(tokens, "organization")
+}
+
+fn access_claim(tokens: &Value, name: &str) -> Value {
     let jws = UnverifiedJws::parse(tokens["access_token"].as_str().unwrap()).unwrap();
     let claims: Value = serde_json::from_slice(jws.untrusted_payload()).unwrap();
-    claims["organization"].clone()
+    claims[name].clone()
 }
 
 #[tokio::test]
@@ -306,4 +386,30 @@ async fn organizations_the_user_is_no_member_of_are_refused() {
     assert!(location.as_str().starts_with(REDIRECT_URI));
     assert_eq!(query(&location, "error").as_deref(), Some("access_denied"));
     assert_eq!(query(&location, param::CODE), None);
+}
+
+#[tokio::test]
+async fn detailed_claims_show_the_groups_and_roles_in_each_organization() {
+    let app = server().await;
+    let (signed_in, _) = sign_in_to(&app, "portal", "openid organization:*", "jane").await;
+    let tokens = exchange_for(&app, "portal", &signed_in).await;
+    let orgs = access_claim(&tokens, "orgs");
+    assert_eq!(orgs["acme"]["groups"], json!(["/support"]));
+    assert_eq!(
+        orgs["acme"]["realm_access"]["roles"],
+        json!(["ticket-agent"])
+    );
+    assert!(orgs["acme"]["id"].is_string());
+    assert_eq!(orgs["globex"]["groups"], json!([]));
+    assert_eq!(orgs["globex"].get("realm_access"), None);
+
+    let (narrow, _) = sign_in_to(&app, "narrow", "openid organization:acme", "jane").await;
+    let tokens = exchange_for(&app, "narrow", &narrow).await;
+    let orgs = access_claim(&tokens, "orgs");
+    assert_eq!(orgs["acme"]["groups"], json!(["/support"]));
+    assert_eq!(
+        orgs["acme"].get("realm_access"),
+        None,
+        "roles the client may not carry stay out"
+    );
 }

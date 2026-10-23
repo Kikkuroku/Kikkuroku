@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::{StreamExt, TryStreamExt, stream};
+use kc_core::group_roles;
 use kc_model::{
-    Audience, Client, ClientId, ClientIdentifier, Mapping, Organization, ProtocolMapper,
-    RealmContext, RoleContainer, RoleId, User, UserSession,
+    Audience, Client, ClientId, ClientIdentifier, GroupId, Mapping, Organization,
+    OrganizationDetail, ProtocolMapper, RealmContext, RoleContainer, RoleId, User, UserSession,
 };
 use kc_storage::{StorageResult, TenantTransaction};
 
@@ -20,11 +21,22 @@ pub struct TokenSubject {
     pub roles: Vec<GrantedRole>,
     /// Paths of the realm groups the user is a direct member of.
     pub groups: Vec<String>,
-    /// Enabled organizations the user is a member of.
-    pub organizations: Vec<Organization>,
+    /// The enabled organizations of the user the token is about.
+    pub organizations: Vec<SubjectOrganization>,
     /// Identifiers of the clients that audience mappers name.
     pub audiences: BTreeMap<ClientId, ClientIdentifier>,
     pub acr: Option<String>,
+}
+
+/// An organization a token is about, with what the user has in it. Groups and roles are
+/// loaded only when a mapper shows them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubjectOrganization {
+    pub organization: Organization,
+    /// Paths of the organization's groups the user is a direct member of.
+    pub groups: Vec<String>,
+    /// The token's roles that the organization's groups grant.
+    pub roles: Vec<GrantedRole>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,7 +96,10 @@ impl TokenSubject {
             Vec::new()
         };
         let organizations = if needs(|m| matches!(m, Mapping::Organizations(_))) {
-            organizations(tx, realm, request.user, request.organizations).await?
+            let shown = shown_details(request.mappers);
+            let organizations =
+                organizations(tx, realm, request.user, request.organizations).await?;
+            with_memberships(tx, realm, request.user, organizations, &roles, &shown).await?
         } else {
             Vec::new()
         };
@@ -222,4 +237,83 @@ async fn organizations(
         })
         .try_collect()
         .await
+}
+
+/// The details of organizations the mappers show.
+fn shown_details(mappers: &[&ProtocolMapper]) -> BTreeSet<OrganizationDetail> {
+    mappers
+        .iter()
+        .filter_map(|mapper| match &mapper.mapping {
+            Mapping::Organizations(claim) => Some(&claim.format),
+            _ => None,
+        })
+        .flat_map(|format| {
+            [OrganizationDetail::Groups, OrganizationDetail::Roles]
+                .into_iter()
+                .filter(|detail| format.includes(*detail))
+        })
+        .collect()
+}
+
+/// `organizations` with the user's groups in them and the roles of `granted` those groups
+/// grant, as far as `shown` asks for them.
+async fn with_memberships(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    user: &User,
+    organizations: Vec<Organization>,
+    granted: &[GrantedRole],
+    shown: &BTreeSet<OrganizationDetail>,
+) -> StorageResult<Vec<SubjectOrganization>> {
+    let groups = if shown.is_empty() {
+        Vec::new()
+    } else {
+        let memberships = tx.users().group_memberships(realm, user.id).await?;
+        tx.groups().get_many(realm, &memberships).await?
+    };
+    stream::iter(organizations)
+        .then(|organization| {
+            let own: BTreeSet<GroupId> = groups
+                .iter()
+                .filter(|group| group.organization_id == Some(organization.id))
+                .map(|group| group.id)
+                .collect();
+            membership(tx, realm, organization, own, granted, shown)
+        })
+        .try_collect()
+        .await
+}
+
+async fn membership(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    organization: Organization,
+    groups: BTreeSet<GroupId>,
+    granted: &[GrantedRole],
+    shown: &BTreeSet<OrganizationDetail>,
+) -> StorageResult<SubjectOrganization> {
+    let paths = if shown.contains(&OrganizationDetail::Groups) {
+        stream::iter(groups.iter().copied())
+            .then(|group| async move { tx.groups().path(realm, group).await })
+            .try_filter_map(|path| async move { Ok(path) })
+            .try_collect()
+            .await?
+    } else {
+        Vec::new()
+    };
+    let roles = if shown.contains(&OrganizationDetail::Roles) {
+        let ids = group_roles(tx, realm, groups).await?;
+        granted
+            .iter()
+            .filter(|role| ids.contains(&role.id))
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(SubjectOrganization {
+        organization,
+        groups: paths,
+        roles,
+    })
 }

@@ -20,7 +20,7 @@ pub use password_change::{
 };
 pub use password_policy::{PolicyViolation, password_violations};
 pub use provisioning::{create_realm, default_keys, provision_tenant};
-pub use roles::{effective_roles, expand_composites, expand_roles};
+pub use roles::{effective_roles, expand_composites, expand_roles, group_roles};
 pub use service_account::service_account;
 pub use sessions::{client_session_expiry, user_session_expiry};
 pub use user_profile::{
