@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "realm": {
+  "name": "fuzz"
+ },
+ "clientScopes": [
+  {
+   "name": "profile",
+   "description": "Who you are"
+  }
+ ],
+ "roles": [
+  {
+   "name": "offline_access",
+   "description": "Offline"
+  }
+ ],
+ "clients": [
+  {
+   "clientId": "admin-cli",
+   "oidc": {
+    "grantTypes": [
+     "urn:ietf:params:oauth:grant-type:device_code"
+    ]
+   }
+  }
+ ]
+}

@@ -78,7 +78,7 @@ permissions! {
     ManageEvents => [AdminAction::Manage(AdminArea::Events)];
     ViewRealms => [AdminAction::View(AdminArea::Realms)];
     ManageRealms => [AdminAction::Manage(AdminArea::Realms)];
-    ImportIntoRealm => [
+    TransferRealm => [
         AdminAction::Manage(AdminArea::Realm),
         AdminAction::Manage(AdminArea::Clients),
         AdminAction::Manage(AdminArea::Users)

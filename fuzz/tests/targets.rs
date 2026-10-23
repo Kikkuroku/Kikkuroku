@@ -7,12 +7,13 @@ use proptest::prelude::*;
 
 type Harness = fn(&[u8]);
 
-const HARNESSES: [(&str, Harness); 5] = [
+const HARNESSES: [(&str, Harness); 6] = [
     ("jws", kc_fuzz::jws),
     ("form", kc_fuzz::form),
     ("claim_path", kc_fuzz::claim_path),
     ("token", kc_fuzz::token),
     ("webauthn", kc_fuzz::webauthn),
+    ("realm_document", kc_fuzz::realm_document),
 ];
 
 fn seeds(target: &str) -> Vec<Vec<u8>> {
@@ -91,5 +92,10 @@ proptest! {
     #[test]
     fn webauthn(data in input("webauthn")) {
         kc_fuzz::webauthn(&data);
+    }
+
+    #[test]
+    fn realm_document(data in input("realm_document")) {
+        kc_fuzz::realm_document(&data);
     }
 }

@@ -12,9 +12,30 @@ API's representations, in which entities refer to each other by natural keys onl
 | Service accounts as users with `serviceAccountClientId` | `clients[].serviceAccountRoles`; the account itself follows from the client credentials grant |
 | `POST /admin/realms` with a full representation | `POST /admin/v1/realm-imports` (`ManageRealms` on the tenant), see below |
 | `POST /admin/realms/{realm}/partialImport` with `ifResourceExists: FAIL / SKIP / OVERWRITE` | `POST /admin/v1/realms/{realm}/imports` with `?strategy=fail` (default), `skip` or `overwrite`, plus `prune` and `dryRun`; it needs `manage-realm`, `manage-clients` and `manage-users` together |
+| `POST /admin/realms/{realm}/partial-export` (`exportClients`, `exportGroupsAndRoles`; secrets masked, no users) and `kc.sh export` (everything, with every built-in entity) | `GET /admin/v1/realms/{realm}/document` with `?users=true` and `?secrets=true`, same authorization as imports; built-in entities only once changed |
 | Partial import results: `added`, `overwritten`, `skipped` counts and one admin event per resource | `created`, `updated`, `unchanged`, `skipped`, `deleted` lists by natural key; one `ACTION` admin event on the realm (`imports`) with the report |
 | No way to remove what a file no longer holds | `prune=true` deletes what earlier imports created and the document leaves out |
 | Imported ids kept from the export | ids derived from the realm and the natural key (UUID v5), so an import is repeatable and imported entities are recognised later |
+
+## Exporting a realm
+
+`GET /admin/v1/realms/{realm}/document` answers the realm's document: the realm's settings,
+client scopes, realm roles, clients with their roles, mappers, scope mappings, client scopes by
+name and service account roles, and the group tree. `?users=true` adds the local users (no
+service accounts, no users of user storage) with their direct roles, groups and required
+actions; `?secrets=true` adds the hashes of client secrets (`{"secret": {"hash"}}`) and, with
+users, of passwords. Every list is sorted by natural key, so documents diff well in git.
+
+The blueprint's entities appear only once they differ from what a new realm gets: a changed
+`profile` scope, the default role with more composites, `realm-management` with a role added
+(and then only its changed or added roles). Such a document imports into a new realm with
+`strategy=overwrite`; one without changed built-ins imports with the default `fail`. Importing
+an export into a new realm and exporting that again yields the same document.
+
+`Contents::load` reads the realm; `export(contents, options)` is pure: it resolves every id to
+its natural key and compares built-in entities with `RealmBlueprint::new(realm)`. A protocol
+mapper naming a role or client that no longer exists makes the export fail with `409` naming
+the mapper (`clients/web/protocolMappers/audience`), since its document could not be imported.
 
 ## Importing a realm
 
@@ -69,9 +90,11 @@ Rules:
   group is deleted only with all of its subgroups, so a group holding a subgroup created
   otherwise stays. Users are never deleted. A document referring to an entity the import
   deletes is refused like one naming an unknown entity.
-- A client authenticating with a secret must carry it (`{"method": "client_secret", "secret"}`,
-  at least 32 characters); imports never generate secrets nobody would see. Unlike the admin
-  API's representation, a document keeps the secret when it is written.
+- A client authenticating with a secret carries it in plain text (`{"method": "client_secret",
+  "secret": "..."}`, at least 32 characters) or hashed as exported (`"secret": {"hash"}`, a
+  `$sha256$` hash). Without one, a client the realm holds keeps its secret, and a new client is
+  refused: imports never generate secrets nobody would see. Unlike the admin API's
+  representation, a document keeps the secret when it is written.
 - Passwords move as `{"hash"}`, a PHC hash a built-in verifier takes, or as `{"value"}` in plain
   text, which the realm's password policy checks while planning and the server hashes with its
   configured parameters while applying; `temporary` adds `update-password`. Imported users get
@@ -82,7 +105,8 @@ Rules:
 
 ## Not done yet
 
-YAML documents and their JSON Schema, export (and with it secret hashes for clients), users in
-batches, realm settings beyond `RealmRepresentation`, identity providers, flows, organizations,
-the startup import directory and `kc-server export|import`, tenant export, and the compatibility
-profile's `partialImport` on top of `imports`.
+YAML documents and their JSON Schema, users exported and imported in pages, users' consents,
+federated identities and second factors, realm settings beyond `RealmRepresentation` (and the
+realm's default client scopes), identity providers, flows, organizations, the startup import
+directory and `kc-server export|import`, tenant export, and the compatibility profile's
+`partialImport` and `partial-export` on top of `imports` and `document`.

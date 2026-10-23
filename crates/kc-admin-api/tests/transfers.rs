@@ -421,3 +421,52 @@ async fn realm_imports_need_to_manage_the_realm_clients_and_users() {
     assert_eq!(conflicting.status, StatusCode::BAD_REQUEST);
     assert_eq!(conflicting.fields()[0], "clientScopes[0].name");
 }
+
+/// `document` for the realm `name`.
+fn renamed(document: &Value, name: &str) -> Value {
+    let mut renamed = document.clone();
+    renamed["realm"]["name"] = json!(name);
+    renamed
+}
+
+#[tokio::test]
+async fn exported_documents_import_into_equal_realms() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let created = harness.post(&imports(""), &admin, document()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let exported = harness
+        .get(&shop("/document?users=true&secrets=true"), &admin)
+        .await;
+    assert_eq!(exported.status, StatusCode::OK, "{}", exported.body);
+    let document = exported.body;
+    assert_eq!(names(&document["clients"]), ["backend", "web"]);
+    assert_eq!(names(&document["clientScopes"]), ["billing"]);
+    assert_eq!(names(&document["roles"]), ["admin", "reader"]);
+    assert!(
+        document["clients"][0]["authentication"]["secret"]["hash"]
+            .as_str()
+            .is_some_and(|hash| hash.starts_with("$sha256$"))
+    );
+    assert_eq!(document["users"][0]["groups"], json!(["/staff/leads"]));
+
+    let imported = harness
+        .post(&imports(""), &admin, renamed(&document, "outlet"))
+        .await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.body);
+    let again = harness
+        .get(
+            &format!("/t/{TENANT}/admin/v1/realms/outlet/document?users=true&secrets=true"),
+            &admin,
+        )
+        .await;
+    assert_eq!(renamed(&again.body, "shop"), document);
+
+    let without_secrets = harness.get(&shop("/document"), &admin).await;
+    assert_eq!(
+        without_secrets.body["clients"][0]["authentication"],
+        json!({"method": "client_secret"})
+    );
+    assert_eq!(without_secrets.body.get("users"), None);
+}

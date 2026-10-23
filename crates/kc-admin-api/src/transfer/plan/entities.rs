@@ -2,13 +2,14 @@ use std::collections::BTreeSet;
 
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{password_violations, service_account};
-use kc_crypto::verifiable_password_hash;
+use kc_crypto::{verifiable_password_hash, verifiable_secret_hash};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    Alias, Client, ClientScope, ClientScopeId, Credential, CredentialData, GrantType, Group,
-    GroupId, GroupName, MapperContainer, RealmContext, Role, RoleContainer, RoleId, ScopeContainer,
-    Secret, Timestamp, User, UserId,
+    Alias, Client, ClientAuthentication, ClientScope, ClientScopeId, ClientSecret, Credential,
+    CredentialData, GrantType, Group, GroupId, GroupName, MapperContainer, RealmContext, Role,
+    RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret, Timestamp, User,
+    UserId,
 };
 
 use super::names::Names;
@@ -28,6 +29,7 @@ use crate::transfer::snapshot::{GroupPath, RoleKey, Snapshot};
 use crate::vocabulary::{document as member, message, separator};
 
 const NO_SERVICE_ACCOUNT: &str = "the client does not use the client credentials grant";
+const UNSUPPORTED_SECRET_HASH: &str = "not a client secret hash this server verifies";
 const MALFORMED_GROUP_PATH: &str = "not a group path";
 
 /// What the planner builds from: the realm before the import, every name after it, and the
@@ -211,13 +213,14 @@ impl Context<'_> {
                     .map(|scopes| scopes.into_iter().collect())
                 })
                 .transpose();
-        let applied = ClientRepresentation {
+        let hash = document.authentication.secret_hash();
+        let representation = ClientRepresentation {
             id: None,
             client_id: document.client_id.clone(),
             name: document.name.clone(),
             description: document.description.clone(),
             enabled: document.enabled,
-            authentication: document.authentication.clone().into(),
+            authentication: document.authentication.representation(),
             oidc: document.oidc.clone(),
             root_url: document.root_url.clone(),
             home_url: document.home_url.clone(),
@@ -226,13 +229,20 @@ impl Context<'_> {
             client_scopes: scopes.clone().ok().flatten(),
             browser_flow: base.browser_flow,
             revoked_before: base.revoked_before,
-        }
-        .apply(base, None)
-        .map_err(|errors| within(field, errors));
+        };
+        let applied = verified(field, hash).and_then(|()| {
+            representation
+                .apply(base, hash)
+                .map(|applied| match hash {
+                    Some(hash) => applied.client.with_authentication(stored_secret(hash)),
+                    None => applied.client,
+                })
+                .map_err(|errors| within(field, errors))
+        });
         let service_account = applied
             .as_ref()
             .ok()
-            .map(|applied| self.service_account(field, document, &applied.client))
+            .map(|client| self.service_account(field, document, client))
             .transpose()
             .map(Option::flatten);
         let mappers = self.names.mappers(
@@ -251,7 +261,7 @@ impl Context<'_> {
             both(both(scopes, applied), both(service_account, mappers)),
             both(scope_mappings, roles),
         )?;
-        let unlinked = applied.client.with_protocol_mappers(mappers);
+        let unlinked = applied.with_protocol_mappers(mappers);
         Ok(PlannedClient {
             client: Written {
                 complete: unlinked.clone().with_scope_mappings(scope_mappings),
@@ -463,6 +473,24 @@ impl Context<'_> {
             .collect();
         validated(PlannedPassword::Plain(plain.value.clone()), errors)
     }
+}
+
+/// Refuses a secret hash the server cannot check client secrets against.
+fn verified(field: &str, hash: Option<&SecretHash>) -> Result<(), FieldErrors> {
+    match hash {
+        Some(hash) if !verifiable_secret_hash(hash) => Err(vec![FieldError::new(
+            [field, member::AUTHENTICATION, member::SECRET, member::HASH].join(separator::FIELD),
+            UNSUPPORTED_SECRET_HASH,
+        )]),
+        _ => Ok(()),
+    }
+}
+
+fn stored_secret(hash: &SecretHash) -> ClientAuthentication {
+    ClientAuthentication::ClientSecret(ClientSecret::new(StoredSecret {
+        hash: hash.clone(),
+        expires_at: None,
+    }))
 }
 
 fn update_password() -> Alias {

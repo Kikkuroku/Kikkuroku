@@ -14,6 +14,7 @@ members = ["."]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+kc-admin-api = { path = "../crates/kc-admin-api" }
 kc-core = { path = "../crates/kc-core" }
 kc-crypto = { path = "../crates/kc-crypto", features = ["testkit"] }
 kc-model = { path = "../crates/kc-model" }
@@ -69,6 +70,13 @@ bench = false
 [[bin]]
 name = "webauthn"
 path = "fuzz_targets/webauthn.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "realm_document"
+path = "fuzz_targets/realm_document.rs"
 test = false
 doc = false
 bench = false

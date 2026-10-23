@@ -10,7 +10,7 @@ use kc_model::{
 use serde_json::{Value, json};
 
 use super::*;
-use crate::transfer::snapshot::{RoleKey, ServiceAccount, group_paths};
+use crate::transfer::snapshot::{GroupPath, RoleKey, ServiceAccount, group_paths};
 
 const SECRET: &str = "a-secret-of-at-least-thirty-two-characters";
 
@@ -234,9 +234,9 @@ fn outline(steps: &[Step]) -> Vec<String> {
             Step::CreateRole(role) => format!("create role {}", role.name),
             Step::CreateClient(client) => format!("create client {}", client.client_id),
             Step::CreateUser(user) => format!("create user {}", user.username),
-            Step::UpdateRole(role) => format!("composites of {}", role.name),
-            Step::UpdateClientScope(scope) => format!("scope mappings of {}", scope.name),
-            Step::UpdateClient(client) => format!("scope mappings of {}", client.client_id),
+            Step::UpdateRole(role) => format!("update role {}", role.name),
+            Step::UpdateClientScope(scope) => format!("update scope {}", scope.name),
+            Step::UpdateClient(client) => format!("update client {}", client.client_id),
             Step::CreateGroup(group) => format!("create group {}", group.name),
             Step::UpdateGroup(group) => format!("update group {}", group.name),
             Step::CreateCredential(_) => "create password".to_owned(),
@@ -299,10 +299,10 @@ fn documents_become_creations_in_dependency_order() {
             "create client web",
             "create client backend",
             "create role editor",
-            "composites of admin",
-            "composites of editor",
-            "scope mappings of billing",
-            "scope mappings of web",
+            "update role admin",
+            "update role editor",
+            "update scope billing",
+            "update client web",
             "create user service-account-backend",
             "grant role",
             "create group staff",
@@ -519,17 +519,60 @@ fn plain_passwords_follow_the_realm_policy_and_are_hashed_later() {
 
 #[test]
 fn documents_carry_the_secrets_of_their_clients() {
-    let client = |authentication: Value| {
-        serde_json::from_value::<RealmDocument>(json!({
-            "version": 1,
-            "realm": {"name": "shop"},
-            "clients": [{"clientId": "backend", "authentication": authentication}],
-        }))
+    let backend = |authentication: Value| {
+        json!({"clients": [{"clientId": "backend", "authentication": authentication,
+                            "oidc": {"grantTypes": ["client_credentials"]}}]})
     };
-    assert!(client(json!({"method": "client_secret"})).is_err());
-    let document = client(json!({"method": "client_secret", "secret": SECRET})).unwrap();
-    let written = serde_json::to_value(&document).unwrap();
+    let plain = json!({"method": "client_secret", "secret": SECRET});
+    let written = serde_json::to_value(document(&backend(plain.clone()))).unwrap();
     assert_eq!(written["clients"][0]["authentication"]["secret"], SECRET);
+
+    let missing = planned(
+        &backend(json!({"method": "client_secret"})),
+        &snapshot(),
+        ImportStrategy::Fail,
+    )
+    .unwrap_err();
+    assert_eq!(fields(&missing), ["clients[0].authentication"]);
+    let unverifiable = planned(
+        &backend(json!({"method": "client_secret", "secret": {"hash": "$md5$abc"}})),
+        &snapshot(),
+        ImportStrategy::Fail,
+    )
+    .unwrap_err();
+    assert_eq!(
+        fields(&unverifiable),
+        ["clients[0].authentication.secret.hash"]
+    );
+
+    let hash = kc_crypto::hash_secret(SECRET);
+    let hashed = backend(json!({"method": "client_secret", "secret": {"hash": hash.as_phc()}}));
+    let realm = holding(&backend(plain));
+    let same = planned(&hashed, &realm, ImportStrategy::Overwrite).unwrap();
+    assert_eq!(
+        outline(&same.steps),
+        Vec::<String>::new(),
+        "the stored hash"
+    );
+    let kept = planned(
+        &backend(json!({"method": "client_secret"})),
+        &realm,
+        ImportStrategy::Overwrite,
+    )
+    .unwrap();
+    assert_eq!(
+        outline(&kept.steps),
+        Vec::<String>::new(),
+        "the secret stays"
+    );
+    let other = kc_crypto::hash_secret("another-secret-of-at-least-thirty-two-chars");
+    let rotated = planned(
+        &backend(json!({"method": "client_secret", "secret": {"hash": other.as_phc()}})),
+        &realm,
+        ImportStrategy::Overwrite,
+    )
+    .unwrap();
+    assert_eq!(outline(&rotated.steps), ["update client backend"]);
 }
 
 fn entries(entries: &[Entry]) -> Value {
@@ -583,8 +626,8 @@ fn overwriting_replaces_entities_with_their_links() {
         [
             "update realm shop",
             "create role viewer",
-            "composites of admin",
-            "scope mappings of billing",
+            "update role admin",
+            "update scope billing",
             "grant role",
             "revoke role",
             "update group staff",

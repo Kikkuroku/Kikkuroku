@@ -13,6 +13,7 @@ pub mod segment {
     pub const SCOPE_MAPPINGS: &str = "scope-mappings";
     pub const REALM_IMPORTS: &str = "realm-imports";
     pub const IMPORTS: &str = "imports";
+    pub const DOCUMENT: &str = "document";
     pub const ROLES: &str = "roles";
     pub const COMPOSITES: &str = "composites";
     pub const GROUPS: &str = "groups";
@@ -230,6 +231,8 @@ pub mod document {
     pub const PASSWORD: &str = "password";
     pub const HASH: &str = "hash";
     pub const VALUE: &str = "value";
+    pub const AUTHENTICATION: &str = "authentication";
+    pub const SECRET: &str = "secret";
 }
 
 /// Names the ids of imported entities are derived from, below their realm, client, parent group
