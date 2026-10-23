@@ -14,6 +14,12 @@ pub mod note {
     pub const FLOW: &str = "flow";
     /// Set when the session only runs required actions and ends without signing the user in.
     pub const END_AFTER_ACTIONS: &str = "end-after-actions";
+    /// The id of the organization invitation the session accepts once the user is known.
+    pub const INVITATION: &str = "organization-invitation";
+    /// Set once the page asking to join the invitation's organization was shown.
+    pub const JOIN_PHASE: &str = "join-phase";
+    /// Notes a session keeps when the user switches to another flow: what the login is for.
+    pub const KEPT_ACROSS_FLOWS: [&str; 1] = [INVITATION];
     pub const SET: &str = "true";
 }
 

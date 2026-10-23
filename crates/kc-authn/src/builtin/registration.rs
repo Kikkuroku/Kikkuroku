@@ -37,13 +37,22 @@ impl FormPage for RegistrationPage {
                 name: attribute.name().to_owned(),
                 label: attribute.definition.display_name.clone(),
                 required: attribute.access == Access::Required,
-                value: submitted
-                    .and_then(|form| form.get(attribute.name()))
-                    .map(str::to_owned),
+                value: match submitted {
+                    Some(form) => form.get(attribute.name()).map(str::to_owned),
+                    None => hint(ctx, attribute.name()),
+                },
             })
             .collect();
         Page::Register { attributes, errors }
     }
+}
+
+/// What the authorization request suggests for the attribute `name` of a new account: its
+/// `login_hint` as e-mail address, e.g. the address an invitation was sent to.
+fn hint(ctx: &StepContext<'_>, name: &str) -> Option<String> {
+    (name == attribute::EMAIL)
+        .then(|| ctx.session.request.login_hint.clone())
+        .flatten()
 }
 
 /// Creates the user from the profile attributes of the registration form, validated by the

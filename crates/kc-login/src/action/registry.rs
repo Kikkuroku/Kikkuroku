@@ -3,12 +3,14 @@ use std::fmt;
 
 use async_trait::async_trait;
 use kc_crypto::{KeyRing, UnverifiedJws};
-use kc_oidc::verify;
+use kc_oidc::{TokenClaims, verify};
 
+use super::invitation::InvitationToken;
 use super::kind::{ActionKind, Applied, LinkContext};
 use super::kinds::{ExecuteActionsLink, ResetCredentialsLink, VerifyEmailLink};
 use super::token::{ActionToken, LinkClaims};
 use crate::error::LoginResult;
+use crate::service::{Browser, Login, LoginService};
 
 /// An action token whose signature and kind were verified; expiry and issuer are left to check.
 #[async_trait]
@@ -36,7 +38,34 @@ impl<K: ActionKind> VerifiedLink for ActionToken<K> {
     }
 }
 
-type Verifier = fn(&str, &KeyRing) -> Option<Box<dyn VerifiedLink>>;
+/// A link whose token was verified; opening it does what the link is for. Tokens of user links
+/// ([`VerifiedLink`]) and of invitations open differently.
+#[async_trait]
+pub(crate) trait OpenedLink: Send + Sync {
+    /// Opens the link carrying `key`; `confirmed` when the user confirmed opening it here.
+    async fn open(
+        &self,
+        service: &LoginService,
+        browser: Browser<'_>,
+        key: &str,
+        confirmed: bool,
+    ) -> LoginResult<Login>;
+}
+
+#[async_trait]
+impl<K: ActionKind> OpenedLink for ActionToken<K> {
+    async fn open(
+        &self,
+        service: &LoginService,
+        browser: Browser<'_>,
+        key: &str,
+        confirmed: bool,
+    ) -> LoginResult<Login> {
+        service.open_user_link(browser, self, key, confirmed).await
+    }
+}
+
+type Verifier = fn(&str, &KeyRing) -> Option<Box<dyn OpenedLink>>;
 
 /// The kinds of action links the server opens, by their tokens' `typ`.
 #[derive(Clone, Default)]
@@ -45,37 +74,43 @@ pub struct ActionTokens {
 }
 
 impl ActionTokens {
-    /// E-mail verification, credential reset and execute-actions links.
+    /// E-mail verification, credential reset, execute-actions and organization invitation
+    /// links.
     pub fn built_in() -> Self {
         Self::default()
             .with::<VerifyEmailLink>()
             .with::<ResetCredentialsLink>()
             .with::<ExecuteActionsLink>()
+            .verifying(InvitationToken::TYPE, verified::<InvitationToken>)
     }
 
+    /// Also opens user links of the kind `K`.
     #[must_use]
     pub fn with<K: ActionKind>(self) -> Self {
+        self.verifying(K::TYPE, verified::<ActionToken<K>>)
+    }
+
+    fn verifying(self, typ: &'static str, verifier: Verifier) -> Self {
         Self {
-            kinds: self
-                .kinds
-                .into_iter()
-                .chain([(K::TYPE, verified::<K> as Verifier)])
-                .collect(),
+            kinds: self.kinds.into_iter().chain([(typ, verifier)]).collect(),
         }
     }
 
     /// `token` with its signature verified against `keys`, when its kind is known here.
-    pub fn verify(&self, token: &str, keys: &KeyRing) -> Option<Box<dyn VerifiedLink>> {
+    pub(crate) fn verify(&self, token: &str, keys: &KeyRing) -> Option<Box<dyn OpenedLink>> {
         let jws = UnverifiedJws::parse(token).ok()?;
         let kind = self.kinds.get(jws.header().typ.as_deref()?)?;
         kind(token, keys)
     }
 }
 
-fn verified<K: ActionKind>(token: &str, keys: &KeyRing) -> Option<Box<dyn VerifiedLink>> {
-    verify::<ActionToken<K>>(token, keys)
+fn verified<T: TokenClaims + OpenedLink + 'static>(
+    token: &str,
+    keys: &KeyRing,
+) -> Option<Box<dyn OpenedLink>> {
+    verify::<T>(token, keys)
         .ok()
-        .map(|token| Box::new(token) as Box<dyn VerifiedLink>)
+        .map(|token| Box::new(token) as Box<dyn OpenedLink>)
 }
 
 impl fmt::Debug for ActionTokens {

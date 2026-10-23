@@ -9,6 +9,7 @@ use kc_oidc::single_use;
 use url::Url;
 
 use super::kind::{Continuation, LinkContext};
+use super::registry::VerifiedLink;
 use super::token::LinkClaims;
 use crate::error::LoginResult;
 use crate::identity::sso_session;
@@ -16,23 +17,34 @@ use crate::service::{Browser, Login, LoginService, Outcome};
 use crate::vocabulary::{action_token, note};
 
 impl LoginService {
-    /// Opens the action link carrying the token `key`. A link whose login does not run in this
-    /// browser is applied only once the user `confirmed` it, so that programs that follow links
-    /// in e-mails cannot use it up; tokens work once, before they expire.
+    /// Opens the link carrying the token `key`, an action link or an invitation; `confirmed`
+    /// when the user confirmed opening it in this browser.
     pub async fn open_link(
         &self,
         browser: Browser<'_>,
         key: &str,
         confirmed: bool,
     ) -> LoginResult<Login> {
+        match self.links.verify(key, browser.issuer.keys) {
+            Some(link) => link.open(self, browser, key, confirmed).await,
+            None => Ok(Login::shown(Outcome::Error(Message::ExpiredLink))),
+        }
+    }
+
+    /// Opens a user link. A link whose login does not run in this browser is applied only once
+    /// the user `confirmed` it, so that programs that follow links in e-mails cannot use it up;
+    /// tokens work once, before they expire.
+    pub(crate) async fn open_user_link(
+        &self,
+        browser: Browser<'_>,
+        link: &dyn VerifiedLink,
+        key: &str,
+        confirmed: bool,
+    ) -> LoginResult<Login> {
         let invalid = || Ok(Login::shown(Outcome::Error(Message::ExpiredLink)));
-        let Some(link) = self
-            .links
-            .verify(key, browser.issuer.keys)
-            .filter(|link| link.claims().valid_for(&browser.issuer))
-        else {
+        if !link.claims().valid_for(&browser.issuer) {
             return invalid();
-        };
+        }
         let claims = link.claims().clone();
         let context = browser.realm.context();
         let now = browser.issuer.now;

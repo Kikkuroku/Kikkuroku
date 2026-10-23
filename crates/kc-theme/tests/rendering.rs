@@ -336,3 +336,23 @@ fn totp_setup_shows_a_qr_code() {
     );
     assert!(html.contains("<svg"));
 }
+
+#[test]
+fn joining_an_organization_names_it_and_posts_the_answer() {
+    let page = Page::JoinOrganization {
+        organization: "Acme <Rockets>".to_owned(),
+    };
+    let html = render(
+        View::Flow {
+            page: &page,
+            action: ACTION,
+            links: Links::default(),
+        },
+        "pl",
+        &StringMap::new(),
+    );
+    assert!(html.contains("Dołącz do Acme &lt;Rockets&gt;"));
+    assert!(html.contains(r#"name="join" value="accept""#));
+    assert!(html.contains(r#"name="join" value="decline""#));
+    assert!(!html.contains("Acme <Rockets>"));
+}
