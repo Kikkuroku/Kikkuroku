@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 
 use axum::http::HeaderMap;
@@ -6,7 +6,10 @@ use axum::http::header::AUTHORIZATION;
 use kc_core::effective_roles;
 use kc_crypto::UnverifiedJws;
 use kc_model::vocabulary::management;
-use kc_model::{ClientIdentifier, Realm, RealmName, RoleContainer, TenantName, Timestamp};
+use kc_model::{
+    ClientIdentifier, OrganizationAdmin, OrganizationId, Realm, RealmContext, RealmName,
+    RoleContainer, TenantName, Timestamp, UserId,
+};
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
 use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, ScopeRequest, granted_roles};
@@ -133,14 +136,37 @@ async fn verify(
     };
     let active = active_access_token(&ctx, token).await?;
     let roles = admin_roles(tx, &realm, &active).await?;
+    let organizations = match candidate.reach {
+        Reach::Realm if active.client.full_scope_allowed => {
+            administered(tx, realm.context(), active.user.id).await?
+        }
+        Reach::Realm | Reach::Tenant | Reach::AllTenants => BTreeMap::new(),
+    };
     Ok(AdminActor {
         realm: realm.context(),
         reach: candidate.reach,
         user_id: active.user.id,
         client_id: active.client.id,
         roles,
+        organizations,
         ip_address: None,
     })
+}
+
+/// The organizations the user administers as a member. They cannot be narrowed by a client's
+/// role scope, so only tokens of clients with full scope carry them.
+async fn administered(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    user: UserId,
+) -> Result<BTreeMap<OrganizationId, OrganizationAdmin>, AdminError> {
+    Ok(tx
+        .organizations()
+        .memberships_of(realm, user)
+        .await?
+        .into_iter()
+        .filter_map(|member| member.admin.map(|admin| (member.organization_id, admin)))
+        .collect())
 }
 
 /// The `realm-management` roles among the user's effective roles that the token's client may

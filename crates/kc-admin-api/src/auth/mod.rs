@@ -8,7 +8,9 @@ use std::fmt;
 use std::net::IpAddr;
 
 use async_trait::async_trait;
-use kc_model::{ClientId, RealmContext, TenantContext, UserId};
+use std::collections::BTreeMap;
+
+use kc_model::{ClientId, OrganizationAdmin, OrganizationId, RealmContext, TenantContext, UserId};
 
 pub use self::authorizer::RoleAuthorizer;
 pub use self::role::AdminRole;
@@ -24,6 +26,9 @@ pub enum AdminArea {
     Users,
     /// Login and admin events.
     Events,
+    /// Organizations, their members and their groups; organization admins hold it for their own
+    /// organization only.
+    Organizations,
     /// The realms of a tenant: creating, listing and deleting them.
     Realms,
 }
@@ -56,19 +61,35 @@ pub struct AdminActor {
     pub client_id: ClientId,
     /// Admin roles of the issuing realm the token's client may exercise.
     pub roles: BTreeSet<AdminRole>,
+    /// Organizations of the issuing realm the actor administers as a member.
+    pub organizations: BTreeMap<OrganizationId, OrganizationAdmin>,
     pub ip_address: Option<IpAddr>,
 }
 
 impl AdminActor {
     pub fn reaches(&self, target: &AdminTarget) -> bool {
         match self.reach {
-            Reach::Realm => *target == AdminTarget::Realm(self.realm),
+            Reach::Realm => target.realm() == Some(self.realm),
             Reach::Tenant => self.realm.tenant() == target.tenant(),
             Reach::AllTenants => true,
         }
     }
 
     /// The actor as recorded in admin events.
+    /// Whether the actor administers the organization `target` names, as one of its members.
+    pub fn administers(&self, target: &AdminTarget, action: AdminAction) -> bool {
+        match target {
+            AdminTarget::Organization {
+                realm,
+                organization,
+            } if *realm == self.realm => self
+                .organizations
+                .get(organization)
+                .is_some_and(|admin| role::delegated(*admin, action)),
+            _ => false,
+        }
+    }
+
     pub fn event_actor(&self) -> kc_model::AdminActor {
         kc_model::AdminActor {
             realm_id: self.realm.realm_id(),
@@ -86,13 +107,37 @@ pub enum AdminTarget {
     Realm(RealmContext),
     /// A tenant as a whole: its realms.
     Tenant(TenantContext),
+    /// One organization of a realm.
+    Organization {
+        realm: RealmContext,
+        organization: OrganizationId,
+    },
 }
 
 impl AdminTarget {
     pub const fn tenant(self) -> TenantContext {
         match self {
-            Self::Realm(realm) => realm.tenant(),
+            Self::Realm(realm) | Self::Organization { realm, .. } => realm.tenant(),
             Self::Tenant(tenant) => tenant,
+        }
+    }
+
+    /// The realm the target lies in; `None` for a whole tenant.
+    pub const fn realm(self) -> Option<RealmContext> {
+        match self {
+            Self::Realm(realm) | Self::Organization { realm, .. } => Some(realm),
+            Self::Tenant(_) => None,
+        }
+    }
+
+    /// The organization `organization` of the realm this target addresses.
+    pub const fn organization(self, organization: OrganizationId) -> Option<Self> {
+        match self {
+            Self::Realm(realm) => Some(Self::Organization {
+                realm,
+                organization,
+            }),
+            Self::Tenant(_) | Self::Organization { .. } => None,
         }
     }
 }

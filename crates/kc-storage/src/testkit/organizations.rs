@@ -1,9 +1,7 @@
-use std::collections::BTreeSet;
-
 use chrono::Duration;
 use kc_model::{
-    InvitationStatus, MembershipType, Organization, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, UserId,
+    InvitationStatus, MembershipType, Organization, OrganizationAdmin, OrganizationDomain,
+    OrganizationId, OrganizationInvitation, OrganizationInvitationId, OrganizationMember, UserId,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -94,19 +92,55 @@ pub async fn organizations(store: &dyn Store) {
             .await
             .unwrap()
     );
+    let joined = OrganizationMember::new(acme.id, alice.id, MembershipType::Unmanaged);
     assert_eq!(
         organizations
             .membership(f.realm, acme.id, alice.id)
             .await
             .unwrap(),
-        Some(MembershipType::Unmanaged)
+        Some(joined.clone())
+    );
+    let appointed = joined
+        .with_membership_type(MembershipType::Managed)
+        .with_admin(Some(OrganizationAdmin::Manage));
+    assert!(
+        organizations
+            .update_member(f.realm, appointed.clone())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !organizations
+            .update_member(
+                f.realm,
+                OrganizationMember::new(acme.id, UserId::generate(), MembershipType::Managed),
+            )
+            .await
+            .unwrap()
     );
     assert_eq!(
         organizations
-            .organizations_of(f.realm, alice.id)
+            .members(f.realm, acme.id, Page::ALL)
             .await
             .unwrap(),
-        BTreeSet::from([acme.id, globex.id])
+        std::slice::from_ref(&appointed)
+    );
+    let ordered = |a: OrganizationId, b: OrganizationId| if a < b { [a, b] } else { [b, a] };
+    assert_eq!(
+        organizations
+            .memberships_of(f.realm, alice.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|member| member.organization_id)
+            .collect::<Vec<_>>(),
+        ordered(acme.id, globex.id)
+    );
+    assert!(
+        organizations
+            .update_member(f.realm, appointed.with_admin(None))
+            .await
+            .unwrap()
     );
     assert_eq!(
         organizations
@@ -157,12 +191,12 @@ pub async fn organizations(store: &dyn Store) {
         .unwrap();
 
     assert!(organizations.delete(f.realm, acme.id).await.unwrap());
-    assert!(
+    assert_eq!(
         organizations
-            .organizations_of(f.realm, alice.id)
+            .memberships_of(f.realm, alice.id)
             .await
-            .unwrap()
-            .is_empty()
+            .unwrap(),
+        Vec::<OrganizationMember>::new()
     );
     assert!(tx.groups().get(f.realm, team.id).await.unwrap().is_none());
     assert!(

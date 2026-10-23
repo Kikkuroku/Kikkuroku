@@ -89,7 +89,7 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
         .list(ctx, RoleContainer::Client(management.id), None, Page::ALL)
         .await
         .unwrap();
-    assert_eq!(admin_roles.len(), 14);
+    assert_eq!(admin_roles.len(), 16);
     let realm_admin = admin_roles
         .iter()
         .find(|r| r.name == management::role::REALM_ADMIN)

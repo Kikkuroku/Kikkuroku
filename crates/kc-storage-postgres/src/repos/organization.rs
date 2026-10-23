@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use async_trait::async_trait;
 use kc_model::{
@@ -13,7 +13,7 @@ use sqlx::postgres::PgRow;
 use url::Url;
 
 use crate::error::OpResult;
-use crate::rows::{affected, ensure, id, ids, json, parsed, touched, uuid, value};
+use crate::rows::{affected, ensure, id, json, parsed, touched, uuid, value};
 use crate::schema::{
     OrganizationDomains, OrganizationIdentityProviders, OrganizationMembers, Organizations,
 };
@@ -49,10 +49,11 @@ const LINK_COLUMNS: [OrganizationIdentityProviders; 3] = [
     OrganizationIdentityProviders::MembershipType,
 ];
 
-const MEMBER_COLUMNS: [OrganizationMembers; 3] = [
+const MEMBER_COLUMNS: [OrganizationMembers; 4] = [
     OrganizationMembers::OrganizationId,
     OrganizationMembers::UserId,
     OrganizationMembers::MembershipType,
+    OrganizationMembers::Admin,
 ];
 
 #[derive(Debug, Clone, Copy, Iden)]
@@ -213,6 +214,7 @@ fn member(row: &PgRow) -> OpResult<OrganizationMember> {
         organization_id: id(row, OrganizationMembers::OrganizationId)?,
         user_id: id(row, OrganizationMembers::UserId)?,
         membership_type: json(row, OrganizationMembers::MembershipType)?,
+        admin: json(row, OrganizationMembers::Admin)?,
     })
 }
 
@@ -393,15 +395,38 @@ impl OrganizationRepository for PgTenantTransaction {
         realm: RealmContext,
         organization: OrganizationId,
         user: UserId,
-    ) -> StorageResult<Option<MembershipType>> {
+    ) -> StorageResult<Option<OrganizationMember>> {
         let scope = self.scope(realm, MEMBER)?;
         self.find_one(
             MEMBER,
-            select(&[OrganizationMembers::MembershipType])
+            select(&MEMBER_COLUMNS)
                 .cond_where(membership_of(scope, organization, user))
                 .to_owned(),
-            |row| json(row, OrganizationMembers::MembershipType),
+            member,
         )
+        .await
+    }
+
+    async fn update_member(
+        &self,
+        realm: RealmContext,
+        member: OrganizationMember,
+    ) -> StorageResult<bool> {
+        let scope = self.scope(realm, MEMBER)?;
+        self.write(MEMBER, async move |conn| {
+            let fields = vec![
+                (
+                    OrganizationMembers::MembershipType,
+                    Expr::val(to_json(&member.membership_type)?),
+                ),
+                (
+                    OrganizationMembers::Admin,
+                    Expr::val(to_json(&member.admin)?),
+                ),
+            ];
+            let target = membership_of(scope, member.organization_id, member.user_id);
+            Ok(affected(&update(fields, target).run(conn).await?))
+        })
         .await
     }
 
@@ -427,20 +452,26 @@ impl OrganizationRepository for PgTenantTransaction {
         .await
     }
 
-    async fn organizations_of(
+    async fn memberships_of(
         &self,
         realm: RealmContext,
         user: UserId,
-    ) -> StorageResult<BTreeSet<OrganizationId>> {
+    ) -> StorageResult<Vec<OrganizationMember>> {
         let scope = self.scope(realm, MEMBER)?;
-        self.read(MEMBER, async |conn| {
-            let rows = select(&[OrganizationMembers::OrganizationId])
+        self.find_all(
+            MEMBER,
+            select(&MEMBER_COLUMNS)
                 .cond_where(matching(scope, [(OrganizationMembers::UserId, uuid(user))]))
-                .to_owned()
-                .fetch_all(conn)
-                .await?;
-            ids(&rows, OrganizationMembers::OrganizationId)
-        })
+                .order_by(
+                    (
+                        OrganizationMembers::Table,
+                        OrganizationMembers::OrganizationId,
+                    ),
+                    Order::Asc,
+                )
+                .to_owned(),
+            member,
+        )
         .await
     }
 }

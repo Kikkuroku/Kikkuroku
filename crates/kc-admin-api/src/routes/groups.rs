@@ -14,7 +14,7 @@ use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
-use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::request::{AdminRequest, Change};
 use crate::vocabulary::{capture, field, segment};
 
 const UNKNOWN_PARENT: &str = "unknown group";
@@ -151,7 +151,7 @@ async fn check_parent<O: GroupOwner, P>(
 
 /// The group at a path such as `engineering/backend`, with its path.
 async fn by_path<O: GroupOwner>(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(lookup): Ids<PathLookup>,
 ) -> Result<Json<GroupRepresentation>, AdminError> {
@@ -201,7 +201,7 @@ fn descend<'a, P: Send + Sync>(
 }
 
 async fn list<O: GroupOwner>(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Params(filter): Params<GroupFilter>,
     Params(page): Params<PageParams>,
@@ -225,7 +225,7 @@ async fn list<O: GroupOwner>(
 }
 
 async fn create<O: GroupOwner>(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<O::Manage>,
     Ids(owner): Ids<O::Path>,
     Body(body): Body<GroupRepresentation>,
 ) -> Result<(StatusCode, Json<GroupRepresentation>), AdminError> {
@@ -250,7 +250,7 @@ async fn create<O: GroupOwner>(
 }
 
 async fn read<O: GroupOwner>(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<Json<GroupRepresentation>, AdminError> {
@@ -269,7 +269,7 @@ async fn read<O: GroupOwner>(
 
 /// Renames or moves the group; moving it below itself or a descendant is a conflict.
 async fn update<O: GroupOwner>(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<O::Manage>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Body(body): Body<GroupRepresentation>,
@@ -296,7 +296,7 @@ async fn update<O: GroupOwner>(
 
 /// Also deletes subgroups and memberships.
 async fn remove<O: GroupOwner>(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<O::Manage>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<StatusCode, AdminError> {
@@ -317,7 +317,7 @@ async fn remove<O: GroupOwner>(
 }
 
 async fn children<O: GroupOwner>(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Params(filter): Params<GroupFilter>,
@@ -344,7 +344,7 @@ async fn children<O: GroupOwner>(
 
 /// Direct members, sorted by username.
 async fn members<O: GroupOwner>(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Params(page): Params<PageParams>,
@@ -365,7 +365,7 @@ async fn members<O: GroupOwner>(
 
 /// Roles granted to members of the group and of its subgroups.
 async fn role_mappings<O: GroupOwner>(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
@@ -382,7 +382,7 @@ async fn role_mappings<O: GroupOwner>(
 
 /// Idempotent.
 async fn grant_role<O: GroupOwner>(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<O::MapRoles>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Ids(role): Ids<RolePath>,
@@ -408,7 +408,7 @@ async fn grant_role<O: GroupOwner>(
 }
 
 async fn revoke_role<O: GroupOwner>(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<O::MapRoles>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Ids(role): Ids<RolePath>,

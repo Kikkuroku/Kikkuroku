@@ -145,6 +145,8 @@ pub mod management {
         pub const MANAGE_USERS: &str = "manage-users";
         pub const VIEW_EVENTS: &str = "view-events";
         pub const MANAGE_EVENTS: &str = "manage-events";
+        pub const VIEW_ORGANIZATIONS: &str = "view-organizations";
+        pub const MANAGE_ORGANIZATIONS: &str = "manage-organizations";
         pub const IMPERSONATION: &str = "impersonation";
         pub const QUERY_USERS: &str = "query-users";
         pub const QUERY_GROUPS: &str = "query-groups";

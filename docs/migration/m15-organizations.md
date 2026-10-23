@@ -9,14 +9,14 @@ hard isolation layer; a tenant owns realms, a realm holds organizations.
 | Keycloak | keycloak-rs (below `/admin/v1/realms/{realm}`) |
 |----------|-----------------------------------------------|
 | `GET /organizations` (`search`, `exact`, `q`, `first`, `max`, `briefRepresentation`), `GET /organizations/count` | `GET /organizations` (`search`: substring of name or alias), sorted by name, paged with `next`; no count, no attribute query |
-| `POST /organizations`, `GET/PUT/DELETE /organizations/{id}` | same; `view-realm` to read, `manage-realm` to change |
+| `POST /organizations`, `GET/PUT/DELETE /organizations/{id}` | same; see [Permissions](#permissions) |
 | `OrganizationRepresentation` with `domains` as a list of `{name, verified}` and `identityProviders` as full IdP representations | `domains` keyed by domain name (`{"verified", "identityProvider", "autoRedirect"}`) and `identityProviders` keyed by IdP id (`{"autoMembership", "membershipType"}`); `attributes` as everywhere else |
 | IdP linking: `POST/GET/DELETE /organizations/{id}/identity-providers[/{alias}]`; the domain and the redirect on e-mail match are settings of the IdP | part of the organization document: an IdP is linked by listing it in `identityProviders`; the IdP for a domain and the redirect switch live on the domain |
-| `POST /organizations/{id}/members` (the user id as body) | `PUT /organizations/{id}/members/{user}?membershipType=unmanaged\|managed`; `manage-users` |
-| `GET /organizations/{id}/members` (`search`, `exact`, `membershipType`, `first`, `max`) | `GET /organizations/{id}/members`: `{"user", "membershipType"}`, sorted by user id, paged; `view-users`; no filters yet |
+| `POST /organizations/{id}/members` (the user id as body), `PUT /organizations/{id}/members/{member}/membership-type` | `PUT /organizations/{id}/members/{user}?membershipType=unmanaged\|managed` adds the user or changes the type; idempotent |
+| `GET /organizations/{id}/members` (`search`, `exact`, `membershipType`, `first`, `max`) | `GET /organizations/{id}/members`: `{"user", "membershipType", "admin"?}`, sorted by user id, paged; no filters yet |
 | `DELETE /organizations/{id}/members/{member}` | same |
 | `GET /organizations/members/{member}/organizations` | `GET /users/{id}/organizations`, sorted by name; `view-users` |
-| `PUT /organizations/{id}/members/{member}/membership-type` | not done yet; adding a member again with another type is a 409 |
+| FGAP v2 permissions on single organizations | `PUT /organizations/{id}/members/{user}/administration` (`{"access": "view"\|"manage"}`) makes a member an admin of its organization, `DELETE` ends it; see [Organization admins](#organization-admins) |
 | `/organizations/{id}/members/invite-user`, `invite-existing-user` | not done yet |
 
 ## Organization groups
@@ -41,13 +41,44 @@ sees and which users may join them.
   field error), so the same names may exist in the realm and in every organization.
 - Organization groups take shared realm and client roles; their members hold them like the
   roles of realm groups (`/users/{id}/role-mappings/effective`, tokens).
-- Keycloak checks `view-organizations`/`manage-organizations` (or `manage-realm`) plus user
-  permissions. Here groups and memberships are user administration (`view-users`/
-  `manage-users`) for realm and organization groups alike; dedicated organization roles come
-  with delegated organization administrators.
 - Admin events use `Group`, `GroupMembership` and `RoleMapping` with paths below
   `organizations/{id}/`, where Keycloak has `ORGANIZATION_GROUP` and
   `ORGANIZATION_GROUP_MEMBERSHIP`.
+
+## Permissions
+
+`realm-management` gains `view-organizations` and `manage-organizations` (Keycloak 26 also has
+them; `query-organizations` is left out like the other `query-*` roles). They cover the
+organizations area only: unlike Keycloak, `manage-realm` does not grant them, and they grant
+nothing outside organizations. `realm-admin` includes both.
+
+| Operation | Needs |
+|-----------|-------|
+| List, create, update, delete organizations | `view-organizations` / `manage-organizations` |
+| Read one organization; its members; its groups, their members and role mappings | `view-organizations`, or administering that organization |
+| Organization groups and their members; removing members (managed ones are deleted); appointing and dismissing admins | `manage-organizations`, or administering that organization with `manage` |
+| Adding an existing user, changing a membership type, granting roles to organization groups | `manage-organizations` and `manage-users` |
+| A user's organizations (`/users/{id}/organizations`) | `view-users` |
+
+Adding existing users, changing membership types and granting roles also need `manage-users`
+because they reach beyond the organization: a user pulled into an organization is exposed to
+its admins, a managed member is deleted with its membership, and a role granted to a group is
+held by every member.
+
+## Organization admins
+
+Keycloak delegates single organizations through fine-grained admin permissions (FGAP v2). Here
+a member can be made an admin of its own organization, so a customer's administrators manage
+their organization from their application, with tokens of the realm itself:
+
+- `view` reads the organization, its members and its groups; `manage` also manages the groups
+  and their members, removes members and appoints or dismisses admins of the organization.
+  Neither can change the organization (domains, identity providers), delete it, add existing
+  users, change membership types or grant roles.
+- Admins act through tokens of the administered realm whose client has full scope; the
+  administration cannot be narrowed by a client's role scope like admin roles can, so clients
+  without full scope do not carry it. Tokens of the admin realms never do.
+- The administration ends with the membership. Admin events record the admin as the actor.
 
 ## Semantics
 
@@ -62,24 +93,22 @@ sees and which users may join them.
   `autoRedirect` needs one; linked IdPs must exist. Violations are field errors on
   `domains.{domain}.identityProvider`, `domains.{domain}.autoRedirect` and
   `identityProviders.{id}`. `PUT` replaces domains and links as a whole.
-- Membership is user management, so members need `view-users`/`manage-users`, while the
-  organization itself is realm configuration (`view-realm`/`manage-realm`). An organization's
-  customer administrators get delegated rights later in M15.
 - Administrators may add members as `managed`, binding the user's lifecycle to the
   organization; Keycloak creates managed members only through the organization's IdPs. Adding
-  an existing member again with the same type changes nothing; another type is a 409. Service
-  accounts cannot be members (409).
+  an existing member again with the same type changes nothing; another type changes it.
+  Service accounts cannot be members (409).
 - Removing an unmanaged member also takes the user out of the organization's groups. Removing
   a managed member deletes the user, and deleting an organization deletes its managed members,
   as in Keycloak.
 - Admin events: `Organization` (`organizations/{id}`) and `OrganizationMembership`
-  (`organizations/{id}/members/{user}`); users deleted with a managed membership or with their
-  organization are recorded as `User` deletions in the same transaction.
+  (`organizations/{id}/members/{user}`, appointments below `.../administration`); users deleted
+  with a managed membership or with their organization are recorded as `User` deletions in the
+  same transaction.
 
 ## Not done yet
 
-- Invitations, delegated organization administrators with `view-`/`manage-organizations`,
-  organization-owned roles, changing a member's membership type.
+- Invitations, organization-owned roles, creating users as members of an organization (so
+  organization admins can onboard people without `manage-users`).
 - Identity-first routing by e-mail domain, brokered logins adding members, the `organization`
   scope forms and selection page.
 - An IdP linked to at most one organization is not enforced yet.

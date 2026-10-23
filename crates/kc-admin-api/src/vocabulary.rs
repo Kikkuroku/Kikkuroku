@@ -38,6 +38,7 @@ pub mod segment {
     pub const REQUIRED_ACTIONS: &str = "required-actions";
     pub const PROVIDERS: &str = "providers";
     pub const ORGANIZATIONS: &str = "organizations";
+    pub const ADMINISTRATION: &str = "administration";
     pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
@@ -61,6 +62,7 @@ pub mod settings {
 /// Path parameters read by name; the others are fields of the path structs capturing them.
 pub mod param {
     pub const REALM: &str = "realm";
+    pub const ORGANIZATION: &str = "organization";
 }
 
 /// Route captures.

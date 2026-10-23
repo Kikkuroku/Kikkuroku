@@ -18,15 +18,18 @@ use crate::error::{AdminError, FieldError, FieldErrors, validated};
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
-    MembershipOptions, OrganizationMemberRepresentation, OrganizationRepresentation,
+    AdminAppointment, MembershipOptions, OrganizationMemberRepresentation,
+    OrganizationRepresentation,
 };
-use crate::request::{AdminRequest, Change, ManageRealm, ManageUsers, ViewRealm, ViewUsers};
+use crate::request::{
+    AdminRequest, Change, ManageOrganization, ManageOrganizationUsers, ManageOrganizations,
+    ViewOrganization, ViewOrganizations, ViewUsers,
+};
 use crate::vocabulary::{capture, field, segment, separator, tag};
 
 const DISABLED: &str = "organizations are disabled in this realm";
 const UNKNOWN_PROVIDER: &str = "unknown identity provider";
 const SERVICE_ACCOUNT: &str = "service accounts cannot be members of an organization";
-const OTHER_MEMBERSHIP: &str = "the user is a member with another membership type";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct OrganizationPath {
@@ -91,13 +94,26 @@ pub(super) fn routes() -> Api {
             &organization(&[segment::MEMBERS, capture::USER]),
             put(
                 join,
-                Doc::new("Add a user to an organization")
+                Doc::new("Add a user to an organization or change the membership type")
                     .query::<MembershipOptions>()
                     .no_content(),
             )
             .delete(
                 leave,
                 Doc::new("Remove a member; managed members are deleted").no_content(),
+            ),
+        )
+        .route(
+            &organization(&[segment::MEMBERS, capture::USER, segment::ADMINISTRATION]),
+            put(
+                appoint,
+                Doc::new("Make a member an admin of the organization")
+                    .body::<AdminAppointment>()
+                    .ok::<OrganizationMemberRepresentation>(),
+            )
+            .delete(
+                dismiss,
+                Doc::new("End a member's administration of the organization").no_content(),
             ),
         )
         .merge(Api::new(tag::USERS).route(
@@ -147,7 +163,7 @@ fn unknown_provider(id: &IdentityProviderId) -> FieldError {
 }
 
 async fn list(
-    request: AdminRequest<ViewRealm>,
+    request: AdminRequest<ViewOrganizations>,
     Params(filter): Params<OrganizationFilter>,
     Params(page): Params<PageParams>,
 ) -> Result<Json<Paged<OrganizationRepresentation>>, AdminError> {
@@ -165,7 +181,7 @@ async fn list(
 
 /// Refused while the realm has organizations disabled.
 async fn create(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<ManageOrganizations>,
     Body(body): Body<OrganizationRepresentation>,
 ) -> Result<(StatusCode, Json<OrganizationRepresentation>), AdminError> {
     if !request.realm.organizations_enabled {
@@ -189,7 +205,7 @@ async fn create(
 }
 
 async fn read(
-    request: AdminRequest<ViewRealm>,
+    request: AdminRequest<ViewOrganization>,
     Ids(path): Ids<OrganizationPath>,
 ) -> Result<Json<OrganizationRepresentation>, AdminError> {
     let organization = find(&request, path.organization).await?;
@@ -199,7 +215,7 @@ async fn read(
 
 /// The alias cannot change: tokens name organizations by it.
 async fn update(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<ManageOrganizations>,
     Ids(path): Ids<OrganizationPath>,
     Body(body): Body<OrganizationRepresentation>,
 ) -> Result<Json<OrganizationRepresentation>, AdminError> {
@@ -217,7 +233,7 @@ async fn update(
 
 /// Also deletes managed members, memberships, invitations and organization groups.
 async fn remove(
-    request: AdminRequest<ManageRealm>,
+    request: AdminRequest<ManageOrganizations>,
     Ids(path): Ids<OrganizationPath>,
 ) -> Result<StatusCode, AdminError> {
     let organization = find(&request, path.organization).await?;
@@ -254,7 +270,7 @@ async fn delete_user<P>(request: &AdminRequest<P>, user: UserId) -> Result<Chang
 
 /// Sorted by user id.
 async fn members(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewOrganization>,
     Ids(path): Ids<OrganizationPath>,
     Params(page): Params<PageParams>,
 ) -> Result<Json<Paged<OrganizationMemberRepresentation>>, AdminError> {
@@ -281,12 +297,44 @@ async fn represent_member<P>(
     Ok(OrganizationMemberRepresentation {
         user: (&user).into(),
         membership_type: member.membership_type.into(),
+        admin: member.admin.map(Into::into),
     })
 }
 
-/// Idempotent for the same membership type; another type is a conflict.
+/// The member `user` of `organization`.
+async fn member<P>(
+    request: &AdminRequest<P>,
+    organization: OrganizationId,
+    user: UserId,
+) -> Result<OrganizationMember, AdminError> {
+    request
+        .tx
+        .organizations()
+        .membership(request.context(), organization, user)
+        .await?
+        .ok_or_else(AdminError::not_found)
+}
+
+/// What setting a user's membership in an organization changes.
+enum Joining {
+    New,
+    Unchanged,
+    Retyped(OrganizationMember),
+}
+
+impl Joining {
+    fn of(current: Option<OrganizationMember>, wanted: MembershipType) -> Self {
+        match current {
+            None => Self::New,
+            Some(member) if member.membership_type == wanted => Self::Unchanged,
+            Some(member) => Self::Retyped(member.with_membership_type(wanted)),
+        }
+    }
+}
+
+/// Adds the user or changes the membership type; idempotent.
 async fn join(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageOrganizationUsers>,
     Ids(path): Ids<OrganizationPath>,
     Ids(user): Ids<UserPath>,
     Params(options): Params<MembershipOptions>,
@@ -302,47 +350,47 @@ async fn join(
         .organizations()
         .membership(request.context(), organization.id, user.id)
         .await?;
-    match current {
-        Some(current) if current == wanted => {
-            request.close().await?;
-            Ok(StatusCode::NO_CONTENT)
-        }
-        Some(_) => Err(AdminError::conflict(OTHER_MEMBERSHIP)),
-        None => {
+    let path = membership_path(&organization, &user);
+    let change = match Joining::of(current, wanted) {
+        Joining::Unchanged => None,
+        Joining::New => {
             request
                 .tx
                 .organizations()
                 .add_member(request.context(), organization.id, user.id, wanted)
                 .await?;
-            let change = Change::create(
-                AdminResource::OrganizationMembership,
-                &membership_path(&organization, &user),
-            );
-            request.commit([change]).await?;
-            Ok(StatusCode::NO_CONTENT)
+            Some(Change::create(AdminResource::OrganizationMembership, &path))
         }
+        Joining::Retyped(member) => {
+            request
+                .tx
+                .organizations()
+                .update_member(request.context(), member)
+                .await?;
+            Some(Change::update(AdminResource::OrganizationMembership, &path))
+        }
+    };
+    match change {
+        Some(change) => request.commit([change]).await?,
+        None => request.close().await?,
     }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Also leaves the organization's groups; a managed member is deleted.
 async fn leave(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageOrganization>,
     Ids(path): Ids<OrganizationPath>,
     Ids(user): Ids<UserPath>,
 ) -> Result<StatusCode, AdminError> {
     let organization = find(&request, path.organization).await?;
     let user = users::find(&request, user.user).await?;
-    let membership = request
-        .tx
-        .organizations()
-        .membership(request.context(), organization.id, user.id)
-        .await?
-        .ok_or_else(AdminError::not_found)?;
+    let membership = member(&request, organization.id, user.id).await?;
     let removed = Change::delete(
         AdminResource::OrganizationMembership,
         &membership_path(&organization, &user),
     );
-    let changes = match membership {
+    let changes = match membership.membership_type {
         MembershipType::Managed => vec![removed, delete_user(&request, user.id).await?],
         MembershipType::Unmanaged => {
             leave_groups(&request, &organization, &user).await?;
@@ -390,6 +438,68 @@ async fn leave_groups<P>(
     Ok(())
 }
 
+/// Idempotent.
+async fn appoint(
+    request: AdminRequest<ManageOrganization>,
+    Ids(path): Ids<OrganizationPath>,
+    Ids(user): Ids<UserPath>,
+    Body(body): Body<AdminAppointment>,
+) -> Result<Json<OrganizationMemberRepresentation>, AdminError> {
+    let organization = find(&request, path.organization).await?;
+    let user = users::find(&request, user.user).await?;
+    let current = member(&request, organization.id, user.id).await?;
+    let appointed = current.clone().with_admin(Some(body.access.into()));
+    let representation = represent_member(&request, appointed.clone()).await?;
+    if appointed == current {
+        request.close().await?;
+    } else {
+        request
+            .tx
+            .organizations()
+            .update_member(request.context(), appointed)
+            .await?;
+        let change = Change::update(
+            AdminResource::OrganizationMembership,
+            &administration_path(&organization, &user),
+        )
+        .with_representation(&representation);
+        request.commit([change]).await?;
+    }
+    Ok(Json(representation))
+}
+
+/// 404 for members who are no admins.
+async fn dismiss(
+    request: AdminRequest<ManageOrganization>,
+    Ids(path): Ids<OrganizationPath>,
+    Ids(user): Ids<UserPath>,
+) -> Result<StatusCode, AdminError> {
+    let organization = find(&request, path.organization).await?;
+    let user = users::find(&request, user.user).await?;
+    let current = member(&request, organization.id, user.id).await?;
+    if current.admin.is_none() {
+        return Err(AdminError::not_found());
+    }
+    request
+        .tx
+        .organizations()
+        .update_member(request.context(), current.with_admin(None))
+        .await?;
+    let change = Change::delete(
+        AdminResource::OrganizationMembership,
+        &administration_path(&organization, &user),
+    );
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn administration_path(organization: &Organization, user: &User) -> Vec<String> {
+    membership_path(organization, user)
+        .into_iter()
+        .chain([segment::ADMINISTRATION.to_owned()])
+        .collect()
+}
+
 fn membership_path(organization: &Organization, user: &User) -> [String; 4] {
     [
         segment::ORGANIZATIONS.to_owned(),
@@ -405,13 +515,13 @@ async fn of_user(
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<OrganizationRepresentation>>, AdminError> {
     let user = users::find(&request, path.user).await?;
-    let ids = request
+    let memberships = request
         .tx
         .organizations()
-        .organizations_of(request.context(), user.id)
+        .memberships_of(request.context(), user.id)
         .await?;
-    let by_name: BTreeMap<(String, OrganizationId), Organization> = stream::iter(ids)
-        .then(|id| find(&request, id))
+    let by_name: BTreeMap<(String, OrganizationId), Organization> = stream::iter(memberships)
+        .then(|member| find(&request, member.organization_id))
         .map_ok(|organization| ((organization.name.clone(), organization.id), organization))
         .try_collect()
         .await?;

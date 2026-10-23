@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use kc_model::{
     Alias, Attributes, DomainName, IdentityProviderId, IdentityProviderLink, MembershipType,
-    Organization, OrganizationDomain, OrganizationId,
+    Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -83,6 +83,26 @@ pub enum MembershipTypeRepresentation {
 pub struct OrganizationMemberRepresentation {
     pub user: UserRepresentation,
     pub membership_type: MembershipTypeRepresentation,
+    /// Set for members who administer the organization.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admin: Option<OrganizationAdminRepresentation>,
+}
+
+/// What a member administers in its own organization, with a token of the realm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OrganizationAdminRepresentation {
+    /// Reads the organization, its members and its groups.
+    View,
+    /// Also manages its groups and their members, removes members and appoints admins.
+    Manage,
+}
+
+/// Makes a member an admin of its organization.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AdminAppointment {
+    pub access: OrganizationAdminRepresentation,
 }
 
 /// How a user joins an organization.
@@ -214,6 +234,24 @@ impl From<IdentityProviderLinkRepresentation> for IdentityProviderLink {
         Self {
             auto_membership: link.auto_membership,
             membership_type: link.membership_type.into(),
+        }
+    }
+}
+
+impl From<OrganizationAdmin> for OrganizationAdminRepresentation {
+    fn from(admin: OrganizationAdmin) -> Self {
+        match admin {
+            OrganizationAdmin::View => Self::View,
+            OrganizationAdmin::Manage => Self::Manage,
+        }
+    }
+}
+
+impl From<OrganizationAdminRepresentation> for OrganizationAdmin {
+    fn from(admin: OrganizationAdminRepresentation) -> Self {
+        match admin {
+            OrganizationAdminRepresentation::View => Self::View,
+            OrganizationAdminRepresentation::Manage => Self::Manage,
         }
     }
 }

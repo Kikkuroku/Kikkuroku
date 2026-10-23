@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use async_trait::async_trait;
 use kc_model::{
     Alias, DomainName, EntityKind, MembershipType, Organization, OrganizationId,
@@ -108,10 +106,23 @@ impl TenantState {
         let key = (organization, user);
         Ok(
             (!self.organization_members.contains_key(&key)).then(|| Self {
-                organization_members: self.organization_members.update(key, membership_type),
+                organization_members: self.organization_members.update(
+                    key,
+                    OrganizationMember::new(organization, user, membership_type),
+                ),
                 ..self.clone()
             }),
         )
+    }
+
+    fn with_updated_member(&self, realm: RealmId, member: OrganizationMember) -> Option<Self> {
+        let key = (member.organization_id, member.user_id);
+        in_realm(&self.organizations, realm, &member.organization_id)
+            .filter(|_| self.organization_members.contains_key(&key))
+            .map(|_| Self {
+                organization_members: self.organization_members.update(key, member),
+                ..self.clone()
+            })
     }
 
     fn without_organization_member(
@@ -234,16 +245,25 @@ impl OrganizationRepository for MemoryTenantTransaction {
         realm: RealmContext,
         organization: OrganizationId,
         user: UserId,
-    ) -> StorageResult<Option<MembershipType>> {
+    ) -> StorageResult<Option<OrganizationMember>> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| {
             in_realm(&state.organizations, realm, &organization).and_then(|_| {
                 state
                     .organization_members
                     .get(&(organization, user))
-                    .copied()
+                    .cloned()
             })
         }))
+    }
+
+    async fn update_member(
+        &self,
+        realm: RealmContext,
+        member: OrganizationMember,
+    ) -> StorageResult<bool> {
+        let realm = self.scope(realm)?;
+        self.write_if(|state| Ok(state.with_updated_member(realm, member.clone())))
     }
 
     async fn members(
@@ -258,31 +278,25 @@ impl OrganizationRepository for MemoryTenantTransaction {
                 .into_iter()
                 .flat_map(|_| state.organization_members.iter())
                 .filter(|((o, _), _)| *o == organization)
-                .map(
-                    |(&(organization_id, user_id), &membership_type)| OrganizationMember {
-                        organization_id,
-                        user_id,
-                        membership_type,
-                    },
-                );
+                .map(|(_, member)| member.clone());
             page.apply(members).collect()
         }))
     }
 
-    async fn organizations_of(
+    async fn memberships_of(
         &self,
         realm: RealmContext,
         user: UserId,
-    ) -> StorageResult<BTreeSet<OrganizationId>> {
+    ) -> StorageResult<Vec<OrganizationMember>> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| {
             state
                 .organization_members
-                .keys()
-                .filter(|(organization, member)| {
+                .iter()
+                .filter(|((organization, member), _)| {
                     *member == user && in_realm(&state.organizations, realm, organization).is_some()
                 })
-                .map(|(organization, _)| *organization)
+                .map(|(_, member)| member.clone())
                 .collect()
         }))
     }

@@ -1,3 +1,4 @@
+use kc_model::OrganizationAdmin;
 use kc_model::vocabulary::management::role;
 
 use super::{AdminAction, AdminArea};
@@ -13,7 +14,7 @@ pub enum AdminRole {
 }
 
 impl AdminRole {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::RealmAdmin,
         Self::View(AdminArea::Realm),
         Self::Manage(AdminArea::Realm),
@@ -23,6 +24,8 @@ impl AdminRole {
         Self::Manage(AdminArea::Users),
         Self::View(AdminArea::Events),
         Self::Manage(AdminArea::Events),
+        Self::View(AdminArea::Organizations),
+        Self::Manage(AdminArea::Organizations),
     ];
 
     /// The role's name in the `realm-management` client; `None` for areas only `realm-admin`
@@ -38,6 +41,8 @@ impl AdminRole {
             Self::Manage(AdminArea::Users) => Some(role::MANAGE_USERS),
             Self::View(AdminArea::Events) => Some(role::VIEW_EVENTS),
             Self::Manage(AdminArea::Events) => Some(role::MANAGE_EVENTS),
+            Self::View(AdminArea::Organizations) => Some(role::VIEW_ORGANIZATIONS),
+            Self::Manage(AdminArea::Organizations) => Some(role::MANAGE_ORGANIZATIONS),
             Self::View(AdminArea::Realms) | Self::Manage(AdminArea::Realms) => None,
         }
     }
@@ -56,6 +61,20 @@ impl AdminRole {
             (Self::View(_), AdminAction::Manage(_)) => false,
         }
     }
+}
+
+/// Whether an organization admin may perform `action` in its organization.
+pub(super) const fn delegated(admin: OrganizationAdmin, action: AdminAction) -> bool {
+    matches!(
+        (admin, action),
+        (
+            OrganizationAdmin::View | OrganizationAdmin::Manage,
+            AdminAction::View(AdminArea::Organizations)
+        ) | (
+            OrganizationAdmin::Manage,
+            AdminAction::Manage(AdminArea::Organizations)
+        )
+    )
 }
 
 #[cfg(test)]

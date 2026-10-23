@@ -291,8 +291,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 **Model / storage**
 - [ ] Blueprint (decision 8): built-in `realm-management` client with typed admin roles
       (`view-*`, `manage-*`, `query-*`, `impersonation`, composite `realm-admin`); tenant and
-      operator roles — the client with `view-`/`manage-` realm, clients, users and
-      `realm-admin` exists; `query-*`, `impersonation`, events and IdP roles are open
+      operator roles — the client with `view-`/`manage-` realm, clients, users, events and
+      organizations, `realm-admin`, `impersonation` and the declared `query-*` roles exists;
+      IdP, tenant and operator roles are open
 - [ ] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
       resource set, scopes, policies — model, contract, testkit, backends
 - [ ] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
@@ -600,6 +601,9 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
       IdPs (domain, redirect on e-mail match), organization groups, export/import
       *(organizations, domains, linked IdPs, members and organization groups done;
       export/import open)*
+- [x] Organization admin roles (`view-`/`manage-organizations`) and organization admins:
+      members appointed `view` or `manage` administer their own organization with tokens of the
+      realm (groups, group members, removing members, appointing admins)
 - [ ] Invitations: create, resend, revoke, list by status; `org-invite` action token; accepting
       registers or links the user and adds membership
 - [ ] Organization authenticator (identity-first): resolve by e-mail domain or requested

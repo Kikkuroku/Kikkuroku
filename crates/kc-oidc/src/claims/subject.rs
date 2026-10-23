@@ -209,9 +209,9 @@ async fn organizations(
     realm: RealmContext,
     user: &User,
 ) -> StorageResult<Vec<Organization>> {
-    let ids = tx.organizations().organizations_of(realm, user.id).await?;
-    stream::iter(ids)
-        .then(|id| async move { tx.organizations().get(realm, id).await })
+    let memberships = tx.organizations().memberships_of(realm, user.id).await?;
+    stream::iter(memberships)
+        .then(|member| async move { tx.organizations().get(realm, member.organization_id).await })
         .try_filter_map(|organization| async move {
             Ok(organization.filter(|organization| organization.enabled))
         })
