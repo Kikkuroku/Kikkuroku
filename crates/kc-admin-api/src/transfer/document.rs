@@ -11,7 +11,8 @@ use url::Url;
 
 use crate::representation::{
     ClientAuthenticationRepresentation, ConsentRepresentation, OidcRepresentation,
-    ProtocolMapperRepresentation, RealmRepresentation, ScopeBindingRepresentation, yes,
+    ProtocolMapperRepresentation, RealmRepresentation, ScopeBindingRepresentation,
+    ScopeParameterRepresentation, yes,
 };
 
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
@@ -115,6 +116,9 @@ pub struct ClientScopeDocument {
     pub consent: ConsentRepresentation,
     #[serde(default = "yes")]
     pub include_in_token_scope: bool,
+    /// What an argument names when the scope is requested as `name:argument`.
+    #[serde(default)]
+    pub parameter: ScopeParameterRepresentation,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub protocol_mappers: BTreeMap<MapperName, MapperDocument>,
     #[serde(default, skip_serializing_if = "RoleRefs::is_empty")]

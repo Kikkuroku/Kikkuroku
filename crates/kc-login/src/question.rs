@@ -1,0 +1,321 @@
+//! What a login asks before it answers the client's authorization request.
+
+use async_trait::async_trait;
+use futures::future::BoxFuture;
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_authn::vocabulary::field;
+use kc_authn::{Form, OrganizationChoice as Choice, Page};
+use kc_model::{AuthenticationSession, Client, Organization, Prompt, User};
+use kc_oidc::authorize::ResponseTarget;
+use kc_oidc::organization::{OrganizationScope, OrganizationSelection, Resolution};
+use kc_oidc::vocabulary::note as client_note;
+use kc_oidc::{GrantedScopes, Reason, ScopeRequest};
+
+use crate::consent;
+use crate::error::LoginResult;
+use crate::service::{Browser, Login, LoginService, Outcome, with_note};
+use crate::vocabulary::note;
+
+/// The login a question is asked in.
+#[derive(Clone, Copy)]
+pub(crate) struct Asking<'a> {
+    pub(crate) service: &'a LoginService,
+    pub(crate) browser: Browser<'a>,
+    pub(crate) client: &'a Client,
+    pub(crate) user: &'a User,
+}
+
+/// How asking a question ended.
+pub(crate) enum Asked {
+    /// The login goes on with the session.
+    Settled(Box<AuthenticationSession>),
+    /// The login shows a page or ends.
+    Ended(Box<Login>),
+}
+
+impl Asked {
+    fn settled(session: AuthenticationSession) -> Self {
+        Self::Settled(Box::new(session))
+    }
+
+    fn ended(login: Login) -> Self {
+        Self::Ended(Box::new(login))
+    }
+}
+
+/// Something a login asks before it answers the client's authorization request.
+#[async_trait]
+pub(crate) trait Question: Send + Sync {
+    /// The note set while the question's page is shown; the answer then belongs to it.
+    fn phase(&self) -> &'static str;
+
+    /// Settles the question for `session`: from `answer`, without asking, or by asking.
+    async fn ask(
+        &self,
+        asking: Asking<'_>,
+        session: AuthenticationSession,
+        answer: Option<&Form>,
+    ) -> LoginResult<Asked>;
+}
+
+/// The questions, in the order they are asked.
+const QUESTIONS: [&dyn Question; 2] = [&OrganizationChoice, &Consent];
+
+/// Whether `session` shows the page of one of the questions.
+pub(crate) fn answering(session: &AuthenticationSession) -> bool {
+    QUESTIONS
+        .iter()
+        .any(|question| session.notes.contains_key(question.phase()))
+}
+
+/// Asks the questions in turn; `answer` goes to the one whose page the session shows.
+pub(crate) async fn ask_all(
+    asking: Asking<'_>,
+    session: AuthenticationSession,
+    answer: Option<&Form>,
+) -> LoginResult<Asked> {
+    ask_from(&QUESTIONS, asking, session, answer).await
+}
+
+fn ask_from<'a>(
+    questions: &'a [&'a dyn Question],
+    asking: Asking<'a>,
+    session: AuthenticationSession,
+    answer: Option<&'a Form>,
+) -> BoxFuture<'a, LoginResult<Asked>> {
+    Box::pin(async move {
+        let Some((question, rest)) = questions.split_first() else {
+            return Ok(Asked::settled(session));
+        };
+        let phase = question.phase();
+        let answered = answer.filter(|_| session.notes.contains_key(phase));
+        match question.ask(asking, session, answered).await? {
+            Asked::Settled(session) => {
+                ask_from(rest, asking, without_note(*session, phase), answer).await
+            }
+            ended @ Asked::Ended(_) => Ok(ended),
+        }
+    })
+}
+
+fn without_note(session: AuthenticationSession, key: &str) -> AuthenticationSession {
+    AuthenticationSession {
+        notes: session
+            .notes
+            .into_iter()
+            .filter(|(note, _)| note != key)
+            .collect(),
+        ..session
+    }
+}
+
+/// The client's error response for `reason`.
+fn refusal(browser: Browser<'_>, session: &AuthenticationSession, reason: Reason) -> Login {
+    let target = ResponseTarget::of(&session.request);
+    Login::shown(Outcome::Respond(
+        target.error(browser.issuer.url, &reason.into()),
+    ))
+}
+
+/// Ends the login with the client's error response for `reason`.
+async fn refused(
+    browser: Browser<'_>,
+    session: &AuthenticationSession,
+    reason: Reason,
+) -> LoginResult<Asked> {
+    browser
+        .tx
+        .authentication_sessions()
+        .delete(browser.realm.context(), session.id)
+        .await?;
+    Ok(Asked::ended(refusal(browser, session, reason)))
+}
+
+fn silent(session: &AuthenticationSession) -> bool {
+    session.request.prompt.contains(&Prompt::None)
+}
+
+/// Which organizations the token is about, when the client was granted the organization scope:
+/// chosen from the scope's argument, the user's only organization, or by asking. Realms with
+/// organizations off choose none.
+struct OrganizationChoice;
+
+#[async_trait]
+impl Question for OrganizationChoice {
+    fn phase(&self) -> &'static str {
+        note::ORGANIZATION_PHASE
+    }
+
+    async fn ask(
+        &self,
+        asking: Asking<'_>,
+        session: AuthenticationSession,
+        answer: Option<&Form>,
+    ) -> LoginResult<Asked> {
+        if session.notes.contains_key(client_note::ORGANIZATIONS) {
+            return Ok(Asked::settled(session));
+        }
+        if !asking.browser.realm.organizations_enabled {
+            return Ok(Asked::settled(chose(session, [])));
+        }
+        let Some(scope) = requested(asking, &session).await? else {
+            return Ok(Asked::settled(session));
+        };
+        match scope.resolve(memberships(asking).await?) {
+            Resolution::Chosen(organizations) => Ok(Asked::settled(chose(session, &organizations))),
+            Resolution::Refused(_) => refused(asking.browser, &session, Reason::AccessDenied).await,
+            Resolution::Choose(organizations) => {
+                let chosen = answer
+                    .and_then(|form| form.get(field::ORGANIZATION))
+                    .and_then(|alias| organizations.iter().find(|o| o.alias == alias));
+                match chosen {
+                    Some(organization) => Ok(Asked::settled(chose(session, [organization]))),
+                    None if silent(&session) => Ok(Asked::ended(refusal(
+                        asking.browser,
+                        &session,
+                        Reason::InteractionRequired,
+                    ))),
+                    None => show_choices(asking, session, &organizations).await,
+                }
+            }
+        }
+    }
+}
+
+/// What the session's request asks of the organization scope, if the client was granted it.
+async fn requested(
+    asking: Asking<'_>,
+    session: &AuthenticationSession,
+) -> LoginResult<Option<OrganizationScope>> {
+    let realm = asking.browser.realm;
+    let request = ScopeRequest::parse(session.request.scope.as_deref());
+    let realm_scopes = asking
+        .browser
+        .tx
+        .client_scopes()
+        .list(realm.context())
+        .await?;
+    let scopes = GrantedScopes::grant(asking.client, realm_scopes, &request)?;
+    Ok(OrganizationScope::of(&scopes, &request))
+}
+
+/// The user's enabled organizations, by name.
+async fn memberships(asking: Asking<'_>) -> LoginResult<Vec<Organization>> {
+    let tx = asking.browser.tx;
+    let context = asking.browser.realm.context();
+    let memberships = tx
+        .organizations()
+        .memberships_of(context, asking.user.id)
+        .await?;
+    let organizations: Vec<Organization> = stream::iter(memberships)
+        .then(|member| async move {
+            tx.organizations()
+                .get(context, member.organization_id)
+                .await
+        })
+        .try_filter_map(|organization| async move {
+            Ok(organization.filter(|organization| organization.enabled))
+        })
+        .try_collect()
+        .await?;
+    Ok(sorted_by_name(organizations))
+}
+
+fn sorted_by_name(organizations: Vec<Organization>) -> Vec<Organization> {
+    organizations
+        .into_iter()
+        .map(|organization| ((organization.name.clone(), organization.id), organization))
+        .collect::<std::collections::BTreeMap<_, _>>()
+        .into_values()
+        .collect()
+}
+
+/// `session` with `organizations` chosen for its tokens.
+fn chose<'a>(
+    session: AuthenticationSession,
+    organizations: impl IntoIterator<Item = &'a Organization>,
+) -> AuthenticationSession {
+    AuthenticationSession {
+        notes: session
+            .notes
+            .into_iter()
+            .chain([OrganizationSelection::note(organizations)])
+            .collect(),
+        ..session
+    }
+}
+
+async fn show_choices(
+    asking: Asking<'_>,
+    session: AuthenticationSession,
+    organizations: &[Organization],
+) -> LoginResult<Asked> {
+    let page = Page::SelectOrganization {
+        organizations: organizations
+            .iter()
+            .map(|organization| Choice {
+                alias: organization.alias.to_string(),
+                name: organization.name.clone(),
+            })
+            .collect(),
+    };
+    let session = with_note(session, note::ORGANIZATION_PHASE);
+    Ok(Asked::ended(
+        asking
+            .service
+            .show(asking.browser, asking.client, session, page, Vec::new())
+            .await?,
+    ))
+}
+
+/// The user's consent to the scopes they have not granted the client yet. Approving a device is
+/// always confirmed, so a link with a user code never approves on its own.
+struct Consent;
+
+#[async_trait]
+impl Question for Consent {
+    fn phase(&self) -> &'static str {
+        note::CONSENT_PHASE
+    }
+
+    async fn ask(
+        &self,
+        asking: Asking<'_>,
+        session: AuthenticationSession,
+        answer: Option<&Form>,
+    ) -> LoginResult<Asked> {
+        let Asking {
+            browser,
+            client,
+            user,
+            ..
+        } = asking;
+        let missing = consent::missing(browser, client, &session, user).await?;
+        let approves_device = session.notes.contains_key(note::DEVICE_USER_CODE);
+        if missing.is_empty() && !approves_device {
+            return Ok(Asked::settled(session));
+        }
+        match answer.map(consent::accepted) {
+            Some(true) => {
+                consent::grant(browser, client, user, &missing).await?;
+                Ok(Asked::settled(session))
+            }
+            Some(false) => refused(browser, &session, Reason::AccessDenied).await,
+            None if silent(&session) => Ok(Asked::ended(refusal(
+                browser,
+                &session,
+                Reason::ConsentRequired,
+            ))),
+            None => {
+                let page = consent::page(client, &missing);
+                let session = with_note(session, note::CONSENT_PHASE);
+                Ok(Asked::ended(
+                    asking
+                        .service
+                        .show(browser, client, session, page, Vec::new())
+                        .await?,
+                ))
+            }
+        }
+    }
+}

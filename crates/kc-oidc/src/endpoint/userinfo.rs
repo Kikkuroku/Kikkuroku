@@ -9,6 +9,7 @@ use super::bearer::active_access_token;
 use crate::claims::Claims;
 use crate::error::{OAuthResult, Reason};
 use crate::grant::pipeline::{load_subject, mappers, realm_scopes};
+use crate::organization::OrganizationSelection;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::token::unreserved;
 use crate::vocabulary::note;
@@ -49,6 +50,10 @@ pub async fn userinfo(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Use
         .as_ref()
         .and_then(|(_, client_session)| client_session.notes.get(note::ACR))
         .map(String::as_str);
+    let organizations = active.session.as_ref().map_or(
+        OrganizationSelection::Unrestricted,
+        |(_, client_session)| OrganizationSelection::of(&client_session.notes),
+    );
     let subject = load_subject(
         &grant,
         &active.user,
@@ -56,6 +61,7 @@ pub async fn userinfo(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Use
         &scopes,
         &mappers,
         acr,
+        &organizations,
     )
     .await?;
     let (claims, _) = ctx

@@ -32,6 +32,8 @@ pub struct Completion<'a> {
     pub acr: Option<&'a str>,
     /// The identity provider session the user signed in through.
     pub broker: Option<&'a BrokerSession>,
+    /// Notes the client session keeps, e.g. the organizations the login chose.
+    pub notes: &'a StringMap,
     pub now: Timestamp,
 }
 
@@ -124,9 +126,14 @@ pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
         &ScopeRequest::parse(request.scope.as_deref()),
     )?;
     let notes: StringMap = completion
-        .acr
-        .map(|acr| (note::ACR.to_owned(), acr.to_owned()))
+        .notes
+        .clone()
         .into_iter()
+        .chain(
+            completion
+                .acr
+                .map(|acr| (note::ACR.to_owned(), acr.to_owned())),
+        )
         .collect();
     tx.client_sessions()
         .put(ClientSession {

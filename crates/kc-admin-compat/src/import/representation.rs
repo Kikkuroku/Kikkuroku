@@ -2,12 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
 use kc_admin_api::representation::{
-    ClientScopeRepresentation, ConsentRepresentation, RealmRepresentation, TlsRequired,
+    ClientScopeRepresentation, ConsentRepresentation, RealmRepresentation,
+    ScopeParameterRepresentation, TlsRequired,
 };
 use kc_admin_api::transfer::{
     ClientDocument, ClientScopeDocument, FormatVersion, GroupDocument, RealmDocument, RoleDocument,
     RoleRefs, UserDocument,
 };
+use kc_model::vocabulary::scope::ORGANIZATION as ORGANIZATION_SCOPE;
 use kc_model::vocabulary::{admin_cli, management};
 use kc_model::{Attributes, ClientIdentifier, GroupName, RealmName, RoleName, ScopeName};
 use serde::Deserialize;
@@ -163,7 +165,17 @@ impl KcClientScope {
             description: self.description.clone(),
             consent: self.consent(),
             include_in_token_scope: !self.is_false(import::INCLUDE_IN_TOKEN_SCOPE),
+            parameter: self.parameter(),
         })
+    }
+
+    /// Keycloak's built-in `organization` scope takes an organization alias as argument.
+    fn parameter(&self) -> ScopeParameterRepresentation {
+        if self.name == ORGANIZATION_SCOPE {
+            ScopeParameterRepresentation::Organization
+        } else {
+            ScopeParameterRepresentation::None
+        }
     }
 
     fn consent(&self) -> ConsentRepresentation {
@@ -297,6 +309,7 @@ impl KcClientScope {
             description: native.description,
             consent: native.consent,
             include_in_token_scope: native.include_in_token_scope,
+            parameter: native.parameter,
             protocol_mappers: BTreeMap::new(),
             scope_mappings: RoleRefs::default(),
         })

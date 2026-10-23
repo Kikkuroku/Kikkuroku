@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ msg.selectOrganizationTitle }}</h2>
+<p>{{ msg.selectOrganizationText }}</p>
+<form method="post" action="{{ action }}">
+{% for organization in page.organizations %}
+<button type="submit" name="organization" value="{{ organization.alias }}">{{ organization.name }}</button>
+{% endfor %}
+</form>
+{% endblock %}

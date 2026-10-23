@@ -37,7 +37,9 @@ pub use self::client::{
     ClientResponse, ClientSecretResponse, OidcRepresentation, PostLogoutRedirectsRepresentation,
     ScopeBindingRepresentation,
 };
-pub use self::client_scope::{ClientScopeRepresentation, ConsentRepresentation};
+pub use self::client_scope::{
+    ClientScopeRepresentation, ConsentRepresentation, ScopeParameterRepresentation,
+};
 pub use self::credential::{
     CredentialLabel, CredentialRepresentation, LoginFailuresRepresentation,
 };

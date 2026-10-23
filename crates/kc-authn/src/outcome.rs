@@ -158,6 +158,10 @@ pub enum Page {
     JoinOrganization {
         organization: String,
     },
+    /// Asks which of their organizations the user signs in for.
+    SelectOrganization {
+        organizations: Vec<OrganizationChoice>,
+    },
     /// The registration form: the profile attributes a new user fills in, the password fields,
     /// and what is wrong with the last submission.
     Register {
@@ -180,6 +184,13 @@ pub enum Page {
     Error {
         message: Message,
     },
+}
+
+/// An organization the user may choose: answering with its `alias` chooses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrganizationChoice {
+    pub alias: String,
+    pub name: String,
 }
 
 /// An input of a form page.

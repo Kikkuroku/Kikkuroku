@@ -5,6 +5,7 @@ use super::pipeline::{load_subject, mappers, realm_scopes};
 use super::{Grant, GrantContext};
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
+use crate::organization::OrganizationSelection;
 use crate::params::Params;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::param;
@@ -37,7 +38,16 @@ impl Grant for ClientCredentialsGrant {
         let request = ScopeRequest::parse(params.get(param::SCOPE));
         let scopes = GrantedScopes::grant(ctx.client, realm_scopes(ctx).await?, &request)?;
         let mappers = mappers(ctx.client, &scopes);
-        let subject = load_subject(ctx, &account, None, &scopes, &mappers, None).await?;
+        let subject = load_subject(
+            ctx,
+            &account,
+            None,
+            &scopes,
+            &mappers,
+            None,
+            &OrganizationSelection::Unrestricted,
+        )
+        .await?;
         let access = ctx.issuer.access_token(&Issuance {
             realm: ctx.realm,
             subject: &subject,

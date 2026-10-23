@@ -4,8 +4,8 @@ use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::scope::{EMAIL, PROFILE};
 use kc_model::{
     ClientAuthentication, ClientScopeId, ClientSecret, MapperContainer, Mapping, ProtocolMapper,
-    Realm, Role, RoleId, ScopeBinding, SecretHash, StoredSecret, TokenTarget, UserConsent,
-    UserOrigin,
+    Realm, Role, RoleId, ScopeBinding, ScopeParameter, SecretHash, StoredSecret, TokenTarget,
+    UserConsent, UserOrigin,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -145,6 +145,18 @@ pub async fn client_scopes(store: &dyn Store) {
         .map(|s| s.name.into())
         .collect();
     assert_eq!(names, [EMAIL, PROFILE]);
+    let organization = scopes
+        .create(
+            f.scope("organization")
+                .with_parameter(ScopeParameter::Organization),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        scopes.get(f.realm, organization.id).await.unwrap(),
+        Some(organization.clone())
+    );
+    assert_eq!(email.parameter, ScopeParameter::None);
     assert_eq!(
         scopes
             .get_by_name(f.realm, &parse(EMAIL))

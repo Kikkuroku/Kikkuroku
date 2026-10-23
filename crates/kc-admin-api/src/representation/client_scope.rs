@@ -1,4 +1,4 @@
-use kc_model::{ClientScope, ClientScopeId, ConsentScreen, ScopeName};
+use kc_model::{ClientScope, ClientScopeId, ConsentScreen, ScopeName, ScopeParameter};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,37 @@ pub struct ClientScopeRepresentation {
     /// List the scope in the `scope` of issued tokens.
     #[serde(default = "yes")]
     pub include_in_token_scope: bool,
+    /// What an argument names when the scope is requested as `name:argument`.
+    #[serde(default)]
+    pub parameter: ScopeParameterRepresentation,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ScopeParameterRepresentation {
+    /// The scope takes no argument.
+    #[default]
+    None,
+    /// An organization by alias, or `*` for every organization of the user.
+    Organization,
+}
+
+impl From<ScopeParameter> for ScopeParameterRepresentation {
+    fn from(parameter: ScopeParameter) -> Self {
+        match parameter {
+            ScopeParameter::None => Self::None,
+            ScopeParameter::Organization => Self::Organization,
+        }
+    }
+}
+
+impl From<ScopeParameterRepresentation> for ScopeParameter {
+    fn from(parameter: ScopeParameterRepresentation) -> Self {
+        match parameter {
+            ScopeParameterRepresentation::None => Self::None,
+            ScopeParameterRepresentation::Organization => Self::Organization,
+        }
+    }
 }
 
 /// How the scope appears on the consent screen.
@@ -58,6 +89,7 @@ impl From<&ClientScope> for ClientScopeRepresentation {
                 },
             },
             include_in_token_scope: scope.include_in_token_scope,
+            parameter: scope.parameter.into(),
         }
     }
 }
@@ -73,6 +105,7 @@ impl ClientScopeRepresentation {
                 ConsentRepresentation::Shown { text: Some(text) } => ConsentScreen::ShownAs(text),
             },
             include_in_token_scope: self.include_in_token_scope,
+            parameter: self.parameter.into(),
             ..base
         }
     }
