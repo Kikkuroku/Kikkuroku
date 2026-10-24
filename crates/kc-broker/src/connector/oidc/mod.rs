@@ -1,6 +1,5 @@
 mod endpoints;
 mod id_token;
-mod token;
 mod userinfo;
 
 use std::borrow::Cow;
@@ -16,8 +15,8 @@ use url::Url;
 
 use self::endpoints::Discovered;
 use self::id_token::Expected;
-use self::token::CodeExchange;
-use super::{IdentityProviderConnector, LoginCallback, LoginStart};
+use super::token::{self, CodeExchange, RealmClient};
+use super::{IdentityProviderConnector, LoginCallback, LoginStart, refusal};
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::HttpClient;
 use crate::identity::BrokeredIdentity;
@@ -100,12 +99,8 @@ impl IdentityProviderConnector for OidcConnector {
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity> {
         let config = config(callback.provider)?;
         let params = callback.params;
-        if let Some(error) = params.get(param::ERROR) {
-            return Err(BrokerError::denied(format!(
-                "{} refused the login: {error} {}",
-                callback.provider.alias,
-                params.get(param::ERROR_DESCRIPTION).unwrap_or_default()
-            )));
+        if let Some(refused) = refusal(callback) {
+            return Err(refused);
         }
         let endpoints = self
             .discovered
@@ -128,7 +123,11 @@ impl IdentityProviderConnector for OidcConnector {
         let tokens = token::exchange(
             self.http.as_ref(),
             CodeExchange {
-                config,
+                client: RealmClient {
+                    client_id: &config.client_id,
+                    authentication: &config.client_authentication,
+                    pkce: config.pkce,
+                },
                 token_endpoint: &endpoints.token,
                 code,
                 redirect_uri: callback.redirect_uri,

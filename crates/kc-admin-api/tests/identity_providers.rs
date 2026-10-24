@@ -17,6 +17,9 @@ const CLIENT_SECRET_POST: &str = "client_secret_post";
 const PRIVATE_KEY_JWT: &str = "private_key_jwt";
 const RS256: &str = "RS256";
 const TOO_MUCH_SKEW: u64 = 3_600;
+const HUB: &str = "hub";
+const GITHUB: &str = "github";
+const GOOGLE: &str = "google";
 
 fn providers(suffix: &str) -> String {
     admin_path(&format!("/identity-providers{suffix}"))
@@ -43,7 +46,7 @@ async fn stored_secret(harness: &Harness, id: &str) -> Option<String> {
         .unwrap()
         .unwrap();
     tx.rollback().await.unwrap();
-    match provider.config.oidc()?.client_authentication.clone() {
+    match provider.config.client_authentication()?.clone() {
         ProviderClientAuthentication::ClientSecretBasic { secret }
         | ProviderClientAuthentication::ClientSecretPost { secret } => {
             Some(secret.expose().to_owned())
@@ -393,5 +396,66 @@ async fn users_are_linked_to_one_account_per_provider() {
     assert_eq!(
         harness.delete(&jane_corp, &admin).await.status,
         StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn oauth2_providers_and_presets_are_configured_like_oidc_ones() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let oauth2 = json!({
+        "alias": HUB,
+        "config": {"type": "oauth2", "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": CLIENT_SECRET_POST, "secret": SECRET},
+                   "endpoints": {"authorization": "https://hub.example/authorize",
+                                 "token": "https://hub.example/token",
+                                 "user": "https://api.hub.example/user"},
+                   "scopes": ["read:user"],
+                   "claims": {"subject": "id", "username": "login"}},
+    });
+    let created = harness.post(&providers(""), &admin, oauth2).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["config"]["clientAuthentication"],
+        json!({"method": CLIENT_SECRET_POST}),
+        "the secret is write-only"
+    );
+    assert_eq!(
+        created.body["config"]["claims"],
+        json!({"subject": "id", "username": "login"})
+    );
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(stored_secret(&harness, &id).await.as_deref(), Some(SECRET));
+
+    let github = json!({
+        "alias": GITHUB,
+        "config": {"type": "preset", "preset": GITHUB, "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": CLIENT_SECRET_BASIC, "secret": SECRET}},
+    });
+    let created = harness.post(&providers(""), &admin, github).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["config"]["type"], "oauth2");
+    assert_eq!(
+        created.body["config"]["endpoints"]["user"],
+        kc_model::vocabulary::preset::GITHUB_USER
+    );
+    let google = json!({
+        "alias": GOOGLE,
+        "config": {"type": "preset", "preset": GOOGLE, "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": CLIENT_SECRET_BASIC}},
+    });
+    let refused = harness.post(&providers(""), &admin, google.clone()).await;
+    assert_eq!(
+        refused.fields(),
+        ["config.clientAuthentication.secret"],
+        "new providers need their secret"
+    );
+    let mut google = google;
+    google["config"]["clientAuthentication"]["secret"] = json!(SECRET);
+    let created = harness.post(&providers(""), &admin, google).await;
+    assert_eq!(created.body["config"]["type"], "oidc");
+    assert_eq!(
+        created.body["config"]["issuer"],
+        kc_model::vocabulary::preset::GOOGLE_ISSUER
     );
 }

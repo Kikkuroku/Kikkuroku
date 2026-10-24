@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::names::{ClientIdentifier, ProviderId, ScopeName};
+use crate::protocol_mapper::ClaimPath;
 use crate::realm::SignatureAlgorithm;
 use crate::secret::Secret;
 use crate::vocabulary::scope;
@@ -15,6 +16,9 @@ use crate::{StringMap, serde_util};
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum IdentityProviderConfig {
     Oidc(Box<OidcProviderConfig>),
+    /// A provider speaking OAuth 2.0 alone: who signed in comes from its user endpoint.
+    #[serde(rename = "oauth2")]
+    OAuth2(Box<OAuth2ProviderConfig>),
     /// Handled by the connector registered as `provider`.
     Custom(CustomProvider),
 }
@@ -23,9 +27,70 @@ impl IdentityProviderConfig {
     pub fn oidc(&self) -> Option<&OidcProviderConfig> {
         match self {
             Self::Oidc(config) => Some(config),
+            Self::OAuth2(_) | Self::Custom(_) => None,
+        }
+    }
+
+    pub fn oauth2(&self) -> Option<&OAuth2ProviderConfig> {
+        match self {
+            Self::OAuth2(config) => Some(config),
+            Self::Oidc(_) | Self::Custom(_) => None,
+        }
+    }
+
+    /// How the realm authenticates to the provider's token endpoint, unless a custom connector
+    /// decides.
+    pub fn client_authentication(&self) -> Option<&ProviderClientAuthentication> {
+        match self {
+            Self::Oidc(config) => Some(&config.client_authentication),
+            Self::OAuth2(config) => Some(&config.client_authentication),
             Self::Custom(_) => None,
         }
     }
+}
+
+impl From<OAuth2ProviderConfig> for IdentityProviderConfig {
+    fn from(config: OAuth2ProviderConfig) -> Self {
+        Self::OAuth2(Box::new(config))
+    }
+}
+
+/// A provider speaking OAuth 2.0 without OpenID Connect: the realm redeems the code at its token
+/// endpoint and reads who signed in from its user endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OAuth2ProviderConfig {
+    pub endpoints: OAuth2Endpoints,
+    /// The realm's client id at the provider.
+    pub client_id: ClientIdentifier,
+    pub client_authentication: ProviderClientAuthentication,
+    pub scopes: BTreeSet<ScopeName>,
+    /// Sends a PKCE `S256` challenge.
+    pub pkce: bool,
+    /// Where the user endpoint's answer names who signed in.
+    pub claims: UserClaims,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OAuth2Endpoints {
+    pub authorization: Url,
+    pub token: Url,
+    /// Answers JSON about the user the access token belongs to.
+    pub user: Url,
+}
+
+/// Paths into a user endpoint's answer. The value at `subject` is the identity's stable key, a
+/// number taken as its decimal text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserClaims {
+    pub subject: ClaimPath,
+    pub username: Option<ClaimPath>,
+    pub email: Option<ClaimPath>,
+    /// Without one, the provider's e-mail addresses count as unverified.
+    pub email_verified: Option<ClaimPath>,
+    /// The full name, split at its first space without `given_name` and `family_name`.
+    pub name: Option<ClaimPath>,
+    pub given_name: Option<ClaimPath>,
+    pub family_name: Option<ClaimPath>,
 }
 
 impl From<OidcProviderConfig> for IdentityProviderConfig {
