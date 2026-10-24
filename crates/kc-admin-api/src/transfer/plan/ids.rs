@@ -3,8 +3,9 @@
 //! known to come from an import.
 
 use kc_model::{
-    ClientId, ClientIdentifier, ClientScopeId, CredentialId, GroupId, GroupName, RealmId,
-    RoleContainer, RoleId, RoleName, ScopeName, UserId, Username,
+    AdminPermissionId, ClientId, ClientIdentifier, ClientScopeId, CredentialId, GroupId, GroupName,
+    PermissionName, PolicyId, PolicyName, RealmId, RoleContainer, RoleId, RoleName, ScopeName,
+    UserId, Username,
 };
 
 use crate::vocabulary::derivation;
@@ -47,6 +48,14 @@ pub(super) fn service_account(client: ClientId) -> UserId {
 
 pub(super) fn password(user: UserId) -> CredentialId {
     CredentialId::derived(user, derivation::PASSWORD)
+}
+
+pub(super) fn policy(realm: RealmId, name: &PolicyName) -> PolicyId {
+    PolicyId::derived(realm, &named(derivation::POLICY, name.as_str()))
+}
+
+pub(super) fn permission(realm: RealmId, name: &PermissionName) -> AdminPermissionId {
+    AdminPermissionId::derived(realm, &named(derivation::PERMISSION, name.as_str()))
 }
 
 fn named(namespace: &str, key: &str) -> String {

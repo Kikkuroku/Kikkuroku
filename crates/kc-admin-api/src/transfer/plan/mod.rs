@@ -2,6 +2,7 @@
 //! from a document and a snapshot of the realm alone. Ids of new entities are derived from their
 //! natural keys, so the same document planned against the same realm always yields the same plan.
 
+mod authz;
 mod entities;
 mod ids;
 mod leftovers;
@@ -11,10 +12,12 @@ mod selection;
 mod steps;
 mod written;
 
+use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
-    Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId, Credential, Group, GroupId,
-    Realm, RealmName, Role, RoleId, RoleName, ScopeName, Secret, Timestamp, User, UserId, Username,
+    AdminPermissionId, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId, Credential,
+    Group, GroupId, PermissionName, PolicyId, PolicyName, Realm, RealmName, Role, RoleId, RoleName,
+    ScopeName, Secret, Timestamp, User, UserId, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -46,8 +49,8 @@ pub enum ImportStrategy {
 pub enum Pruning {
     #[default]
     Keep,
-    /// Delete the client scopes, realm roles, clients, client roles and groups an import
-    /// created; users and entities created otherwise always stay.
+    /// Delete the client scopes, realm roles, clients, client roles, groups, policies and
+    /// permissions an import created; users and entities created otherwise always stay.
     DeleteImported,
 }
 
@@ -113,6 +116,12 @@ pub enum Step {
         user: UserId,
         group: GroupId,
     },
+    CreatePolicy(Policy),
+    UpdatePolicy(Policy),
+    CreatePermission(AdminPermission),
+    UpdatePermission(AdminPermission),
+    DeletePermission(AdminPermissionId),
+    DeletePolicy(PolicyId),
     /// Also deletes its subgroups.
     DeleteGroup(GroupId),
     /// Also deletes its roles and service account.
@@ -150,6 +159,12 @@ pub enum Entry {
     User {
         username: Username,
     },
+    Policy {
+        name: PolicyName,
+    },
+    Permission {
+        name: PermissionName,
+    },
 }
 
 /// Plans importing `document` into the realm `snapshot` shows, at `now`. Fails with every
@@ -174,7 +189,7 @@ pub fn plan(
         names: selection.names(snapshot, &leftovers),
         now,
     };
-    let built = selection.built(&context)?;
+    let built = selection.built(&context, &leftovers)?;
     let outcomes: Vec<(Outcome, Entry)> = realm
         .iter()
         .map(|realm| {

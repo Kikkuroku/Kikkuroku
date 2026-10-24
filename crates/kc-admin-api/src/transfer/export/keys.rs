@@ -1,9 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use kc_model::authz::{
+    AdminPermission, Grant, GroupTargets, Policy, PolicyRule, RoleRequirement, Targets,
+};
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScope, ClientScopeId, Group,
-    GroupId, MapperContainer, MapperName, ProtocolMapper, ProtocolMappers, Role, RoleContainer,
-    RoleId, ScopeContainer, ScopeName,
+    Alias, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScope, ClientScopeId,
+    Group, GroupId, MapperContainer, MapperName, OrganizationId, PolicyId, PolicyName,
+    ProtocolMapper, ProtocolMappers, Role, RoleContainer, RoleId, ScopeContainer, ScopeName,
+    UserId, Username,
 };
 
 use super::{Contents, DanglingReference, Secrets, UserContents};
@@ -12,9 +16,10 @@ use crate::representation::{
     ProtocolMapperRepresentation,
 };
 use crate::transfer::document::{
-    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, GroupDocument,
-    HashedPassword, HashedSecret, MapperDocument, PasswordDocument, RoleDocument, RoleRef,
-    RoleRefs, SecretDocument, UserDocument,
+    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, GrantDocument,
+    GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret, MapperDocument,
+    PasswordDocument, PermissionDocument, PolicyDocument, RoleDocument, RoleRef, RoleRefs,
+    RuleDocument, SecretDocument, UserDocument,
 };
 use crate::transfer::snapshot::{display_path, group_paths};
 use crate::vocabulary::{document as member, separator};
@@ -25,6 +30,24 @@ pub(super) struct Keys {
     clients: BTreeMap<ClientId, ClientIdentifier>,
     roles: BTreeMap<RoleId, RoleRef>,
     groups: BTreeMap<GroupId, String>,
+    users: BTreeMap<UserId, Username>,
+    organizations: BTreeMap<OrganizationId, Alias>,
+    policies: BTreeMap<PolicyId, PolicyName>,
+}
+
+/// The keys `names` holds for `ids`; ids of entities deleted since are left out.
+fn keyed<I: Ord, K: Ord + Clone>(names: &BTreeMap<I, K>, ids: &BTreeSet<I>) -> BTreeSet<K> {
+    ids.iter().filter_map(|id| names.get(id).cloned()).collect()
+}
+
+fn keyed_targets<I: Ord, K: Ord + Clone>(
+    names: &BTreeMap<I, K>,
+    targets: &Targets<I>,
+) -> Targets<K> {
+    match targets {
+        Targets::All => Targets::All,
+        Targets::Only(ids) => Targets::Only(keyed(names, ids)),
+    }
 }
 
 impl Keys {
@@ -55,6 +78,90 @@ impl Keys {
             roles,
             groups: paths(&contents.groups),
             clients,
+            users: contents.usernames.clone(),
+            organizations: contents.organizations.clone(),
+            policies: contents
+                .policies
+                .iter()
+                .map(|policy| (policy.id, policy.name.clone()))
+                .collect(),
+        }
+    }
+
+    pub(super) fn policy(&self, policy: &Policy) -> PolicyDocument {
+        let rule = match &policy.rule {
+            PolicyRule::Users(users) => RuleDocument::Users(keyed(&self.users, users)),
+            PolicyRule::Clients(clients) => RuleDocument::Clients(keyed(&self.clients, clients)),
+            PolicyRule::Roles(roles) => {
+                let of = |wanted: RoleRequirement| {
+                    let ids = roles
+                        .iter()
+                        .filter(|(_, requirement)| **requirement == wanted)
+                        .map(|(id, _)| *id)
+                        .collect();
+                    self.role_refs(&ids)
+                };
+                RuleDocument::Roles {
+                    required: of(RoleRequirement::Required),
+                    optional: of(RoleRequirement::Optional),
+                }
+            }
+            PolicyRule::Groups(groups) => RuleDocument::Groups(
+                groups
+                    .iter()
+                    .filter_map(|(id, reach)| Some((self.groups.get(id)?.clone(), *reach)))
+                    .collect(),
+            ),
+            PolicyRule::Time(window) => RuleDocument::Time(*window),
+            PolicyRule::Aggregate { policies, strategy } => RuleDocument::Aggregate {
+                policies: keyed(&self.policies, policies),
+                strategy: *strategy,
+            },
+        };
+        PolicyDocument {
+            name: policy.name.clone(),
+            description: policy.description.clone(),
+            logic: policy.logic,
+            rule,
+        }
+    }
+
+    pub(super) fn permission(&self, permission: &AdminPermission) -> PermissionDocument {
+        let grant = match &permission.grant {
+            Grant::Users { targets, access } => GrantDocument::Users {
+                targets: keyed_targets(&self.users, targets),
+                access: access.clone(),
+            },
+            Grant::Groups { targets, access } => GrantDocument::Groups {
+                targets: match targets {
+                    GroupTargets::All => GroupTargetsDocument::All,
+                    GroupTargets::Only(ids) => GroupTargetsDocument::Only(keyed(&self.groups, ids)),
+                    GroupTargets::Subtrees(ids) => {
+                        GroupTargetsDocument::Subtrees(keyed(&self.groups, ids))
+                    }
+                },
+                access: access.clone(),
+            },
+            Grant::Clients { targets, access } => GrantDocument::Clients {
+                targets: keyed_targets(&self.clients, targets),
+                access: access.clone(),
+            },
+            Grant::Roles { targets, access } => GrantDocument::Roles {
+                targets: keyed_targets(&self.roles, targets),
+                access: access.clone(),
+            },
+            Grant::Organizations { targets, access } => GrantDocument::Organizations {
+                targets: keyed_targets(&self.organizations, targets),
+                access: access.clone(),
+            },
+        };
+        PermissionDocument {
+            name: permission.name.clone(),
+            description: permission.description.clone(),
+            grant,
+            effect: permission.effect,
+            policies: keyed(&self.policies, &permission.policies),
+            strategy: permission.strategy,
         }
     }
 

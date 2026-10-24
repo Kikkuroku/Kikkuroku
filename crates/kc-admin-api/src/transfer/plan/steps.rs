@@ -48,15 +48,49 @@ impl Built {
                 };
                 (Outcome::Created, entry)
             }))
+            .chain(self.policies.iter().map(|written| {
+                let entry = Entry::Policy {
+                    name: written.complete.name.clone(),
+                };
+                (written.outcome(), entry)
+            }))
+            .chain(self.permissions.iter().map(|written| {
+                let entry = Entry::Permission {
+                    name: written.complete.name.clone(),
+                };
+                (written.outcome(), entry)
+            }))
             .collect()
     }
 
     /// The changes in dependency order: entities before what refers to them, roles before
-    /// their composites and the scope mappings naming them, groups parents first.
+    /// their composites and the scope mappings naming them, groups parents first, policies
+    /// and permissions last, aggregates linked once every policy exists.
     pub(super) fn steps(self) -> Vec<Step> {
         let creations = self.creations();
         let links = self.links();
-        let Self { groups, users, .. } = self;
+        let Self {
+            groups,
+            users,
+            policies,
+            permissions,
+            ..
+        } = self;
+        let new_policies = policies
+            .iter()
+            .filter_map(Written::creation)
+            .map(Step::CreatePolicy);
+        let linked_policies = policies
+            .iter()
+            .filter_map(Written::update)
+            .map(Step::UpdatePolicy);
+        let permissions = permissions.iter().flat_map(|written| {
+            written
+                .creation()
+                .map(Step::CreatePermission)
+                .into_iter()
+                .chain(written.update().map(Step::UpdatePermission))
+        });
         creations
             .into_iter()
             .chain(links)
@@ -66,6 +100,9 @@ impl Built {
                     .flat_map(|planned| group_steps(&planned.group)),
             )
             .chain(users.into_iter().flat_map(user_steps))
+            .chain(new_policies)
+            .chain(linked_policies)
+            .chain(permissions)
             .collect()
     }
 

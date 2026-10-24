@@ -287,8 +287,8 @@ changes are `AuthorizationPolicy` and `AdminPermission` admin events.
 Policies and permissions are stored per realm (`PolicyRepository`, `AdminPermissionRepository`;
 Postgres keeps their content as JSON and the policies they name as relations): a policy an
 aggregate or a permission names cannot be deleted, and the entities a grant or rule names are
-plain ids, so deleting one leaves the permission or policy, which no longer matches it. They are
-not part of realm exports yet.
+plain ids, so deleting one leaves the permission or policy, which no longer matches it. Realm
+documents carry them by natural key (m9-export-import.md).
 
 ## Fine-grained permissions (evaluation)
 

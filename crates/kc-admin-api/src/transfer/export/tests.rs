@@ -26,6 +26,10 @@ fn contents() -> Contents {
         groups: Vec::new(),
         service_accounts: BTreeMap::new(),
         users: Vec::new(),
+        policies: Vec::new(),
+        permissions: Vec::new(),
+        usernames: BTreeMap::new(),
+        organizations: BTreeMap::new(),
     }
 }
 

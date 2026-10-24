@@ -15,8 +15,9 @@ use serde::Serialize;
 pub use self::apply::{Target, apply};
 pub use self::document::{
     ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FormatVersion,
-    GroupDocument, HashedPassword, HashedSecret, MapperDocument, PasswordDocument, PlainPassword,
-    RealmDocument, RoleDocument, RoleRef, RoleRefs, SecretDocument, UserDocument,
+    GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret,
+    MapperDocument, PasswordDocument, PermissionDocument, PlainPassword, PolicyDocument,
+    RealmDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument, UserDocument,
 };
 pub use self::export::{
     Contents, DanglingReference, ExportOptions, Secrets, UserContents, Users, export,

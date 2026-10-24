@@ -65,6 +65,18 @@ impl Step {
                 tx.users().revoke_role(realm, user, role).await.map(drop)?;
             }
             Self::JoinGroup { user, group } => tx.users().join_group(realm, user, group).await?,
+            Self::CreatePolicy(policy) => tx.policies().create(policy).await.map(drop)?,
+            Self::UpdatePolicy(policy) => tx.policies().update(policy).await.map(drop)?,
+            Self::CreatePermission(permission) => {
+                tx.admin_permissions().create(permission).await.map(drop)?;
+            }
+            Self::UpdatePermission(permission) => {
+                tx.admin_permissions().update(permission).await.map(drop)?;
+            }
+            Self::DeletePermission(id) => {
+                tx.admin_permissions().delete(realm, id).await.map(drop)?;
+            }
+            Self::DeletePolicy(id) => tx.policies().delete(realm, id).await.map(drop)?,
             Self::DeleteGroup(id) => tx.groups().delete(realm, id).await.map(drop)?,
             Self::DeleteClient(id) => tx.clients().delete(realm, id).await.map(drop)?,
             Self::DeleteRole(id) => tx.roles().delete(realm, id).await.map(drop)?,
