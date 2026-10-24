@@ -2,6 +2,7 @@ mod brute_force;
 mod email;
 mod events;
 mod flows;
+mod groups;
 mod headers;
 mod localization;
 mod login;
@@ -21,6 +22,7 @@ pub use self::brute_force::{Backoff, BruteForcePolicy, BruteForceProtection, Loc
 pub use self::email::{SmtpAuth, SmtpEncryption, SmtpSettings};
 pub use self::events::{AdminEventStorage, EventSettings, LoginEventStorage};
 pub use self::flows::FlowBindings;
+pub use self::groups::SubgroupAttributes;
 pub use self::headers::SecurityHeaders;
 pub use self::localization::Localization;
 pub use self::login::{EmailUsage, LoginSettings};
@@ -71,6 +73,7 @@ pub struct Realm {
     /// The `acr` values of the realm's levels of authentication; clients may map their own.
     pub acr_levels: AcrLevels,
     pub organizations_enabled: bool,
+    pub subgroup_attributes: SubgroupAttributes,
 }
 
 impl Realm {
@@ -100,6 +103,7 @@ impl Realm {
             user_profile: UserProfileConfig::default(),
             acr_levels: AcrLevels::default(),
             organizations_enabled: false,
+            subgroup_attributes: SubgroupAttributes::default(),
         }
     }
 

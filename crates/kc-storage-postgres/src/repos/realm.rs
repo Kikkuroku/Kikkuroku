@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::realm::{
     BruteForceProtection, CredentialPolicies, EmailUsage, EventSettings, FlowBindings,
     Localization, LoginSettings, OAuthPolicies, RealmDefaults, SecurityHeaders, SessionSettings,
-    SmtpSettings, TlsRequirement, TokenSettings, UserProfileConfig,
+    SmtpSettings, SubgroupAttributes, TlsRequirement, TokenSettings, UserProfileConfig,
 };
 use kc_model::{AcrLevels, EntityKind, Realm, RealmContext, RealmName};
 use kc_storage::{RealmRepository, StorageError, StorageResult};
@@ -59,6 +59,8 @@ struct Settings {
     headers: SecurityHeaders,
     user_profile: UserProfileConfig,
     acr_levels: AcrLevels,
+    #[serde(default)]
+    subgroup_attributes: SubgroupAttributes,
 }
 
 /// The part of [`Settings`] other repositories read.
@@ -83,6 +85,7 @@ impl From<&Realm> for Settings {
             headers: realm.headers.clone(),
             user_profile: realm.user_profile.clone(),
             acr_levels: realm.acr_levels.clone(),
+            subgroup_attributes: realm.subgroup_attributes,
         }
     }
 }
@@ -108,6 +111,7 @@ fn realm(row: &PgRow) -> OpResult<Realm> {
         headers: settings.headers,
         user_profile: settings.user_profile,
         acr_levels: settings.acr_levels,
+        subgroup_attributes: settings.subgroup_attributes,
         flows: FlowBindings {
             browser: optional_id(row, Realms::BrowserFlow)?,
             registration: optional_id(row, Realms::RegistrationFlow)?,

@@ -38,7 +38,8 @@ fn a_new_realm_exports_as_its_settings_alone() {
     assert_eq!(
         exported(&contents()),
         json!({"version": 1, "realm": {"name": "shop", "displayName": null, "enabled": true,
-               "tlsRequired": "external", "organizationsEnabled": false}})
+               "tlsRequired": "external", "organizationsEnabled": false,
+               "subgroupAttributes": "own"}})
     );
 }
 

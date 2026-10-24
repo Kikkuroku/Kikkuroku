@@ -385,7 +385,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       filtered the same way; only realm admins edit supervision; admin API to read and change
       it; escalation tests (no self-elevation, no unsupervised grants); supervision is
       transitive
-- [ ] Subgroup attribute inheritance on create, opt-in per realm, also for organization groups
+- [x] Subgroup attribute inheritance on create, opt-in per realm, also for organization groups
 - [x] Rich user queries: typed role (effective/direct), credential, federation, group-subtree and
       organization filters; `POST …/users/query` and `/count` with keyset cursors and strict
       limits (over-broad queries answer 400)
