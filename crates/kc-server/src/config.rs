@@ -325,8 +325,8 @@ impl Default for BackchannelLogoutConfig {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ImportConfig {
-    /// One directory per tenant, named like the tenant, holding realm documents (`*.json`);
-    /// `None` imports nothing.
+    /// One directory per tenant, named like the tenant, holding realm documents (`*.json`,
+    /// `*.yaml`, `*.yml`); `None` imports nothing.
     pub directory: Option<PathBuf>,
     pub existing: ExistingRealms,
 }

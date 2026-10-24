@@ -10,6 +10,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use crate::auth::AdminAction;
 use crate::request::{Addressing, Guard};
 use crate::state::AdminState;
+use crate::vocabulary::media_type;
 
 /// The arguments of a handler whose first extractor authorizes the request (axum's handler
 /// arguments: a marker, then the extractors), so no route can run unauthorized.
@@ -57,14 +58,34 @@ fn schema_of<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
     generator.subschema_for::<T>()
 }
 
+/// The media types a body comes in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Media {
+    Json,
+    /// Realm and tenant documents: JSON or YAML.
+    Documents,
+}
+
+impl Media {
+    pub(crate) const fn types(self) -> &'static [&'static str] {
+        match self {
+            Self::Json => &[media_type::JSON],
+            Self::Documents => &[media_type::JSON, media_type::YAML],
+        }
+    }
+}
+
+/// A body's schema and media types.
+pub(crate) type Content = (SchemaOf, Media);
+
 /// What the OpenAPI document says about one operation.
 #[derive(Debug, Clone)]
 pub(crate) struct Doc {
     pub(crate) summary: &'static str,
     /// Types whose members are the query parameters.
     pub(crate) query: Vec<SchemaOf>,
-    pub(crate) body: Option<SchemaOf>,
-    pub(crate) responses: Vec<(StatusCode, Option<SchemaOf>)>,
+    pub(crate) body: Option<Content>,
+    pub(crate) responses: Vec<(StatusCode, Option<Content>)>,
     /// Answers the representation's version as `ETag`; a change takes `If-Match`.
     pub(crate) versioned: bool,
 }
@@ -104,19 +125,34 @@ impl Doc {
     #[must_use]
     pub(crate) fn body<T: JsonSchema>(self) -> Self {
         Self {
-            body: Some(schema_of::<T>),
+            body: Some((schema_of::<T>, Media::Json)),
+            ..self
+        }
+    }
+
+    /// A document body, in JSON or YAML.
+    #[must_use]
+    pub(crate) fn document_body<T: JsonSchema>(self) -> Self {
+        Self {
+            body: Some((schema_of::<T>, Media::Documents)),
             ..self
         }
     }
 
     #[must_use]
     pub(crate) fn ok<T: JsonSchema>(self) -> Self {
-        self.answers(StatusCode::OK, Some(schema_of::<T>))
+        self.answers(StatusCode::OK, Some((schema_of::<T>, Media::Json)))
+    }
+
+    /// Answers a document, in JSON or, when `Accept` prefers it, YAML.
+    #[must_use]
+    pub(crate) fn document_ok<T: JsonSchema>(self) -> Self {
+        self.answers(StatusCode::OK, Some((schema_of::<T>, Media::Documents)))
     }
 
     #[must_use]
     pub(crate) fn created<T: JsonSchema>(self) -> Self {
-        self.answers(StatusCode::CREATED, Some(schema_of::<T>))
+        self.answers(StatusCode::CREATED, Some((schema_of::<T>, Media::Json)))
     }
 
     #[must_use]
@@ -124,7 +160,7 @@ impl Doc {
         self.answers(StatusCode::NO_CONTENT, None)
     }
 
-    fn answers(self, status: StatusCode, schema: Option<SchemaOf>) -> Self {
+    fn answers(self, status: StatusCode, schema: Option<Content>) -> Self {
         Self {
             responses: self
                 .responses

@@ -2,7 +2,8 @@ use std::sync::LazyLock;
 
 use chrono::Utc;
 use kc_admin_api::transfer::{
-    ImportPolicy, ImportStrategy, Pruning, RealmDocument, Snapshot, Target, apply, plan,
+    DocumentFormat, ImportPolicy, ImportStrategy, Pruning, RealmDocument, Snapshot, Target, apply,
+    plan,
 };
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::PasswordHashing;
@@ -112,4 +113,21 @@ pub fn realm_document(data: &[u8]) {
     );
     let fixture = &*FIXTURE;
     fixture.runtime.block_on(fixture.imported_twice(&document));
+}
+
+/// YAML realm documents: parsing never panics, and a parsed document reads the same back from
+/// its YAML and its JSON.
+pub fn realm_document_yaml(data: &[u8]) {
+    let Ok(document) = DocumentFormat::Yaml.parse::<RealmDocument>(data) else {
+        return;
+    };
+    for format in [DocumentFormat::Yaml, DocumentFormat::Json] {
+        let written = format.render(&document).expect("a document renders");
+        assert_eq!(
+            format
+                .parse::<RealmDocument>(&written)
+                .expect("a rendered document parses"),
+            document
+        );
+    }
 }

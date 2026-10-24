@@ -17,7 +17,8 @@ use super::tenant_route;
 use super::transfers::ExportParams;
 use crate::api::{Api, Doc, get, post};
 use crate::error::AdminError;
-use crate::extract::{Body, Ids, Params};
+use crate::extract::{Body, Document, Ids, Params};
+use crate::negotiation::{Accepted, Formatted};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
     NewTenant, ServerInfoRepresentation, TenantAdmin, TenantRepresentation,
@@ -73,7 +74,7 @@ pub(super) fn routes() -> Api {
                      deleted again when a realm cannot be imported",
                 )
                 .query::<TenantImportOptions>()
-                .body::<TenantDocument>()
+                .document_body::<TenantDocument>()
                 .created::<TenantImportReport>(),
             ),
         )
@@ -83,7 +84,7 @@ pub(super) fn routes() -> Api {
                 export_document,
                 Doc::new("The tenant with every realm as a tenant document")
                     .query::<ExportParams>()
-                    .ok::<TenantDocument>(),
+                    .document_ok::<TenantDocument>(),
             ),
         )
         .route(
@@ -216,7 +217,7 @@ struct TenantImportOptions {
 async fn import_document(
     request: OperatorRequest<ManageTenants>,
     Params(options): Params<TenantImportOptions>,
-    Body(document): Body<TenantDocument>,
+    Document(document): Document<TenantDocument>,
 ) -> Result<(StatusCode, Json<TenantImportReport>), AdminError> {
     let import = TenantImport {
         strategy: options.strategy,
@@ -241,7 +242,8 @@ async fn export_document(
     request: OperatorRequest<ManageTenants>,
     Ids(path): Ids<TenantPath>,
     Params(params): Params<ExportParams>,
-) -> Result<Json<TenantDocument>, AdminError> {
+    Accepted(format): Accepted,
+) -> Result<Formatted<TenantDocument>, AdminError> {
     let tenant = find(&request, &path).await?;
     let document = export_tenant(
         request.state.store(),
@@ -251,7 +253,7 @@ async fn export_document(
     )
     .await?;
     request.close().await?;
-    Ok(Json(document))
+    Ok(Formatted(format, document))
 }
 
 async fn read(

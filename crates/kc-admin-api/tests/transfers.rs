@@ -1,7 +1,9 @@
 mod common;
 
-use axum::http::StatusCode;
+use axum::http::header::{ACCEPT, CONTENT_TYPE};
+use axum::http::{Method, StatusCode};
 use common::{Harness, TENANT, TEST_HASHING};
+use kc_admin_api::transfer::DocumentFormat;
 use kc_crypto::verify_password;
 use kc_model::vocabulary::management;
 use kc_model::{CredentialData, CredentialKind};
@@ -537,4 +539,71 @@ async fn exported_documents_import_into_equal_realms() {
         json!({"method": "client_secret_post"})
     );
     assert_eq!(without_secrets.body.get("users"), None);
+}
+
+#[tokio::test]
+async fn documents_travel_in_yaml_too() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let yaml = |document: &Value| {
+        Some((
+            DocumentFormat::Yaml,
+            DocumentFormat::Yaml.render(document).unwrap(),
+        ))
+    };
+    let created = harness
+        .exchange(
+            Method::POST,
+            &imports(""),
+            Some(&admin),
+            yaml(&governed()),
+            &[],
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let path = shop("/document?users=true&secrets=true");
+    let as_yaml = harness
+        .exchange(
+            Method::GET,
+            &path,
+            Some(&admin),
+            None,
+            &[(ACCEPT, DocumentFormat::Yaml.media_type())],
+        )
+        .await;
+    assert_eq!(as_yaml.status, StatusCode::OK);
+    assert_eq!(
+        as_yaml.headers[CONTENT_TYPE],
+        DocumentFormat::Yaml.media_type()
+    );
+    assert!(as_yaml.bytes.starts_with(b"version: 1"));
+    assert_eq!(as_yaml.body, harness.get(&path, &admin).await.body);
+
+    let unknown = json!({"version": 1, "realm": {"name": "outlet"},
+                         "roles": [{"name": "admin", "composites": {"realm": ["missing"]}}]});
+    let refused = harness
+        .exchange(
+            Method::POST,
+            &imports(""),
+            Some(&admin),
+            yaml(&unknown),
+            &[],
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.fields(), ["roles[0].composites"]);
+    let malformed =
+        b"version: 1\nrealm:\n  name: outlet\nclients:\n  - clientId: web\n    enabled: maybe\n";
+    let refused = harness
+        .exchange(
+            Method::POST,
+            &imports(""),
+            Some(&admin),
+            Some((DocumentFormat::Yaml, malformed.to_vec())),
+            &[],
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.fields(), ["clients[0].enabled"]);
 }

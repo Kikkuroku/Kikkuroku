@@ -5,6 +5,7 @@
 mod apply;
 mod document;
 mod export;
+mod format;
 mod plan;
 mod run;
 mod schema;
@@ -26,6 +27,7 @@ pub use self::document::{
 pub use self::export::{
     Contents, DanglingReference, ExportOptions, Secrets, UserContents, Users, export,
 };
+pub use self::format::{DocumentError, DocumentFormat};
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
 pub use self::run::{ImportRun, Imported, Run, export_realm, import_into, import_new};
 pub use self::schema::document_schema;

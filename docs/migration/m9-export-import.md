@@ -19,8 +19,15 @@ API's representations, in which entities refer to each other by natural keys onl
 
 ## Format
 
-Documents are JSON objects with `"version": 1`; unknown members are refused, so a typo never
-goes unnoticed. Their JSON Schema (2020-12) is generated from the document types with
+Documents are objects with `"version": 1`, in JSON or YAML; unknown members are refused, so a
+typo never goes unnoticed. YAML is read and written with `serde-saphyr` (safe Rust; its budgets
+bound aliases, anchors and nesting, and repeated keys are errors), so a YAML document means
+exactly what its JSON does. The admin endpoints take documents as `application/json` or
+`application/yaml` (also `application/x-yaml` and `text/yaml`) by `Content-Type` and answer
+exports in YAML when `Accept` prefers `application/yaml`; import reports stay JSON. Errors name
+their field in either format (`clients[0].enabled`). The command line and the startup import
+directory read and write `.yaml` and `.yml` files as YAML and everything else as JSON;
+`kc-server export --format yaml` chooses for standard output. Their JSON Schema (2020-12) is generated from the document types with
 `schemars`: `kc-server schema` prints it, and the server serves it at
 `GET /admin/v1/realm-document.schema.json` next to the OpenAPI document (`admin.openapi`).
 Like the OpenAPI document it is not committed; releases attach it. A document may name it in
@@ -194,9 +201,9 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
   as the admin endpoints do, and prints the report. Both run against the configured storage,
   next to running servers, in one transaction per document.
 - At startup, before serving, `import.directory` is read as one directory per tenant, named like
-  the tenant, holding documents (`*.json`, by name; entries starting with `.`, such as those of
-  mounted volumes, are ignored; links are followed). New realms take the documents' entities over
-  the blueprint's (`overwrite`). Realms that exist are skipped by default, so restarts change
+  the tenant, holding documents (`*.json`, `*.yaml` and `*.yml`, by name; entries starting with
+  `.`, such as those of mounted volumes, are ignored; links are followed). New realms take the
+  documents' entities over the blueprint's (`overwrite`). Realms that exist are skipped by default, so restarts change
   nothing; with `import.existing = "converge"` they are converged to their documents on every
   start: overwritten and pruned. The tenants must exist; the first failure stops the start.
 - The `kc_admin_api::transfer` functions `import_into`, `import_new` and `export_realm` perform
@@ -205,7 +212,7 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 
 ## Not done yet
 
-YAML documents, users exported and imported in pages, users' second factors, realm settings
+Users exported and imported in pages, users' second factors, realm settings
 beyond `RealmRepresentation` (and the realm's default client scopes), flows, organizations (with
 their links to identity providers), and the compatibility profile's `partialImport` and
 `partial-export` on top of `imports` and `document`.

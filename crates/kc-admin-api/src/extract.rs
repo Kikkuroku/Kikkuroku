@@ -1,18 +1,16 @@
 use axum::body::Bytes;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
+use axum::http::HeaderMap;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::request::Parts;
 use serde::de::DeserializeOwned;
-use serde_json::error::Category;
 
 use kc_model::Invalid;
 use kc_model::validation::Refused;
 
 use crate::error::AdminError;
+use crate::transfer::{DocumentError, DocumentFormat};
 use crate::vocabulary::media_type;
-
-/// Root of the field paths `serde_path_to_error` reports.
-const ROOT_PATH: &str = ".";
 
 /// A JSON request body; deserialization errors are field errors with the failing path.
 #[derive(Debug)]
@@ -22,43 +20,56 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
     type Rejection = AdminError;
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let is_json = request
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.split(media_type::PARAMETERS).next())
-            .is_some_and(|essence| essence.trim().eq_ignore_ascii_case(media_type::JSON));
-        if !is_json {
+        if content_format(request.headers()) != Some(DocumentFormat::Json) {
             return Err(AdminError::unsupported_media_type());
         }
-        let bytes = Bytes::from_request(request, state)
-            .await
-            .map_err(|rejection| AdminError::invalid_request(rejection.body_text()))?;
-        parse(&bytes).map(Self)
+        let bytes = body_bytes(request, state).await?;
+        parse(DocumentFormat::Json, &bytes).map(Self)
     }
 }
 
-fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, AdminError> {
-    let deserializer = &mut serde_json::Deserializer::from_slice(bytes);
-    serde_path_to_error::deserialize(&mut *deserializer)
-        .map_err(|err| {
-            let path = err.path().to_string();
-            let inner = err.into_inner();
-            match inner.classify() {
-                Category::Data if path != ROOT_PATH => AdminError::validation(vec![Refused::new(
-                    path,
-                    Invalid::Malformed {
-                        reason: inner.to_string(),
-                    },
-                )]),
-                _ => AdminError::invalid_request(inner.to_string()),
-            }
-        })
-        .and_then(|value| {
-            deserializer
-                .end()
-                .map(|()| value)
-                .map_err(|err| AdminError::invalid_request(err.to_string()))
+/// A document request body, JSON or YAML as its `Content-Type` says; deserialization errors are
+/// field errors with the failing path.
+#[derive(Debug)]
+pub(crate) struct Document<T>(pub(crate) T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Document<T> {
+    type Rejection = AdminError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let format =
+            content_format(request.headers()).ok_or_else(AdminError::unsupported_media_type)?;
+        let bytes = body_bytes(request, state).await?;
+        parse(format, &bytes).map(Self)
+    }
+}
+
+/// The document format the `Content-Type` names, if any.
+fn content_format(headers: &HeaderMap) -> Option<DocumentFormat> {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(media_type::PARAMETERS).next())
+        .and_then(DocumentFormat::of_media_type)
+}
+
+async fn body_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes, AdminError> {
+    Bytes::from_request(request, state)
+        .await
+        .map_err(|rejection| AdminError::invalid_request(rejection.body_text()))
+}
+
+fn parse<T: DeserializeOwned>(format: DocumentFormat, bytes: &[u8]) -> Result<T, AdminError> {
+    format
+        .parse(bytes)
+        .map_err(|error: DocumentError| match error.at() {
+            Some(at) => AdminError::validation(vec![Refused::new(
+                at,
+                Invalid::Malformed {
+                    reason: error.message().to_owned(),
+                },
+            )]),
+            None => AdminError::invalid_request(error.message().to_owned()),
         })
 }
 
@@ -115,12 +126,13 @@ mod tests {
 
     #[test]
     fn errors_name_the_failing_field() {
-        let err = parse::<Outer>(br#"{"inner": {"values": [1, "x"]}}"#).unwrap_err();
+        let parse = |bytes: &[u8]| parse::<Outer>(DocumentFormat::Json, bytes);
+        let err = parse(br#"{"inner": {"values": [1, "x"]}}"#).unwrap_err();
         assert_eq!(err.kind(), AdminErrorKind::InvalidRequest);
         assert_eq!(err.field_errors()[0].at().to_string(), "inner.values[1]");
-        let unknown = parse::<Outer>(br#"{"inner": {"values": []}, "extra": 1}"#).unwrap_err();
+        let unknown = parse(br#"{"inner": {"values": []}, "extra": 1}"#).unwrap_err();
         assert_eq!(unknown.field_errors()[0].at().to_string(), "extra");
-        assert_eq!(parse::<Outer>(b"{").unwrap_err().field_errors(), []);
-        assert!(parse::<Outer>(br#"{"inner": {"values": []}} x"#).is_err());
+        assert_eq!(parse(b"{").unwrap_err().field_errors(), []);
+        assert!(parse(br#"{"inner": {"values": []}} x"#).is_err());
     }
 }

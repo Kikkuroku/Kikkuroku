@@ -11,6 +11,7 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, IF_MATCH};
 use axum::http::{HeaderMap, HeaderName, Method, Request, StatusCode};
 use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
+use kc_admin_api::transfer::DocumentFormat;
 use kc_admin_api::{AdminState, Tenancy, router};
 use kc_core::{RealmBlueprint, TenantProvisioning, create_realm, default_keys, provision};
 use kc_crypto::{KeyRing, PasswordHashing, hash_secret};
@@ -89,7 +90,9 @@ pub struct Harness {
 pub struct Response {
     pub status: StatusCode,
     pub headers: HeaderMap,
+    /// The body as JSON, read from JSON or YAML.
     pub body: Value,
+    pub bytes: Vec<u8>,
 }
 
 impl Response {
@@ -387,6 +390,20 @@ impl Harness {
         body: Option<Value>,
         headers: &[(HeaderName, &str)],
     ) -> Response {
+        let body = body.map(|body| (DocumentFormat::Json, body.to_string().into_bytes()));
+        self.exchange(method, path, token, body, headers).await
+    }
+
+    /// A request with a body in `format`; the answer's body is read in the format its
+    /// `Content-Type` names, JSON without one.
+    pub async fn exchange(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        body: Option<(DocumentFormat, Vec<u8>)>,
+        headers: &[(HeaderName, &str)],
+    ) -> Response {
         let request = token.into_iter().fold(
             Request::builder().method(method.clone()).uri(path),
             |r, token| r.header(AUTHORIZATION, format!("Bearer {token}")),
@@ -395,9 +412,9 @@ impl Harness {
             .iter()
             .fold(request, |r, (name, value)| r.header(name, *value));
         let request = match body {
-            Some(body) => request
-                .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string())),
+            Some((format, bytes)) => request
+                .header(CONTENT_TYPE, format.media_type())
+                .body(Body::from(bytes)),
             None => request.body(Body::empty()),
         }
         .unwrap();
@@ -405,12 +422,18 @@ impl Harness {
         let status = response.status();
         let headers = response.headers().clone();
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
-        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        let format = headers
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(DocumentFormat::of_media_type)
+            .unwrap_or_default();
+        let body = format.parse(&bytes).unwrap_or(Value::Null);
         contract::check(&method, path, status, &body, bytes.is_empty());
         Response {
             status,
             headers,
             body,
+            bytes: bytes.to_vec(),
         }
     }
 

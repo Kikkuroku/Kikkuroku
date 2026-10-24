@@ -8,7 +8,8 @@ use super::realms::realm_path;
 use super::{realm_route, tenant_route};
 use crate::api::{Api, Doc, get, post};
 use crate::error::AdminError;
-use crate::extract::{Body, Params};
+use crate::extract::{Document, Params};
+use crate::negotiation::{Accepted, Formatted};
 use crate::request::{
     AdminRequest, AdministerRealm, Change, ManageRealms, TenantRequest, TransferRealm,
 };
@@ -95,7 +96,7 @@ pub(super) fn routes() -> Api {
                      nothing",
                 )
                 .query::<NewRealmOptions>()
-                .body::<RealmDocument>()
+                .document_body::<RealmDocument>()
                 .created::<ImportReport>()
                 .ok::<ImportReport>(),
             ),
@@ -109,7 +110,7 @@ pub(super) fn routes() -> Api {
                      nothing",
                 )
                 .query::<ImportOptions>()
-                .body::<RealmDocument>()
+                .document_body::<RealmDocument>()
                 .ok::<ImportReport>(),
             ),
         )
@@ -121,7 +122,7 @@ pub(super) fn routes() -> Api {
                     "The realm as a realm document; the blueprint's entities only once changed",
                 )
                 .query::<ExportParams>()
-                .ok::<RealmDocument>(),
+                .document_ok::<RealmDocument>(),
             ),
         )
 }
@@ -152,7 +153,7 @@ impl ImportOptions {
 async fn import_realm(
     request: TenantRequest<ManageRealms>,
     Params(options): Params<NewRealmOptions>,
-    Body(document): Body<RealmDocument>,
+    Document(document): Document<RealmDocument>,
 ) -> Result<(StatusCode, Json<ImportReport>), AdminError> {
     let run = ImportRun {
         run: options.run(),
@@ -183,7 +184,7 @@ async fn import_realm(
 async fn import(
     request: AdminRequest<AdministerRealm>,
     Params(options): Params<ImportOptions>,
-    Body(document): Body<RealmDocument>,
+    Document(document): Document<RealmDocument>,
 ) -> Result<Json<ImportReport>, AdminError> {
     let run = ImportRun {
         run: options.run(),
@@ -212,7 +213,8 @@ async fn import(
 async fn export_document(
     request: AdminRequest<TransferRealm>,
     Params(params): Params<ExportParams>,
-) -> Result<Json<RealmDocument>, AdminError> {
+    Accepted(format): Accepted,
+) -> Result<Formatted<RealmDocument>, AdminError> {
     let administration = request
         .state
         .tenancy()
@@ -225,5 +227,5 @@ async fn export_document(
     )
     .await?;
     request.close().await?;
-    Ok(Json(document))
+    Ok(Formatted(format, document))
 }

@@ -1,14 +1,16 @@
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use kc_admin_api::transfer::{ExportOptions, ImportStrategy, RealmDocument, Run, TenantDocument};
+use kc_admin_api::transfer::{
+    DocumentFormat, ExportOptions, ImportStrategy, RealmDocument, Run, TenantDocument,
+};
 use kc_model::{RealmName, RoleContainer, TenantId};
 use kc_server::ServerConfig;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{ExistingRealms, ImportConfig};
 use kc_server::transfer::{
     Existing, ImportMode, Outcome, TransferError, export_document, export_tenant_document,
-    import_directory, import_document, import_tenant_document,
+    import_directory, import_document, import_tenant_document, read_document, write_document,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -25,6 +27,8 @@ const NOTES_FILE: &str = "notes.txt";
 const HIDDEN_DIRECTORY: &str = "..data";
 const NOWHERE: &str = "nowhere";
 const MOVED: &str = "moved";
+const SHOP_YAML_FILE: &str = "shop.yaml";
+const OUTLET_YAML_FILE: &str = "outlet.yml";
 
 fn document(realm: &str, role: &str) -> Value {
     json!({"version": 1, "realm": {"name": realm}, "roles": [{"name": role}]})
@@ -273,4 +277,45 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
             .iter()
             .all(|outcome| matches!(outcome, Outcome::Skipped(_)))
     );
+}
+
+#[tokio::test]
+async fn yaml_documents_import_and_export_like_json_ones() {
+    let setup = Setup::new().await;
+    let yaml = DocumentFormat::Yaml
+        .render(&document(SHOP, READER))
+        .unwrap();
+    fs::write(setup.in_tenant(SHOP_YAML_FILE), yaml)
+        .await
+        .unwrap();
+    let imported = setup.import(ExistingRealms::Skip).await;
+    assert!(
+        matches!(imported.as_slice(), [(_, Outcome::Imported(_))]),
+        "{imported:?}"
+    );
+    assert!(setup.has_role(SHOP, READER).await);
+
+    let exported = export_document(
+        &setup.store,
+        &setup.config,
+        setup.tenant(),
+        SHOP,
+        ExportOptions::default(),
+    )
+    .await
+    .unwrap();
+    let path = setup.directory.join(OUTLET_YAML_FILE);
+    write_document(&path, &exported, DocumentFormat::of_path(&path))
+        .await
+        .unwrap();
+    let text = fs::read_to_string(&path).await.unwrap();
+    assert!(text.starts_with("version: 1"), "{text}");
+    let read: RealmDocument = read_document(&path).await.unwrap();
+    assert_eq!(read, exported);
+
+    fs::write(&path, "version: 1\nrealm: [\n").await.unwrap();
+    assert!(matches!(
+        read_document::<RealmDocument>(&path).await,
+        Err(TransferError::Parse(..))
+    ));
 }
