@@ -14,6 +14,7 @@
 | `IdentityBrokerState` (`random.tabId.clientId` in `state`) | `LoginState`: `{authentication session id}.{random secret}`; the session keeps only the secret's hash, with `nonce` and PKCE verifier |
 | `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
 | `kc_idp_hint` client note | `AuthorizationRequest::idp_hint` |
+| Login page social buttons (`social.providers`, `hideOnLogin`) and `GET …/broker/{alias}/login?client_id&tab_id&session_code` | The login and username pages list the enabled providers whose visibility is `shown` (display name, else alias) under "Or sign in with", each linking to `GET …/broker/{alias}/login?session=<authentication session>`; `LoginService::broker_login` resumes the browser's own login (another browser's link answers the expiry page) while nobody is identified yet and sends it to the provider. `hidden` providers are reached only with `kc_idp_hint`, `link_only` ones never for login. No buttons while brokering is off |
 | broker session id `alias.sid` on the user session | `UserSession::broker: Option<BrokerSession>` with an optional `session_id` |
 | `GET/POST /identity-provider/instances`, `GET/PUT/DELETE /identity-provider/instances/{alias}` (config as a string map, secrets masked as `**********`) | `GET/POST /identity-providers` (search, paged by alias), `GET/PUT/DELETE /identity-providers/{id}` (versioned), with `view-identity-providers`/`manage-identity-providers`; the typed config as `{"type": "oidc", "issuer", "endpoints"?, "clientId", "clientAuthentication": {"method": "client_secret_basic"\|"client_secret_post", "secret"?} \| {"method": "private_key_jwt", "algorithm"}, "scopes", "pkce", "userinfo", "clockSkewSeconds"}` or `{"type": "custom", "provider", "config"}`. The client secret is write-only: never answered, kept when an update keeps a secret method without one, required otherwise. The issuer must be a URL, the clock skew at most 300 seconds, the flows must exist; aliases are unique (409) |
 | `GET/POST /identity-provider/instances/{alias}/mappers`, `GET/PUT/DELETE …/mappers/{id}` (config map) | `GET/POST /identity-providers/{id}/mappers`, `GET/PUT/DELETE …/mappers/{mapper}` (versioned): `{"name", "mapping": {"type": "hardcoded_role" \| "hardcoded_attribute" \| "claim_to_attribute" \| "claim_to_role" \| "custom", …}, "syncMode"?}`; names are unique within a provider (409), so realm documents key mappers by name; the role a mapping grants must exist (`mapping.role`), and admin roles only their holders map (403 `error-admin-role-not-held`, as for every other way roles reach users) |
@@ -73,8 +74,8 @@
 
 ## Not ported yet
 
-OAuth 2.0 (non-OIDC) providers and social presets; SAML (M19); `…/broker/{alias}/login` and
-provider buttons on the login page; configurable first and post broker login flows (review
+OAuth 2.0 (non-OIDC) providers and social presets; SAML (M19); provider icons and
+organization-aware buttons (M15); configurable first and post broker login flows (review
 profile, confirm-link page, verification by e-mail); stored brokered tokens; brokered logout in
 both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
 claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;

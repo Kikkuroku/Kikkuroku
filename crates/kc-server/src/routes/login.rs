@@ -12,17 +12,21 @@ use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use cookie::{Cookie, CookieBuilder, SameSite};
 use kc_authn::{Form, Message};
+use kc_broker::vocabulary::path as broker_path;
 use kc_core::Dispatch;
 use kc_crypto::KeyRing;
 use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::link;
 use kc_login::{Browser, Cookies, Identity, Login, LoginFlow, Outcome};
-use kc_model::{Alias, AuthenticationSessionId, Locale, Realm, Secret, StringMap, Timestamp};
+use kc_model::{
+    Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Realm, Secret,
+    StringMap, Timestamp,
+};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
-use kc_storage::TenantTransaction;
-use kc_theme::{Audience, Links, View};
+use kc_storage::{Page, TenantTransaction};
+use kc_theme::{Audience, Links, ProviderLink, View};
 use url::Url;
 use url::form_urlencoded;
 
@@ -184,9 +188,9 @@ impl Site {
         self.login_action(login_actions::AUTHENTICATE, session)
     }
 
-    /// The links of `session`'s pages: back to the login form, and to the flows the realm
-    /// offers.
-    fn links(&self, session: AuthenticationSessionId) -> FlowLinks {
+    /// The links of `session`'s pages: back to the login form, to the flows the realm offers,
+    /// and to `providers`.
+    fn links(&self, session: AuthenticationSessionId, providers: &[IdentityProvider]) -> FlowLinks {
         let offered = |flow: LoginFlow, path: &str| {
             flow.allowed(&self.realm)
                 .then(|| self.login_action(path, session))
@@ -198,7 +202,34 @@ impl Site {
                 LoginFlow::ResetCredentials,
                 login_actions::RESET_CREDENTIALS,
             ),
+            identity_providers: providers
+                .iter()
+                .map(|provider| ProviderButton {
+                    name: provider
+                        .display_name
+                        .clone()
+                        .unwrap_or_else(|| provider.alias.to_string()),
+                    url: self.broker_login(&provider.alias, session),
+                })
+                .collect(),
         }
+    }
+
+    /// Where the login page's button for the provider `alias` leads for `session`.
+    fn broker_login(&self, alias: &Alias, session: AuthenticationSessionId) -> String {
+        let query = form_urlencoded::Serializer::new(String::new())
+            .append_pair(login_actions::SESSION, &session.to_string())
+            .finish();
+        [
+            self.issuer.as_str(),
+            broker_path::BROKER,
+            broker_path::SEPARATOR,
+            alias.as_str(),
+            broker_path::LOGIN,
+            QUERY_START,
+            &query,
+        ]
+        .concat()
     }
 
     /// Where action links lead.
@@ -364,8 +395,9 @@ pub(crate) async fn device(
             .verify_device(site.browser(request.tx.as_ref(), &cookies), &user_code),
     )
     .await?;
+    let providers = offered_providers(&state, &request, &login).await?;
     request.tx.commit().await?;
-    let response = render(&state, &site, &texts, &login);
+    let response = render(&state, &site, &texts, &login, &providers);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
     Ok(response)
 }
@@ -508,7 +540,6 @@ async fn open_link(
     respond(&state, request, &headers, &site, login).await
 }
 
-/// The session a login action names in its query.
 /// Where identity providers send the browser back to.
 pub(crate) async fn broker_endpoint(
     State(state): State<AppState>,
@@ -538,6 +569,34 @@ pub(crate) async fn broker_endpoint(
     respond(&state, request, &headers, &site, login).await
 }
 
+/// The login page's button for an identity provider: signs the login in through it.
+pub(crate) async fn broker_login(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let alias = path
+        .get(path_param::ALIAS)
+        .and_then(|alias| Alias::parse(alias).ok());
+    let login = match (alias, session_of(query)) {
+        (Some(alias), Some(session)) => {
+            let cookies = BrowserCookies::of(&headers);
+            Box::pin(state.oidc().login.broker_login(
+                site.browser(request.tx.as_ref(), &cookies),
+                session,
+                &alias,
+            ))
+            .await?
+        }
+        _ => Login::error(Message::InvalidRequest),
+    };
+    respond(&state, request, &headers, &site, login).await
+}
+
+/// The session a login action names in its query.
 fn session_of(query: Option<String>) -> Option<AuthenticationSessionId> {
     form_urlencoded::parse(query.unwrap_or_default().as_bytes())
         .find(|(name, _)| name == login_actions::SESSION)
@@ -562,11 +621,33 @@ async fn respond(
         &texts.locale,
     )
     .await?;
+    let providers = offered_providers(state, &request, &login).await?;
     request.tx.commit().await?;
-    let response = render(state, site, &texts, &login);
+    let response = render(state, site, &texts, &login, &providers);
     mail::deliver(state, request.realm.email.as_ref(), emails);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
     Ok(response)
+}
+
+/// The identity providers a flow page `login` shows offers buttons for: enabled, for logging
+/// in, and shown; none for other pages or while brokering is off.
+async fn offered_providers(
+    state: &AppState,
+    request: &RealmRequest,
+    login: &Login,
+) -> Result<Vec<IdentityProvider>, ApiError> {
+    let page = matches!(login.outcome, Outcome::Page { .. });
+    if !page || state.config().brokering.is_none() {
+        return Ok(Vec::new());
+    }
+    Ok(request
+        .tx
+        .identity_providers()
+        .list(request.realm.context(), None, Page::ALL)
+        .await?
+        .into_iter()
+        .filter(|provider| provider.allows_login() && provider.visibility == LoginVisibility::Shown)
+        .collect())
 }
 
 /// The links of a flow page.
@@ -574,14 +655,32 @@ struct FlowLinks {
     login: String,
     registration: Option<String>,
     reset_credentials: Option<String>,
+    identity_providers: Vec<ProviderButton>,
+}
+
+/// A button of the login page for an identity provider.
+struct ProviderButton {
+    name: String,
+    url: String,
 }
 
 impl FlowLinks {
-    fn view(&self) -> Links<'_> {
+    fn buttons(&self) -> Vec<ProviderLink<'_>> {
+        self.identity_providers
+            .iter()
+            .map(|button| ProviderLink {
+                name: &button.name,
+                url: &button.url,
+            })
+            .collect()
+    }
+
+    fn view<'a>(&'a self, buttons: &'a [ProviderLink<'a>]) -> Links<'a> {
         Links {
             login: Some(&self.login),
             registration: self.registration.as_deref(),
             reset_credentials: self.reset_credentials.as_deref(),
+            identity_providers: buttons,
         }
     }
 }
@@ -678,7 +777,13 @@ pub(super) fn redirect(url: &Url) -> Response {
     }
 }
 
-fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Response {
+fn render(
+    state: &AppState,
+    site: &Site,
+    texts: &Texts,
+    login: &Login,
+    providers: &[IdentityProvider],
+) -> Response {
     let page = |status: StatusCode, view: View<'_>| html(state, site, texts, status, view);
     let response = match &login.outcome {
         Outcome::Page {
@@ -686,13 +791,14 @@ fn render(state: &AppState, site: &Site, texts: &Texts, login: &Login) -> Respon
             session,
         } => {
             let action = site.action(*session);
-            let links = site.links(*session);
+            let links = site.links(*session, providers);
+            let buttons = links.buttons();
             page(
                 StatusCode::OK,
                 View::Flow {
                     page: shown,
                     action: &action,
-                    links: links.view(),
+                    links: links.view(&buttons),
                 },
             )
         }

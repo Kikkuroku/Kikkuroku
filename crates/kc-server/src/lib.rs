@@ -117,6 +117,14 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             ]),
             get(login::broker_endpoint),
         )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::LOGIN,
+            ]),
+            get(login::broker_login),
+        )
         .route_layer(from_fn_with_state(
             state.clone(),
             routes::domains::canonical_host,
