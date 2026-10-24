@@ -9,6 +9,7 @@ use kc_admin_api::transfer::{
     ClientDocument, ClientScopeDocument, FormatVersion, GroupDocument, RealmDocument, RoleDocument,
     RoleRefs, UserDocument,
 };
+use kc_model::realm::SubgroupAttributes;
 use kc_model::vocabulary::scope::ORGANIZATION as ORGANIZATION_SCOPE;
 use kc_model::vocabulary::{admin_cli, management};
 use kc_model::{Attributes, ClientIdentifier, GroupName, RealmName, RoleName, ScopeName};
@@ -144,6 +145,7 @@ impl KcRealmImport {
             enabled: self.enabled.unwrap_or(true),
             tls_required,
             organizations_enabled: self.organizations_enabled.unwrap_or_default(),
+            subgroup_attributes: SubgroupAttributes::default(),
         })
     }
 }

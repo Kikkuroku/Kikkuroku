@@ -151,10 +151,10 @@ async fn check_parent<O: GroupOwner, P>(
     request: &AdminRequest<P>,
     owner: &O,
     body: &GroupRepresentation,
-) -> Result<(), AdminError> {
+) -> Result<Option<Group>, AdminError> {
     match body.parent_id {
-        None => Ok(()),
-        Some(parent) => find(request, owner, parent).await.map(|_| ()).map_err(|_| {
+        None => Ok(None),
+        Some(parent) => find(request, owner, parent).await.map(Some).map_err(|_| {
             AdminError::validation(vec![Refused::new(
                 field::PARENT_ID,
                 Invalid::Unknown {
@@ -246,8 +246,8 @@ async fn create<O: GroupOwner>(
     Body(body): Body<GroupRepresentation>,
 ) -> Result<(StatusCode, Json<GroupRepresentation>), AdminError> {
     let owner = O::load(&request, owner).await?;
-    check_parent(&request, &owner, &body).await?;
-    created(request, owner, body).await
+    let parent = check_parent(&request, &owner, &body).await?;
+    created(request, owner, body, parent).await
 }
 
 /// A subgroup of the group the path names, whatever parent the body names.
@@ -263,17 +263,24 @@ async fn create_child<O: GroupOwner>(
         parent_id: Some(parent.id),
         ..body
     };
-    created(request, owner, body).await
+    created(request, owner, body, Some(parent)).await
 }
 
-/// Creates the group `body` describes for `owner`.
+/// Creates the group `body` describes for `owner`, below `parent`; its attributes start as the
+/// realm's settings say.
 async fn created<O: GroupOwner, P>(
     request: AdminRequest<P>,
     owner: O,
     body: GroupRepresentation,
+    parent: Option<Group>,
 ) -> Result<(StatusCode, Json<GroupRepresentation>), AdminError> {
     let base = owner.group(GroupId::generate(), request.context(), body.name.clone());
-    let group = request.tx.groups().create(body.apply(base)).await?;
+    let described = body.apply(base);
+    let group = match parent {
+        Some(parent) => request.realm.subgroup_attributes.of_new(described, &parent),
+        None => described,
+    };
+    let group = request.tx.groups().create(group).await?;
     let path = request
         .tx
         .groups()

@@ -1,4 +1,4 @@
-use kc_model::realm::TlsRequirement;
+use kc_model::realm::{SubgroupAttributes, TlsRequirement};
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{Invalid, Realm, RealmId, RealmName};
 use schemars::JsonSchema;
@@ -25,6 +25,9 @@ pub struct RealmRepresentation {
     pub tls_required: TlsRequired,
     #[serde(default)]
     pub organizations_enabled: bool,
+    /// What a new subgroup's attributes start from.
+    #[serde(default)]
+    pub subgroup_attributes: SubgroupAttributes,
 }
 
 /// Which requests must use TLS.
@@ -49,6 +52,7 @@ impl From<&Realm> for RealmRepresentation {
                 TlsRequirement::External => TlsRequired::External,
             },
             organizations_enabled: realm.organizations_enabled,
+            subgroup_attributes: realm.subgroup_attributes,
         }
     }
 }
@@ -69,6 +73,7 @@ impl RealmRepresentation {
                     TlsRequired::External => TlsRequirement::External,
                 },
                 organizations_enabled: self.organizations_enabled,
+                subgroup_attributes: self.subgroup_attributes,
                 ..realm
             },
             renamed,
