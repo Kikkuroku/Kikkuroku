@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -9,8 +9,8 @@ use chrono::Utc;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use futures::future::OptionFuture;
 use kc_admin_api::transfer::{
-    ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning, RealmDocument, Run,
-    Secrets, TenantDocument, Users, document_schema,
+    DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning,
+    RealmDocument, Run, Secrets, TenantDocument, Users, document_schema,
 };
 use kc_server::bootstrap::bootstrap;
 use kc_server::telemetry::{Metrics, init_tracing};
@@ -51,7 +51,8 @@ struct ImportArgs {
     /// created with its realms unless it exists.
     #[arg(long)]
     tenant: Option<String>,
-    /// The realm document (JSON), or the tenant document without `--tenant`.
+    /// The realm document, or the tenant document without `--tenant`: YAML for `.yaml` and
+    /// `.yml` files, JSON otherwise.
     #[arg(long)]
     file: PathBuf,
     /// What happens to the document's entities the realm holds already.
@@ -83,6 +84,25 @@ struct ExportArgs {
     /// Where to write the document; standard output without it.
     #[arg(long)]
     file: Option<PathBuf>,
+    /// The document's format; without it YAML for `.yaml` and `.yml` files, JSON otherwise.
+    #[arg(long, value_enum)]
+    format: Option<Format>,
+}
+
+/// [`DocumentFormat`] on the command line.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Format {
+    Json,
+    Yaml,
+}
+
+impl From<Format> for DocumentFormat {
+    fn from(format: Format) -> Self {
+        match format {
+            Format::Json => Self::Json,
+            Format::Yaml => Self::Yaml,
+        }
+    }
 }
 
 /// [`ImportStrategy`] on the command line.
@@ -127,6 +147,17 @@ impl ImportArgs {
 }
 
 impl ExportArgs {
+    fn format(&self) -> DocumentFormat {
+        self.format.map_or_else(
+            || {
+                self.file
+                    .as_deref()
+                    .map_or(DocumentFormat::Json, DocumentFormat::of_path)
+            },
+            DocumentFormat::from,
+        )
+    }
+
     fn options(&self) -> ExportOptions {
         ExportOptions {
             users: if self.users {
@@ -220,27 +251,34 @@ async fn export(config: ServerConfig, args: ExportArgs) -> Result<(), BoxError> 
     let Some(realm) = &args.realm else {
         let document =
             transfer::export_tenant_document(store, &config, &args.tenant, args.options()).await?;
-        return emit(args.file.as_deref(), &document).await;
+        return emit(&args, &document).await;
     };
     let document =
         transfer::export_document(store, &config, &args.tenant, realm, args.options()).await?;
-    emit(args.file.as_deref(), &document).await
+    emit(&args, &document).await
 }
 
-/// Writes `document` to `file`, or prints it without one.
-async fn emit(file: Option<&Path>, document: &impl Serialize) -> Result<(), BoxError> {
-    match file {
-        Some(path) => Ok(transfer::write_document(path, document).await?),
-        None => print(document).await,
+/// Writes `document` to the file `args` names, or prints it without one.
+async fn emit(args: &ExportArgs, document: &impl Serialize) -> Result<(), BoxError> {
+    let format = args.format();
+    match &args.file {
+        Some(path) => Ok(transfer::write_document(path, document, format).await?),
+        None => write_out(&format.render(document)?).await,
     }
 }
 
 /// Prints `value` as JSON on standard output.
 async fn print(value: &impl Serialize) -> Result<(), BoxError> {
-    let bytes = serde_json::to_vec_pretty(value)?;
+    write_out(&serde_json::to_vec_pretty(value)?).await
+}
+
+/// Writes `text` and a line break on standard output.
+async fn write_out(text: &[u8]) -> Result<(), BoxError> {
     let mut stdout = tokio::io::stdout();
-    stdout.write_all(&bytes).await?;
-    stdout.write_all(NEWLINE).await?;
+    stdout.write_all(text).await?;
+    if !text.ends_with(NEWLINE) {
+        stdout.write_all(NEWLINE).await?;
+    }
     Ok(stdout.flush().await?)
 }
 

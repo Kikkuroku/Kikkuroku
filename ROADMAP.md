@@ -395,10 +395,8 @@ Goal: realms and tenants move between installations and live in git as declarati
 our own format.
 Needs: M8 (representations).
 
-- [ ] Format: versioned YAML/JSON document per realm on M8's representations; references by
-      natural keys (client id, role name, group path, scope name), never internal ids — JSON
-      version 1 with client scopes, roles, clients, groups, users, policies, permissions,
-      identity providers and localized texts is done
+- [x] Format: versioned YAML/JSON document per realm on M8's representations; references by
+      natural keys (client id, role name, group path, scope name), never internal ids
 - [x] JSON Schema generated from the types (`schemars`), published with the docs
 - [ ] Export: configuration, optionally users (credential hashes, consents, links, memberships)
       streamed in pages; secrets excluded unless explicitly requested — configuration, users

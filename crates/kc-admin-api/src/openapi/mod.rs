@@ -17,7 +17,7 @@ use self::model::{
     Components, Document, Header, Info, Location, MediaType, Operation, Parameter, PathItem,
     RequestBody, Response, SecurityScheme,
 };
-use crate::api::{self, SchemaOf};
+use crate::api::{self, Media, SchemaOf};
 use crate::error::Problem;
 use crate::vocabulary::{capture, media_type, openapi};
 
@@ -131,16 +131,16 @@ fn described(
             .into_iter()
             .collect()
     };
-    let request_body = doc.body.map(|body| RequestBody {
+    let request_body = doc.body.map(|(body, media)| RequestBody {
         required: true,
-        content: json(body(generator).to_value()),
+        content: content(media, &body(generator).to_value()),
     });
     let responses = doc
         .responses
         .iter()
         .map(|(status, schema)| {
             let content = schema
-                .map(|schema| json(schema(generator).to_value()))
+                .map(|(schema, media)| content(media, &schema(generator).to_value()))
                 .unwrap_or_default();
             (
                 status.as_str().to_owned(),
@@ -181,8 +181,15 @@ fn described(
     }
 }
 
-fn json(schema: Value) -> BTreeMap<&'static str, MediaType> {
-    BTreeMap::from([(media_type::JSON, MediaType { schema })])
+fn content(media: Media, schema: &Value) -> BTreeMap<&'static str, MediaType> {
+    media
+        .types()
+        .iter()
+        .map(|media_type| {
+            let schema = schema.clone();
+            (*media_type, MediaType { schema })
+        })
+        .collect()
 }
 
 /// The captures of `path`; ids are UUIDs.

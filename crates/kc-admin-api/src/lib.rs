@@ -8,6 +8,7 @@ mod error;
 mod escalation;
 mod extract;
 pub mod invitation;
+mod negotiation;
 mod openapi;
 mod paging;
 pub mod representation;

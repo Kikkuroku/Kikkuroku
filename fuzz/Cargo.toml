@@ -80,3 +80,10 @@ path = "fuzz_targets/realm_document.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "realm_document_yaml"
+path = "fuzz_targets/realm_document_yaml.rs"
+test = false
+doc = false
+bench = false

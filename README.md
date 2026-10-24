@@ -89,6 +89,8 @@ configuration as the server:
 
 ```sh
 cargo run -p kc-server -- export --tenant system --realm master --users --file master.json
+# YAML for .yaml/.yml files, or with --format yaml on standard output
+cargo run -p kc-server -- export --tenant system --realm master --file master.yaml
 cargo run -p kc-server -- import --tenant acme --file shop.json --strategy overwrite --dry-run
 # whole tenants: without --realm a tenant document, without --tenant it creates its tenant
 cargo run -p kc-server -- export --tenant acme --users --secrets --file acme.json

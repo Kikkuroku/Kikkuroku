@@ -12,9 +12,9 @@ use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_admin_api::AdminError;
 use kc_admin_api::Tenancy;
 use kc_admin_api::transfer::{
-    ExportOptions, ImportPolicy, ImportReport, ImportRun, ImportStrategy, Pruning, RealmDocument,
-    Run, TenantDocument, TenantImport, export_realm, export_tenant, import_into, import_new,
-    import_tenant,
+    DocumentError, DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportRun,
+    ImportStrategy, Pruning, RealmDocument, Run, TenantDocument, TenantImport, export_realm,
+    export_tenant, import_into, import_new, import_tenant,
 };
 use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName, Timestamp};
@@ -26,8 +26,6 @@ use tokio_stream::wrappers::ReadDirStream;
 
 use crate::config::{ExistingRealms, ImportConfig, ServerConfig};
 
-/// Extension of the realm documents of an import directory.
-const DOCUMENT_EXTENSION: &str = "json";
 /// Starts the names of entries an import directory ignores, such as those mounting tools add.
 const HIDDEN_PREFIX: &str = ".";
 
@@ -91,7 +89,7 @@ impl Outcome {
 pub enum TransferError {
     Read(PathBuf, io::Error),
     Write(PathBuf, io::Error),
-    Parse(PathBuf, serde_json::Error),
+    Parse(PathBuf, DocumentError),
     UnknownTenant(String),
     UnknownRealm(String),
     /// A document without a realm name.
@@ -141,18 +139,26 @@ impl From<AdminError> for TransferError {
     }
 }
 
-/// The document at `path`: a realm or a tenant document.
+/// The document at `path`, a realm or a tenant document, in YAML for `.yaml` and `.yml` files
+/// and JSON otherwise.
 pub async fn read_document<D: DeserializeOwned>(path: &Path) -> Result<D, TransferError> {
     let bytes = fs::read(path)
         .await
         .map_err(|error| TransferError::Read(path.to_owned(), error))?;
-    serde_json::from_slice(&bytes).map_err(|error| TransferError::Parse(path.to_owned(), error))
+    DocumentFormat::of_path(path)
+        .parse(&bytes)
+        .map_err(|error| TransferError::Parse(path.to_owned(), error))
 }
 
-/// Writes `document` to `path`.
-pub async fn write_document(path: &Path, document: &impl Serialize) -> Result<(), TransferError> {
-    let bytes = serde_json::to_vec_pretty(document)
-        .map_err(|error| TransferError::Parse(path.to_owned(), error))?;
+/// Writes `document` to `path` in `format`.
+pub async fn write_document(
+    path: &Path,
+    document: &impl Serialize,
+    format: DocumentFormat,
+) -> Result<(), TransferError> {
+    let bytes = format
+        .render(document)
+        .map_err(|error| TransferError::Write(path.to_owned(), io::Error::other(error)))?;
     fs::write(path, bytes)
         .await
         .map_err(|error| TransferError::Write(path.to_owned(), error))
@@ -315,7 +321,7 @@ pub async fn import_directory(
 enum Wanted {
     /// Tenant directories.
     Directories,
-    /// Realm documents.
+    /// Realm documents: `.json`, `.yaml` or `.yml` files.
     Documents,
 }
 
@@ -327,12 +333,7 @@ impl Wanted {
         !hidden
             && match self {
                 Self::Directories => metadata.is_dir(),
-                Self::Documents => {
-                    metadata.is_file()
-                        && path
-                            .extension()
-                            .is_some_and(|extension| extension == DOCUMENT_EXTENSION)
-                }
+                Self::Documents => metadata.is_file() && DocumentFormat::is_document(path),
             }
     }
 }

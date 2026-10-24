@@ -491,7 +491,7 @@ Every error is an RFC 9457 problem (`application/problem+json`):
 | `forbidden` | 403 | the actor's roles or reach do not cover the action |
 | `not_found` | 404 | unknown or malformed ids, entities of other realms, unknown tenants or realms |
 | `conflict` | 409 | duplicates, cycles, entities in use, protected built-ins, concurrent modification |
-| `unsupported_media_type` | 415 | request bodies that are not `application/json` |
+| `unsupported_media_type` | 415 | request bodies that are not `application/json` (realm and tenant documents also `application/yaml`) |
 | `unavailable` / `internal` | 503 / 500 | backend failures (details are logged, not returned) |
 
 JSON type errors name their path (`oidc.redirect_uris[0]`) through `serde_path_to_error`;

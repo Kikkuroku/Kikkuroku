@@ -1,0 +1,70 @@
+version: 1
+realm:
+  name: fuzz
+clientScopes:
+- name: billing
+  scopeMappings:
+    realm:
+    - reader
+  protocolMappers:
+    reader:
+      mapping:
+        type: hardcoded_role
+        role:
+          name: reader
+roles:
+- name: admin
+  composites:
+    realm:
+    - reader
+- name: reader
+clients:
+- clientId: web
+  oidc:
+    redirectUris:
+    - https://shop.example.com/cb
+  clientScopes:
+    billing: default
+  roles:
+  - name: editor
+    composites:
+      realm:
+      - reader
+  scopeMappings:
+    clients:
+      web:
+      - editor
+  protocolMappers:
+    audience:
+      mapping:
+        type: client_audience
+        client: backend
+- clientId: backend
+  authentication:
+    method: client_secret
+    secret: a-secret-of-at-least-thirty-two-characters
+  oidc:
+    grantTypes:
+    - client_credentials
+  serviceAccountRoles:
+    realm:
+    - admin
+groups:
+- name: staff
+  roles:
+    clients:
+      web:
+      - editor
+  subGroups:
+  - name: leads
+users:
+- username: jane
+  email: jane@example.com
+  password:
+    value: jane's password
+    temporary: true
+  roles:
+    realm:
+    - reader
+  groups:
+  - /staff/leads
