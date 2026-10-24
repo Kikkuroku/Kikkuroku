@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::http::StatusCode;
 use futures::{StreamExt, TryStreamExt, stream};
+use kc_model::validation::{Refusals, Refused, validated};
 use kc_model::{
     AdminResource, EntityKind, FieldPath, IdentityProviderId, Invalid, MembershipType,
     Organization, OrganizationId, OrganizationMember, User, UserId,
@@ -14,7 +15,7 @@ use serde::Deserialize;
 use super::realm_route;
 use super::users::{self, UserPath};
 use crate::api::{Api, Doc, get, put};
-use crate::error::{AdminError, FieldError, FieldErrors, validated};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
@@ -139,7 +140,7 @@ async fn check_providers<P>(
     request: &AdminRequest<P>,
     organization: &Organization,
 ) -> Result<(), AdminError> {
-    let errors: FieldErrors = stream::iter(organization.identity_providers.keys())
+    let errors: Refusals = stream::iter(organization.identity_providers.keys())
         .then(|id| async move {
             let found = request
                 .tx
@@ -154,8 +155,8 @@ async fn check_providers<P>(
     Ok(validated((), errors)?)
 }
 
-fn unknown_provider(id: &IdentityProviderId) -> FieldError {
-    FieldError::new(
+fn unknown_provider(id: &IdentityProviderId) -> Refused {
+    Refused::new(
         FieldPath::member(field::IDENTITY_PROVIDERS).at(id.to_string()),
         Invalid::Unknown {
             kind: EntityKind::IdentityProvider,

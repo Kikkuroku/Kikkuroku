@@ -1,11 +1,12 @@
 use futures::{TryStreamExt, stream};
 use kc_core::{PasswordChange, change_password};
 use kc_crypto::PasswordHashing;
+use kc_model::validation::Refused;
 use kc_model::{Realm, Timestamp};
 use kc_storage::TenantTransaction;
 
 use super::plan::Step;
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::vocabulary::document as member;
 
 /// Where an import is performed: the transaction, the realm and how passwords are hashed.
@@ -54,7 +55,7 @@ impl Step {
                         AdminError::validation(
                             violations
                                 .into_iter()
-                                .map(|violation| FieldError::new(member::PASSWORD, violation))
+                                .map(|violation| Refused::new(member::PASSWORD, violation))
                                 .collect(),
                         )
                     })?;

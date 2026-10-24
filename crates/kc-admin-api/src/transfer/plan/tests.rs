@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Utc;
 use kc_crypto::PasswordHashing;
+use kc_model::validation::{Refusals, Validated};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     ClientScopeId, Group, GroupId, MapperContainer, Realm, RealmId, Role, RoleContainer, RoleId,
@@ -44,11 +45,7 @@ fn document(content: &Value) -> RealmDocument {
     serde_json::from_value(Value::Object(merged)).unwrap()
 }
 
-fn planned(
-    content: &Value,
-    snapshot: &Snapshot,
-    strategy: ImportStrategy,
-) -> Result<Plan, FieldErrors> {
+fn planned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Validated<Plan> {
     let policy = ImportPolicy {
         strategy,
         pruning: Pruning::Keep,
@@ -220,7 +217,7 @@ fn store_deletion(snapshot: Snapshot, step: &Step) -> Snapshot {
     }
 }
 
-fn fields(errors: &FieldErrors) -> Vec<String> {
+fn fields(errors: &Refusals) -> Vec<String> {
     errors.iter().map(|error| error.at().to_string()).collect()
 }
 

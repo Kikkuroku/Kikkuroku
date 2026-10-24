@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
 use kc_model::realm::{ActionTokenLifespans, RefreshTokenPolicy, TokenSettings};
+use kc_model::validation::{Refusals, Validated, validated};
 use kc_model::{Alias, Realm, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{SigningAlgorithm, from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
@@ -105,7 +105,7 @@ impl SettingsGroup for TokenSettingsRepresentation {
         Self::from(&realm.tokens)
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         let action_errors = [
             positive(field::ADMIN_ISSUED, self.action_tokens.admin_issued_seconds),
             positive(field::USER_ISSUED, self.action_tokens.user_issued_seconds),
@@ -120,7 +120,7 @@ impl SettingsGroup for TokenSettingsRepresentation {
                 .map(|error| error.within(field::PER_ACTION)),
         )
         .map(|error| error.within(field::ACTION_TOKENS));
-        let errors: Vec<FieldError> = [
+        let errors: Refusals = [
             positive(
                 field::ACCESS_TOKEN_LIFESPAN,
                 self.access_token_lifespan_seconds,

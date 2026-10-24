@@ -188,7 +188,7 @@ their client and have no password.
 ## Representations
 
 - Own serde types in `kc_admin_api::representation`, each with `From<&Model>` and a pure
-  `apply(self, base) -> Result<Model, FieldErrors>`; inputs reject unknown members.
+  `apply(self, base) -> Validated<Model>`; inputs reject unknown members.
 - Read-only members (`id`, `createdAt`, `origin`, `path`, `composite`, `client`) may be sent
   back unchanged and are ignored; a different realm `name` is an error (renames would change
   every issuer).
@@ -274,7 +274,10 @@ Every error is an RFC 9457 problem (`application/problem+json`):
 | `unavailable` / `internal` | 503 / 500 | backend failures (details are logged, not returned) |
 
 JSON type errors name their path (`oidc.redirect_uris[0]`) through `serde_path_to_error`;
-semantic checks report every failing field at once.
+semantic checks report every failing field at once. Validation builds `kc_model::Refused` values
+at a `FieldPath` (members and indexes from the root) and collects them as `Validated<T>`
+(`all`, `both`, `within`), so nested errors, e.g. of a realm import, are moved below their
+parent instead of being joined as strings.
 
 Every refusal is a typed violation (`kc_model::Violation`) identified by its message key, the
 `code`: field errors carry it per field, a conflict carries it on the problem. `message` is the

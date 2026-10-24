@@ -1,13 +1,13 @@
 use std::num::NonZeroU32;
 
 use kc_model::realm::{CredentialPolicies, PasswordPolicy};
+use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{Invalid, Realm};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{from_seconds, positive, seconds};
 use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
@@ -57,18 +57,18 @@ impl SettingsGroup for PasswordPolicyRepresentation {
         Self::from(&realm.credentials.password)
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         let lengths = self
             .min_length
             .zip(self.max_length)
             .filter(|(min, max)| max < min)
-            .map(|_| FieldError::new(field::MAX_LENGTH, Refusal::BelowMinLength));
+            .map(|_| Refused::new(field::MAX_LENGTH, Refusal::BelowMinLength));
         let pattern = self
             .pattern
             .as_deref()
             .and_then(|pattern| Regex::new(pattern).err())
             .map(|err| {
-                FieldError::new(
+                Refused::new(
                     field::PATTERN,
                     Invalid::Malformed {
                         reason: err.to_string(),

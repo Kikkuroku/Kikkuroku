@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use kc_model::validation::{Refused, Validated};
 use kc_model::{
     AttributeName, Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientId,
     ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim, HardcodedRole, Invalid,
@@ -10,7 +11,6 @@ use kc_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{FieldError, FieldErrors};
 use crate::vocabulary::field;
 
 /// A protocol mapper of a client or client scope, named by the last segment of its path. Roles
@@ -236,7 +236,7 @@ impl ProtocolMapperRepresentation {
     }
 
     /// The mapper; references to roles and clients are not checked here.
-    pub fn apply(self) -> Result<ProtocolMapper, FieldErrors> {
+    pub fn apply(self) -> Validated<ProtocolMapper> {
         if let Some(error) = self.mapping.empty_member() {
             return Err(vec![error]);
         }
@@ -314,13 +314,13 @@ impl<R, C> MappingRepresentation<R, C> {
     }
 
     /// An error for a member that must not be empty but is.
-    fn empty_member(&self) -> Option<FieldError> {
+    fn empty_member(&self) -> Option<Refused> {
         match self {
             Self::SessionNote { note, .. } if note.is_empty() => {
-                Some(FieldError::new(field::MAPPING_NOTE, Invalid::Empty))
+                Some(Refused::new(field::MAPPING_NOTE, Invalid::Empty))
             }
             Self::CustomAudience { audience } if audience.is_empty() => {
-                Some(FieldError::new(field::MAPPING_AUDIENCE, Invalid::Empty))
+                Some(Refused::new(field::MAPPING_AUDIENCE, Invalid::Empty))
             }
             _ => None,
         }

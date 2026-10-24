@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{password_violations, service_account};
 use kc_crypto::{verifiable_password_hash, verifiable_secret_hash};
+use kc_model::validation::{FieldPath, Refusals, Refused, Validated, all, both, validated, within};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
@@ -12,11 +13,10 @@ use kc_model::{
     UserId,
 };
 
+use super::ids;
 use super::names::Names;
 use super::select::GroupInput;
 use super::written::{Outcome, Written};
-use super::{both, ids, within};
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{
     ClientRepresentation, ClientScopeRepresentation, GroupRepresentation, RoleRepresentation,
     UserRepresentation,
@@ -27,7 +27,7 @@ use crate::transfer::document::{
 };
 use crate::transfer::snapshot::{GroupPath, RoleKey, Snapshot};
 use crate::violation::Refusal;
-use crate::vocabulary::{document as member, separator};
+use crate::vocabulary::document as member;
 
 /// What the planner builds from: the realm before the import, every name after it, and the
 /// time of the import.
@@ -40,10 +40,6 @@ pub(super) struct Context<'a> {
 impl Context<'_> {
     fn realm(&self) -> RealmContext {
         self.snapshot.realm.context()
-    }
-
-    fn field(base: &str, member: &str) -> String {
-        [base, separator::FIELD, member].concat()
     }
 }
 
@@ -113,9 +109,9 @@ pub(super) struct PlannedUser {
 impl Context<'_> {
     pub(super) fn scope(
         &self,
-        field: &str,
+        field: &FieldPath,
         document: &ClientScopeDocument,
-    ) -> Result<Written<ClientScope>, FieldErrors> {
+    ) -> Validated<Written<ClientScope>> {
         let current = self.snapshot.scopes.get(&document.name).cloned();
         let base = current.clone().unwrap_or_else(|| {
             let id = self.names.scopes[&document.name];
@@ -133,12 +129,10 @@ impl Context<'_> {
         both(
             self.names.mappers(
                 &document.protocol_mappers,
-                &Self::field(field, member::PROTOCOL_MAPPERS),
+                &field.at(member::PROTOCOL_MAPPERS),
             ),
-            self.names.roles(
-                &document.scope_mappings,
-                &Self::field(field, member::SCOPE_MAPPINGS),
-            ),
+            self.names
+                .roles(&document.scope_mappings, &field.at(member::SCOPE_MAPPINGS)),
         )
         .map(|(mappers, scope_mappings)| {
             let unlinked = scope.with_protocol_mappers(mappers);
@@ -153,11 +147,11 @@ impl Context<'_> {
     /// The role `key` names, held by `container`.
     pub(super) fn role(
         &self,
-        field: &str,
+        field: &FieldPath,
         document: &RoleDocument,
         key: &RoleKey,
         container: RoleContainer,
-    ) -> Result<Written<Role>, FieldErrors> {
+    ) -> Validated<Written<Role>> {
         let current = self.snapshot.roles.get(key).cloned();
         let base = current.clone().unwrap_or_else(|| {
             let id = self.names.roles[key];
@@ -173,10 +167,7 @@ impl Context<'_> {
         }
         .apply(base);
         self.names
-            .roles(
-                &document.composites,
-                &Self::field(field, member::COMPOSITES),
-            )
+            .roles(&document.composites, &field.at(member::COMPOSITES))
             .map(|composites| Written {
                 complete: Role {
                     composites,
@@ -189,27 +180,26 @@ impl Context<'_> {
 
     pub(super) fn client(
         &self,
-        field: &str,
+        field: &FieldPath,
         document: &ClientDocument,
-        roles: &[(String, &RoleDocument)],
-    ) -> Result<PlannedClient, FieldErrors> {
+        roles: &[(FieldPath, &RoleDocument)],
+    ) -> Validated<PlannedClient> {
         let current = self.snapshot.clients.get(&document.client_id).cloned();
         let base = current
             .clone()
             .unwrap_or_else(|| self.client_base(document));
         let id = base.id;
-        let scopes =
-            document
-                .client_scopes
-                .as_ref()
-                .map(|scopes| {
-                    let at = Self::field(field, member::CLIENT_SCOPES);
-                    super::all(scopes.iter().map(|(name, binding)| {
-                        self.names.scope(name, &at).map(|id| (id, *binding))
-                    }))
-                    .map(|scopes| scopes.into_iter().collect())
-                })
-                .transpose();
+        let scopes = document
+            .client_scopes
+            .as_ref()
+            .map(|scopes| {
+                let at = field.at(member::CLIENT_SCOPES);
+                all(scopes
+                    .iter()
+                    .map(|(name, binding)| self.names.scope(name, &at).map(|id| (id, *binding))))
+                .map(|scopes| scopes.into_iter().collect())
+            })
+            .transpose();
         let hash = document.authentication.secret_hash();
         let representation = ClientRepresentation {
             id: None,
@@ -244,13 +234,12 @@ impl Context<'_> {
             .map(Option::flatten);
         let mappers = self.names.mappers(
             &document.protocol_mappers,
-            &Self::field(field, member::PROTOCOL_MAPPERS),
+            &field.at(member::PROTOCOL_MAPPERS),
         );
-        let scope_mappings = self.names.roles(
-            &document.scope_mappings,
-            &Self::field(field, member::SCOPE_MAPPINGS),
-        );
-        let roles = super::all(roles.iter().map(|(role_field, role)| {
+        let scope_mappings = self
+            .names
+            .roles(&document.scope_mappings, &field.at(member::SCOPE_MAPPINGS));
+        let roles = all(roles.iter().map(|(role_field, role)| {
             let key = (Some(document.client_id.clone()), role.name.clone());
             self.role(role_field, role, &key, RoleContainer::Client(id))
         }));
@@ -281,11 +270,11 @@ impl Context<'_> {
 
     fn service_account(
         &self,
-        field: &str,
+        field: &FieldPath,
         document: &ClientDocument,
         client: &Client,
-    ) -> Result<Option<PlannedServiceAccount>, FieldErrors> {
-        let at = Self::field(field, member::SERVICE_ACCOUNT_ROLES);
+    ) -> Validated<Option<PlannedServiceAccount>> {
+        let at = field.at(member::SERVICE_ACCOUNT_ROLES);
         let uses_grant = client
             .oidc()
             .is_some_and(|oidc| oidc.grant_types.contains(&GrantType::ClientCredentials));
@@ -293,7 +282,7 @@ impl Context<'_> {
             return if document.service_account_roles.is_empty() {
                 Ok(None)
             } else {
-                Err(vec![FieldError::new(at, Refusal::NoServiceAccount)])
+                Err(vec![Refused::new(at, Refusal::NoServiceAccount)])
             };
         }
         let roles = self.names.roles(&document.service_account_roles, &at);
@@ -308,7 +297,7 @@ impl Context<'_> {
         }
         let id = ids::service_account(client.id);
         let user = service_account(self.realm(), client, id, self.now)
-            .map_err(|err| vec![FieldError::new(Self::field(field, member::CLIENT_ID), err)]);
+            .map_err(|err| vec![Refused::new(field.at(member::CLIENT_ID), err)]);
         both(user, roles).map(|(user, roles)| {
             Some(PlannedServiceAccount::New {
                 user: Box::new(user),
@@ -317,7 +306,7 @@ impl Context<'_> {
         })
     }
 
-    pub(super) fn group(&self, input: &GroupInput<'_>) -> Result<PlannedGroup, FieldErrors> {
+    pub(super) fn group(&self, input: &GroupInput<'_>) -> Validated<PlannedGroup> {
         let current = self.snapshot.groups.get(&input.path).cloned();
         let base = current
             .clone()
@@ -333,10 +322,7 @@ impl Context<'_> {
         }
         .apply(base);
         self.names
-            .roles(
-                &input.document.roles,
-                &Self::field(&input.field, member::ROLES),
-            )
+            .roles(&input.document.roles, &input.field.at(member::ROLES))
             .map(|role_mappings| PlannedGroup {
                 group: Written::whole(
                     Group {
@@ -351,9 +337,9 @@ impl Context<'_> {
 
     pub(super) fn user(
         &self,
-        field: &str,
+        field: &FieldPath,
         document: &UserDocument,
-    ) -> Result<PlannedUser, FieldErrors> {
+    ) -> Validated<PlannedUser> {
         let id = ids::user(self.snapshot.realm.id, &document.username);
         let temporary = document
             .password
@@ -388,7 +374,7 @@ impl Context<'_> {
             &self.snapshot.enabled_actions,
         )
         .map_err(|errors| within(field, errors));
-        let password_field = Self::field(field, member::PASSWORD);
+        let password_field = field.at(member::PASSWORD);
         let password = match (&document.password, &user) {
             (None, _) | (Some(PasswordDocument::Plain(_)), Err(_)) => Ok(None),
             (Some(PasswordDocument::Hashed(hashed)), _) => {
@@ -398,14 +384,12 @@ impl Context<'_> {
                 self.plain_password(&password_field, user, plain).map(Some)
             }
         };
-        let roles = self
-            .names
-            .roles(&document.roles, &Self::field(field, member::ROLES));
-        let groups_field = Self::field(field, member::GROUPS);
-        let groups = super::all(document.groups.iter().map(|raw| {
+        let roles = self.names.roles(&document.roles, &field.at(member::ROLES));
+        let groups_field = field.at(member::GROUPS);
+        let groups = all(document.groups.iter().map(|raw| {
             parse_group_path(raw)
                 .ok_or_else(|| {
-                    vec![FieldError::new(
+                    vec![Refused::new(
                         &groups_field,
                         Invalid::Malformed {
                             reason: raw.clone(),
@@ -427,10 +411,10 @@ impl Context<'_> {
 impl Context<'_> {
     fn hashed_password(
         &self,
-        field: &str,
+        field: &FieldPath,
         user: UserId,
         hashed: &HashedPassword,
-    ) -> Result<PlannedPassword, FieldErrors> {
+    ) -> Validated<PlannedPassword> {
         if verifiable_password_hash(&hashed.hash) {
             Ok(PlannedPassword::Hashed(Credential::new(
                 ids::password(user),
@@ -440,8 +424,8 @@ impl Context<'_> {
                 self.now,
             )))
         } else {
-            Err(vec![FieldError::new(
-                Self::field(field, member::HASH),
+            Err(vec![Refused::new(
+                field.at(member::HASH),
                 Refusal::UnsupportedPasswordHash,
             )])
         }
@@ -450,20 +434,20 @@ impl Context<'_> {
     /// A password the realm's policy accepts for `user`, hashed when the import is applied.
     fn plain_password(
         &self,
-        field: &str,
+        field: &FieldPath,
         user: &User,
         plain: &PlainPassword,
-    ) -> Result<PlannedPassword, FieldErrors> {
-        let at = Self::field(field, member::VALUE);
+    ) -> Validated<PlannedPassword> {
+        let at = field.at(member::VALUE);
         let password = plain.value.expose();
-        let errors: FieldErrors = password
+        let errors: Refusals = password
             .is_empty()
-            .then(|| FieldError::new(&at, Refusal::MissingPassword))
+            .then(|| Refused::new(&at, Refusal::MissingPassword))
             .into_iter()
             .chain(
                 password_violations(&self.snapshot.realm.credentials.password, password, user)
                     .into_iter()
-                    .map(|violation| FieldError::new(&at, violation)),
+                    .map(|violation| Refused::new(&at, violation)),
             )
             .collect();
         validated(PlannedPassword::Plain(plain.value.clone()), errors)
@@ -471,10 +455,13 @@ impl Context<'_> {
 }
 
 /// Refuses a secret hash the server cannot check client secrets against.
-fn verified(field: &str, hash: Option<&SecretHash>) -> Result<(), FieldErrors> {
+fn verified(field: &FieldPath, hash: Option<&SecretHash>) -> Validated<()> {
     match hash {
-        Some(hash) if !verifiable_secret_hash(hash) => Err(vec![FieldError::new(
-            [field, member::AUTHENTICATION, member::SECRET, member::HASH].join(separator::FIELD),
+        Some(hash) if !verifiable_secret_hash(hash) => Err(vec![Refused::new(
+            field
+                .at(member::AUTHENTICATION)
+                .at(member::SECRET)
+                .at(member::HASH),
             Invalid::Unsupported,
         )]),
         _ => Ok(()),

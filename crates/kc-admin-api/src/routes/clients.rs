@@ -3,6 +3,7 @@ use axum::http::StatusCode;
 use chrono::TimeDelta;
 use kc_core::service_account;
 use kc_crypto::generate_secret;
+use kc_model::validation::Refused;
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
     AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
@@ -15,7 +16,7 @@ use serde::Deserialize;
 use super::realm_route;
 use crate::api::{Api, Doc, get, post};
 use crate::auth::bearer::management_client_id;
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
@@ -224,7 +225,7 @@ async fn rotate_secret(
                 .then(|| TimeDelta::from_std(grace).ok())
                 .flatten()
                 .ok_or_else(|| {
-                    AdminError::validation(vec![FieldError::new(
+                    AdminError::validation(vec![Refused::new(
                         field::GRACE_PERIOD,
                         Refusal::TooLongLifespan,
                     )])
@@ -286,7 +287,7 @@ async fn ensure_service_account(
         return Ok(());
     }
     let account = service_account(request.context(), client, UserId::generate(), request.now)
-        .map_err(|err| AdminError::validation(vec![FieldError::new(field::CLIENT_ID, err)]))?;
+        .map_err(|err| AdminError::validation(vec![Refused::new(field::CLIENT_ID, err)]))?;
     request.tx.users().create(account).await?;
     Ok(())
 }

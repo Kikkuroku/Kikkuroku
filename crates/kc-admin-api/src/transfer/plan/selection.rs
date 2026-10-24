@@ -1,3 +1,4 @@
+use kc_model::validation::{FieldPath, Refusals, Validated, all, both};
 use kc_model::{
     ClientId, ClientIdentifier, ClientScope, RealmId, Role, RoleContainer, RoleName, ScopeName,
     Username,
@@ -8,15 +9,14 @@ use super::leftovers::Leftovers;
 use super::names::Names;
 use super::select::{GroupInput, GroupScope, Judge, Selected, select, select_groups};
 use super::written::Written;
-use super::{Entry, ImportStrategy, all, both, ids};
-use crate::error::FieldErrors;
+use super::{Entry, ImportStrategy, ids};
 use crate::transfer::document::{
     ClientDocument, ClientScopeDocument, RealmDocument, RoleDocument, UserDocument,
 };
 use crate::transfer::snapshot::Snapshot;
-use crate::vocabulary::{document as member, separator};
+use crate::vocabulary::document as member;
 
-type Chosen<'a, T> = Selected<(String, &'a T)>;
+type Chosen<'a, T> = Selected<(FieldPath, &'a T)>;
 
 /// The document's entities the import writes, each with its field in the document.
 pub(super) struct Selection<'a> {
@@ -46,7 +46,7 @@ impl<'a> Selection<'a> {
         document: &'a RealmDocument,
         snapshot: &Snapshot,
         strategy: ImportStrategy,
-    ) -> Result<Self, FieldErrors> {
+    ) -> Validated<Self> {
         let clients = select_clients(&document.clients, snapshot, strategy);
         let client_roles = clients
             .imported
@@ -61,7 +61,7 @@ impl<'a> Selection<'a> {
             client_roles,
             groups: select_groups(
                 &document.groups,
-                member::GROUPS,
+                &FieldPath::member(member::GROUPS),
                 None,
                 &GroupScope {
                     realm: snapshot.realm.id,
@@ -79,7 +79,7 @@ impl<'a> Selection<'a> {
         }
     }
 
-    fn errors(&self) -> FieldErrors {
+    fn errors(&self) -> Refusals {
         self.scopes
             .errors
             .iter()
@@ -193,7 +193,7 @@ impl<'a> Selection<'a> {
     }
 
     /// Every imported entity built and checked, or every error.
-    pub(super) fn built(&self, context: &Context<'_>) -> Result<Built, FieldErrors> {
+    pub(super) fn built(&self, context: &Context<'_>) -> Validated<Built> {
         let scopes = all(self
             .scopes
             .imported
@@ -250,7 +250,7 @@ fn select_scopes<'a>(
     };
     select(
         scopes,
-        member::CLIENT_SCOPES,
+        &FieldPath::member(member::CLIENT_SCOPES),
         |scope| scope.name.clone(),
         &judge,
     )
@@ -272,7 +272,12 @@ fn select_realm_roles<'a>(
         entry: &entry,
         strategy,
     };
-    select(roles, member::ROLES, |role| role.name.clone(), &judge)
+    select(
+        roles,
+        &FieldPath::member(member::ROLES),
+        |role| role.name.clone(),
+        &judge,
+    )
 }
 
 fn select_clients<'a>(
@@ -292,7 +297,7 @@ fn select_clients<'a>(
     };
     select(
         clients,
-        member::CLIENTS,
+        &FieldPath::member(member::CLIENTS),
         |client| client.client_id.clone(),
         &judge,
     )
@@ -301,7 +306,7 @@ fn select_clients<'a>(
 /// The roles of an imported client: a new client has none yet, an overwritten one's are
 /// overwritten too.
 fn select_client_roles<'a>(
-    field: &str,
+    field: &FieldPath,
     client: &'a ClientDocument,
     snapshot: &Snapshot,
     strategy: ImportStrategy,
@@ -318,8 +323,12 @@ fn select_client_roles<'a>(
         entry: &entry,
         strategy,
     };
-    let at = [field, separator::FIELD, member::ROLES].concat();
-    select(&client.roles, &at, |role| role.name.clone(), &judge)
+    select(
+        &client.roles,
+        &field.at(member::ROLES),
+        |role| role.name.clone(),
+        &judge,
+    )
 }
 
 /// Users the realm holds are never overwritten: with `overwrite` they are skipped.
@@ -341,5 +350,10 @@ fn select_users<'a>(
             kept => kept,
         },
     };
-    select(users, member::USERS, |user| user.username.clone(), &judge)
+    select(
+        users,
+        &FieldPath::member(member::USERS),
+        |user| user.username.clone(),
+        &judge,
+    )
 }

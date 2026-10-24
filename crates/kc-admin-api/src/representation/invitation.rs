@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use kc_model::validation::{Refused, Validated};
 use kc_model::{
     Client, ClientIdentifier, Email, InvitationStatus, InvitationTarget, Organization,
     OrganizationInvitation, OrganizationInvitationId, Timestamp,
@@ -8,7 +9,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::error::{FieldError, FieldErrors};
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 
@@ -95,7 +95,7 @@ impl NewInvitation {
         &self,
         client: &Client,
         organization: &Organization,
-    ) -> Result<InvitationTarget, FieldErrors> {
+    ) -> Validated<InvitationTarget> {
         let registered = client
             .oidc()
             .map(|oidc| oidc.redirect_uris.clone())
@@ -109,7 +109,7 @@ impl NewInvitation {
             client_id: client.id,
             redirect_uri,
         })
-        .map_err(|refusal| vec![FieldError::new(field::REDIRECT_URI, refusal)])
+        .map_err(|refusal| vec![Refused::new(field::REDIRECT_URI, refusal)])
     }
 }
 

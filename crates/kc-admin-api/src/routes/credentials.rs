@@ -1,13 +1,14 @@
 use axum::Json;
 use axum::http::StatusCode;
 use futures::{TryStreamExt, stream};
+use kc_model::validation::Refused;
 use kc_model::{AdminResource, Credential, CredentialId, CredentialKind, UserId};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::users::{self, UserPath, user_route};
 use crate::api::{Api, Doc, delete, get, put};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::representation::{CredentialLabel, CredentialRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
@@ -102,7 +103,7 @@ async fn remove_kind(
     Params(filter): Params<KindFilter>,
 ) -> Result<StatusCode, AdminError> {
     if filter.kind == CredentialKind::PasswordHistory {
-        return Err(AdminError::validation(vec![FieldError::new(
+        return Err(AdminError::validation(vec![Refused::new(
             field::KIND,
             Refusal::HistoryNotAddressable,
         )]));

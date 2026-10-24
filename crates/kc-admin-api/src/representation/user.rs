@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use kc_core::user_profile::{Access, AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
+use kc_model::validation::{Refusals, Refused, Validated, validated};
 use kc_model::vocabulary::attribute;
 use kc_model::{
     Alias, Attributes, ClientId, ComponentId, EntityKind, FieldPath, Invalid, Realm, Secret,
@@ -10,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
-use crate::error::{FieldError, FieldErrorRepresentation, FieldErrors, validated};
+use crate::error::FieldErrorRepresentation;
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 
@@ -164,19 +165,19 @@ impl UserRepresentation {
         target: ProfileTarget<'_>,
         realm: &Realm,
         actions: &BTreeSet<Alias>,
-    ) -> Result<User, FieldErrors> {
+    ) -> Validated<User> {
         let profile = UserProfile::for_realm(realm, ProfileContext::Admin)
             .validate(target, &self.changes())
-            .map_err(|errors| errors.iter().map(profile_error).collect::<FieldErrors>());
-        let own_errors: FieldErrors = (self.email_verified && self.email.is_none())
-            .then(|| FieldError::new(field::EMAIL_VERIFIED, Refusal::NoEmail))
+            .map_err(|errors| errors.iter().map(profile_error).collect::<Refusals>());
+        let own_errors: Refusals = (self.email_verified && self.email.is_none())
+            .then(|| Refused::new(field::EMAIL_VERIFIED, Refusal::NoEmail))
             .into_iter()
             .chain(
                 self.required_actions
                     .iter()
                     .filter(|action| !actions.contains(*action))
                     .map(|action| {
-                        FieldError::new(
+                        Refused::new(
                             field::REQUIRED_ACTIONS,
                             Invalid::Unknown {
                                 kind: EntityKind::RequiredAction,
@@ -208,7 +209,7 @@ impl UserRepresentation {
 }
 
 /// A user profile error at the JSON path of its attribute.
-fn profile_error(error: &kc_core::user_profile::FieldError) -> FieldError {
+fn profile_error(error: &kc_core::user_profile::FieldError) -> Refused {
     let path = match error.attribute() {
         attribute::USERNAME => FieldPath::member(field::USERNAME),
         attribute::EMAIL => FieldPath::member(field::EMAIL),
@@ -216,7 +217,7 @@ fn profile_error(error: &kc_core::user_profile::FieldError) -> FieldError {
         attribute::LAST_NAME => FieldPath::member(field::LAST_NAME),
         other => FieldPath::member(field::ATTRIBUTES).at(other),
     };
-    FieldError::new(path, error.clone())
+    Refused::new(path, error.clone())
 }
 
 #[cfg(test)]
@@ -256,7 +257,7 @@ mod tests {
         serde_json::from_value(json).unwrap()
     }
 
-    fn fields(result: Result<User, FieldErrors>) -> Vec<String> {
+    fn fields(result: Validated<User>) -> Vec<String> {
         result
             .unwrap_err()
             .into_iter()

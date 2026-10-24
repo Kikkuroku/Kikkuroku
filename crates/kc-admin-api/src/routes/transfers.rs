@@ -1,6 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{RealmBlueprint, create_realm, default_keys};
+use kc_model::validation::Refused;
 use kc_model::{AdminResource, FieldPath, Invalid, Realm, RealmId};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -8,7 +9,7 @@ use serde::Deserialize;
 use super::realms::realm_path;
 use super::{realm_route, tenant_route};
 use crate::api::{Api, Doc, get, post};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Params};
 use crate::request::{AdminRequest, Change, ManageRealms, TenantRequest, TransferRealm};
 use crate::transfer::{
@@ -134,7 +135,7 @@ async fn import_realm(
 ) -> Result<(StatusCode, Json<ImportReport>), AdminError> {
     let name = document.realm.name.clone().ok_or_else(|| {
         let at = FieldPath::member(member::REALM).at(member::NAME);
-        AdminError::validation(vec![FieldError::new(at, Invalid::Required)])
+        AdminError::validation(vec![Refused::new(at, Invalid::Required)])
     })?;
     let id = RealmId::generate();
     let realm = document

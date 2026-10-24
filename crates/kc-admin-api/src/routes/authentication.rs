@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::http::StatusCode;
 use kc_authn::{FlowProblem, StepProblem};
+use kc_model::validation::{Refusals, Refused};
 use kc_model::{
     AdminResource, Alias, AuthenticationFlow, AuthenticationFlowId, EntityKind, FieldPath,
     FlowKind, FlowStepId, Invalid, Realm,
@@ -11,7 +12,7 @@ use serde::Deserialize;
 
 use super::realm_route;
 use crate::api::{Api, Doc, get, post, put};
-use crate::error::{AdminError, FieldError, FieldErrors};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{
     FlowBindingsRepresentation, FlowCopy, FlowRepresentation, ProviderRepresentation,
@@ -240,7 +241,7 @@ fn checked<P>(
     request: &AdminRequest<P>,
     flow: AuthenticationFlow,
 ) -> Result<AuthenticationFlow, AdminError> {
-    let errors: FieldErrors = request
+    let errors: Refusals = request
         .state
         .authenticators()
         .check(&flow.steps)
@@ -254,7 +255,7 @@ fn checked<P>(
     }
 }
 
-fn problem_error(found: &FlowProblem) -> FieldError {
+fn problem_error(found: &FlowProblem) -> Refused {
     let step = found.path.iter().fold(FieldPath::root(), |path, index| {
         path.at(field::STEPS).index(*index)
     });
@@ -266,7 +267,7 @@ fn problem_error(found: &FlowProblem) -> FieldError {
         StepProblem::NotAFormAction => (field::PROVIDER, Refusal::NotAFormAction),
         StepProblem::NotAForm => (field::FORM, Refusal::NotAForm),
     };
-    FieldError::new(step.at(member), refusal)
+    Refused::new(step.at(member), refusal)
 }
 
 async fn bindings(
@@ -287,21 +288,19 @@ async fn bind(
         .authentication_flows()
         .list(request.context())
         .await?;
-    let errors: FieldErrors = body
+    let errors: Refusals = body
         .members()
         .into_iter()
         .filter_map(|(member, id, kind)| {
             let id = id?;
             match flows.iter().find(|flow| flow.id == id) {
-                None => Some(FieldError::new(
+                None => Some(Refused::new(
                     member,
                     Invalid::Unknown {
                         kind: EntityKind::AuthenticationFlow,
                     },
                 )),
-                Some(flow) if flow.kind != kind => {
-                    Some(FieldError::new(member, Refusal::WrongKind))
-                }
+                Some(flow) if flow.kind != kind => Some(Refused::new(member, Refusal::WrongKind)),
                 Some(_) => None,
             }
         })

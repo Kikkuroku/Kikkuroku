@@ -1,12 +1,13 @@
 use axum::Json;
 use axum::http::StatusCode;
+use kc_model::validation::Refused;
 use kc_model::{AdminResource, EntityKind, Invalid, MapperName, MappingReference};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::owners::{MapperOwner, find, owner_path, owner_route};
 use crate::api::{Api, Doc, get};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::ProtocolMapperRepresentation;
 use crate::request::{AdminRequest, Change};
@@ -159,7 +160,7 @@ async fn resolve<P>(
             .await?
             .is_none()
             .then(|| {
-                FieldError::new(
+                Refused::new(
                     field::MAPPING_ROLE,
                     Invalid::Unknown {
                         kind: EntityKind::Role,
@@ -173,7 +174,7 @@ async fn resolve<P>(
             .await?
             .is_none()
             .then(|| {
-                FieldError::new(
+                Refused::new(
                     field::MAPPING_CLIENT,
                     Invalid::Unknown {
                         kind: EntityKind::Client,

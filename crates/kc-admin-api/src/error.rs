@@ -37,14 +37,6 @@ mod challenge {
     pub(super) const INVALID_TOKEN: &str = r#"Bearer error="invalid_token""#;
 }
 
-pub(crate) use kc_model::validation::validated;
-
-/// A request field that failed validation: where it is and why (`kc_model::Refused`).
-pub type FieldError = Refused;
-
-/// Every field a request failed validation on.
-pub type FieldErrors = Refusals;
-
 /// A refused field as the problem lists it: its JSON path (`oidc.redirectUris[0]`), the
 /// violation's message key (Keycloak's where Keycloak refuses the same way), the English
 /// message and the message's arguments.
@@ -125,7 +117,7 @@ struct Repr {
     detail: Cow<'static, str>,
     /// The message key of a refusal (a conflict); field errors carry their own.
     code: Option<String>,
-    errors: FieldErrors,
+    errors: Refusals,
     challenge: Option<&'static str>,
 }
 
@@ -163,7 +155,7 @@ impl AdminError {
         Self::new(AdminErrorKind::InvalidRequest, detail)
     }
 
-    pub fn validation(errors: FieldErrors) -> Self {
+    pub fn validation(errors: Refusals) -> Self {
         Self(Box::new(Repr {
             errors,
             ..*Self::invalid_request(detail::VALIDATION).0
@@ -208,7 +200,7 @@ impl AdminError {
         self.0.kind
     }
 
-    pub fn field_errors(&self) -> &[FieldError] {
+    pub fn field_errors(&self) -> &[Refused] {
         &self.0.errors
     }
 }
@@ -221,8 +213,8 @@ impl fmt::Display for AdminError {
 
 impl Error for AdminError {}
 
-impl From<FieldErrors> for AdminError {
-    fn from(errors: FieldErrors) -> Self {
+impl From<Refusals> for AdminError {
+    fn from(errors: Refusals) -> Self {
         Self::validation(errors)
     }
 }
