@@ -4,6 +4,7 @@
 mod atomic;
 mod authentication;
 mod authentication_session;
+mod authz;
 mod brokering;
 mod client;
 mod component;

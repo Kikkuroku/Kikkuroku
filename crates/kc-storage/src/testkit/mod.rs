@@ -10,6 +10,7 @@
 )]
 
 mod authentication_sessions;
+mod authz;
 mod brokering;
 mod clients;
 mod components;
@@ -39,6 +40,7 @@ use kc_model::{
 };
 
 pub use self::authentication_sessions::*;
+pub use self::authz::*;
 pub use self::brokering::*;
 pub use self::clients::*;
 pub use self::components::*;
@@ -102,6 +104,8 @@ macro_rules! conformance_tests {
             admin_events,
             event_listings,
             authentication_sessions,
+            policies,
+            admin_permissions,
         );
     };
     (@each (async $store:expr); $($test:ident),* $(,)?) => {$(

@@ -2,10 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use chrono::{Duration, TimeZone, Utc};
+use kc_model::authz::{
+    AdminPermission, DecisionStrategy, Grant, Policy, PolicyRule, Targets, UserAccess,
+};
 use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::{flow, scope};
 use kc_model::{
-    AdminActor, AdminEvent, AdminOperation, AdminResource, AuthenticationFlow,
+    AdminActor, AdminEvent, AdminOperation, AdminPermissionId, AdminResource, AuthenticationFlow,
     AuthenticationFlowId, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
     ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId, EventId,
@@ -13,10 +16,10 @@ use kc_model::{
     IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute,
     IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures,
     MembershipType, OidcProviderConfig, Organization, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, ProviderClientAuthentication, Realm, RealmId,
-    RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId,
-    ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains, TenantId,
-    Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
+    OrganizationInvitation, OrganizationInvitationId, PolicyId, ProviderClientAuthentication,
+    Realm, RealmId, RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role,
+    RoleId, ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains,
+    TenantId, Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -360,9 +363,49 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .put(LocalizedTexts::new(context, parse("en")).with("welcome", "Welcome"))
         .await
         .unwrap();
+    let auditors = tx
+        .policies()
+        .create(Policy::new(
+            PolicyId::generate(),
+            context,
+            parse(AUDITORS),
+            PolicyRule::Users(BTreeSet::from([user.id])),
+        ))
+        .await
+        .unwrap();
+    let combined = tx
+        .policies()
+        .create(Policy::new(
+            PolicyId::generate(),
+            context,
+            parse(COMBINED),
+            PolicyRule::Aggregate {
+                policies: BTreeSet::from([auditors.id]),
+                strategy: DecisionStrategy::Unanimous,
+            },
+        ))
+        .await
+        .unwrap();
+    tx.admin_permissions()
+        .create(AdminPermission::new(
+            AdminPermissionId::generate(),
+            context,
+            parse(VIEW_USERS),
+            Grant::Users {
+                users: Targets::All,
+                access: BTreeSet::from([UserAccess::View]),
+            },
+            [combined.id],
+        ))
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     tenant.id
 }
+
+const AUDITORS: &str = "auditors";
+const COMBINED: &str = "combined";
+const VIEW_USERS: &str = "view users";
 
 const PUBLIC_SCHEMA: &str = "public";
 const MIGRATIONS_TABLE: &str = "_sqlx_migrations";

@@ -5,14 +5,14 @@ use kc_model::TenantContext;
 
 use crate::error::StorageResult;
 use crate::repository::{
-    AuthenticationFlowRepository, AuthenticationSessionRepository, ClientInitialAccessRepository,
-    ClientRepository, ClientScopeRepository, ClientSessionRepository, ComponentRepository,
-    CredentialRepository, EventRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
-    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
-    RoleRepository, SingleUseRepository, TenantRepository, UserConsentRepository, UserRepository,
-    UserSessionRepository,
+    AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
+    ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
+    ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
+    FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
+    IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
+    OrganizationInvitationRepository, OrganizationRepository, PolicyRepository, RealmRepository,
+    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    TenantRepository, UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
 #[async_trait]
@@ -55,6 +55,8 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn login_failures(&self) -> &dyn LoginFailureRepository;
     fn events(&self) -> &dyn EventRepository;
     fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository;
+    fn policies(&self) -> &dyn PolicyRepository;
+    fn admin_permissions(&self) -> &dyn AdminPermissionRepository;
 
     /// Fails with `Conflict` when a concurrent transaction committed conflicting changes.
     async fn commit(self: Box<Self>) -> StorageResult<()>;

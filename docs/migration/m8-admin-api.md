@@ -210,6 +210,32 @@ policy core is the `kc-authz` crate, pure and shared with resource servers later
   policies they combine, so deciding reads nothing else, and an aggregate naming a missing policy
   or containing itself (directly or through others) does not compile.
 
+## Fine-grained permissions (model)
+
+Keycloak 26 (FGAP v2) keeps admin permissions as scope-based permissions of a hidden
+`admin-permissions` client: a resource type, optionally some resources, scope names as strings
+and policies. Here an admin permission (`kc_model::authz::AdminPermission`, a realm aggregate
+with a unique name) holds:
+
+- a `Grant`: the entities of one type it is about (`Targets::All` or `Targets::Only(ids)`) and
+  what it allows on them, typed per type so no access of another type can be named:
+  `Users` (`view`, `manage`, `impersonate`, `map_roles`, `manage_group_membership`,
+  `reset_password`), `Groups` (`view`, `manage`, `manage_membership`, and for their members
+  `view_members`, `manage_members`, `impersonate_members`, `manage_membership_of_members`),
+  `Clients` (`view`, `manage`, `map_roles`, `map_roles_client_scope`, `map_roles_composite`),
+  `Roles` (`map_role`, `map_role_client_scope`, `map_role_composite`) and `Organizations`
+  (`view`, `manage`); Keycloak's `delegate` scopes wait for delegation in token exchange;
+- an `Effect`: `permit` or `deny`; Keycloak has no effect and denies through policies that do
+  not match;
+- the policies that select the admins it applies to, combined by a decision strategy (Keycloak
+  accepts only unanimous).
+
+Policies and permissions are stored per realm (`PolicyRepository`, `AdminPermissionRepository`;
+Postgres keeps their content as JSON and the policies they name as relations): a policy an
+aggregate or a permission names cannot be deleted, and the entities a grant or rule names are
+plain ids, so deleting one leaves the permission or policy, which no longer matches it. They are
+not part of realm exports yet.
+
 ## Representations
 
 - Own serde types in `kc_admin_api::representation`, each with `From<&Model>` and a pure

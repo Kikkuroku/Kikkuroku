@@ -7,8 +7,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::Timestamp;
 use crate::context::{RealmContext, impl_realm_scoped};
-use crate::ids::{ClientId, GroupId, PolicyId, RealmId, RoleId, TenantId, UserId};
-use crate::names::PolicyName;
+use crate::ids::{
+    AdminPermissionId, ClientId, GroupId, OrganizationId, PolicyId, RealmId, RoleId, TenantId,
+    UserId,
+};
+use crate::names::{PermissionName, PolicyName};
 
 /// Whether a policy's decision stands or is inverted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -144,3 +147,186 @@ impl Policy {
 }
 
 impl_realm_scoped!(Policy => Policy);
+
+/// Which entities of a type a permission is about.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Targets<I: Ord> {
+    /// Every entity of the type, present and future.
+    All,
+    /// These entities; ids of entities deleted since are ignored.
+    Only(BTreeSet<I>),
+}
+
+impl<I: Ord> Targets<I> {
+    pub fn covers(&self, id: &I) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(ids) => ids.contains(id),
+        }
+    }
+}
+
+/// What a permission allows on users.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UserAccess {
+    View,
+    Manage,
+    Impersonate,
+    MapRoles,
+    ManageGroupMembership,
+    ResetPassword,
+}
+
+/// What a permission allows on groups, and through them on their members (those of subgroups
+/// included).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupAccess {
+    View,
+    Manage,
+    /// Adding users to the group and removing them.
+    ManageMembership,
+    /// [`UserAccess::View`] on the members.
+    ViewMembers,
+    /// [`UserAccess::Manage`] on the members.
+    ManageMembers,
+    /// [`UserAccess::Impersonate`] on the members.
+    ImpersonateMembers,
+    /// [`UserAccess::ManageGroupMembership`] on the members.
+    ManageMembershipOfMembers,
+}
+
+impl GroupAccess {
+    /// What the access allows on the group's members, if anything.
+    pub const fn on_members(self) -> Option<UserAccess> {
+        match self {
+            Self::ViewMembers => Some(UserAccess::View),
+            Self::ManageMembers => Some(UserAccess::Manage),
+            Self::ImpersonateMembers => Some(UserAccess::Impersonate),
+            Self::ManageMembershipOfMembers => Some(UserAccess::ManageGroupMembership),
+            Self::View | Self::Manage | Self::ManageMembership => None,
+        }
+    }
+}
+
+/// What a permission allows on clients.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClientAccess {
+    View,
+    Manage,
+    /// Mapping the client's roles to users and groups.
+    MapRoles,
+    /// Mapping the client's roles to client scopes and clients.
+    MapRolesClientScope,
+    /// Making the client's roles composites of other roles.
+    MapRolesComposite,
+}
+
+/// What a permission allows on roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleAccess {
+    /// Mapping the role to users and groups.
+    MapRole,
+    /// Mapping the role to client scopes and clients.
+    MapRoleClientScope,
+    /// Making the role a composite of other roles.
+    MapRoleComposite,
+}
+
+/// What a permission allows on organizations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OrganizationAccess {
+    View,
+    Manage,
+}
+
+/// The entities of one type a permission is about and what it allows on them; an access of
+/// another type cannot be expressed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Grant {
+    Users {
+        users: Targets<UserId>,
+        access: BTreeSet<UserAccess>,
+    },
+    Groups {
+        groups: Targets<GroupId>,
+        access: BTreeSet<GroupAccess>,
+    },
+    Clients {
+        clients: Targets<ClientId>,
+        access: BTreeSet<ClientAccess>,
+    },
+    Roles {
+        roles: Targets<RoleId>,
+        access: BTreeSet<RoleAccess>,
+    },
+    Organizations {
+        organizations: Targets<OrganizationId>,
+        access: BTreeSet<OrganizationAccess>,
+    },
+}
+
+/// Whether a permission grants its access or refuses it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect {
+    #[default]
+    Permit,
+    Deny,
+}
+
+/// A fine-grained admin permission: its grant takes effect for the admins its policies, combined
+/// by its strategy, permit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminPermission {
+    pub id: AdminPermissionId,
+    pub tenant_id: TenantId,
+    pub realm_id: RealmId,
+    pub name: PermissionName,
+    pub description: Option<String>,
+    pub grant: Grant,
+    pub effect: Effect,
+    pub policies: BTreeSet<PolicyId>,
+    pub strategy: DecisionStrategy,
+}
+
+impl AdminPermission {
+    #[must_use]
+    pub fn new(
+        id: AdminPermissionId,
+        realm: RealmContext,
+        name: PermissionName,
+        grant: Grant,
+        policies: impl IntoIterator<Item = PolicyId>,
+    ) -> Self {
+        Self {
+            id,
+            tenant_id: realm.tenant_id(),
+            realm_id: realm.realm_id(),
+            name,
+            description: None,
+            grant,
+            effect: Effect::Permit,
+            policies: policies.into_iter().collect(),
+            strategy: DecisionStrategy::Unanimous,
+        }
+    }
+
+    #[must_use]
+    pub fn with_effect(self, effect: Effect) -> Self {
+        Self { effect, ..self }
+    }
+
+    #[must_use]
+    pub fn with_strategy(self, strategy: DecisionStrategy) -> Self {
+        Self { strategy, ..self }
+    }
+}
+
+impl_realm_scoped!(AdminPermission => AdminPermission);

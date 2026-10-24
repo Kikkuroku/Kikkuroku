@@ -7,14 +7,14 @@ use async_trait::async_trait;
 use imbl::OrdSet;
 use kc_model::{RealmContext, RealmId, TenantContext};
 use kc_storage::{
-    AuthenticationFlowRepository, AuthenticationSessionRepository, ClientInitialAccessRepository,
-    ClientRepository, ClientScopeRepository, ClientSessionRepository, ComponentRepository,
-    CredentialRepository, EventRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
-    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
-    RoleRepository, SingleUseRepository, StorageResult, TenantTransaction, UserConsentRepository,
-    UserRepository, UserSessionRepository,
+    AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
+    ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
+    ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
+    FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
+    IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
+    OrganizationInvitationRepository, OrganizationRepository, PolicyRepository, RealmRepository,
+    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    StorageResult, TenantTransaction, UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
 use crate::epochs::{EpochScope, Epochs};
@@ -296,6 +296,14 @@ impl TenantTransaction for CachedTenantTransaction {
 
     fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository {
         self.inner.authentication_sessions()
+    }
+
+    fn policies(&self) -> &dyn PolicyRepository {
+        self.inner.policies()
+    }
+
+    fn admin_permissions(&self) -> &dyn AdminPermissionRepository {
+        self.inner.admin_permissions()
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

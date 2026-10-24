@@ -147,6 +147,10 @@ realm_tables! {
     LoginEvents { Id, Time, Kind, UserId, ClientId, Data }
     AdminEvents { Id, Time, Operation, Resource, ActorUserId, Data }
     AuthenticationSessions { Id, Browser, ClientId, UserId, State, CreatedAt, ExpiresAt, Version }
+    Policies { Id, Name, Data }
+    PolicyMembers { AggregateId, MemberId }
+    AdminPermissions { Id, Name, Data }
+    AdminPermissionPolicies { PermissionId, PolicyId }
 }
 
 keyed!(
@@ -169,6 +173,8 @@ keyed!(
     LoginEvents,
     AdminEvents,
     AuthenticationSessions,
+    Policies,
+    AdminPermissions,
 );
 
 impl Keyed for Realms {

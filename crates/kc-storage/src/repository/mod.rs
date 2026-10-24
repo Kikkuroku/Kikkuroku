@@ -13,6 +13,7 @@
 
 mod authentication;
 mod authentication_session;
+mod authz;
 mod client;
 mod component;
 mod ephemeral;
@@ -33,6 +34,7 @@ mod user;
 
 pub use self::authentication::{AuthenticationFlowRepository, RequiredActionRepository};
 pub use self::authentication_session::AuthenticationSessionRepository;
+pub use self::authz::{AdminPermissionRepository, PolicyRepository};
 pub use self::client::{ClientRepository, ClientScopeRepository};
 pub use self::component::ComponentRepository;
 pub use self::ephemeral::{LoginFailureRepository, SingleUseRepository};
