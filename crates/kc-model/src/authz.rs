@@ -174,6 +174,39 @@ impl<I: Ord> Targets<I> {
             Self::Only(ids) => ids.contains(id),
         }
     }
+
+    /// The entities the targets name, if they name any.
+    pub fn named(&self) -> Option<&BTreeSet<I>> {
+        match self {
+            Self::All => None,
+            Self::Only(ids) => Some(ids),
+        }
+    }
+}
+
+/// Which groups a permission is about. Access to members reaches the members of subgroups
+/// either way; access to the groups themselves reaches subgroups only through
+/// [`GroupTargets::Subtrees`].
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupTargets {
+    /// Every group, present and future.
+    All,
+    /// These groups; ids of groups deleted since are ignored.
+    Only(BTreeSet<GroupId>),
+    /// These groups and every group below them, present and future.
+    Subtrees(BTreeSet<GroupId>),
+}
+
+impl GroupTargets {
+    /// The groups the targets name, if they name any.
+    pub fn named(&self) -> Option<&BTreeSet<GroupId>> {
+        match self {
+            Self::All => None,
+            Self::Only(groups) | Self::Subtrees(groups) => Some(groups),
+        }
+    }
 }
 
 /// What a permission allows on users.
@@ -270,7 +303,7 @@ pub enum Grant {
         access: BTreeSet<UserAccess>,
     },
     Groups {
-        targets: Targets<GroupId>,
+        targets: GroupTargets,
         access: BTreeSet<GroupAccess>,
     },
     Clients {

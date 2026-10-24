@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use axum::http::StatusCode;
 use common::{Harness, REALM, TENANT, admin_path, created_id};
 use kc_model::authz::{
-    AdminPermission, ClientAccess, Effect, Grant, GroupAccess, Policy, PolicyRule, Targets,
-    UserAccess,
+    AdminPermission, ClientAccess, Effect, Grant, GroupAccess, GroupTargets, Policy, PolicyRule,
+    Targets, UserAccess,
 };
 use kc_model::vocabulary::management;
 use kc_model::{AdminPermissionId, ClientId, GroupId, PolicyId, RoleContainer, UserId};
@@ -248,7 +248,7 @@ async fn group_member_access_reaches_members_of_subgroups() {
     fixture
         .permit(vec![(
             Grant::Groups {
-                targets: Targets::Only(BTreeSet::from([staff])),
+                targets: GroupTargets::Only(BTreeSet::from([staff])),
                 access: BTreeSet::from([GroupAccess::ViewMembers, GroupAccess::View]),
             },
             Effect::Permit,
@@ -354,7 +354,7 @@ async fn user_queries_show_query_only_admins_the_users_they_may_view() {
         .permit(vec![
             (
                 Grant::Groups {
-                    targets: Targets::Only(BTreeSet::from([staff])),
+                    targets: GroupTargets::Only(BTreeSet::from([staff])),
                     access: BTreeSet::from([GroupAccess::ViewMembers]),
                 },
                 Effect::Permit,

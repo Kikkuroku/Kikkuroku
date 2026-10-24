@@ -94,15 +94,24 @@ pub async fn group_roles(
     realm: RealmContext,
     groups: BTreeSet<GroupId>,
 ) -> StorageResult<BTreeSet<RoleId>> {
+    let roots = conferred_roles(tx, realm, groups).await?;
+    role_closure(tx, realm, composites, BTreeSet::new(), roots).await
+}
+
+/// The roles mapped to `groups` and to their ancestors, not expanded through composites.
+pub async fn conferred_roles(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    groups: BTreeSet<GroupId>,
+) -> StorageResult<BTreeSet<RoleId>> {
     let groups = with_ancestors(tx, realm, groups).await?;
-    let roots = tx
+    Ok(tx
         .groups()
         .get_many(realm, &groups)
         .await?
         .into_iter()
         .flat_map(|group| group.role_mappings)
-        .collect();
-    role_closure(tx, realm, composites, BTreeSet::new(), roots).await
+        .collect())
 }
 
 /// `roots` together with every role reachable through composites, loaded from storage.

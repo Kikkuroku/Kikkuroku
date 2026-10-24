@@ -48,8 +48,10 @@ pub enum AdminAction {
     Query(AdminArea),
     View(AdminArea),
     Manage(AdminArea),
-    /// Granting users roles and revoking them; part of managing users.
+    /// Granting users and groups roles and revoking them; part of managing users.
     MapRoles,
+    /// Adding users to groups and removing them; part of managing users.
+    ManageMembership,
 }
 
 /// Which realms an actor's admin roles apply to, given the realm that issued its token.

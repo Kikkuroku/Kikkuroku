@@ -36,7 +36,7 @@ pub(super) fn routes<O: GroupOwner>() -> Api {
 
 /// The owner's groups the user is a direct member of, sorted by name, with their paths.
 async fn list<O: GroupOwner>(
-    request: AdminRequest<O::View>,
+    request: AdminRequest<O::ViewMemberships>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<GroupRepresentation>>, AdminError> {
@@ -73,7 +73,7 @@ async fn list<O: GroupOwner>(
 
 /// Idempotent.
 async fn join<O: GroupOwner>(
-    request: AdminRequest<O::Manage>,
+    request: AdminRequest<O::Join>,
     Ids(owner): Ids<O::Path>,
     Ids(user): Ids<UserPath>,
     Ids(group): Ids<GroupPath>,
@@ -82,6 +82,7 @@ async fn join<O: GroupOwner>(
     let user = owner.member(&request, user.user).await?;
     let group = groups::find(&request, &owner, group.group).await?;
     request.may_hand_out_groups([group.id]).await?;
+    request.may_supervise_groups([group.id]).await?;
     request
         .tx
         .users()
@@ -97,7 +98,7 @@ async fn join<O: GroupOwner>(
 }
 
 async fn leave<O: GroupOwner>(
-    request: AdminRequest<O::Manage>,
+    request: AdminRequest<O::Join>,
     Ids(owner): Ids<O::Path>,
     Ids(user): Ids<UserPath>,
     Ids(group): Ids<GroupPath>,
@@ -106,6 +107,7 @@ async fn leave<O: GroupOwner>(
     let user = owner.member(&request, user.user).await?;
     let group = groups::find(&request, &owner, group.group).await?;
     request.may_hand_out_groups([group.id]).await?;
+    request.may_supervise_groups([group.id]).await?;
     if !request
         .tx
         .users()

@@ -99,7 +99,7 @@ pub async fn role_holders(
                 .collect())
         })
         .await?;
-    let groups = subtree(tx, ctx, mapped.clone(), mapped, breadth.groups).await?;
+    let groups = subtree(tx, ctx, mapped.clone(), mapped, within(breadth.groups)).await?;
     Ok(Holders::Some(Holding { roles, groups }))
 }
 
@@ -114,7 +114,9 @@ pub async fn member_groups(
     let group = BTreeSet::from([group]);
     match members {
         GroupMembers::Direct => Ok(group),
-        GroupMembers::Subtree => subtree(tx, realm, group.clone(), group, breadth.groups).await,
+        GroupMembers::Subtree => {
+            subtree(tx, realm, group.clone(), group, within(breadth.groups)).await
+        }
     }
 }
 
@@ -140,18 +142,41 @@ fn containing_closure(
     })
 }
 
-/// `seen` and every group below one of `frontier`.
-fn subtree(
+/// `group` and every group below it.
+pub async fn group_subtree(
     tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    group: GroupId,
+) -> Result<BTreeSet<GroupId>, StorageError> {
+    let start = BTreeSet::from([group]);
+    subtree(tx, realm, start.clone(), start, |_| Ok(())).await
+}
+
+/// Refuses more than `limit` groups as too broad.
+fn within(limit: usize) -> impl Fn(usize) -> Result<(), ExpansionError> + Copy + Send + Sync {
+    move |count| {
+        if count > limit {
+            Err(ExpansionError::TooBroad)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+/// `seen` and every group below one of `frontier`, as long as `bound` accepts their number.
+fn subtree<'a, E, B>(
+    tx: &'a dyn TenantTransaction,
     realm: RealmContext,
     seen: BTreeSet<GroupId>,
     frontier: BTreeSet<GroupId>,
-    limit: usize,
-) -> BoxFuture<'_, Result<BTreeSet<GroupId>, ExpansionError>> {
+    bound: B,
+) -> BoxFuture<'a, Result<BTreeSet<GroupId>, E>>
+where
+    E: From<StorageError> + Send + 'a,
+    B: Fn(usize) -> Result<(), E> + Copy + Send + Sync + 'a,
+{
     Box::pin(async move {
-        if seen.len() > limit {
-            return Err(ExpansionError::TooBroad);
-        }
+        bound(seen.len())?;
         if frontier.is_empty() {
             return Ok(seen);
         }
@@ -173,6 +198,6 @@ fn subtree(
             .await?;
         let next: BTreeSet<GroupId> = children.difference(&seen).copied().collect();
         let seen = seen.union(&next).copied().collect();
-        subtree(tx, realm, seen, next, limit).await
+        subtree(tx, realm, seen, next, bound).await
     })
 }

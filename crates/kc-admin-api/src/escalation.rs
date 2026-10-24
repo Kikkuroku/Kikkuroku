@@ -103,7 +103,9 @@ pub(crate) async fn check(
             if actions.iter().any(|action| {
                 matches!(
                     action,
-                    AdminAction::Manage(AdminArea::Users) | AdminAction::MapRoles
+                    AdminAction::Manage(AdminArea::Users)
+                        | AdminAction::MapRoles
+                        | AdminAction::ManageMembership
                 )
             }) =>
         {

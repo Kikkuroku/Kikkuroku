@@ -132,7 +132,7 @@ addressed tenant's facts through a port (`kc_core::AuthorizationFacts`) and the 
 |---------------------------|--------|
 | `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings, keys, flows, flow bindings, required actions |
 | `view-clients` / `manage-clients` | clients, client roles, secrets, the clients' mappers and scope mappings |
-| `view-users` / `manage-users` | users, groups, memberships, role mappings (`MapRoles`), passwords, credentials, login failures, sessions, consents |
+| `view-users` / `manage-users` | users, groups, memberships (`ManageMembership`), role mappings (`MapRoles`), passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `view-organizations` / `manage-organizations` | organizations, their members and groups (m15-organizations.md) |
 | `view-realms` / `manage-realms` | only in admin realms: listing, creating, importing and deleting the tenant's realms (the system tenant's: every tenant's) |
@@ -206,7 +206,10 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
 - Importing into an existing realm needs `realm-admin` (`AdminAction::Administer`): a document
   can hand out any role, membership and composite at once. Editing role supervision needs it
   too.
-- Mapping roles to a user (`MapRoles`) is managing them: it needs their admin roles as well.
+- Mapping roles to a user (`MapRoles`) and changing their memberships (`ManageMembership`) are
+  managing them: both need their admin roles as well.
+- Deleting a group takes the roles of its whole subtree from the members: admin roles among
+  them need their holders, as for leaving the groups.
 
 Keycloak lets admins map only admin roles they hold (and with FGAP v2 only realm admins map
 admin roles) and guards impersonation the same way, but lets `manage-users` reset any user's
@@ -244,8 +247,10 @@ Keycloak 26 (FGAP v2) keeps admin permissions as scope-based permissions of a hi
 and policies. Here an admin permission (`kc_model::authz::AdminPermission`, a realm aggregate
 with a unique name) holds:
 
-- a `Grant`: the entities of one type it is about (`Targets::All` or `Targets::Only(ids)`) and
-  what it allows on them, typed per type so no access of another type can be named:
+- a `Grant`: the entities of one type it is about (`Targets::All` or `Targets::Only(ids)`; for
+  groups `GroupTargets`, which can also name `Subtrees(ids)`: the groups and every group below
+  them, present and future) and what it allows on them, typed per type so no access of another
+  type can be named:
   `Users` (`view`, `manage`, `impersonate`, `map_roles`, `manage_group_membership`,
   `reset_password`), `Groups` (`view`, `manage`, `manage_membership`, and for their members
   `view_members`, `manage_members`, `impersonate_members`, `manage_membership_of_members`),
@@ -267,7 +272,8 @@ therefore grant themselves fine-grained access. Bodies: a policy is `{"name", "d
 `{"time": {"notBefore"?, "notOnOrAfter"?, "years"?, "months"?, "daysOfMonth"?, "hours"?,
 "minutes"?}}` (intervals `{"first", "last"}`) or `{"aggregate": {"policies": [ids],
 "strategy"}}`; a permission is `{"name", "description"?, "grant": {"<type>": {"targets": "all" |
-{"only": [ids]}, "access": [...]}}, "effect"?, "policies": [ids], "strategy"?}`. Everything they
+{"only": [ids]} | {"subtrees": [ids]} (groups only), "access": [...]}}, "effect"?, "policies":
+[ids], "strategy"?}`. Everything they
 name must exist in the realm (400 at e.g. `rule.users.<id>`, `grant.users.targets.<id>`,
 `policies.<id>`), rules, accesses and policy lists must not be empty, time intervals must be
 ordered and in range (`error-reversed-interval`, `error-out-of-range`), an aggregate must not
@@ -292,8 +298,9 @@ there), `kc_authz::AdminPermissions` decides:
   actor (`kc_authz::Identity`: user, client, effective roles, groups and their ancestors, time).
 - Permissions are considered by specificity, nearest first: those naming the entity, then for a
   user the member access of their groups by distance (direct groups, their parents, …, so member
-  access reaches subgroups), then member access on all groups (for users in any group), then
-  those covering every entity of the type. The first level with an applicable permission
+  access reaches subgroups, whether the groups are named or subtree roots), then member access on
+  all groups (for users in any group), and for a group the subtrees of its ancestors by distance
+  (`GroupRepository::ancestors`), then those covering every entity of the type. The first level with an applicable permission
   decides: a denial among them wins, otherwise the action is allowed. Without an applicable
   permission at any level it is denied.
 - Access is exact: `manage` does not include `view`.
@@ -306,17 +313,41 @@ policies do not compile (an aggregate cycle stored around the admin API) gets no
 permissions; this is logged.
 
 What permissions allow so far (the permission types `ViewUser`, `ManageUser`, `MapUserRoles`,
-`ViewGroup`, `ViewClient`, `ManageClient`, targeting the entity the path names): reading,
-updating and deleting a user, its profile, role mappings, credentials, passwords, login
-failures, sessions and consents; granting a user roles and revoking them (`map_roles`, within
-role supervision, below); reading a group; reading, updating and deleting a client, rotating its
-secret and reading its service account; the organization endpoints. On users, permissions only
-take effect within role supervision. Still decided by roles only, until subtree delegation
-comes: the offset listings (`GET /users`, groups, clients), group role mappings, group
-memberships, changing and moving groups, client roles, protocol mappers and scope mappings —
-each of these could otherwise hand out more than the actor holds. Keycloak's
-`manage-group-membership`, `impersonate` and `reset-password` accesses and the `Roles` grants
-are stored but not yet consulted.
+`ViewGroup`, `ManageGroup`, `MapGroupRoles`, `ManageMembership`, `ViewClient`, `ManageClient`,
+targeting the entities the path names): reading, updating and deleting a user, its profile,
+group memberships, role mappings, credentials, passwords, login failures, sessions and
+consents; granting a user roles and revoking them (`map_roles`); reading, changing, moving and
+deleting a group, its subgroups (`POST /groups/{group}/children` creates one) and role mappings
+(`manage`); adding users to groups and removing them (`manage_membership` on the group and
+`manage_group_membership` on the user, both needed, as in Keycloak); reading, updating and
+deleting a client, rotating its secret and reading its service account; the organization
+endpoints. On users and on what groups confer, permissions only take effect within role
+supervision (below). Still decided by roles only: the offset listings (`GET /users`, `/groups`,
+a group's members, clients), creating top-level groups, client roles, protocol mappers and
+scope mappings. A group's subgroups are listed to admins acting through permissions when they
+may view the group, and each page keeps the subgroups they may view (so it may hold fewer than
+`max`). Keycloak's `impersonate` and `reset-password` accesses and the `Roles` grants are stored
+but not yet consulted.
+
+## Subtree delegation
+
+A permission on `{"subtrees": [ids]}` delegates whole branches of the group tree: an admin
+holding `manage` on the subtree of `team` changes `team` and every group below it, now and after
+they are created or moved in, without permissions per group. Keycloak has no such resource set
+(its group permissions name single groups; v1 named them by path). On top of authorization:
+
+- Moving a group needs `manage` on the group and on its new parent (a top-level destination
+  needs `manage-users`), so a group neither leaves nor enters a subtree the admin does not
+  manage. Moves, memberships, role mappings and deletions also pass the escalation guards and,
+  for admins acting through permissions, role supervision: the roles a group confers on its
+  members (its mappings and its ancestors') change hands, so a move needs those of the old and
+  the new parent supervised, a membership change those of the group, and a deletion those of the
+  whole subtree (`kc_core::group_subtree`).
+- Membership changes stay inside: the group must be in the delegated subtree, and the user one
+  the admin may change memberships of and supervises.
+- Whether a request was authorized by roles or by permissions is recorded with it
+  (`request::Authority`), so supervision applies exactly to the latter, organization admins
+  acting on their organization counting as authorized by roles.
 
 Listings by permission (user queries, for admins holding `query-users` but not `view-users`):
 the actor's applicable permissions are found once, then candidates are read in batches of
@@ -361,6 +392,8 @@ roles and does not keep delegated admins away from their peers.
   of the role representation or its `ETag`; changes are `Role` admin events at
   `…/supervised/{id}`. Realm documents carry it as `supervises`, referencing roles like
   `composites` do (m9-export-import.md).
+- Group role mappings, memberships, moves and deletions by admins acting through permissions
+  need the roles they hand out or take away supervised (subtree delegation, above).
 - Admins authorized by roles, and organization admins acting on their organization, are not
   bound by supervision. Views are guarded like changes, so a listing never shows a user a
   single read would refuse.

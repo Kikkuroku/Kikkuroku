@@ -18,8 +18,10 @@ use kc_storage::TenantTransaction;
 use serde::Serialize;
 
 use crate::auth::bearer::{Addressed, authenticate, bearer_token};
-use crate::auth::{AdminAction, AdminActor, AdminArea, AdminTarget, AuthorizationContext};
-use crate::error::AdminError;
+use crate::auth::{
+    AdminAction, AdminActor, AdminArea, AdminTarget, AuthorizationContext, RoleAuthorizer,
+};
+use crate::error::{AdminError, AdminErrorKind};
 use crate::escalation;
 use crate::state::{AdminState, Tenancy};
 use crate::vocabulary::{param, separator};
@@ -28,8 +30,8 @@ use crate::vocabulary::{param, separator};
 pub(crate) trait Permission: Send + Sync + 'static {
     /// Each one is authorized.
     const ACTIONS: &'static [AdminAction];
-    /// What the actions are authorized on.
-    const TARGET: Target = Target::Scope;
+    /// What the actions are authorized on: each action on each target.
+    const TARGETS: &'static [Target] = &[Target::Scope];
 }
 
 /// How a request is addressed and authorized, as the API documents it.
@@ -55,9 +57,9 @@ pub(crate) trait Guard {
 
 impl<P: Permission> Guard for AdminRequest<P> {
     const ACTIONS: &'static [AdminAction] = P::ACTIONS;
-    const ADDRESSING: Addressing = match P::TARGET {
-        Target::Scope | Target::User | Target::Group | Target::Client => Addressing::Realm,
-        Target::Organization => Addressing::Organization,
+    const ADDRESSING: Addressing = match P::TARGETS {
+        [Target::Organization, ..] => Addressing::Organization,
+        _ => Addressing::Realm,
     };
 }
 
@@ -111,12 +113,12 @@ fn named<T: std::str::FromStr>(params: &BTreeMap<String, String>, name: &str) ->
 }
 
 macro_rules! permissions {
-    ($($name:ident => [$($action:expr),+] $(on $target:ident)?;)*) => {$(
+    ($($name:ident => [$($action:expr),+] $(on $($target:ident),+)?;)*) => {$(
         pub(crate) enum $name {}
 
         impl Permission for $name {
             const ACTIONS: &'static [AdminAction] = &[$($action),+];
-            $(const TARGET: Target = Target::$target;)?
+            $(const TARGETS: &'static [Target] = &[$(Target::$target),+];)?
         }
     )*};
 }
@@ -145,6 +147,9 @@ permissions! {
     ManageUser => [AdminAction::Manage(AdminArea::Users)] on User;
     MapUserRoles => [AdminAction::MapRoles] on User;
     ViewGroup => [AdminAction::View(AdminArea::Users)] on Group;
+    ManageGroup => [AdminAction::Manage(AdminArea::Users)] on Group;
+    MapGroupRoles => [AdminAction::MapRoles] on Group;
+    ManageMembership => [AdminAction::ManageMembership] on Group, User;
     ViewClient => [AdminAction::View(AdminArea::Clients)] on Client;
     ManageClient => [AdminAction::Manage(AdminArea::Clients)] on Client;
     ViewOrganization => [AdminAction::View(AdminArea::Organizations)] on Organization;
@@ -260,6 +265,30 @@ impl From<Installation> for Tenant {
     }
 }
 
+/// What authorized a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Authority {
+    /// The actor's admin roles, or its administration of the addressed organization.
+    Roles,
+    /// Fine-grained permissions, or whatever else the configured authorizer allows.
+    Permissions,
+}
+
+impl Authority {
+    fn of(actor: &AdminActor, actions: &[AdminAction], targets: &[AdminTarget]) -> Self {
+        let by_roles = targets.iter().all(|target| {
+            actions
+                .iter()
+                .all(|action| RoleAuthorizer::decide(actor, *action, target).is_ok())
+        });
+        if by_roles {
+            Self::Roles
+        } else {
+            Self::Permissions
+        }
+    }
+}
+
 /// A request allowed to perform `P` on the scope `S`, with a transaction of its tenant.
 struct Authorized<S> {
     state: AdminState,
@@ -267,7 +296,40 @@ struct Authorized<S> {
     scope: S,
     tx: Box<dyn TenantTransaction>,
     actor: AdminActor,
+    authority: Authority,
     now: Timestamp,
+}
+
+/// Fails unless `actor` may perform every one of `actions` on every one of `targets`, guards
+/// included; answers what allowed it.
+async fn allowed(
+    state: &AdminState,
+    tx: &dyn TenantTransaction,
+    actor: &AdminActor,
+    actions: &[AdminAction],
+    targets: &[AdminTarget],
+    now: Timestamp,
+) -> Result<Authority, AdminError> {
+    let facts = StoredFacts(tx);
+    let context = AuthorizationContext {
+        facts: &facts,
+        at: now,
+    };
+    future::try_join_all(targets.iter().flat_map(|target| {
+        actions.iter().map(move |action| {
+            state
+                .authorizer()
+                .authorize(actor, *action, target, context)
+        })
+    }))
+    .await?;
+    future::try_join_all(
+        targets
+            .iter()
+            .map(|target| escalation::check(tx, actor, actions, target)),
+    )
+    .await?;
+    Ok(Authority::of(actor, actions, targets))
 }
 
 async fn authorized<P: Permission, S: Scope>(
@@ -299,25 +361,18 @@ async fn authorized<P: Permission, S: Scope>(
     let tenant = tenant.ok_or_else(AdminError::not_found)?;
     let tx = state.store().begin(tenant.context()).await?;
     let scope = S::load(tx.as_ref(), &tenant, &params, state.tenancy()).await?;
-    let target = P::TARGET.resolve(scope.target(), &params)?;
-    let facts = StoredFacts(tx.as_ref());
-    let context = AuthorizationContext {
-        facts: &facts,
-        at: now,
-    };
-    future::try_join_all(P::ACTIONS.iter().map(|action| {
-        state
-            .authorizer()
-            .authorize(&actor, *action, &target, context)
-    }))
-    .await?;
-    escalation::check(tx.as_ref(), &actor, P::ACTIONS, &target).await?;
+    let targets = P::TARGETS
+        .iter()
+        .map(|target| target.resolve(scope.target(), &params))
+        .collect::<Result<Vec<_>, _>>()?;
+    let authority = allowed(state, tx.as_ref(), &actor, P::ACTIONS, &targets, now).await?;
     Ok(Authorized {
         state: state.clone(),
         tenant,
         scope,
         tx,
         actor,
+        authority,
         now,
     })
 }
@@ -331,6 +386,7 @@ pub(crate) struct AdminRequest<P> {
     pub(crate) realm: Realm,
     pub(crate) tx: Box<dyn TenantTransaction>,
     pub(crate) actor: AdminActor,
+    pub(crate) authority: Authority,
     pub(crate) now: Timestamp,
     permission: PhantomData<fn() -> P>,
 }
@@ -348,6 +404,7 @@ impl<P: Permission> FromRequestParts<AdminState> for AdminRequest<P> {
             scope,
             tx,
             actor,
+            authority,
             now,
         } = authorized::<P, Realm>(parts, state).await?;
         Ok(Self {
@@ -356,6 +413,7 @@ impl<P: Permission> FromRequestParts<AdminState> for AdminRequest<P> {
             realm: scope,
             tx,
             actor,
+            authority,
             now,
             permission: PhantomData,
         })
@@ -453,6 +511,39 @@ impl<P> AdminRequest<P> {
     {
         let unknown = kc_core::unknown(self.tx.as_ref(), self.context(), named).await?;
         Ok(validated((), unknown)?)
+    }
+
+    /// Fails unless the actor may also perform `actions` on `target`, as checked before the
+    /// handler ran.
+    pub(crate) async fn require(
+        &self,
+        actions: &[AdminAction],
+        target: AdminTarget,
+    ) -> Result<(), AdminError> {
+        allowed(
+            &self.state,
+            self.tx.as_ref(),
+            &self.actor,
+            actions,
+            &[target],
+            self.now,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Whether the actor may also perform `actions` on `target`; fails only when that cannot
+    /// be decided.
+    pub(crate) async fn may(
+        &self,
+        actions: &[AdminAction],
+        target: AdminTarget,
+    ) -> Result<bool, AdminError> {
+        match self.require(actions, target).await {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == AdminErrorKind::Forbidden => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// The issuer identifier of the request's realm, as in its tokens.

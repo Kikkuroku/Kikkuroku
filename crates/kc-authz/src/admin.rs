@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use kc_model::authz::{
-    AdminPermission, ClientAccess, Effect, Grant, GroupAccess, OrganizationAccess, Policy,
-    RoleAccess, Targets, UserAccess,
+    AdminPermission, ClientAccess, Effect, Grant, GroupAccess, GroupTargets, OrganizationAccess,
+    Policy, RoleAccess, Targets, UserAccess,
 };
 use kc_model::{ClientId, GroupId, OrganizationId, RoleId, UserId};
 
@@ -21,6 +21,8 @@ pub enum AccessRequest {
     },
     Group {
         group: GroupId,
+        /// The group's parent, its parent's parent, and so on.
+        ancestors: Vec<GroupId>,
         access: GroupAccess,
     },
     Client {
@@ -122,10 +124,11 @@ fn levels(request: &AccessRequest) -> Vec<Level<'_>> {
             lineage,
             access,
         } => user_levels(*user, lineage, *access),
-        AccessRequest::Group { group, access } => owned(*group, *access, |grant| match grant {
-            Grant::Groups { targets, access } => Some((targets, access)),
-            _ => None,
-        }),
+        AccessRequest::Group {
+            group,
+            ancestors,
+            access,
+        } => group_levels(*group, ancestors, *access),
         AccessRequest::Client { client, access } => owned(*client, *access, |grant| match grant {
             Grant::Clients { targets, access } => Some((targets, access)),
             _ => None,
@@ -165,6 +168,40 @@ fn owned<'a, I: Ord + 'a, A: Ord + Copy + 'a>(
     ]
 }
 
+/// The group itself, the subtrees of its ancestors nearest first, then every group.
+fn group_levels(group: GroupId, ancestors: &[GroupId], access: GroupAccess) -> Vec<Level<'_>> {
+    let allows = move |allowed: &BTreeSet<GroupAccess>| allowed.contains(&access);
+    let itself: Level<'_> = Box::new(move |grant| match grant {
+        Grant::Groups {
+            targets: GroupTargets::Only(ids) | GroupTargets::Subtrees(ids),
+            access: allowed,
+        } => allows(allowed) && ids.contains(&group),
+        _ => false,
+    });
+    let below = |ancestor: &GroupId| -> Level<'_> {
+        let ancestor = *ancestor;
+        Box::new(move |grant| match grant {
+            Grant::Groups {
+                targets: GroupTargets::Subtrees(ids),
+                access: allowed,
+            } => allows(allowed) && ids.contains(&ancestor),
+            _ => false,
+        })
+    };
+    let every: Level<'_> = Box::new(move |grant| match grant {
+        Grant::Groups {
+            targets: GroupTargets::All,
+            access: allowed,
+        } => allows(allowed),
+        _ => false,
+    });
+    [itself]
+        .into_iter()
+        .chain(ancestors.iter().map(below))
+        .chain([every])
+        .collect()
+}
+
 /// The user, the user's groups nearest first (through the member access they give), every
 /// group when the user is in one, then every user.
 fn user_levels(user: UserId, lineage: &[BTreeSet<GroupId>], access: UserAccess) -> Vec<Level<'_>> {
@@ -192,7 +229,7 @@ fn user_levels(user: UserId, lineage: &[BTreeSet<GroupId>], access: UserAccess) 
         let groups = groups.clone();
         Box::new(move |grant| match grant {
             Grant::Groups {
-                targets: Targets::Only(ids),
+                targets: GroupTargets::Only(ids) | GroupTargets::Subtrees(ids),
                 access: allowed,
             } => gives(allowed) && !ids.is_disjoint(&groups),
             _ => false,
@@ -200,7 +237,7 @@ fn user_levels(user: UserId, lineage: &[BTreeSet<GroupId>], access: UserAccess) 
     };
     let any_group: Level<'_> = Box::new(move |grant| match grant {
         Grant::Groups {
-            targets: Targets::All,
+            targets: GroupTargets::All,
             access: allowed,
         } => gives(allowed),
         _ => false,

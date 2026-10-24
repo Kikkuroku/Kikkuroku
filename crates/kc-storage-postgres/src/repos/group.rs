@@ -12,9 +12,9 @@ use crate::error::OpResult;
 use crate::rows::{ensure, id, json, optional_id, parsed, uuid, value};
 use crate::schema::{GroupRoleMappings, Groups};
 use crate::sql::{
-    Fields, Paged, Run, by_id, byte_order, closes_cycle, col, contains_ignoring_case, count,
-    differs_optional, has_rows, id_rows, insert, json as to_json, matching, replace_relation,
-    scope_fields, scoped, select, set_of, update,
+    Fields, Paged, Run, ancestors, by_id, byte_order, closes_cycle, col, contains_ignoring_case,
+    count, differs_optional, has_rows, id_rows, insert, json as to_json, matching,
+    replace_relation, scope_fields, scoped, select, set_of, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -172,6 +172,17 @@ impl GroupRepository for PgTenantTransaction {
         let scope = self.scope(realm, KIND)?;
         self.find_one(KIND, query(by_id::<Groups>(scope, uuid(id))), group)
             .await
+    }
+
+    async fn ancestors(&self, realm: RealmContext, start: GroupId) -> StorageResult<Vec<GroupId>> {
+        let scope = self.scope(realm, KIND)?;
+        self.read(KIND, async |conn| {
+            let rows = ancestors::<Groups>(scope, uuid(start))
+                .fetch_all(conn)
+                .await?;
+            rows.iter().map(|row| id(row, Groups::Id)).collect()
+        })
+        .await
     }
 
     async fn get_many(

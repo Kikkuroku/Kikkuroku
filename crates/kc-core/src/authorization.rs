@@ -53,6 +53,9 @@ pub trait AuthorizationFacts: Send + Sync {
         users: &BTreeSet<UserId>,
     ) -> StorageResult<BTreeMap<UserId, Vec<BTreeSet<GroupId>>>>;
 
+    /// The parent of `group`, its parent and so on, nearest first.
+    async fn ancestors(&self, realm: RealmContext, group: GroupId) -> StorageResult<Vec<GroupId>>;
+
     /// The roles `user` supervises, transitively.
     async fn supervised(
         &self,
@@ -129,6 +132,10 @@ impl AuthorizationFacts for StoredFacts<'_> {
             .into_iter()
             .map(|(user, groups)| (user, lineage_of(groups, &parents)))
             .collect())
+    }
+
+    async fn ancestors(&self, realm: RealmContext, group: GroupId) -> StorageResult<Vec<GroupId>> {
+        self.0.groups().ancestors(realm, group).await
     }
 
     async fn supervised(

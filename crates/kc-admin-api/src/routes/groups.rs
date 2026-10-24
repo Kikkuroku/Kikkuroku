@@ -1,6 +1,8 @@
 use axum::Json;
 use axum::http::StatusCode;
-use futures::future::BoxFuture;
+use futures::future::{self, BoxFuture};
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_core::group_subtree;
 use kc_model::validation::Refused;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{AdminResource, EntityKind, Group, GroupId, Invalid};
@@ -15,7 +17,7 @@ use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
-use crate::request::{AdminRequest, Change};
+use crate::request::{AdminRequest, Authority, Change, Permission};
 use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{capture, field, segment};
 
@@ -92,6 +94,12 @@ pub(super) fn routes<O: GroupOwner>() -> Api {
                     .query::<GroupFilter>()
                     .query::<PageParams>()
                     .ok::<Paged<GroupRepresentation>>(),
+            )
+            .post(
+                create_child::<O>,
+                Doc::new("Create a subgroup")
+                    .body::<GroupRepresentation>()
+                    .created::<GroupRepresentation>(),
             ),
         )
         .route(
@@ -239,6 +247,31 @@ async fn create<O: GroupOwner>(
 ) -> Result<(StatusCode, Json<GroupRepresentation>), AdminError> {
     let owner = O::load(&request, owner).await?;
     check_parent(&request, &owner, &body).await?;
+    created(request, owner, body).await
+}
+
+/// A subgroup of the group the path names, whatever parent the body names.
+async fn create_child<O: GroupOwner>(
+    request: AdminRequest<O::ManageOne>,
+    Ids(owner): Ids<O::Path>,
+    Ids(path): Ids<GroupPath>,
+    Body(body): Body<GroupRepresentation>,
+) -> Result<(StatusCode, Json<GroupRepresentation>), AdminError> {
+    let owner = O::load(&request, owner).await?;
+    let parent = find(&request, &owner, path.group).await?;
+    let body = GroupRepresentation {
+        parent_id: Some(parent.id),
+        ..body
+    };
+    created(request, owner, body).await
+}
+
+/// Creates the group `body` describes for `owner`.
+async fn created<O: GroupOwner, P>(
+    request: AdminRequest<P>,
+    owner: O,
+    body: GroupRepresentation,
+) -> Result<(StatusCode, Json<GroupRepresentation>), AdminError> {
     let base = owner.group(GroupId::generate(), request.context(), body.name.clone());
     let group = request.tx.groups().create(body.apply(base)).await?;
     let path = request
@@ -275,7 +308,7 @@ async fn read<O: GroupOwner>(
 
 /// Renames or moves the group; moving it below itself or a descendant is a conflict.
 async fn update<O: GroupOwner>(
-    request: AdminRequest<O::Manage>,
+    request: AdminRequest<O::ManageOne>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     precondition: Precondition,
@@ -291,9 +324,17 @@ async fn update<O: GroupOwner>(
     precondition.check(&GroupRepresentation::from(&existing).with_path(current_path))?;
     check_parent(&request, &owner, &body).await?;
     if body.parent_id != existing.parent_id {
+        let destination = owner.guard(request.context(), body.parent_id);
         request
-            .may_hand_out_groups(existing.parent_id.into_iter().chain(body.parent_id))
+            .require(<O::ManageOne as Permission>::ACTIONS, destination)
             .await?;
+        let parents: Vec<GroupId> = existing
+            .parent_id
+            .into_iter()
+            .chain(body.parent_id)
+            .collect();
+        request.may_hand_out_groups(parents.iter().copied()).await?;
+        request.may_supervise_groups(parents).await?;
     }
     let group = request.tx.groups().update(body.apply(existing)).await?;
     let group_path = request
@@ -314,12 +355,15 @@ async fn update<O: GroupOwner>(
 
 /// Also deletes subgroups and memberships.
 async fn remove<O: GroupOwner>(
-    request: AdminRequest<O::Manage>,
+    request: AdminRequest<O::ManageOne>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<StatusCode, AdminError> {
     let owner = O::load(&request, owner).await?;
     let group = find(&request, &owner, path.group).await?;
+    let subtree = group_subtree(request.tx.as_ref(), request.context(), group.id).await?;
+    request.may_hand_out_groups(subtree.iter().copied()).await?;
+    request.may_supervise_groups(subtree).await?;
     request
         .tx
         .groups()
@@ -334,8 +378,10 @@ async fn remove<O: GroupOwner>(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Admins acting through fine-grained permissions get the subgroups they may view, so a page
+/// may hold fewer than `max`.
 async fn children<O: GroupOwner>(
-    request: AdminRequest<O::View>,
+    request: AdminRequest<O::ViewOne>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
     Params(filter): Params<GroupFilter>,
@@ -354,10 +400,35 @@ async fn children<O: GroupOwner>(
             paging.probe(),
         )
         .await?;
+    let Paged { items, next } = paging.finish(children, |child| child);
+    let visible = visible(&request, &owner, items).await?;
     request.close().await?;
-    Ok(Json(paging.finish(children, |child| {
-        GroupRepresentation::from(&child)
-    })))
+    Ok(Json(Paged {
+        items: visible.iter().map(GroupRepresentation::from).collect(),
+        next,
+    }))
+}
+
+/// Those of `groups` the request's actor may view.
+async fn visible<O: GroupOwner>(
+    request: &AdminRequest<O::ViewOne>,
+    owner: &O,
+    groups: Vec<Group>,
+) -> Result<Vec<Group>, AdminError> {
+    if request.authority == Authority::Roles {
+        return Ok(groups);
+    }
+    stream::iter(groups)
+        .then(|group| async move {
+            let target = owner.guard(request.context(), Some(group.id));
+            let viewable = request
+                .may(<O::ViewOne as Permission>::ACTIONS, target)
+                .await?;
+            Ok::<_, AdminError>(viewable.then_some(group))
+        })
+        .try_filter_map(|group| future::ready(Ok(group)))
+        .try_collect()
+        .await
 }
 
 /// Direct members, sorted by username.
@@ -383,7 +454,7 @@ async fn members<O: GroupOwner>(
 
 /// Roles granted to members of the group and of its subgroups.
 async fn role_mappings<O: GroupOwner>(
-    request: AdminRequest<O::View>,
+    request: AdminRequest<O::ViewOne>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
@@ -409,6 +480,7 @@ async fn grant_role<O: GroupOwner>(
     let group = find(&request, &owner, path.group).await?;
     let role = find_role(&request, role.role).await?;
     request.may_hand_out([role.id]).await?;
+    request.may_supervise([role.id]).await?;
     let (group_id, role_id) = (group.id.to_string(), role.id.to_string());
     request
         .tx
@@ -438,6 +510,7 @@ async fn revoke_role<O: GroupOwner>(
         return Err(AdminError::not_found());
     }
     request.may_hand_out([role.role]).await?;
+    request.may_supervise([role.role]).await?;
     let (group_id, role_id) = (group.id.to_string(), role.role.to_string());
     let role_mappings = group
         .role_mappings

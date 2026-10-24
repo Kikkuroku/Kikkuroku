@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use chrono::Utc;
 use kc_model::authz::{
-    AdminPermission, ClientAccess, Effect, Grant, GroupAccess, Policy, PolicyRule, Targets,
-    UserAccess,
+    AdminPermission, ClientAccess, Effect, Grant, GroupAccess, GroupTargets, Policy, PolicyRule,
+    Targets, UserAccess,
 };
 use kc_model::{
     AdminPermissionId, ClientId, GroupId, PermissionName, PolicyId, PolicyName, RealmContext,
@@ -81,7 +81,7 @@ fn users(targets: Targets<UserId>, access: UserAccess) -> Grant {
     }
 }
 
-fn members(targets: Targets<GroupId>, access: GroupAccess) -> Grant {
+fn members(targets: GroupTargets, access: GroupAccess) -> Grant {
     Grant::Groups {
         targets,
         access: BTreeSet::from([access]),
@@ -179,7 +179,7 @@ fn member_access_reaches_subgroups_and_the_nearest_group_decides() {
     let staff_members = admins.permission(
         admins.alice,
         members(
-            Targets::Only(BTreeSet::from([staff])),
+            GroupTargets::Only(BTreeSet::from([staff])),
             GroupAccess::ViewMembers,
         ),
         Effect::Permit,
@@ -195,7 +195,7 @@ fn member_access_reaches_subgroups_and_the_nearest_group_decides() {
     let not_leads = admins.permission(
         admins.alice,
         members(
-            Targets::Only(BTreeSet::from([leads])),
+            GroupTargets::Subtrees(BTreeSet::from([leads])),
             GroupAccess::ViewMembers,
         ),
         Effect::Deny,
@@ -210,7 +210,7 @@ fn member_access_reaches_subgroups_and_the_nearest_group_decides() {
     );
     let any_group = admins.permission(
         admins.alice,
-        members(Targets::All, GroupAccess::ViewMembers),
+        members(GroupTargets::All, GroupAccess::ViewMembers),
         Effect::Permit,
     );
     assert_eq!(
@@ -288,7 +288,75 @@ fn entities_of_other_types_decide_by_their_own_grants() {
     );
     let group = AccessRequest::Group {
         group: GroupId::generate(),
+        ancestors: Vec::new(),
         access: GroupAccess::View,
     };
     assert_eq!(admins.decide(permissions, admins.alice, &group), None);
+}
+
+#[test]
+fn group_access_reaches_subgroups_through_subtrees_only() {
+    let admins = Admins::new();
+    let (staff, leads, interns) = (
+        GroupId::generate(),
+        GroupId::generate(),
+        GroupId::generate(),
+    );
+    let manage = |group, ancestors| AccessRequest::Group {
+        group,
+        ancestors,
+        access: GroupAccess::Manage,
+    };
+    let interns_request = manage(interns, vec![leads, staff]);
+    let grant = |targets, effect| {
+        admins.permission(admins.alice, members(targets, GroupAccess::Manage), effect)
+    };
+    let only_staff = grant(GroupTargets::Only(BTreeSet::from([staff])), Effect::Permit);
+    let staff_subtree = grant(
+        GroupTargets::Subtrees(BTreeSet::from([staff])),
+        Effect::Permit,
+    );
+    assert_eq!(
+        admins.decide(
+            vec![only_staff.clone()],
+            admins.alice,
+            &manage(staff, vec![])
+        ),
+        Some(Decision::Permit)
+    );
+    assert_eq!(
+        admins.decide(vec![only_staff], admins.alice, &interns_request),
+        None,
+        "named groups do not reach their subgroups"
+    );
+    assert_eq!(
+        admins.decide(vec![staff_subtree.clone()], admins.alice, &interns_request),
+        Some(Decision::Permit)
+    );
+    let not_leads = grant(
+        GroupTargets::Subtrees(BTreeSet::from([leads])),
+        Effect::Deny,
+    );
+    assert_eq!(
+        admins.decide(
+            vec![staff_subtree.clone(), not_leads.clone()],
+            admins.alice,
+            &interns_request
+        ),
+        Some(Decision::Deny),
+        "the nearest subtree decides"
+    );
+    assert_eq!(
+        admins.decide(
+            vec![staff_subtree, not_leads],
+            admins.alice,
+            &manage(staff, vec![])
+        ),
+        Some(Decision::Permit)
+    );
+    let everything = grant(GroupTargets::All, Effect::Permit);
+    assert_eq!(
+        admins.decide(vec![everything], admins.alice, &interns_request),
+        Some(Decision::Permit)
+    );
 }
