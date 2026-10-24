@@ -26,6 +26,7 @@ tenant routes.
 | `GET /admin/realms`, `POST /admin/realms`, `DELETE /admin/realms/{realm}` | `GET/POST /admin/v1/realms` (paged; a new realm comes from the blueprint with fresh keys), `DELETE /admin/v1/realms/{realm}`; only tokens of the tenant's or the system's admin realm with `view-realms`/`manage-realms`; the admin realm cannot be deleted |
 | No tenants (one installation, realms only) | `GET/POST /admin/v1/tenants`, `GET/PUT/DELETE /admin/v1/tenants/{name}` for operators, through the system tenant (see Tenants) |
 | `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events,acr-levels}` |
+| `GET /default-default-client-scopes`, `GET /default-optional-client-scopes`, `PUT/DELETE` one scope at a time; `GET/PUT/DELETE /default-groups/{id}` | `GET/PUT /settings/default-client-scopes` (`{"clientScopes": {"<id>": "default" or "optional"}}`) and `GET/PUT /settings/default-groups` (`{"groups": ["<id>"]}`), replaced as a whole like every setting group; unknown scopes and groups other than the realm's own (organization groups) are refused as field errors naming the ids |
 | `/clients`, `/clients/{id}` | same, ids are internal client ids; `clientId` filter |
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret?gracePeriodSeconds=` |
 | `/clients/{id}/roles/{role-name}`, `/roles/{role-name}`, `/roles-by-id/{id}` | `/clients/{id}/roles/{role}` and `/roles/{role}` by role id |
@@ -332,8 +333,7 @@ they touch instead of landing in the system tenant.
 ## Not done yet
 
 - Custom domains for tenants (host → tenant), the remaining setting groups (SMTP,
-  localization, security headers, WebAuthn, OAuth policies, flow bindings, realm default scopes
-  and groups).
+  localization, security headers, WebAuthn, OAuth policies, flow bindings).
 - Client scope bindings by name, client initial access, session listings and counts per client,
   descriptions of providers' configuration, imported keys,
   event queries.

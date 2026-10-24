@@ -6,10 +6,10 @@ use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::Body;
 use crate::representation::settings::{
-    AcrLevelsRepresentation, BruteForceRepresentation, EventSettingsRepresentation,
-    LoginSettingsRepresentation, OtpPolicyRepresentation, PasswordPolicyRepresentation,
-    SessionSettingsRepresentation, SettingsGroup, TokenSettingsRepresentation,
-    UserProfileRepresentation,
+    AcrLevelsRepresentation, BruteForceRepresentation, DefaultClientScopesRepresentation,
+    DefaultGroupsRepresentation, EventSettingsRepresentation, LoginSettingsRepresentation,
+    OtpPolicyRepresentation, PasswordPolicyRepresentation, SessionSettingsRepresentation,
+    SettingsGroup, TokenSettingsRepresentation, UserProfileRepresentation,
 };
 use crate::request::{
     AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
@@ -27,6 +27,8 @@ pub(super) fn routes() -> Api {
         .merge(group::<EventSettingsRepresentation, ViewEvents, ManageEvents>())
         .merge(realm_group::<AcrLevelsRepresentation>())
         .merge(realm_group::<UserProfileRepresentation>())
+        .merge(realm_group::<DefaultClientScopesRepresentation>())
+        .merge(realm_group::<DefaultGroupsRepresentation>())
 }
 
 fn realm_group<G: SettingsGroup + JsonSchema>() -> Api {
@@ -67,6 +69,7 @@ async fn replace<G: SettingsGroup, M: Permission>(
     request: AdminRequest<M>,
     Body(body): Body<G>,
 ) -> Result<Json<G>, AdminError> {
+    body.verify(request.tx.as_ref(), request.context()).await?;
     let updated = body.apply(request.realm.clone())?;
     let stored = request.tx.realms().update(updated).await?;
     let response = G::read(&stored);
