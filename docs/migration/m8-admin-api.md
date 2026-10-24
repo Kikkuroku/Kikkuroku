@@ -395,6 +395,28 @@ anything else is a 400 on `cursor` (`error-not-a-cursor`). Storage keeps the ord
 on `(time, id)` and `(started_at, id)` and continues with a row-value comparison. Either way,
 storage is asked for one entry more than requested to know whether another page follows.
 
+## Versions (`ETag`, `If-Match`)
+
+Keycloak has no conditional requests: two admins editing the same client overwrite each other.
+Every resource read and replaced as one representation here answers its version as a strong
+`ETag`: the realm, every settings group, flow bindings, clients, client scopes, roles, groups,
+users, organizations, flows, protocol mappers and tenants (documented in OpenAPI as the `ETag`
+header and the `If-Match` parameter). A `PUT` sent with `If-Match` applies only while the
+resource is still at one of the listed versions, otherwise it answers 412 (`precondition_failed`,
+`error-outdated`) and changes nothing; `*` matches any existing resource, weak tags (`W/"…"`)
+never match, and a malformed header is a 400 (`error-not-an-entity-tag`). Without `If-Match` a
+change applies unconditionally. Creating a protocol mapper by `PUT` with `If-Match` is refused,
+as the mapper has no version yet.
+
+The version is not a stored counter but a SHA-256 fingerprint of the representation's JSON, so
+every backend has it without a schema change, and it changes exactly when what a client reads
+changes (settings groups each have their own: changing the password policy leaves the session
+settings' version alone). The check runs inside the change's transaction against the state it
+then writes; a concurrent writer of the same rows makes the later commit fail as a concurrent
+modification (Postgres `REPEATABLE READ`, the memory store's snapshot isolation), so no change is
+lost between the check and the commit. Tenants are checked inside the system transaction that
+writes them.
+
 ## Tenants (operators)
 
 Operators manage tenants through the system tenant (`/t/system/admin/v1/tenants` in path mode,

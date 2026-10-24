@@ -41,6 +41,10 @@ kc_model::violations! {
         BelowMinLength = BELOW_MIN_LENGTH,
         TooLongLifespan = TOO_LONG_LIFESPAN,
         NotACursor = NOT_A_CURSOR,
+        /// Changed since the version a change was made against.
+        Outdated = OUTDATED,
+        /// An `If-Match` header that names no entity tags.
+        NotAnEntityTag = NOT_AN_ENTITY_TAG,
         MissingPassword = MISSING_PASSWORD,
         UnsupportedPasswordHash = UNSUPPORTED_PASSWORD_HASH,
         MissingCredentialLabel = MISSING_CREDENTIAL_LABEL,

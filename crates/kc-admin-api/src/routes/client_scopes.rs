@@ -11,6 +11,7 @@ use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::ClientScopeRepresentation;
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{capture, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -39,13 +40,16 @@ pub(super) fn routes() -> Api {
             &realm_route(&[segment::CLIENT_SCOPES, capture::SCOPE]),
             get(
                 read,
-                Doc::new("Read a client scope").ok::<ClientScopeRepresentation>(),
+                Doc::new("Read a client scope")
+                    .ok::<ClientScopeRepresentation>()
+                    .versioned(),
             )
             .put(
                 update,
                 Doc::new("Update a client scope")
                     .body::<ClientScopeRepresentation>()
-                    .ok::<ClientScopeRepresentation>(),
+                    .ok::<ClientScopeRepresentation>()
+                    .versioned(),
             )
             .delete(
                 remove,
@@ -99,18 +103,20 @@ async fn create(
 async fn read(
     request: AdminRequest<ViewRealm>,
     Ids(path): Ids<ScopePath>,
-) -> Result<Json<ClientScopeRepresentation>, AdminError> {
+) -> Result<Versioned<ClientScopeRepresentation>, AdminError> {
     let scope = find(&request, path.scope).await?;
     request.close().await?;
-    Ok(Json(ClientScopeRepresentation::from(&scope)))
+    Versioned::new(ClientScopeRepresentation::from(&scope))
 }
 
 async fn update(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<ScopePath>,
+    precondition: Precondition,
     Body(body): Body<ClientScopeRepresentation>,
-) -> Result<Json<ClientScopeRepresentation>, AdminError> {
+) -> Result<Versioned<ClientScopeRepresentation>, AdminError> {
     let existing = find(&request, path.scope).await?;
+    precondition.check(&ClientScopeRepresentation::from(&existing))?;
     let scope = request
         .tx
         .client_scopes()
@@ -121,7 +127,7 @@ async fn update(
     let change = Change::update(AdminResource::ClientScope, &[segment::CLIENT_SCOPES, &id])
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Also detaches the scope from clients, realm defaults and consents.

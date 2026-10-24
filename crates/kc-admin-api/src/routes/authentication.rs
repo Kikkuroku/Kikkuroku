@@ -19,6 +19,7 @@ use crate::representation::{
     RequiredActionChange, RequiredActionRepresentation, renumbered,
 };
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
 
@@ -53,13 +54,16 @@ pub(super) fn routes() -> Api {
             &flows(&[capture::FLOW]),
             get(
                 read_flow,
-                Doc::new("Read a flow").ok::<FlowRepresentation>(),
+                Doc::new("Read a flow")
+                    .ok::<FlowRepresentation>()
+                    .versioned(),
             )
             .put(
                 update_flow,
                 Doc::new("Replace a flow's alias, description and steps")
                     .body::<FlowRepresentation>()
-                    .ok::<FlowRepresentation>(),
+                    .ok::<FlowRepresentation>()
+                    .versioned(),
             )
             .delete(
                 remove_flow,
@@ -79,13 +83,16 @@ pub(super) fn routes() -> Api {
             &authentication(&[segment::BINDINGS]),
             get(
                 bindings,
-                Doc::new("Read which flows the realm runs").ok::<FlowBindingsRepresentation>(),
+                Doc::new("Read which flows the realm runs")
+                    .ok::<FlowBindingsRepresentation>()
+                    .versioned(),
             )
             .put(
                 bind,
                 Doc::new("Choose the flows the realm runs")
                     .body::<FlowBindingsRepresentation>()
-                    .ok::<FlowBindingsRepresentation>(),
+                    .ok::<FlowBindingsRepresentation>()
+                    .versioned(),
             ),
         )
         .route(
@@ -142,10 +149,10 @@ async fn find<P>(
 async fn read_flow(
     request: AdminRequest<ViewRealm>,
     Ids(path): Ids<FlowPath>,
-) -> Result<Json<FlowRepresentation>, AdminError> {
+) -> Result<Versioned<FlowRepresentation>, AdminError> {
     let flow = find(&request, path.flow).await?;
     request.close().await?;
-    Ok(Json(FlowRepresentation::from(&flow)))
+    Versioned::new(FlowRepresentation::from(&flow))
 }
 
 /// A user flow; client authentication flows are built in.
@@ -171,16 +178,18 @@ async fn create_flow(
 async fn update_flow(
     request: AdminRequest<ManageRealm>,
     Ids(path): Ids<FlowPath>,
+    precondition: Precondition,
     Body(body): Body<FlowRepresentation>,
-) -> Result<Json<FlowRepresentation>, AdminError> {
+) -> Result<Versioned<FlowRepresentation>, AdminError> {
     let existing = editable(find(&request, path.flow).await?)?;
+    precondition.check(&FlowRepresentation::from(&existing))?;
     let flow = checked(&request, body.apply(&existing, &mut FlowStepId::generate)?)?;
     let updated = request.tx.authentication_flows().update(flow).await?;
     let representation = FlowRepresentation::from(&updated);
     let change = Change::update(AdminResource::AuthenticationFlow, &flow_path(updated.id))
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Storage refuses flows bound to the realm, a client or an identity provider.
@@ -272,17 +281,19 @@ fn problem_error(found: &FlowProblem) -> Refused {
 
 async fn bindings(
     request: AdminRequest<ViewRealm>,
-) -> Result<Json<FlowBindingsRepresentation>, AdminError> {
+) -> Result<Versioned<FlowBindingsRepresentation>, AdminError> {
     let bindings = FlowBindingsRepresentation::from(&request.realm.flows);
     request.close().await?;
-    Ok(Json(bindings))
+    Versioned::new(bindings)
 }
 
 /// Every bound flow must exist and be of the binding's kind.
 async fn bind(
     request: AdminRequest<ManageRealm>,
+    precondition: Precondition,
     Body(body): Body<FlowBindingsRepresentation>,
-) -> Result<Json<FlowBindingsRepresentation>, AdminError> {
+) -> Result<Versioned<FlowBindingsRepresentation>, AdminError> {
+    precondition.check(&FlowBindingsRepresentation::from(&request.realm.flows))?;
     let flows = request
         .tx
         .authentication_flows()
@@ -323,7 +334,7 @@ async fn bind(
     )
     .with_representation(&representation);
     request.with_realm(realm).commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// By priority, lowest first.

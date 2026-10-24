@@ -18,6 +18,7 @@ use crate::representation::{GroupRepresentation, RoleRepresentation, UserReprese
 use crate::request::{
     AdminRequest, Change, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm, ViewUsers,
 };
+use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::{capture, segment, tag};
 
@@ -124,13 +125,16 @@ fn owned_by<O: Owner>(base: &[&str]) -> Api {
             &route(&[capture::ROLE]),
             get(
                 read::<O>,
-                Doc::new("Read a role").ok::<RoleRepresentation>(),
+                Doc::new("Read a role")
+                    .ok::<RoleRepresentation>()
+                    .versioned(),
             )
             .put(
                 update::<O>,
                 Doc::new("Update a role")
                     .body::<RoleRepresentation>()
-                    .ok::<RoleRepresentation>(),
+                    .ok::<RoleRepresentation>()
+                    .versioned(),
             )
             .delete(remove::<O>, Doc::new("Delete a role").no_content()),
         )
@@ -268,11 +272,11 @@ async fn read<O: Owner>(
     request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<RolePath>,
-) -> Result<Json<RoleRepresentation>, AdminError> {
+) -> Result<Versioned<RoleRepresentation>, AdminError> {
     let container = O::container(&request, owner).await?;
     let role = find(&request, container, path.role).await?;
     request.close().await?;
-    Ok(Json(RoleRepresentation::from(&role)))
+    Versioned::new(RoleRepresentation::from(&role))
 }
 
 /// The users the role is granted to directly, sorted by username.
@@ -321,10 +325,12 @@ async fn update<O: Owner>(
     request: AdminRequest<O::Manage>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<RolePath>,
+    precondition: Precondition,
     Body(body): Body<RoleRepresentation>,
-) -> Result<Json<RoleRepresentation>, AdminError> {
+) -> Result<Versioned<RoleRepresentation>, AdminError> {
     let container = O::container(&request, owner).await?;
     let existing = find(&request, container, path.role).await?;
+    precondition.check(&RoleRepresentation::from(&existing))?;
     if body.name != existing.name && is_protected(&request, &existing).await? {
         return Err(AdminError::conflict(&Refusal::BuiltIn));
     }
@@ -333,7 +339,7 @@ async fn update<O: Owner>(
     let change = Change::update(AdminResource::Role, &role_path(&role, &[]))
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Also removes the role from composites, role and scope mappings.

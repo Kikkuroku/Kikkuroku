@@ -26,5 +26,5 @@ pub use password::{PasswordHashing, verifiable_password_hash, verify_password};
 pub use random::{random_bytes, random_token};
 pub use recovery::{generate_recovery_codes, hash_recovery_code, verify_recovery_code};
 pub use secret::{generate_secret, hash_secret, verifiable_secret_hash, verify_secret};
-pub use token_hash::{s256_challenge, token_hash};
+pub use token_hash::{fingerprint, s256_challenge, token_hash};
 pub use verifier::{Argon2Verifier, HashVerifier, HashVerifiers, Pbkdf2Verifier};

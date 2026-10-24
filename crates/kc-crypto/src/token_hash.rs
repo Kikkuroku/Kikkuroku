@@ -25,6 +25,11 @@ pub fn token_hash(algorithm: KeyAlgorithm, value: &str) -> String {
     base64url(&bytes[..bytes.len() / 2])
 }
 
+/// A SHA-256 fingerprint of `content`, base64url-encoded: equal for equal content only.
+pub fn fingerprint(content: &[u8]) -> String {
+    base64url(digest(&SHA256, content).as_ref())
+}
+
 /// The PKCE `S256` challenge of `verifier` (RFC 7636 section 4.2).
 pub fn s256_challenge(verifier: &str) -> String {
     base64url(digest(&SHA256, verifier.as_bytes()).as_ref())

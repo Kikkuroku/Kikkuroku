@@ -20,6 +20,7 @@ use crate::representation::{
     Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::limit::ATTRIBUTE_FILTERS;
 use crate::vocabulary::{capture, segment, separator, tag};
@@ -152,14 +153,20 @@ pub(super) fn routes() -> Api {
         )
         .route(
             &user(&[]),
-            get(read, Doc::new("Read a user").ok::<UserRepresentation>())
-                .put(
-                    update,
-                    Doc::new("Update a user")
-                        .body::<UserRepresentation>()
-                        .ok::<UserRepresentation>(),
-                )
-                .delete(remove, Doc::new("Delete a user").no_content()),
+            get(
+                read,
+                Doc::new("Read a user")
+                    .ok::<UserRepresentation>()
+                    .versioned(),
+            )
+            .put(
+                update,
+                Doc::new("Update a user")
+                    .body::<UserRepresentation>()
+                    .ok::<UserRepresentation>()
+                    .versioned(),
+            )
+            .delete(remove, Doc::new("Delete a user").no_content()),
         )
         .route(
             &user(&[segment::PROFILE]),
@@ -297,18 +304,20 @@ async fn create(
 async fn read(
     request: AdminRequest<ViewUsers>,
     Ids(path): Ids<UserPath>,
-) -> Result<Json<UserRepresentation>, AdminError> {
+) -> Result<Versioned<UserRepresentation>, AdminError> {
     let user = find(&request, path.user).await?;
     request.close().await?;
-    Ok(Json(UserRepresentation::from(&user)))
+    Versioned::new(UserRepresentation::from(&user))
 }
 
 async fn update(
     request: AdminRequest<ManageUsers>,
     Ids(path): Ids<UserPath>,
+    precondition: Precondition,
     Body(body): Body<UserRepresentation>,
-) -> Result<Json<UserRepresentation>, AdminError> {
+) -> Result<Versioned<UserRepresentation>, AdminError> {
     let existing = find(&request, path.user).await?;
+    precondition.check(&UserRepresentation::from(&existing))?;
     let actions = enabled_actions(&request).await?;
     let applied = body.apply(ProfileTarget::Existing(&existing), &request.realm, &actions)?;
     let user = request.tx.users().update(applied).await?;
@@ -317,7 +326,7 @@ async fn update(
     let change = Change::update(AdminResource::User, &[segment::USERS, &id])
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Also deletes credentials, sessions, consents and memberships.

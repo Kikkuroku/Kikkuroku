@@ -16,6 +16,7 @@ use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change};
+use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{capture, field, segment};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -67,13 +68,16 @@ pub(super) fn routes<O: GroupOwner>() -> Api {
             &group(&[]),
             get(
                 read::<O>,
-                Doc::new("Read a group").ok::<GroupRepresentation>(),
+                Doc::new("Read a group")
+                    .ok::<GroupRepresentation>()
+                    .versioned(),
             )
             .put(
                 update::<O>,
                 Doc::new("Update or move a group")
                     .body::<GroupRepresentation>()
-                    .ok::<GroupRepresentation>(),
+                    .ok::<GroupRepresentation>()
+                    .versioned(),
             )
             .delete(
                 remove::<O>,
@@ -257,7 +261,7 @@ async fn read<O: GroupOwner>(
     request: AdminRequest<O::View>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
-) -> Result<Json<GroupRepresentation>, AdminError> {
+) -> Result<Versioned<GroupRepresentation>, AdminError> {
     let owner = O::load(&request, owner).await?;
     let group = find(&request, &owner, path.group).await?;
     let group_path = request
@@ -266,9 +270,7 @@ async fn read<O: GroupOwner>(
         .path(request.context(), group.id)
         .await?;
     request.close().await?;
-    Ok(Json(
-        GroupRepresentation::from(&group).with_path(group_path),
-    ))
+    Versioned::new(GroupRepresentation::from(&group).with_path(group_path))
 }
 
 /// Renames or moves the group; moving it below itself or a descendant is a conflict.
@@ -276,10 +278,17 @@ async fn update<O: GroupOwner>(
     request: AdminRequest<O::Manage>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
+    precondition: Precondition,
     Body(body): Body<GroupRepresentation>,
-) -> Result<Json<GroupRepresentation>, AdminError> {
+) -> Result<Versioned<GroupRepresentation>, AdminError> {
     let owner = O::load(&request, owner).await?;
     let existing = find(&request, &owner, path.group).await?;
+    let current_path = request
+        .tx
+        .groups()
+        .path(request.context(), existing.id)
+        .await?;
+    precondition.check(&GroupRepresentation::from(&existing).with_path(current_path))?;
     check_parent(&request, &owner, &body).await?;
     let group = request.tx.groups().update(body.apply(existing)).await?;
     let group_path = request
@@ -295,7 +304,7 @@ async fn update<O: GroupOwner>(
     )
     .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Also deletes subgroups and memberships.

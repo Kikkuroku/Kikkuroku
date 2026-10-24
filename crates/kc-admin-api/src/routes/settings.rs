@@ -1,4 +1,3 @@
-use axum::Json;
 use kc_model::AdminResource;
 
 use super::realm_route;
@@ -14,6 +13,7 @@ use crate::representation::settings::{
 use crate::request::{
     AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
 };
+use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{segment, tag};
 use schemars::JsonSchema;
 
@@ -46,29 +46,34 @@ where
         &realm_route(&[segment::SETTINGS, G::SEGMENT]),
         get(
             read::<G, V>,
-            Doc::new("Read a group of realm settings").ok::<G>(),
+            Doc::new("Read a group of realm settings")
+                .ok::<G>()
+                .versioned(),
         )
         .put(
             replace::<G, M>,
             Doc::new("Replace a group of realm settings")
                 .body::<G>()
-                .ok::<G>(),
+                .ok::<G>()
+                .versioned(),
         ),
     )
 }
 
 async fn read<G: SettingsGroup, V: Permission>(
     request: AdminRequest<V>,
-) -> Result<Json<G>, AdminError> {
+) -> Result<Versioned<G>, AdminError> {
     let settings = G::read(&request.realm);
     request.close().await?;
-    Ok(Json(settings))
+    Versioned::new(settings)
 }
 
 async fn replace<G: SettingsGroup, M: Permission>(
     request: AdminRequest<M>,
+    precondition: Precondition,
     Body(body): Body<G>,
-) -> Result<Json<G>, AdminError> {
+) -> Result<Versioned<G>, AdminError> {
+    precondition.check(&G::read(&request.realm))?;
     body.verify(request.tx.as_ref(), request.context()).await?;
     let updated = body.apply(request.realm.clone())?;
     let stored = request.tx.realms().update(updated).await?;
@@ -76,5 +81,5 @@ async fn replace<G: SettingsGroup, M: Permission>(
     let change = Change::update(AdminResource::Realm, &[segment::SETTINGS, G::SEGMENT])
         .with_representation(&response);
     request.with_realm(stored).commit([change]).await?;
-    Ok(Json(response))
+    Versioned::new(response)
 }
