@@ -87,6 +87,8 @@ permissions! {
     ManageOrganizations => [AdminAction::Manage(AdminArea::Organizations)];
     ViewOrganization => [AdminAction::View(AdminArea::Organizations)] on Organization;
     ManageOrganization => [AdminAction::Manage(AdminArea::Organizations)] on Organization;
+    ViewTenants => [AdminAction::View(AdminArea::Tenants)];
+    ManageTenants => [AdminAction::Manage(AdminArea::Tenants)];
     ManageOrganizationUsers => [
         AdminAction::Manage(AdminArea::Organizations),
         AdminAction::Manage(AdminArea::Users)
@@ -108,6 +110,7 @@ pub(crate) trait Scope: Sized + Send {
         tx: &dyn TenantTransaction,
         tenant: &Tenant,
         params: &BTreeMap<String, String>,
+        tenancy: &dyn Tenancy,
     ) -> impl Future<Output = Result<Self, AdminError>> + Send;
 
     fn target(&self) -> AdminTarget;
@@ -125,6 +128,7 @@ impl Scope for Realm {
         tx: &dyn TenantTransaction,
         _: &Tenant,
         params: &BTreeMap<String, String>,
+        _: &dyn Tenancy,
     ) -> Result<Self, AdminError> {
         let name = params
             .get(param::REALM)
@@ -151,12 +155,46 @@ impl Scope for Tenant {
         _: &dyn TenantTransaction,
         tenant: &Tenant,
         _: &BTreeMap<String, String>,
+        _: &dyn Tenancy,
     ) -> impl Future<Output = Result<Self, AdminError>> + Send {
         std::future::ready(Ok(tenant.clone()))
     }
 
     fn target(&self) -> AdminTarget {
         AdminTarget::Tenant(self.context())
+    }
+}
+
+/// The installation, addressed through the system tenant; only operators reach it.
+#[derive(Debug, Clone)]
+pub(crate) struct Installation(Tenant);
+
+impl Scope for Installation {
+    fn issuing_realm(_: &BTreeMap<String, String>, tenancy: &dyn Tenancy) -> Option<RealmName> {
+        Some(tenancy.admin_realm().clone())
+    }
+
+    fn load(
+        _: &dyn TenantTransaction,
+        tenant: &Tenant,
+        _: &BTreeMap<String, String>,
+        tenancy: &dyn Tenancy,
+    ) -> impl Future<Output = Result<Self, AdminError>> + Send {
+        std::future::ready(
+            (tenant.name == *tenancy.system_tenant())
+                .then(|| Self(tenant.clone()))
+                .ok_or_else(AdminError::not_found),
+        )
+    }
+
+    fn target(&self) -> AdminTarget {
+        AdminTarget::Installation
+    }
+}
+
+impl From<Installation> for Tenant {
+    fn from(Installation(tenant): Installation) -> Self {
+        tenant
     }
 }
 
@@ -200,7 +238,7 @@ async fn authorized<P: Permission, S: Scope>(
         .await?
         .ok_or_else(AdminError::not_found)?;
     let tx = state.store().begin(tenant.context()).await?;
-    let scope = S::load(tx.as_ref(), &tenant, &params).await?;
+    let scope = S::load(tx.as_ref(), &tenant, &params, state.tenancy()).await?;
     let target = P::TARGET.resolve(scope.target(), &params)?;
     future::try_join_all(
         P::ACTIONS
@@ -258,18 +296,23 @@ impl<P: Permission> FromRequestParts<AdminState> for AdminRequest<P> {
     }
 }
 
-/// An authenticated admin request allowed to perform `P` on the addressed tenant as a whole,
-/// with a transaction bound to it.
-pub(crate) struct TenantRequest<P> {
+/// An authenticated admin request allowed to perform `P` on the addressed tenant as a whole (or,
+/// through the system tenant, on the installation), with a transaction bound to it.
+pub(crate) struct TenantRequest<P, S = Tenant> {
     pub(crate) state: AdminState,
     pub(crate) tenant: Tenant,
     pub(crate) tx: Box<dyn TenantTransaction>,
     pub(crate) actor: AdminActor,
     pub(crate) now: Timestamp,
-    permission: PhantomData<fn() -> P>,
+    permission: PhantomData<fn() -> (P, S)>,
 }
 
-impl<P: Permission> FromRequestParts<AdminState> for TenantRequest<P> {
+/// An operator's request on the installation's tenants.
+pub(crate) type OperatorRequest<P> = TenantRequest<P, Installation>;
+
+impl<P: Permission, S: Scope + Into<Tenant> + 'static> FromRequestParts<AdminState>
+    for TenantRequest<P, S>
+{
     type Rejection = AdminError;
 
     async fn from_request_parts(
@@ -283,10 +326,10 @@ impl<P: Permission> FromRequestParts<AdminState> for TenantRequest<P> {
             actor,
             now,
             ..
-        } = authorized::<P, Tenant>(parts, state).await?;
+        } = authorized::<P, S>(parts, state).await?;
         Ok(Self {
             state,
-            tenant: scope,
+            tenant: scope.into(),
             tx,
             actor,
             now,
@@ -295,7 +338,7 @@ impl<P: Permission> FromRequestParts<AdminState> for TenantRequest<P> {
     }
 }
 
-impl<P> TenantRequest<P> {
+impl<P, S> TenantRequest<P, S> {
     /// Records `changes` as admin events of the tenant's admin realm, under its event settings,
     /// commits and then hands the events to listeners. A tenant without an admin realm records
     /// nothing.

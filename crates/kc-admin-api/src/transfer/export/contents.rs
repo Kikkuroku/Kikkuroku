@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::{TryStreamExt, stream};
+use kc_core::Administration;
 use kc_model::{
     Client, ClientId, ClientScope, CredentialData, GrantType, Group, GroupId, Realm, Role,
     RoleContainer, RoleId, SecretHash, User, UserOrigin,
@@ -13,6 +14,8 @@ use super::{ExportOptions, Secrets, Users};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contents {
     pub realm: Realm,
+    /// What the realm's admins administer, which decides its built-in admin roles.
+    pub administration: Administration,
     pub scopes: Vec<ClientScope>,
     pub clients: Vec<Client>,
     /// Realm roles and the clients' roles.
@@ -42,6 +45,7 @@ impl Contents {
     pub async fn load(
         tx: &dyn TenantTransaction,
         realm: Realm,
+        administration: Administration,
         options: ExportOptions,
     ) -> StorageResult<Self> {
         let ctx = realm.context();
@@ -97,6 +101,7 @@ impl Contents {
             service_accounts,
             users,
             realm,
+            administration,
         })
     }
 }

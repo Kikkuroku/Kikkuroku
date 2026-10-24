@@ -2,7 +2,10 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
 
-use kc_core::{built_in_client_role, default_keys, provision_tenant, service_account};
+use kc_core::{
+    Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, appoint_admin,
+    built_in_client_role, default_keys, hash_password, provision, service_account,
+};
 use kc_crypto::{CryptoError, PasswordHashing, hash_secret};
 use kc_model::vocabulary::{admin_cli, management};
 use kc_model::{
@@ -19,8 +22,8 @@ const BUILT_IN_ADMIN_CLIENT: &str = "the bootstrap admin client cannot use a bui
 pub const MASTER_REALM: &str = "master";
 const SYSTEM_TENANT_DISPLAY_NAME: &str = "System";
 
-/// Ensures the system tenant with its `master` realm exists and, when configured, creates the
-/// initial administrator. Idempotent.
+/// Ensures the system tenant with its `master` realm, which administers every tenant, exists
+/// and, when configured, creates the initial administrator. Idempotent.
 #[expect(clippy::missing_panics_doc, reason = "the master realm name is valid")]
 pub async fn bootstrap(
     store: &dyn Store,
@@ -32,14 +35,17 @@ pub async fn bootstrap(
     let (tenant, realm) = if let Some(found) = existing(store, system_tenant, &master).await? {
         found
     } else {
-        {
-            let tenant = Tenant::new(TenantId::generate(), system_tenant.clone(), now)
-                .with_display_name(SYSTEM_TENANT_DISPLAY_NAME);
-            let realm_id = RealmId::generate();
-            let keys = default_keys(tenant.context().realm(realm_id), now).await?;
-            tracing::info!(tenant = %system_tenant, "provisioning the system tenant");
-            provision_tenant(store, tenant, realm_id, master, keys).await?
-        }
+        let tenant = Tenant::new(TenantId::generate(), system_tenant.clone(), now)
+            .with_display_name(SYSTEM_TENANT_DISPLAY_NAME);
+        let realm = Realm::new(RealmId::generate(), tenant.context(), master);
+        tracing::info!(tenant = %system_tenant, "provisioning the system tenant");
+        let provisioning = TenantProvisioning {
+            keys: default_keys(realm.context(), now).await?,
+            realm: RealmBlueprint::administering(realm, Administration::AllTenants),
+            admin: None,
+            tenant,
+        };
+        provision(store, provisioning).await?
     };
     if let (Some(username), Some(password)) = (&config.admin_username, &config.admin_password) {
         create_admin(store, &realm, username, password, now).await?;
@@ -85,39 +91,19 @@ async fn create_admin(
     {
         return Ok(tx.rollback().await?);
     }
-    let password = password.clone();
-    let hash =
-        tokio::task::spawn_blocking(move || PasswordHashing::default().hash(password.expose()))
-            .await
-            .map_err(|e| BootstrapError(Box::new(e)))??;
-    let admin = tx
-        .users()
-        .create(User::new(
-            UserId::generate(),
+    let hash = hash_password(PasswordHashing::default(), password.expose().to_owned()).await?;
+    let user = User::new(UserId::generate(), realm.context(), username.clone(), now);
+    let admin = FirstAdmin {
+        password: Credential::new(
+            CredentialId::generate(),
             realm.context(),
-            username.clone(),
+            user.id,
+            CredentialData::Password(hash),
             now,
-        ))
-        .await?;
-    let credential = Credential::new(
-        CredentialId::generate(),
-        realm.context(),
-        admin.id,
-        CredentialData::Password(hash),
-        now,
-    );
-    tx.credentials().create(credential).await?;
-    tx.users()
-        .grant_role(
-            realm.context(),
-            admin.id,
-            built_in_client_role(
-                realm.id,
-                management::CLIENT_ID,
-                management::role::REALM_ADMIN,
-            ),
-        )
-        .await?;
+        ),
+        user,
+    };
+    appoint_admin(tx.as_ref(), realm, admin).await?;
     tx.commit().await?;
     tracing::info!(%username, "created the initial administrator");
     Ok(())

@@ -18,6 +18,7 @@ mod realm;
 mod role;
 mod session;
 pub mod settings;
+mod tenant;
 mod user;
 
 use std::time::Duration;
@@ -66,6 +67,7 @@ pub use self::role::RoleRepresentation;
 pub use self::session::{
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
 };
+pub use self::tenant::{NewTenant, TenantAdmin, TenantRepresentation};
 pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
     PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,

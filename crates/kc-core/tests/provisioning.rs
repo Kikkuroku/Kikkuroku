@@ -1,13 +1,16 @@
 use std::collections::BTreeSet;
 
 use chrono::{TimeZone, Utc};
-use kc_core::{default_keys, effective_roles, expand_roles, provision_tenant};
+use kc_core::{
+    Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, default_keys, effective_roles,
+    expand_roles, provision, provision_tenant,
+};
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
 use kc_model::{
-    Group, GroupId, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding, Tenant, TenantId,
-    Timestamp, User, UserId,
+    Credential, CredentialData, CredentialId, Group, GroupId, Realm, RealmId, Role, RoleContainer,
+    RoleId, ScopeBinding, SecretHash, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_storage::{GroupParent, Page, Store};
 use kc_storage_memory::MemoryStore;
@@ -179,4 +182,65 @@ async fn effective_roles_follow_groups_composites_and_defaults() {
     ];
     assert_eq!(names, expected.iter().map(ToString::to_string).collect());
     assert!(!effective.contains(&unrelated.id));
+}
+
+#[tokio::test]
+async fn tenants_get_an_admin_realm_with_their_first_administrator() {
+    let store = MemoryStore::new();
+    let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), at());
+    let realm = Realm::new(
+        RealmId::generate(),
+        tenant.context(),
+        "master".parse().unwrap(),
+    );
+    let ctx = realm.context();
+    let user = User::new(UserId::generate(), ctx, "root".parse().unwrap(), at());
+    let password = Credential::new(
+        CredentialId::generate(),
+        ctx,
+        user.id,
+        CredentialData::Password(
+            SecretHash::from_phc("$argon2id$v=19$m=64,t=1,p=1$c2FsdA$aGFzaA").unwrap(),
+        ),
+        at(),
+    );
+    let provisioning = TenantProvisioning {
+        keys: default_keys(ctx, at()).await.unwrap(),
+        realm: RealmBlueprint::administering(realm, Administration::Tenant),
+        admin: Some(FirstAdmin {
+            user: user.clone(),
+            password,
+        }),
+        tenant,
+    };
+    let (tenant, realm) = provision(&store, provisioning).await.unwrap();
+
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let roles = expand_roles(
+        tx.as_ref(),
+        ctx,
+        tx.users().role_mappings(ctx, user.id).await.unwrap(),
+    )
+    .await
+    .unwrap();
+    let names: BTreeSet<String> = tx
+        .roles()
+        .get_many(ctx, &roles)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|role| role.name.to_string())
+        .collect();
+    assert!(names.contains(management::role::REALM_ADMIN));
+    assert!(names.contains(management::role::MANAGE_REALMS));
+    assert!(!names.contains(management::role::MANAGE_TENANTS));
+    assert_eq!(
+        tx.credentials()
+            .list_for_user(ctx, user.id)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(realm.name, "master");
 }

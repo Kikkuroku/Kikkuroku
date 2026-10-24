@@ -45,7 +45,7 @@ pub async fn change_password(
             history: limit.get(),
         }]));
     }
-    let hash = hash(change.hashing, password.to_owned()).await?;
+    let hash = hash_password(change.hashing, password.to_owned()).await?;
     stored
         .replace(tx, user, hash, change.policy, change.now)
         .await?;
@@ -237,7 +237,15 @@ async fn reused(previous: Vec<SecretHash>, password: String) -> bool {
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
 }
 
-async fn hash(hashing: PasswordHashing, password: String) -> Result<SecretHash, CryptoError> {
+/// Hashes `password` on the blocking thread pool.
+///
+/// # Errors
+///
+/// When hashing fails.
+pub async fn hash_password(
+    hashing: PasswordHashing,
+    password: String,
+) -> Result<SecretHash, CryptoError> {
     tokio::task::spawn_blocking(move || hashing.hash(&password))
         .await
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))

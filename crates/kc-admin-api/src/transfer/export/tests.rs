@@ -19,6 +19,7 @@ fn contents() -> Contents {
     let blueprint = RealmBlueprint::new(realm);
     Contents {
         realm: blueprint.realm,
+        administration: kc_core::Administration::Realm,
         scopes: blueprint.client_scopes,
         clients: blueprint.clients,
         roles: blueprint.roles,

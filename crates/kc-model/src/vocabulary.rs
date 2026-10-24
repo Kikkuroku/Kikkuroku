@@ -158,6 +158,12 @@ pub mod management {
         pub const QUERY_GROUPS: &str = "query-groups";
         pub const QUERY_CLIENTS: &str = "query-clients";
         pub const QUERY_REALMS: &str = "query-realms";
+        /// Only in admin realms: the realms of the tenant, or of every tenant.
+        pub const VIEW_REALMS: &str = "view-realms";
+        pub const MANAGE_REALMS: &str = "manage-realms";
+        /// Only in the system tenant's admin realm: the installation's tenants.
+        pub const VIEW_TENANTS: &str = "view-tenants";
+        pub const MANAGE_TENANTS: &str = "manage-tenants";
     }
 }
 

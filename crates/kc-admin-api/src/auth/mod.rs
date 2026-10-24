@@ -31,6 +31,8 @@ pub enum AdminArea {
     Organizations,
     /// The realms of a tenant: creating, listing and deleting them.
     Realms,
+    /// The installation's tenants; operators only.
+    Tenants,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -70,7 +72,7 @@ impl AdminActor {
     pub fn reaches(&self, target: &AdminTarget) -> bool {
         match self.reach {
             Reach::Realm => target.realm() == Some(self.realm),
-            Reach::Tenant => self.realm.tenant() == target.tenant(),
+            Reach::Tenant => target.tenant() == Some(self.realm.tenant()),
             Reach::AllTenants => true,
         }
     }
@@ -112,21 +114,25 @@ pub enum AdminTarget {
         realm: RealmContext,
         organization: OrganizationId,
     },
+    /// Every tenant of the installation.
+    Installation,
 }
 
 impl AdminTarget {
-    pub const fn tenant(self) -> TenantContext {
+    /// The tenant the target lies in; `None` for the installation.
+    pub const fn tenant(self) -> Option<TenantContext> {
         match self {
-            Self::Realm(realm) | Self::Organization { realm, .. } => realm.tenant(),
-            Self::Tenant(tenant) => tenant,
+            Self::Realm(realm) | Self::Organization { realm, .. } => Some(realm.tenant()),
+            Self::Tenant(tenant) => Some(tenant),
+            Self::Installation => None,
         }
     }
 
-    /// The realm the target lies in; `None` for a whole tenant.
+    /// The realm the target lies in; `None` for a whole tenant or the installation.
     pub const fn realm(self) -> Option<RealmContext> {
         match self {
             Self::Realm(realm) | Self::Organization { realm, .. } => Some(realm),
-            Self::Tenant(_) => None,
+            Self::Tenant(_) | Self::Installation => None,
         }
     }
 
@@ -137,7 +143,7 @@ impl AdminTarget {
                 realm,
                 organization,
             }),
-            Self::Tenant(_) | Self::Organization { .. } => None,
+            Self::Tenant(_) | Self::Organization { .. } | Self::Installation => None,
         }
     }
 }

@@ -7,7 +7,7 @@ mod keys;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use kc_core::RealmBlueprint;
+use kc_core::{Administration, RealmBlueprint};
 use kc_model::{Client, ClientScope, Realm, Role, RoleContainer};
 
 pub use self::contents::{Contents, UserContents};
@@ -60,7 +60,7 @@ pub fn export(
     options: ExportOptions,
 ) -> Result<RealmDocument, DanglingReference> {
     let keys = Keys::of(contents);
-    let pristine = Pristine::of(&contents.realm);
+    let pristine = Pristine::of(&contents.realm, contents.administration);
     let client_scopes = sorted(
         contents
             .scopes
@@ -147,9 +147,9 @@ struct Pristine {
 }
 
 impl Pristine {
-    fn of(realm: &Realm) -> Self {
+    fn of(realm: &Realm, administration: Administration) -> Self {
         Self {
-            blueprint: RealmBlueprint::new(realm.clone()),
+            blueprint: RealmBlueprint::administering(realm.clone(), administration),
         }
     }
 

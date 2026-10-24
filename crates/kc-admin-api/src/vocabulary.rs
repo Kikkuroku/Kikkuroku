@@ -12,6 +12,7 @@ pub mod segment {
     pub const PROTOCOL_MAPPERS: &str = "protocol-mappers";
     pub const SCOPE_MAPPINGS: &str = "scope-mappings";
     pub const REALM_IMPORTS: &str = "realm-imports";
+    pub const TENANTS: &str = "tenants";
     pub const IMPORTS: &str = "imports";
     pub const DOCUMENT: &str = "document";
     pub const ROLES: &str = "roles";
@@ -86,6 +87,8 @@ pub mod capture {
     pub const ACTION: &str = "{action}";
     pub const ORGANIZATION: &str = "{organization}";
     pub const INVITATION: &str = "{invitation}";
+    /// A tenant managed by operators; `{tenant}` addresses the request's own tenant.
+    pub const MANAGED_TENANT: &str = "{managedTenant}";
     /// The rest of the path, slashes included.
     pub const PATH: &str = "{*path}";
     pub const OPEN: &str = "{";
@@ -105,6 +108,8 @@ pub mod message {
 /// JSON members named in field errors.
 pub mod field {
     pub const NAME: &str = "name";
+    /// The first administrator of a new tenant.
+    pub const ADMIN: &str = "admin";
     pub const CLIENT_ID: &str = "clientId";
     pub const OIDC: &str = "oidc";
     pub const GRANT_TYPES: &str = "grantTypes";
@@ -210,6 +215,7 @@ pub mod tag {
     pub const KEYS: &str = "keys";
     pub const AUTHENTICATION: &str = "authentication";
     pub const ORGANIZATIONS: &str = "organizations";
+    pub const TENANTS: &str = "tenants";
 }
 
 /// Members of realm documents named in field errors.

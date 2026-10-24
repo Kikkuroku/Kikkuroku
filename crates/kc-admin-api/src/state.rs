@@ -3,7 +3,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_authn::{Registry, builtin};
-use kc_core::EventPublisher;
+use kc_core::{Administration, EventPublisher};
 use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName};
 use kc_oidc::KeySource;
@@ -32,6 +32,15 @@ pub trait Tenancy: Send + Sync + fmt::Debug {
 
     /// The name of the realm in each tenant whose admins administer the whole tenant.
     fn admin_realm(&self) -> &RealmName;
+
+    /// What the admins of the realm `realm` of `tenant` administer.
+    fn administration(&self, tenant: &TenantName, realm: &RealmName) -> Administration {
+        match (realm == self.admin_realm(), tenant == self.system_tenant()) {
+            (false, _) => Administration::Realm,
+            (true, false) => Administration::Tenant,
+            (true, true) => Administration::AllTenants,
+        }
+    }
 }
 
 /// Everything the admin endpoints need.
