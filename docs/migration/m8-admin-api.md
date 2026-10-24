@@ -25,6 +25,8 @@ tenant routes.
 |----------|-----------------------------------------------|
 | `GET /admin/realms`, `POST /admin/realms`, `DELETE /admin/realms/{realm}` | `GET/POST /admin/v1/realms` (paged; a new realm comes from the blueprint with fresh keys), `DELETE /admin/v1/realms/{realm}`; only tokens of the tenant's or the system's admin realm with `view-realms`/`manage-realms`; the admin realm cannot be deleted |
 | No tenants (one installation, realms only) | `GET/POST /admin/v1/tenants`, `GET/PUT/DELETE /admin/v1/tenants/{name}` for operators, through the system tenant (see Tenants) |
+| `GET /admin/serverinfo` (every admin; themes, providers, profile, memory) | `GET /admin/v1/server-info` for operators (`view-tenants`, through the system tenant): version, key algorithms, grant types and flow step providers; realm admins list the providers at `/authentication/providers` |
+| `GET /localization`, `GET/POST/DELETE /localization/{locale}`, `GET/PUT/DELETE /localization/{locale}/{key}` (plain text) | `GET /localization` (the locales with texts, sorted), `GET/PUT/DELETE /localization/{locale}` (`{"texts": {"<key>": "<text>"}}`, replaced as a whole and versioned; a locale without texts reads as empty, and replacing with none removes it), `PUT/DELETE /localization/{locale}/{message}` (`{"text"}`); `view-realm`/`manage-realm`; keys not blank and at most 255 characters, texts at most 10 000, at most 5 000 per locale; `RealmLocalization` admin events. Locales need not be among the realm's supported ones, as in Keycloak |
 | `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events,acr-levels}` |
 | `GET /default-default-client-scopes`, `GET /default-optional-client-scopes`, `PUT/DELETE` one scope at a time; `GET/PUT/DELETE /default-groups/{id}` | `GET/PUT /settings/default-client-scopes` (`{"clientScopes": {"<id>": "default" or "optional"}}`) and `GET/PUT /settings/default-groups` (`{"groups": ["<id>"]}`), replaced as a whole like every setting group; an unknown scope is refused at `clientScopes.<id>`, groups other than the realm's own (organization groups) as one field error naming the ids |
 | `/clients`, `/clients/{id}` | same, ids are internal client ids; `clientId` filter |
@@ -679,11 +681,9 @@ they touch instead of landing in the system tenant.
 
 ## Not done yet
 
-- The remaining setting groups (SMTP, localization, security headers, WebAuthn, OAuth
-  policies, flow bindings).
+- The remaining setting groups (SMTP, default and supported locales, security headers,
+  WebAuthn, OAuth policies, flow bindings).
 - Client scope bindings by name, session listings and counts per client,
   descriptions of providers' configuration, imported keys,
   event queries.
-- `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
-  Patch for setting groups, keyset cursors, OpenAPI shaped for client generation, FGAP and
-  permission-filtered listings, password history.
+- OpenAPI shaped for client generation; listings by permission besides user queries.

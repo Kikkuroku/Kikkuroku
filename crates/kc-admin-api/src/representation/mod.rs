@@ -14,10 +14,12 @@ mod group;
 mod initial_access;
 mod invitation;
 mod key;
+mod localization;
 mod organization;
 mod protocol_mapper;
 mod realm;
 mod role;
+mod server_info;
 mod session;
 pub mod settings;
 mod tenant;
@@ -61,6 +63,7 @@ pub use self::invitation::{
     InvitationRepresentation, InvitationStatusRepresentation, NewInvitation,
 };
 pub use self::key::{KeyChange, KeyRepresentation, KeyRotation, NewKey};
+pub use self::localization::{LocalizedTextRepresentation, LocalizedTextsRepresentation};
 pub use self::organization::{
     AdminAppointment, DomainRepresentation, IdentityProviderLinkRepresentation, MembershipOptions,
     MembershipTypeRepresentation, OrganizationAdminRepresentation,
@@ -73,6 +76,7 @@ pub use self::protocol_mapper::{
 };
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;
+pub use self::server_info::ServerInfoRepresentation;
 pub use self::session::{
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
 };

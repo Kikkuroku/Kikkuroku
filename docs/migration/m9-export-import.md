@@ -128,6 +128,6 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 
 YAML documents and their JSON Schema, users exported and imported in pages, users' consents,
 federated identities and second factors, realm settings beyond `RealmRepresentation` (and the
-realm's default client scopes), identity providers, flows, organizations, policies and admin
-permissions, tenant export, and the compatibility profile's `partialImport` and `partial-export`
+realm's default client scopes), localized texts, identity providers, flows, organizations,
+policies and admin permissions, tenant export, and the compatibility profile's `partialImport` and `partial-export`
 on top of `imports` and `document`.
