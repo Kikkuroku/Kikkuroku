@@ -4,14 +4,14 @@ use std::fmt;
 
 use kc_core::{
     Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, appoint_admin,
-    built_in_client_role, default_keys, hash_password, provision, service_account,
+    built_in_client_role, built_in_scope, default_keys, hash_password, provision, service_account,
 };
 use kc_crypto::{CryptoError, PasswordHashing, hash_secret};
-use kc_model::vocabulary::{admin_cli, management};
+use kc_model::vocabulary::{admin_cli, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, Credential, CredentialData, CredentialId,
-    GrantType, OidcSettings, Realm, RealmId, RealmName, Secret, StoredSecret, Tenant, TenantId,
-    TenantName, Timestamp, User, UserId, Username,
+    GrantType, OidcSettings, Realm, RealmId, RealmName, ScopeBinding, Secret, StoredSecret, Tenant,
+    TenantId, TenantName, Timestamp, User, UserId, Username,
 };
 use kc_storage::{StorageError, Store};
 
@@ -135,6 +135,10 @@ async fn create_admin_client(
                     grant_types: BTreeSet::from([GrantType::ClientCredentials]),
                     ..OidcSettings::default()
                 })
+                .with_scope(
+                    built_in_scope(realm.id, scope::ADMIN_API),
+                    ScopeBinding::Default,
+                )
                 .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
                     StoredSecret {
                         hash: hash_secret(secret.expose()),

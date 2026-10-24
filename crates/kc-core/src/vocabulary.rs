@@ -14,6 +14,7 @@ pub(crate) mod id_namespace {
 /// Protocol mappers of the built-in client scopes.
 pub(crate) mod mapper {
     pub(crate) const SUBJECT: &str = "sub";
+    pub(crate) const ADMIN_API_AUDIENCE: &str = "admin api audience";
     pub(crate) const AUTH_TIME: &str = "auth_time";
     pub(crate) const FULL_NAME: &str = "full name";
     pub(crate) const USERNAME: &str = "username";

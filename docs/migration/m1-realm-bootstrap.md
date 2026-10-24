@@ -14,9 +14,10 @@ short form for a plain first realm).
 | Kind | Built-ins |
 |------|-----------|
 | Roles | `offline_access`, `default-roles-<realm>` (composite of `offline_access`) |
-| Clients | `admin-cli` (public, device grant only) and `realm-management` (no grant types; holds the admin roles `view-realm`, `manage-realm`, `view-clients`, `manage-clients`, `view-users`, `manage-users`, `view-events`, `manage-events`, `impersonation`, `query-users`, `query-groups`, `query-clients`, `query-realms`, in admin realms `view-realms`/`manage-realms` and in the system tenant's also `view-tenants`/`manage-tenants`, and the composite `realm-admin`, see [m8-admin-api.md](m8-admin-api.md)) |
+| Clients | `admin-cli` (public, device grant only, with the `admin-api` scope) and `realm-management` (no grant types; holds the admin roles `view-realm`, `manage-realm`, `view-clients`, `manage-clients`, `view-users`, `manage-users`, `view-events`, `manage-events`, `impersonation`, `query-users`, `query-groups`, `query-clients`, `query-realms`, in admin realms `view-realms`/`manage-realms` and in the system tenant's also `view-tenants`/`manage-tenants`, and the composite `realm-admin`, see [m8-admin-api.md](m8-admin-api.md)) |
 | Default client scopes | `basic`, `profile`, `email`, `roles`, `web-origins`, `acr` |
 | Optional client scopes | `address`, `phone`, `offline_access` (maps the role), `organization` |
+| Other client scopes | `admin-api` (the admin API's audience; only clients bound to it get it) |
 | Flows | `browser`, `registration`, `reset-credentials`, `clients` |
 | Required actions | `terms-and-conditions` (off), `update-profile`, `verify-email`, `configure-totp`, `update-password`, `delete-account` (off), `update-email` (off), `webauthn-register`, `webauthn-register-passwordless`, `verify-profile`, `delete-credential`, `idp-link`, `configure-recovery-codes`, `update-locale` |
 

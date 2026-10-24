@@ -12,7 +12,7 @@ use http_body_util::BodyExt;
 use kc_admin_api::{AdminState, Tenancy, router};
 use kc_core::{RealmBlueprint, TenantProvisioning, create_realm, default_keys, provision};
 use kc_crypto::{KeyRing, PasswordHashing, hash_secret};
-use kc_model::vocabulary::management;
+use kc_model::vocabulary::{audience, management};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, ClientSession,
     DomainName, GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, SessionKind,
@@ -333,7 +333,7 @@ impl Harness {
         let now = Utc::now();
         let claims = AccessToken {
             iss: self.tenancy.issuer(tenant, &realm.name),
-            aud: BTreeSet::new(),
+            aud: BTreeSet::from([audience::ADMIN_API.to_owned()]),
             exp: (now + TOKEN_LIFESPAN).timestamp(),
             iat: now.timestamp(),
             jti: ClientId::generate().to_string(),

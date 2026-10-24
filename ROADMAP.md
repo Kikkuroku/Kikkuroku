@@ -315,9 +315,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] `kc-admin-api` crate: router under `…/admin/v1`, both tenancy modes, path vocabulary
 - [x] Admin access out of the box: built-in public `admin-cli` (device grant) in every realm;
       bootstrap service account (`admin_client_id`/`admin_client_secret`) with `realm-admin`
-- [ ] Authentication: bearer access tokens of the admin realm with the `admin-api` audience,
-      verified against cached key rings — verified tokens of the realm, the tenant's or the
-      system tenant's admin realm; the audience is not checked yet
+- [x] Authentication: bearer access tokens of the admin realm with the `admin-api` audience,
+      verified against cached key rings
 - [x] Representations: own JSON DTOs, validated into model values, `deny_unknown_fields`,
       write-only secrets
 - [x] Moving credentials in: chosen client secrets (write-only, at least 32 characters) and

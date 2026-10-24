@@ -4,6 +4,8 @@ mod management;
 mod mappers;
 mod scopes;
 
+use std::collections::BTreeMap;
+
 use kc_model::realm::{FlowBindings, RealmDefaults};
 use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
 use kc_model::{
@@ -11,6 +13,7 @@ use kc_model::{
 };
 
 pub use self::management::{built_in_client, built_in_client_role};
+pub use self::scopes::built_in_scope;
 use crate::vocabulary::{id_namespace, separator};
 
 /// Id of the built-in realm role `name` (`offline_access`, `default-roles-<realm>`).
@@ -87,7 +90,10 @@ impl RealmBlueprint {
             },
             defaults: RealmDefaults {
                 role_id: Some(default_roles.id),
-                client_scopes: scopes.iter().map(|s| (s.scope.id, s.binding)).collect(),
+                client_scopes: scopes
+                    .iter()
+                    .filter_map(|s| s.binding.map(|binding| (s.scope.id, binding)))
+                    .collect(),
                 ..realm.defaults
             },
             ..realm
@@ -103,6 +109,19 @@ impl RealmBlueprint {
             flows: flows.flows,
             realm,
         }
+    }
+
+    /// The clients without their client scopes, as they are created before the scopes (whose
+    /// role mappings need the clients' roles).
+    #[must_use]
+    pub fn unwired_clients(&self) -> Vec<Client> {
+        self.clients
+            .iter()
+            .map(|client| Client {
+                client_scopes: BTreeMap::new(),
+                ..client.clone()
+            })
+            .collect()
     }
 
     /// The realm without references to the built-in entities, as it must be created before them.

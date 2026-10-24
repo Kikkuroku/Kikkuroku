@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 
-use kc_model::vocabulary::{attribute, claim, scope};
+use kc_model::vocabulary::{attribute, audience, claim, scope};
 use kc_model::{
-    ClaimType, ClientScope, ClientScopeId, ConsentScreen, MapperContainer, MapperName, Mapping,
-    ProtocolMapper, RealmContext, RoleId, ScopeBinding, ScopeName, ScopeParameter, UserField,
+    Audience, AudienceClaim, ClaimType, ClientScope, ClientScopeId, ConsentScreen, MapperContainer,
+    MapperName, Mapping, ProtocolMapper, RealmContext, RealmId, RoleId, ScopeBinding, ScopeName,
+    ScopeParameter, UserField,
 };
 
 use super::derivation_name;
@@ -15,17 +16,23 @@ use crate::vocabulary::{id_namespace, mapper};
 
 pub(super) struct BuiltInScope {
     pub(super) scope: ClientScope,
-    pub(super) binding: ScopeBinding,
+    /// How new clients get the scope, unless only those bound to it explicitly do.
+    pub(super) binding: Option<ScopeBinding>,
 }
 
 struct Spec {
     name: &'static str,
     description: &'static str,
-    binding: ScopeBinding,
+    binding: Option<ScopeBinding>,
     parameter: ScopeParameter,
     consent: ConsentScreen,
     include_in_token_scope: bool,
     mappers: Vec<(&'static str, ProtocolMapper)>,
+}
+
+/// Id of the built-in client scope `name`.
+pub fn built_in_scope(realm: RealmId, name: &str) -> ClientScopeId {
+    ClientScopeId::derived(realm, &derivation_name(id_namespace::CLIENT_SCOPE, name))
 }
 
 pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Vec<BuiltInScope> {
@@ -43,10 +50,7 @@ pub(super) fn built_in_scopes(realm: RealmContext, offline_access: RoleId) -> Ve
                     BTreeSet::new()
                 },
                 ..ClientScope::new(
-                    ClientScopeId::derived(
-                        realm.realm_id(),
-                        &derivation_name(id_namespace::CLIENT_SCOPE, spec.name),
-                    ),
+                    built_in_scope(realm.realm_id(), spec.name),
                     realm,
                     ScopeName::parse(spec.name).expect("built-in scope names are valid"),
                 )
@@ -75,7 +79,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::BASIC,
             description: "Subject and authentication time",
-            binding: ScopeBinding::Default,
+            binding: Some(ScopeBinding::Default),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
@@ -90,7 +94,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::PROFILE,
             description: "OpenID Connect standard profile claims",
-            binding: ScopeBinding::Default,
+            binding: Some(ScopeBinding::Default),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
@@ -161,7 +165,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::EMAIL,
             description: "OpenID Connect standard e-mail claims",
-            binding: ScopeBinding::Default,
+            binding: Some(ScopeBinding::Default),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
@@ -183,7 +187,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::ROLES,
             description: "User roles in the access token",
-            binding: ScopeBinding::Default,
+            binding: Some(ScopeBinding::Default),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: false,
@@ -199,7 +203,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::WEB_ORIGINS,
             description: "Allowed web origins in the access token",
-            binding: ScopeBinding::Default,
+            binding: Some(ScopeBinding::Default),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
@@ -211,7 +215,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::ACR,
             description: "Authentication context class reference and methods",
-            binding: ScopeBinding::Default,
+            binding: Some(ScopeBinding::Default),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Hidden,
             include_in_token_scope: false,
@@ -226,7 +230,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::ADDRESS,
             description: "OpenID Connect standard address claim",
-            binding: ScopeBinding::Optional,
+            binding: Some(ScopeBinding::Optional),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
@@ -235,7 +239,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::PHONE,
             description: "OpenID Connect standard phone claims",
-            binding: ScopeBinding::Optional,
+            binding: Some(ScopeBinding::Optional),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
@@ -261,7 +265,7 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::OFFLINE_ACCESS,
             description: "Offline tokens",
-            binding: ScopeBinding::Optional,
+            binding: Some(ScopeBinding::Optional),
             parameter: ScopeParameter::None,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
@@ -270,11 +274,28 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: scope::ORGANIZATION,
             description: "Organizations the subject belongs to",
-            binding: ScopeBinding::Optional,
+            binding: Some(ScopeBinding::Optional),
             parameter: ScopeParameter::Organization,
             consent: ConsentScreen::Shown,
             include_in_token_scope: true,
             mappers: vec![(mapper::ORGANIZATION, organizations())],
+        },
+        Spec {
+            name: scope::ADMIN_API,
+            description: "Access to the admin API, for clients administrators sign in with",
+            binding: None,
+            parameter: ScopeParameter::None,
+            consent: ConsentScreen::Hidden,
+            include_in_token_scope: true,
+            mappers: vec![(
+                mapper::ADMIN_API_AUDIENCE,
+                plain(
+                    Mapping::Audience(AudienceClaim {
+                        audience: Audience::Custom(audience::ADMIN_API.to_owned()),
+                    }),
+                    ACCESS_TOKEN,
+                ),
+            )],
         },
     ]
 }

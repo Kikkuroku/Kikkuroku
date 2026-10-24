@@ -109,6 +109,14 @@ pub mod scope {
     pub const PHONE: &str = "phone";
     pub const OFFLINE_ACCESS: &str = "offline_access";
     pub const ORGANIZATION: &str = "organization";
+    /// Grants the admin API's audience; not a realm default.
+    pub const ADMIN_API: &str = "admin-api";
+}
+
+/// Audiences the server itself checks.
+pub mod audience {
+    /// The admin API accepts only access tokens for it.
+    pub const ADMIN_API: &str = "admin-api";
 }
 
 /// Built-in realm roles.

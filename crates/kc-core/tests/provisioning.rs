@@ -41,10 +41,16 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
     let ctx = realm.context();
 
     assert_eq!(tx.realms().get(ctx).await.unwrap(), Some(realm.clone()));
-    assert_eq!(
-        tx.client_scopes().list(ctx).await.unwrap().len(),
-        realm.defaults.client_scopes.len()
-    );
+    let not_defaults: Vec<String> = tx
+        .client_scopes()
+        .list(ctx)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|scope| !realm.defaults.client_scopes.contains_key(&scope.id))
+        .map(|scope| scope.name.to_string())
+        .collect();
+    assert_eq!(not_defaults, [kc_model::vocabulary::scope::ADMIN_API]);
     let default_scopes = realm
         .defaults
         .client_scopes

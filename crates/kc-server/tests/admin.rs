@@ -7,12 +7,12 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
-use kc_core::{built_in_client_role, default_keys, provision_tenant};
+use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::hash_secret;
-use kc_model::vocabulary::{admin_cli, management};
+use kc_model::vocabulary::{admin_cli, management, scope};
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, Secret,
-    StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
+    ScopeBinding, Secret, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
 };
 use kc_server::bootstrap::{MASTER_REALM, bootstrap};
 use kc_server::config::{AdminConfig, BootstrapConfig, StorageConfig, TenancyConfig};
@@ -95,6 +95,10 @@ impl Server {
                         grant_types: BTreeSet::from([GrantType::ClientCredentials]),
                         ..OidcSettings::default()
                     })
+                    .with_scope(
+                        built_in_scope(self.master.id, scope::ADMIN_API),
+                        ScopeBinding::Default,
+                    )
                     .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
                         StoredSecret {
                             hash: hash_secret(SECRET),
