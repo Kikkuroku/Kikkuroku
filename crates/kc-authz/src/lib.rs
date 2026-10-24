@@ -1,0 +1,12 @@
+//! The authorization policy core: what policies decide about an [`Identity`] and how decisions
+//! combine under a decision strategy. Pure: callers gather the identity's facts (effective roles,
+//! group lineage) before deciding, so the same policies serve admin permissions and resource
+//! servers.
+
+mod decision;
+mod identity;
+mod policy;
+
+pub use self::decision::{Decision, decide_by};
+pub use self::identity::Identity;
+pub use self::policy::{CompileError, CompileErrorKind, Policies, Policy};

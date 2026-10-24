@@ -30,6 +30,7 @@ mod max_len {
     pub(super) const USERNAME: usize = 255;
     pub(super) const MESSAGE_KEY: usize = 128;
     pub(super) const ACR_VALUE: usize = 255;
+    pub(super) const POLICY_NAME: usize = 255;
 }
 
 const HYPHEN: char = '-';
@@ -207,6 +208,13 @@ name_types! {
         field: "message key",
         normalize: trimmed,
         validate: |field, v| bounded(field, v, max_len::MESSAGE_KEY).and_then(|()| identifier(field, v)),
+    }
+
+    /// The name of an authorization policy, unique within its realm.
+    PolicyName {
+        field: "policy name",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::POLICY_NAME).and_then(|()| printable(field, v)),
     }
 
     RoleName {

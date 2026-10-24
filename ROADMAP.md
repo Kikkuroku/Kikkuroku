@@ -302,8 +302,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] User queries for admin: by role, by group (with subgroups), by IdP link, counts
 
 **Core** (`kc-authz`, `kc-admin-api`)
-- [ ] `kc-authz` policy core: `Policy` trait, user/role/group/client/aggregate policies,
-      affirmative/unanimous/consensus strategies — built for reuse by M20
+- [x] `kc-authz` policy core: `Policy` trait, user/role/group/client/aggregate policies,
+      affirmative/unanimous/consensus strategies — built for reuse by M20 (also time policies
+      and negative logic)
 - [ ] `AdminAuthorizer` (pure): effective admin roles + permissions, target tenant/realm,
       operation → decision; tenant admins from the admin realm, operators from the system tenant
       — the trait and the role-based decision with realm/tenant/operator reach are done;

@@ -186,6 +186,30 @@ Protected built-ins: the `realm-management` and `admin-cli` clients cannot be de
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.
 
+## Policies (`kc-authz`)
+
+Fine-grained permissions decide with policies, as Keycloak's Authorization Services do; the
+policy core is the `kc-authz` crate, pure and shared with resource servers later (M20).
+
+- A policy (`kc_model::authz::Policy`, a realm aggregate with a unique name) holds one rule and a
+  logic (`positive`, or `negative` to invert its decision). Rules: `users` (the asking user is
+  one of them), `clients` (the asking client is), `roles` (every `required` role is held and at
+  least one of the roles; held means effective: through groups and composites), `groups` (a
+  member of one of them, or with `subtree` of a group below it; Keycloak's `extendChildren`),
+  `time` (UTC bounds: `notBefore`, `notOnOrAfter`, and inclusive ranges of years, months, days
+  of the month, hours and minutes) and `aggregate` (other policies combined by a strategy).
+- Decision strategies: `unanimous` (every decision permits), `affirmative` (one permits),
+  `consensus` (more permit than deny). Without any decision every strategy denies, and a policy
+  that no longer exists denies.
+- Keycloak's flags are types here (`RoleRequirement::Required`, `GroupReach::Subtree`); `fetchRoles`
+  and groups claims have no counterpart: the identity's roles and groups are always read from
+  storage before deciding (`kc_authz::Identity`: user, client, effective roles, direct groups
+  and their lineage, time). JavaScript, regex and client-scope policies are not ported; M20
+  adds the policies resource servers need.
+- `Policies::compile` turns a realm's policies into decision trees once: aggregates hold the
+  policies they combine, so deciding reads nothing else, and an aggregate naming a missing policy
+  or containing itself (directly or through others) does not compile.
+
 ## Representations
 
 - Own serde types in `kc_admin_api::representation`, each with `From<&Model>` and a pure

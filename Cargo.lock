@@ -1719,6 +1719,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-authz"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kc-model",
+ "proptest",
+]
+
+[[package]]
 name = "kc-broker"
 version = "0.1.0"
 dependencies = [

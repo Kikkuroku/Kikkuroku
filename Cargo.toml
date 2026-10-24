@@ -21,6 +21,7 @@ kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
 kc-theme = { path = "crates/kc-theme" }
 kc-authn = { path = "crates/kc-authn" }
+kc-authz = { path = "crates/kc-authz" }
 kc-login = { path = "crates/kc-login" }
 kc-server = { path = "crates/kc-server" }
 kc-storage = { path = "crates/kc-storage" }
