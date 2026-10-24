@@ -3,6 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationError;
+use crate::validation::{Length, Range, Rule};
 use crate::vocabulary::separator::PHC_FIELD;
 
 const REDACTED: &str = "***";
@@ -45,7 +46,7 @@ pub struct ProvidedSecret(Secret);
 impl ProvidedSecret {
     pub fn parse(value: impl Into<String>) -> Result<Self, ValidationError> {
         Some(value.into())
-            .filter(|value| value.chars().count() >= MIN_PROVIDED_SECRET_CHARS)
+            .filter(|value| Length::new(Range::at_least(MIN_PROVIDED_SECRET_CHARS)).keeps(value))
             .map(|value| Self(Secret::new(value)))
             .ok_or(ValidationError::too_short(
                 PROVIDED_SECRET,

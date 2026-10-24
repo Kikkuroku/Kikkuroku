@@ -1,9 +1,11 @@
 //! Refusing input: what is wrong with a value (a [`Violation`]), where in the input it is (a
-//! [`FieldPath`]), and every refusal of an input at once ([`Refusals`], [`Validated`]).
+//! [`FieldPath`]), every refusal of an input at once ([`Refusals`], [`Validated`]), and the
+//! rules values are checked by ([`Rule`]).
 
 mod invalid;
 mod path;
 mod refused;
+mod rule;
 
 use std::borrow::Cow;
 use std::fmt;
@@ -11,6 +13,7 @@ use std::fmt;
 pub use self::invalid::Invalid;
 pub use self::path::FieldPath;
 pub use self::refused::{Refusals, Refused, Validated, all, both, check, validated, within};
+pub use self::rule::{Blank, Length, NotBlank, OutOfRange, Range, Rule};
 use crate::vocabulary::separator::{PLACEHOLDER_CLOSE, PLACEHOLDER_OPEN};
 
 /// Why a value is refused, as clients see it: a message key to match and translate (Keycloak's

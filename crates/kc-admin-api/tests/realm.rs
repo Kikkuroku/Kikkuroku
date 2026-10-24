@@ -326,8 +326,8 @@ async fn new_clients_get_the_realm_default_client_scopes() {
         )
         .await;
     assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
-    assert_eq!(unknown.fields(), ["clientScopes"]);
-    assert_eq!(unknown.body["errors"][0]["parameters"], json!([ghost]));
+    assert_eq!(unknown.fields(), [format!("clientScopes.{ghost}")]);
+    assert_eq!(unknown.body["errors"][0]["code"], "error-unknown");
 }
 
 #[tokio::test]

@@ -1,3 +1,4 @@
+use super::OutOfRange;
 use crate::context::EntityKind;
 use crate::vocabulary::violation::{key, template};
 
@@ -26,5 +27,15 @@ crate::violations! {
         /// Reaches too much to be answered.
         TooBroad = TOO_BROAD,
         Unknown { kind: EntityKind } = UNKNOWN,
+    }
+}
+
+impl Invalid {
+    /// A text too short or too long, by the bound its length crosses.
+    pub const fn length(broken: OutOfRange<usize>) -> Self {
+        match broken {
+            OutOfRange::Below(min) => Self::TooShort { min },
+            OutOfRange::Above(max) => Self::TooLong { max },
+        }
     }
 }

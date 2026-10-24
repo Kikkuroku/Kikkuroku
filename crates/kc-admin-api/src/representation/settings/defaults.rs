@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use kc_core::Reference;
 use kc_model::realm::RealmDefaults;
-use kc_model::validation::{Refused, Validated};
-use kc_model::{ClientScopeId, EntityKind, GroupId, Invalid, Realm, RealmContext, Violation};
+use kc_model::validation::{Refused, Validated, validated};
+use kc_model::{ClientScopeId, FieldPath, GroupId, Realm, RealmContext, Violation};
 use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -54,26 +55,17 @@ impl SettingsGroup for DefaultClientScopesRepresentation {
         tx: &dyn TenantTransaction,
         realm: RealmContext,
     ) -> Result<(), AdminError> {
-        let held: BTreeSet<ClientScopeId> = tx
-            .client_scopes()
-            .list(realm)
-            .await?
-            .into_iter()
-            .map(|scope| scope.id)
-            .collect();
-        let unknown = self
+        let named = self
             .client_scopes
             .keys()
-            .filter(|id| !held.contains(id))
-            .map(ToString::to_string)
+            .map(|id| {
+                (
+                    FieldPath::member(field::CLIENT_SCOPES).at(id.to_string()),
+                    Reference::ClientScope(*id),
+                )
+            })
             .collect();
-        refused(
-            field::CLIENT_SCOPES,
-            Invalid::Unknown {
-                kind: EntityKind::ClientScope,
-            },
-            unknown,
-        )
+        Ok(validated((), kc_core::unknown(tx, realm, named).await?)?)
     }
 }
 

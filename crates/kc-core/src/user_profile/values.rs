@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use kc_model::vocabulary::attribute;
-use kc_model::{Email, User, UserEmail, Username};
+use kc_model::{Email, NotBlank, Rule, User, UserEmail, Username};
 
 use super::access::is_identity;
 use super::error::{FieldError, FieldErrorKind};
@@ -18,7 +18,7 @@ pub(crate) const ROOT_ATTRIBUTES: [&str; 4] = [
 pub(crate) fn normalize(name: &str, values: &[String]) -> Vec<String> {
     values
         .iter()
-        .filter(|value| !value.trim().is_empty())
+        .filter(|value| NotBlank.keeps(value.as_str()))
         .map(|value| {
             if is_identity(name) {
                 value.trim().to_lowercase()

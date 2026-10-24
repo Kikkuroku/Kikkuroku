@@ -1,6 +1,5 @@
-use kc_model::{ProviderId, StringMap};
+use kc_model::{ProviderId, Rule, StringMap};
 
-use super::ValueRule;
 use crate::user_profile::error::{CustomViolation, FieldErrorKind};
 
 /// A validator for `Validation::Custom`, registered under its provider id.
@@ -20,7 +19,9 @@ impl<'a> CustomRule<'a> {
     }
 }
 
-impl ValueRule for CustomRule<'_> {
+impl Rule<str> for CustomRule<'_> {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         self.validator
             .check(self.config, value)
@@ -38,7 +39,9 @@ impl<'a> UnknownValidatorRule<'a> {
     }
 }
 
-impl ValueRule for UnknownValidatorRule<'_> {
+impl Rule<str> for UnknownValidatorRule<'_> {
+    type Broken = FieldErrorKind;
+
     fn check(&self, _value: &str) -> Result<(), FieldErrorKind> {
         Err(FieldErrorKind::UnknownValidator(self.provider.clone()))
     }

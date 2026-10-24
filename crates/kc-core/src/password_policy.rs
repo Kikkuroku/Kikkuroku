@@ -1,7 +1,8 @@
 use std::num::NonZeroU32;
 
-use kc_model::User;
 use kc_model::realm::PasswordPolicy;
+use kc_model::validation::OutOfRange;
+use kc_model::{Range, Rule, User};
 use regex::Regex;
 
 use crate::vocabulary::violation::{key, template};
@@ -38,10 +39,10 @@ pub fn password_violations(
         u32::try_from(password.chars().filter(matches).count()).unwrap_or(u32::MAX)
     };
     let length = count(|_| true);
+    let breaks = |range: Range<u32>, actual: u32| range.check(&actual).err().map(OutOfRange::limit);
     let at_least =
         |rule: Option<NonZeroU32>, actual: u32, violation: fn(u32) -> PolicyViolation| {
-            rule.map(NonZeroU32::get)
-                .filter(|min| actual < *min)
+            rule.and_then(|min| breaks(Range::at_least(min.get()), actual))
                 .map(violation)
         };
     let lowered = password.to_lowercase();
@@ -52,8 +53,7 @@ pub fn password_violations(
         }),
         policy
             .max_length
-            .map(NonZeroU32::get)
-            .filter(|max| length > *max)
+            .and_then(|max| breaks(Range::at_most(max.get()), length))
             .map(|max| PolicyViolation::TooLong { max }),
         at_least(policy.min_digits, count(char::is_ascii_digit), |min| {
             PolicyViolation::Digits { min }
@@ -116,6 +116,22 @@ mod tests {
 
     fn n(value: u32) -> Option<NonZeroU32> {
         NonZeroU32::new(value)
+    }
+
+    #[test]
+    fn contradictory_length_bounds_are_both_reported() {
+        let policy = PasswordPolicy {
+            min_length: n(8),
+            max_length: n(4),
+            ..PasswordPolicy::default()
+        };
+        assert_eq!(
+            password_violations(&policy, "secret", &jane()),
+            [
+                PolicyViolation::TooShort { min: 8 },
+                PolicyViolation::TooLong { max: 4 },
+            ]
+        );
     }
 
     #[test]

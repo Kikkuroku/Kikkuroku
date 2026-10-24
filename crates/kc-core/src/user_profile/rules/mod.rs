@@ -8,7 +8,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_model::realm::Validation;
-use kc_model::{ProviderId, StringMap};
+use kc_model::{ProviderId, Rule, StringMap};
 
 pub use self::custom::CustomValidator;
 use self::custom::{CustomRule, UnknownValidatorRule};
@@ -20,10 +20,10 @@ use self::text::{
 };
 use super::error::FieldErrorKind;
 
-/// Checks one non-blank value of an attribute.
-pub trait ValueRule {
-    fn check(&self, value: &str) -> Result<(), FieldErrorKind>;
-}
+/// A rule of the user profile: checks one non-blank value of an attribute.
+pub trait ValueRule: Rule<str, Broken = FieldErrorKind> {}
+
+impl<R: Rule<str, Broken = FieldErrorKind> + ?Sized> ValueRule for R {}
 
 /// Resolves validations to rules: the built-in ones and registered custom validators.
 #[derive(Clone, Default)]

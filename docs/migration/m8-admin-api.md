@@ -26,7 +26,7 @@ tenant routes.
 | `GET /admin/realms`, `POST /admin/realms`, `DELETE /admin/realms/{realm}` | `GET/POST /admin/v1/realms` (paged; a new realm comes from the blueprint with fresh keys), `DELETE /admin/v1/realms/{realm}`; only tokens of the tenant's or the system's admin realm with `view-realms`/`manage-realms`; the admin realm cannot be deleted |
 | No tenants (one installation, realms only) | `GET/POST /admin/v1/tenants`, `GET/PUT/DELETE /admin/v1/tenants/{name}` for operators, through the system tenant (see Tenants) |
 | `GET/PUT /admin/realms/{realm}` (one huge `RealmRepresentation`) | `GET/PUT` (identity and switches) + `GET/PUT /settings/{login,sessions,tokens,brute-force,password-policy,otp-policy,events,acr-levels}` |
-| `GET /default-default-client-scopes`, `GET /default-optional-client-scopes`, `PUT/DELETE` one scope at a time; `GET/PUT/DELETE /default-groups/{id}` | `GET/PUT /settings/default-client-scopes` (`{"clientScopes": {"<id>": "default" or "optional"}}`) and `GET/PUT /settings/default-groups` (`{"groups": ["<id>"]}`), replaced as a whole like every setting group; unknown scopes and groups other than the realm's own (organization groups) are refused as field errors naming the ids |
+| `GET /default-default-client-scopes`, `GET /default-optional-client-scopes`, `PUT/DELETE` one scope at a time; `GET/PUT/DELETE /default-groups/{id}` | `GET/PUT /settings/default-client-scopes` (`{"clientScopes": {"<id>": "default" or "optional"}}`) and `GET/PUT /settings/default-groups` (`{"groups": ["<id>"]}`), replaced as a whole like every setting group; an unknown scope is refused at `clientScopes.<id>`, groups other than the realm's own (organization groups) as one field error naming the ids |
 | `/clients`, `/clients/{id}` | same, ids are internal client ids; `clientId` filter |
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret?gracePeriodSeconds=` |
 | `GET/POST /clients-initial-access`, `DELETE /clients-initial-access/{id}` (`expiration`, `count`; the token a signed JWT) | `GET/POST /client-initial-access`, `DELETE /client-initial-access/{id}` (`expiresInSeconds`, unset for none; `count`, default 1): the token is `{id}.{secret}` with 256 random bits, shown once in the creation's answer; only the secret's SHA-256 hash is stored. `view-clients` lists, `manage-clients` creates and revokes |
@@ -278,6 +278,18 @@ semantic checks report every failing field at once. Validation builds `kc_model:
 at a `FieldPath` (members and indexes from the root) and collects them as `Validated<T>`
 (`all`, `both`, `within`), so nested errors, e.g. of a realm import, are moved below their
 parent instead of being joined as strings.
+
+Checks of single values are rules (`kc_model::Rule`): `Range` (numbers and counts), `Length`
+(characters of a text) and `NotBlank`. A rule says how a value breaks it (`OutOfRange::Below(min)`,
+`Above(max)`, `Blank`) and each caller turns that into its own violation, so the same rule backs
+Keycloak's keys in the password policy and user profile and `Invalid` everywhere else. Limits of
+the admin API are rules too (`limit::PAGE_SIZES`, `QUERY_PAGE_SIZES`, `ATTRIBUTE_FILTERS`,
+`CREDENTIAL_LABEL`).
+
+Whether the ids an input names exist is asked of a port, `kc_core::References` (implemented for
+every `TenantTransaction`); `kc_core::unknown` turns the missing ones into `error-unknown`
+refusals at their places (`role`, `identityProviders.<id>`, `clientScopes.<id>`,
+`mapping.role`, …).
 
 Every refusal is a typed violation (`kc_model::Violation`) identified by its message key, the
 `code`: field errors carry it per field, a conflict carries it on the problem. `message` is the

@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use kc_model::validation::{Refusals, Refused, Validated, validated};
 use kc_model::{
     Alias, Attributes, DomainName, FieldPath, IdentityProviderId, IdentityProviderLink, Invalid,
-    MembershipType, Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
+    MembershipType, NotBlank, Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
+    Rule,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -141,9 +142,8 @@ impl OrganizationRepresentation {
         let name = self.name.trim().to_owned();
         let alias_changed =
             (self.alias != base.alias).then(|| Refused::new(field::ALIAS, Invalid::Immutable));
-        let errors: Refusals = name
-            .is_empty()
-            .then(|| Refused::new(field::NAME, Invalid::Required))
+        let errors: Refusals = NotBlank
+            .refused(name.as_str(), field::NAME, |_| Invalid::Required)
             .into_iter()
             .chain(alias_changed)
             .chain(self.domains.iter().flat_map(|(domain, settings)| {

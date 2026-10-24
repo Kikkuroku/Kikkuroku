@@ -1,8 +1,8 @@
 use axum::Json;
 use kc_core::{ExpansionError, GroupMembers, Holders, RoleHolding, member_groups, role_holders};
 use kc_crypto::{base64url, from_base64url};
-use kc_model::validation::{Refusals, Refused};
-use kc_model::{EntityKind, Invalid, Username, Violation};
+use kc_model::validation::{Refused, validated};
+use kc_model::{Invalid, Rule, Username, Violation};
 use kc_storage::UserQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -18,7 +18,8 @@ use crate::representation::{
 use crate::request::{AdminRequest, ViewUsers};
 use crate::violation::Refusal;
 use crate::vocabulary::limit::{
-    DEFAULT_QUERY_PAGE_SIZE, MAX_ATTRIBUTE_FILTERS, MAX_QUERY_PAGE_SIZE, QUERY_BREADTH,
+    ATTRIBUTE_FILTERS, DEFAULT_QUERY_PAGE_SIZE, MAX_QUERY_PAGE_SIZE, MIN_PAGE_SIZE, QUERY_BREADTH,
+    QUERY_PAGE_SIZES,
 };
 use crate::vocabulary::{field, segment, tag};
 
@@ -62,15 +63,13 @@ async fn query(
     Body(criteria): Body<UserCriteria>,
 ) -> Result<Json<UserQueryPage>, AdminError> {
     let max = page.max.unwrap_or(DEFAULT_QUERY_PAGE_SIZE);
-    if !(1..=MAX_QUERY_PAGE_SIZE).contains(&max) {
-        return Err(refused(
-            field::MAX,
-            Invalid::OutOfRange {
-                min: 1,
-                max: MAX_QUERY_PAGE_SIZE.into(),
-            },
-        ));
-    }
+    validated(
+        (),
+        QUERY_PAGE_SIZES.refused(&max, field::MAX, |_| Invalid::OutOfRange {
+            min: MIN_PAGE_SIZE.into(),
+            max: MAX_QUERY_PAGE_SIZE.into(),
+        }),
+    )?;
     let after = page.cursor.as_deref().map(position).transpose()?;
     let query = UserQuery {
         after,
@@ -130,18 +129,15 @@ async fn storage_query(
     request: &AdminRequest<ViewUsers>,
     criteria: UserCriteria,
 ) -> Result<UserQuery, AdminError> {
-    if criteria.attributes.len() > MAX_ATTRIBUTE_FILTERS {
-        return Err(refused(
-            field::ATTRIBUTES,
+    validated(
+        (),
+        ATTRIBUTE_FILTERS.refused(&criteria.attributes.len(), field::ATTRIBUTES, |broken| {
             Invalid::TooMany {
-                max: MAX_ATTRIBUTE_FILTERS,
-            },
-        ));
-    }
-    let missing = missing(request, &criteria).await?;
-    if !missing.is_empty() {
-        return Err(AdminError::validation(missing));
-    }
+                max: broken.limit(),
+            }
+        }),
+    )?;
+    request.known(criteria.references()).await?;
     let tx = request.tx.as_ref();
     let realm = &request.realm;
     let holding = match criteria.role {
@@ -200,52 +196,4 @@ fn expansion(error: ExpansionError, field: &str) -> AdminError {
         ExpansionError::TooBroad => refused(field, Invalid::TooBroad),
         ExpansionError::Storage(error) => error.into(),
     }
-}
-
-/// A field error for every entity the criteria name that the realm does not hold.
-async fn missing(
-    request: &AdminRequest<ViewUsers>,
-    criteria: &UserCriteria,
-) -> Result<Refusals, AdminError> {
-    let tx = request.tx.as_ref();
-    let realm = request.context();
-    let role = match criteria.role {
-        Some(role) => tx.roles().get(realm, role.id).await?.is_none(),
-        None => false,
-    };
-    let group = match criteria.group {
-        Some(group) => tx.groups().get(realm, group.id).await?.is_none(),
-        None => false,
-    };
-    let provider = match &criteria.identity_provider {
-        Some(alias) => tx
-            .identity_providers()
-            .get_by_alias(realm, alias)
-            .await?
-            .is_none(),
-        None => false,
-    };
-    let organization = match criteria.organization {
-        Some(id) => tx.organizations().get(realm, id).await?.is_none(),
-        None => false,
-    };
-    let federation = match criteria.federation {
-        Some(id) => tx.components().get(realm, id).await?.is_none(),
-        None => false,
-    };
-    Ok([
-        (role, field::ROLE, EntityKind::Role),
-        (group, field::GROUP, EntityKind::Group),
-        (
-            provider,
-            field::IDENTITY_PROVIDER,
-            EntityKind::IdentityProvider,
-        ),
-        (organization, field::ORGANIZATION, EntityKind::Organization),
-        (federation, field::FEDERATION, EntityKind::Component),
-    ]
-    .into_iter()
-    .filter(|(missing, _, _)| *missing)
-    .map(|(_, at, kind)| Refused::new(at, Invalid::Unknown { kind }))
-    .collect())
 }

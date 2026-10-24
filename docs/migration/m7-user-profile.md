@@ -7,7 +7,7 @@
 | `UserModel` or `null` for a new user | `ProfileTarget::Existing(&User)` / `ProfileTarget::New(NewUser { id, realm, created_at })` |
 | `AttributeMetadata` read/write/required predicates | `Access` (`Hidden`, `ReadOnly`, `Optional`, `Required`) per attribute from `UserProfile::attributes` |
 | `ValidationException.Error` (message key, parameters) | `FieldError`: attribute, typed `FieldErrorKind`; a `kc_model::Violation` with Keycloak's keys (`key()`) and arguments (`arguments()`, the attribute first as Keycloak's `{0}`) |
-| `Validator` SPI with `ValidatorConfig` maps | one `ValueRule` per `Validation` variant; `CustomValidator` + `ValidatorRegistry` for `Validation::Custom` |
+| `Validator` SPI with `ValidatorConfig` maps | one rule per `Validation` variant (`ValueRule`: a `kc_model::Rule<str>` refusing with a profile error kind; length and number ranges use the shared `Length` and `Range`); `CustomValidator` + `ValidatorRegistry` for `Validation::Custom` |
 | `double` validator | `Validation::Double` with `FiniteF64` bounds |
 | `local-date` (locale-dependent short format), `iso-date` | `Validation::LocalDate`: ISO 8601 `YYYY-MM-DD` only |
 | `DuplicateUsernameValidator`, `DuplicateEmailValidator` | left to the caller (storage); `FieldErrorKind::AlreadyInUse` renders `usernameExistsMessage` / `emailExistsMessage` |
