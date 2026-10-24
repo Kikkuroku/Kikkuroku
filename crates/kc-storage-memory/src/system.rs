@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
-use kc_model::{EntityKind, Tenant, TenantId, TenantName};
+use kc_model::{DomainName, EntityKind, Tenant, TenantId, TenantName};
 use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, SystemTransaction, TenantRepository};
 
@@ -45,12 +45,21 @@ impl MemorySystemTransaction {
 }
 
 fn check(tenants: &Tenants, tenant: &Tenant) -> StorageResult<()> {
-    ensure(
-        !tenants
-            .values()
-            .any(|t| t.id != tenant.id && t.name == tenant.name),
-        || StorageError::duplicate(EntityKind::Tenant, field::NAME, &tenant.name),
-    )
+    let others = || tenants.values().filter(|t| t.id != tenant.id);
+    ensure(!others().any(|t| t.name == tenant.name), || {
+        StorageError::duplicate(EntityKind::Tenant, field::NAME, &tenant.name)
+    })?;
+    tenant
+        .domains
+        .hosts()
+        .find(|host| others().any(|t| t.domains.hosts().any(|taken| taken == *host)))
+        .map_or(Ok(()), |host| {
+            Err(StorageError::duplicate(
+                EntityKind::Tenant,
+                field::DOMAIN,
+                host,
+            ))
+        })
 }
 
 fn created(tenants: &Tenants, tenant: Tenant) -> StorageResult<(Tenants, Tenant)> {
@@ -81,6 +90,15 @@ impl TenantRepository for MemorySystemTransaction {
 
     async fn get_by_name(&self, name: &TenantName) -> StorageResult<Option<Tenant>> {
         Ok(self.read(|tenants| tenants.values().find(|t| &t.name == name).cloned()))
+    }
+
+    async fn get_by_domain(&self, domain: &DomainName) -> StorageResult<Option<Tenant>> {
+        Ok(self.read(|tenants| {
+            tenants
+                .values()
+                .find(|t| t.domains.hosts().any(|host| host == domain))
+                .cloned()
+        }))
     }
 
     async fn list(&self, page: Page) -> StorageResult<Vec<Tenant>> {

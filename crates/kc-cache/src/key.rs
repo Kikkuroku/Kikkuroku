@@ -12,6 +12,7 @@ use crate::epochs::{EpochScope, Epochs};
 pub(crate) enum Lookup {
     Tenant(TenantId),
     TenantByName(TenantName),
+    TenantByDomain(DomainName),
     Realm(RealmId),
     RealmByName(RealmName),
     Realms,

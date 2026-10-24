@@ -8,7 +8,7 @@ use kc_crypto::UnverifiedJws;
 use kc_model::vocabulary::management;
 use kc_model::{
     ClientIdentifier, OrganizationAdmin, OrganizationId, Realm, RealmContext, RealmName,
-    RoleContainer, TenantName, Timestamp, UserId,
+    RoleContainer, Tenant, TenantAddress, Timestamp, UserId,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
@@ -21,10 +21,10 @@ use super::{AdminActor, AdminRole, Reach};
 use crate::error::AdminError;
 use crate::state::{AdminState, Tenancy};
 
-/// The realm a request addresses, by name.
+/// The realm a request addresses, by name, within its tenant when that exists and is enabled.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Addressed<'a> {
-    pub(crate) tenant: &'a TenantName,
+    pub(crate) tenant: Option<&'a Tenant>,
     pub(crate) realm: &'a RealmName,
 }
 
@@ -51,15 +51,14 @@ pub(crate) async fn authenticate(
     ip_address: Option<IpAddr>,
 ) -> Result<AdminActor, AdminError> {
     let issuer = untrusted_issuer(token).ok_or_else(AdminError::invalid_token)?;
-    let candidate = candidates(state.tenancy(), addressed)
+    let tenancy = state.tenancy();
+    let system = TenantAddress::Name(tenancy.system_tenant().clone());
+    let system = state.enabled_tenant(&system).await?;
+    let candidate = candidates(tenancy, addressed, system.as_ref())
         .into_iter()
-        .find(|candidate| state.tenancy().issuer(candidate.tenant, candidate.realm) == issuer)
+        .find(|candidate| tenancy.issuer(candidate.tenant, candidate.realm) == issuer)
         .ok_or_else(AdminError::invalid_token)?;
-    let tenant = state
-        .enabled_tenant(candidate.tenant)
-        .await?
-        .ok_or_else(AdminError::invalid_token)?;
-    let tx = state.store().begin(tenant.context()).await?;
+    let tx = state.store().begin(candidate.tenant.context()).await?;
     let actor = verify(state, tx.as_ref(), &candidate, token, &issuer, now).await;
     tx.rollback().await?;
     actor.map(|actor| AdminActor {
@@ -70,28 +69,37 @@ pub(crate) async fn authenticate(
 
 /// A realm whose tokens may address the requested realm.
 struct Candidate<'a> {
-    tenant: &'a TenantName,
+    tenant: &'a Tenant,
     realm: &'a RealmName,
     reach: Reach,
 }
 
-fn candidates<'a>(tenancy: &'a dyn Tenancy, addressed: Addressed<'a>) -> [Candidate<'a>; 3] {
+/// The addressed realm, its tenant's admin realm and the system tenant's admin realm, as far as
+/// their tenants exist and are enabled.
+fn candidates<'a>(
+    tenancy: &'a dyn Tenancy,
+    addressed: Addressed<'a>,
+    system: Option<&'a Tenant>,
+) -> Vec<Candidate<'a>> {
     let admin_realm = tenancy.admin_realm();
-    let system = tenancy.system_tenant();
-    [
-        (addressed.tenant, addressed.realm),
-        (addressed.tenant, admin_realm),
-        (system, admin_realm),
-    ]
-    .map(|(tenant, realm)| Candidate {
-        tenant,
-        realm,
-        reach: match (realm == admin_realm, tenant == system) {
-            (false, _) => Reach::Realm,
-            (true, false) => Reach::Tenant,
-            (true, true) => Reach::AllTenants,
-        },
-    })
+    let own = addressed
+        .tenant
+        .into_iter()
+        .flat_map(|tenant| [(tenant, addressed.realm), (tenant, admin_realm)]);
+    own.chain(system.map(|system| (system, admin_realm)))
+        .map(|(tenant, realm)| Candidate {
+            tenant,
+            realm,
+            reach: match (
+                realm == admin_realm,
+                tenant.name == *tenancy.system_tenant(),
+            ) {
+                (false, _) => Reach::Realm,
+                (true, false) => Reach::Tenant,
+                (true, true) => Reach::AllTenants,
+            },
+        })
+        .collect()
 }
 
 #[derive(Deserialize, JsonSchema)]

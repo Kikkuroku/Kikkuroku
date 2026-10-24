@@ -349,8 +349,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Events: query login events (kind, client, user, time range) and admin events (operation,
       resource, actor, time range) behind `view-events`, event settings; no IP filter
 - [ ] Localization texts per locale; server info for operators (providers, algorithms)
-- [ ] Tenant API (operators): create, suspend, delete with full purge, list; custom domains
-      (host → tenant) — all but custom domains is done
+- [x] Tenant API (operators): create, suspend, delete with full purge, list; custom domains
+      (host → tenant)
 - [x] Bootstrap: tenant provisioning creates the admin realm and the first tenant admin
       (decision 1), idempotent
 

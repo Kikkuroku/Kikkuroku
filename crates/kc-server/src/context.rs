@@ -31,17 +31,17 @@ impl FromRequestParts<AppState> for RealmRequest {
             .await
             .map_err(|_| ApiError::not_found())?;
         let host = parts.headers.get(HOST).and_then(|host| host.to_str().ok());
-        let tenant_name = state
+        let address = state
             .config()
             .tenancy
             .resolution
-            .tenant_name(host, params.get(param::TENANT).map(String::as_str))
+            .address(host, params.get(param::TENANT).map(String::as_str))
             .ok_or_else(ApiError::not_found)?;
         let realm_name = params
             .get(param::REALM)
             .and_then(|realm| RealmName::parse(realm).ok())
             .ok_or_else(ApiError::not_found)?;
-        let tenant = state.tenant(&tenant_name).await?;
+        let tenant = state.tenant(&address).await?;
         let tx = state.store().begin(tenant.context()).await?;
         let realm = tx
             .realms()

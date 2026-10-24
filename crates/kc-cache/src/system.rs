@@ -5,7 +5,7 @@ use std::sync::Arc;
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use imbl::OrdSet;
-use kc_model::{Tenant, TenantId, TenantName};
+use kc_model::{DomainName, Tenant, TenantId, TenantName};
 use kc_storage::{Page, StorageResult, SystemTransaction, TenantRepository};
 
 use crate::epochs::{EpochScope, Epochs};
@@ -109,6 +109,14 @@ impl TenantRepository for CachedSystemTransaction {
         self.cached(
             Lookup::TenantByName(name.clone()),
             self.inner.tenants().get_by_name(name),
+        )
+        .await
+    }
+
+    async fn get_by_domain(&self, domain: &DomainName) -> StorageResult<Option<Tenant>> {
+        self.cached(
+            Lookup::TenantByDomain(domain.clone()),
+            self.inner.tenants().get_by_domain(domain),
         )
         .await
     }

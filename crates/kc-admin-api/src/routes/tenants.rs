@@ -22,6 +22,7 @@ use crate::request::{Change, ManageTenants, OperatorRequest, ViewTenants};
 use crate::vocabulary::{capture, field, segment, separator, tag};
 
 const SYSTEM_TENANT: &str = "the system tenant cannot be suspended or deleted";
+const RESERVED: &str = "the server answers this domain itself";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +87,8 @@ async fn create(
     request: OperatorRequest<ManageTenants>,
     Body(body): Body<NewTenant>,
 ) -> Result<(StatusCode, Json<TenantRepresentation>), AdminError> {
-    let tenant = body.tenant(TenantId::generate(), request.now);
+    let tenant = body.tenant(TenantId::generate(), request.now)?;
+    unreserved(&request, &tenant)?;
     let realm = Realm::new(
         RealmId::generate(),
         tenant.context(),
@@ -170,6 +172,7 @@ async fn update(
 ) -> Result<Json<TenantRepresentation>, AdminError> {
     let existing = find(&request, &path).await?;
     let changed = body.apply(existing)?;
+    unreserved(&request, &changed)?;
     if !changed.enabled && changed.name == request.tenant.name {
         return Err(AdminError::conflict(SYSTEM_TENANT));
     }
@@ -202,6 +205,23 @@ async fn remove(
         )])
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Refuses domains the server answers itself, e.g. below its domain for tenants.
+fn unreserved<P>(request: &OperatorRequest<P>, tenant: &Tenant) -> Result<(), AdminError> {
+    let reserved: Vec<String> = tenant
+        .domains
+        .hosts()
+        .filter(|domain| request.state.tenancy().reserves(domain))
+        .map(ToString::to_string)
+        .collect();
+    if reserved.is_empty() {
+        Ok(())
+    } else {
+        Err(AdminError::validation(vec![
+            FieldError::new(field::DOMAINS, RESERVED).with_parameters(reserved),
+        ]))
+    }
 }
 
 async fn find<P>(request: &OperatorRequest<P>, path: &TenantPath) -> Result<Tenant, AdminError> {

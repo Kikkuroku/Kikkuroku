@@ -5,7 +5,7 @@ use std::sync::Arc;
 use kc_authn::{Registry, builtin};
 use kc_core::{Administration, EventPublisher};
 use kc_crypto::PasswordHashing;
-use kc_model::{RealmName, Tenant, TenantName};
+use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use kc_oidc::KeySource;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_storage::Store;
@@ -18,14 +18,17 @@ use crate::invitation::{InvitationDelivery, NoDelivery};
 /// resolution and issuer URLs.
 pub trait Tenancy: Send + Sync + fmt::Debug {
     /// The tenant a request names through its `Host` header or its path parameters.
-    fn tenant_name(
+    fn tenant_address(
         &self,
         host: Option<&str>,
         path: &BTreeMap<String, String>,
-    ) -> Option<TenantName>;
+    ) -> Option<TenantAddress>;
 
     /// The issuer identifier of a realm, as in its tokens' `iss` claim.
-    fn issuer(&self, tenant: &TenantName, realm: &RealmName) -> String;
+    fn issuer(&self, tenant: &Tenant, realm: &RealmName) -> String;
+
+    /// Whether the server answers `domain` itself, so no tenant may have it.
+    fn reserves(&self, domain: &DomainName) -> bool;
 
     /// The tenant whose admin realm administers every tenant.
     fn system_tenant(&self) -> &TenantName;
@@ -156,12 +159,16 @@ impl AdminState {
     }
 
     /// The enabled tenant called `name`.
+    /// The enabled tenant `address` names.
     pub(crate) async fn enabled_tenant(
         &self,
-        name: &TenantName,
+        address: &TenantAddress,
     ) -> Result<Option<Tenant>, AdminError> {
         let sys = self.store.begin_system().await?;
-        let tenant = sys.tenants().get_by_name(name).await?;
+        let tenant = match address {
+            TenantAddress::Name(name) => sys.tenants().get_by_name(name).await?,
+            TenantAddress::Domain(domain) => sys.tenants().get_by_domain(domain).await?,
+        };
         sys.rollback().await?;
         Ok(tenant.filter(|tenant| tenant.enabled))
     }

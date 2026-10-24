@@ -5,7 +5,7 @@ use kc_authn::{FlowEngine, RequiredActions, builtin};
 use kc_broker::{Broker, Connectors, OidcConnector};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
-use kc_model::{Realm, Tenant, TenantName};
+use kc_model::{Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
@@ -134,17 +134,19 @@ impl AppState {
 
     /// The issuer identifier of `realm`.
     pub fn issuer(&self, tenant: &Tenant, realm: &Realm) -> String {
-        self.config.tenancy.resolution.issuer(
-            &self.config.http.public_url,
-            &tenant.name,
-            &realm.name,
-        )
+        self.config
+            .tenancy
+            .resolution
+            .issuer(&self.config.http.public_url, tenant, &realm.name)
     }
 
-    /// The enabled tenant called `name`.
-    pub(crate) async fn tenant(&self, name: &TenantName) -> Result<Tenant, ApiError> {
+    /// The enabled tenant `address` names.
+    pub(crate) async fn tenant(&self, address: &TenantAddress) -> Result<Tenant, ApiError> {
         let sys = self.store.begin_system().await?;
-        let tenant = sys.tenants().get_by_name(name).await?;
+        let tenant = match address {
+            TenantAddress::Name(name) => sys.tenants().get_by_name(name).await?,
+            TenantAddress::Domain(domain) => sys.tenants().get_by_domain(domain).await?,
+        };
         sys.rollback().await?;
         tenant
             .filter(|tenant| tenant.enabled)

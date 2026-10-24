@@ -228,7 +228,7 @@ fn notice<P>(
     client: ClientIdentifier,
 ) -> InvitationNotice {
     InvitationNotice {
-        tenant: request.tenant.clone(),
+        tenant: request.tenant.name.clone(),
         realm: request.realm.clone(),
         issuer: request.issuer(),
         organization,

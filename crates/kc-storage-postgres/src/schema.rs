@@ -79,6 +79,18 @@ impl Table for Tenants {
     const TABLE: Self = Self::Table;
 }
 
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum TenantDomains {
+    Table,
+    Domain,
+    TenantId,
+    Role,
+}
+
+impl Table for TenantDomains {
+    const TABLE: Self = Self::Table;
+}
+
 impl Table for Realms {
     const TABLE: Self = Self::Table;
 }

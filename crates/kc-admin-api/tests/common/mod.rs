@@ -15,8 +15,9 @@ use kc_crypto::{KeyRing, PasswordHashing, hash_secret};
 use kc_model::vocabulary::management;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, ClientSession,
-    GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, SessionKind, StoredSecret,
-    Tenant, TenantId, TenantName, User, UserId, UserOrigin, UserSession, UserSessionId,
+    DomainName, GrantType, OidcSettings, Realm, RealmId, RealmName, RoleContainer, SessionKind,
+    StoredSecret, Tenant, TenantAddress, TenantId, TenantName, User, UserId, UserOrigin,
+    UserSession, UserSessionId,
 };
 use kc_oidc::{AccessToken, Claims, StoredKeys, sign};
 use kc_storage::{Page, Store};
@@ -44,16 +45,28 @@ pub struct TestTenancy {
 }
 
 impl Tenancy for TestTenancy {
-    fn tenant_name(
+    fn tenant_address(
         &self,
-        _host: Option<&str>,
+        host: Option<&str>,
         path: &BTreeMap<String, String>,
-    ) -> Option<TenantName> {
-        path.get("tenant").and_then(|t| TenantName::parse(t).ok())
+    ) -> Option<TenantAddress> {
+        match path.get("tenant") {
+            Some(tenant) => TenantName::parse(tenant).ok().map(TenantAddress::Name),
+            None => host
+                .and_then(|host| DomainName::parse(host).ok())
+                .map(TenantAddress::Domain),
+        }
     }
 
-    fn issuer(&self, tenant: &TenantName, realm: &RealmName) -> String {
-        format!("{PUBLIC_URL}/t/{tenant}/realms/{realm}")
+    fn issuer(&self, tenant: &Tenant, realm: &RealmName) -> String {
+        match tenant.domains.canonical() {
+            Some(canonical) => format!("https://{canonical}/realms/{realm}"),
+            None => format!("{PUBLIC_URL}/t/{}/realms/{realm}", tenant.name),
+        }
+    }
+
+    fn reserves(&self, domain: &DomainName) -> bool {
+        PUBLIC_URL.ends_with(domain.as_str())
     }
 
     fn system_tenant(&self) -> &TenantName {
@@ -319,7 +332,7 @@ impl Harness {
     ) -> String {
         let now = Utc::now();
         let claims = AccessToken {
-            iss: self.tenancy.issuer(&tenant.name, &realm.name),
+            iss: self.tenancy.issuer(tenant, &realm.name),
             aud: BTreeSet::new(),
             exp: (now + TOKEN_LIFESPAN).timestamp(),
             iat: now.timestamp(),

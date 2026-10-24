@@ -15,8 +15,8 @@ use kc_model::{
     MembershipType, OidcProviderConfig, Organization, OrganizationDomain, OrganizationId,
     OrganizationInvitation, OrganizationInvitationId, ProviderClientAuthentication, Realm, RealmId,
     RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId,
-    ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantId, Timestamp,
-    User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
+    ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains, TenantId,
+    Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -50,7 +50,12 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
         .tenants()
-        .create(Tenant::new(TenantId::generate(), parse(name), at()))
+        .create(
+            Tenant::new(TenantId::generate(), parse(name), at()).with_domains(
+                TenantDomains::new(Some(parse(&format!("{name}.example"))), BTreeMap::new())
+                    .unwrap(),
+            ),
+        )
         .await
         .unwrap();
     sys.commit().await.unwrap();

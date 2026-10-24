@@ -97,7 +97,7 @@ pub use session::{
     SignIn, UserSession,
 };
 pub use state::{LoginFailures, SingleUseEntry};
-pub use tenant::Tenant;
+pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};
 pub use user::{FederatedIdentity, User, UserConsent, UserEmail, UserOrigin};
 
 pub type Timestamp = chrono::DateTime<chrono::Utc>;
