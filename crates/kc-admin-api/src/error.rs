@@ -156,7 +156,7 @@ pub(crate) struct Problem<'a> {
     status: u16,
     kind: &'static str,
     detail: &'a str,
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    #[serde(default, skip_serializing_if = "<[_]>::is_empty")]
     errors: &'a [FieldError],
 }
 

@@ -124,7 +124,7 @@ pub struct RequiredActionRepresentation {
     pub default_action: bool,
     /// Lower runs first.
     pub priority: i32,
-    #[serde(skip_serializing_if = "StringMap::is_empty")]
+    #[serde(default, skip_serializing_if = "StringMap::is_empty")]
     pub config: StringMap,
 }
 

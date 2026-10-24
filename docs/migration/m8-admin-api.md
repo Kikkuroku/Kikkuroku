@@ -302,6 +302,14 @@ token (Swagger UI's "Authorize").
   reference resolves, that every operation declares its path parameters, a summary and a
   success response, and send every documented operation to the router, which must answer 401
   without a token.
+- Every response in the admin API's integration tests is checked against the document
+  (`tests/common/contract.rs`): its status must be documented for the operation (or be a
+  client error answering the `Problem`), a documented body must match the schema and an
+  undocumented one must be empty. The checker covers the part of JSON Schema 2020-12 schemars
+  writes (`type`, `properties`, `required`, `additionalProperties`, `$ref`, `const`, `enum`,
+  `oneOf`, `anyOf`, `allOf`, `items`, `uniqueItems`, bounds); formats are not checked. Members
+  left out when empty are optional in their schemas (`#[serde(default)]` next to
+  `skip_serializing_if`).
 
 ## Initial access tokens
 
