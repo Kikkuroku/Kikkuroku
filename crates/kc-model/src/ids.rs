@@ -100,6 +100,8 @@ define_ids! {
     UserSessionId;
     AuthenticationSessionId;
     EventId;
+    /// An authorization policy of a realm.
+    PolicyId;
 }
 
 #[cfg(test)]

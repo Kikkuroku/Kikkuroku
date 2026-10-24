@@ -2,6 +2,7 @@ mod acr;
 mod assurance;
 mod authentication;
 mod authentication_session;
+pub mod authz;
 mod client;
 mod client_initial_access;
 mod client_scope;
@@ -74,8 +75,8 @@ pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
 pub use localized_texts::LocalizedTexts;
 pub use names::{
     AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
-    MapperName, MessageKey, ProviderId, RealmName, RoleName, ScopeName, TenantName, Username,
-    WebOrigin,
+    MapperName, MessageKey, PolicyName, ProviderId, RealmName, RoleName, ScopeName, TenantName,
+    Username, WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,

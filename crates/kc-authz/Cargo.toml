@@ -1,0 +1,17 @@
+[package]
+name = "kc-authz"
+description = "Authorization policy core: policies, decision strategies and their evaluation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+kc-model.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
