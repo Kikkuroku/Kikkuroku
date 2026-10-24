@@ -134,7 +134,7 @@ pub async fn policies(store: &dyn Store) {
             f.realm,
             parse(VIEW_USERS),
             Grant::Users {
-                users: Targets::All,
+                targets: Targets::All,
                 access: BTreeSet::from([UserAccess::View]),
             },
             [both.id],
@@ -199,7 +199,7 @@ pub async fn admin_permissions(store: &dyn Store) {
         )
     };
     let view_users = Grant::Users {
-        users: Targets::All,
+        targets: Targets::All,
         access: BTreeSet::from([UserAccess::View]),
     };
 
@@ -228,7 +228,7 @@ pub async fn admin_permissions(store: &dyn Store) {
             permission(
                 MANAGE_STAFF,
                 Grant::Groups {
-                    groups: Targets::Only(BTreeSet::from([staff.id])),
+                    targets: Targets::Only(BTreeSet::from([staff.id])),
                     access: BTreeSet::from([GroupAccess::ManageMembers, GroupAccess::View]),
                 },
                 &[admins.id],

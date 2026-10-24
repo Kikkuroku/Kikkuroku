@@ -5,6 +5,7 @@
 //! responses except where documented.
 
 mod authentication;
+mod authz;
 mod client;
 mod client_scope;
 mod credential;
@@ -36,6 +37,7 @@ pub use self::authentication::{
     ProviderKindRepresentation, ProviderRepresentation, RequiredActionChange,
     RequiredActionRepresentation, RequirementRepresentation, StepRepresentation, renumbered,
 };
+pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggregate_members};
 pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation, AppliedClient,
     BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientRepresentation,

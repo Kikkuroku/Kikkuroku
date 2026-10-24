@@ -1,4 +1,5 @@
 mod authentication;
+mod authz;
 mod client_scopes;
 mod clients;
 mod credentials;
@@ -70,6 +71,7 @@ fn api() -> Api {
         .merge(events::routes())
         .merge(keys::routes())
         .merge(authentication::routes())
+        .merge(authz::routes())
         .merge(organizations::routes())
         .merge(invitations::routes())
         .merge(groups::routes::<Organization>())

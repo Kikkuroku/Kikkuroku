@@ -294,8 +294,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       operator roles — the client with `view-`/`manage-` realm, clients, users, events and
       organizations, `realm-admin`, `impersonation`, the declared `query-*` roles, and the
       realms and tenants roles of admin realms exists; IdP roles are open
-- [ ] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
-      resource set, scopes, policies — model, contract, testkit, backends
+- [x] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
+      resource set, scopes, policies — model, contract, testkit, backends (also organizations,
+      explicit effects; admin API at `/policies` and `/permissions`)
 - [x] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
 - [x] Versions on configuration aggregates for `ETag`/`If-Match`, if decision 9 says so
       (fingerprints of the representations, checked in the writing transaction)

@@ -76,14 +76,14 @@ impl Admins {
 
 fn users(targets: Targets<UserId>, access: UserAccess) -> Grant {
     Grant::Users {
-        users: targets,
+        targets,
         access: BTreeSet::from([access]),
     }
 }
 
-fn members(groups: Targets<GroupId>, access: GroupAccess) -> Grant {
+fn members(targets: Targets<GroupId>, access: GroupAccess) -> Grant {
     Grant::Groups {
-        groups,
+        targets,
         access: BTreeSet::from([access]),
     }
 }
@@ -264,7 +264,7 @@ fn entities_of_other_types_decide_by_their_own_grants() {
         admins.permission(
             admins.alice,
             Grant::Clients {
-                clients: targets,
+                targets,
                 access: BTreeSet::from([ClientAccess::Manage]),
             },
             effect,

@@ -14,6 +14,7 @@ use crate::ids::{
 use crate::names::{PermissionName, PolicyName};
 
 /// Whether a policy's decision stands or is inverted.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Logic {
@@ -24,6 +25,7 @@ pub enum Logic {
 
 /// How the decisions of several policies combine into one. Without any decision, every
 /// strategy denies.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionStrategy {
@@ -37,6 +39,7 @@ pub enum DecisionStrategy {
 }
 
 /// Whether a role of a role rule must be held, or is one of those of which one suffices.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoleRequirement {
@@ -46,6 +49,7 @@ pub enum RoleRequirement {
 }
 
 /// Whether members of a group's subgroups count as its members for a group rule.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupReach {
@@ -56,6 +60,7 @@ pub enum GroupReach {
 }
 
 /// Inclusive bounds of a recurring part of the time (a month, an hour), first not after last.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Interval<T> {
     pub first: T,
@@ -69,7 +74,9 @@ impl<T: PartialOrd> Interval<T> {
 }
 
 /// When a time rule permits, in UTC: every bound that is set must hold.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct TimeWindow {
     pub not_before: Option<Timestamp>,
     pub not_on_or_after: Option<Timestamp>,
@@ -85,6 +92,7 @@ pub struct TimeWindow {
 }
 
 /// What a policy asks of who asks.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PolicyRule {
@@ -149,6 +157,7 @@ impl Policy {
 impl_realm_scoped!(Policy => Policy);
 
 /// Which entities of a type a permission is about.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Targets<I: Ord> {
@@ -168,6 +177,7 @@ impl<I: Ord> Targets<I> {
 }
 
 /// What a permission allows on users.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UserAccess {
@@ -181,6 +191,7 @@ pub enum UserAccess {
 
 /// What a permission allows on groups, and through them on their members (those of subgroups
 /// included).
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupAccess {
@@ -212,6 +223,7 @@ impl GroupAccess {
 }
 
 /// What a permission allows on clients.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClientAccess {
@@ -226,6 +238,7 @@ pub enum ClientAccess {
 }
 
 /// What a permission allows on roles.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoleAccess {
@@ -238,6 +251,7 @@ pub enum RoleAccess {
 }
 
 /// What a permission allows on organizations.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OrganizationAccess {
@@ -247,32 +261,34 @@ pub enum OrganizationAccess {
 
 /// The entities of one type a permission is about and what it allows on them; an access of
 /// another type cannot be expressed.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Grant {
     Users {
-        users: Targets<UserId>,
+        targets: Targets<UserId>,
         access: BTreeSet<UserAccess>,
     },
     Groups {
-        groups: Targets<GroupId>,
+        targets: Targets<GroupId>,
         access: BTreeSet<GroupAccess>,
     },
     Clients {
-        clients: Targets<ClientId>,
+        targets: Targets<ClientId>,
         access: BTreeSet<ClientAccess>,
     },
     Roles {
-        roles: Targets<RoleId>,
+        targets: Targets<RoleId>,
         access: BTreeSet<RoleAccess>,
     },
     Organizations {
-        organizations: Targets<OrganizationId>,
+        targets: Targets<OrganizationId>,
         access: BTreeSet<OrganizationAccess>,
     },
 }
 
 /// Whether a permission grants its access or refuses it.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Effect {

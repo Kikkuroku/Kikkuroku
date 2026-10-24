@@ -45,6 +45,12 @@ kc_model::violations! {
         Outdated = OUTDATED,
         /// An `If-Match` header that names no entity tags.
         NotAnEntityTag = NOT_AN_ENTITY_TAG,
+        /// An aggregate policy containing itself, directly or through others.
+        PolicyCycle = POLICY_CYCLE,
+        /// A policy an aggregate or a permission still names.
+        PolicyInUse = POLICY_IN_USE,
+        /// An interval of a time window whose first value comes after its last.
+        ReversedInterval = REVERSED_INTERVAL,
         MissingPassword = MISSING_PASSWORD,
         UnsupportedPasswordHash = UNSUPPORTED_PASSWORD_HASH,
         MissingCredentialLabel = MISSING_CREDENTIAL_LABEL,

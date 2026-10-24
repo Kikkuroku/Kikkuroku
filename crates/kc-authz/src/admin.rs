@@ -95,25 +95,22 @@ fn levels(request: &AccessRequest) -> Vec<Level<'_>> {
             access,
         } => user_levels(*user, lineage, *access),
         AccessRequest::Group { group, access } => owned(*group, *access, |grant| match grant {
-            Grant::Groups { groups, access } => Some((groups, access)),
+            Grant::Groups { targets, access } => Some((targets, access)),
             _ => None,
         }),
         AccessRequest::Client { client, access } => owned(*client, *access, |grant| match grant {
-            Grant::Clients { clients, access } => Some((clients, access)),
+            Grant::Clients { targets, access } => Some((targets, access)),
             _ => None,
         }),
         AccessRequest::Role { role, access } => owned(*role, *access, |grant| match grant {
-            Grant::Roles { roles, access } => Some((roles, access)),
+            Grant::Roles { targets, access } => Some((targets, access)),
             _ => None,
         }),
         AccessRequest::Organization {
             organization,
             access,
         } => owned(*organization, *access, |grant| match grant {
-            Grant::Organizations {
-                organizations,
-                access,
-            } => Some((organizations, access)),
+            Grant::Organizations { targets, access } => Some((targets, access)),
             _ => None,
         }),
     }
@@ -151,11 +148,11 @@ fn user_levels(user: UserId, lineage: &[BTreeSet<GroupId>], access: UserAccess) 
     let users = |all: bool| -> Level<'_> {
         Box::new(move |grant| match grant {
             Grant::Users {
-                users,
+                targets,
                 access: allowed,
             } => {
                 allowed.contains(&access)
-                    && match users {
+                    && match targets {
                         Targets::All => all,
                         Targets::Only(ids) => !all && ids.contains(&user),
                     }
@@ -167,7 +164,7 @@ fn user_levels(user: UserId, lineage: &[BTreeSet<GroupId>], access: UserAccess) 
         let groups = groups.clone();
         Box::new(move |grant| match grant {
             Grant::Groups {
-                groups: Targets::Only(ids),
+                targets: Targets::Only(ids),
                 access: allowed,
             } => gives(allowed) && !ids.is_disjoint(&groups),
             _ => false,
@@ -175,7 +172,7 @@ fn user_levels(user: UserId, lineage: &[BTreeSet<GroupId>], access: UserAccess) 
     };
     let any_group: Level<'_> = Box::new(move |grant| match grant {
         Grant::Groups {
-            groups: Targets::All,
+            targets: Targets::All,
             access: allowed,
         } => gives(allowed),
         _ => false,
