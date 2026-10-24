@@ -431,6 +431,10 @@ pub mod limit {
     };
     /// Attribute pairs in one user search.
     pub const MAX_ATTRIBUTE_FILTERS: usize = 16;
+    /// Users read at once while a listing keeps those fine-grained permissions show.
+    pub const SCAN_BATCH: u32 = 100;
+    /// Users a filtered listing reads for one page at most; the page may then be short.
+    pub const SCAN_BUDGET: usize = 1_000;
     pub const ATTRIBUTE_FILTERS: Range<usize> = Range::at_most(MAX_ATTRIBUTE_FILTERS);
     /// Longest time a rotated client secret stays valid.
     pub const MAX_SECRET_GRACE: Duration = days(30);

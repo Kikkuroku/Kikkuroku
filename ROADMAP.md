@@ -310,7 +310,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       operation → decision; tenant admins from the admin realm, operators from the system tenant
       (`PermissionAuthorizer`: roles first, then fine-grained permissions on single users,
       groups, clients and organizations; escalation-prone operations stay role-only)
-- [ ] Permission-filtered listings (e.g. users visible through managed groups)
+- [x] Permission-filtered listings (e.g. users visible through managed groups) — user queries
+      for `query-users` admins; offset listings of users, groups and clients keep needing view roles
 - [x] Admin events for every mutation (operation, resource path, optional representation,
       caller realm/client/user/IP) in the mutating transaction
 

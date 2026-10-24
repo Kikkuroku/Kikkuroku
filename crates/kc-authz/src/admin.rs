@@ -65,20 +65,48 @@ impl AdminPermissions {
         self.permissions.is_empty()
     }
 
-    /// The decision of the most specific permissions that cover `request` and apply to
-    /// `identity` (their policies permit it); a denial among them wins. `None` when no
-    /// permission does: the request is neither permitted nor refused by permissions.
-    pub fn decide(&self, identity: &Identity, request: &AccessRequest) -> Option<Decision> {
-        levels(request).iter().find_map(|level| {
-            let effects: Vec<Effect> = self
+    /// The permissions that apply to `identity`: those whose policies permit it.
+    pub fn applying_to(&self, identity: &Identity) -> Applicable<'_> {
+        Applicable {
+            permissions: self
                 .permissions
                 .iter()
-                .filter(|permission| level(&permission.grant))
                 .filter(|permission| {
                     self.policies
                         .decide(&permission.policies, permission.strategy, identity)
                         .permits()
                 })
+                .collect(),
+        }
+    }
+
+    /// What the permissions applying to `identity` decide about `request` (see
+    /// [`Applicable::decide`]).
+    pub fn decide(&self, identity: &Identity, request: &AccessRequest) -> Option<Decision> {
+        self.applying_to(identity).decide(request)
+    }
+}
+
+/// The permissions that apply to one admin, to decide any number of requests of theirs.
+#[derive(Debug, Clone)]
+pub struct Applicable<'a> {
+    permissions: Vec<&'a AdminPermission>,
+}
+
+impl Applicable<'_> {
+    pub fn is_empty(&self) -> bool {
+        self.permissions.is_empty()
+    }
+
+    /// The decision of the most specific permissions that cover `request`; a denial among them
+    /// wins. `None` when none does: the request is neither permitted nor refused by
+    /// permissions.
+    pub fn decide(&self, request: &AccessRequest) -> Option<Decision> {
+        levels(request).iter().find_map(|level| {
+            let effects: Vec<Effect> = self
+                .permissions
+                .iter()
+                .filter(|permission| level(&permission.grant))
                 .map(|permission| permission.effect)
                 .collect();
             (!effects.is_empty()).then(|| Decision::of(!effects.contains(&Effect::Deny)))

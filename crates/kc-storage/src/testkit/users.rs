@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use kc_model::realm::{EmailUsage, LoginSettings};
@@ -629,5 +629,49 @@ pub async fn user_queries(store: &dyn Store) {
         .await,
         Vec::<String>::new(),
         "holding nothing matches nobody"
+    );
+}
+
+mod membership_names {
+    pub(super) const TENANT: &str = "acme";
+    pub(super) const ALICE: &str = "alice";
+    pub(super) const BOB: &str = "bob";
+    pub(super) const CAROL: &str = "carol";
+    pub(super) const STAFF: &str = "staff";
+    pub(super) const LEADS: &str = "leads";
+}
+
+pub async fn memberships_in_bulk(store: &dyn Store) {
+    use membership_names::{ALICE, BOB, CAROL, LEADS, STAFF, TENANT};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let users = tx.users();
+    let alice = users.create(f.user(ALICE)).await.unwrap();
+    let bob = users.create(f.user(BOB)).await.unwrap();
+    let carol = users.create(f.user(CAROL)).await.unwrap();
+    let staff = tx.groups().create(f.group(STAFF)).await.unwrap();
+    let leads = tx.groups().create(f.group(LEADS)).await.unwrap();
+    users.join_group(f.realm, alice.id, staff.id).await.unwrap();
+    users.join_group(f.realm, alice.id, leads.id).await.unwrap();
+    users.join_group(f.realm, bob.id, staff.id).await.unwrap();
+    users.join_group(f.realm, carol.id, leads.id).await.unwrap();
+
+    let asked = BTreeSet::from([alice.id, bob.id, UserId::generate()]);
+    let memberships = users.memberships_of(f.realm, &asked).await.unwrap();
+    assert_eq!(
+        memberships,
+        BTreeMap::from([
+            (alice.id, BTreeSet::from([staff.id, leads.id])),
+            (bob.id, BTreeSet::from([staff.id])),
+        ]),
+        "only the users asked for that have memberships"
+    );
+    assert_eq!(
+        users
+            .memberships_of(f.realm, &BTreeSet::new())
+            .await
+            .unwrap(),
+        BTreeMap::new()
     );
 }

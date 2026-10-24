@@ -1,7 +1,8 @@
 //! What deciding fine-grained admin permissions needs to know, as a port to storage.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
+use std::iter;
 use std::pin::Pin;
 
 use async_trait::async_trait;
@@ -37,7 +38,20 @@ pub trait AuthorizationFacts: Send + Sync {
         &self,
         realm: RealmContext,
         user: UserId,
-    ) -> StorageResult<Vec<BTreeSet<GroupId>>>;
+    ) -> StorageResult<Vec<BTreeSet<GroupId>>> {
+        Ok(self
+            .lineages(realm, &BTreeSet::from([user]))
+            .await?
+            .remove(&user)
+            .unwrap_or_default())
+    }
+
+    /// The lineage of each of `users` that is in a group.
+    async fn lineages(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<BTreeSet<GroupId>>>>;
 }
 
 /// The facts as a transaction's storage holds them.
@@ -75,37 +89,92 @@ impl AuthorizationFacts for StoredFacts<'_> {
             .with_groups(groups, ancestors))
     }
 
-    async fn lineage(
+    async fn lineages(
         &self,
         realm: RealmContext,
-        user: UserId,
-    ) -> StorageResult<Vec<BTreeSet<GroupId>>> {
-        let direct = self.0.users().group_memberships(realm, user).await?;
-        levels(self.0, realm, Vec::new(), direct).await
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, Vec<BTreeSet<GroupId>>>> {
+        let memberships = self.0.users().memberships_of(realm, users).await?;
+        let direct: BTreeSet<GroupId> = memberships.values().flatten().copied().collect();
+        let parents = parent_links(self.0, realm, BTreeMap::new(), direct.clone(), direct).await?;
+        Ok(memberships
+            .into_iter()
+            .map(|(user, groups)| (user, lineage_of(groups, &parents)))
+            .collect())
     }
 }
 
-/// `levels` followed by `frontier` and the groups above it, each group at its nearest level.
-fn levels(
+/// `links` with the parent of every group of `frontier` and above, `seen` holding the groups
+/// already asked for.
+fn parent_links(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
-    levels: Vec<BTreeSet<GroupId>>,
+    links: BTreeMap<GroupId, GroupId>,
+    seen: BTreeSet<GroupId>,
     frontier: BTreeSet<GroupId>,
-) -> BoxFuture<'_, StorageResult<Vec<BTreeSet<GroupId>>>> {
+) -> BoxFuture<'_, StorageResult<BTreeMap<GroupId, GroupId>>> {
     Box::pin(async move {
         if frontier.is_empty() {
-            return Ok(levels);
+            return Ok(links);
         }
-        let seen: BTreeSet<GroupId> = levels.iter().flatten().chain(&frontier).copied().collect();
-        let parents = tx
+        let found: Vec<(GroupId, GroupId)> = tx
             .groups()
             .get_many(realm, &frontier)
             .await?
             .into_iter()
-            .filter_map(|group| group.parent_id)
+            .filter_map(|group| group.parent_id.map(|parent| (group.id, parent)))
+            .collect();
+        let next: BTreeSet<GroupId> = found
+            .iter()
+            .map(|(_, parent)| *parent)
             .filter(|parent| !seen.contains(parent))
             .collect();
-        let levels = levels.into_iter().chain([frontier]).collect();
-        self::levels(tx, realm, levels, parents).await
+        let seen = seen.into_iter().chain(next.iter().copied()).collect();
+        let links = links.into_iter().chain(found).collect();
+        parent_links(tx, realm, links, seen, next).await
     })
+}
+
+/// `groups` and the groups above them by distance, each group at its nearest level.
+pub fn lineage_of(
+    groups: BTreeSet<GroupId>,
+    parents: &BTreeMap<GroupId, GroupId>,
+) -> Vec<BTreeSet<GroupId>> {
+    iter::successors(Some((groups.clone(), groups)), |(seen, level)| {
+        let next: BTreeSet<GroupId> = level
+            .iter()
+            .filter_map(|group| parents.get(group))
+            .filter(|parent| !seen.contains(*parent))
+            .copied()
+            .collect();
+        (!next.is_empty()).then(|| (seen.union(&next).copied().collect(), next))
+    })
+    .map(|(_, level)| level)
+    .filter(|level| !level.is_empty())
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::GroupId;
+
+    use super::*;
+
+    #[test]
+    fn lineages_hold_each_group_at_its_nearest_distance() {
+        let (root, staff, leads) = (
+            GroupId::generate(),
+            GroupId::generate(),
+            GroupId::generate(),
+        );
+        let parents = BTreeMap::from([(leads, staff), (staff, root)]);
+        assert_eq!(
+            lineage_of(BTreeSet::from([leads, root]), &parents),
+            [BTreeSet::from([leads, root]), BTreeSet::from([staff])]
+        );
+        assert_eq!(
+            lineage_of(BTreeSet::new(), &parents),
+            Vec::<BTreeSet<GroupId>>::new()
+        );
+    }
 }

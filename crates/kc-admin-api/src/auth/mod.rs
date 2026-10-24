@@ -42,6 +42,8 @@ pub enum AdminArea {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AdminAction {
+    /// Searching the area; listings show what the actor may view.
+    Query(AdminArea),
     View(AdminArea),
     Manage(AdminArea),
 }

@@ -8,14 +8,17 @@ use super::{AdminAction, AdminArea};
 pub enum AdminRole {
     /// Every action in every area.
     RealmAdmin,
+    /// Searching users; listings show the users fine-grained permissions let the actor view.
+    QueryUsers,
     View(AdminArea),
     /// Includes viewing the area.
     Manage(AdminArea),
 }
 
 impl AdminRole {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::RealmAdmin,
+        Self::QueryUsers,
         Self::View(AdminArea::Realm),
         Self::Manage(AdminArea::Realm),
         Self::View(AdminArea::Clients),
@@ -36,6 +39,7 @@ impl AdminRole {
     pub const fn name(self) -> &'static str {
         match self {
             Self::RealmAdmin => role::REALM_ADMIN,
+            Self::QueryUsers => role::QUERY_USERS,
             Self::View(AdminArea::Realm) => role::VIEW_REALM,
             Self::Manage(AdminArea::Realm) => role::MANAGE_REALM,
             Self::View(AdminArea::Clients) => role::VIEW_CLIENTS,
@@ -56,7 +60,8 @@ impl AdminRole {
     /// The narrowest role granting `action`.
     pub const fn least_granting(action: AdminAction) -> Self {
         match action {
-            AdminAction::View(area) => Self::View(area),
+            AdminAction::Query(AdminArea::Users) => Self::QueryUsers,
+            AdminAction::Query(area) | AdminAction::View(area) => Self::View(area),
             AdminAction::Manage(area) => Self::Manage(area),
         }
     }
@@ -67,12 +72,17 @@ impl AdminRole {
 
     pub fn grants(self, action: AdminAction) -> bool {
         match (self, action) {
-            (Self::RealmAdmin, _) => true,
-            (Self::View(held), AdminAction::View(wanted)) => held == wanted,
-            (Self::Manage(held), AdminAction::View(wanted) | AdminAction::Manage(wanted)) => {
-                held == wanted
+            (Self::RealmAdmin, _) | (Self::QueryUsers, AdminAction::Query(AdminArea::Users)) => {
+                true
             }
-            (Self::View(_), AdminAction::Manage(_)) => false,
+            (Self::View(held), AdminAction::Query(wanted) | AdminAction::View(wanted))
+            | (
+                Self::Manage(held),
+                AdminAction::Query(wanted)
+                | AdminAction::View(wanted)
+                | AdminAction::Manage(wanted),
+            ) => held == wanted,
+            (Self::QueryUsers, _) | (Self::View(_), AdminAction::Manage(_)) => false,
         }
     }
 }
@@ -113,5 +123,19 @@ mod tests {
         assert!(view_realm.grants(AdminAction::View(AdminArea::Realm)));
         assert!(!view_realm.grants(AdminAction::Manage(AdminArea::Realm)));
         assert!(AdminRole::RealmAdmin.grants(AdminAction::Manage(AdminArea::Clients)));
+    }
+
+    #[test]
+    fn querying_users_is_part_of_viewing_them() {
+        let query_users = AdminAction::Query(AdminArea::Users);
+        assert!(AdminRole::QueryUsers.grants(query_users));
+        assert!(!AdminRole::QueryUsers.grants(AdminAction::View(AdminArea::Users)));
+        assert!(AdminRole::View(AdminArea::Users).grants(query_users));
+        assert!(AdminRole::Manage(AdminArea::Users).grants(query_users));
+        assert!(!AdminRole::View(AdminArea::Clients).grants(query_users));
+        assert_eq!(
+            AdminRole::least_granting(query_users),
+            AdminRole::QueryUsers
+        );
     }
 }

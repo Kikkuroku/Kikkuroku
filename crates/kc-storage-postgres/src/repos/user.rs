@@ -536,6 +536,43 @@ impl UserRepository for PgTenantTransaction {
         .await
     }
 
+    async fn memberships_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<GroupId>>> {
+        let scope = self.scope(realm, KIND)?;
+        self.read(KIND, async |conn| {
+            let rows =
+                select(&[UserGroupMemberships::UserId, UserGroupMemberships::GroupId])
+                    .cond_where(scoped::<UserGroupMemberships>(scope).add(
+                        col(UserGroupMemberships::UserId).is_in(users.iter().copied().map(uuid)),
+                    ))
+                    .to_owned()
+                    .fetch_all(conn)
+                    .await?;
+            let pairs: BTreeSet<(UserId, GroupId)> = rows
+                .iter()
+                .map(|row| {
+                    Ok((
+                        id(row, UserGroupMemberships::UserId)?,
+                        id(row, UserGroupMemberships::GroupId)?,
+                    ))
+                })
+                .collect::<OpResult<_>>()?;
+            let pairs: Vec<(UserId, GroupId)> = pairs.into_iter().collect();
+            Ok(pairs
+                .chunk_by(|first, second| first.0 == second.0)
+                .filter_map(|chunk| {
+                    chunk
+                        .first()
+                        .map(|(user, _)| (*user, chunk.iter().map(|(_, group)| *group).collect()))
+                })
+                .collect())
+        })
+        .await
+    }
+
     async fn group_memberships(
         &self,
         realm: RealmContext,

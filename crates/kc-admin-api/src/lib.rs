@@ -16,6 +16,7 @@ mod state;
 pub mod transfer;
 mod version;
 pub mod violation;
+mod visibility;
 pub mod vocabulary;
 
 pub use crate::auth::{
