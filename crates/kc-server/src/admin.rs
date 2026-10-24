@@ -97,7 +97,8 @@ struct Variable {
     default: String,
 }
 
-/// The admin API's OpenAPI document and Swagger UI, as far as the configuration asks for them.
+/// The admin API's OpenAPI document with the realm documents' JSON Schema, and Swagger UI, as
+/// far as the configuration asks for them.
 pub(crate) fn docs(state: &AppState) -> Router<AppState> {
     let config = state.config();
     if !(config.admin.openapi || config.admin.swagger_ui) {
@@ -125,10 +126,16 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
         other => other,
     }
     .to_string();
-    let openapi = Router::new().route(
-        paths::OPENAPI,
-        get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
-    );
+    let schema = kc_admin_api::transfer::document_schema().to_string();
+    let openapi = Router::new()
+        .route(
+            paths::OPENAPI,
+            get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], document) }),
+        )
+        .route(
+            paths::DOCUMENT_SCHEMA,
+            get(move || async move { ([(CONTENT_TYPE, media_type::JSON)], schema) }),
+        );
     if config.admin.swagger_ui {
         let page = kc_admin_api::swagger_ui(paths::OPENAPI);
         openapi.route(paths::SWAGGER_UI, get(move || async move { Html(page) }))

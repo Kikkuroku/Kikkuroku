@@ -230,6 +230,7 @@ impl KcRealmImport {
             .map(|user| user.user.into_document(user.roles.into_refs()?))
             .collect::<Result<Vec<UserDocument>, _>>()?;
         Ok(RealmDocument {
+            schema: None,
             version: FormatVersion::V1,
             realm,
             localization: BTreeMap::new(),

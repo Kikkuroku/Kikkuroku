@@ -17,6 +17,16 @@ API's representations, in which entities refer to each other by natural keys onl
 | No way to remove what a file no longer holds | `prune=true` deletes what earlier imports created and the document leaves out |
 | Imported ids kept from the export | ids derived from the realm and the natural key (UUID v5), so an import is repeatable and imported entities are recognised later |
 
+## Format
+
+Documents are JSON objects with `"version": 1`; unknown members are refused, so a typo never
+goes unnoticed. Their JSON Schema (2020-12) is generated from the document types with
+`schemars`: `kc-server schema` prints it, and the server serves it at
+`GET /admin/v1/realm-document.schema.json` next to the OpenAPI document (`admin.openapi`).
+Like the OpenAPI document it is not committed; releases attach it. A document may name it in
+`"$schema"` for editors; imports ignore that member and exports leave it out. Keycloak has no
+schema for its `RealmRepresentation` files.
+
 ## Exporting a realm
 
 `GET /admin/v1/realms/{realm}/document` answers the realm's document: the realm's settings and
@@ -140,7 +150,8 @@ Keycloak has `kc.sh export --realm … --users …` and `kc.sh import --file …
 and `start --import-realm` for the files in `data/import`, skipping realms that exist. Here:
 
 - `kc-server export --tenant T --realm R [--users] [--secrets] [--file F]` writes the realm's
-  document (standard output without `--file`), as `GET …/document` does.
+  document (standard output without `--file`), as `GET …/document` does; `kc-server schema`
+  prints the documents' JSON Schema.
 - `kc-server import --tenant T --file F [--strategy fail|skip|overwrite] [--prune] [--dry-run]`
   creates the realm the document names from the blueprint, or imports into it when it exists,
   as the admin endpoints do, and prints the report. Both run against the configured storage,
@@ -157,7 +168,7 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 
 ## Not done yet
 
-YAML documents and their JSON Schema, users exported and imported in pages, users' consents,
+YAML documents, users exported and imported in pages, users' consents,
 federated identities and second factors, realm settings beyond `RealmRepresentation` (and the
 realm's default client scopes), flows, organizations (with their links to identity providers),
 tenant export, and the compatibility profile's `partialImport` and `partial-export` on top of

@@ -399,7 +399,7 @@ Needs: M8 (representations).
       natural keys (client id, role name, group path, scope name), never internal ids — JSON
       version 1 with client scopes, roles, clients, groups, users, policies, permissions,
       identity providers and localized texts is done
-- [ ] JSON Schema generated from the types (`schemars`), published with the docs
+- [x] JSON Schema generated from the types (`schemars`), published with the docs
 - [ ] Export: configuration, optionally users (credential hashes, consents, links, memberships)
       streamed in pages; secrets excluded unless explicitly requested — configuration, users
       with password hashes, roles and memberships, and secret hashes on request are done;

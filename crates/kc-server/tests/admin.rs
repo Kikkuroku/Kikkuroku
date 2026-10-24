@@ -338,6 +338,15 @@ async fn the_openapi_document_and_swagger_ui_are_served_when_configured() {
                             "variables": {"tenant": {"default": "system"}}}])
     );
     assert!(document["paths"]["/admin/v1/realms/{realm}/clients"]["get"].is_object());
+    let (status, schema) = documented
+        .send(get("/admin/v1/realm-document.schema.json"))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(schema, kc_admin_api::transfer::document_schema());
+    let (status, _) = silent
+        .send(get("/admin/v1/realm-document.schema.json"))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _) = documented.send(get("/admin/v1/swagger-ui")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 

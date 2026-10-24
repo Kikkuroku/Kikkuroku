@@ -11,9 +11,11 @@ pub(crate) mod param {
     pub(crate) const ALIAS: &str = "alias";
 }
 
-/// The admin API's OpenAPI document and its Swagger UI, outside every tenant.
+/// The admin API's OpenAPI document, its Swagger UI and the JSON Schema of realm documents,
+/// outside every tenant.
 pub(crate) const OPENAPI: &str = "/admin/v1/openapi.json";
 pub(crate) const SWAGGER_UI: &str = "/admin/v1/swagger-ui";
+pub(crate) const DOCUMENT_SCHEMA: &str = "/admin/v1/realm-document.schema.json";
 
 /// Prefix of tenant routes in path resolution mode.
 pub(crate) const TENANT_SCOPE: &str = "/t/{tenant}";

@@ -7,6 +7,7 @@ mod document;
 mod export;
 mod plan;
 mod run;
+mod schema;
 mod snapshot;
 
 use schemars::JsonSchema;
@@ -16,7 +17,8 @@ pub use self::apply::{Target, apply};
 pub use self::document::{
     ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FormatVersion,
     GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret,
-    MapperDocument, PasswordDocument, PermissionDocument, PlainPassword, PolicyDocument,
+    IdentityProviderDocument, IdpMapperDocument, MapperDocument, PasswordDocument,
+    PermissionDocument, PlainPassword, PolicyDocument, ProviderAuthenticationDocument,
     RealmDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument, UserDocument,
 };
 pub use self::export::{
@@ -24,6 +26,7 @@ pub use self::export::{
 };
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
 pub use self::run::{ImportRun, Imported, Run, export_realm, import_into, import_new};
+pub use self::schema::document_schema;
 pub use self::snapshot::{GroupPath, RoleKey, ServiceAccount, Snapshot, group_paths};
 use crate::representation::RealmRepresentation;
 

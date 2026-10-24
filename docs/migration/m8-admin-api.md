@@ -540,7 +540,7 @@ configuration asks for them (`[admin]` in `KC_CONFIG`, or the environment):
 
 | Setting | Effect |
 |---------|--------|
-| `admin.openapi = true` (`KC_ADMIN__OPENAPI=true`) | `GET /admin/v1/openapi.json`: the OpenAPI 3.1 document, with every tenant's routes as its server (`{public_url}/t/{tenant}` in path mode, `{scheme}://{tenant}.{domain}` in host mode; the variable defaults to the system tenant) |
+| `admin.openapi = true` (`KC_ADMIN__OPENAPI=true`) | `GET /admin/v1/openapi.json`: the OpenAPI 3.1 document, with every tenant's routes as its server (`{public_url}/t/{tenant}` in path mode, `{scheme}://{tenant}.{domain}` in host mode; the variable defaults to the system tenant); and `GET /admin/v1/realm-document.schema.json`, the JSON Schema of realm documents (m9-export-import.md) |
 | `admin.swagger_ui = true` (`KC_ADMIN__SWAGGER_UI=true`) | also `GET /admin/v1/swagger-ui`: a static page loading `swagger-ui-dist` 5.17.14 from jsDelivr with subresource integrity, pointed at the document; the only HTML of the admin API, off by default and not needed for anything else |
 
 Both are outside every tenant and need no token; the operations themselves still need a bearer

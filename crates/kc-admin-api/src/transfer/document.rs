@@ -55,6 +55,9 @@ impl From<FormatVersion> for u32 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RealmDocument {
+    /// The JSON Schema the document follows, for editors; imports ignore it.
+    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     pub version: FormatVersion,
     pub realm: RealmRepresentation,
     /// The realm's texts by locale and message key, replacing the built-in ones.

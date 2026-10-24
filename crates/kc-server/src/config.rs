@@ -121,7 +121,8 @@ impl Default for ServerConfig {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AdminConfig {
-    /// Serve the admin API's OpenAPI document at `/admin/v1/openapi.json`.
+    /// Serve the admin API's OpenAPI document at `/admin/v1/openapi.json` and the JSON Schema of
+    /// realm documents at `/admin/v1/realm-document.schema.json`.
     pub openapi: bool,
     /// Serve Swagger UI for that document at `/admin/v1/swagger-ui`; serves the document too.
     pub swagger_ui: bool,
