@@ -1,12 +1,13 @@
 use std::collections::BTreeSet;
 
-use kc_model::vocabulary::admin_cli;
 use kc_model::vocabulary::management::{CLIENT_ID, role};
+use kc_model::vocabulary::{admin_cli, scope};
 use kc_model::{
     Client, ClientId, ClientIdentifier, GrantType, OidcSettings, RealmContext, RealmId, Role,
-    RoleId, RoleName,
+    RoleId, RoleName, ScopeBinding,
 };
 
+use super::scopes::built_in_scope;
 use super::{Administration, derivation_name};
 use crate::vocabulary::{id_namespace, separator};
 
@@ -146,8 +147,9 @@ pub(super) fn management(realm: RealmContext, administration: Administration) ->
 }
 
 /// The `admin-cli` client: public, device grant only, so administrators sign in from a terminal
-/// through their browser.
+/// through their browser; its tokens are for the admin API.
 pub(super) fn admin_cli(realm: RealmContext) -> Client {
+    let admin_api = built_in_scope(realm.realm_id(), scope::ADMIN_API);
     Client {
         name: Some(ADMIN_CLI_NAME.to_owned()),
         description: Some(ADMIN_CLI_DESCRIPTION.to_owned()),
@@ -161,5 +163,6 @@ pub(super) fn admin_cli(realm: RealmContext) -> Client {
             grant_types: BTreeSet::from([GrantType::DeviceCode]),
             ..OidcSettings::default()
         })
+        .with_scope(admin_api, ScopeBinding::Default)
     }
 }

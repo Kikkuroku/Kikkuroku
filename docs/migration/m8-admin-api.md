@@ -107,7 +107,15 @@ The caller's admin roles are read from storage on every request: the user's effe
 (`granted_roles`: everything with full scope, otherwise its role scope), filtered to the roles
 of the issuing realm's `realm-management` client. Keycloak reads them from the token's
 `resource_access` claim; here revoking a role takes effect immediately and does not depend on
-the client's mappers. The `admin-api` audience restriction of the roadmap is not enforced yet.
+the client's mappers.
+
+Tokens must be for the admin API: their `aud` must contain `admin-api`, or they are invalid
+(401). The built-in client scope `admin-api` adds that audience; it is no realm default, so
+applications never get it by default. `admin-cli` and the bootstrap admin client have it as a
+default scope, and automation clients get it when an administrator binds the scope to them.
+Keycloak's admin REST API takes any access token of the realm, so an application holding an
+administrator's token (a full-scope client the administrator signed in to) could call it; here
+it cannot unless it was given the scope.
 
 ## Authorization
 
@@ -357,4 +365,4 @@ they touch instead of landing in the system tenant.
   event queries.
 - `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge
   Patch for setting groups, keyset cursors, OpenAPI shaped for client generation, FGAP and
-  permission-filtered listings, the `admin-api` audience, password history.
+  permission-filtered listings, password history.

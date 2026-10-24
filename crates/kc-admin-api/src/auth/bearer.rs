@@ -5,7 +5,7 @@ use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
 use kc_core::effective_roles;
 use kc_crypto::UnverifiedJws;
-use kc_model::vocabulary::management;
+use kc_model::vocabulary::{audience, management};
 use kc_model::{
     ClientIdentifier, OrganizationAdmin, OrganizationId, Realm, RealmContext, RealmName,
     RoleContainer, Tenant, TenantAddress, Timestamp, UserId,
@@ -42,7 +42,8 @@ pub(crate) fn bearer_token(headers: &HeaderMap) -> Result<&str, AdminError> {
 
 /// Verifies `token` with the keys of the realm that issued it and loads the caller's admin
 /// roles. Accepted issuers are the addressed realm, its tenant's admin realm and the system
-/// tenant's admin realm; anything else is an invalid token.
+/// tenant's admin realm, and the token must be for the admin API (its `aud`); anything else is
+/// an invalid token.
 pub(crate) async fn authenticate(
     state: &AdminState,
     addressed: Addressed<'_>,
@@ -143,6 +144,9 @@ async fn verify(
         registry: &registry,
     };
     let active = active_access_token(&ctx, token).await?;
+    if !active.claims.aud.contains(audience::ADMIN_API) {
+        return Err(AdminError::invalid_token());
+    }
     let roles = admin_roles(tx, &realm, &active).await?;
     let organizations = match candidate.reach {
         Reach::Realm if active.client.full_scope_allowed => {

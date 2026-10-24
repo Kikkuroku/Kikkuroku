@@ -8,15 +8,15 @@ use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
-use kc_core::{built_in_client_role, default_keys, provision_tenant};
+use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::{UnverifiedJws, hash_secret};
 use kc_email::Email;
 use kc_email::testkit::RecordingSender;
 use kc_model::realm::{SmtpEncryption, SmtpSettings};
-use kc_model::vocabulary::management;
+use kc_model::vocabulary::{management, scope};
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm, RealmId,
-    StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
+    RealmContext, RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
 };
 use kc_server::config::StorageConfig;
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
@@ -39,6 +39,25 @@ struct Server {
 
 /// `acme/main` with mail settings, organizations, the client `app` and the confidential client
 /// `automation` whose service account is a realm admin.
+/// A confidential client for the admin API, using the client credentials grant.
+fn automation_client(ctx: RealmContext) -> Client {
+    Client::new(ClientId::generate(), ctx, AUTOMATION.parse().unwrap())
+        .with_oidc(OidcSettings {
+            grant_types: BTreeSet::from([GrantType::ClientCredentials]),
+            ..OidcSettings::default()
+        })
+        .with_scope(
+            built_in_scope(ctx.realm_id(), scope::ADMIN_API),
+            ScopeBinding::Default,
+        )
+        .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+            StoredSecret {
+                hash: hash_secret(SECRET),
+                expires_at: None,
+            },
+        )))
+}
+
 async fn server() -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let now = Utc::now();
@@ -88,23 +107,7 @@ async fn server() -> Server {
         )
         .await
         .unwrap();
-    let automation = tx
-        .clients()
-        .create(
-            Client::new(ClientId::generate(), ctx, AUTOMATION.parse().unwrap())
-                .with_oidc(OidcSettings {
-                    grant_types: BTreeSet::from([GrantType::ClientCredentials]),
-                    ..OidcSettings::default()
-                })
-                .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
-                    StoredSecret {
-                        hash: hash_secret(SECRET),
-                        expires_at: None,
-                    },
-                ))),
-        )
-        .await
-        .unwrap();
+    let automation = tx.clients().create(automation_client(ctx)).await.unwrap();
     let account = tx
         .users()
         .create(

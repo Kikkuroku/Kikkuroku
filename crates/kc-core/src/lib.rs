@@ -14,6 +14,7 @@ mod vocabulary;
 
 pub use blueprint::{
     Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
+    built_in_scope,
 };
 pub use brute_force::{Factor, Verdict, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};

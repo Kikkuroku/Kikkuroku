@@ -542,7 +542,7 @@ async fn client_scopes_are_managed_with_the_realm() {
         .iter()
         .map(|s| s["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["acr", "address", "api"]);
+    assert_eq!(names, ["acr", "address", "admin-api"]);
     assert_eq!(page.body["next"], 3);
 
     let bad_name = harness
