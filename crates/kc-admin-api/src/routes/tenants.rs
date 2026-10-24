@@ -18,7 +18,9 @@ use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
-use crate::representation::{NewTenant, TenantAdmin, TenantRepresentation};
+use crate::representation::{
+    NewTenant, ServerInfoRepresentation, TenantAdmin, TenantRepresentation,
+};
 use crate::request::{Change, ManageTenants, OperatorRequest, ViewTenants};
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
@@ -32,6 +34,14 @@ struct TenantPath {
 
 pub(super) fn routes() -> Api {
     Api::new(tag::TENANTS)
+        .route(
+            &tenant_route(&[segment::SERVER_INFO]),
+            get(
+                server_info,
+                Doc::new("What the installation runs and supports")
+                    .ok::<ServerInfoRepresentation>(),
+            ),
+        )
         .route(
             &tenant_route(&[segment::TENANTS]),
             get(
@@ -70,6 +80,14 @@ pub(super) fn routes() -> Api {
                 Doc::new("Delete a tenant with everything it holds").no_content(),
             ),
         )
+}
+
+async fn server_info(
+    request: OperatorRequest<ViewTenants>,
+) -> Result<Json<ServerInfoRepresentation>, AdminError> {
+    let info = ServerInfoRepresentation::of(request.state.authenticators());
+    request.close().await?;
+    Ok(Json(info))
 }
 
 /// The installation's tenants, by name.

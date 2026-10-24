@@ -9,6 +9,7 @@ mod groups;
 mod initial_access;
 mod invitations;
 mod keys;
+mod localization;
 mod login_failures;
 mod memberships;
 mod organizations;
@@ -70,6 +71,7 @@ fn api() -> Api {
         .merge(memberships::routes::<Realm>())
         .merge(events::routes())
         .merge(keys::routes())
+        .merge(localization::routes())
         .merge(authentication::routes())
         .merge(authz::routes())
         .merge(organizations::routes())

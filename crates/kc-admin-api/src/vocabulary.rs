@@ -54,6 +54,8 @@ pub mod segment {
     pub const VALIDATE: &str = "validate";
     pub const POLICIES: &str = "policies";
     pub const PERMISSIONS: &str = "permissions";
+    pub const LOCALIZATION: &str = "localization";
+    pub const SERVER_INFO: &str = "server-info";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
@@ -88,6 +90,8 @@ pub mod capture {
     pub const ROLE: &str = "{role}";
     pub const COMPOSITE: &str = "{composite}";
     pub const SUPERVISED: &str = "{supervised}";
+    pub const LOCALE: &str = "{locale}";
+    pub const MESSAGE: &str = "{message}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
     pub const CREDENTIAL: &str = "{credential}";
@@ -113,6 +117,8 @@ pub mod capture {
 
 /// JSON members named in field errors.
 pub mod field {
+    pub const TEXTS: &str = "texts";
+    pub const TEXT: &str = "text";
     pub const NAME: &str = "name";
     pub const CLIENT_SCOPES: &str = "clientScopes";
     pub const GROUPS: &str = "groups";
@@ -234,6 +240,7 @@ pub mod tag {
     pub const ORGANIZATIONS: &str = "organizations";
     pub const TENANTS: &str = "tenants";
     pub const PERMISSIONS: &str = "fine-grained permissions";
+    pub const LOCALIZATION: &str = "localization";
 }
 
 /// JSON members of policies and admin permissions named in field errors.
@@ -458,6 +465,14 @@ pub mod limit {
     pub const DAYS_OF_MONTH: Range<u32> = Range::between(1, 31);
     pub const HOURS: Range<u32> = Range::between(0, 23);
     pub const MINUTES: Range<u32> = Range::between(0, 59);
+    pub const MAX_MESSAGE_KEY_CHARS: usize = 255;
+    pub const MAX_MESSAGE_TEXT_CHARS: usize = 10_000;
+    pub const MAX_MESSAGES: usize = 5_000;
+    /// Keys of localized texts.
+    pub const MESSAGE_KEY: Length = Length::new(Range::at_most(MAX_MESSAGE_KEY_CHARS));
+    pub const MESSAGE_TEXT: Length = Length::new(Range::at_most(MAX_MESSAGE_TEXT_CHARS));
+    /// Localized texts of one locale.
+    pub const MESSAGES: Range<usize> = Range::at_most(MAX_MESSAGES);
 }
 
 pub mod media_type {

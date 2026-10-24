@@ -350,7 +350,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Keys: public parts, generate, rotate, disable, delete
 - [x] Events: query login events (kind, client, user, time range) and admin events (operation,
       resource, actor, time range) behind `view-events`, event settings; no IP filter
-- [ ] Localization texts per locale; server info for operators (providers, algorithms)
+- [x] Localization texts per locale; server info for operators (providers, algorithms)
 - [x] Tenant API (operators): create, suspend, delete with full purge, list; custom domains
       (host → tenant)
 - [x] Bootstrap: tenant provisioning creates the admin realm and the first tenant admin
@@ -360,8 +360,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Authorization matrix: every endpoint × role → expected status; cross-tenant and
       cross-realm ids answer 404
 - [x] Responses validated against the generated OpenAPI in integration tests
-- [ ] `docs/migration/m8-admin-api.md` (resource map, FGAP differences) — resource map,
-      authentication and authorization are written; FGAP comes with the permissions
+- [x] `docs/migration/m8-admin-api.md` (resource map, FGAP differences)
 - [x] `realm-admin` composite includes `impersonation`, `view-events`/`manage-events` and the
       `query-*` roles (declared; they grant nothing until their endpoints and FGAP land)
 - [x] Structured password policy violations (message key + parameters) when setting passwords
