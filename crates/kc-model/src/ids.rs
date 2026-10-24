@@ -102,6 +102,8 @@ define_ids! {
     EventId;
     /// An authorization policy of a realm.
     PolicyId;
+    /// A fine-grained admin permission of a realm.
+    AdminPermissionId;
 }
 
 #[cfg(test)]

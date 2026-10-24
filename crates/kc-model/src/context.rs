@@ -85,6 +85,7 @@ pub enum EntityKind {
     AdminEvent,
     AuthenticationSession,
     Policy,
+    AdminPermission,
 }
 
 impl fmt::Display for EntityKind {
@@ -120,6 +121,7 @@ impl fmt::Display for EntityKind {
             Self::AdminEvent => "admin event",
             Self::AuthenticationSession => "authentication session",
             Self::Policy => "policy",
+            Self::AdminPermission => "admin permission",
         })
     }
 }

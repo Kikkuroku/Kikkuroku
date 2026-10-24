@@ -4,14 +4,15 @@ use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmId, TenantContext, TenantScoped};
 use kc_storage::{
-    AuthenticationFlowRepository, AuthenticationSessionRepository, ClientInitialAccessRepository,
-    ClientRepository, ClientScopeRepository, ClientSessionRepository, ComponentRepository,
-    CredentialRepository, EventRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
-    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
-    RoleRepository, SingleUseRepository, StorageError, StorageResult, TenantTransaction,
-    UserConsentRepository, UserRepository, UserSessionRepository,
+    AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
+    ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
+    ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
+    FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
+    IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
+    OrganizationInvitationRepository, OrganizationRepository, PolicyRepository, RealmRepository,
+    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    StorageError, StorageResult, TenantTransaction, UserConsentRepository, UserRepository,
+    UserSessionRepository,
 };
 
 use crate::atomic::transition;
@@ -211,6 +212,14 @@ impl TenantTransaction for MemoryTenantTransaction {
     }
 
     fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository {
+        self
+    }
+
+    fn policies(&self) -> &dyn PolicyRepository {
+        self
+    }
+
+    fn admin_permissions(&self) -> &dyn AdminPermissionRepository {
         self
     }
 

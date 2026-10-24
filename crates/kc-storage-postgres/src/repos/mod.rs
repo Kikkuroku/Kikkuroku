@@ -1,5 +1,6 @@
 mod authentication;
 mod authentication_session;
+mod authz;
 mod client;
 mod client_scope;
 mod component;

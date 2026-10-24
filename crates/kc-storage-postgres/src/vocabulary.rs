@@ -65,7 +65,7 @@ pub(crate) mod detail {
 pub(crate) mod referenced {
     use kc_model::EntityKind;
 
-    pub(crate) const LABELS: [(&str, EntityKind); 13] = [
+    pub(crate) const LABELS: [(&str, EntityKind); 15] = [
         ("tenant", EntityKind::Tenant),
         ("realm", EntityKind::Realm),
         ("client", EntityKind::Client),
@@ -79,6 +79,8 @@ pub(crate) mod referenced {
         ("authentication_flow", EntityKind::AuthenticationFlow),
         ("component", EntityKind::Component),
         ("user_session", EntityKind::UserSession),
+        ("policy", EntityKind::Policy),
+        ("admin_permission", EntityKind::AdminPermission),
     ];
 }
 

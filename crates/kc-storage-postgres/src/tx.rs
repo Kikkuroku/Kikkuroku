@@ -3,15 +3,15 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId};
 use kc_storage::{
-    AuthenticationFlowRepository, AuthenticationSessionRepository, ClientInitialAccessRepository,
-    ClientRepository, ClientScopeRepository, ClientSessionRepository, ComponentRepository,
-    CredentialRepository, EventRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
-    OrganizationRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
-    RoleRepository, SingleUseRepository, StorageError, StorageResult, SystemTransaction,
-    TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
-    UserSessionRepository,
+    AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
+    ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
+    ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
+    FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
+    IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
+    OrganizationInvitationRepository, OrganizationRepository, PolicyRepository, RealmRepository,
+    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    StorageError, StorageResult, SystemTransaction, TenantRepository, TenantTransaction,
+    UserConsentRepository, UserRepository, UserSessionRepository,
 };
 use sea_query::{Condition, SelectStatement};
 use sqlx::PgConnection;
@@ -254,6 +254,14 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository {
+        self
+    }
+
+    fn policies(&self) -> &dyn PolicyRepository {
+        self
+    }
+
+    fn admin_permissions(&self) -> &dyn AdminPermissionRepository {
         self
     }
 
