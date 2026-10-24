@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Utc;
 use kc_crypto::PasswordHashing;
+use kc_model::authz::{DecisionStrategy, PolicyRule};
 use kc_model::validation::{Refusals, Validated};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
@@ -30,6 +31,9 @@ fn snapshot() -> Snapshot {
         users: BTreeMap::new(),
         service_accounts: BTreeMap::new(),
         enabled_actions: BTreeSet::from([UPDATE_PASSWORD.parse().unwrap()]),
+        organizations: BTreeMap::new(),
+        policies: BTreeMap::new(),
+        permissions: BTreeMap::new(),
     }
 }
 
@@ -117,6 +121,40 @@ fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
         Step::DeleteClient(_) | Step::DeleteRole(_) | Step::DeleteClientScope(_) => {
             store_deletion(snapshot, step)
         }
+        Step::CreatePolicy(policy) | Step::UpdatePolicy(policy) => {
+            let mut policies = snapshot.policies.clone();
+            policies.insert(policy.name.clone(), policy.clone());
+            Snapshot {
+                policies,
+                ..snapshot
+            }
+        }
+        Step::CreatePermission(permission) | Step::UpdatePermission(permission) => {
+            let mut permissions = snapshot.permissions.clone();
+            permissions.insert(permission.name.clone(), permission.clone());
+            Snapshot {
+                permissions,
+                ..snapshot
+            }
+        }
+        Step::DeletePolicy(id) => Snapshot {
+            policies: snapshot
+                .policies
+                .iter()
+                .filter(|(_, policy)| policy.id != *id)
+                .map(|(name, policy)| (name.clone(), policy.clone()))
+                .collect(),
+            ..snapshot
+        },
+        Step::DeletePermission(id) => Snapshot {
+            permissions: snapshot
+                .permissions
+                .iter()
+                .filter(|(_, permission)| permission.id != *id)
+                .map(|(name, permission)| (name.clone(), permission.clone()))
+                .collect(),
+            ..snapshot
+        },
         Step::CreateCredential(_) | Step::SetPassword { .. } | Step::JoinGroup { .. } => snapshot,
     }
 }
@@ -245,6 +283,12 @@ fn outline(steps: &[Step]) -> Vec<String> {
             Step::DeleteClient(_) => "delete client".to_owned(),
             Step::DeleteRole(_) => "delete role".to_owned(),
             Step::DeleteClientScope(_) => "delete scope".to_owned(),
+            Step::CreatePolicy(policy) => format!("create policy {}", policy.name),
+            Step::UpdatePolicy(policy) => format!("update policy {}", policy.name),
+            Step::CreatePermission(permission) => format!("create permission {}", permission.name),
+            Step::UpdatePermission(permission) => format!("update permission {}", permission.name),
+            Step::DeletePermission(_) => "delete permission".to_owned(),
+            Step::DeletePolicy(_) => "delete policy".to_owned(),
         })
         .collect()
 }
@@ -758,4 +802,127 @@ fn references_to_deleted_entities_are_refused() {
     )
     .unwrap_err();
     assert_eq!(fields(&errors), ["roles[0].composites"]);
+}
+
+/// `shop` with policies over its user and groups, and permissions they select admins for.
+fn governed() -> Value {
+    let mut governed = shop();
+    governed["policies"] = json!([
+        {"name": "auditors", "rule": {"users": ["jane"]}},
+        {"name": "both", "rule": {"aggregate": {"policies": ["auditors", "staff-members"]}}},
+        {"name": "staff-members", "rule": {"groups": {"/staff": "subtree"}}},
+    ]);
+    governed["permissions"] = json!([
+        {"name": "audit-staff",
+         "grant": {"groups": {"targets": {"subtrees": ["/staff"]}, "access": ["view_members"]}},
+         "policies": ["both"]},
+        {"name": "web-roles",
+         "grant": {"roles": {"targets": {"only": [{"client": "web", "name": "editor"}]},
+                             "access": ["map_role"]}},
+         "policies": ["auditors"]},
+    ]);
+    governed
+}
+
+#[test]
+fn policies_and_permissions_come_last_and_aggregates_are_linked_once_their_members_exist() {
+    let plan = planned(&governed(), &snapshot(), ImportStrategy::Fail).unwrap();
+    let outline = outline(&plan.steps);
+    assert_eq!(
+        outline[outline.len() - 6..],
+        [
+            "create policy auditors",
+            "create policy both",
+            "create policy staff-members",
+            "update policy both",
+            "create permission audit-staff",
+            "create permission web-roles",
+        ]
+    );
+    let created: BTreeMap<String, Policy> = plan
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::CreatePolicy(policy) | Step::UpdatePolicy(policy) => {
+                Some((policy.name.to_string(), policy.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        created["both"].rule,
+        PolicyRule::Aggregate {
+            policies: BTreeSet::from([created["auditors"].id, created["staff-members"].id]),
+            strategy: DecisionStrategy::default(),
+        }
+    );
+    let jane = plan
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Step::CreateUser(user) if user.username.as_str() == "jane" => Some(user.id),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        created["auditors"].rule,
+        PolicyRule::Users(BTreeSet::from([jane]))
+    );
+}
+
+#[test]
+fn policies_and_permissions_name_only_what_exists() {
+    let mut document = shop();
+    document["policies"] = json!([{"name": "ghosts", "rule": {"users": ["nobody"]}}]);
+    document["permissions"] = json!([
+        {"name": "elsewhere",
+         "grant": {"organizations": {"targets": {"only": ["acme"]}, "access": ["view"]}},
+         "policies": ["missing"]},
+    ]);
+    let errors = planned(&document, &snapshot(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(
+        fields(&errors),
+        [
+            "policies[0].rule.users",
+            "permissions[0].grant.organizations.targets",
+            "permissions[0].policies",
+        ]
+    );
+}
+
+#[test]
+fn aggregates_must_not_contain_themselves() {
+    let mut document = shop();
+    document["policies"] = json!([
+        {"name": "first", "rule": {"aggregate": {"policies": ["second"]}}},
+        {"name": "second", "rule": {"aggregate": {"policies": ["first"]}}},
+    ]);
+    let errors = planned(&document, &snapshot(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(fields(&errors), ["policies"]);
+}
+
+#[test]
+fn pruning_deletes_permissions_then_aggregates_then_their_members() {
+    let held = holding(&governed());
+    let plan = pruned(&shop(), &held, ImportStrategy::Overwrite);
+    let deletions: Vec<Step> = plan
+        .steps
+        .iter()
+        .filter(|step| matches!(step, Step::DeletePermission(_) | Step::DeletePolicy(_)))
+        .cloned()
+        .collect();
+    let policy = |name: &str| held.policies[&name.parse::<PolicyName>().unwrap()].id;
+    let position = |id| {
+        deletions
+            .iter()
+            .position(|step| *step == Step::DeletePolicy(id))
+            .unwrap()
+    };
+    assert!(matches!(
+        deletions.as_slice(),
+        [Step::DeletePermission(_), Step::DeletePermission(_), ..]
+    ));
+    assert!(position(policy("both")) < position(policy("auditors")));
+    assert!(position(policy("both")) < position(policy("staff-members")));
+    assert_eq!(deletions.len(), 5);
 }

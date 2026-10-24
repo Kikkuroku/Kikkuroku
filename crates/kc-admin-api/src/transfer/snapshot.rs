@@ -1,14 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::{TryStreamExt, stream};
+use kc_model::authz::{AdminPermission, Policy, Targets};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    Alias, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName, Realm, Role,
-    RoleContainer, RoleId, RoleName, ScopeName, UserId, Username,
+    Alias, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName, OrganizationId,
+    PermissionName, PolicyName, Realm, RealmContext, Role, RoleContainer, RoleId, RoleName,
+    ScopeName, UserId, Username,
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction};
 
-use super::document::RealmDocument;
+use super::document::{GrantDocument, RealmDocument, RuleDocument};
 
 /// A group by the names from the root down to it.
 pub type GroupPath = Vec<GroupName>;
@@ -31,6 +33,9 @@ pub struct Snapshot {
     pub service_accounts: BTreeMap<ClientId, ServiceAccount>,
     /// Aliases of the realm's enabled required actions.
     pub enabled_actions: BTreeSet<Alias>,
+    pub organizations: BTreeMap<Alias, OrganizationId>,
+    pub policies: BTreeMap<PolicyName, Policy>,
+    pub permissions: BTreeMap<PermissionName, AdminPermission>,
 }
 
 /// A client's service account with the roles granted to it directly.
@@ -79,7 +84,7 @@ impl Snapshot {
             })
             .await?;
         let groups = group_paths(tx.groups().search(ctx, "", Page::ALL).await?);
-        let users = stream::iter(document.users.iter().map(|user| Ok(&user.username)))
+        let users = stream::iter(named_users(document).map(Ok))
             .and_then(|username| async move {
                 let user = tx.users().get_by_username(ctx, username).await?;
                 Ok(user.map(|user| (user.username, user.id)))
@@ -116,6 +121,7 @@ impl Snapshot {
             .filter(|action| action.enabled)
             .map(|action| action.alias)
             .collect();
+        let (organizations, policies, permissions) = authorization(tx, ctx).await?;
         Ok(Self {
             realm,
             scopes,
@@ -125,8 +131,76 @@ impl Snapshot {
             users,
             service_accounts,
             enabled_actions,
+            organizations,
+            policies,
+            permissions,
         })
     }
+}
+
+/// The realm's organizations by alias, which permissions may name, and its policies and
+/// permissions by name.
+async fn authorization(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+) -> StorageResult<(
+    BTreeMap<Alias, OrganizationId>,
+    BTreeMap<PolicyName, Policy>,
+    BTreeMap<PermissionName, AdminPermission>,
+)> {
+    let organizations = tx
+        .organizations()
+        .search(ctx, None, Page::ALL)
+        .await?
+        .into_iter()
+        .map(|organization| (organization.alias, organization.id))
+        .collect();
+    let policies = tx
+        .policies()
+        .list(ctx)
+        .await?
+        .into_iter()
+        .map(|policy| (policy.name.clone(), policy))
+        .collect();
+    let permissions = tx
+        .admin_permissions()
+        .list(ctx)
+        .await?
+        .into_iter()
+        .map(|permission| (permission.name.clone(), permission))
+        .collect();
+    Ok((organizations, policies, permissions))
+}
+
+/// The users `document` names: its own and those its policies and permissions are about.
+fn named_users(document: &RealmDocument) -> impl Iterator<Item = &Username> {
+    let ruled = document
+        .policies
+        .iter()
+        .filter_map(|policy| match &policy.rule {
+            RuleDocument::Users(users) => Some(users),
+            _ => None,
+        })
+        .flatten();
+    let granted = document
+        .permissions
+        .iter()
+        .filter_map(|permission| match &permission.grant {
+            GrantDocument::Users {
+                targets: Targets::Only(users),
+                ..
+            } => Some(users),
+            _ => None,
+        })
+        .flatten();
+    let named: BTreeSet<&Username> = document
+        .users
+        .iter()
+        .map(|user| &user.username)
+        .chain(ruled)
+        .chain(granted)
+        .collect();
+    named.into_iter()
 }
 
 /// `/a/b`.

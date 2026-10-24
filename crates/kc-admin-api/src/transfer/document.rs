@@ -1,8 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use kc_model::authz::{
+    ClientAccess, DecisionStrategy, Effect, GroupAccess, GroupReach, Logic, OrganizationAccess,
+    RoleAccess, Targets, TimeWindow, UserAccess,
+};
 use kc_model::{
-    Alias, Attributes, ClientIdentifier, GroupName, MapperName, ProvidedSecret, RoleName,
-    ScopeName, Secret, SecretHash, Username,
+    Alias, Attributes, ClientIdentifier, GroupName, MapperName, PermissionName, PolicyName,
+    ProvidedSecret, RoleName, ScopeName, Secret, SecretHash, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -62,6 +66,12 @@ pub struct RealmDocument {
     pub groups: Vec<GroupDocument>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub users: Vec<UserDocument>,
+    /// Authorization policies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub policies: Vec<PolicyDocument>,
+    /// Fine-grained admin permissions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<PermissionDocument>,
 }
 
 /// A role by natural key: a realm role, or a role of the client `client`.
@@ -323,4 +333,94 @@ pub struct PlainPassword {
     pub value: Secret,
     #[serde(default)]
     pub temporary: bool,
+}
+
+/// An authorization policy; its rule names what it is about by natural key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PolicyDocument {
+    pub name: PolicyName,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub logic: Logic,
+    pub rule: RuleDocument,
+}
+
+/// What a policy decides on, by natural key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum RuleDocument {
+    /// The asking user is one of these.
+    Users(BTreeSet<Username>),
+    /// The asking client is one of these.
+    Clients(BTreeSet<ClientIdentifier>),
+    /// Every required role is held, and at least one of all of them.
+    Roles {
+        #[serde(default, skip_serializing_if = "RoleRefs::is_empty")]
+        required: RoleRefs,
+        #[serde(default, skip_serializing_if = "RoleRefs::is_empty")]
+        optional: RoleRefs,
+    },
+    /// The asking user belongs to one of these groups, by path.
+    Groups(BTreeMap<String, GroupReach>),
+    Time(TimeWindow),
+    /// Other policies of the document or the realm, by name, combined.
+    Aggregate {
+        policies: BTreeSet<PolicyName>,
+        #[serde(default)]
+        strategy: DecisionStrategy,
+    },
+}
+
+/// A fine-grained admin permission; its grant and policies by natural key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PermissionDocument {
+    pub name: PermissionName,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub grant: GrantDocument,
+    #[serde(default)]
+    pub effect: Effect,
+    pub policies: BTreeSet<PolicyName>,
+    #[serde(default)]
+    pub strategy: DecisionStrategy,
+}
+
+/// The entities of one type a permission is about, by natural key, and what it allows on them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum GrantDocument {
+    Users {
+        targets: Targets<Username>,
+        access: BTreeSet<UserAccess>,
+    },
+    /// Groups by path.
+    Groups {
+        targets: GroupTargetsDocument,
+        access: BTreeSet<GroupAccess>,
+    },
+    Clients {
+        targets: Targets<ClientIdentifier>,
+        access: BTreeSet<ClientAccess>,
+    },
+    Roles {
+        targets: Targets<RoleRef>,
+        access: BTreeSet<RoleAccess>,
+    },
+    /// Organizations by alias; they are not part of documents, so the realm must hold them.
+    Organizations {
+        targets: Targets<Alias>,
+        access: BTreeSet<OrganizationAccess>,
+    },
+}
+
+/// Groups by path: every group, these groups, or these groups and everything below them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupTargetsDocument {
+    All,
+    Only(BTreeSet<String>),
+    Subtrees(BTreeSet<String>),
 }

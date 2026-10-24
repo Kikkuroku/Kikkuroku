@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use kc_model::authz::{Policy, PolicyRule};
 use kc_model::{
-    ClientId, ClientIdentifier, ClientScopeId, GroupId, RoleContainer, RoleId, RoleName, ScopeName,
+    AdminPermissionId, ClientId, ClientIdentifier, ClientScopeId, GroupId, PermissionName,
+    PolicyId, PolicyName, RoleContainer, RoleId, RoleName, ScopeName,
 };
 
 use super::{Entry, ImportPolicy, ImportStrategy, Pruning, Step, display_path, ids};
@@ -19,6 +21,8 @@ pub(super) struct Leftovers {
     roles: BTreeMap<RoleKey, RoleId>,
     /// Groups whose subgroups are all deleted too.
     groups: BTreeMap<GroupPath, GroupId>,
+    policies: BTreeMap<PolicyName, Policy>,
+    permissions: BTreeMap<PermissionName, AdminPermissionId>,
 }
 
 impl Leftovers {
@@ -33,6 +37,8 @@ impl Leftovers {
                     .chain(client_roles(document, snapshot, policy.strategy))
                     .collect(),
                 groups: groups(document, snapshot, policy.strategy),
+                policies: policies(document, snapshot),
+                permissions: permissions(document, snapshot),
             },
         }
     }
@@ -58,6 +64,10 @@ impl Leftovers {
         !self.groups.contains_key(path)
     }
 
+    pub(super) fn keeps_policy(&self, name: &PolicyName) -> bool {
+        !self.policies.contains_key(name)
+    }
+
     pub(super) fn entries(&self) -> Vec<Entry> {
         let scopes = self
             .scopes
@@ -73,11 +83,34 @@ impl Leftovers {
         let groups = self.groups.keys().map(|path| Entry::Group {
             path: display_path(path),
         });
-        scopes.chain(roles).chain(clients).chain(groups).collect()
+        let policies = self
+            .policies
+            .keys()
+            .map(|name| Entry::Policy { name: name.clone() });
+        let permissions = self
+            .permissions
+            .keys()
+            .map(|name| Entry::Permission { name: name.clone() });
+        scopes
+            .chain(roles)
+            .chain(clients)
+            .chain(groups)
+            .chain(policies)
+            .chain(permissions)
+            .collect()
     }
 
-    /// The deletions; subgroups and the roles and service accounts of clients go along.
+    /// The deletions: permissions, then policies, aggregates before what they combine; then
+    /// groups with their subgroups, clients with their roles and service accounts, roles and
+    /// scopes.
     pub(super) fn steps(&self) -> Vec<Step> {
+        let permissions = self
+            .permissions
+            .values()
+            .map(|id| Step::DeletePermission(*id));
+        let policies = outermost_first(&self.policies)
+            .into_iter()
+            .map(Step::DeletePolicy);
         let groups = self
             .groups
             .iter()
@@ -86,8 +119,69 @@ impl Leftovers {
         let clients = self.clients.values().map(|id| Step::DeleteClient(*id));
         let roles = self.roles.values().map(|id| Step::DeleteRole(*id));
         let scopes = self.scopes.values().map(|id| Step::DeleteClientScope(*id));
-        groups.chain(clients).chain(roles).chain(scopes).collect()
+        permissions
+            .chain(policies)
+            .chain(groups)
+            .chain(clients)
+            .chain(roles)
+            .chain(scopes)
+            .collect()
     }
+}
+
+/// The ids of `policies`, each after every aggregate among them that contains it.
+fn outermost_first(policies: &BTreeMap<PolicyName, Policy>) -> Vec<PolicyId> {
+    let members = |policy: &Policy| -> BTreeSet<PolicyId> {
+        match &policy.rule {
+            PolicyRule::Aggregate { policies, .. } => policies.clone(),
+            _ => BTreeSet::new(),
+        }
+    };
+    let by_id: BTreeMap<PolicyId, BTreeSet<PolicyId>> = policies
+        .values()
+        .map(|policy| (policy.id, members(policy)))
+        .collect();
+    let depth = |id: PolicyId| -> usize {
+        std::iter::successors(Some(BTreeSet::from([id])), |level| {
+            let containers: BTreeSet<PolicyId> = by_id
+                .iter()
+                .filter(|(_, members)| !members.is_disjoint(level))
+                .map(|(container, _)| *container)
+                .collect();
+            (!containers.is_empty()).then_some(containers)
+        })
+        .take(by_id.len() + 1)
+        .count()
+    };
+    let ordered: BTreeSet<(usize, PolicyId)> = by_id.keys().map(|id| (depth(*id), *id)).collect();
+    ordered.into_iter().map(|(_, id)| id).collect()
+}
+
+/// Policies an import created and the document leaves out.
+fn policies(document: &RealmDocument, snapshot: &Snapshot) -> BTreeMap<PolicyName, Policy> {
+    let named: BTreeSet<&PolicyName> = document.policies.iter().map(|p| &p.name).collect();
+    snapshot
+        .policies
+        .values()
+        .filter(|policy| policy.id == ids::policy(snapshot.realm.id, &policy.name))
+        .filter(|policy| !named.contains(&policy.name))
+        .map(|policy| (policy.name.clone(), policy.clone()))
+        .collect()
+}
+
+/// Permissions an import created and the document leaves out.
+fn permissions(
+    document: &RealmDocument,
+    snapshot: &Snapshot,
+) -> BTreeMap<PermissionName, AdminPermissionId> {
+    let named: BTreeSet<&PermissionName> = document.permissions.iter().map(|p| &p.name).collect();
+    snapshot
+        .permissions
+        .values()
+        .filter(|permission| permission.id == ids::permission(snapshot.realm.id, &permission.name))
+        .filter(|permission| !named.contains(&permission.name))
+        .map(|permission| (permission.name.clone(), permission.id))
+        .collect()
 }
 
 fn scopes(document: &RealmDocument, snapshot: &Snapshot) -> BTreeMap<ScopeName, ClientScopeId> {

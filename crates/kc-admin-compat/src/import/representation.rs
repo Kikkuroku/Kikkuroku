@@ -237,6 +237,8 @@ impl KcRealmImport {
             clients,
             groups,
             users,
+            policies: Vec::new(),
+            permissions: Vec::new(),
         })
     }
 }

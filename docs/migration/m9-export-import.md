@@ -7,7 +7,7 @@ API's representations, in which entities refer to each other by natural keys onl
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config` | `RealmDocument` (`version: 1`): `realm`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users` |
+| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config`; FGAP v2 permissions only through the hidden `admin-permissions` client's authorization settings | `RealmDocument` (`version: 1`): `realm`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users`, `policies`, `permissions` |
 | References by id (`id`, `containerId`) or by name, depending on the member | references by natural key only: scope names, `clientId`s, role names (`{"realm": [...], "clients": {"<clientId>": [...]}}`, or `{"client"?, "name"}` in mappers), group paths, usernames |
 | Service accounts as users with `serviceAccountClientId` | `clients[].serviceAccountRoles`; the account itself follows from the client credentials grant |
 | `POST /admin/realms` with a full representation | `POST /admin/v1/realm-imports` (`ManageRealms` on the tenant), see below |
@@ -89,7 +89,17 @@ Rules:
   their import always stay, and so does what the document nests below an entity it skips. A
   group is deleted only with all of its subgroups, so a group holding a subgroup created
   otherwise stays. Users are never deleted. A document referring to an entity the import
-  deletes is refused like one naming an unknown entity.
+  deletes is refused like one naming an unknown entity. Imported permissions are deleted before
+  imported policies, and aggregates before the policies they combine.
+- `policies` and `permissions` are those of fine-grained admin permissions (m8-admin-api.md),
+  by name, with what they name by natural key: users by `username`, clients by `clientId`, roles
+  as role references (a roles rule as `{"required": {…}, "optional": {…}}`), groups by path
+  (`{"groups": {"/staff": "subtree"}}`, grants `{"only"|"subtrees": ["/staff"]}`), organizations
+  by alias (organizations are not part of documents, so the realm must hold them) and policies
+  by name, the document's or the realm's. They are created last, aggregates first without their
+  members and linked once every policy exists; an aggregate containing itself is refused at
+  `policies`. Exports leave out the ids of entities deleted since, which policies and grants
+  ignore anyway; a grant left naming nothing is refused when imported.
 - A client authenticating with a secret carries it in plain text (`{"method": "client_secret",
   "secret": "..."}`, at least 32 characters) or hashed as exported (`"secret": {"hash"}`, a
   `$sha256$` hash). Without one, a client the realm holds keeps its secret, and a new client is
@@ -129,5 +139,5 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 YAML documents and their JSON Schema, users exported and imported in pages, users' consents,
 federated identities and second factors, realm settings beyond `RealmRepresentation` (and the
 realm's default client scopes), localized texts, identity providers, flows, organizations,
-policies and admin permissions, tenant export, and the compatibility profile's `partialImport` and `partial-export`
+tenant export, and the compatibility profile's `partialImport` and `partial-export`
 on top of `imports` and `document`.

@@ -1,9 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::validation::{FieldPath, Refused, Validated, all};
+use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    ClientId, ClientIdentifier, ClientScopeId, EntityKind, GroupId, Invalid, MapperName,
-    ProtocolMappers, RoleId, ScopeName,
+    Alias, ClientId, ClientIdentifier, ClientScopeId, EntityKind, GroupId, GroupName, Invalid,
+    MapperName, OrganizationId, PolicyId, PolicyName, ProtocolMappers, RoleId, ScopeName, UserId,
+    Username,
 };
 
 use crate::transfer::document::{MapperDocument, RoleRef, RoleRefs};
@@ -22,6 +24,24 @@ pub(super) struct Names {
     pub(super) clients: BTreeMap<ClientIdentifier, ClientId>,
     pub(super) roles: BTreeMap<RoleKey, RoleId>,
     pub(super) groups: BTreeMap<GroupPath, GroupId>,
+    pub(super) users: BTreeMap<Username, UserId>,
+    pub(super) organizations: BTreeMap<Alias, OrganizationId>,
+    pub(super) policies: BTreeMap<PolicyName, PolicyId>,
+}
+
+/// The ids `keys` name in `names`, or an error on `field` for every unknown one.
+fn resolved<K: Ord + ToString, I: Copy + Ord>(
+    names: &BTreeMap<K, I>,
+    keys: &BTreeSet<K>,
+    field: &FieldPath,
+    kind: EntityKind,
+) -> Validated<BTreeSet<I>> {
+    all(keys.iter().map(|key| {
+        names.get(key).copied().ok_or_else(|| {
+            vec![Refused::new(field, unknown(kind)).with_parameters([key.to_string()])]
+        })
+    }))
+    .map(|ids| ids.into_iter().collect())
 }
 
 impl Names {
@@ -71,6 +91,80 @@ impl Names {
         })
     }
 
+    pub(super) fn users(
+        &self,
+        users: &BTreeSet<Username>,
+        field: &FieldPath,
+    ) -> Validated<BTreeSet<UserId>> {
+        resolved(&self.users, users, field, EntityKind::User)
+    }
+
+    pub(super) fn clients(
+        &self,
+        clients: &BTreeSet<ClientIdentifier>,
+        field: &FieldPath,
+    ) -> Validated<BTreeSet<ClientId>> {
+        resolved(&self.clients, clients, field, EntityKind::Client)
+    }
+
+    pub(super) fn organizations(
+        &self,
+        aliases: &BTreeSet<Alias>,
+        field: &FieldPath,
+    ) -> Validated<BTreeSet<OrganizationId>> {
+        resolved(
+            &self.organizations,
+            aliases,
+            field,
+            EntityKind::Organization,
+        )
+    }
+
+    pub(super) fn policies(
+        &self,
+        policies: &BTreeSet<PolicyName>,
+        field: &FieldPath,
+    ) -> Validated<BTreeSet<PolicyId>> {
+        resolved(&self.policies, policies, field, EntityKind::Policy)
+    }
+
+    /// The roles of `refs` one by one, or an error on `field` for every unknown one.
+    pub(super) fn each_role(
+        &self,
+        refs: &BTreeSet<RoleRef>,
+        field: &FieldPath,
+    ) -> Validated<BTreeSet<RoleId>> {
+        all(refs
+            .iter()
+            .map(|role| self.role(role.clone(), field).map_err(|error| vec![error])))
+        .map(|roles| roles.into_iter().collect())
+    }
+
+    /// The groups at the paths `raw` holds, or an error on `field` for every malformed or
+    /// unknown one.
+    pub(super) fn group_paths(
+        &self,
+        raw: &BTreeSet<String>,
+        field: &FieldPath,
+    ) -> Validated<BTreeSet<GroupId>> {
+        all(raw.iter().map(|raw| self.group_at(raw, field)))
+            .map(|groups| groups.into_iter().collect())
+    }
+
+    /// The group at the path `raw`, or an error on `field` when it is malformed or unknown.
+    pub(super) fn group_at(&self, raw: &str, field: &FieldPath) -> Validated<GroupId> {
+        parse_group_path(raw)
+            .ok_or_else(|| {
+                vec![Refused::new(
+                    field,
+                    Invalid::Malformed {
+                        reason: raw.to_owned(),
+                    },
+                )]
+            })
+            .and_then(|path| self.group(&path, raw, field))
+    }
+
     /// The mappers at `field` with their references resolved, applied to the model.
     pub(super) fn mappers(
         &self,
@@ -94,5 +188,30 @@ impl Names {
                 .map(|applied| (name.clone(), applied))
         }))
         .map(|mappers| mappers.into_iter().collect())
+    }
+}
+
+/// `/a/b` as the names from the root; `None` unless every name is valid.
+pub(super) fn parse_group_path(raw: &str) -> Option<GroupPath> {
+    raw.strip_prefix(GROUP_PATH)?
+        .split(GROUP_PATH)
+        .map(|name| GroupName::parse(name).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn group_paths_are_names_from_the_root() {
+        let path = parse_group_path("/staff/leads").unwrap();
+        assert_eq!(
+            path.iter().map(GroupName::as_str).collect::<Vec<_>>(),
+            ["staff", "leads"]
+        );
+        for malformed in ["staff", "/", "/staff//leads", ""] {
+            assert_eq!(parse_group_path(malformed), None, "{malformed}");
+        }
     }
 }

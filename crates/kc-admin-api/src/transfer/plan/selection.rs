@@ -1,9 +1,13 @@
+use std::collections::BTreeMap;
+
+use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Refusals, Validated, all, both};
 use kc_model::{
-    ClientId, ClientIdentifier, ClientScope, RealmId, Role, RoleContainer, RoleName, ScopeName,
-    Username,
+    ClientId, ClientIdentifier, ClientScope, PermissionName, PolicyId, PolicyName, RealmId, Role,
+    RoleContainer, RoleName, ScopeName, UserId, Username,
 };
 
+use super::authz::acyclic;
 use super::entities::{Context, PlannedClient, PlannedGroup, PlannedUser};
 use super::leftovers::Leftovers;
 use super::names::Names;
@@ -11,7 +15,8 @@ use super::select::{GroupInput, GroupScope, Judge, Selected, select, select_grou
 use super::written::Written;
 use super::{Entry, ImportStrategy, ids};
 use crate::transfer::document::{
-    ClientDocument, ClientScopeDocument, RealmDocument, RoleDocument, UserDocument,
+    ClientDocument, ClientScopeDocument, PermissionDocument, PolicyDocument, RealmDocument,
+    RoleDocument, UserDocument,
 };
 use crate::transfer::snapshot::Snapshot;
 use crate::vocabulary::document as member;
@@ -28,6 +33,8 @@ pub(super) struct Selection<'a> {
     client_roles: Vec<Chosen<'a, RoleDocument>>,
     groups: Selected<GroupInput<'a>>,
     users: Chosen<'a, UserDocument>,
+    policies: Chosen<'a, PolicyDocument>,
+    permissions: Chosen<'a, PermissionDocument>,
 }
 
 /// Every entity the import writes, built and checked.
@@ -37,6 +44,8 @@ pub(super) struct Built {
     pub(super) clients: Vec<PlannedClient>,
     pub(super) groups: Vec<PlannedGroup>,
     pub(super) users: Vec<PlannedUser>,
+    pub(super) policies: Vec<Written<Policy>>,
+    pub(super) permissions: Vec<Written<AdminPermission>>,
 }
 
 impl<'a> Selection<'a> {
@@ -70,6 +79,8 @@ impl<'a> Selection<'a> {
                 },
             ),
             users: select_users(&document.users, snapshot, strategy),
+            policies: select_policies(&document.policies, snapshot, strategy),
+            permissions: select_permissions(&document.permissions, snapshot, strategy),
         };
         let errors = selection.errors();
         if errors.is_empty() {
@@ -92,6 +103,8 @@ impl<'a> Selection<'a> {
             )
             .chain(&self.groups.errors)
             .chain(&self.users.errors)
+            .chain(&self.policies.errors)
+            .chain(&self.permissions.errors)
             .cloned()
             .collect()
     }
@@ -104,6 +117,8 @@ impl<'a> Selection<'a> {
             .chain(&self.clients.skipped)
             .chain(&self.groups.skipped)
             .chain(&self.users.skipped)
+            .chain(&self.policies.skipped)
+            .chain(&self.permissions.skipped)
             .cloned()
             .collect()
     }
@@ -189,11 +204,49 @@ impl<'a> Selection<'a> {
                         .map(|input| (input.path.clone(), input.id)),
                 )
                 .collect(),
+            users: self.user_names(snapshot),
+            organizations: snapshot.organizations.clone(),
+            policies: self.policy_names(snapshot, leftovers),
         }
     }
 
+    /// The realm's users and the imported ones, by username.
+    fn user_names(&self, snapshot: &Snapshot) -> BTreeMap<Username, UserId> {
+        snapshot
+            .users
+            .iter()
+            .map(|(username, id)| (username.clone(), *id))
+            .chain(
+                self.users.imported.iter().map(|(_, user)| {
+                    (user.username.clone(), ids::user(self.realm, &user.username))
+                }),
+            )
+            .collect()
+    }
+
+    /// The realm's policies that stay and the imported ones, by name.
+    fn policy_names(
+        &self,
+        snapshot: &Snapshot,
+        leftovers: &Leftovers,
+    ) -> BTreeMap<PolicyName, PolicyId> {
+        snapshot
+            .policies
+            .iter()
+            .filter(|(name, _)| leftovers.keeps_policy(name))
+            .map(|(name, policy)| (name.clone(), policy.id))
+            .chain(self.policies.imported.iter().map(|(_, policy)| {
+                let id = snapshot
+                    .policies
+                    .get(&policy.name)
+                    .map_or_else(|| ids::policy(self.realm, &policy.name), |held| held.id);
+                (policy.name.clone(), id)
+            }))
+            .collect()
+    }
+
     /// Every imported entity built and checked, or every error.
-    pub(super) fn built(&self, context: &Context<'_>) -> Validated<Built> {
+    pub(super) fn built(&self, context: &Context<'_>, leftovers: &Leftovers) -> Validated<Built> {
         let scopes = all(self
             .scopes
             .imported
@@ -223,14 +276,28 @@ impl<'a> Selection<'a> {
             .imported
             .iter()
             .map(|(field, user)| context.user(field, user)));
+        let policies = all(self
+            .policies
+            .imported
+            .iter()
+            .map(|(field, policy)| context.policy(field, policy)))
+        .and_then(|policies| acyclic(&policies, context.snapshot, leftovers).map(|()| policies));
+        let permissions = all(self
+            .permissions
+            .imported
+            .iter()
+            .map(|(field, permission)| context.permission(field, permission)));
         let ((scopes, roles), (clients, (groups, users))) =
             both(both(scopes, roles), both(clients, both(groups, users)))?;
+        let (policies, permissions) = both(policies, permissions)?;
         Ok(Built {
             scopes,
             roles,
             clients,
             groups,
             users,
+            policies,
+            permissions,
         })
     }
 }
@@ -354,6 +421,48 @@ fn select_users<'a>(
         users,
         &FieldPath::member(member::USERS),
         |user| user.username.clone(),
+        &judge,
+    )
+}
+
+fn select_policies<'a>(
+    policies: &'a [PolicyDocument],
+    snapshot: &Snapshot,
+    strategy: ImportStrategy,
+) -> Chosen<'a, PolicyDocument> {
+    let exists = |name: &PolicyName| snapshot.policies.contains_key(name);
+    let entry = |name: &PolicyName| Entry::Policy { name: name.clone() };
+    let judge = Judge {
+        key_member: member::NAME,
+        exists: &exists,
+        entry: &entry,
+        strategy,
+    };
+    select(
+        policies,
+        &FieldPath::member(member::POLICIES),
+        |policy| policy.name.clone(),
+        &judge,
+    )
+}
+
+fn select_permissions<'a>(
+    permissions: &'a [PermissionDocument],
+    snapshot: &Snapshot,
+    strategy: ImportStrategy,
+) -> Chosen<'a, PermissionDocument> {
+    let exists = |name: &PermissionName| snapshot.permissions.contains_key(name);
+    let entry = |name: &PermissionName| Entry::Permission { name: name.clone() };
+    let judge = Judge {
+        key_member: member::NAME,
+        exists: &exists,
+        entry: &entry,
+        strategy,
+    };
+    select(
+        permissions,
+        &FieldPath::member(member::PERMISSIONS),
+        |permission| permission.name.clone(),
         &judge,
     )
 }

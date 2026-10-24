@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use futures::{TryStreamExt, stream};
 use kc_core::Administration;
+use kc_model::authz::{AdminPermission, Grant, Policy, PolicyRule, Targets};
 use kc_model::{
-    Client, ClientId, ClientScope, CredentialData, GrantType, Group, GroupId, Realm, Role,
-    RoleContainer, RoleId, SecretHash, User, UserOrigin,
+    Alias, Client, ClientId, ClientScope, CredentialData, GrantType, Group, GroupId,
+    OrganizationId, Realm, Role, RoleContainer, RoleId, SecretHash, User, UserId, UserOrigin,
+    Username,
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction, UserQuery};
 
@@ -27,6 +29,12 @@ pub struct Contents {
     pub service_accounts: BTreeMap<ClientId, BTreeSet<RoleId>>,
     /// Local users, when exported.
     pub users: Vec<UserContents>,
+    pub policies: Vec<Policy>,
+    pub permissions: Vec<AdminPermission>,
+    /// The users policies and permissions name, by id.
+    pub usernames: BTreeMap<UserId, Username>,
+    /// The realm's organizations, which permissions may name.
+    pub organizations: BTreeMap<OrganizationId, Alias>,
 }
 
 /// A local user with what a document shows of them.
@@ -93,7 +101,29 @@ impl Contents {
             Users::Omitted => Vec::new(),
             Users::Included => load_users(tx, &realm, options.secrets).await?,
         };
+        let policies = tx.policies().list(ctx).await?;
+        let permissions = tx.admin_permissions().list(ctx).await?;
+        let named = named_users(&policies, &permissions);
+        let usernames = stream::iter(named.into_iter().map(Ok))
+            .and_then(|id| async move {
+                let user = tx.users().get(ctx, id).await?;
+                Ok(user.map(|user| (user.id, user.username)))
+            })
+            .try_filter_map(|user| async move { Ok(user) })
+            .try_collect()
+            .await?;
+        let organizations = tx
+            .organizations()
+            .search(ctx, None, Page::ALL)
+            .await?
+            .into_iter()
+            .map(|organization| (organization.id, organization.alias))
+            .collect();
         Ok(Self {
+            policies,
+            permissions,
+            usernames,
+            organizations,
             scopes: tx.client_scopes().list(ctx).await?,
             groups: tx.groups().search(ctx, "", Page::ALL).await?,
             clients,
@@ -104,6 +134,24 @@ impl Contents {
             administration,
         })
     }
+}
+
+/// The users `policies` and `permissions` name.
+fn named_users(policies: &[Policy], permissions: &[AdminPermission]) -> BTreeSet<UserId> {
+    let ruled = policies.iter().filter_map(|policy| match &policy.rule {
+        PolicyRule::Users(users) => Some(users),
+        _ => None,
+    });
+    let granted = permissions
+        .iter()
+        .filter_map(|permission| match &permission.grant {
+            Grant::Users {
+                targets: Targets::Only(users),
+                ..
+            } => Some(users),
+            _ => None,
+        });
+    ruled.chain(granted).flatten().copied().collect()
 }
 
 async fn load_users(

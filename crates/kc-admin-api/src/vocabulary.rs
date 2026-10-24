@@ -398,6 +398,13 @@ pub mod document {
     pub const VALUE: &str = "value";
     pub const AUTHENTICATION: &str = "authentication";
     pub const SECRET: &str = "secret";
+    pub const POLICIES: &str = "policies";
+    pub const PERMISSIONS: &str = "permissions";
+    pub const RULE: &str = "rule";
+    pub const GRANT: &str = "grant";
+    pub const TARGETS: &str = "targets";
+    pub const REQUIRED: &str = "required";
+    pub const OPTIONAL: &str = "optional";
 }
 
 /// Names the ids of imported entities are derived from, below their realm, client, parent group
@@ -412,6 +419,8 @@ pub mod derivation {
     pub const USER: &str = "imported-user";
     pub const SERVICE_ACCOUNT: &str = "imported-service-account";
     pub const PASSWORD: &str = "imported-password";
+    pub const POLICY: &str = "imported-policy";
+    pub const PERMISSION: &str = "imported-permission";
 }
 
 /// Entity tags of `ETag` and `If-Match` (RFC 9110 section 8.8.3).

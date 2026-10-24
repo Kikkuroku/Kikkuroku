@@ -121,6 +121,22 @@ pub fn export(
         clients,
         groups: keys.groups(&contents.groups, None),
         users,
+        policies: sorted(
+            contents
+                .policies
+                .iter()
+                .map(|policy| keys.policy(policy))
+                .collect(),
+            |policy| policy.name.clone(),
+        ),
+        permissions: sorted(
+            contents
+                .permissions
+                .iter()
+                .map(|permission| keys.permission(permission))
+                .collect(),
+            |permission| permission.name.clone(),
+        ),
     })
 }
 

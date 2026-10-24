@@ -33,8 +33,8 @@ struct NewRealmOptions {
 struct ImportOptions {
     #[serde(default)]
     strategy: ImportStrategy,
-    /// Delete the client scopes, realm roles, clients, client roles and groups earlier imports
-    /// created and the document leaves out.
+    /// Delete the client scopes, realm roles, clients, client roles, groups, policies and
+    /// permissions earlier imports created and the document leaves out.
     #[serde(default)]
     prune: bool,
     /// Plan the import without keeping anything.

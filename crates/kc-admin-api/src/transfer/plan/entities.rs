@@ -5,11 +5,10 @@ use kc_core::{password_violations, service_account};
 use kc_crypto::{verifiable_password_hash, verifiable_secret_hash};
 use kc_model::validation::{FieldPath, Refusals, Refused, Validated, all, both, validated, within};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Alias, Client, ClientAuthentication, ClientScope, ClientScopeId, ClientSecret, Credential,
-    CredentialData, GrantType, Group, GroupId, GroupName, Invalid, MapperContainer, RealmContext,
-    Role, RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret, Timestamp, User,
+    CredentialData, GrantType, Group, GroupId, Invalid, MapperContainer, RealmContext, Role,
+    RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret, Timestamp, User,
     UserId,
 };
 
@@ -391,18 +390,10 @@ impl Context<'_> {
         };
         let roles = self.names.roles(&document.roles, &field.at(member::ROLES));
         let groups_field = field.at(member::GROUPS);
-        let groups = all(document.groups.iter().map(|raw| {
-            parse_group_path(raw)
-                .ok_or_else(|| {
-                    vec![Refused::new(
-                        &groups_field,
-                        Invalid::Malformed {
-                            reason: raw.clone(),
-                        },
-                    )]
-                })
-                .and_then(|path| self.names.group(&path, raw, &groups_field))
-        }));
+        let groups = all(document
+            .groups
+            .iter()
+            .map(|raw| self.names.group_at(raw, &groups_field)));
         let ((user, password), (roles, groups)) = both(both(user, password), both(roles, groups))?;
         Ok(PlannedUser {
             user,
@@ -482,29 +473,4 @@ fn stored_secret(hash: &SecretHash) -> ClientAuthentication {
 
 fn update_password() -> Alias {
     Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
-}
-
-/// `/a/b` as the names from the root; `None` unless every name is valid.
-fn parse_group_path(raw: &str) -> Option<GroupPath> {
-    raw.strip_prefix(GROUP_PATH)?
-        .split(GROUP_PATH)
-        .map(|name| GroupName::parse(name).ok())
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn group_paths_are_names_from_the_root() {
-        let path = parse_group_path("/staff/leads").unwrap();
-        assert_eq!(
-            path.iter().map(GroupName::as_str).collect::<Vec<_>>(),
-            ["staff", "leads"]
-        );
-        for malformed in ["staff", "/", "/staff//leads", ""] {
-            assert_eq!(parse_group_path(malformed), None, "{malformed}");
-        }
-    }
 }

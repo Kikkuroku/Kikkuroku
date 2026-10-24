@@ -57,6 +57,28 @@ fn document() -> Value {
     })
 }
 
+/// `document` with policies over its user and roles and permissions they select admins for.
+fn governed() -> Value {
+    let mut governed = document();
+    governed["policies"] = json!([
+        {"name": "auditors", "rule": {"users": ["jane"]}},
+        {"name": "readers", "rule": {"roles": {"required": {"realm": ["reader"]}}}},
+        {"name": "trusted", "logic": "negative",
+         "rule": {"aggregate": {"policies": ["auditors", "readers"], "strategy": "affirmative"}}},
+    ]);
+    governed["permissions"] = json!([
+        {"name": "audit-staff",
+         "grant": {"groups": {"targets": {"subtrees": ["/staff"]},
+                              "access": ["view", "view_members"]}},
+         "policies": ["trusted"]},
+        {"name": "web-roles",
+         "grant": {"roles": {"targets": {"only": [{"client": "web", "name": "editor"}]},
+                             "access": ["map_role"]}},
+         "effect": "deny", "policies": ["auditors"]},
+    ]);
+    governed
+}
+
 fn names(listed: &Value) -> Vec<&str> {
     listed
         .as_array()
@@ -428,7 +450,7 @@ fn renamed(document: &Value, name: &str) -> Value {
 async fn exported_documents_import_into_equal_realms() {
     let harness = Harness::new().await;
     let admin = tenant_admin(&harness).await;
-    let created = harness.post(&imports(""), &admin, document()).await;
+    let created = harness.post(&imports(""), &admin, governed()).await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
 
     let exported = harness
@@ -439,6 +461,14 @@ async fn exported_documents_import_into_equal_realms() {
     assert_eq!(names(&document["clients"]), ["backend", "web"]);
     assert_eq!(names(&document["clientScopes"]), ["billing"]);
     assert_eq!(names(&document["roles"]), ["admin", "reader"]);
+    assert_eq!(
+        names(&document["policies"]),
+        ["auditors", "readers", "trusted"]
+    );
+    assert_eq!(
+        names(&document["permissions"]),
+        ["audit-staff", "web-roles"]
+    );
     assert_eq!(
         document["roles"][0]["supervises"],
         json!({"realm": ["reader"], "clients": {"web": ["editor"]}})
