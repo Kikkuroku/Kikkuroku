@@ -574,14 +574,14 @@ logout follow.
 
 **HTTP / UI**
 - [x] `…/broker/{alias}/endpoint`; IdP hint parameter; IdP redirector authenticator
-- [ ] `…/broker/{alias}/login` (login page buttons)
+- [x] `…/broker/{alias}/login` (login page buttons)
 - [ ] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
 - [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import —
       the admin API (IdPs, mappers, federated identities) and IdPs with their mappers in realm
       documents are done
-- [ ] Login page: IdP buttons by `LoginVisibility`
+- [x] Login page: IdP buttons by `LoginVisibility`
 
 **Tests / docs**
 - [ ] End to end with a second tenant of our own server as upstream OP: first login, link,

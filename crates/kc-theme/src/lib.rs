@@ -91,13 +91,22 @@ pub enum View<'a> {
     },
 }
 
-/// Where the links of a flow page lead: back to the login form, and to the flows the realm
-/// lets users switch to.
+/// Where the links of a flow page lead: back to the login form, to the flows the realm lets
+/// users switch to, and to the identity providers the login page offers.
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 pub struct Links<'a> {
     pub login: Option<&'a str>,
     pub registration: Option<&'a str>,
     pub reset_credentials: Option<&'a str>,
+    pub identity_providers: &'a [ProviderLink<'a>],
+}
+
+/// A button of the login page signing in through an identity provider.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct ProviderLink<'a> {
+    /// The provider's display name, else its alias.
+    pub name: &'a str,
+    pub url: &'a str,
 }
 
 /// Who a page is rendered for.

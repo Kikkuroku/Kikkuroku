@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert, flow_links, passkey_autofill %}
+{% from "macros.html" import alert, flow_links, identity_providers, passkey_autofill %}
 {% block content %}
 <h2>{{ msg.loginTitle }}</h2>
 {{ alert(page.message) }}
@@ -11,6 +11,7 @@
 {% if realm.remember_me %}<label><input type="checkbox" name="rememberMe" value="on"> {{ msg.rememberMe }}</label>{% endif %}
 <button type="submit">{{ msg.doLogIn }}</button>
 </form>
+{{ identity_providers(links) }}
 {{ flow_links(links) }}
 {{ passkey_autofill(page.passkey) }}
 {% endblock %}

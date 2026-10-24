@@ -6,6 +6,8 @@ pub mod path {
     pub const BROKER: &str = "/broker";
     /// After the alias: where providers send the browser back to.
     pub const ENDPOINT: &str = "/endpoint";
+    /// After the alias: where the login page's button for the provider leads.
+    pub const LOGIN: &str = "/login";
     pub const SEPARATOR: &str = "/";
 }
 

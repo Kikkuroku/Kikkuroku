@@ -71,6 +71,7 @@
   "registerTitle": "Utwórz konto",
   "doRegister": "Zarejestruj się",
   "noAccount": "Nie masz konta?",
+  "identityProviderLoginLabel": "Lub zaloguj się przez",
   "doForgotPassword": "Nie pamiętasz hasła?",
   "backToLogin": "Wróć do logowania",
   "backToApplication": "Wróć do aplikacji",

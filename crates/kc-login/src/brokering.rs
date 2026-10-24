@@ -5,8 +5,8 @@ use kc_broker::{
     with_broker_session, with_pending_link, without_pending_link,
 };
 use kc_model::{
-    Alias, AuthenticationLevel, AuthenticationSession, Client, FlowProgress, IdentityProvider,
-    Timestamp, User,
+    Alias, AuthenticationLevel, AuthenticationSession, AuthenticationSessionId, Client,
+    FlowProgress, IdentityProvider, Timestamp, User,
 };
 use kc_oidc::Params;
 
@@ -43,6 +43,26 @@ impl LoginService {
             }
             Err(err) => self.broker_failed(browser, client, &session, err).await,
         }
+    }
+
+    /// Signs the browser's login `session` in through the provider `alias`, as the login page's
+    /// button for it asks (`…/broker/{alias}/login`): only while nobody is identified yet, and
+    /// only with a provider users may sign in with.
+    pub async fn broker_login(
+        &self,
+        browser: Browser<'_>,
+        session: AuthenticationSessionId,
+        alias: &Alias,
+    ) -> LoginResult<Login> {
+        let (session, client) = match self.resume(browser, session).await? {
+            Ok(resumed) => resumed,
+            Err(login) => return Ok(login),
+        };
+        if session.user_id.is_some() {
+            return Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
+        }
+        self.redirect_to_provider(browser, &client, session, alias)
+            .await
     }
 
     /// Continues the login the identity provider's answer (`…/broker/{alias}/endpoint`) belongs

@@ -3,13 +3,15 @@ use kc_authn::{FormError, FormField, Message, Page};
 use kc_core::{FieldError, FieldErrorKind, PolicyViolation};
 use kc_model::vocabulary::attribute;
 use kc_model::{Email, Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
-use kc_theme::{Audience, Links, PageRenderer, Theme, View};
+use kc_theme::{Audience, Links, PageRenderer, ProviderLink, Theme, View};
 use url::Url;
 
 const ACTION: &str = "/realms/main/login-actions/authenticate?session=1";
 const REGISTRATION: &str = "/realms/main/login-actions/registration?session=1";
 const RESET: &str = "/realms/main/login-actions/reset-credentials?session=1";
 const LOGIN: &str = "/realms/main/login-actions/authenticate?session=2";
+const CORP: &str = "Corp";
+const CORP_LOGIN: &str = "/realms/main/broker/corp/login?session=1";
 
 fn render(view: View<'_>, locale: &str) -> String {
     let realm = Realm::new(
@@ -65,15 +67,22 @@ fn login_pages_link_to_the_flows_the_realm_offers() {
             login: None,
             registration: Some(REGISTRATION),
             reset_credentials: Some(RESET),
+            identity_providers: &[ProviderLink {
+                name: CORP,
+                url: CORP_LOGIN,
+            }],
         },
         "en",
     );
     assert!(offered.contains(&format!(r#"href="{REGISTRATION}""#)));
     assert!(offered.contains(&format!(r#"href="{RESET}""#)));
     assert!(offered.contains("Forgot password?"));
+    assert!(offered.contains(&format!(r#"<a href="{CORP_LOGIN}">{CORP}</a>"#)));
+    assert!(offered.contains("Or sign in with"));
     let plain = flow(&page, Links::default(), "en");
     assert!(!plain.contains("Forgot password?"));
     assert!(!plain.contains("New user?"));
+    assert!(!plain.contains("Or sign in with"));
 }
 
 #[test]
