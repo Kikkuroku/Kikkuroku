@@ -283,17 +283,11 @@ async fn update(
     Json(body): Json<KcUser>,
 ) -> Result<StatusCode, CompatError> {
     let native = Native::new(router, &uri, &headers, &path.realm);
-    let current: UserRepresentation = native
-        .expect(Method::GET, &[segment::USERS, &path.user], &[], None::<&()>)
-        .await?;
-    let merged = body.merged_into(current)?;
+    let user = [segment::USERS, path.user.as_str()];
+    let read = native.read::<UserRepresentation>(&user).await?;
+    let merged = body.merged_into(read.value)?;
     native
-        .expect::<UserRepresentation>(
-            Method::PUT,
-            &[segment::USERS, &path.user],
-            &[],
-            Some(&merged),
-        )
+        .replace(&user, &merged, read.version.as_ref())
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

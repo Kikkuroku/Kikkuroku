@@ -200,6 +200,9 @@ pub mod openapi {
     pub const UUID: &str = "uuid";
     pub const REQUIRED: &str = "required";
     pub const PROPERTIES: &str = "properties";
+    pub const ETAG_DESCRIPTION: &str = "The version of the representation, for If-Match";
+    pub const IF_MATCH_DESCRIPTION: &str =
+        "Apply the change only while the resource is at one of these versions (ETag), else 412";
     /// Replaced by the document's URL in the Swagger UI page.
     pub const DOCUMENT_URL_MARKER: &str = "__DOCUMENT_URL__";
 }
@@ -261,6 +264,8 @@ pub mod violation {
         pub const BELOW_MIN_LENGTH: &str = "error-below-min-length";
         pub const TOO_LONG_LIFESPAN: &str = "error-too-long-lifespan";
         pub const NOT_A_CURSOR: &str = "error-not-a-cursor";
+        pub const OUTDATED: &str = "error-outdated";
+        pub const NOT_AN_ENTITY_TAG: &str = "error-not-an-entity-tag";
         pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "unsupportedPasswordHashMessage";
         pub const MISSING_CREDENTIAL_LABEL: &str = "missingCredentialLabel";
@@ -307,6 +312,8 @@ pub mod violation {
         pub const BELOW_MIN_LENGTH: &str = "must not be below the minimum length";
         pub const TOO_LONG_LIFESPAN: &str = "exceeds the longest allowed time";
         pub const NOT_A_CURSOR: &str = "not a cursor of this listing";
+        pub const OUTDATED: &str = "the resource changed since it was read; read it again";
+        pub const NOT_AN_ENTITY_TAG: &str = "expected * or quoted entity tags";
         pub const MISSING_PASSWORD: &str = "a password is required";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "no verifier takes this password hash";
         pub const MISSING_CREDENTIAL_LABEL: &str = "a label is required";
@@ -350,6 +357,17 @@ pub mod derivation {
     pub const USER: &str = "imported-user";
     pub const SERVICE_ACCOUNT: &str = "imported-service-account";
     pub const PASSWORD: &str = "imported-password";
+}
+
+/// Entity tags of `ETag` and `If-Match` (RFC 9110 section 8.8.3).
+pub mod entity_tag {
+    pub const QUOTE: char = '"';
+    /// Prefix of a weak tag, which never matches `If-Match`.
+    pub const WEAK: &str = "W/";
+    /// `If-Match: *`: any current version.
+    pub const ANY: &str = "*";
+    /// Between the tags of an `If-Match` list.
+    pub const LIST: char = ',';
 }
 
 pub mod separator {

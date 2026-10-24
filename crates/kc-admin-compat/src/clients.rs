@@ -466,15 +466,15 @@ async fn update(
     Json(body): Json<KcClient>,
 ) -> Result<StatusCode, CompatError> {
     let path = [segment::CLIENTS, client_of(&params)];
-    let current: Value = native.expect(Method::GET, &path, &[], None::<&()>).await?;
+    let read = native.read::<Value>(&path).await?;
     let current = Value::Object(without(
-        into_members(current),
+        into_members(read.value),
         &[client::ID, client::SECRET],
     ));
     let names = scopes(&native).await?;
     let merged = body.onto(current, &inverted(&names));
     native
-        .expect::<Value>(Method::PUT, &path, &[], Some(&merged))
+        .replace(&path, &merged, read.version.as_ref())
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -297,7 +297,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
       resource set, scopes, policies — model, contract, testkit, backends
 - [x] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
-- [ ] Versions on configuration aggregates for `ETag`/`If-Match`, if decision 9 says so
+- [x] Versions on configuration aggregates for `ETag`/`If-Match`, if decision 9 says so
+      (fingerprints of the representations, checked in the writing transaction)
 - [x] User queries for admin: by role, by group (with subgroups), by IdP link, counts
 
 **Core** (`kc-authz`, `kc-admin-api`)

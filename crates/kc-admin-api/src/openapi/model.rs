@@ -83,6 +83,7 @@ pub(super) struct Operation {
 pub(super) enum Location {
     Path,
     Query,
+    Header,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,6 +92,8 @@ pub(super) struct Parameter {
     #[serde(rename = "in")]
     pub(super) location: Location,
     pub(super) required: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) description: Option<&'static str>,
     pub(super) schema: Value,
 }
 
@@ -109,7 +112,15 @@ pub(super) struct MediaType {
 pub(super) struct Response {
     pub(super) description: &'static str,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) headers: BTreeMap<&'static str, Header>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) content: BTreeMap<&'static str, MediaType>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(super) struct Header {
+    pub(super) description: &'static str,
+    pub(super) schema: Value,
 }
 
 #[derive(Debug, Serialize)]

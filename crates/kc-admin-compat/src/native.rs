@@ -1,6 +1,6 @@
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, ETAG, HOST, IF_MATCH};
 use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode, Uri};
 use futures::future::BoxFuture;
 use serde::Serialize;
@@ -29,6 +29,14 @@ pub(crate) struct Native {
 pub(crate) struct Answer {
     pub(crate) status: StatusCode,
     pub(crate) body: Value,
+    /// The version of the representation answered (`ETag`), if it has one.
+    pub(crate) version: Option<HeaderValue>,
+}
+
+/// A native representation with the version it was read at.
+pub(crate) struct Read<T> {
+    pub(crate) value: T,
+    pub(crate) version: Option<HeaderValue>,
 }
 
 impl Native {
@@ -98,6 +106,18 @@ impl Native {
         query: &[(&str, String)],
         body: Option<&impl Serialize>,
     ) -> Result<Answer, CompatError> {
+        self.call_if(method, path, query, body, None).await
+    }
+
+    /// [`Native::call`] applying only while the resource is at `version` (`If-Match`).
+    async fn call_if(
+        &self,
+        method: Method,
+        path: &[&str],
+        query: &[(&str, String)],
+        body: Option<&impl Serialize>,
+        version: Option<&HeaderValue>,
+    ) -> Result<Answer, CompatError> {
         let target = path.iter().fold(self.base.clone(), |url, part| {
             [&url, SEPARATOR, part].concat()
         });
@@ -120,7 +140,12 @@ impl Native {
                 Request::builder().method(method).uri(uri),
                 |builder, (name, value)| builder.header(name, value),
             )
-            .header(CONTENT_TYPE, HeaderValue::from_static(JSON))
+            .header(CONTENT_TYPE, HeaderValue::from_static(JSON));
+        let request = version
+            .into_iter()
+            .fold(request, |builder, version| {
+                builder.header(IF_MATCH, version)
+            })
             .body(payload.map_or_else(Body::empty, Body::from))
             .map_err(CompatError::internal)?;
         let response = self
@@ -130,6 +155,7 @@ impl Native {
             .await
             .map_err(CompatError::internal)?;
         let status = response.status();
+        let version = response.headers().get(ETAG).cloned();
         let bytes = axum::body::to_bytes(response.into_body(), MAX_BODY_BYTES)
             .await
             .map_err(CompatError::internal)?;
@@ -138,7 +164,11 @@ impl Native {
         } else {
             serde_json::from_slice(&bytes).map_err(CompatError::internal)?
         };
-        Ok(Answer { status, body })
+        Ok(Answer {
+            status,
+            body,
+            version,
+        })
     }
 
     /// Like [`Native::call`] for answers without a body: `204 No Content` when it succeeded.
@@ -167,6 +197,40 @@ impl Native {
         let answer = self.call(method, path, query, body).await?;
         if answer.status.is_success() {
             serde_json::from_value(answer.body).map_err(CompatError::internal)
+        } else {
+            Err(CompatError::from_native(&answer))
+        }
+    }
+
+    /// The representation at `path` with its version, to replace it with [`Native::replace`].
+    pub(crate) async fn read<T: DeserializeOwned>(
+        &self,
+        path: &[&str],
+    ) -> Result<Read<T>, CompatError> {
+        let answer = self.call(Method::GET, path, &[], None::<&()>).await?;
+        if answer.status.is_success() {
+            Ok(Read {
+                value: serde_json::from_value(answer.body).map_err(CompatError::internal)?,
+                version: answer.version,
+            })
+        } else {
+            Err(CompatError::from_native(&answer))
+        }
+    }
+
+    /// Replaces the representation at `path` with `body`, unless it changed since it was read
+    /// at `version`.
+    pub(crate) async fn replace(
+        &self,
+        path: &[&str],
+        body: &impl Serialize,
+        version: Option<&HeaderValue>,
+    ) -> Result<(), CompatError> {
+        let answer = self
+            .call_if(Method::PUT, path, &[], Some(body), version)
+            .await?;
+        if answer.status.is_success() {
+            Ok(())
         } else {
             Err(CompatError::from_native(&answer))
         }

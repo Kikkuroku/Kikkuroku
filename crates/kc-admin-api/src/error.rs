@@ -73,6 +73,8 @@ pub enum AdminErrorKind {
     NotFound,
     /// Duplicates, entities in use, cycles and concurrent modifications (409).
     Conflict,
+    /// The resource changed since the version a change was made against (412).
+    PreconditionFailed,
     UnsupportedMediaType,
     Unavailable,
     Internal,
@@ -87,6 +89,7 @@ impl AdminErrorKind {
             Self::Forbidden => "forbidden",
             Self::NotFound => "not_found",
             Self::Conflict => "conflict",
+            Self::PreconditionFailed => "precondition_failed",
             Self::UnsupportedMediaType => "unsupported_media_type",
             Self::Unavailable => "unavailable",
             Self::Internal => "internal",
@@ -100,6 +103,7 @@ impl AdminErrorKind {
             Self::Forbidden => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Conflict => StatusCode::CONFLICT,
+            Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -165,6 +169,16 @@ impl AdminError {
     /// The request conflicts with the stored state the way `violation` says.
     pub fn conflict(violation: &impl Violation) -> Self {
         Self::new(AdminErrorKind::Conflict, violation.text()).with_code(violation.key())
+    }
+
+    /// A malformed request the way `violation` says.
+    pub(crate) fn invalid(violation: &impl Violation) -> Self {
+        Self::invalid_request(violation.text()).with_code(violation.key())
+    }
+
+    /// The resource is no longer at a version the request's `If-Match` names.
+    pub(crate) fn precondition_failed(violation: &impl Violation) -> Self {
+        Self::new(AdminErrorKind::PreconditionFailed, violation.text()).with_code(violation.key())
     }
 
     fn with_code(self, code: impl Into<String>) -> Self {

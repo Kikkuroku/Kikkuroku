@@ -316,8 +316,11 @@ async fn update(
     Json(body): Json<KcRole>,
 ) -> Result<StatusCode, CompatError> {
     let owner = Owner::of(&params);
-    let current = find_role(&native, &owner, role_name(&params)).await?;
-    let id = current.id.map(|id| id.to_string()).unwrap_or_default();
+    let found = find_role(&native, &owner, role_name(&params)).await?;
+    let id = found.id.map(|id| id.to_string()).unwrap_or_default();
+    let path: Vec<String> = owner.roles().into_iter().chain([id]).collect();
+    let read = native.read::<RoleRepresentation>(&parts(&path)).await?;
+    let current = read.value;
     let name = body
         .name
         .as_deref()
@@ -332,9 +335,8 @@ async fn update(
         client: None,
         composite: false,
     };
-    let path: Vec<String> = owner.roles().into_iter().chain([id]).collect();
     native
-        .expect::<RoleRepresentation>(Method::PUT, &parts(&path), &[], Some(&updated))
+        .replace(&parts(&path), &updated, read.version.as_ref())
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

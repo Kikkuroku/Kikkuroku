@@ -18,7 +18,9 @@ Keycloak semantics reproduced:
 - Listings are bare arrays; `first`/`max` are applied on top of native paging, so
   `max=2147483647` returns everything. Without `max`, user queries return 100 rows, as in Keycloak.
 - `PUT` is a partial update: members left out keep their values, an empty string clears a text
-  member, `attributes` replaces every attribute.
+  member, `attributes` replaces every attribute. The translation reads the native resource, merges
+  and replaces it with `If-Match` set to the version it read, so a change made in between is not
+  overwritten: the call answers the native 412 instead.
 - Field errors answer `{"error": code, "error_description": message}` with the first field
   error's message key (`invalidPasswordMinLengthMessage`, …) and English message; other errors
   `{"errorMessage": detail}`; statuses are the native ones.

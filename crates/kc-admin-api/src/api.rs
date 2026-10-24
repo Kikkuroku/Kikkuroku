@@ -65,6 +65,8 @@ pub(crate) struct Doc {
     pub(crate) query: Vec<SchemaOf>,
     pub(crate) body: Option<SchemaOf>,
     pub(crate) responses: Vec<(StatusCode, Option<SchemaOf>)>,
+    /// Answers the representation's version as `ETag`; a change takes `If-Match`.
+    pub(crate) versioned: bool,
 }
 
 impl Doc {
@@ -74,6 +76,16 @@ impl Doc {
             query: Vec::new(),
             body: None,
             responses: Vec::new(),
+            versioned: false,
+        }
+    }
+
+    /// The operation answers a versioned representation (and a change applies `If-Match`).
+    #[must_use]
+    pub(crate) fn versioned(self) -> Self {
+        Self {
+            versioned: true,
+            ..self
         }
     }
 

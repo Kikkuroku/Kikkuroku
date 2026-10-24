@@ -10,6 +10,7 @@ use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::ProtocolMapperRepresentation;
 use crate::request::{AdminRequest, Change};
+use crate::version::{Precondition, Versioned};
 use crate::vocabulary::{capture, field, segment};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -52,14 +53,17 @@ pub(super) fn routes<O: MapperOwner>() -> Api {
             &owner_route::<O>(&[segment::PROTOCOL_MAPPERS, capture::MAPPER]),
             get(
                 read::<O>,
-                Doc::new("Read a protocol mapper").ok::<ProtocolMapperRepresentation>(),
+                Doc::new("Read a protocol mapper")
+                    .ok::<ProtocolMapperRepresentation>()
+                    .versioned(),
             )
             .put(
                 put::<O>,
                 Doc::new("Create or replace a protocol mapper")
                     .body::<ProtocolMapperRepresentation>()
                     .created::<ProtocolMapperRepresentation>()
-                    .ok::<ProtocolMapperRepresentation>(),
+                    .ok::<ProtocolMapperRepresentation>()
+                    .versioned(),
             )
             .delete(
                 remove::<O>,
@@ -88,7 +92,7 @@ async fn read<O: MapperOwner>(
     request: AdminRequest<O::View>,
     Ids(path): Ids<O::Path>,
     Ids(MapperPath { mapper }): Ids<MapperPath>,
-) -> Result<Json<ProtocolMapperRepresentation>, AdminError> {
+) -> Result<Versioned<ProtocolMapperRepresentation>, AdminError> {
     let owner: O = find(&request, path).await?;
     let representation = owner
         .protocol_mappers()
@@ -96,7 +100,7 @@ async fn read<O: MapperOwner>(
         .map(|found| ProtocolMapperRepresentation::of(&mapper, found))
         .ok_or_else(AdminError::not_found)?;
     request.close().await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Creates or replaces the mapper; the role or client it refers to must be in the realm.
@@ -104,9 +108,14 @@ async fn put<O: MapperOwner>(
     request: AdminRequest<O::Manage>,
     Ids(path): Ids<O::Path>,
     Ids(MapperPath { mapper: name }): Ids<MapperPath>,
+    precondition: Precondition,
     Body(body): Body<ProtocolMapperRepresentation>,
-) -> Result<(StatusCode, Json<ProtocolMapperRepresentation>), AdminError> {
+) -> Result<(StatusCode, Versioned<ProtocolMapperRepresentation>), AdminError> {
     let owner: O = find(&request, path).await?;
+    match owner.protocol_mappers().get(&name) {
+        Some(current) => precondition.check(&ProtocolMapperRepresentation::of(&name, current))?,
+        None => precondition.check_absent()?,
+    }
     let mapper = body.apply()?;
     if let Some(reference) = mapper.mapping.reference() {
         let at = FieldPath::member(reference_member(reference));
@@ -126,7 +135,7 @@ async fn put<O: MapperOwner>(
         ))
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok((outcome.status(), Json(representation)))
+    Ok((outcome.status(), Versioned::new(representation)?))
 }
 
 async fn remove<O: MapperOwner>(

@@ -26,6 +26,7 @@ use crate::request::{
     AdminRequest, Change, ManageOrganization, ManageOrganizationUsers, ManageOrganizations,
     ViewOrganization, ViewOrganizations, ViewUsers,
 };
+use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
 
@@ -66,13 +67,16 @@ pub(super) fn routes() -> Api {
             &organization(&[]),
             get(
                 read,
-                Doc::new("Read an organization").ok::<OrganizationRepresentation>(),
+                Doc::new("Read an organization")
+                    .ok::<OrganizationRepresentation>()
+                    .versioned(),
             )
             .put(
                 update,
                 Doc::new("Update an organization")
                     .body::<OrganizationRepresentation>()
-                    .ok::<OrganizationRepresentation>(),
+                    .ok::<OrganizationRepresentation>()
+                    .versioned(),
             )
             .delete(
                 remove,
@@ -198,19 +202,21 @@ async fn create(
 async fn read(
     request: AdminRequest<ViewOrganization>,
     Ids(path): Ids<OrganizationPath>,
-) -> Result<Json<OrganizationRepresentation>, AdminError> {
+) -> Result<Versioned<OrganizationRepresentation>, AdminError> {
     let organization = find(&request, path.organization).await?;
     request.close().await?;
-    Ok(Json(OrganizationRepresentation::from(&organization)))
+    Versioned::new(OrganizationRepresentation::from(&organization))
 }
 
 /// The alias cannot change: tokens name organizations by it.
 async fn update(
     request: AdminRequest<ManageOrganizations>,
     Ids(path): Ids<OrganizationPath>,
+    precondition: Precondition,
     Body(body): Body<OrganizationRepresentation>,
-) -> Result<Json<OrganizationRepresentation>, AdminError> {
+) -> Result<Versioned<OrganizationRepresentation>, AdminError> {
     let existing = find(&request, path.organization).await?;
+    precondition.check(&OrganizationRepresentation::from(&existing))?;
     let organization = body.apply(existing)?;
     check_providers(&request, &organization).await?;
     let organization = request.tx.organizations().update(organization).await?;
@@ -219,7 +225,7 @@ async fn update(
     let change = Change::update(AdminResource::Organization, &[segment::ORGANIZATIONS, &id])
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Also deletes managed members, memberships, invitations and organization groups.

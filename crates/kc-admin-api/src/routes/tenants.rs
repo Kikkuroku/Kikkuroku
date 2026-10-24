@@ -20,6 +20,7 @@ use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{NewTenant, TenantAdmin, TenantRepresentation};
 use crate::request::{Change, ManageTenants, OperatorRequest, ViewTenants};
+use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
 
@@ -51,17 +52,23 @@ pub(super) fn routes() -> Api {
         )
         .route(
             &tenant_route(&[segment::TENANTS, capture::MANAGED_TENANT]),
-            get(read, Doc::new("Read a tenant").ok::<TenantRepresentation>())
-                .put(
-                    update,
-                    Doc::new("Rename for display, suspend or resume a tenant")
-                        .body::<TenantRepresentation>()
-                        .ok::<TenantRepresentation>(),
-                )
-                .delete(
-                    remove,
-                    Doc::new("Delete a tenant with everything it holds").no_content(),
-                ),
+            get(
+                read,
+                Doc::new("Read a tenant")
+                    .ok::<TenantRepresentation>()
+                    .versioned(),
+            )
+            .put(
+                update,
+                Doc::new("Rename for display, suspend or resume a tenant")
+                    .body::<TenantRepresentation>()
+                    .ok::<TenantRepresentation>()
+                    .versioned(),
+            )
+            .delete(
+                remove,
+                Doc::new("Delete a tenant with everything it holds").no_content(),
+            ),
         )
 }
 
@@ -156,10 +163,10 @@ fn update_password() -> Alias {
 async fn read(
     request: OperatorRequest<ViewTenants>,
     Ids(path): Ids<TenantPath>,
-) -> Result<Json<TenantRepresentation>, AdminError> {
+) -> Result<Versioned<TenantRepresentation>, AdminError> {
     let tenant = find(&request, &path).await?;
     request.close().await?;
-    Ok(Json(TenantRepresentation::from(&tenant)))
+    Versioned::new(TenantRepresentation::from(&tenant))
 }
 
 /// Changes the display name or suspends and resumes the tenant; the system tenant cannot be
@@ -167,22 +174,41 @@ async fn read(
 async fn update(
     request: OperatorRequest<ManageTenants>,
     Ids(path): Ids<TenantPath>,
+    precondition: Precondition,
     Body(body): Body<TenantRepresentation>,
-) -> Result<Json<TenantRepresentation>, AdminError> {
-    let existing = find(&request, &path).await?;
-    let changed = body.apply(existing)?;
-    unreserved(&request, &changed)?;
-    if !changed.enabled && changed.name == request.tenant.name {
-        return Err(AdminError::conflict(&Refusal::SystemTenant));
-    }
+) -> Result<Versioned<TenantRepresentation>, AdminError> {
+    let name = TenantName::parse(&path.managed_tenant).map_err(|_| AdminError::not_found())?;
     let sys = request.state.store().begin_system().await?;
-    let stored = sys.tenants().update(changed).await?;
-    sys.commit().await?;
+    let updated = async {
+        let existing = sys
+            .tenants()
+            .get_by_name(&name)
+            .await?
+            .ok_or_else(AdminError::not_found)?;
+        precondition.check(&TenantRepresentation::from(&existing))?;
+        let changed = body.apply(existing)?;
+        unreserved(&request, &changed)?;
+        if !changed.enabled && changed.name == request.tenant.name {
+            return Err(AdminError::conflict(&Refusal::SystemTenant));
+        }
+        Ok(sys.tenants().update(changed).await?)
+    }
+    .await;
+    let stored = match updated {
+        Ok(stored) => {
+            sys.commit().await?;
+            stored
+        }
+        Err(error) => {
+            sys.rollback().await?;
+            return Err(error);
+        }
+    };
     let representation = TenantRepresentation::from(&stored);
     let change = Change::update(AdminResource::Tenant, &tenant_path(&stored.name))
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(representation))
+    Versioned::new(representation)
 }
 
 /// Deletes the tenant with its realms and everything in them; the system tenant stays.

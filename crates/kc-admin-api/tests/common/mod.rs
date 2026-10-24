@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
-use axum::http::{HeaderMap, Method, Request, StatusCode};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, IF_MATCH};
+use axum::http::{HeaderMap, HeaderName, Method, Request, StatusCode};
 use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_admin_api::{AdminState, Tenancy, router};
@@ -93,6 +93,13 @@ pub struct Response {
 }
 
 impl Response {
+    /// The representation's version, as answered in `ETag`.
+    pub fn etag(&self) -> Option<&str> {
+        self.headers
+            .get(axum::http::header::ETAG)
+            .and_then(|value| value.to_str().ok())
+    }
+
     /// The `kind` of a problem response.
     pub fn kind(&self) -> &str {
         self.body["kind"].as_str().unwrap_or_default()
@@ -368,10 +375,25 @@ impl Harness {
         token: Option<&str>,
         body: Option<Value>,
     ) -> Response {
+        self.send_with(method, path, token, body, &[]).await
+    }
+
+    /// `send` with extra request headers.
+    pub async fn send_with(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+        headers: &[(HeaderName, &str)],
+    ) -> Response {
         let request = token.into_iter().fold(
             Request::builder().method(method.clone()).uri(path),
             |r, token| r.header(AUTHORIZATION, format!("Bearer {token}")),
         );
+        let request = headers
+            .iter()
+            .fold(request, |r, (name, value)| r.header(name, *value));
         let request = match body {
             Some(body) => request
                 .header(CONTENT_TYPE, "application/json")
@@ -402,6 +424,18 @@ impl Harness {
 
     pub async fn put(&self, path: &str, token: &str, body: Value) -> Response {
         self.send(Method::PUT, path, Some(token), Some(body)).await
+    }
+
+    /// A `PUT` applying only while the resource is at `if_match`.
+    pub async fn put_if(&self, path: &str, token: &str, body: Value, if_match: &str) -> Response {
+        self.send_with(
+            Method::PUT,
+            path,
+            Some(token),
+            Some(body),
+            &[(IF_MATCH, if_match)],
+        )
+        .await
     }
 
     pub async fn delete(&self, path: &str, token: &str) -> Response {

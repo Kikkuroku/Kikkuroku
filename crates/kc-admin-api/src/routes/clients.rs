@@ -23,6 +23,7 @@ use crate::representation::{
     ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
+use crate::version::{Precondition, Version, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
 use crate::vocabulary::{capture, field, segment, tag};
@@ -55,8 +56,8 @@ pub(super) fn routes() -> Api {
         )
         .route(
             &realm_route(&[segment::CLIENTS, capture::CLIENT]),
-            get(read, Doc::new("Read a client").ok::<ClientRepresentation>())
-                .put(update, Doc::new("Update a client; a generated secret is answered once").body::<ClientRepresentation>().ok::<ClientResponse>())
+            get(read, Doc::new("Read a client").ok::<ClientRepresentation>().versioned())
+                .put(update, Doc::new("Update a client; a generated secret is answered once").body::<ClientRepresentation>().ok::<ClientResponse>().versioned())
                 .delete(remove, Doc::new("Delete a client").no_content()),
         )
         .route(
@@ -156,18 +157,20 @@ async fn create(
 async fn read(
     request: AdminRequest<ViewClients>,
     Ids(path): Ids<ClientPath>,
-) -> Result<Json<ClientRepresentation>, AdminError> {
+) -> Result<Versioned<ClientRepresentation>, AdminError> {
     let client = find(&request, path.client).await?;
     request.close().await?;
-    Ok(Json(ClientRepresentation::from(&client)))
+    Versioned::new(ClientRepresentation::from(&client))
 }
 
 async fn update(
     request: AdminRequest<ManageClients>,
     Ids(path): Ids<ClientPath>,
+    precondition: Precondition,
     Body(body): Body<ClientRepresentation>,
-) -> Result<Json<ClientResponse>, AdminError> {
+) -> Result<Versioned<ClientResponse>, AdminError> {
     let existing = find(&request, path.client).await?;
+    precondition.check(&ClientRepresentation::from(&existing))?;
     if is_built_in(&existing) && body.client_id != existing.client_id {
         return Err(AdminError::conflict(&Refusal::BuiltIn));
     }
@@ -180,10 +183,14 @@ async fn update(
     let change = Change::update(AdminResource::Client, &[segment::CLIENTS, &id])
         .with_representation(&representation);
     request.commit([change]).await?;
-    Ok(Json(ClientResponse {
-        client: representation,
-        secret: applied.secret_issued.then_some(secret),
-    }))
+    let version = Version::of(&representation)?;
+    Ok(Versioned::with(
+        ClientResponse {
+            client: representation,
+            secret: applied.secret_issued.then_some(secret),
+        },
+        version,
+    ))
 }
 
 async fn remove(

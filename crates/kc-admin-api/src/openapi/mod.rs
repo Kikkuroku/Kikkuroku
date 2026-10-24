@@ -6,6 +6,7 @@ mod model;
 use std::collections::BTreeMap;
 
 use axum::http::Method;
+use axum::http::header::{ETAG, IF_MATCH};
 use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
 use serde_json::Value;
@@ -13,8 +14,8 @@ use serde_json::Value;
 use crate::auth::AdminRole;
 
 use self::model::{
-    Components, Document, Info, Location, MediaType, Operation, Parameter, PathItem, RequestBody,
-    Response, SecurityScheme,
+    Components, Document, Header, Info, Location, MediaType, Operation, Parameter, PathItem,
+    RequestBody, Response, SecurityScheme,
 };
 use crate::api::{self, SchemaOf};
 use crate::error::Problem;
@@ -99,9 +100,32 @@ fn described(
     problem: &Value,
 ) -> Operation {
     let doc = &operation.doc;
+    let changes = operation.method != Method::GET;
+    let if_match = (doc.versioned && changes).then(|| Parameter {
+        name: IF_MATCH.as_str().to_owned(),
+        location: Location::Header,
+        required: false,
+        description: Some(openapi::IF_MATCH_DESCRIPTION),
+        schema: serde_json::json!({ openapi::TYPE: openapi::STRING }),
+    });
     let parameters = path_parameters(&operation.path)
         .chain(doc.query.iter().flat_map(|query| query_parameters(*query)))
+        .chain(if_match)
         .collect();
+    let etag = |status: &axum::http::StatusCode| {
+        (doc.versioned && status.is_success())
+            .then(|| {
+                (
+                    ETAG.as_str(),
+                    Header {
+                        description: openapi::ETAG_DESCRIPTION,
+                        schema: serde_json::json!({ openapi::TYPE: openapi::STRING }),
+                    },
+                )
+            })
+            .into_iter()
+            .collect()
+    };
     let request_body = doc.body.map(|body| RequestBody {
         required: true,
         content: json(body(generator).to_value()),
@@ -117,6 +141,7 @@ fn described(
                 status.as_str().to_owned(),
                 Response {
                     description: status.canonical_reason().unwrap_or_default(),
+                    headers: etag(status),
                     content,
                 },
             )
@@ -125,6 +150,7 @@ fn described(
             openapi::CLIENT_ERRORS.to_owned(),
             Response {
                 description: openapi::PROBLEM_DESCRIPTION,
+                headers: BTreeMap::new(),
                 content: BTreeMap::from([(
                     media_type::PROBLEM_JSON,
                     MediaType {
@@ -173,6 +199,7 @@ fn path_parameters(path: &str) -> impl Iterator<Item = Parameter> + '_ {
                 name,
                 location: Location::Path,
                 required: true,
+                description: None,
                 schema,
             }
         })
@@ -199,6 +226,7 @@ fn query_parameters(query: SchemaOf) -> Vec<Parameter> {
                     name: name.clone(),
                     location: Location::Query,
                     required: required.contains(&name.as_str()),
+                    description: None,
                     schema: schema.clone(),
                 })
                 .collect()
