@@ -12,6 +12,7 @@ pub mod segment {
     pub const PROTOCOL_MAPPERS: &str = "protocol-mappers";
     pub const SCOPE_MAPPINGS: &str = "scope-mappings";
     pub const REALM_IMPORTS: &str = "realm-imports";
+    pub const TENANT_IMPORTS: &str = "tenant-imports";
     pub const TENANTS: &str = "tenants";
     pub const CLIENT_INITIAL_ACCESS: &str = "client-initial-access";
     pub const QUERY: &str = "query";
@@ -430,6 +431,9 @@ pub mod document {
     pub const LOCALIZATION: &str = "localization";
     pub const FEDERATED_IDENTITIES: &str = "federatedIdentities";
     pub const CONSENTS: &str = "consents";
+    pub const TENANT: &str = "tenant";
+    pub const REALMS: &str = "realms";
+    pub const DOMAINS: &str = "domains";
 }
 
 /// Names the ids of imported entities are derived from, below their realm, client, parent group

@@ -8,7 +8,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kc_core::PasswordChangeError;
 use kc_crypto::CryptoError;
-use kc_model::{Invalid, Refusals, Refused, Violation};
+use kc_model::{FieldPath, Invalid, Refusals, Refused, Violation};
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
 use schemars::JsonSchema;
@@ -221,6 +221,18 @@ impl AdminError {
 
     pub fn field_errors(&self) -> &[Refused] {
         &self.0.errors
+    }
+
+    /// The error with its field errors moved below `parent`.
+    #[must_use]
+    pub fn within(self, parent: &FieldPath) -> Self {
+        let errors = self
+            .0
+            .errors
+            .into_iter()
+            .map(|error| error.within(parent.clone()))
+            .collect();
+        Self(Box::new(Repr { errors, ..*self.0 }))
     }
 }
 

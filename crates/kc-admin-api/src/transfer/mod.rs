@@ -9,6 +9,7 @@ mod plan;
 mod run;
 mod schema;
 mod snapshot;
+mod tenant;
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -19,7 +20,8 @@ pub use self::document::{
     FormatVersion, GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword,
     HashedSecret, IdentityProviderDocument, IdpMapperDocument, MapperDocument, PasswordDocument,
     PermissionDocument, PlainPassword, PolicyDocument, ProviderAuthenticationDocument,
-    RealmDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument, UserDocument,
+    RealmDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument, TenantDocument,
+    UserDocument,
 };
 pub use self::export::{
     Contents, DanglingReference, ExportOptions, Secrets, UserContents, Users, export,
@@ -28,6 +30,7 @@ pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning
 pub use self::run::{ImportRun, Imported, Run, export_realm, import_into, import_new};
 pub use self::schema::document_schema;
 pub use self::snapshot::{GroupPath, RoleKey, ServiceAccount, Snapshot, group_paths};
+pub use self::tenant::{TenantImport, TenantImportReport, export_tenant, import_tenant};
 use crate::representation::RealmRepresentation;
 
 /// What an import did, or would do in a dry run.

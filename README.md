@@ -90,6 +90,9 @@ configuration as the server:
 ```sh
 cargo run -p kc-server -- export --tenant system --realm master --users --file master.json
 cargo run -p kc-server -- import --tenant acme --file shop.json --strategy overwrite --dry-run
+# whole tenants: without --realm a tenant document, without --tenant it creates its tenant
+cargo run -p kc-server -- export --tenant acme --users --secrets --file acme.json
+cargo run -p kc-server -- import --file acme.json --strategy overwrite
 # their JSON Schema, for editors ("$schema" in a document) and validators; generated, not
 # committed, and also served next to the OpenAPI document
 cargo run -q -p kc-server -- schema > realm-document.schema.json

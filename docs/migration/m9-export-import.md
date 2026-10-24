@@ -153,6 +153,34 @@ Rules:
   name (`{"web": ["billing"]}`); they are granted at the time of the import. Like roles and
   memberships, links and consents come only with users the import creates.
 
+## Tenants
+
+Keycloak has no tenants; moving an installation means exporting every realm (`kc.sh export
+--dir`). Here a *tenant document* holds a tenant with all of its realms, for moving tenants
+between installations: `{"version": 1, "tenant": {"name", "displayName", "enabled",
+"domains"}, "realms": [<realm document>, …]}`, each realm a realm document of its own (sorted by
+name when exported).
+
+- `GET /admin/v1/tenants/{name}/document` (`?users=true`, `?secrets=true`) exports one, and
+  `POST /admin/v1/tenant-imports` (`?strategy=fail|skip|overwrite`) imports one, both for
+  operators with `manage-tenants`, through the system tenant. An import records one `CREATE`
+  admin event for the tenant and answers `{"tenant", "realms": [<import report>, …]}`.
+- An import creates the tenant as `POST /admin/v1/tenants` does (a name the installation holds is
+  a conflict, domains the server answers itself are refused), with its admin realm from the
+  blueprint with the settings of the document naming it, then fills the realms in one
+  transaction: the admin realm with its document, every other realm as a new realm. `strategy`
+  decides what happens to the blueprint's entities the documents name, as for
+  `realm-imports`. Field errors are reported below the realm they belong to
+  (`realms[1].roles[0].composites`); unnamed and repeated realm names are refused before
+  anything is written.
+- Provisioning commits the tenant before its realms are filled; when filling fails, the tenant
+  is deleted again, so a failed import leaves no tenant behind. Tenant imports have no dry run.
+- `kc-server export --tenant T` without `--realm` writes the tenant document;
+  `kc-server import --file F` without `--tenant` reads one: it creates the tenant as above, or,
+  when the tenant exists, imports each realm into it in one transaction as a realm document
+  import does (`--strategy`, `--prune`, `--dry-run`; existing realms are imported into, others
+  created).
+
 ## Command line and startup import
 
 Keycloak has `kc.sh export --realm … --users …` and `kc.sh import --file …` (a stopped server),
@@ -178,7 +206,6 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 ## Not done yet
 
 YAML documents, users exported and imported in pages, users' second factors, realm settings
-beyond `RealmRepresentation` (and the
-realm's default client scopes), flows, organizations (with their links to identity providers),
-tenant export, and the compatibility profile's `partialImport` and `partial-export` on top of
-`imports` and `document`.
+beyond `RealmRepresentation` (and the realm's default client scopes), flows, organizations (with
+their links to identity providers), and the compatibility profile's `partialImport` and
+`partial-export` on top of `imports` and `document`.

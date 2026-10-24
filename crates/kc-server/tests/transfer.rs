@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use kc_admin_api::transfer::{ExportOptions, ImportStrategy, RealmDocument, Run};
+use kc_admin_api::transfer::{ExportOptions, ImportStrategy, RealmDocument, Run, TenantDocument};
 use kc_model::{RealmName, RoleContainer, TenantId};
 use kc_server::ServerConfig;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{ExistingRealms, ImportConfig};
 use kc_server::transfer::{
-    Existing, ImportMode, Outcome, TransferError, export_document, import_directory,
-    import_document,
+    Existing, ImportMode, Outcome, TransferError, export_document, export_tenant_document,
+    import_directory, import_document, import_tenant_document,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -24,6 +24,7 @@ const HIDDEN_FILE: &str = ".shop.json";
 const NOTES_FILE: &str = "notes.txt";
 const HIDDEN_DIRECTORY: &str = "..data";
 const NOWHERE: &str = "nowhere";
+const MOVED: &str = "moved";
 
 fn document(realm: &str, role: &str) -> Value {
     json!({"version": 1, "realm": {"name": realm}, "roles": [{"name": role}]})
@@ -209,4 +210,67 @@ async fn exported_documents_import_as_equal_realms() {
         export(NOWHERE).await,
         Err(TransferError::UnknownRealm(_))
     ));
+}
+
+#[tokio::test]
+async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
+    let setup = Setup::new().await;
+    setup
+        .write(&setup.in_tenant(SHOP_FILE), &document(SHOP, READER))
+        .await;
+    setup.import(ExistingRealms::Skip).await;
+    let exported = export_tenant_document(
+        &setup.store,
+        &setup.config,
+        setup.tenant(),
+        ExportOptions::default(),
+    )
+    .await
+    .unwrap();
+    let realms = |document: &TenantDocument| -> Vec<String> {
+        document
+            .realms
+            .iter()
+            .filter_map(|realm| realm.realm.name.as_ref().map(ToString::to_string))
+            .collect()
+    };
+    assert!(realms(&exported).contains(&SHOP.to_owned()));
+
+    let moved: TenantDocument = serde_json::from_value({
+        let mut value = serde_json::to_value(&exported).unwrap();
+        value["tenant"]["name"] = json!(MOVED);
+        value
+    })
+    .unwrap();
+    let mode = ImportMode {
+        existing: Existing::Skip,
+        strategy: ImportStrategy::Overwrite,
+        run: Run::Write,
+    };
+    let dry = ImportMode {
+        run: Run::DryRun,
+        ..mode
+    };
+    assert!(matches!(
+        import_tenant_document(&setup.store, &setup.config, &moved, dry, Utc::now()).await,
+        Err(TransferError::DryRunOfNewTenant(_))
+    ));
+    let created = import_tenant_document(&setup.store, &setup.config, &moved, mode, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(created.len(), moved.realms.len());
+    let again =
+        export_tenant_document(&setup.store, &setup.config, MOVED, ExportOptions::default())
+            .await
+            .unwrap();
+    assert_eq!(realms(&again), realms(&exported));
+
+    let skipped = import_tenant_document(&setup.store, &setup.config, &moved, mode, Utc::now())
+        .await
+        .unwrap();
+    assert!(
+        skipped
+            .iter()
+            .all(|outcome| matches!(outcome, Outcome::Skipped(_)))
+    );
 }

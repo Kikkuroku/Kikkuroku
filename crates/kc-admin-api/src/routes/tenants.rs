@@ -14,7 +14,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::tenant_route;
-use crate::api::{Api, Doc, get};
+use super::transfers::ExportParams;
+use crate::api::{Api, Doc, get, post};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
@@ -22,6 +23,9 @@ use crate::representation::{
     NewTenant, ServerInfoRepresentation, TenantAdmin, TenantRepresentation,
 };
 use crate::request::{Change, ManageTenants, OperatorRequest, ViewTenants};
+use crate::transfer::{
+    ImportStrategy, TenantDocument, TenantImport, TenantImportReport, export_tenant, import_tenant,
+};
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
@@ -58,6 +62,28 @@ pub(super) fn routes() -> Api {
                 )
                 .body::<NewTenant>()
                 .created::<TenantRepresentation>(),
+            ),
+        )
+        .route(
+            &tenant_route(&[segment::TENANT_IMPORTS]),
+            post(
+                import_document,
+                Doc::new(
+                    "Create a tenant with its realms from a tenant document; the tenant is \
+                     deleted again when a realm cannot be imported",
+                )
+                .query::<TenantImportOptions>()
+                .body::<TenantDocument>()
+                .created::<TenantImportReport>(),
+            ),
+        )
+        .route(
+            &tenant_route(&[segment::TENANTS, capture::MANAGED_TENANT, segment::DOCUMENT]),
+            get(
+                export_document,
+                Doc::new("The tenant with every realm as a tenant document")
+                    .query::<ExportParams>()
+                    .ok::<TenantDocument>(),
             ),
         )
         .route(
@@ -176,6 +202,56 @@ async fn first_admin<P>(
 
 fn update_password() -> Alias {
     Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct TenantImportOptions {
+    /// What happens to the blueprint's entities the realm documents name.
+    #[serde(default)]
+    strategy: ImportStrategy,
+}
+
+/// A new tenant with the realms of `document`, for moving tenants between installations.
+async fn import_document(
+    request: OperatorRequest<ManageTenants>,
+    Params(options): Params<TenantImportOptions>,
+    Body(document): Body<TenantDocument>,
+) -> Result<(StatusCode, Json<TenantImportReport>), AdminError> {
+    let import = TenantImport {
+        strategy: options.strategy,
+        hashing: request.state.hashing(),
+        now: request.now,
+    };
+    let (tenant, report) = Box::pin(import_tenant(
+        request.state.store(),
+        request.state.tenancy(),
+        &document,
+        import,
+    ))
+    .await?;
+    let change = Change::create(AdminResource::Tenant, &tenant_path(&tenant.name))
+        .with_representation(&report.tenant);
+    request.commit([change]).await?;
+    Ok((StatusCode::CREATED, Json(report)))
+}
+
+/// The tenant with its realms, users and secrets as the parameters ask.
+async fn export_document(
+    request: OperatorRequest<ManageTenants>,
+    Ids(path): Ids<TenantPath>,
+    Params(params): Params<ExportParams>,
+) -> Result<Json<TenantDocument>, AdminError> {
+    let tenant = find(&request, &path).await?;
+    let document = export_tenant(
+        request.state.store(),
+        request.state.tenancy(),
+        &tenant,
+        params.options(),
+    )
+    .await?;
+    request.close().await?;
+    Ok(Json(document))
 }
 
 async fn read(

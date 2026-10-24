@@ -19,7 +19,7 @@ use crate::representation::{
     ClientAuthenticationRepresentation, ConsentRepresentation, IdpMappingRepresentation,
     OidcRepresentation, ProtocolMapperRepresentation, ProviderAuthenticationRepresentation,
     ProviderConfigRepresentation, RealmRepresentation, ScopeBindingRepresentation,
-    ScopeParameterRepresentation, yes,
+    ScopeParameterRepresentation, TenantRepresentation, yes,
 };
 
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
@@ -84,6 +84,20 @@ pub struct RealmDocument {
     /// Fine-grained admin permissions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<PermissionDocument>,
+}
+
+/// A tenant with all of its realms, for moving tenants between installations.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TenantDocument {
+    /// The JSON Schema the document follows, for editors; imports ignore it.
+    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    pub version: FormatVersion,
+    pub tenant: TenantRepresentation,
+    /// The tenant's realms by name, each a realm document of its own.
+    #[serde(default)]
+    pub realms: Vec<RealmDocument>,
 }
 
 /// A role by natural key: a realm role, or a role of the client `client`.
