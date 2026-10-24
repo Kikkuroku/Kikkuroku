@@ -1,18 +1,23 @@
+use std::fmt;
 use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Timestamp;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{ClientInitialAccessId, RealmId, TenantId};
+use crate::{Secret, SecretHash, Timestamp};
+
+/// Between the id and the secret of an initial access token.
+const TOKEN_SEPARATOR: char = '.';
 
 /// Allows registering up to `count` clients dynamically (RFC 7591 initial access token). The
-/// token itself is a signed JWT referencing this id; nothing secret is stored.
+/// token is `{id}.{secret}`; only the secret's hash is stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClientInitialAccess {
     pub id: ClientInitialAccessId,
     pub tenant_id: TenantId,
     pub realm_id: RealmId,
+    pub secret: SecretHash,
     pub created_at: Timestamp,
     pub expires_at: Option<Timestamp>,
     pub count: NonZeroU32,
@@ -24,6 +29,7 @@ impl ClientInitialAccess {
     pub fn new(
         id: ClientInitialAccessId,
         realm: RealmContext,
+        secret: SecretHash,
         count: NonZeroU32,
         created_at: Timestamp,
         expires_at: Option<Timestamp>,
@@ -32,6 +38,7 @@ impl ClientInitialAccess {
             id,
             tenant_id: realm.tenant_id(),
             realm_id: realm.realm_id(),
+            secret,
             created_at,
             expires_at,
             count,
@@ -55,6 +62,33 @@ impl ClientInitialAccess {
 
 impl_realm_scoped!(ClientInitialAccess => ClientInitialAccess);
 
+/// An initial access token as a client presents it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitialAccessToken {
+    pub id: ClientInitialAccessId,
+    pub secret: Secret,
+}
+
+impl InitialAccessToken {
+    /// `None` unless `raw` is an id, the separator and a secret.
+    pub fn parse(raw: &str) -> Option<Self> {
+        let (id, secret) = raw.split_once(TOKEN_SEPARATOR)?;
+        Some(Self {
+            id: id.parse().ok()?,
+            secret: Some(secret)
+                .filter(|secret| !secret.is_empty())
+                .map(Secret::new)?,
+        })
+    }
+}
+
+/// The token as handed out once; it holds the secret.
+impl fmt::Display for InitialAccessToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{TOKEN_SEPARATOR}{}", self.id, self.secret.expose())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::{Duration, TimeZone, Utc};
@@ -69,6 +103,7 @@ mod tests {
         let access = ClientInitialAccess::new(
             ClientInitialAccessId::generate(),
             realm,
+            SecretHash::from_phc("$sha256$x").unwrap(),
             NonZeroU32::new(2).unwrap(),
             now,
             Some(now + Duration::hours(1)),
@@ -78,5 +113,21 @@ mod tests {
         let twice = once.consumed(now).unwrap();
         assert_eq!(twice.consumed(now), None);
         assert_eq!(access.consumed(now + Duration::hours(1)), None);
+    }
+
+    #[test]
+    fn tokens_are_the_id_and_the_secret() {
+        let token = InitialAccessToken {
+            id: ClientInitialAccessId::generate(),
+            secret: Secret::new("s3cr3t"),
+        };
+        assert_eq!(
+            InitialAccessToken::parse(&token.to_string()),
+            Some(token.clone())
+        );
+        let id = token.id.to_string();
+        for malformed in ["", "s3cr3t", "not-an-id.s3cr3t", &format!("{id}."), &id] {
+            assert_eq!(InitialAccessToken::parse(malformed), None, "{malformed}");
+        }
     }
 }

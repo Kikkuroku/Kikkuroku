@@ -13,6 +13,7 @@ pub mod segment {
     pub const SCOPE_MAPPINGS: &str = "scope-mappings";
     pub const REALM_IMPORTS: &str = "realm-imports";
     pub const TENANTS: &str = "tenants";
+    pub const CLIENT_INITIAL_ACCESS: &str = "client-initial-access";
     pub const IMPORTS: &str = "imports";
     pub const DOCUMENT: &str = "document";
     pub const ROLES: &str = "roles";
@@ -89,6 +90,7 @@ pub mod capture {
     pub const ACTION: &str = "{action}";
     pub const ORGANIZATION: &str = "{organization}";
     pub const INVITATION: &str = "{invitation}";
+    pub const ACCESS: &str = "{access}";
     /// A tenant managed by operators; `{tenant}` addresses the request's own tenant.
     pub const MANAGED_TENANT: &str = "{managedTenant}";
     /// The rest of the path, slashes included.
@@ -114,6 +116,7 @@ pub mod field {
     pub const GROUPS: &str = "groups";
     /// The first administrator of a new tenant.
     pub const ADMIN: &str = "admin";
+    pub const EXPIRES_IN_SECONDS: &str = "expiresInSeconds";
     pub const CLIENT_ID: &str = "clientId";
     pub const OIDC: &str = "oidc";
     pub const GRANT_TYPES: &str = "grantTypes";

@@ -330,9 +330,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Realms: create (blueprint + default keys), read, update per setting group, delete — on
       tenant-scoped requests (`Scope` for realms and tenants)
 - [x] Admin events for tenant-level changes (realm creation and deletion)
-- [ ] Clients: CRUD, secret rotation (shown once), service account, scope bindings, scope
-      mappings, typed protocol mappers; client initial access tokens — all but client initial
-      access tokens are done (scope bindings by id)
+- [x] Clients: CRUD, secret rotation (shown once), service account, scope bindings, scope
+      mappings, typed protocol mappers; client initial access tokens
 - [x] Client scopes: CRUD, mappers, realm default and optional scopes
 - [x] Roles: realm and client roles, composites, users and groups holding a role
 - [x] Groups: tree CRUD, move, paged children, members, role mappings

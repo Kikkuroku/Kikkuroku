@@ -136,7 +136,7 @@ realm_tables! {
         Id, OrganizationId, Email, FirstName, LastName, ClientId, RedirectUri, CreatedAt,
         ExpiresAt
     }
-    ClientInitialAccess { Id, CreatedAt, ExpiresAt, Count, Remaining }
+    ClientInitialAccess { Id, Secret, CreatedAt, ExpiresAt, Count, Remaining }
     RevokedTokens { TokenId, ExpiresAt }
     LocalizedTexts { Locale, Texts }
     RealmKeys { Id, Kid, Algorithm, Status, Priority, Material, CreatedAt }

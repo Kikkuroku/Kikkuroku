@@ -5,6 +5,7 @@ mod credentials;
 mod events;
 mod group_owners;
 mod groups;
+mod initial_access;
 mod invitations;
 mod keys;
 mod login_failures;
@@ -50,6 +51,7 @@ fn api() -> Api {
         .merge(tenants::routes())
         .merge(settings::routes())
         .merge(clients::routes())
+        .merge(initial_access::routes())
         .merge(client_scopes::routes())
         .merge(protocol_mappers::routes::<Client>())
         .merge(protocol_mappers::routes::<ClientScope>())

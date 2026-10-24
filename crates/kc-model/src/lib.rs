@@ -51,7 +51,7 @@ pub use client::{
     ClientProtocol, ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings,
     PostLogoutRedirects, StoredSecret, WebOrigins,
 };
-pub use client_initial_access::ClientInitialAccess;
+pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
 pub use component::Component;
 pub use context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};
