@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use kc_authn::{Provider, Registry};
 use kc_model::realm::FlowBindings;
+use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, FlowKind, FlowStep, FlowStepId, Invalid,
     ProviderId, RequiredAction, Requirement, StepAction, StringMap, SubFlow,
@@ -9,7 +10,6 @@ use kc_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 
@@ -200,15 +200,15 @@ impl FlowRepresentation {
         self,
         base: &AuthenticationFlow,
         fresh: &mut impl FnMut() -> FlowStepId,
-    ) -> Result<AuthenticationFlow, FieldErrors> {
+    ) -> Validated<AuthenticationFlow> {
         let given: Vec<FlowStepId> = self
             .steps
             .iter()
             .flat_map(StepRepresentation::ids)
             .collect();
         let unique: BTreeSet<&FlowStepId> = given.iter().collect();
-        let errors = (unique.len() != given.len())
-            .then(|| FieldError::new(field::STEPS, Invalid::Duplicate));
+        let errors =
+            (unique.len() != given.len()).then(|| Refused::new(field::STEPS, Invalid::Duplicate));
         let steps = self
             .steps
             .into_iter()
@@ -377,9 +377,9 @@ impl From<&RequiredAction> for RequiredActionRepresentation {
 }
 
 impl RequiredActionChange {
-    pub fn apply(self, action: RequiredAction) -> Result<RequiredAction, FieldErrors> {
+    pub fn apply(self, action: RequiredAction) -> Validated<RequiredAction> {
         let errors = (self.default_action && !self.enabled)
-            .then(|| FieldError::new(field::DEFAULT_ACTION, Refusal::DefaultDisabled));
+            .then(|| Refused::new(field::DEFAULT_ACTION, Refusal::DefaultDisabled));
         validated(
             RequiredAction {
                 enabled: self.enabled,

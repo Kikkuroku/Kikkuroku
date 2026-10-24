@@ -1,15 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use kc_model::validation::{FieldPath, Refused, Validated, all};
 use kc_model::{
     ClientId, ClientIdentifier, ClientScopeId, EntityKind, GroupId, Invalid, MapperName,
     ProtocolMappers, RoleId, ScopeName,
 };
 
-use super::all;
-use crate::error::{FieldError, FieldErrors};
 use crate::transfer::document::{MapperDocument, RoleRef, RoleRefs};
 use crate::transfer::snapshot::{GroupPath, RoleKey};
-use crate::vocabulary::{field as admin_field, separator};
+use crate::vocabulary::field as admin_field;
 
 const fn unknown(kind: EntityKind) -> Invalid {
     Invalid::Unknown { kind }
@@ -27,44 +26,35 @@ pub(super) struct Names {
 
 impl Names {
     /// The roles `refs` names, or an error on `field` for every unknown one.
-    pub(super) fn roles(
-        &self,
-        refs: &RoleRefs,
-        field: &str,
-    ) -> Result<BTreeSet<RoleId>, FieldErrors> {
+    pub(super) fn roles(&self, refs: &RoleRefs, field: &FieldPath) -> Validated<BTreeSet<RoleId>> {
         all(refs
             .refs()
             .map(|role| self.role(role, field).map_err(|error| vec![error])))
         .map(|roles| roles.into_iter().collect())
     }
 
-    fn role(&self, role: RoleRef, field: &str) -> Result<RoleId, FieldError> {
+    fn role(&self, role: RoleRef, field: &FieldPath) -> Result<RoleId, Refused> {
         let RoleRef { client, name } = role;
         let parameters = [
             Some(name.to_string()),
             client.as_ref().map(ToString::to_string),
         ];
         self.roles.get(&(client, name)).copied().ok_or_else(|| {
-            FieldError::new(field, unknown(EntityKind::Role))
+            Refused::new(field, unknown(EntityKind::Role))
                 .with_parameters(parameters.into_iter().flatten())
         })
     }
 
-    fn client(&self, client: &ClientIdentifier, field: &str) -> Result<ClientId, FieldError> {
+    fn client(&self, client: &ClientIdentifier, field: &FieldPath) -> Result<ClientId, Refused> {
         self.clients.get(client).copied().ok_or_else(|| {
-            FieldError::new(field, unknown(EntityKind::Client))
-                .with_parameters([client.to_string()])
+            Refused::new(field, unknown(EntityKind::Client)).with_parameters([client.to_string()])
         })
     }
 
-    pub(super) fn scope(
-        &self,
-        scope: &ScopeName,
-        field: &str,
-    ) -> Result<ClientScopeId, FieldErrors> {
+    pub(super) fn scope(&self, scope: &ScopeName, field: &FieldPath) -> Validated<ClientScopeId> {
         self.scopes.get(scope).copied().ok_or_else(|| {
             vec![
-                FieldError::new(field, unknown(EntityKind::ClientScope))
+                Refused::new(field, unknown(EntityKind::ClientScope))
                     .with_parameters([scope.to_string()]),
             ]
         })
@@ -74,13 +64,10 @@ impl Names {
         &self,
         path: &GroupPath,
         raw: &str,
-        field: &str,
-    ) -> Result<GroupId, FieldErrors> {
+        field: &FieldPath,
+    ) -> Validated<GroupId> {
         self.groups.get(path).copied().ok_or_else(|| {
-            vec![
-                FieldError::new(field, unknown(EntityKind::Group))
-                    .with_parameters([raw.to_owned()]),
-            ]
+            vec![Refused::new(field, unknown(EntityKind::Group)).with_parameters([raw.to_owned()])]
         })
     }
 
@@ -88,25 +75,15 @@ impl Names {
     pub(super) fn mappers(
         &self,
         mappers: &BTreeMap<MapperName, MapperDocument>,
-        field: &str,
-    ) -> Result<ProtocolMappers, FieldErrors> {
+        field: &FieldPath,
+    ) -> Validated<ProtocolMappers> {
         all(mappers.iter().map(|(name, mapper)| {
-            let at = [field, separator::FIELD, name.as_str()].concat();
+            let at = field.at(name.as_str());
             mapper
                 .clone()
                 .resolve(
-                    |role| {
-                        self.role(
-                            role,
-                            &[at.as_str(), separator::FIELD, admin_field::MAPPING_ROLE].concat(),
-                        )
-                    },
-                    |client| {
-                        self.client(
-                            &client,
-                            &[at.as_str(), separator::FIELD, admin_field::MAPPING_CLIENT].concat(),
-                        )
-                    },
+                    |role| self.role(role, &at.at(admin_field::MAPPING_ROLE)),
+                    |client| self.client(&client, &at.at(admin_field::MAPPING_CLIENT)),
                 )
                 .map_err(|error| vec![error])
                 .and_then(|resolved| {

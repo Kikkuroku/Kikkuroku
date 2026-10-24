@@ -2,6 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use chrono::TimeDelta;
 use kc_crypto::generate_secret;
+use kc_model::validation::Refused;
 use kc_model::{
     AdminResource, ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, Secret,
 };
@@ -10,7 +11,7 @@ use serde::Deserialize;
 
 use super::realm_route;
 use crate::api::{Api, Doc, delete, get};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{InitialAccessRepresentation, IssuedInitialAccess, NewInitialAccess};
 use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
@@ -78,7 +79,7 @@ async fn create(
                 .and_then(TimeDelta::try_seconds)
                 .and_then(|lifespan| request.now.checked_add_signed(lifespan))
                 .ok_or_else(|| {
-                    AdminError::validation(vec![FieldError::new(
+                    AdminError::validation(vec![Refused::new(
                         field::EXPIRES_IN_SECONDS,
                         Refusal::TooLongLifespan,
                     )])

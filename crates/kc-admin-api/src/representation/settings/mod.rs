@@ -13,6 +13,7 @@ mod user_profile;
 
 use std::future::Future;
 
+use kc_model::validation::Validated;
 use kc_model::{Realm, RealmContext};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -42,7 +43,7 @@ pub use self::user_profile::{
     ProfileRoleRepresentation, RequirementRepresentation, UnmanagedAttributesRepresentation,
     UserProfileRepresentation, ValidationRepresentation,
 };
-use crate::error::{AdminError, FieldErrors};
+use crate::error::AdminError;
 
 /// A group of realm settings with its own endpoint below `settings/`.
 pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
@@ -52,7 +53,7 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
     fn read(realm: &Realm) -> Self;
 
     /// The realm with this group replaced.
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors>;
+    fn apply(self, realm: Realm) -> Validated<Realm>;
 
     /// Refuses references to entities the realm does not hold, as field errors; most groups
     /// refer to none.

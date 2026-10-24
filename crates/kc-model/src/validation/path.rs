@@ -26,13 +26,13 @@ impl FieldPath {
 
     /// The member `name` of this value.
     #[must_use]
-    pub fn at(self, name: impl Into<String>) -> Self {
+    pub fn at(&self, name: impl Into<String>) -> Self {
         self.with(Segment::Member(name.into()))
     }
 
     /// The element `index` of this list.
     #[must_use]
-    pub fn index(self, index: usize) -> Self {
+    pub fn index(&self, index: usize) -> Self {
         self.with(Segment::Index(index))
     }
 
@@ -46,8 +46,14 @@ impl FieldPath {
         self.0.is_empty()
     }
 
-    fn with(self, segment: Segment) -> Self {
-        Self(self.0.into_iter().chain([segment]).collect())
+    fn with(&self, segment: Segment) -> Self {
+        Self(self.0.iter().cloned().chain([segment]).collect())
+    }
+}
+
+impl From<&Self> for FieldPath {
+    fn from(path: &Self) -> Self {
+        path.clone()
     }
 }
 

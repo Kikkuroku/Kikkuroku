@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
     AliasMode, DomainName, Invalid, Secret, Tenant, TenantDomains, TenantId, TenantName, Timestamp,
     Username,
@@ -8,7 +9,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::vocabulary::field;
 
 /// A tenant of the installation: realms isolated from every other tenant's.
@@ -75,7 +75,7 @@ impl From<&TenantDomains> for DomainsRepresentation {
 }
 
 impl DomainsRepresentation {
-    pub fn domains(self) -> Result<TenantDomains, FieldError> {
+    pub fn domains(self) -> Result<TenantDomains, Refused> {
         let aliases = self
             .aliases
             .into_iter()
@@ -88,7 +88,7 @@ impl DomainsRepresentation {
             })
             .collect();
         TenantDomains::new(self.canonical, aliases)
-            .map_err(|error| FieldError::new(field::DOMAINS, error))
+            .map_err(|error| Refused::new(field::DOMAINS, error))
     }
 }
 
@@ -106,9 +106,9 @@ impl From<&Tenant> for TenantRepresentation {
 }
 
 impl TenantRepresentation {
-    pub fn apply(self, tenant: Tenant) -> Result<Tenant, FieldErrors> {
+    pub fn apply(self, tenant: Tenant) -> Validated<Tenant> {
         let renamed =
-            (self.name != tenant.name).then(|| FieldError::new(field::NAME, Invalid::Immutable));
+            (self.name != tenant.name).then(|| Refused::new(field::NAME, Invalid::Immutable));
         match self.domains.domains() {
             Ok(domains) => validated(
                 Tenant {
@@ -141,7 +141,7 @@ pub struct NewTenant {
 }
 
 impl NewTenant {
-    pub fn tenant(&self, id: TenantId, now: Timestamp) -> Result<Tenant, FieldErrors> {
+    pub fn tenant(&self, id: TenantId, now: Timestamp) -> Validated<Tenant> {
         let domains = self
             .domains
             .clone()

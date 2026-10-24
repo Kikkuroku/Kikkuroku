@@ -25,7 +25,9 @@ mod user_query;
 
 use std::time::Duration;
 
+use kc_model::Invalid;
 use kc_model::realm::SignatureAlgorithm;
+use kc_model::validation::Refused;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -84,8 +86,6 @@ pub use self::user_query::{
     GroupCriterion, GroupMembersRepresentation, RoleCriterion, RoleHoldingRepresentation,
     UserCriteria, UserQueryPage,
 };
-use crate::error::FieldError;
-use kc_model::Invalid;
 
 /// Serde default of members that are `true` unless sent.
 pub(crate) const fn yes() -> bool {
@@ -101,8 +101,8 @@ pub(crate) const fn from_seconds(seconds: u64) -> Duration {
 }
 
 /// An error for `field` unless `seconds` is positive.
-pub(crate) fn positive(field: &str, seconds: u64) -> Option<FieldError> {
-    (seconds == 0).then(|| FieldError::new(field, Invalid::NotPositive))
+pub(crate) fn positive(field: &str, seconds: u64) -> Option<Refused> {
+    (seconds == 0).then(|| Refused::new(field, Invalid::NotPositive))
 }
 
 /// JWS algorithms (RFC 7518) tokens may be signed with.

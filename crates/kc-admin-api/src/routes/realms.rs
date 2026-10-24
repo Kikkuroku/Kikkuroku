@@ -1,13 +1,14 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{RealmBlueprint, create_realm, default_keys};
+use kc_model::validation::Refused;
 use kc_model::{AdminResource, Invalid, Realm, RealmId, RealmName};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realms_route;
 use crate::api::{Api, Doc, get};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::RealmRepresentation;
@@ -58,7 +59,7 @@ async fn create(
     Body(body): Body<RealmRepresentation>,
 ) -> Result<(StatusCode, Json<RealmRepresentation>), AdminError> {
     let name = body.name.clone().ok_or_else(|| {
-        AdminError::validation(vec![FieldError::new(field::NAME, Invalid::Required)])
+        AdminError::validation(vec![Refused::new(field::NAME, Invalid::Required)])
     })?;
     let id = RealmId::generate();
     let realm = body.apply(Realm::new(id, request.tenant.context(), name))?;

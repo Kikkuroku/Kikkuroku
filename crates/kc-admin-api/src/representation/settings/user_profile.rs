@@ -4,13 +4,13 @@ use kc_model::realm::{
     AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, FiniteF64,
     ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
 };
+use kc_model::validation::{Refusals, Refused, Validated, validated};
 use kc_model::{AttributeName, FieldPath, Invalid, ProviderId, Realm, ScopeName, StringMap};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
 
@@ -162,7 +162,7 @@ impl SettingsGroup for UserProfileRepresentation {
         }
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         let errors = self.errors();
         let user_profile = UserProfileConfig {
             attributes: self.attributes.into_iter().map(Into::into).collect(),
@@ -181,7 +181,7 @@ impl SettingsGroup for UserProfileRepresentation {
 
 impl UserProfileRepresentation {
     /// Duplicate attributes, groups nobody declared and patterns that do not compile.
-    fn errors(&self) -> Vec<FieldError> {
+    fn errors(&self) -> Refusals {
         let groups: BTreeSet<&str> = self
             .groups
             .iter()
@@ -197,13 +197,13 @@ impl UserProfileRepresentation {
                 let duplicate = self.attributes[..index]
                     .iter()
                     .any(|earlier| earlier.name == attribute.name)
-                    .then(|| FieldError::new(at(field::NAME), Invalid::Duplicate));
+                    .then(|| Refused::new(at(field::NAME), Invalid::Duplicate));
                 let unknown_group = attribute
                     .group
                     .as_deref()
                     .filter(|group| !groups.contains(group))
                     .map(|_| {
-                        FieldError::new(at(field::ATTRIBUTE_GROUP), Refusal::UnknownAttributeGroup)
+                        Refused::new(at(field::ATTRIBUTE_GROUP), Refusal::UnknownAttributeGroup)
                     });
                 let bad_patterns =
                     attribute
@@ -212,7 +212,7 @@ impl UserProfileRepresentation {
                         .filter_map(move |validation| match validation {
                             ValidationRepresentation::Pattern { pattern, .. } => {
                                 Regex::new(pattern).err().map(|err| {
-                                    FieldError::new(
+                                    Refused::new(
                                         at(field::VALIDATIONS),
                                         Invalid::Malformed {
                                             reason: err.to_string(),

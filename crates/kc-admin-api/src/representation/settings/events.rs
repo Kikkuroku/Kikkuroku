@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
 use kc_model::realm::{AdminEventStorage, EventSettings, LoginEventStorage};
+use kc_model::validation::{Validated, validated};
 use kc_model::{ProviderId, Realm};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::{FieldErrors, validated};
 use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
@@ -57,7 +57,7 @@ impl SettingsGroup for EventSettingsRepresentation {
         }
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         let expiration = |parent: &'static str, expiration: Option<u64>| {
             expiration
                 .and_then(|seconds| positive(field::EXPIRATION, seconds))

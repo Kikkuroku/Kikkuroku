@@ -4,6 +4,7 @@ use kc_core::{
     Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, default_keys, hash_password,
     password_violations, provision,
 };
+use kc_model::validation::{Refusals, Refused};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     AdminResource, Alias, Credential, CredentialData, CredentialId, FieldPath, Invalid, Realm,
@@ -14,7 +15,7 @@ use serde::Deserialize;
 
 use super::tenant_route;
 use crate::api::{Api, Doc, get};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{NewTenant, TenantAdmin, TenantRepresentation};
@@ -127,10 +128,10 @@ async fn first_admin<P>(
         ..User::new(UserId::generate(), realm.context(), username, request.now)
     };
     let at = FieldPath::member(field::ADMIN).at(field::PASSWORD);
-    let violations: Vec<FieldError> =
+    let violations: Refusals =
         password_violations(&realm.credentials.password, password.expose(), &user)
             .into_iter()
-            .map(|violation| FieldError::new(at.clone(), violation))
+            .map(|violation| Refused::new(at.clone(), violation))
             .collect();
     if !violations.is_empty() {
         return Err(AdminError::validation(violations));
@@ -217,7 +218,7 @@ fn unreserved<P>(request: &OperatorRequest<P>, tenant: &Tenant) -> Result<(), Ad
         Ok(())
     } else {
         Err(AdminError::validation(vec![
-            FieldError::new(field::DOMAINS, Invalid::Reserved).with_parameters(reserved),
+            Refused::new(field::DOMAINS, Invalid::Reserved).with_parameters(reserved),
         ]))
     }
 }

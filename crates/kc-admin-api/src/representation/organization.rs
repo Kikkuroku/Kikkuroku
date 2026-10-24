@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use kc_model::validation::{Refusals, Refused, Validated, validated};
 use kc_model::{
     Alias, Attributes, DomainName, FieldPath, IdentityProviderId, IdentityProviderLink, Invalid,
     MembershipType, Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
@@ -9,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::{UserRepresentation, yes};
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 
@@ -137,13 +137,13 @@ impl OrganizationRepresentation {
     /// `base` with this representation applied. The alias of `base` is kept, and a domain's
     /// identity provider must be linked to the organization; whether the providers exist is left
     /// to the caller.
-    pub fn apply(self, base: Organization) -> Result<Organization, FieldErrors> {
+    pub fn apply(self, base: Organization) -> Validated<Organization> {
         let name = self.name.trim().to_owned();
         let alias_changed =
-            (self.alias != base.alias).then(|| FieldError::new(field::ALIAS, Invalid::Immutable));
-        let errors: FieldErrors = name
+            (self.alias != base.alias).then(|| Refused::new(field::ALIAS, Invalid::Immutable));
+        let errors: Refusals = name
             .is_empty()
-            .then(|| FieldError::new(field::NAME, Invalid::Required))
+            .then(|| Refused::new(field::NAME, Invalid::Required))
             .into_iter()
             .chain(alias_changed)
             .chain(self.domains.iter().flat_map(|(domain, settings)| {
@@ -176,7 +176,7 @@ fn domain_errors(
     domain: &DomainName,
     settings: &DomainRepresentation,
     linked: &BTreeMap<IdentityProviderId, IdentityProviderLinkRepresentation>,
-) -> Vec<FieldError> {
+) -> Refusals {
     let at = |member: &str| {
         FieldPath::member(field::DOMAINS)
             .at(domain.as_str())
@@ -185,9 +185,9 @@ fn domain_errors(
     let unlinked = settings
         .identity_provider
         .filter(|provider| !linked.contains_key(provider))
-        .map(|_| FieldError::new(at(field::IDENTITY_PROVIDER), Refusal::UnlinkedProvider));
+        .map(|_| Refused::new(at(field::IDENTITY_PROVIDER), Refusal::UnlinkedProvider));
     let redirect = (settings.auto_redirect && settings.identity_provider.is_none())
-        .then(|| FieldError::new(at(field::AUTO_REDIRECT), Refusal::RedirectWithoutProvider));
+        .then(|| Refused::new(at(field::AUTO_REDIRECT), Refusal::RedirectWithoutProvider));
     unlinked.into_iter().chain(redirect).collect()
 }
 

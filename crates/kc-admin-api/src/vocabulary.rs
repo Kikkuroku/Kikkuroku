@@ -354,11 +354,6 @@ pub mod derivation {
 
 pub mod separator {
     pub const PATH: &str = "/";
-    /// Between a JSON member and its parent in field paths, e.g. `oidc.grant_types`.
-    pub const FIELD: &str = ".";
-    /// Around the index of a list element in field paths, e.g. `attributes[2].name`.
-    pub const INDEX_OPEN: char = '[';
-    pub const INDEX_CLOSE: char = ']';
     /// Between an attribute's name and value in the `q` filter of user listings.
     pub const ATTRIBUTE: char = ':';
     /// Between the names a message lists.

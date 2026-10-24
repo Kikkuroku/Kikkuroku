@@ -11,6 +11,7 @@ mod selection;
 mod steps;
 mod written;
 
+use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
     Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId, Credential, Group, GroupId,
     Realm, RealmName, Role, RoleId, RoleName, ScopeName, Secret, Timestamp, User, UserId, Username,
@@ -24,9 +25,7 @@ use self::selection::Selection;
 use self::written::{Outcome, Written};
 use super::document::RealmDocument;
 use super::snapshot::{Snapshot, display_path};
-use crate::error::FieldErrors;
 use crate::vocabulary::document as member;
-use crate::vocabulary::separator::{INDEX_CLOSE, INDEX_OPEN};
 
 /// What an import does with a document entity whose natural key the realm already holds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -160,12 +159,12 @@ pub fn plan(
     snapshot: &Snapshot,
     policy: ImportPolicy,
     now: Timestamp,
-) -> Result<Plan, FieldErrors> {
+) -> Validated<Plan> {
     let settings = document
         .realm
         .clone()
         .apply(snapshot.realm.clone())
-        .map_err(|errors| within(member::REALM, errors));
+        .map_err(|errors| within(&FieldPath::member(member::REALM), errors));
     let (settings, selection) = both(settings, Selection::of(document, snapshot, policy.strategy))?;
     let realm = (policy.strategy == ImportStrategy::Overwrite)
         .then(|| Written::whole(settings, Some(snapshot.realm.clone())));
@@ -212,52 +211,6 @@ pub fn plan(
         steps,
         entries,
     })
-}
-
-/// Every value, or every error of every failure.
-fn all<T>(
-    results: impl IntoIterator<Item = Result<T, FieldErrors>>,
-) -> Result<Vec<T>, FieldErrors> {
-    let (values, failures): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
-    let errors: FieldErrors = failures
-        .into_iter()
-        .filter_map(Result::err)
-        .flatten()
-        .collect();
-    if errors.is_empty() {
-        Ok(values.into_iter().filter_map(Result::ok).collect())
-    } else {
-        Err(errors)
-    }
-}
-
-/// Both values, or the errors of both.
-fn both<A, B>(
-    first: Result<A, FieldErrors>,
-    second: Result<B, FieldErrors>,
-) -> Result<(A, B), FieldErrors> {
-    match (first, second) {
-        (Ok(first), Ok(second)) => Ok((first, second)),
-        (first, second) => Err(first
-            .err()
-            .into_iter()
-            .chain(second.err())
-            .flatten()
-            .collect()),
-    }
-}
-
-/// `errors` as errors of the members of the object at `field`.
-fn within(field: &str, errors: FieldErrors) -> FieldErrors {
-    errors
-        .into_iter()
-        .map(|error| error.within(field))
-        .collect()
-}
-
-/// `field[index]`.
-fn indexed(field: &str, index: usize) -> String {
-    format!("{field}{INDEX_OPEN}{index}{INDEX_CLOSE}")
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use futures::future::BoxFuture;
+use kc_model::validation::Refused;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{AdminResource, EntityKind, Group, GroupId, Invalid};
 use kc_storage::{GroupParent, Page};
@@ -10,7 +11,7 @@ use serde::Deserialize;
 use super::group_owners::{GroupOwner, owner_path, owner_route};
 use super::roles::{RolePath, find_any as find_role};
 use crate::api::{Api, Doc, get, put};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
@@ -142,7 +143,7 @@ async fn check_parent<O: GroupOwner, P>(
     match body.parent_id {
         None => Ok(()),
         Some(parent) => find(request, owner, parent).await.map(|_| ()).map_err(|_| {
-            AdminError::validation(vec![FieldError::new(
+            AdminError::validation(vec![Refused::new(
                 field::PARENT_ID,
                 Invalid::Unknown {
                     kind: EntityKind::Group,

@@ -1,9 +1,9 @@
+use kc_model::validation::Validated;
 use kc_model::{AcrLevels, Realm};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::FieldErrors;
 use crate::vocabulary::settings;
 
 /// The realm's `acr` values and the levels of authentication they stand for; clients may map
@@ -23,7 +23,7 @@ impl SettingsGroup for AcrLevelsRepresentation {
         }
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         Ok(Realm {
             acr_levels: self.acr_levels,
             ..realm

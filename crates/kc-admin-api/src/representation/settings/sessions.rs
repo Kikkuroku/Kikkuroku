@@ -2,11 +2,11 @@ use kc_model::Realm;
 use kc_model::realm::{
     ClientSessionLimits, OfflineSessionLimits, RememberMe, SessionLimits, SessionSettings,
 };
+use kc_model::validation::{Refusals, Refused, Validated, validated};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
@@ -89,7 +89,7 @@ impl From<ClientSessionLimits> for ClientSessionLimitsRepresentation {
 }
 
 impl SessionLimitsRepresentation {
-    fn errors(self, parent: &str) -> impl Iterator<Item = FieldError> + '_ {
+    fn errors(self, parent: &str) -> impl Iterator<Item = Refused> + '_ {
         [
             positive(field::IDLE, self.idle_seconds),
             positive(field::MAX_LIFESPAN, self.max_lifespan_seconds),
@@ -108,7 +108,7 @@ impl SessionLimitsRepresentation {
 }
 
 impl ClientSessionLimitsRepresentation {
-    fn errors(self, parent: &str) -> impl Iterator<Item = FieldError> + '_ {
+    fn errors(self, parent: &str) -> impl Iterator<Item = Refused> + '_ {
         [
             self.idle_seconds
                 .and_then(|idle| positive(field::IDLE, idle)),
@@ -135,7 +135,7 @@ impl SettingsGroup for SessionSettingsRepresentation {
         Self::from(&realm.sessions)
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         let offline_errors = [
             positive(field::IDLE, self.offline.idle_seconds),
             self.offline
@@ -145,7 +145,7 @@ impl SettingsGroup for SessionSettingsRepresentation {
         .into_iter()
         .flatten()
         .map(|error| error.within(field::OFFLINE));
-        let errors: FieldErrors = self
+        let errors: Refusals = self
             .sso
             .errors(field::SSO)
             .chain(

@@ -3,11 +3,11 @@ use std::time::Duration;
 
 use kc_model::Realm;
 use kc_model::realm::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
+use kc_model::validation::Validated;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::FieldErrors;
 use crate::representation::{from_seconds, seconds};
 use crate::vocabulary::settings;
 
@@ -137,7 +137,7 @@ impl SettingsGroup for BruteForceRepresentation {
         }
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         Ok(Realm {
             brute_force: match self {
                 Self::Disabled => BruteForceProtection::Disabled,

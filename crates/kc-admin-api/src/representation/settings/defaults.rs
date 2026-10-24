@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::realm::RealmDefaults;
+use kc_model::validation::{Refused, Validated};
 use kc_model::{ClientScopeId, EntityKind, GroupId, Invalid, Realm, RealmContext, Violation};
 use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::{AdminError, FieldError, FieldErrors};
+use crate::error::AdminError;
 use crate::representation::ScopeBindingRepresentation;
 use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
@@ -34,7 +35,7 @@ impl SettingsGroup for DefaultClientScopesRepresentation {
         }
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         Ok(Realm {
             defaults: RealmDefaults {
                 client_scopes: self
@@ -93,7 +94,7 @@ impl SettingsGroup for DefaultGroupsRepresentation {
         }
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         Ok(Realm {
             defaults: RealmDefaults {
                 group_ids: self.groups,
@@ -135,7 +136,7 @@ fn refused(
         Ok(())
     } else {
         Err(AdminError::validation(vec![
-            FieldError::new(field, violation).with_parameters(ids),
+            Refused::new(field, violation).with_parameters(ids),
         ]))
     }
 }

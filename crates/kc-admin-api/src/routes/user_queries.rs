@@ -1,6 +1,7 @@
 use axum::Json;
 use kc_core::{ExpansionError, GroupMembers, Holders, RoleHolding, member_groups, role_holders};
 use kc_crypto::{base64url, from_base64url};
+use kc_model::validation::{Refusals, Refused};
 use kc_model::{EntityKind, Invalid, Username, Violation};
 use kc_storage::UserQuery;
 use schemars::JsonSchema;
@@ -8,7 +9,7 @@ use serde::Deserialize;
 
 use super::realm_route;
 use crate::api::{Api, Doc, post};
-use crate::error::{AdminError, FieldError, FieldErrors};
+use crate::error::AdminError;
 use crate::extract::{Body, Params};
 use crate::representation::{
     Count, GroupMembersRepresentation, RoleHoldingRepresentation, UserCriteria, UserQueryPage,
@@ -120,7 +121,7 @@ fn position(cursor: &str) -> Result<Username, AdminError> {
 }
 
 fn refused(field: &str, violation: impl Violation + 'static) -> AdminError {
-    AdminError::validation(vec![FieldError::new(field, violation)])
+    AdminError::validation(vec![Refused::new(field, violation)])
 }
 
 /// The storage query `criteria` stands for, with roles and groups expanded and every named
@@ -205,7 +206,7 @@ fn expansion(error: ExpansionError, field: &str) -> AdminError {
 async fn missing(
     request: &AdminRequest<ViewUsers>,
     criteria: &UserCriteria,
-) -> Result<FieldErrors, AdminError> {
+) -> Result<Refusals, AdminError> {
     let tx = request.tx.as_ref();
     let realm = request.context();
     let role = match criteria.role {
@@ -245,6 +246,6 @@ async fn missing(
     ]
     .into_iter()
     .filter(|(missing, _, _)| *missing)
-    .map(|(_, at, kind)| FieldError::new(at, Invalid::Unknown { kind }))
+    .map(|(_, at, kind)| Refused::new(at, Invalid::Unknown { kind }))
     .collect())
 }

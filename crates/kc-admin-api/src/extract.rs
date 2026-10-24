@@ -6,8 +6,9 @@ use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 
 use kc_model::Invalid;
+use kc_model::validation::Refused;
 
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::vocabulary::media_type;
 
 /// Root of the field paths `serde_path_to_error` reports.
@@ -44,14 +45,12 @@ fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, AdminError> {
             let path = err.path().to_string();
             let inner = err.into_inner();
             match inner.classify() {
-                Category::Data if path != ROOT_PATH => {
-                    AdminError::validation(vec![FieldError::new(
-                        path,
-                        Invalid::Malformed {
-                            reason: inner.to_string(),
-                        },
-                    )])
-                }
+                Category::Data if path != ROOT_PATH => AdminError::validation(vec![Refused::new(
+                    path,
+                    Invalid::Malformed {
+                        reason: inner.to_string(),
+                    },
+                )]),
                 _ => AdminError::invalid_request(inner.to_string()),
             }
         })

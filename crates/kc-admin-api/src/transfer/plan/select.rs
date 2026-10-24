@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
+use kc_model::validation::{FieldPath, Refusals, Refused};
 use kc_model::{Group, GroupId, Invalid, RealmId};
 
-use super::{Entry, ImportStrategy, display_path, ids, indexed};
-use crate::error::{FieldError, FieldErrors};
+use super::{Entry, ImportStrategy, display_path, ids};
 use crate::transfer::document::GroupDocument;
 use crate::transfer::snapshot::GroupPath;
-use crate::vocabulary::{document as member, separator};
+use crate::vocabulary::document as member;
 
 /// Document entities split by what the import does with them.
 #[derive(Debug)]
@@ -14,7 +14,7 @@ pub(super) struct Selected<I> {
     /// Written by the import: new to the realm, or replacing the realm's entity.
     pub(super) imported: Vec<I>,
     pub(super) skipped: Vec<Entry>,
-    pub(super) errors: FieldErrors,
+    pub(super) errors: Refusals,
 }
 
 impl<I> Selected<I> {
@@ -70,10 +70,10 @@ impl<K> Judge<'_, K> {
 /// holds are overwritten, skipped or refused by the strategy, and repeated keys are refused.
 pub(super) fn select<'a, T, K: Ord>(
     items: &'a [T],
-    field: &str,
+    field: &FieldPath,
     key: impl Fn(&T) -> K,
     judge: &Judge<'_, K>,
-) -> Selected<(String, &'a T)> {
+) -> Selected<(FieldPath, &'a T)> {
     let keys: Vec<K> = items.iter().map(key).collect();
     let first: BTreeMap<&K, usize> = keys
         .iter()
@@ -86,7 +86,7 @@ pub(super) fn select<'a, T, K: Ord>(
         .zip(&keys)
         .enumerate()
         .map(|(index, (item, key))| {
-            let at = indexed(field, index);
+            let at = field.index(index);
             match judge.verdict(key, first[key] != index) {
                 Verdict::Import => Selected {
                     imported: vec![(at, item)],
@@ -97,10 +97,7 @@ pub(super) fn select<'a, T, K: Ord>(
                     ..Selected::default()
                 },
                 Verdict::Refuse(violation) => Selected {
-                    errors: vec![FieldError::new(
-                        [at.as_str(), separator::FIELD, judge.key_member].concat(),
-                        violation,
-                    )],
+                    errors: vec![Refused::new(at.at(judge.key_member), violation)],
                     ..Selected::default()
                 },
             }
@@ -111,7 +108,7 @@ pub(super) fn select<'a, T, K: Ord>(
 /// A group of the document the import writes, with the id it has or gets.
 #[derive(Debug)]
 pub(super) struct GroupInput<'a> {
-    pub(super) field: String,
+    pub(super) field: FieldPath,
     pub(super) path: GroupPath,
     pub(super) id: GroupId,
     pub(super) parent: Option<GroupId>,
@@ -129,7 +126,7 @@ pub(super) struct GroupScope<'a> {
 /// A group the realm holds is overwritten, or skipped or refused with everything below it.
 pub(super) fn select_groups<'a>(
     groups: &'a [GroupDocument],
-    field: &str,
+    field: &FieldPath,
     parent: Option<(&GroupPath, GroupId)>,
     scope: &GroupScope<'_>,
 ) -> Selected<GroupInput<'a>> {
@@ -169,7 +166,7 @@ pub(super) fn select_groups<'a>(
             );
             let below = select_groups(
                 &document.sub_groups,
-                &[field.as_str(), separator::FIELD, member::SUB_GROUPS].concat(),
+                &field.at(member::SUB_GROUPS),
                 Some((&path, id)),
                 scope,
             );

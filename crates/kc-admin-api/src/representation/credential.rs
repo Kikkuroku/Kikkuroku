@@ -1,10 +1,10 @@
 use std::net::IpAddr;
 
+use kc_model::validation::{Refused, Validated};
 use kc_model::{Credential, CredentialId, CredentialKind, LoginFailures, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{FieldError, FieldErrors};
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 use crate::vocabulary::limit::MAX_CREDENTIAL_LABEL_CHARS;
@@ -41,14 +41,14 @@ pub struct CredentialLabel {
 impl CredentialLabel {
     /// The label without surrounding whitespace: not empty and at most
     /// [`MAX_CREDENTIAL_LABEL_CHARS`] characters.
-    pub fn validated(self) -> Result<String, FieldErrors> {
+    pub fn validated(self) -> Validated<String> {
         let label = self.label.trim();
         match label.chars().count() {
-            0 => Err(vec![FieldError::new(
+            0 => Err(vec![Refused::new(
                 field::LABEL,
                 Refusal::MissingCredentialLabel,
             )]),
-            length if length > MAX_CREDENTIAL_LABEL_CHARS => Err(vec![FieldError::new(
+            length if length > MAX_CREDENTIAL_LABEL_CHARS => Err(vec![Refused::new(
                 field::LABEL,
                 Refusal::CredentialLabelTooLong {
                     max: MAX_CREDENTIAL_LABEL_CHARS,

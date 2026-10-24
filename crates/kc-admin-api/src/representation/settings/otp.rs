@@ -1,10 +1,10 @@
 use kc_model::realm::{CredentialPolicies, OtpAlgorithm, OtpDigits, OtpKind, OtpPolicy};
+use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{Invalid, Realm};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
@@ -98,7 +98,7 @@ impl SettingsGroup for OtpPolicyRepresentation {
         Self::from(&realm.credentials.otp)
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         let digits = DIGITS
             .iter()
             .find(|(count, _)| *count == self.digits)
@@ -111,7 +111,7 @@ impl SettingsGroup for OtpPolicyRepresentation {
         };
         let digits_error = digits
             .is_none()
-            .then(|| FieldError::new(field::DIGITS, Invalid::Unsupported));
+            .then(|| Refused::new(field::DIGITS, Invalid::Unsupported));
         let otp = OtpPolicy {
             algorithm: match self.algorithm {
                 OtpAlgorithmRepresentation::Sha1 => OtpAlgorithm::Sha1,

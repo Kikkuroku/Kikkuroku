@@ -4,6 +4,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
+use kc_model::validation::Refused;
 use kc_model::{
     AdminResource, Client, ClientId, ClientIdentifier, Email, EntityKind, Invalid,
     InvitationStatus, Organization, OrganizationInvitation, OrganizationInvitationId, Realm,
@@ -16,7 +17,7 @@ use serde::Deserialize;
 use super::organizations::{self, OrganizationPath};
 use super::realm_route;
 use crate::api::{Api, Doc, get, post};
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::invitation::{InvitationDelivery, InvitationNotice};
 use crate::paging::{PageParams, Paged};
@@ -134,7 +135,7 @@ async fn client_named<P>(
         .await?
         .filter(|client| client.enabled)
         .ok_or_else(|| {
-            AdminError::validation(vec![FieldError::new(
+            AdminError::validation(vec![Refused::new(
                 field::CLIENT_ID,
                 Invalid::Unknown {
                     kind: EntityKind::Client,

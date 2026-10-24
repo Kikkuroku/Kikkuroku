@@ -6,7 +6,7 @@
 | `UserProfileProvider.create(...)`, `validate()`, `create()` / `update()` | `UserProfile::validate(target, changes)` → `ProfileUpdate` (the new `User` and the changed attribute names) or every `FieldError`; nothing is stored |
 | `UserModel` or `null` for a new user | `ProfileTarget::Existing(&User)` / `ProfileTarget::New(NewUser { id, realm, created_at })` |
 | `AttributeMetadata` read/write/required predicates | `Access` (`Hidden`, `ReadOnly`, `Optional`, `Required`) per attribute from `UserProfile::attributes` |
-| `ValidationException.Error` (message key, parameters) | `FieldError`: attribute, typed `FieldErrorKind`, `message_key()`, `parameters()` (Keycloak's keys; `{0}` is the attribute's display name) |
+| `ValidationException.Error` (message key, parameters) | `FieldError`: attribute, typed `FieldErrorKind`; a `kc_model::Violation` with Keycloak's keys (`key()`) and arguments (`arguments()`, the attribute first as Keycloak's `{0}`) |
 | `Validator` SPI with `ValidatorConfig` maps | one `ValueRule` per `Validation` variant; `CustomValidator` + `ValidatorRegistry` for `Validation::Custom` |
 | `double` validator | `Validation::Double` with `FiniteF64` bounds |
 | `local-date` (locale-dependent short format), `iso-date` | `Validation::LocalDate`: ISO 8601 `YYYY-MM-DD` only |

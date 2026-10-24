@@ -1,10 +1,10 @@
 use kc_model::realm::TlsRequirement;
+use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{Invalid, Realm, RealmId, RealmName};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::vocabulary::field;
 
 /// A realm's identity and switches; its settings are separate groups.
@@ -54,12 +54,12 @@ impl From<&Realm> for RealmRepresentation {
 }
 
 impl RealmRepresentation {
-    pub fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    pub fn apply(self, realm: Realm) -> Validated<Realm> {
         let renamed = self
             .name
             .as_ref()
             .filter(|name| **name != realm.name)
-            .map(|_| FieldError::new(field::NAME, Invalid::Immutable));
+            .map(|_| Refused::new(field::NAME, Invalid::Immutable));
         validated(
             Realm {
                 display_name: self.display_name,

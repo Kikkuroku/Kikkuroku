@@ -1,10 +1,10 @@
 use kc_model::Realm;
 use kc_model::realm::{EmailUsage, LoginSettings};
+use kc_model::validation::Validated;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
-use crate::error::FieldErrors;
 use crate::representation::yes;
 use crate::vocabulary::settings;
 
@@ -80,7 +80,7 @@ impl SettingsGroup for LoginSettingsRepresentation {
         }
     }
 
-    fn apply(self, realm: Realm) -> Result<Realm, FieldErrors> {
+    fn apply(self, realm: Realm) -> Validated<Realm> {
         Ok(Realm {
             login: LoginSettings {
                 user_registration: self.user_registration,

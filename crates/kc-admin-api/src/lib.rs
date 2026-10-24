@@ -21,7 +21,7 @@ pub use crate::auth::{
     AdminAction, AdminActor, AdminArea, AdminAuthorizer, AdminRole, AdminTarget, Denied, Reach,
     RoleAuthorizer,
 };
-pub use crate::error::{AdminError, AdminErrorKind, FieldError, FieldErrors};
+pub use crate::error::{AdminError, AdminErrorKind};
 pub use crate::openapi::swagger_ui;
 pub use crate::paging::Paged;
 pub use crate::routes::{openapi, router};

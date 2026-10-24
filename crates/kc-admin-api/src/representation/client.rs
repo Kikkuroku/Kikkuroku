@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_crypto::{JwkSet, hash_secret};
+use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
     AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
     BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
@@ -15,7 +16,6 @@ use serde_json::Value;
 use url::Url;
 
 use super::{SigningAlgorithm, from_seconds, positive, seconds, yes};
-use crate::error::{FieldError, FieldErrors, validated};
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 
@@ -346,7 +346,7 @@ impl From<&OidcSettings> for OidcRepresentation {
 }
 
 impl OidcRepresentation {
-    fn settings(self) -> Result<OidcSettings, FieldErrors> {
+    fn settings(self) -> Validated<OidcSettings> {
         let (known, unknown): (Vec<_>, Vec<_>) = self
             .grant_types
             .iter()
@@ -356,7 +356,7 @@ impl OidcRepresentation {
             .into_iter()
             .filter_map(Result::err)
             .map(|name| {
-                FieldError::new(field::GRANT_TYPES, Invalid::Unsupported)
+                Refused::new(field::GRANT_TYPES, Invalid::Unsupported)
                     .with_parameters([name.clone()])
             })
             .chain(
@@ -422,7 +422,7 @@ impl ClientAuthenticationRepresentation {
         self,
         current: ClientAuthentication,
         fresh_secret: Option<&SecretHash>,
-    ) -> Result<(ClientAuthentication, bool), FieldError> {
+    ) -> Result<(ClientAuthentication, bool), Refused> {
         match (self, current) {
             (Self::Public, _) => Ok((ClientAuthentication::None, false)),
             (
@@ -437,7 +437,7 @@ impl ClientAuthenticationRepresentation {
             }
             (Self::ClientSecret { .. }, _) => fresh_secret
                 .map(|fresh| (secret_authentication(fresh.clone()), true))
-                .ok_or_else(|| FieldError::new(field::AUTHENTICATION, Refusal::SecretRequired)),
+                .ok_or_else(|| Refused::new(field::AUTHENTICATION, Refusal::SecretRequired)),
             (
                 Self::PrivateKeyJwt {
                     jwks_uri: Some(url),
@@ -462,7 +462,7 @@ impl ClientAuthenticationRepresentation {
                     )
                 })
                 .map_err(|err| {
-                    FieldError::new(
+                    Refused::new(
                         field::JWKS,
                         Invalid::Malformed {
                             reason: err.to_string(),
@@ -470,10 +470,9 @@ impl ClientAuthenticationRepresentation {
                     )
                     .within(field::AUTHENTICATION)
                 }),
-            (Self::PrivateKeyJwt { .. }, _) => Err(FieldError::new(
-                field::AUTHENTICATION,
-                Refusal::OneKeySource,
-            )),
+            (Self::PrivateKeyJwt { .. }, _) => {
+                Err(Refused::new(field::AUTHENTICATION, Refusal::OneKeySource))
+            }
         }
     }
 }
@@ -493,7 +492,7 @@ impl ClientRepresentation {
         self,
         base: Client,
         fresh_secret: Option<&SecretHash>,
-    ) -> Result<AppliedClient, FieldErrors> {
+    ) -> Validated<AppliedClient> {
         let authentication = self
             .authentication
             .authentication(base.authentication.clone(), fresh_secret);
@@ -532,7 +531,7 @@ impl ClientRepresentation {
         .with_oidc(oidc);
         client
             .validate()
-            .map_err(|err| vec![FieldError::new(field::OIDC, err)])
+            .map_err(|err| vec![Refused::new(field::OIDC, err)])
             .map(|()| AppliedClient {
                 client,
                 secret_issued,

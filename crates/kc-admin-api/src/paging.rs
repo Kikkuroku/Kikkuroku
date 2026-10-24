@@ -3,8 +3,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use kc_model::Invalid;
+use kc_model::validation::Refused;
 
-use crate::error::{AdminError, FieldError};
+use crate::error::AdminError;
 use crate::vocabulary::field;
 use crate::vocabulary::limit::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
 
@@ -33,7 +34,7 @@ impl PageParams {
                 max,
             })
         } else {
-            Err(AdminError::validation(vec![FieldError::new(
+            Err(AdminError::validation(vec![Refused::new(
                 field::MAX,
                 Invalid::OutOfRange {
                     min: 1,

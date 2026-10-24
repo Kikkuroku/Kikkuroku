@@ -2,12 +2,13 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{PasswordChange, PolicyViolation, change_password, password_violations};
 use kc_crypto::verifiable_password_hash;
+use kc_model::validation::{Refusals, Refused};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{AdminResource, Alias, Realm, User, UserId};
 
 use super::users::{self, UserPath, user_route};
 use crate::api::{Api, Doc, post, put};
-use crate::error::{AdminError, FieldError, FieldErrors};
+use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{PasswordCheck, PasswordHashImport, PasswordReset, PasswordVerdict};
 use crate::request::{AdminRequest, Change, ManageUsers};
@@ -61,10 +62,10 @@ async fn validate_password(
 }
 
 /// Every way `password` breaks the realm's password policy for `user`.
-fn policy_errors(realm: &Realm, user: &User, password: &str) -> FieldErrors {
+fn policy_errors(realm: &Realm, user: &User, password: &str) -> Refusals {
     password
         .is_empty()
-        .then(|| FieldError::new(field::PASSWORD, Refusal::MissingPassword))
+        .then(|| Refused::new(field::PASSWORD, Refusal::MissingPassword))
         .into_iter()
         .chain(
             password_violations(&realm.credentials.password, password, user)
@@ -84,7 +85,7 @@ async fn set_password(
     let user = password_owner(&request, path.user).await?;
     let password = body.password.expose();
     if password.is_empty() {
-        return Err(AdminError::validation(vec![FieldError::new(
+        return Err(AdminError::validation(vec![Refused::new(
             field::PASSWORD,
             Refusal::MissingPassword,
         )]));
@@ -112,7 +113,7 @@ async fn import_password_hash(
 ) -> Result<StatusCode, AdminError> {
     let user = password_owner(&request, path.user).await?;
     if !verifiable_password_hash(&body.hash) {
-        return Err(AdminError::validation(vec![FieldError::new(
+        return Err(AdminError::validation(vec![Refused::new(
             field::HASH,
             Refusal::UnsupportedPasswordHash,
         )]));
@@ -178,6 +179,6 @@ fn update_password() -> Alias {
     Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
 }
 
-fn violation_error(violation: PolicyViolation) -> FieldError {
-    FieldError::new(field::PASSWORD, violation)
+fn violation_error(violation: PolicyViolation) -> Refused {
+    Refused::new(field::PASSWORD, violation)
 }
