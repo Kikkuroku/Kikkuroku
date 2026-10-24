@@ -2,7 +2,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{Harness, REALM, TENANT, admin_path};
-use kc_model::vocabulary::management::role;
+use kc_model::vocabulary::management::{self, role};
 use kc_model::{IdentityProviderId, ProviderClientAuthentication};
 use serde_json::{Value, json};
 
@@ -197,5 +197,185 @@ async fn identity_provider_roles_guard_the_providers() {
     assert_eq!(
         harness.post(&providers(""), &viewer, provider).await.status,
         StatusCode::FORBIDDEN
+    );
+}
+
+const READER: &str = "reader";
+const GRANTS_READER: &str = "grants reader";
+const RENAMED: &str = "renamed";
+const JANE: &str = "jane";
+const JOE: &str = "joe";
+const SUBJECT: &str = "248289761001";
+const OTHER_SUBJECT: &str = "248289761002";
+const NOWHERE: &str = "nowhere";
+const NOT_HELD: &str = "error-admin-role-not-held";
+
+/// A harness with the provider `corp`, its id and the realm admin's token.
+async fn with_provider() -> (Harness, String, String) {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(
+            &providers(""),
+            &admin,
+            oidc(json!({"method": PRIVATE_KEY_JWT, "algorithm": RS256})),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    (harness, admin, id)
+}
+
+#[tokio::test]
+async fn mappers_belong_to_their_provider_and_hand_out_only_held_roles() {
+    let (harness, admin, provider) = with_provider().await;
+    let reader = common::created_id(&harness, &admin, "/roles", json!({"name": READER})).await;
+    let mappers = providers(&format!("/{provider}/mappers"));
+    let created = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": GRANTS_READER, "mapping": {"type": "hardcoded_role", "role": reader}}),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let mapper = format!("{mappers}/{}", created.body["id"].as_str().unwrap());
+    assert_eq!(
+        harness.get(&mappers, &admin).await.body[0]["name"],
+        json!(GRANTS_READER)
+    );
+    let read = harness.get(&mapper, &admin).await;
+    let renamed = harness
+        .put_if(
+            &mapper,
+            &admin,
+            json!({"name": RENAMED, "syncMode": "force",
+                   "mapping": {"type": "claim_to_role", "claim": "groups", "value": READER,
+                               "role": reader}}),
+            read.etag().unwrap(),
+        )
+        .await;
+    assert_eq!(renamed.status, StatusCode::OK, "{}", renamed.body);
+    assert_eq!(renamed.body["syncMode"], json!("force"));
+
+    let invalid = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": " ", "mapping": {"type": "hardcoded_role",
+                                             "role": IdentityProviderId::generate()}}),
+        )
+        .await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
+    assert_eq!(invalid.fields(), ["mapping.role"]);
+
+    let manager = harness
+        .token(TENANT, REALM, &[role::MANAGE_IDENTITY_PROVIDERS])
+        .await;
+    let clients = harness
+        .get(
+            &admin_path(&format!("/clients?clientId={}", management::CLIENT_ID)),
+            &admin,
+        )
+        .await;
+    let management = clients.body["items"][0]["id"].as_str().unwrap().to_owned();
+    let roles = harness
+        .get(&admin_path(&format!("/clients/{management}/roles")), &admin)
+        .await;
+    let realm_admin = roles.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|found| found["name"] == role::REALM_ADMIN)
+        .and_then(|found| found["id"].as_str())
+        .unwrap()
+        .to_owned();
+    let escalating = harness
+        .post(
+            &mappers,
+            &manager,
+            json!({"name": GRANTS_READER,
+                   "mapping": {"type": "hardcoded_role", "role": realm_admin}}),
+        )
+        .await;
+    assert_eq!(
+        (escalating.status, escalating.body["code"].clone()),
+        (StatusCode::FORBIDDEN, json!(NOT_HELD))
+    );
+
+    assert_eq!(
+        harness.delete(&mapper, &admin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.get(&mapper, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn users_are_linked_to_one_account_per_provider() {
+    let (harness, admin, _) = with_provider().await;
+    let jane = common::created_id(&harness, &admin, "/users", json!({"username": JANE})).await;
+    let joe = common::created_id(&harness, &admin, "/users", json!({"username": JOE})).await;
+    let link = |user: &str, alias: &str| {
+        admin_path(&format!("/users/{user}/federated-identities/{alias}"))
+    };
+    let jane_corp = link(&jane, CORP);
+    assert_eq!(
+        harness
+            .put(
+                &jane_corp,
+                &admin,
+                json!({"userId": SUBJECT, "userName": JANE})
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let listed = harness
+        .get(
+            &admin_path(&format!("/users/{jane}/federated-identities")),
+            &admin,
+        )
+        .await;
+    assert_eq!(
+        listed.body,
+        json!([{"identityProvider": CORP, "userId": SUBJECT, "userName": JANE}])
+    );
+    assert_eq!(
+        harness
+            .put(&link(&joe, CORP), &admin, json!({"userId": SUBJECT}))
+            .await
+            .status,
+        StatusCode::CONFLICT,
+        "an account links to one user"
+    );
+    assert_eq!(
+        harness
+            .put(&jane_corp, &admin, json!({"userId": OTHER_SUBJECT}))
+            .await
+            .status,
+        StatusCode::NO_CONTENT,
+        "linking again replaces the account"
+    );
+    assert_eq!(
+        harness
+            .put(&link(&jane, NOWHERE), &admin, json!({"userId": SUBJECT}))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let blank = harness
+        .put(&link(&joe, CORP), &admin, json!({"userId": " "}))
+        .await;
+    assert_eq!(blank.fields(), ["userId"]);
+    assert_eq!(
+        harness.delete(&jane_corp, &admin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.delete(&jane_corp, &admin).await.status,
+        StatusCode::NOT_FOUND
     );
 }

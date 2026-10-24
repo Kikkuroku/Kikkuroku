@@ -580,7 +580,7 @@ logout follow.
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
 - [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import —
-      IdPs are done
+      the admin API (IdPs, mappers, federated identities) is done
 - [ ] Login page: IdP buttons by `LoginVisibility`
 
 **Tests / docs**

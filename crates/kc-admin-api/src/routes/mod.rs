@@ -4,8 +4,10 @@ mod client_scopes;
 mod clients;
 mod credentials;
 mod events;
+mod federated_identities;
 mod group_owners;
 mod groups;
+mod identity_provider_mappers;
 mod identity_providers;
 mod initial_access;
 mod invitations;
@@ -74,6 +76,8 @@ fn api() -> Api {
         .merge(keys::routes())
         .merge(localization::routes())
         .merge(identity_providers::routes())
+        .merge(identity_provider_mappers::routes())
+        .merge(federated_identities::routes())
         .merge(authentication::routes())
         .merge(authz::routes())
         .merge(organizations::routes())

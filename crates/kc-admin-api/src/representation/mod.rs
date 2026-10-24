@@ -12,6 +12,7 @@ mod credential;
 mod event;
 mod group;
 mod identity_provider;
+mod identity_provider_mapper;
 mod initial_access;
 mod invitation;
 mod key;
@@ -60,6 +61,9 @@ pub use self::group::GroupRepresentation;
 pub use self::identity_provider::{
     EndpointsRepresentation, IdentityProviderRepresentation, OidcProviderRepresentation,
     ProviderAuthenticationRepresentation, ProviderConfigRepresentation,
+};
+pub use self::identity_provider_mapper::{
+    FederatedIdentityRepresentation, IdentityProviderMapperRepresentation, IdpMappingRepresentation,
 };
 pub use self::initial_access::{
     InitialAccessRepresentation, IssuedInitialAccess, NewInitialAccess,

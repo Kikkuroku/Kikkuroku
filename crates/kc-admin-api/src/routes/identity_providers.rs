@@ -19,8 +19,8 @@ use crate::vocabulary::{capture, field, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct ProviderPath {
-    identity_provider: IdentityProviderId,
+pub(super) struct ProviderPath {
+    pub(super) identity_provider: IdentityProviderId,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -80,7 +80,7 @@ fn provider_path(provider: &IdentityProvider) -> [String; 2] {
     ]
 }
 
-async fn find<P>(
+pub(super) async fn find<P>(
     request: &AdminRequest<P>,
     id: IdentityProviderId,
 ) -> Result<IdentityProvider, AdminError> {
