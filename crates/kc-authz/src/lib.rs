@@ -3,10 +3,12 @@
 //! group lineage) before deciding, so the same policies serve admin permissions and resource
 //! servers.
 
+mod admin;
 mod decision;
 mod identity;
 mod policy;
 
+pub use self::admin::{AccessRequest, AdminPermissions};
 pub use self::decision::{Decision, decide_by};
 pub use self::identity::Identity;
 pub use self::policy::{CompileError, CompileErrorKind, Policies, Policy};

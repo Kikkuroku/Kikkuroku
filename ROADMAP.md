@@ -305,10 +305,10 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] `kc-authz` policy core: `Policy` trait, user/role/group/client/aggregate policies,
       affirmative/unanimous/consensus strategies — built for reuse by M20 (also time policies
       and negative logic)
-- [ ] `AdminAuthorizer` (pure): effective admin roles + permissions, target tenant/realm,
+- [x] `AdminAuthorizer` (pure): effective admin roles + permissions, target tenant/realm,
       operation → decision; tenant admins from the admin realm, operators from the system tenant
-      — the trait and the role-based decision with realm/tenant/operator reach are done;
-      permissions wait for `kc-authz`
+      (`PermissionAuthorizer`: roles first, then fine-grained permissions on single users,
+      groups, clients and organizations; escalation-prone operations stay role-only)
 - [ ] Permission-filtered listings (e.g. users visible through managed groups)
 - [x] Admin events for every mutation (operation, resource path, optional representation,
       caller realm/client/user/IP) in the mutating transaction

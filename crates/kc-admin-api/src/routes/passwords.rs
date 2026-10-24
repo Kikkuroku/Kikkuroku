@@ -11,7 +11,7 @@ use crate::api::{Api, Doc, post, put};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{PasswordCheck, PasswordHashImport, PasswordReset, PasswordVerdict};
-use crate::request::{AdminRequest, Change, ManageUsers};
+use crate::request::{AdminRequest, Change, ManageUser};
 use crate::violation::Refusal;
 use crate::vocabulary::{field, segment, tag};
 
@@ -49,7 +49,7 @@ pub(super) fn routes() -> Api {
 /// Checks a password against the realm's password policy for the user without setting it.
 /// Authorized like setting the password, before the user is looked up.
 async fn validate_password(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
     Body(body): Body<PasswordCheck>,
 ) -> Result<Json<PasswordVerdict>, AdminError> {
@@ -78,7 +78,7 @@ fn policy_errors(realm: &Realm, user: &User, password: &str) -> Refusals {
 /// Replaces the user's password after checking it against the realm's password policy. A
 /// temporary password must be changed at the next login.
 async fn set_password(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
     Body(body): Body<PasswordReset>,
 ) -> Result<StatusCode, AdminError> {
@@ -107,7 +107,7 @@ async fn set_password(
 /// Makes a password hashed elsewhere the user's password. Only hashes a built-in verifier can
 /// check are taken; the password policy cannot look into them.
 async fn import_password_hash(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
     Body(body): Body<PasswordHashImport>,
 ) -> Result<StatusCode, AdminError> {
@@ -131,7 +131,7 @@ async fn import_password_hash(
 
 /// The user whose password is set; service accounts have none.
 async fn password_owner(
-    request: &AdminRequest<ManageUsers>,
+    request: &AdminRequest<ManageUser>,
     id: UserId,
 ) -> Result<User, AdminError> {
     let user = users::find(request, id).await?;
@@ -143,7 +143,7 @@ async fn password_owner(
 
 /// Commits a new password of `user`, recorded as an action on `resource` below the user.
 async fn password_changed(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     user: User,
     temporary: bool,
     resource: &str,

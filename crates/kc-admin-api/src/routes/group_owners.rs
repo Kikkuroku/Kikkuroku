@@ -8,7 +8,7 @@ use super::organizations::{self, OrganizationPath};
 use super::{realm_route, users};
 use crate::error::AdminError;
 use crate::request::{
-    AdminRequest, ManageOrganization, ManageOrganizationUsers, ManageUsers, Permission,
+    AdminRequest, ManageOrganization, ManageOrganizationUsers, ManageUsers, Permission, ViewGroup,
     ViewOrganization, ViewUsers,
 };
 use crate::vocabulary::{capture, segment, tag};
@@ -21,6 +21,8 @@ pub(super) trait GroupOwner: Send + Sync + Sized + 'static {
     type Path: DeserializeOwned + Send + 'static;
     /// Reading the owner's groups, their members and role mappings.
     type View: Permission;
+    /// Reading one group of the owner, which a fine-grained permission may allow.
+    type ViewOne: Permission;
     /// Changing the owner's groups and their members.
     type Manage: Permission;
     /// Granting and revoking the roles of the owner's groups.
@@ -66,6 +68,7 @@ pub(super) struct RealmOwnerPath {}
 impl GroupOwner for Realm {
     type Path = RealmOwnerPath;
     type View = ViewUsers;
+    type ViewOne = ViewGroup;
     type Manage = ManageUsers;
     type MapRoles = ManageUsers;
     const PREFIX: &'static [&'static str] = &[];
@@ -109,6 +112,7 @@ impl GroupOwner for Realm {
 impl GroupOwner for Organization {
     type Path = OrganizationPath;
     type View = ViewOrganization;
+    type ViewOne = ViewOrganization;
     type Manage = ManageOrganization;
     type MapRoles = ManageOrganizationUsers;
     const PREFIX: &'static [&'static str] = &[segment::ORGANIZATIONS, capture::ORGANIZATION];

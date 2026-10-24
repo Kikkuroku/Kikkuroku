@@ -1,3 +1,4 @@
+pub mod authorization;
 pub mod blueprint;
 pub mod brute_force;
 pub mod events;
@@ -14,6 +15,7 @@ pub mod sessions;
 pub mod user_profile;
 mod vocabulary;
 
+pub use authorization::{AuthorizationFacts, StoredFacts};
 pub use blueprint::{
     Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
     built_in_scope,

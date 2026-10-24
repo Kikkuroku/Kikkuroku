@@ -19,8 +19,8 @@ pub mod violation;
 pub mod vocabulary;
 
 pub use crate::auth::{
-    AdminAction, AdminActor, AdminArea, AdminAuthorizer, AdminRole, AdminTarget, Denied, Reach,
-    RoleAuthorizer,
+    AdminAction, AdminActor, AdminArea, AdminAuthorizer, AdminRole, AdminTarget,
+    AuthorizationContext, Denied, PermissionAuthorizer, Reach, RoleAuthorizer,
 };
 pub use crate::error::{AdminError, AdminErrorKind};
 pub use crate::openapi::swagger_ui;

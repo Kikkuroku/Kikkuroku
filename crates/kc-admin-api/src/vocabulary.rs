@@ -72,6 +72,9 @@ pub mod settings {
 pub mod param {
     pub const REALM: &str = "realm";
     pub const ORGANIZATION: &str = "organization";
+    pub const USER: &str = "user";
+    pub const GROUP: &str = "group";
+    pub const CLIENT: &str = "client";
 }
 
 /// Route captures.

@@ -443,6 +443,13 @@ impl Harness {
     }
 }
 
+/// The id of what `admin` creates by posting `body` to the admin path `path`.
+pub async fn created_id(harness: &Harness, admin: &str, path: &str, body: Value) -> String {
+    let created = harness.post(&admin_path(path), admin, body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    created.body["id"].as_str().unwrap().to_owned()
+}
+
 /// The admin path of `acme/main` followed by `suffix`.
 pub fn admin_path(suffix: &str) -> String {
     format!("/t/{TENANT}/admin/v1/realms/{REALM}{suffix}")

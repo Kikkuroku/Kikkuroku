@@ -11,7 +11,7 @@ use crate::api::{Api, Doc, delete, get, put};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::representation::{CredentialLabel, CredentialRepresentation};
-use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::request::{AdminRequest, Change, ManageUser, ViewUser};
 use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
 
@@ -63,7 +63,7 @@ pub(super) fn routes() -> Api {
 /// The user's credentials without their secrets, by kind and then creation time; the password
 /// history is internal and left out.
 async fn list(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<CredentialRepresentation>>, AdminError> {
     let user = users::find(&request, path.user).await?;
@@ -84,7 +84,7 @@ async fn list(
 
 /// Deletes one credential of the user; the password takes the password history along.
 async fn remove(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<CredentialPath>,
 ) -> Result<StatusCode, AdminError> {
     let credential = find(&request, &path).await?;
@@ -98,7 +98,7 @@ async fn remove(
 
 /// Deletes every credential of one kind, e.g. all OTP devices of a user who lost them.
 async fn remove_kind(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
     Params(filter): Params<KindFilter>,
 ) -> Result<StatusCode, AdminError> {
@@ -119,7 +119,7 @@ async fn remove_kind(
 
 /// Renames a credential, e.g. so that the user can tell two authenticators apart.
 async fn relabel(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<CredentialPath>,
     Body(body): Body<CredentialLabel>,
 ) -> Result<Json<CredentialRepresentation>, AdminError> {
@@ -139,7 +139,7 @@ async fn relabel(
 
 /// The addressed credential of the addressed user.
 async fn find(
-    request: &AdminRequest<ManageUsers>,
+    request: &AdminRequest<ManageUser>,
     path: &CredentialPath,
 ) -> Result<Credential, AdminError> {
     users::find(request, path.user).await?;
@@ -155,7 +155,7 @@ async fn find(
 /// Deletes the credentials of `user` that `selected` picks, and the password history when the
 /// password goes; returns what was deleted.
 async fn delete_credentials(
-    request: &AdminRequest<ManageUsers>,
+    request: &AdminRequest<ManageUser>,
     user: UserId,
     selected: impl Fn(&Credential) -> bool,
 ) -> Result<Vec<Credential>, AdminError> {

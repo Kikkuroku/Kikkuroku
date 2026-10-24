@@ -258,7 +258,7 @@ async fn create<O: GroupOwner>(
 }
 
 async fn read<O: GroupOwner>(
-    request: AdminRequest<O::View>,
+    request: AdminRequest<O::ViewOne>,
     Ids(owner): Ids<O::Path>,
     Ids(path): Ids<GroupPath>,
 ) -> Result<Versioned<GroupRepresentation>, AdminError> {

@@ -8,17 +8,17 @@ use axum::http::header::HOST;
 use axum::http::request::Parts;
 use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, future, stream};
-use kc_core::{Dispatch, Reference};
+use kc_core::{Dispatch, Reference, StoredFacts};
 use kc_model::validation::validated;
 use kc_model::{
-    AdminEvent, AdminOperation, AdminResource, EventId, FieldPath, OrganizationId, Realm,
-    RealmContext, RealmName, Tenant, Timestamp,
+    AdminEvent, AdminOperation, AdminResource, EventId, FieldPath, Realm, RealmContext, RealmName,
+    Tenant, Timestamp,
 };
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
 use crate::auth::bearer::{Addressed, authenticate, bearer_token};
-use crate::auth::{AdminAction, AdminActor, AdminArea, AdminTarget};
+use crate::auth::{AdminAction, AdminActor, AdminArea, AdminTarget, AuthorizationContext};
 use crate::error::AdminError;
 use crate::state::{AdminState, Tenancy};
 use crate::vocabulary::{param, separator};
@@ -55,7 +55,7 @@ pub(crate) trait Guard {
 impl<P: Permission> Guard for AdminRequest<P> {
     const ACTIONS: &'static [AdminAction] = P::ACTIONS;
     const ADDRESSING: Addressing = match P::TARGET {
-        Target::Scope => Addressing::Realm,
+        Target::Scope | Target::User | Target::Group | Target::Client => Addressing::Realm,
         Target::Organization => Addressing::Organization,
     };
 }
@@ -77,6 +77,12 @@ pub(crate) enum Target {
     Scope,
     /// The organization the path names, within the addressed realm; its admins may act on it.
     Organization,
+    /// The user the path names; fine-grained permissions may allow acting on it.
+    User,
+    /// The group the path names; fine-grained permissions may allow acting on it.
+    Group,
+    /// The client the path names; fine-grained permissions may allow acting on it.
+    Client,
 }
 
 impl Target {
@@ -86,14 +92,21 @@ impl Target {
         params: &BTreeMap<String, String>,
     ) -> Result<AdminTarget, AdminError> {
         match self {
-            Self::Scope => Ok(scope),
-            Self::Organization => params
-                .get(param::ORGANIZATION)
-                .and_then(|id| id.parse::<OrganizationId>().ok())
-                .and_then(|organization| scope.organization(organization))
-                .ok_or_else(AdminError::not_found),
+            Self::Scope => Some(scope),
+            Self::Organization => {
+                named(params, param::ORGANIZATION).and_then(|id| scope.organization(id))
+            }
+            Self::User => named(params, param::USER).and_then(|id| scope.user(id)),
+            Self::Group => named(params, param::GROUP).and_then(|id| scope.group(id)),
+            Self::Client => named(params, param::CLIENT).and_then(|id| scope.client(id)),
         }
+        .ok_or_else(AdminError::not_found)
     }
+}
+
+/// The id the path parameter `name` holds, if it is one.
+fn named<T: std::str::FromStr>(params: &BTreeMap<String, String>, name: &str) -> Option<T> {
+    params.get(name).and_then(|id| id.parse().ok())
 }
 
 macro_rules! permissions {
@@ -125,6 +138,11 @@ permissions! {
     ];
     ViewOrganizations => [AdminAction::View(AdminArea::Organizations)];
     ManageOrganizations => [AdminAction::Manage(AdminArea::Organizations)];
+    ViewUser => [AdminAction::View(AdminArea::Users)] on User;
+    ManageUser => [AdminAction::Manage(AdminArea::Users)] on User;
+    ViewGroup => [AdminAction::View(AdminArea::Users)] on Group;
+    ViewClient => [AdminAction::View(AdminArea::Clients)] on Client;
+    ManageClient => [AdminAction::Manage(AdminArea::Clients)] on Client;
     ViewOrganization => [AdminAction::View(AdminArea::Organizations)] on Organization;
     ManageOrganization => [AdminAction::Manage(AdminArea::Organizations)] on Organization;
     ViewTenants => [AdminAction::View(AdminArea::Tenants)];
@@ -278,11 +296,16 @@ async fn authorized<P: Permission, S: Scope>(
     let tx = state.store().begin(tenant.context()).await?;
     let scope = S::load(tx.as_ref(), &tenant, &params, state.tenancy()).await?;
     let target = P::TARGET.resolve(scope.target(), &params)?;
-    future::try_join_all(
-        P::ACTIONS
-            .iter()
-            .map(|action| state.authorizer().authorize(&actor, *action, &target)),
-    )
+    let facts = StoredFacts(tx.as_ref());
+    let context = AuthorizationContext {
+        facts: &facts,
+        at: now,
+    };
+    future::try_join_all(P::ACTIONS.iter().map(|action| {
+        state
+            .authorizer()
+            .authorize(&actor, *action, &target, context)
+    }))
     .await?;
     Ok(Authorized {
         state: state.clone(),

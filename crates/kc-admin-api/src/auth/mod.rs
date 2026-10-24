@@ -10,10 +10,15 @@ use std::net::IpAddr;
 use async_trait::async_trait;
 use std::collections::BTreeMap;
 
-use kc_model::{ClientId, OrganizationAdmin, OrganizationId, RealmContext, TenantContext, UserId};
+use kc_core::AuthorizationFacts;
+use kc_model::{
+    ClientId, GroupId, OrganizationAdmin, OrganizationId, RealmContext, TenantContext, Timestamp,
+    UserId,
+};
 
-pub use self::authorizer::RoleAuthorizer;
+pub use self::authorizer::{PermissionAuthorizer, RoleAuthorizer};
 pub use self::role::AdminRole;
+use crate::error::AdminError;
 
 /// What a group of endpoints administers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -114,6 +119,15 @@ pub enum AdminTarget {
         realm: RealmContext,
         organization: OrganizationId,
     },
+    /// One user of a realm.
+    User { realm: RealmContext, user: UserId },
+    /// One group of a realm.
+    Group { realm: RealmContext, group: GroupId },
+    /// One client of a realm.
+    Client {
+        realm: RealmContext,
+        client: ClientId,
+    },
     /// Every tenant of the installation.
     Installation,
 }
@@ -122,7 +136,11 @@ impl AdminTarget {
     /// The tenant the target lies in; `None` for the installation.
     pub const fn tenant(self) -> Option<TenantContext> {
         match self {
-            Self::Realm(realm) | Self::Organization { realm, .. } => Some(realm.tenant()),
+            Self::Realm(realm)
+            | Self::Organization { realm, .. }
+            | Self::User { realm, .. }
+            | Self::Group { realm, .. }
+            | Self::Client { realm, .. } => Some(realm.tenant()),
             Self::Tenant(tenant) => Some(tenant),
             Self::Installation => None,
         }
@@ -131,7 +149,11 @@ impl AdminTarget {
     /// The realm the target lies in; `None` for a whole tenant or the installation.
     pub const fn realm(self) -> Option<RealmContext> {
         match self {
-            Self::Realm(realm) | Self::Organization { realm, .. } => Some(realm),
+            Self::Realm(realm)
+            | Self::Organization { realm, .. }
+            | Self::User { realm, .. }
+            | Self::Group { realm, .. }
+            | Self::Client { realm, .. } => Some(realm),
             Self::Tenant(_) | Self::Installation => None,
         }
     }
@@ -143,7 +165,31 @@ impl AdminTarget {
                 realm,
                 organization,
             }),
-            Self::Tenant(_) | Self::Organization { .. } | Self::Installation => None,
+            _ => None,
+        }
+    }
+
+    /// The user `user` of the realm this target addresses.
+    pub const fn user(self, user: UserId) -> Option<Self> {
+        match self {
+            Self::Realm(realm) => Some(Self::User { realm, user }),
+            _ => None,
+        }
+    }
+
+    /// The group `group` of the realm this target addresses.
+    pub const fn group(self, group: GroupId) -> Option<Self> {
+        match self {
+            Self::Realm(realm) => Some(Self::Group { realm, group }),
+            _ => None,
+        }
+    }
+
+    /// The client `client` of the realm this target addresses.
+    pub const fn client(self, client: ClientId) -> Option<Self> {
+        match self {
+            Self::Realm(realm) => Some(Self::Client { realm, client }),
+            _ => None,
         }
     }
 }
@@ -172,8 +218,24 @@ impl fmt::Display for Denied {
 
 impl Error for Denied {}
 
-/// Decides whether an authenticated actor may perform an action; the extension point for
-/// finer-grained admin permissions.
+/// What an authorizer may consult besides the actor: the facts of the addressed tenant and the
+/// time of the request.
+#[derive(Clone, Copy)]
+pub struct AuthorizationContext<'a> {
+    pub facts: &'a dyn AuthorizationFacts,
+    pub at: Timestamp,
+}
+
+impl fmt::Debug for AuthorizationContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthorizationContext")
+            .field("at", &self.at)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Decides whether an authenticated actor may perform an action: fails with `Denied` (403), or
+/// with the error that kept it from deciding.
 #[async_trait]
 pub trait AdminAuthorizer: Send + Sync + fmt::Debug {
     async fn authorize(
@@ -181,5 +243,6 @@ pub trait AdminAuthorizer: Send + Sync + fmt::Debug {
         actor: &AdminActor,
         action: AdminAction,
         target: &AdminTarget,
-    ) -> Result<(), Denied>;
+        context: AuthorizationContext<'_>,
+    ) -> Result<(), AdminError>;
 }

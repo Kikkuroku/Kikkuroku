@@ -124,8 +124,9 @@ it cannot unless it was given the scope.
 `AdminAuthorizer` is the extension point (`authorize(actor, action, target) -> Result<(),
 Denied>`); `RoleAuthorizer` is the built-in, pure implementation: the target realm must be
 within the actor's reach and one of its roles must grant the action, or the target is an
-organization the actor administers as a member (m15-organizations.md). Fine-grained
-permissions (FGAP v2) will implement the same trait.
+organization the actor administers as a member (m15-organizations.md). The default,
+`PermissionAuthorizer`, adds fine-grained permissions on top (below). Authorizers get the
+addressed tenant's facts through a port (`kc_core::AuthorizationFacts`) and the request time.
 
 | Role of `realm-management` | Grants |
 |---------------------------|--------|
@@ -235,6 +236,41 @@ Postgres keeps their content as JSON and the policies they name as relations): a
 aggregate or a permission names cannot be deleted, and the entities a grant or rule names are
 plain ids, so deleting one leaves the permission or policy, which no longer matches it. They are
 not part of realm exports yet.
+
+## Fine-grained permissions (evaluation)
+
+Roles decide first and permissions only add: an action a `realm-management` role grants is
+allowed whatever permissions say, as in Keycloak. Otherwise, for an action on one user, group,
+client or organization of the actor's own realm (admins of other realms hold no permissions
+there), `kc_authz::AdminPermissions` decides:
+
+- A permission applies to the actor when its policies, combined by its strategy, permit the
+  actor (`kc_authz::Identity`: user, client, effective roles, groups and their ancestors, time).
+- Permissions are considered by specificity, nearest first: those naming the entity, then for a
+  user the member access of their groups by distance (direct groups, their parents, …, so member
+  access reaches subgroups), then member access on all groups (for users in any group), then
+  those covering every entity of the type. The first level with an applicable permission
+  decides: a denial among them wins, otherwise the action is allowed. Without an applicable
+  permission at any level it is denied.
+- Access is exact: `manage` does not include `view`.
+
+Keycloak counts a permission whose policies do not match the admin as a denial, so a
+permission meant for one admin blocks others, and its outcome can depend on the order
+permissions are collected in. Here a permission that does not apply is ignored, denials are
+explicit (`effect: deny`) and the nearest level decides, independently of order. A realm whose
+policies do not compile (an aggregate cycle stored around the admin API) gets nothing from
+permissions; this is logged.
+
+What permissions allow so far (the permission types `ViewUser`, `ManageUser`, `ViewGroup`,
+`ViewClient`, `ManageClient`, targeting the entity the path names): reading, updating and
+deleting a user, its profile, role mappings (reading), credentials, passwords, login failures,
+sessions and consents; reading a group; reading, updating and deleting a client, rotating its
+secret and reading its service account; the organization endpoints. Still decided by roles
+only, until escalation guards come (subtree delegation, role supervision): listings (which
+filter by permissions next), granting roles, group memberships, changing and moving groups,
+client roles, protocol mappers and scope mappings — each of these could otherwise hand out
+more than the actor holds. Keycloak's `map-roles`, `manage-group-membership`, `impersonate`
+and `reset-password` accesses are stored but not yet consulted.
 
 ## Representations
 
