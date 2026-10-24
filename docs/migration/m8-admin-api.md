@@ -29,6 +29,7 @@ tenant routes.
 | `GET /default-default-client-scopes`, `GET /default-optional-client-scopes`, `PUT/DELETE` one scope at a time; `GET/PUT/DELETE /default-groups/{id}` | `GET/PUT /settings/default-client-scopes` (`{"clientScopes": {"<id>": "default" or "optional"}}`) and `GET/PUT /settings/default-groups` (`{"groups": ["<id>"]}`), replaced as a whole like every setting group; unknown scopes and groups other than the realm's own (organization groups) are refused as field errors naming the ids |
 | `/clients`, `/clients/{id}` | same, ids are internal client ids; `clientId` filter |
 | `POST /clients/{id}/client-secret` | `POST /clients/{id}/secret?gracePeriodSeconds=` |
+| `GET/POST /clients-initial-access`, `DELETE /clients-initial-access/{id}` (`expiration`, `count`; the token a signed JWT) | `GET/POST /client-initial-access`, `DELETE /client-initial-access/{id}` (`expiresInSeconds`, unset for none; `count`, default 1): the token is `{id}.{secret}` with 256 random bits, shown once in the creation's answer; only the secret's SHA-256 hash is stored. `view-clients` lists, `manage-clients` creates and revokes |
 | `/clients/{id}/roles/{role-name}`, `/roles/{role-name}`, `/roles-by-id/{id}` | `/clients/{id}/roles/{role}` and `/roles/{role}` by role id |
 | `/roles-by-id/{id}/composites` (bodies with role lists) | `GET .../composites`, `PUT/DELETE .../composites/{role}` one role at a time |
 | `/client-scopes` | same |
@@ -286,6 +287,16 @@ token (Swagger UI's "Authorize").
   success response, and send every documented operation to the router, which must answer 401
   without a token.
 
+## Initial access tokens
+
+Dynamic client registration (RFC 7591, M17) takes an initial access token as a bearer token.
+Keycloak signs a JWT naming the stored allowance; here the token is opaque, `{id}.{secret}`, and
+`kc_core::redeem` (for M17's registration endpoint) looks the allowance up by id, compares the
+secret's hash in constant time and uses up one registration, refusing unknown, wrong, expired
+and used-up tokens alike. Every use needs the stored allowance anyway (its remaining count), so a
+signature adds nothing, and tokens do not depend on the realm's key rotation. Deleting an
+allowance revokes its token at once; the purge job removes expired and used-up ones.
+
 ## Pagination
 
 Listings take `first` (offset, default 0) and `max` (default 100, at most 1000; anything else
@@ -341,7 +352,7 @@ they touch instead of landing in the system tenant.
 
 - The remaining setting groups (SMTP, localization, security headers, WebAuthn, OAuth
   policies, flow bindings).
-- Client scope bindings by name, client initial access, session listings and counts per client,
+- Client scope bindings by name, session listings and counts per client,
   descriptions of providers' configuration, imported keys,
   event queries.
 - `ETag`/`If-Match` (credentials have versions; configuration aggregates do not), JSON Merge

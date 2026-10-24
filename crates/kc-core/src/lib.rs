@@ -5,6 +5,7 @@ pub mod keys;
 pub mod password_change;
 pub mod password_policy;
 pub mod provisioning;
+pub mod registration;
 pub mod roles;
 pub mod service_account;
 pub mod sessions;
@@ -26,6 +27,7 @@ pub use provisioning::{
     FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,
     provision_tenant,
 };
+pub use registration::redeem;
 pub use roles::{effective_roles, expand_composites, expand_roles, group_roles};
 pub use service_account::service_account;
 pub use sessions::{client_session_expiry, user_session_expiry};

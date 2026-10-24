@@ -3,14 +3,15 @@ use std::collections::BTreeSet;
 use chrono::{TimeZone, Utc};
 use kc_core::{
     Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, default_keys, effective_roles,
-    expand_roles, provision, provision_tenant,
+    expand_roles, provision, provision_tenant, redeem,
 };
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
 use kc_model::{
-    Credential, CredentialData, CredentialId, Group, GroupId, Realm, RealmId, Role, RoleContainer,
-    RoleId, ScopeBinding, SecretHash, Tenant, TenantId, Timestamp, User, UserId,
+    ClientInitialAccess, ClientInitialAccessId, Credential, CredentialData, CredentialId, Group,
+    GroupId, InitialAccessToken, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding,
+    SecretHash, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_storage::{GroupParent, Page, Store};
 use kc_storage_memory::MemoryStore;
@@ -243,4 +244,45 @@ async fn tenants_get_an_admin_realm_with_their_first_administrator() {
         1
     );
     assert_eq!(realm.name, "master");
+}
+
+#[tokio::test]
+async fn initial_access_tokens_are_redeemed_until_used_up() {
+    let store = MemoryStore::new();
+    let (tenant, realm) = provisioned(&store).await;
+    let ctx = realm.context();
+    let (secret, hash) = kc_crypto::generate_secret().unwrap();
+    let access = ClientInitialAccess::new(
+        ClientInitialAccessId::generate(),
+        ctx,
+        hash,
+        std::num::NonZeroU32::new(2).unwrap(),
+        at(),
+        None,
+    );
+    let tx = store.begin(tenant.context()).await.unwrap();
+    tx.client_initial_access()
+        .create(access.clone())
+        .await
+        .unwrap();
+    let token = InitialAccessToken {
+        id: access.id,
+        secret: secret.clone(),
+    };
+    let wrong = InitialAccessToken {
+        id: access.id,
+        secret: kc_model::Secret::new("guess"),
+    };
+    assert_eq!(redeem(tx.as_ref(), ctx, &wrong, at()).await.unwrap(), None);
+    let parsed = InitialAccessToken::parse(&token.to_string()).unwrap();
+    let remaining = |redeemed: Option<ClientInitialAccess>| redeemed.map(|access| access.remaining);
+    assert_eq!(
+        remaining(redeem(tx.as_ref(), ctx, &parsed, at()).await.unwrap()),
+        Some(1)
+    );
+    assert_eq!(
+        remaining(redeem(tx.as_ref(), ctx, &token, at()).await.unwrap()),
+        Some(0)
+    );
+    assert_eq!(redeem(tx.as_ref(), ctx, &token, at()).await.unwrap(), None);
 }

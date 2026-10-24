@@ -194,6 +194,8 @@ pub enum AdminResource {
     RealmKey,
     /// A tenant of the installation; recorded in the system tenant's admin realm.
     Tenant,
+    /// An initial access token for dynamic client registration.
+    ClientInitialAccess,
 }
 
 /// Who performed an admin operation; admins may act on realms other than their own.

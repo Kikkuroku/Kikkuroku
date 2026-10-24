@@ -257,6 +257,7 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .create(ClientInitialAccess::new(
             ClientInitialAccessId::generate(),
             context,
+            SecretHash::from_phc("$sha256$c2VjcmV0").unwrap(),
             NonZeroU32::new(1).unwrap(),
             at(),
             None,

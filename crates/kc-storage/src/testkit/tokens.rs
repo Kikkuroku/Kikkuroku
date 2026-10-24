@@ -1,10 +1,16 @@
 use std::num::NonZeroU32;
 
 use chrono::Duration;
-use kc_model::{ClientInitialAccess, ClientInitialAccessId, Realm, RealmId, RevokedToken};
+use kc_model::{
+    ClientInitialAccess, ClientInitialAccessId, Realm, RealmId, RevokedToken, SecretHash,
+};
 
 use super::{Fixture, at, parse};
 use crate::Store;
+
+fn parse_hash() -> SecretHash {
+    SecretHash::from_phc("$sha256$c2VjcmV0").expect("a PHC string")
+}
 
 pub async fn client_initial_access(store: &dyn Store) {
     let f = Fixture::new(store, "acme").await;
@@ -14,6 +20,7 @@ pub async fn client_initial_access(store: &dyn Store) {
         ClientInitialAccess::new(
             ClientInitialAccessId::generate(),
             f.realm,
+            parse_hash(),
             NonZeroU32::new(count).unwrap(),
             created_at,
             expires_at,

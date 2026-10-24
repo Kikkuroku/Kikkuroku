@@ -10,6 +10,7 @@ mod client_scope;
 mod credential;
 mod event;
 mod group;
+mod initial_access;
 mod invitation;
 mod key;
 mod organization;
@@ -48,6 +49,9 @@ pub use self::event::{
     AdminActorRepresentation, AdminEventRepresentation, LoginEventRepresentation,
 };
 pub use self::group::GroupRepresentation;
+pub use self::initial_access::{
+    InitialAccessRepresentation, IssuedInitialAccess, NewInitialAccess,
+};
 pub use self::invitation::{
     InvitationRepresentation, InvitationStatusRepresentation, NewInvitation,
 };

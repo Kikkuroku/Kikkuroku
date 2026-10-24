@@ -1,11 +1,13 @@
 use async_trait::async_trait;
-use kc_model::{ClientInitialAccess, ClientInitialAccessId, EntityKind, RealmContext, Timestamp};
+use kc_model::{
+    ClientInitialAccess, ClientInitialAccessId, EntityKind, RealmContext, SecretHash, Timestamp,
+};
 use kc_storage::{ClientInitialAccessRepository, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Order};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{id, positive, touched, unsigned, uuid, value};
+use crate::rows::{decode_error, id, positive, touched, unsigned, uuid, value};
 use crate::schema::ClientInitialAccess as Table;
 use crate::sql::{
     Fields, Run, by_id, col, delete, insert, scope_fields, scoped, select, tenant_wide, update,
@@ -17,10 +19,11 @@ const KIND: EntityKind = EntityKind::ClientInitialAccess;
 /// `remaining` of an access that allows no further registrations.
 const EXHAUSTED: i64 = 0;
 
-const COLUMNS: [Table; 7] = [
+const COLUMNS: [Table; 8] = [
     Table::TenantId,
     Table::RealmId,
     Table::Id,
+    Table::Secret,
     Table::CreatedAt,
     Table::ExpiresAt,
     Table::Count,
@@ -32,6 +35,8 @@ fn access(row: &PgRow) -> OpResult<ClientInitialAccess> {
         id: id(row, Table::Id)?,
         tenant_id: id(row, Table::TenantId)?,
         realm_id: id(row, Table::RealmId)?,
+        secret: SecretHash::from_phc(value::<String>(row, Table::Secret)?)
+            .map_err(|error| decode_error(Table::Secret, error))?,
         created_at: value(row, Table::CreatedAt)?,
         expires_at: value(row, Table::ExpiresAt)?,
         count: positive(row, Table::Count)?,
@@ -41,6 +46,7 @@ fn access(row: &PgRow) -> OpResult<ClientInitialAccess> {
 
 fn fields(access: &ClientInitialAccess) -> Fields<Table> {
     vec![
+        (Table::Secret, Expr::val(access.secret.as_phc())),
         (Table::CreatedAt, Expr::val(access.created_at)),
         (Table::ExpiresAt, Expr::val(access.expires_at)),
         (Table::Count, Expr::val(i64::from(access.count.get()))),
