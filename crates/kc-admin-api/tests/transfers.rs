@@ -375,22 +375,12 @@ async fn documents_converge_existing_realms() {
 }
 
 #[tokio::test]
-async fn realm_imports_need_to_manage_the_realm_clients_and_users() {
+async fn realm_imports_into_existing_realms_need_realm_admins() {
     let harness = Harness::new().await;
     let admin = tenant_admin(&harness).await;
     let created = harness.post(&imports(""), &admin, document()).await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
-    let clients_and_users = harness
-        .token(
-            TENANT,
-            "shop",
-            &[
-                management::role::MANAGE_CLIENTS,
-                management::role::MANAGE_USERS,
-            ],
-        )
-        .await;
-    let everything = harness
+    let managers = harness
         .token(
             TENANT,
             "shop",
@@ -401,22 +391,25 @@ async fn realm_imports_need_to_manage_the_realm_clients_and_users() {
             ],
         )
         .await;
+    let realm_admin = harness
+        .token(TENANT, "shop", &[management::role::REALM_ADMIN])
+        .await;
 
     let refused = harness
-        .post(
-            &shop_imports("?strategy=skip"),
-            &clients_and_users,
-            document(),
-        )
+        .post(&shop_imports("?strategy=skip"), &managers, document())
         .await;
-    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        refused.status,
+        StatusCode::FORBIDDEN,
+        "an import can hand out any role, so managing the parts is not enough"
+    );
     let skipped = harness
-        .post(&shop_imports("?strategy=skip"), &everything, document())
+        .post(&shop_imports("?strategy=skip"), &realm_admin, document())
         .await;
     assert_eq!(skipped.status, StatusCode::OK, "{}", skipped.body);
     assert_eq!(skipped.body["created"], json!([]));
     let conflicting = harness
-        .post(&shop_imports(""), &everything, document())
+        .post(&shop_imports(""), &realm_admin, document())
         .await;
     assert_eq!(conflicting.status, StatusCode::BAD_REQUEST);
     assert_eq!(conflicting.fields()[0], "clientScopes[0].name");

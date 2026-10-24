@@ -5,6 +5,7 @@
 mod api;
 pub mod auth;
 mod error;
+mod escalation;
 mod extract;
 pub mod invitation;
 mod openapi;

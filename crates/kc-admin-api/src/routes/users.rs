@@ -396,6 +396,7 @@ async fn grant_role(
 ) -> Result<StatusCode, AdminError> {
     let user = find(&request, path.user).await?;
     let role = find_role(&request, role.role).await?;
+    request.may_hand_out([role.id]).await?;
     request
         .tx
         .users()
@@ -416,6 +417,7 @@ async fn revoke_role(
     Ids(role): Ids<RolePath>,
 ) -> Result<StatusCode, AdminError> {
     let user = find(&request, path.user).await?;
+    request.may_hand_out([role.role]).await?;
     if !request
         .tx
         .users()

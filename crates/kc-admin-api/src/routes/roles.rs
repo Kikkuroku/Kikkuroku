@@ -392,6 +392,7 @@ async fn add_composite<O: Owner>(
     let container = O::container(&request, owner).await?;
     let role = find(&request, container, path.role).await?;
     let member = find_any(&request, composite.composite).await?;
+    request.may_hand_out([member.id]).await?;
     let id = member.id.to_string();
     let change = Change::create(
         AdminResource::Role,
@@ -417,6 +418,7 @@ async fn remove_composite<O: Owner>(
     if !role.composites.contains(&composite.composite) {
         return Err(AdminError::not_found());
     }
+    request.may_hand_out([composite.composite]).await?;
     let id = composite.composite.to_string();
     let change = Change::delete(
         AdminResource::Role,

@@ -9,7 +9,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
+use crate::auth::AdminActor;
 use crate::error::AdminError;
+use crate::escalation::may_hand_out_groups;
 use crate::representation::ScopeBindingRepresentation;
 use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
@@ -54,6 +56,7 @@ impl SettingsGroup for DefaultClientScopesRepresentation {
         &self,
         tx: &dyn TenantTransaction,
         realm: RealmContext,
+        _: &AdminActor,
     ) -> Result<(), AdminError> {
         let named = self
             .client_scopes
@@ -96,11 +99,14 @@ impl SettingsGroup for DefaultGroupsRepresentation {
         })
     }
 
+    /// New users join the groups, so they must not carry admin roles the actor lacks.
     async fn verify(
         &self,
         tx: &dyn TenantTransaction,
         realm: RealmContext,
+        actor: &AdminActor,
     ) -> Result<(), AdminError> {
+        may_hand_out_groups(tx, realm, actor, self.groups.clone()).await?;
         let realm_groups: BTreeSet<GroupId> = tx
             .groups()
             .get_many(realm, &self.groups)

@@ -290,6 +290,11 @@ async fn update<O: GroupOwner>(
         .await?;
     precondition.check(&GroupRepresentation::from(&existing).with_path(current_path))?;
     check_parent(&request, &owner, &body).await?;
+    if body.parent_id != existing.parent_id {
+        request
+            .may_hand_out_groups(existing.parent_id.into_iter().chain(body.parent_id))
+            .await?;
+    }
     let group = request.tx.groups().update(body.apply(existing)).await?;
     let group_path = request
         .tx
@@ -403,6 +408,7 @@ async fn grant_role<O: GroupOwner>(
     let owner = O::load(&request, owner).await?;
     let group = find(&request, &owner, path.group).await?;
     let role = find_role(&request, role.role).await?;
+    request.may_hand_out([role.id]).await?;
     let (group_id, role_id) = (group.id.to_string(), role.id.to_string());
     request
         .tx
@@ -431,6 +437,7 @@ async fn revoke_role<O: GroupOwner>(
     if !group.role_mappings.contains(&role.role) {
         return Err(AdminError::not_found());
     }
+    request.may_hand_out([role.role]).await?;
     let (group_id, role_id) = (group.id.to_string(), role.role.to_string());
     let role_mappings = group
         .role_mappings

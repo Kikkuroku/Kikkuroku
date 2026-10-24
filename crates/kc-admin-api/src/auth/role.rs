@@ -60,6 +60,7 @@ impl AdminRole {
     /// The narrowest role granting `action`.
     pub const fn least_granting(action: AdminAction) -> Self {
         match action {
+            AdminAction::Administer => Self::RealmAdmin,
             AdminAction::Query(AdminArea::Users) => Self::QueryUsers,
             AdminAction::Query(area) | AdminAction::View(area) => Self::View(area),
             AdminAction::Manage(area) => Self::Manage(area),
@@ -82,7 +83,9 @@ impl AdminRole {
                 | AdminAction::View(wanted)
                 | AdminAction::Manage(wanted),
             ) => held == wanted,
-            (Self::QueryUsers, _) | (Self::View(_), AdminAction::Manage(_)) => false,
+            (Self::QueryUsers, _)
+            | (Self::View(_), AdminAction::Manage(_))
+            | (Self::View(_) | Self::Manage(_), AdminAction::Administer) => false,
         }
     }
 }

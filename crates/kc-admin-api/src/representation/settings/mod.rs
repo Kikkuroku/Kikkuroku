@@ -43,6 +43,7 @@ pub use self::user_profile::{
     ProfileRoleRepresentation, RequirementRepresentation, UnmanagedAttributesRepresentation,
     UserProfileRepresentation, ValidationRepresentation,
 };
+use crate::auth::AdminActor;
 use crate::error::AdminError;
 
 /// A group of realm settings with its own endpoint below `settings/`.
@@ -55,14 +56,15 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Send + 'static {
     /// The realm with this group replaced.
     fn apply(self, realm: Realm) -> Validated<Realm>;
 
-    /// Refuses references to entities the realm does not hold, as field errors; most groups
-    /// refer to none.
+    /// Refuses references to entities the realm does not hold, as field errors, and what
+    /// `actor` may not set; most groups refer to nothing.
     fn verify(
         &self,
         tx: &dyn TenantTransaction,
         realm: RealmContext,
+        actor: &AdminActor,
     ) -> impl Future<Output = Result<(), AdminError>> + Send {
-        let _ = (tx, realm);
+        let _ = (tx, realm, actor);
         std::future::ready(Ok(()))
     }
 }
