@@ -20,6 +20,7 @@ use serde::Serialize;
 use crate::auth::bearer::{Addressed, authenticate, bearer_token};
 use crate::auth::{AdminAction, AdminActor, AdminArea, AdminTarget, AuthorizationContext};
 use crate::error::AdminError;
+use crate::escalation;
 use crate::state::{AdminState, Tenancy};
 use crate::vocabulary::{param, separator};
 
@@ -132,6 +133,7 @@ permissions! {
     ManageEvents => [AdminAction::Manage(AdminArea::Events)];
     ViewRealms => [AdminAction::View(AdminArea::Realms)];
     ManageRealms => [AdminAction::Manage(AdminArea::Realms)];
+    AdministerRealm => [AdminAction::Administer];
     TransferRealm => [
         AdminAction::Manage(AdminArea::Realm),
         AdminAction::Manage(AdminArea::Clients),
@@ -308,6 +310,7 @@ async fn authorized<P: Permission, S: Scope>(
             .authorize(&actor, *action, &target, context)
     }))
     .await?;
+    escalation::check(tx.as_ref(), &actor, P::ACTIONS, &target).await?;
     Ok(Authorized {
         state: state.clone(),
         tenant,

@@ -297,6 +297,8 @@ pub mod violation {
         pub const NOT_AN_ENTITY_TAG: &str = "error-not-an-entity-tag";
         pub const POLICY_CYCLE: &str = "error-policy-cycle";
         pub const POLICY_IN_USE: &str = "error-policy-in-use";
+        pub const ADMIN_ROLE_NOT_HELD: &str = "error-admin-role-not-held";
+        pub const SUPERIOR: &str = "error-superior";
         pub const REVERSED_INTERVAL: &str = "error-reversed-interval";
         pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "unsupportedPasswordHashMessage";
@@ -348,6 +350,9 @@ pub mod violation {
         pub const NOT_AN_ENTITY_TAG: &str = "expected * or quoted entity tags";
         pub const POLICY_CYCLE: &str = "an aggregate cannot contain itself";
         pub const POLICY_IN_USE: &str = "an aggregate or an admin permission names the policy";
+        pub const ADMIN_ROLE_NOT_HELD: &str =
+            "only realm admins and admins holding them may hand out admin roles";
+        pub const SUPERIOR: &str = "the user holds admin roles the actor does not hold";
         pub const REVERSED_INTERVAL: &str = "the first value must not come after the last";
         pub const MISSING_PASSWORD: &str = "a password is required";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "no verifier takes this password hash";

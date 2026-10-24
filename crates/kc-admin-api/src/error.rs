@@ -176,6 +176,11 @@ impl AdminError {
         Self::invalid_request(violation.text()).with_code(violation.key())
     }
 
+    /// The actor may not do what the request asks, the way `violation` says.
+    pub(crate) fn forbidden(violation: &impl Violation) -> Self {
+        Self::new(AdminErrorKind::Forbidden, violation.text()).with_code(violation.key())
+    }
+
     /// The resource is no longer at a version the request's `If-Match` names.
     pub(crate) fn precondition_failed(violation: &impl Violation) -> Self {
         Self::new(AdminErrorKind::PreconditionFailed, violation.text()).with_code(violation.key())

@@ -74,7 +74,8 @@ async fn replace<G: SettingsGroup, M: Permission>(
     Body(body): Body<G>,
 ) -> Result<Versioned<G>, AdminError> {
     precondition.check(&G::read(&request.realm))?;
-    body.verify(request.tx.as_ref(), request.context()).await?;
+    body.verify(request.tx.as_ref(), request.context(), &request.actor)
+        .await?;
     let updated = body.apply(request.realm.clone())?;
     let stored = request.tx.realms().update(updated).await?;
     let response = G::read(&stored);

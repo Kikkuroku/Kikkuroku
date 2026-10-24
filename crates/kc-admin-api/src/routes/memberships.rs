@@ -81,6 +81,7 @@ async fn join<O: GroupOwner>(
     let owner = O::load(&request, owner).await?;
     let user = owner.member(&request, user.user).await?;
     let group = groups::find(&request, &owner, group.group).await?;
+    request.may_hand_out_groups([group.id]).await?;
     request
         .tx
         .users()
@@ -104,6 +105,7 @@ async fn leave<O: GroupOwner>(
     let owner = O::load(&request, owner).await?;
     let user = owner.member(&request, user.user).await?;
     let group = groups::find(&request, &owner, group.group).await?;
+    request.may_hand_out_groups([group.id]).await?;
     if !request
         .tx
         .users()

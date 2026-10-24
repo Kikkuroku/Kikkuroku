@@ -188,6 +188,29 @@ Protected built-ins: the `realm-management` and `admin-cli` clients cannot be de
 the realm's default role cannot be deleted or renamed, service accounts are deleted only with
 their client and have no password.
 
+## Escalation guards
+
+Whatever authorized a request (roles or fine-grained permissions), an admin cannot hand out more
+than they hold (`kc_admin_api` module `escalation`, checked after authorization):
+
+- A role of `realm-management`, itself or through composites, reaches users only through realm
+  admins and admins holding it: granting or revoking it for a user or a group, adding it to or
+  removing it from a composite, joining or leaving a group that carries it (its own mappings
+  and its ancestors'), moving a group below or away from such a parent and making such a group a
+  default group all answer 403 `error-admin-role-not-held` otherwise. `realm-management` roles
+  without an `AdminRole` (`impersonation`, `query-groups`, …) only realm admins hand out.
+- Managing a user (every operation of the `ManageUser` kind: changing, deleting, passwords,
+  credentials, login failures, sessions, consents) needs every admin role the user effectively
+  holds: 403 `error-superior` otherwise, so a `manage-users` admin cannot take over a realm
+  admin by resetting their password. Viewing is not guarded.
+- Importing into an existing realm needs `realm-admin` (`AdminAction::Administer`): a document
+  can hand out any role, membership and composite at once.
+
+Keycloak lets admins map only admin roles they hold (and with FGAP v2 only realm admins map
+admin roles) and guards impersonation the same way, but lets `manage-users` reset any user's
+password and does not look through composites; here the rules are the same for every path a
+role can take to a user.
+
 ## Policies (`kc-authz`)
 
 Fine-grained permissions decide with policies, as Keycloak's Authorization Services do; the

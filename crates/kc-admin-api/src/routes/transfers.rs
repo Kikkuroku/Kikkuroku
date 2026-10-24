@@ -11,7 +11,9 @@ use super::{realm_route, tenant_route};
 use crate::api::{Api, Doc, get, post};
 use crate::error::AdminError;
 use crate::extract::{Body, Params};
-use crate::request::{AdminRequest, Change, ManageRealms, TenantRequest, TransferRealm};
+use crate::request::{
+    AdminRequest, AdministerRealm, Change, ManageRealms, TenantRequest, TransferRealm,
+};
 use crate::transfer::{
     Contents, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning, RealmDocument,
     Secrets, Snapshot, Target, Users, apply, export, plan,
@@ -180,7 +182,7 @@ async fn import_realm(
 /// realm holds are refused, skipped or overwritten by the strategy, and pruning deletes what
 /// earlier imports created and the document leaves out.
 async fn import(
-    request: AdminRequest<TransferRealm>,
+    request: AdminRequest<AdministerRealm>,
     Params(options): Params<ImportOptions>,
     Body(document): Body<RealmDocument>,
 ) -> Result<Json<ImportReport>, AdminError> {

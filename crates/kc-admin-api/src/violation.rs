@@ -49,6 +49,10 @@ kc_model::violations! {
         PolicyCycle = POLICY_CYCLE,
         /// A policy an aggregate or a permission still names.
         PolicyInUse = POLICY_IN_USE,
+        /// An admin role, or a role containing one, the actor does not hold.
+        AdminRoleNotHeld = ADMIN_ROLE_NOT_HELD,
+        /// A user holding admin roles the actor does not hold.
+        Superior = SUPERIOR,
         /// An interval of a time window whose first value comes after its last.
         ReversedInterval = REVERSED_INTERVAL,
         MissingPassword = MISSING_PASSWORD,
