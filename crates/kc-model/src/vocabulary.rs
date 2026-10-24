@@ -332,4 +332,55 @@ pub mod separator {
     pub const DOMAIN_LABEL: char = '.';
     /// Before each field of a PHC string (`$<algorithm>$...`).
     pub const PHC_FIELD: &str = "$";
+    /// Between a member and its parent in field paths, e.g. `oidc.grantTypes`.
+    pub const FIELD: char = '.';
+    /// Around the index of a list element in field paths, e.g. `clients[1]`.
+    pub const INDEX_OPEN: char = '[';
+    pub const INDEX_CLOSE: char = ']';
+    /// Around the position of an argument in message templates, e.g. `{0}`.
+    pub const PLACEHOLDER_OPEN: char = '{';
+    pub const PLACEHOLDER_CLOSE: char = '}';
+}
+
+/// Message keys and English templates of the violations every input may have.
+pub mod violation {
+    /// Own `error-…` keys: Keycloak's keys carry other arguments (the attribute first).
+    pub mod key {
+        pub const REQUIRED: &str = "error-required";
+        pub const EMPTY: &str = "error-empty";
+        pub const TOO_SHORT: &str = "error-too-short";
+        pub const TOO_LONG: &str = "error-too-long";
+        pub const TOO_MANY: &str = "error-too-many";
+        pub const OUT_OF_RANGE: &str = "error-out-of-range";
+        pub const NOT_POSITIVE: &str = "error-not-positive";
+        pub const CHARACTERS: &str = "error-invalid-characters";
+        pub const MALFORMED: &str = "error-malformed";
+        pub const UNSUPPORTED: &str = "error-unsupported";
+        pub const DUPLICATE: &str = "error-duplicate";
+        pub const EXISTS: &str = "error-exists";
+        pub const IMMUTABLE: &str = "error-immutable";
+        pub const RESERVED: &str = "error-reserved";
+        pub const TOO_BROAD: &str = "error-too-broad";
+        pub const UNKNOWN: &str = "error-unknown";
+    }
+
+    /// English messages; `{0}`, `{1}`, … are the arguments.
+    pub mod template {
+        pub const REQUIRED: &str = "required";
+        pub const EMPTY: &str = "must not be empty";
+        pub const TOO_SHORT: &str = "must be at least {0} characters long";
+        pub const TOO_LONG: &str = "must be at most {0} characters long";
+        pub const TOO_MANY: &str = "at most {0} are allowed";
+        pub const OUT_OF_RANGE: &str = "must be between {0} and {1}";
+        pub const NOT_POSITIVE: &str = "must be positive";
+        pub const CHARACTERS: &str = "may only contain {0}";
+        pub const MALFORMED: &str = "is malformed: {0}";
+        pub const UNSUPPORTED: &str = "not supported";
+        pub const DUPLICATE: &str = "appears more than once";
+        pub const EXISTS: &str = "already exists";
+        pub const IMMUTABLE: &str = "cannot be changed";
+        pub const RESERVED: &str = "reserved for the server";
+        pub const TOO_BROAD: &str = "reaches too much; narrow it down";
+        pub const UNKNOWN: &str = "unknown {0}";
+    }
 }

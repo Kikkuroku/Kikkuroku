@@ -3,17 +3,15 @@ use std::collections::BTreeSet;
 use kc_authn::{Provider, Registry};
 use kc_model::realm::FlowBindings;
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationFlowId, FlowKind, FlowStep, FlowStepId, ProviderId,
-    RequiredAction, Requirement, StepAction, StringMap, SubFlow,
+    Alias, AuthenticationFlow, AuthenticationFlowId, FlowKind, FlowStep, FlowStepId, Invalid,
+    ProviderId, RequiredAction, Requirement, StepAction, StringMap, SubFlow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FieldError, FieldErrors, validated};
+use crate::violation::Refusal;
 use crate::vocabulary::field;
-
-const REPEATED_STEP: &str = "a step id appears more than once";
-const DEFAULT_DISABLED: &str = "a disabled action cannot be a default action";
 
 /// An authentication flow with its steps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -209,8 +207,8 @@ impl FlowRepresentation {
             .flat_map(StepRepresentation::ids)
             .collect();
         let unique: BTreeSet<&FlowStepId> = given.iter().collect();
-        let errors =
-            (unique.len() != given.len()).then(|| FieldError::new(field::STEPS, REPEATED_STEP));
+        let errors = (unique.len() != given.len())
+            .then(|| FieldError::new(field::STEPS, Invalid::Duplicate));
         let steps = self
             .steps
             .into_iter()
@@ -381,7 +379,7 @@ impl From<&RequiredAction> for RequiredActionRepresentation {
 impl RequiredActionChange {
     pub fn apply(self, action: RequiredAction) -> Result<RequiredAction, FieldErrors> {
         let errors = (self.default_action && !self.enabled)
-            .then(|| FieldError::new(field::DEFAULT_ACTION, DEFAULT_DISABLED));
+            .then(|| FieldError::new(field::DEFAULT_ACTION, Refusal::DefaultDisabled));
         validated(
             RequiredAction {
                 enabled: self.enabled,

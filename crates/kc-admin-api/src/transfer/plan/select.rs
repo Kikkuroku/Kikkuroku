@@ -1,15 +1,12 @@
 use std::collections::BTreeMap;
 
-use kc_model::{Group, GroupId, RealmId};
+use kc_model::{Group, GroupId, Invalid, RealmId};
 
 use super::{Entry, ImportStrategy, display_path, ids, indexed};
 use crate::error::{FieldError, FieldErrors};
 use crate::transfer::document::GroupDocument;
 use crate::transfer::snapshot::GroupPath;
 use crate::vocabulary::{document as member, separator};
-
-const DUPLICATE: &str = "appears more than once in the document";
-const EXISTS: &str = "already exists in the realm";
 
 /// Document entities split by what the import does with them.
 #[derive(Debug)]
@@ -53,18 +50,18 @@ pub(super) struct Judge<'k, K> {
 enum Verdict {
     Import,
     Skip(Entry),
-    Refuse(&'static str),
+    Refuse(Invalid),
 }
 
 impl<K> Judge<'_, K> {
     fn verdict(&self, key: &K, repeated: bool) -> Verdict {
         if repeated {
-            return Verdict::Refuse(DUPLICATE);
+            return Verdict::Refuse(Invalid::Duplicate);
         }
         match (self.strategy, (self.exists)(key)) {
             (_, false) | (ImportStrategy::Overwrite, true) => Verdict::Import,
             (ImportStrategy::Skip, true) => Verdict::Skip((self.entry)(key)),
-            (ImportStrategy::Fail, true) => Verdict::Refuse(EXISTS),
+            (ImportStrategy::Fail, true) => Verdict::Refuse(Invalid::Exists),
         }
     }
 }
@@ -99,10 +96,10 @@ pub(super) fn select<'a, T, K: Ord>(
                     skipped: vec![entry],
                     ..Selected::default()
                 },
-                Verdict::Refuse(message) => Selected {
+                Verdict::Refuse(violation) => Selected {
                     errors: vec![FieldError::new(
                         [at.as_str(), separator::FIELD, judge.key_member].concat(),
-                        message,
+                        violation,
                     )],
                     ..Selected::default()
                 },

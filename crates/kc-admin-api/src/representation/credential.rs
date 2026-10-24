@@ -5,8 +5,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FieldError, FieldErrors};
+use crate::violation::Refusal;
+use crate::vocabulary::field;
 use crate::vocabulary::limit::MAX_CREDENTIAL_LABEL_CHARS;
-use crate::vocabulary::{field, message};
 
 /// A credential without its secret. Read-only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -45,12 +46,14 @@ impl CredentialLabel {
         match label.chars().count() {
             0 => Err(vec![FieldError::new(
                 field::LABEL,
-                message::MISSING_CREDENTIAL_LABEL,
+                Refusal::MissingCredentialLabel,
             )]),
-            length if length > MAX_CREDENTIAL_LABEL_CHARS => Err(vec![
-                FieldError::new(field::LABEL, message::CREDENTIAL_LABEL_TOO_LONG)
-                    .with_parameters([MAX_CREDENTIAL_LABEL_CHARS.to_string()]),
-            ]),
+            length if length > MAX_CREDENTIAL_LABEL_CHARS => Err(vec![FieldError::new(
+                field::LABEL,
+                Refusal::CredentialLabelTooLong {
+                    max: MAX_CREDENTIAL_LABEL_CHARS,
+                },
+            )]),
             _ => Ok(label.to_owned()),
         }
     }

@@ -4,7 +4,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::effective_roles;
 use kc_core::user_profile::{NewUser, ProfileTarget};
-use kc_model::{AdminResource, Alias, User, UserId};
+use kc_model::{AdminResource, Alias, Invalid, User, UserId, Violation};
 use kc_storage::UserQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -20,12 +20,12 @@ use crate::representation::{
     Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::violation::Refusal;
 use crate::vocabulary::limit::MAX_ATTRIBUTE_FILTERS;
 use crate::vocabulary::{capture, segment, separator, tag};
 
-const SERVICE_ACCOUNT: &str = "service accounts are deleted with their client";
-const INVALID_ATTRIBUTE_FILTER: &str = "expected whitespace-separated name:value pairs";
-const TOO_MANY_ATTRIBUTE_FILTERS: &str = "too many name:value pairs";
+/// Why an attribute filter is malformed.
+const ATTRIBUTE_FILTER_FORMAT: &str = "expected whitespace-separated name:value pairs";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct UserPath {
@@ -75,12 +75,24 @@ impl<'de> Deserialize<'de> for AttributeFilter {
                 pair.split_once(separator::ATTRIBUTE)
                     .filter(|(name, value)| !name.is_empty() && !value.is_empty())
                     .map(|(name, value)| (name.to_owned(), value.to_owned()))
-                    .ok_or_else(|| de::Error::custom(INVALID_ATTRIBUTE_FILTER))
+                    .ok_or_else(|| {
+                        de::Error::custom(
+                            Invalid::Malformed {
+                                reason: ATTRIBUTE_FILTER_FORMAT.to_owned(),
+                            }
+                            .text(),
+                        )
+                    })
             })
             .collect::<Result<Vec<_>, _>>()
             .and_then(|pairs| {
                 if pairs.len() > MAX_ATTRIBUTE_FILTERS {
-                    Err(de::Error::custom(TOO_MANY_ATTRIBUTE_FILTERS))
+                    Err(de::Error::custom(
+                        Invalid::TooMany {
+                            max: MAX_ATTRIBUTE_FILTERS,
+                        }
+                        .text(),
+                    ))
                 } else {
                     Ok(Self(pairs))
                 }
@@ -314,7 +326,7 @@ async fn remove(
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.user).await?;
     if existing.is_service_account() {
-        return Err(AdminError::conflict(SERVICE_ACCOUNT));
+        return Err(AdminError::conflict(&Refusal::ServiceAccount));
     }
     request
         .tx

@@ -3,7 +3,7 @@ use kc_core::user_profile::{
 };
 use kc_model::realm::{AttributeDefinition, ProfileRole, UserProfileConfig};
 use kc_model::vocabulary::attribute::{EMAIL, FIRST_NAME, LAST_NAME, USERNAME};
-use kc_model::{Email, Realm, RealmId, TenantContext, TenantId, User, Username};
+use kc_model::{Email, Realm, RealmId, TenantContext, TenantId, User, Username, Violation};
 
 use crate::{
     attribute, changes, config_with, editable_username, email_as_username, error, errors_of, jane,
@@ -265,7 +265,7 @@ fn usernames_change_only_where_allowed() {
         let errors = result(&fixed, context).unwrap_err();
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].kind(), &FieldErrorKind::ReadOnly);
-        assert_eq!(errors[0].message_key(), "readOnlyUsernameMessage");
+        assert_eq!(errors[0].key(), "readOnlyUsernameMessage");
         let renamed = result(&editable, context).unwrap();
         assert_eq!(renamed.user().username, "janet");
         assert!(renamed.is_changed(USERNAME));

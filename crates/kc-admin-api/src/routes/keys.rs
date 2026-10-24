@@ -11,9 +11,9 @@ use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{KeyChange, KeyRepresentation, KeyRotation, NewKey};
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
+use crate::violation::Refusal;
+use crate::vocabulary::separator::LIST;
 use crate::vocabulary::{capture, segment, tag};
-
-const LAST_SIGNER: &str = "the realm would have no active key left for";
 
 #[derive(Debug, Deserialize)]
 struct KeyPath {
@@ -183,10 +183,9 @@ fn keeps_signers(before: &[RealmKey], after: &[RealmKey]) -> Result<(), AdminErr
     if lost.is_empty() {
         Ok(())
     } else {
-        Err(AdminError::conflict(format!(
-            "{LAST_SIGNER} {}",
-            lost.join(", ")
-        )))
+        Err(AdminError::conflict(&Refusal::LastSigner {
+            algorithms: lost.join(LIST),
+        }))
     }
 }
 

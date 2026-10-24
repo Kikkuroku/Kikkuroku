@@ -4,8 +4,8 @@ use axum::Json;
 use axum::http::StatusCode;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
-    AdminResource, IdentityProviderId, MembershipType, Organization, OrganizationId,
-    OrganizationMember, User, UserId,
+    AdminResource, EntityKind, FieldPath, IdentityProviderId, Invalid, MembershipType,
+    Organization, OrganizationId, OrganizationMember, User, UserId,
 };
 use kc_storage::Page;
 use schemars::JsonSchema;
@@ -25,11 +25,8 @@ use crate::request::{
     AdminRequest, Change, ManageOrganization, ManageOrganizationUsers, ManageOrganizations,
     ViewOrganization, ViewOrganizations, ViewUsers,
 };
-use crate::vocabulary::{capture, field, segment, separator, tag};
-
-const DISABLED: &str = "organizations are disabled in this realm";
-const UNKNOWN_PROVIDER: &str = "unknown identity provider";
-const SERVICE_ACCOUNT: &str = "service accounts cannot be members of an organization";
+use crate::violation::Refusal;
+use crate::vocabulary::{capture, field, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct OrganizationPath {
@@ -158,8 +155,12 @@ async fn check_providers<P>(
 }
 
 fn unknown_provider(id: &IdentityProviderId) -> FieldError {
-    let at = [field::IDENTITY_PROVIDERS, separator::FIELD, &id.to_string()].concat();
-    FieldError::new(at, UNKNOWN_PROVIDER)
+    FieldError::new(
+        FieldPath::member(field::IDENTITY_PROVIDERS).at(id.to_string()),
+        Invalid::Unknown {
+            kind: EntityKind::IdentityProvider,
+        },
+    )
 }
 
 async fn list(
@@ -185,7 +186,7 @@ async fn create(
     Body(body): Body<OrganizationRepresentation>,
 ) -> Result<(StatusCode, Json<OrganizationRepresentation>), AdminError> {
     if !request.realm.organizations_enabled {
-        return Err(AdminError::conflict(DISABLED));
+        return Err(AdminError::conflict(&Refusal::OrganizationsDisabled));
     }
     let base = Organization::new(
         OrganizationId::generate(),
@@ -342,7 +343,7 @@ async fn join(
     let organization = find(&request, path.organization).await?;
     let user = users::find(&request, user.user).await?;
     if user.is_service_account() {
-        return Err(AdminError::conflict(SERVICE_ACCOUNT));
+        return Err(AdminError::conflict(&Refusal::ServiceAccount));
     }
     let wanted = MembershipType::from(options.membership_type);
     let current = request

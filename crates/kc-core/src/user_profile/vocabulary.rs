@@ -28,6 +28,30 @@ pub(crate) mod message {
     pub(crate) const USERNAME_CHARACTERS: &str = "error-username-invalid-character";
 }
 
+/// English messages of field errors; `{0}` is the attribute, its parameters follow.
+pub(crate) mod template {
+    pub(crate) const REQUIRED: &str = "{0} is required";
+    pub(crate) const READ_ONLY: &str = "{0} cannot be changed";
+    pub(crate) const UNKNOWN_ATTRIBUTE: &str = "{0} is not part of the user profile";
+    pub(crate) const VALUE_COUNT: &str = "{0} must have between {1} and {2} values";
+    pub(crate) const LENGTH: &str = "{0} must be between {1} and {2} characters long";
+    pub(crate) const LENGTH_TOO_SHORT: &str = "{0} must be at least {1} characters long";
+    pub(crate) const LENGTH_TOO_LONG: &str = "{0} must be at most {2} characters long";
+    pub(crate) const PATTERN: &str = "{0} does not match {1}";
+    pub(crate) const EMAIL: &str = "{0} is not a valid e-mail address";
+    pub(crate) const URI: &str = "{0} is not a valid URI";
+    pub(crate) const URI_SCHEME: &str = "{0} uses a scheme that is not allowed";
+    pub(crate) const NUMBER: &str = "{0} is not a number";
+    pub(crate) const NUMBER_RANGE: &str = "{0} must be between {1} and {2}";
+    pub(crate) const NUMBER_TOO_SMALL: &str = "{0} must be at least {1}";
+    pub(crate) const NUMBER_TOO_BIG: &str = "{0} must be at most {2}";
+    pub(crate) const DATE: &str = "{0} is not a valid date";
+    pub(crate) const INVALID_VALUE: &str = "{0} has an invalid value";
+    pub(crate) const PERSON_NAME_CHARACTERS: &str = "{0} contains characters names cannot have";
+    pub(crate) const USERNAME_CHARACTERS: &str = "{0} contains characters usernames cannot have";
+    pub(crate) const ALREADY_IN_USE: &str = "{0} is already in use";
+}
+
 pub(crate) mod limit {
     /// Maximum length of values whose attribute has no length validation.
     pub(crate) const DEFAULT_MAX_LENGTH: u32 = 2048;

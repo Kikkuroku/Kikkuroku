@@ -1,11 +1,14 @@
+use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
+use std::iter;
 
 use kc_model::ProviderId;
+use kc_model::Violation;
 use kc_model::realm::FiniteF64;
 use kc_model::vocabulary::attribute;
 
-use super::vocabulary::message;
+use super::vocabulary::{message, template};
 
 /// A rejected attribute and why it was rejected.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,9 +103,7 @@ impl FieldError {
         &self.kind
     }
 
-    /// The message bundle key. Messages receive the attribute's display name as `{0}` and
-    /// [`FieldError::parameters`] from `{1}` on.
-    pub fn message_key(&self) -> &str {
+    fn message_key(&self) -> &str {
         match (&self.kind, self.attribute.as_str()) {
             (FieldErrorKind::Required, attribute::USERNAME) => message::MISSING_USERNAME,
             (FieldErrorKind::Required, attribute::EMAIL) => message::MISSING_EMAIL,
@@ -112,13 +113,59 @@ impl FieldError {
             (kind, _) => kind.message_key(),
         }
     }
+}
 
-    pub fn parameters(&self) -> Vec<String> {
-        self.kind.parameters()
+/// Keycloak's message keys and arguments: the attribute as `{0}`, the kind's parameters from
+/// `{1}` on; pages show the attribute's label in place of `{0}`.
+impl Violation for FieldError {
+    fn key(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.message_key())
+    }
+
+    fn arguments(&self) -> Vec<String> {
+        iter::once(self.attribute.clone())
+            .chain(self.kind.parameters())
+            .collect()
+    }
+
+    fn template(&self) -> Cow<'_, str> {
+        Cow::Borrowed(self.kind.template())
     }
 }
 
 impl FieldErrorKind {
+    fn template(&self) -> &'static str {
+        match self {
+            Self::Required => template::REQUIRED,
+            Self::ReadOnly => template::READ_ONLY,
+            Self::UnknownAttribute => template::UNKNOWN_ATTRIBUTE,
+            Self::ValueCount { .. } => template::VALUE_COUNT,
+            Self::Length { min, max } => range_message(
+                min.is_some(),
+                max.is_some(),
+                [
+                    template::LENGTH,
+                    template::LENGTH_TOO_SHORT,
+                    template::LENGTH_TOO_LONG,
+                ],
+            ),
+            Self::Pattern { .. } => template::PATTERN,
+            Self::Email => template::EMAIL,
+            Self::Uri => template::URI,
+            Self::UriScheme => template::URI_SCHEME,
+            Self::Number => template::NUMBER,
+            Self::IntegerRange { min, max } => number_range_template(min.is_some(), max.is_some()),
+            Self::DoubleRange { min, max } => number_range_template(min.is_some(), max.is_some()),
+            Self::Date => template::DATE,
+            Self::NotAnOption | Self::UnknownValidator(_) | Self::Custom(_) => {
+                template::INVALID_VALUE
+            }
+            Self::AlreadyInUse => template::ALREADY_IN_USE,
+            Self::PersonNameCharacters => template::PERSON_NAME_CHARACTERS,
+            Self::UsernameCharacters => template::USERNAME_CHARACTERS,
+        }
+    }
+
     fn message_key(&self) -> &str {
         match self {
             Self::Required => message::REQUIRED,
@@ -174,6 +221,18 @@ fn range_message(min: bool, max: bool, keys: [&'static str; 3]) -> &'static str 
     }
 }
 
+fn number_range_template(min: bool, max: bool) -> &'static str {
+    range_message(
+        min,
+        max,
+        [
+            template::NUMBER_RANGE,
+            template::NUMBER_TOO_SMALL,
+            template::NUMBER_TOO_BIG,
+        ],
+    )
+}
+
 fn number_range_message(min: bool, max: bool) -> &'static str {
     range_message(
         min,
@@ -206,9 +265,11 @@ impl Error for FieldError {}
 mod tests {
     use super::*;
 
+    /// The key and the arguments after the attribute.
     fn rendered(attribute: &str, kind: FieldErrorKind) -> (String, Vec<String>) {
         let error = FieldError::new(attribute, kind);
-        (error.message_key().to_owned(), error.parameters())
+        let arguments = error.arguments().into_iter().skip(1).collect();
+        (error.key().into_owned(), arguments)
     }
 
     fn strings(values: &[&str]) -> Vec<String> {

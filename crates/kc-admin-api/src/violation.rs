@@ -1,0 +1,49 @@
+//! The admin API's own violations; [`kc_model::Invalid`] covers those any input may have.
+
+use crate::vocabulary::violation::{key, template};
+
+kc_model::violations! {
+    keys: key, templates: template;
+    /// Why the admin API refuses a request, beyond invalid values.
+    pub enum Refusal {
+        /// Built-in clients, roles and flows.
+        BuiltIn = BUILT_IN,
+        SystemTenant = SYSTEM_TENANT,
+        AdminRealm = ADMIN_REALM,
+        LastSigner { algorithms: String } = LAST_SIGNER,
+        ServiceAccount = SERVICE_ACCOUNT,
+        OrganizationsDisabled = ORGANIZATIONS_DISABLED,
+        OrganizationDisabled = ORGANIZATION_DISABLED,
+        Undeliverable = UNDELIVERABLE,
+        AlreadyMember = ALREADY_MEMBER,
+        PendingInvitation = PENDING_INVITATION,
+        ClientGone = CLIENT_GONE,
+        UnregisteredRedirect = UNREGISTERED_REDIRECT,
+        AmbiguousRedirect = AMBIGUOUS_REDIRECT,
+        UnlinkedProvider = UNLINKED_PROVIDER,
+        RedirectWithoutProvider = REDIRECT_WITHOUT_PROVIDER,
+        NoEmail = NO_EMAIL,
+        DefaultDisabled = DEFAULT_DISABLED,
+        ClientFlow = CLIENT_FLOW,
+        WrongKind = WRONG_KIND,
+        UnknownProvider = UNKNOWN_PROVIDER,
+        FormAsStep = FORM_AS_STEP,
+        ConditionOutside = CONDITION_OUTSIDE,
+        FormActionOutside = FORM_ACTION_OUTSIDE,
+        NotAFormAction = NOT_A_FORM_ACTION,
+        NotAForm = NOT_A_FORM,
+        HistoryNotAddressable = HISTORY_NOT_ADDRESSABLE,
+        SecretRequired = SECRET_REQUIRED,
+        OneKeySource = ONE_KEY_SOURCE,
+        NoServiceAccount = NO_SERVICE_ACCOUNT,
+        NotARealmGroup = NOT_A_REALM_GROUP,
+        UnknownAttributeGroup = UNKNOWN_ATTRIBUTE_GROUP,
+        BelowMinLength = BELOW_MIN_LENGTH,
+        TooLongLifespan = TOO_LONG_LIFESPAN,
+        NotACursor = NOT_A_CURSOR,
+        MissingPassword = MISSING_PASSWORD,
+        UnsupportedPasswordHash = UNSUPPORTED_PASSWORD_HASH,
+        MissingCredentialLabel = MISSING_CREDENTIAL_LABEL,
+        CredentialLabelTooLong { max: usize } = CREDENTIAL_LABEL_TOO_LONG,
+    }
+}

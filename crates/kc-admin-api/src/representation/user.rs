@@ -3,18 +3,16 @@ use std::collections::BTreeSet;
 use kc_core::user_profile::{Access, AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    Alias, Attributes, ClientId, ComponentId, Realm, Secret, SecretHash, Timestamp, User,
-    UserEmail, UserId, UserOrigin,
+    Alias, Attributes, ClientId, ComponentId, EntityKind, FieldPath, Invalid, Realm, Secret,
+    SecretHash, Timestamp, User, UserEmail, UserId, UserOrigin,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
-use crate::error::{FieldError, FieldErrors, validated};
-use crate::vocabulary::{field, separator};
-
-const NO_EMAIL: &str = "requires an email";
-const UNKNOWN_ACTION: &str = "unknown or disabled required action";
+use crate::error::{FieldError, FieldErrorRepresentation, FieldErrors, validated};
+use crate::violation::Refusal;
+use crate::vocabulary::field;
 
 /// A user, without credentials. Username, e-mail, names and `attributes` are the user's
 /// profile and are validated against the realm's user profile in the admin context.
@@ -104,7 +102,7 @@ pub struct PasswordCheck {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PasswordVerdict {
-    pub violations: Vec<FieldError>,
+    pub violations: Vec<FieldErrorRepresentation>,
 }
 
 /// A number of matching entities.
@@ -171,7 +169,7 @@ impl UserRepresentation {
             .validate(target, &self.changes())
             .map_err(|errors| errors.iter().map(profile_error).collect::<FieldErrors>());
         let own_errors: FieldErrors = (self.email_verified && self.email.is_none())
-            .then(|| FieldError::new(field::EMAIL_VERIFIED, NO_EMAIL))
+            .then(|| FieldError::new(field::EMAIL_VERIFIED, Refusal::NoEmail))
             .into_iter()
             .chain(
                 self.required_actions
@@ -180,8 +178,11 @@ impl UserRepresentation {
                     .map(|action| {
                         FieldError::new(
                             field::REQUIRED_ACTIONS,
-                            format!("{UNKNOWN_ACTION}: {action}"),
+                            Invalid::Unknown {
+                                kind: EntityKind::RequiredAction,
+                            },
                         )
+                        .with_parameters([action.to_string()])
                     }),
             )
             .collect();
@@ -209,13 +210,13 @@ impl UserRepresentation {
 /// A user profile error at the JSON path of its attribute.
 fn profile_error(error: &kc_core::user_profile::FieldError) -> FieldError {
     let path = match error.attribute() {
-        attribute::USERNAME => field::USERNAME.to_owned(),
-        attribute::EMAIL => field::EMAIL.to_owned(),
-        attribute::FIRST_NAME => field::FIRST_NAME.to_owned(),
-        attribute::LAST_NAME => field::LAST_NAME.to_owned(),
-        other => [field::ATTRIBUTES, separator::FIELD, other].concat(),
+        attribute::USERNAME => FieldPath::member(field::USERNAME),
+        attribute::EMAIL => FieldPath::member(field::EMAIL),
+        attribute::FIRST_NAME => FieldPath::member(field::FIRST_NAME),
+        attribute::LAST_NAME => FieldPath::member(field::LAST_NAME),
+        other => FieldPath::member(field::ATTRIBUTES).at(other),
     };
-    FieldError::new(path, error.message_key()).with_parameters(error.parameters())
+    FieldError::new(path, error.clone())
 }
 
 #[cfg(test)]
@@ -256,7 +257,11 @@ mod tests {
     }
 
     fn fields(result: Result<User, FieldErrors>) -> Vec<String> {
-        result.unwrap_err().into_iter().map(|e| e.field).collect()
+        result
+            .unwrap_err()
+            .into_iter()
+            .map(|e| e.at().to_string())
+            .collect()
     }
 
     #[test]
@@ -276,8 +281,8 @@ mod tests {
         let errors = missing
             .apply(new_user(&realm), &realm, &BTreeSet::new())
             .unwrap_err();
-        assert_eq!(errors[0].field, "username");
-        assert_ne!(errors[0].message, "");
+        assert_eq!(errors[0].at().to_string(), "username");
+        assert_ne!(errors[0].text(), "");
     }
 
     #[test]

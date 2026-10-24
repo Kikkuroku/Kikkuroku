@@ -31,6 +31,7 @@ mod session;
 mod state;
 mod tenant;
 mod user;
+pub mod validation;
 pub mod vocabulary;
 
 use std::collections::BTreeMap;
@@ -99,6 +100,7 @@ pub use session::{
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};
 pub use user::{FederatedIdentity, User, UserConsent, UserEmail, UserOrigin};
+pub use validation::{FieldPath, Invalid, Refusals, Refused, Validated, Violation};
 
 pub type Timestamp = chrono::DateTime<chrono::Utc>;
 

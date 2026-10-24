@@ -220,8 +220,8 @@ fn store_deletion(snapshot: Snapshot, step: &Step) -> Snapshot {
     }
 }
 
-fn fields(errors: &FieldErrors) -> Vec<&str> {
-    errors.iter().map(|error| error.field.as_str()).collect()
+fn fields(errors: &FieldErrors) -> Vec<String> {
+    errors.iter().map(|error| error.at().to_string()).collect()
 }
 
 /// A short name for each step, to check their order.
@@ -427,7 +427,7 @@ fn unknown_references_and_invalid_entities_are_field_errors() {
             "users[0].groups",
         ]
     );
-    assert_eq!(errors[1].parameters, ["x", "nowhere"]);
+    assert_eq!(errors[1].arguments(), ["x", "nowhere"]);
 }
 
 #[test]
@@ -506,7 +506,7 @@ fn plain_passwords_follow_the_realm_policy_and_are_hashed_later() {
         fields(&weak),
         ["users[0].password.value", "users[0].password.value"]
     );
-    assert_eq!(weak[0].message, "invalidPasswordMinLengthMessage");
+    assert_eq!(weak[0].key(), "invalidPasswordMinLengthMessage");
 
     let plan = planned(
         &json!({"users": [{"username": "jane", "password": {"value": "correct horse battery"}}]}),

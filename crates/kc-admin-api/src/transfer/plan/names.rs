@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::{
-    ClientId, ClientIdentifier, ClientScopeId, GroupId, MapperName, ProtocolMappers, RoleId,
-    ScopeName,
+    ClientId, ClientIdentifier, ClientScopeId, EntityKind, GroupId, Invalid, MapperName,
+    ProtocolMappers, RoleId, ScopeName,
 };
 
 use super::all;
@@ -11,10 +11,9 @@ use crate::transfer::document::{MapperDocument, RoleRef, RoleRefs};
 use crate::transfer::snapshot::{GroupPath, RoleKey};
 use crate::vocabulary::{field as admin_field, separator};
 
-const UNKNOWN_ROLE: &str = "unknown role";
-const UNKNOWN_CLIENT: &str = "unknown client";
-const UNKNOWN_SCOPE: &str = "unknown client scope";
-const UNKNOWN_GROUP: &str = "unknown group";
+const fn unknown(kind: EntityKind) -> Invalid {
+    Invalid::Unknown { kind }
+}
 
 /// Every entity a document can refer to once the import is done: the realm's and the new
 /// ones, by natural key.
@@ -46,13 +45,15 @@ impl Names {
             client.as_ref().map(ToString::to_string),
         ];
         self.roles.get(&(client, name)).copied().ok_or_else(|| {
-            FieldError::new(field, UNKNOWN_ROLE).with_parameters(parameters.into_iter().flatten())
+            FieldError::new(field, unknown(EntityKind::Role))
+                .with_parameters(parameters.into_iter().flatten())
         })
     }
 
     fn client(&self, client: &ClientIdentifier, field: &str) -> Result<ClientId, FieldError> {
         self.clients.get(client).copied().ok_or_else(|| {
-            FieldError::new(field, UNKNOWN_CLIENT).with_parameters([client.to_string()])
+            FieldError::new(field, unknown(EntityKind::Client))
+                .with_parameters([client.to_string()])
         })
     }
 
@@ -62,7 +63,10 @@ impl Names {
         field: &str,
     ) -> Result<ClientScopeId, FieldErrors> {
         self.scopes.get(scope).copied().ok_or_else(|| {
-            vec![FieldError::new(field, UNKNOWN_SCOPE).with_parameters([scope.to_string()])]
+            vec![
+                FieldError::new(field, unknown(EntityKind::ClientScope))
+                    .with_parameters([scope.to_string()]),
+            ]
         })
     }
 
@@ -73,7 +77,10 @@ impl Names {
         field: &str,
     ) -> Result<GroupId, FieldErrors> {
         self.groups.get(path).copied().ok_or_else(|| {
-            vec![FieldError::new(field, UNKNOWN_GROUP).with_parameters([raw.to_owned()])]
+            vec![
+                FieldError::new(field, unknown(EntityKind::Group))
+                    .with_parameters([raw.to_owned()]),
+            ]
         })
     }
 

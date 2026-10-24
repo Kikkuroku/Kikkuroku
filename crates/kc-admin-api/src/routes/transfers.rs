@@ -1,7 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{RealmBlueprint, create_realm, default_keys};
-use kc_model::{AdminResource, Realm, RealmId};
+use kc_model::{AdminResource, FieldPath, Invalid, Realm, RealmId};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -15,9 +15,7 @@ use crate::transfer::{
     Contents, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning, RealmDocument,
     Secrets, Snapshot, Target, Users, apply, export, plan,
 };
-use crate::vocabulary::{document as member, segment, separator, tag};
-
-const NAME_REQUIRED: &str = "an imported realm needs a name";
+use crate::vocabulary::{document as member, segment, tag};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -135,8 +133,8 @@ async fn import_realm(
     Body(document): Body<RealmDocument>,
 ) -> Result<(StatusCode, Json<ImportReport>), AdminError> {
     let name = document.realm.name.clone().ok_or_else(|| {
-        let at = [member::REALM, separator::FIELD, member::NAME].concat();
-        AdminError::validation(vec![FieldError::new(at, NAME_REQUIRED)])
+        let at = FieldPath::member(member::REALM).at(member::NAME);
+        AdminError::validation(vec![FieldError::new(at, Invalid::Required)])
     })?;
     let id = RealmId::generate();
     let realm = document
@@ -225,5 +223,5 @@ async fn export_realm(
     request.close().await?;
     export(&contents, options)
         .map(Json)
-        .map_err(|dangling| AdminError::conflict(dangling.to_string()))
+        .map_err(|dangling| AdminError::conflict(&dangling))
 }

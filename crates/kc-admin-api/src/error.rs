@@ -6,15 +6,16 @@ use axum::Json;
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kc_core::{PasswordChangeError, PolicyViolation};
+use kc_core::PasswordChangeError;
 use kc_crypto::CryptoError;
+use kc_model::{Invalid, Refusals, Refused, Violation};
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Denied;
-use crate::vocabulary::{media_type, separator};
+use crate::vocabulary::media_type;
 
 /// Problem `type` of every response: the HTTP status says it all (RFC 9457 section 4.2.1).
 const PROBLEM_TYPE: &str = "about:blank";
@@ -36,56 +37,35 @@ mod challenge {
     pub(super) const INVALID_TOKEN: &str = r#"Bearer error="invalid_token""#;
 }
 
-/// A request field that failed validation: its JSON path (`oidc.redirect_uris[0]`) and why.
-/// User profile errors carry a message key (Keycloak's) and its arguments instead of text.
+pub(crate) use kc_model::validation::validated;
+
+/// A request field that failed validation: where it is and why (`kc_model::Refused`).
+pub type FieldError = Refused;
+
+/// Every field a request failed validation on.
+pub type FieldErrors = Refusals;
+
+/// A refused field as the problem lists it: its JSON path (`oidc.redirectUris[0]`), the
+/// violation's message key (Keycloak's where Keycloak refuses the same way), the English
+/// message and the message's arguments.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct FieldError {
+pub struct FieldErrorRepresentation {
     pub field: String,
+    pub code: String,
     pub message: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parameters: Vec<String>,
 }
 
-impl FieldError {
-    pub fn new(field: impl Into<String>, message: impl Into<String>) -> Self {
+impl From<&Refused> for FieldErrorRepresentation {
+    fn from(refused: &Refused) -> Self {
         Self {
-            field: field.into(),
-            message: message.into(),
-            parameters: Vec::new(),
+            field: refused.at().to_string(),
+            code: refused.key(),
+            message: refused.text(),
+            parameters: refused.arguments(),
         }
-    }
-
-    #[must_use]
-    pub fn with_parameters(self, parameters: impl IntoIterator<Item = String>) -> Self {
-        Self {
-            parameters: parameters.into_iter().collect(),
-            ..self
-        }
-    }
-
-    /// The same error for the member of the object at `parent`.
-    #[must_use]
-    pub fn within(self, parent: &str) -> Self {
-        Self {
-            field: [parent, separator::FIELD, &self.field].concat(),
-            ..self
-        }
-    }
-}
-
-pub type FieldErrors = Vec<FieldError>;
-
-/// `value` unless `errors` is non-empty.
-pub(crate) fn validated<T>(
-    value: T,
-    errors: impl IntoIterator<Item = FieldError>,
-) -> Result<T, FieldErrors> {
-    let errors: FieldErrors = errors.into_iter().collect();
-    if errors.is_empty() {
-        Ok(value)
-    } else {
-        Err(errors)
     }
 }
 
@@ -143,6 +123,8 @@ pub struct AdminError(Box<Repr>);
 struct Repr {
     kind: AdminErrorKind,
     detail: Cow<'static, str>,
+    /// The message key of a refusal (a conflict); field errors carry their own.
+    code: Option<String>,
     errors: FieldErrors,
     challenge: Option<&'static str>,
 }
@@ -156,8 +138,10 @@ pub(crate) struct Problem<'a> {
     status: u16,
     kind: &'static str,
     detail: &'a str,
-    #[serde(default, skip_serializing_if = "<[_]>::is_empty")]
-    errors: &'a [FieldError],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code: Option<&'a str>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    errors: Vec<FieldErrorRepresentation>,
 }
 
 impl AdminError {
@@ -165,6 +149,7 @@ impl AdminError {
         Self(Box::new(Repr {
             kind,
             detail: detail.into(),
+            code: None,
             errors: Vec::new(),
             challenge: None,
         }))
@@ -185,8 +170,16 @@ impl AdminError {
         }))
     }
 
-    pub fn conflict(detail: impl Into<Cow<'static, str>>) -> Self {
-        Self::new(AdminErrorKind::Conflict, detail)
+    /// The request conflicts with the stored state the way `violation` says.
+    pub fn conflict(violation: &impl Violation) -> Self {
+        Self::new(AdminErrorKind::Conflict, violation.text()).with_code(violation.key())
+    }
+
+    fn with_code(self, code: impl Into<String>) -> Self {
+        Self(Box::new(Repr {
+            code: Some(code.into()),
+            ..*self.0
+        }))
     }
 
     pub(crate) fn missing_token() -> Self {
@@ -238,9 +231,13 @@ impl From<StorageError> for AdminError {
     fn from(err: StorageError) -> Self {
         match err.kind() {
             ErrorKind::NotFound => Self::not_found(),
-            ErrorKind::Duplicate | ErrorKind::Constraint => Self::conflict(err.to_string()),
+            ErrorKind::Duplicate => Self::new(AdminErrorKind::Conflict, err.to_string())
+                .with_code(Invalid::Exists.key()),
+            ErrorKind::Constraint => Self::new(AdminErrorKind::Conflict, err.to_string()),
             ErrorKind::InvalidReference => Self::invalid_request(err.to_string()),
-            ErrorKind::StaleVersion | ErrorKind::Conflict => Self::conflict(detail::RETRY),
+            ErrorKind::StaleVersion | ErrorKind::Conflict => {
+                Self::new(AdminErrorKind::Conflict, detail::RETRY)
+            }
             _ => {
                 tracing::error!(error = %err, "storage failure");
                 Self::internal()
@@ -256,12 +253,6 @@ impl From<PasswordChangeError> for AdminError {
             PasswordChangeError::Hashing(err) => err.into(),
         }
     }
-}
-
-/// The error on `field` for a password breaking a rule of the realm's policy, with Keycloak's
-/// message key and the rule's limit.
-pub(crate) fn policy_error(field: impl Into<String>, violation: PolicyViolation) -> FieldError {
-    FieldError::new(field, violation.message_key()).with_parameters(violation.parameters())
 }
 
 impl From<CryptoError> for AdminError {
@@ -299,7 +290,13 @@ impl IntoResponse for AdminError {
             status: status.as_u16(),
             kind: self.0.kind.code(),
             detail: &self.0.detail,
-            errors: &self.0.errors,
+            code: self.0.code.as_deref(),
+            errors: self
+                .0
+                .errors
+                .iter()
+                .map(FieldErrorRepresentation::from)
+                .collect(),
         })
         .into_response();
         let content_type = (

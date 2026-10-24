@@ -150,14 +150,19 @@ async fn credentials_are_relabelled_and_deleted() {
     assert_eq!(blank.status, StatusCode::BAD_REQUEST);
     assert_eq!(
         blank.body["errors"],
-        json!([{"field": "label", "message": "missingCredentialLabel"}])
+        json!([{"field": "label", "code": "missingCredentialLabel", "message": "a label is required"}])
     );
     let long = harness
         .put(&label, &admin, json!({"label": "x".repeat(256)}))
         .await;
     assert_eq!(
         long.body["errors"],
-        json!([{"field": "label", "message": "credentialLabelTooLongMessage", "parameters": ["255"]}])
+        json!([{
+            "field": "label",
+            "code": "credentialLabelTooLongMessage",
+            "message": "the label must be at most 255 characters long",
+            "parameters": ["255"],
+        }])
     );
     let stranger = create_user(&harness, &admin, "joe").await;
     let elsewhere = harness

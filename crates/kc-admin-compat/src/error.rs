@@ -11,7 +11,7 @@ use crate::vocabulary::problem;
 const INTERNAL: &str = "unknown_error";
 
 /// An error answered the way Keycloak's admin API does: a field error as
-/// `{"error": key, "error_description": key}` (clients match keys such as
+/// `{"error": key, "error_description": message}` (clients match keys such as
 /// `invalidPasswordMinLengthMessage`), anything else as `{"errorMessage": detail}`.
 #[derive(Debug)]
 pub struct CompatError {
@@ -35,11 +35,14 @@ enum Body {
 impl CompatError {
     /// The Keycloak form of an unsuccessful native answer.
     pub(crate) fn from_native(answer: &Answer) -> Self {
-        let field_message = answer.body[problem::ERRORS][0][problem::MESSAGE].as_str();
-        let body = match field_message {
+        let field_error = &answer.body[problem::ERRORS][0];
+        let body = match field_error[problem::CODE].as_str() {
             Some(key) => Body::Field {
                 error: key.to_owned(),
-                error_description: key.to_owned(),
+                error_description: field_error[problem::MESSAGE]
+                    .as_str()
+                    .unwrap_or(key)
+                    .to_owned(),
             },
             None => Body::Message {
                 error_message: answer.body[problem::DETAIL]

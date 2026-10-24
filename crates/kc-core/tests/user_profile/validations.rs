@@ -8,7 +8,7 @@ use kc_model::realm::{
     AttributeDefinition, FiniteF64, Localization, ProfileRole, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::attribute::{FIRST_NAME, LOCALE, USERNAME};
-use kc_model::{ProviderId, StringMap};
+use kc_model::{ProviderId, StringMap, Violation};
 
 use crate::{
     attribute, changes, config_with, error, errors_of, jane, login, new_user, permissions,
@@ -402,8 +402,8 @@ fn custom_validators_come_from_the_registry() {
             CustomViolation::new("codeMustBeEven").with_parameters(["3".to_owned()])
         )
     );
-    assert_eq!(errors[0].message_key(), "codeMustBeEven");
-    assert_eq!(errors[0].parameters(), ["3"]);
+    assert_eq!(errors[0].key(), "codeMustBeEven");
+    assert_eq!(errors[0].arguments(), ["code", "3"]);
     assert_eq!(
         errors_of(run(&ValidatorRegistry::default(), "ab")),
         [error("code", FieldErrorKind::UnknownValidator(provider))]

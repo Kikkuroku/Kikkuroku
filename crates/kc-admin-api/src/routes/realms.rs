@@ -1,7 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{RealmBlueprint, create_realm, default_keys};
-use kc_model::{AdminResource, Realm, RealmId, RealmName};
+use kc_model::{AdminResource, Invalid, Realm, RealmId, RealmName};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -12,10 +12,8 @@ use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::RealmRepresentation;
 use crate::request::{Change, ManageRealms, TenantRequest, ViewRealms};
+use crate::violation::Refusal;
 use crate::vocabulary::{field, segment, tag};
-
-const NAME_REQUIRED: &str = "a new realm needs a name";
-const ADMIN_REALM: &str = "the tenant's admin realm cannot be deleted";
 
 pub(super) fn routes() -> Api {
     Api::new(tag::REALMS).route(
@@ -59,10 +57,9 @@ async fn create(
     request: TenantRequest<ManageRealms>,
     Body(body): Body<RealmRepresentation>,
 ) -> Result<(StatusCode, Json<RealmRepresentation>), AdminError> {
-    let name = body
-        .name
-        .clone()
-        .ok_or_else(|| AdminError::validation(vec![FieldError::new(field::NAME, NAME_REQUIRED)]))?;
+    let name = body.name.clone().ok_or_else(|| {
+        AdminError::validation(vec![FieldError::new(field::NAME, Invalid::Required)])
+    })?;
     let id = RealmId::generate();
     let realm = body.apply(Realm::new(id, request.tenant.context(), name))?;
     let keys = default_keys(request.tenant.context().realm(id), request.now).await?;
@@ -81,7 +78,7 @@ pub(super) async fn remove(
 ) -> Result<StatusCode, AdminError> {
     let name = RealmName::parse(&path.realm).map_err(|_| AdminError::not_found())?;
     if name == *request.state.tenancy().admin_realm() {
-        return Err(AdminError::conflict(ADMIN_REALM));
+        return Err(AdminError::conflict(&Refusal::AdminRealm));
     }
     let realm = request
         .tx

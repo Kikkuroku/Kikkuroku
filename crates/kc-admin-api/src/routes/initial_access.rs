@@ -14,9 +14,8 @@ use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids};
 use crate::representation::{InitialAccessRepresentation, IssuedInitialAccess, NewInitialAccess};
 use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
+use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
-
-const TOO_LONG: &str = "too long";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct AccessPath {
@@ -81,7 +80,7 @@ async fn create(
                 .ok_or_else(|| {
                     AdminError::validation(vec![FieldError::new(
                         field::EXPIRES_IN_SECONDS,
-                        TOO_LONG,
+                        Refusal::TooLongLifespan,
                     )])
                 })
         })

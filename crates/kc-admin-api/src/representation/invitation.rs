@@ -9,10 +9,8 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::error::{FieldError, FieldErrors};
+use crate::violation::Refusal;
 use crate::vocabulary::field;
-
-const UNREGISTERED: &str = "not a redirect URI of the client";
-const AMBIGUOUS: &str = "needed: the client has no single redirect URI the organization uses";
 
 /// An invitation into an organization. Read-only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -111,7 +109,7 @@ impl NewInvitation {
             client_id: client.id,
             redirect_uri,
         })
-        .map_err(|message| vec![FieldError::new(field::REDIRECT_URI, message)])
+        .map_err(|refusal| vec![FieldError::new(field::REDIRECT_URI, refusal)])
     }
 }
 
@@ -121,15 +119,15 @@ fn landing(
     requested: Option<&Url>,
     organization: Option<&Url>,
     registered: &BTreeSet<Url>,
-) -> Result<Url, &'static str> {
+) -> Result<Url, Refusal> {
     match requested {
         Some(uri) if registered.contains(uri) => Ok(uri.clone()),
-        Some(_) => Err(UNREGISTERED),
+        Some(_) => Err(Refusal::UnregisteredRedirect),
         None => organization
             .filter(|uri| registered.contains(*uri))
             .or_else(|| only(registered))
             .cloned()
-            .ok_or(AMBIGUOUS),
+            .ok_or(Refusal::AmbiguousRedirect),
     }
 }
 
@@ -157,11 +155,17 @@ mod tests {
         let both = BTreeSet::from([welcome.clone(), home.clone()]);
         let one = BTreeSet::from([home.clone()]);
         assert_eq!(landing(Some(&welcome), None, &both), Ok(welcome.clone()));
-        assert_eq!(landing(Some(&welcome), None, &one), Err(UNREGISTERED));
+        assert_eq!(
+            landing(Some(&welcome), None, &one),
+            Err(Refusal::UnregisteredRedirect)
+        );
         assert_eq!(landing(None, Some(&welcome), &both), Ok(welcome.clone()));
         assert_eq!(landing(None, Some(&welcome), &one), Ok(home.clone()));
         assert_eq!(landing(None, None, &one), Ok(home));
-        assert_eq!(landing(None, None, &both), Err(AMBIGUOUS));
-        assert_eq!(landing(None, None, &BTreeSet::new()), Err(AMBIGUOUS));
+        assert_eq!(landing(None, None, &both), Err(Refusal::AmbiguousRedirect));
+        assert_eq!(
+            landing(None, None, &BTreeSet::new()),
+            Err(Refusal::AmbiguousRedirect)
+        );
     }
 }

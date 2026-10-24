@@ -5,7 +5,7 @@ use kc_model::{Realm, Timestamp};
 use kc_storage::TenantTransaction;
 
 use super::plan::Step;
-use crate::error::{AdminError, policy_error};
+use crate::error::{AdminError, FieldError};
 use crate::vocabulary::document as member;
 
 /// Where an import is performed: the transaction, the realm and how passwords are hashed.
@@ -54,7 +54,7 @@ impl Step {
                         AdminError::validation(
                             violations
                                 .into_iter()
-                                .map(|violation| policy_error(member::PASSWORD, violation))
+                                .map(|violation| FieldError::new(member::PASSWORD, violation))
                                 .collect(),
                         )
                     })?;

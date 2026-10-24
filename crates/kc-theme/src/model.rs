@@ -1,8 +1,9 @@
+use std::borrow::Cow;
 use std::iter;
 
 use kc_authn::{FormError, FormField, Message, OrganizationChoice, Page};
 use kc_core::PolicyViolation;
-use kc_model::{Secret, StringMap};
+use kc_model::{Secret, StringMap, Violation};
 use serde::Serialize;
 
 use crate::vocabulary::autocomplete;
@@ -100,7 +101,7 @@ impl<'a> OrganizationModel<'a> {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct ViolationModel {
-    key: &'static str,
+    key: String,
     value: String,
 }
 
@@ -118,7 +119,7 @@ pub(crate) struct FieldModel<'a> {
 #[derive(Debug, Serialize)]
 pub(crate) struct ErrorModel<'a> {
     field: &'a str,
-    key: &'a str,
+    key: Cow<'a, str>,
     args: Vec<String>,
 }
 
@@ -279,17 +280,17 @@ impl<'a> ErrorModel<'a> {
         let field = error.field();
         let (key, args) = match error {
             FormError::Attribute(problem) => (
-                problem.message_key(),
+                problem.key(),
                 iter::once(label(field, fields, messages))
-                    .chain(problem.parameters())
+                    .chain(problem.arguments().into_iter().skip(1))
                     .collect(),
             ),
-            FormError::Field { message, .. } => (message.key(), Vec::new()),
+            FormError::Field { message, .. } => (Cow::Borrowed(message.key()), Vec::new()),
             FormError::Policy { violation, .. } => {
                 let ViolationModel { key, value } = ViolationModel::of(*violation);
-                (key, vec![value])
+                (Cow::Owned(key), vec![value])
             }
-            _ => (Message::InvalidRequest.key(), Vec::new()),
+            _ => (Cow::Borrowed(Message::InvalidRequest.key()), Vec::new()),
         };
         Self { field, key, args }
     }
@@ -298,12 +299,8 @@ impl<'a> ErrorModel<'a> {
 impl ViolationModel {
     fn of(violation: PolicyViolation) -> Self {
         Self {
-            key: violation.message_key(),
-            value: violation
-                .parameters()
-                .into_iter()
-                .next()
-                .unwrap_or_default(),
+            key: violation.key().into_owned(),
+            value: violation.arguments().into_iter().next().unwrap_or_default(),
         }
     }
 }

@@ -22,12 +22,9 @@ use crate::representation::{
     ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
 };
 use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
+use crate::violation::Refusal;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
 use crate::vocabulary::{capture, field, segment, tag};
-
-const BUILT_IN: &str = "built-in clients cannot be deleted or renamed";
-const NO_SECRET: &str = "the client does not authenticate with a secret";
-const GRACE_TOO_LONG: &str = "exceeds the longest grace period";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct ClientPath {
@@ -171,7 +168,7 @@ async fn update(
 ) -> Result<Json<ClientResponse>, AdminError> {
     let existing = find(&request, path.client).await?;
     if is_built_in(&existing) && body.client_id != existing.client_id {
-        return Err(AdminError::conflict(BUILT_IN));
+        return Err(AdminError::conflict(&Refusal::BuiltIn));
     }
     let (secret, hash) = generate_secret()?;
     let applied = body.apply(existing, Some(&hash))?;
@@ -194,7 +191,7 @@ async fn remove(
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.client).await?;
     if is_built_in(&existing) {
-        return Err(AdminError::conflict(BUILT_IN));
+        return Err(AdminError::conflict(&Refusal::BuiltIn));
     }
     request
         .tx
@@ -216,7 +213,7 @@ async fn rotate_secret(
 ) -> Result<Json<ClientSecretResponse>, AdminError> {
     let existing = find(&request, path.client).await?;
     let ClientAuthentication::ClientSecret(current) = existing.authentication.clone() else {
-        return Err(AdminError::conflict(NO_SECRET));
+        return Err(AdminError::conflict(&Refusal::SecretRequired));
     };
     let grace = rotation
         .grace_period_seconds
@@ -229,7 +226,7 @@ async fn rotate_secret(
                 .ok_or_else(|| {
                     AdminError::validation(vec![FieldError::new(
                         field::GRACE_PERIOD,
-                        GRACE_TOO_LONG,
+                        Refusal::TooLongLifespan,
                     )])
                 })
         })
@@ -289,9 +286,7 @@ async fn ensure_service_account(
         return Ok(());
     }
     let account = service_account(request.context(), client, UserId::generate(), request.now)
-        .map_err(|err| {
-            AdminError::validation(vec![FieldError::new(field::CLIENT_ID, err.to_string())])
-        })?;
+        .map_err(|err| AdminError::validation(vec![FieldError::new(field::CLIENT_ID, err)]))?;
     request.tx.users().create(account).await?;
     Ok(())
 }

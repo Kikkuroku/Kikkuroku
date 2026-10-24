@@ -18,9 +18,8 @@ use crate::representation::{GroupRepresentation, RoleRepresentation, UserReprese
 use crate::request::{
     AdminRequest, Change, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm, ViewUsers,
 };
+use crate::violation::Refusal;
 use crate::vocabulary::{capture, segment, tag};
-
-const PROTECTED: &str = "built-in roles cannot be deleted or renamed";
 
 /// Who owns the roles below a route, and which permissions guard them.
 pub(super) trait Owner: Send + Sync + 'static {
@@ -327,7 +326,7 @@ async fn update<O: Owner>(
     let container = O::container(&request, owner).await?;
     let existing = find(&request, container, path.role).await?;
     if body.name != existing.name && is_protected(&request, &existing).await? {
-        return Err(AdminError::conflict(PROTECTED));
+        return Err(AdminError::conflict(&Refusal::BuiltIn));
     }
     let role = request.tx.roles().update(body.apply(existing)).await?;
     let representation = RoleRepresentation::from(&role);
@@ -346,7 +345,7 @@ async fn remove<O: Owner>(
     let container = O::container(&request, owner).await?;
     let existing = find(&request, container, path.role).await?;
     if is_protected(&request, &existing).await? {
-        return Err(AdminError::conflict(PROTECTED));
+        return Err(AdminError::conflict(&Refusal::BuiltIn));
     }
     request
         .tx

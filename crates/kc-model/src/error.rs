@@ -1,77 +1,80 @@
+use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
 
+use crate::validation::{Invalid, Violation};
+
+/// A value refused while parsing it into a model type: the field it was for and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationError {
     field: &'static str,
-    reason: Reason,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Reason {
-    Empty,
-    TooShort { min: usize },
-    TooLong { max: usize },
-    Characters { allowed: &'static str },
-    Malformed(String),
+    reason: Invalid,
 }
 
 impl ValidationError {
     pub(crate) const fn empty(field: &'static str) -> Self {
         Self {
             field,
-            reason: Reason::Empty,
+            reason: Invalid::Empty,
         }
     }
 
     pub(crate) const fn too_short(field: &'static str, min: usize) -> Self {
         Self {
             field,
-            reason: Reason::TooShort { min },
+            reason: Invalid::TooShort { min },
         }
     }
 
     pub(crate) const fn too_long(field: &'static str, max: usize) -> Self {
         Self {
             field,
-            reason: Reason::TooLong { max },
+            reason: Invalid::TooLong { max },
         }
     }
 
     pub(crate) const fn characters(field: &'static str, allowed: &'static str) -> Self {
         Self {
             field,
-            reason: Reason::Characters { allowed },
+            reason: Invalid::Characters { allowed },
         }
     }
 
     pub fn malformed(field: &'static str, reason: impl Into<String>) -> Self {
         Self {
             field,
-            reason: Reason::Malformed(reason.into()),
+            reason: Invalid::Malformed {
+                reason: reason.into(),
+            },
         }
     }
 
     pub const fn field(&self) -> &'static str {
         self.field
     }
+
+    pub const fn reason(&self) -> &Invalid {
+        &self.reason
+    }
+}
+
+impl Violation for ValidationError {
+    fn key(&self) -> Cow<'_, str> {
+        self.reason.key()
+    }
+
+    fn arguments(&self) -> Vec<String> {
+        self.reason.arguments()
+    }
+
+    fn template(&self) -> Cow<'_, str> {
+        self.reason.template()
+    }
 }
 
 impl fmt::Display for ValidationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.reason {
-            Reason::Empty => write!(f, "{} must not be empty", self.field),
-            Reason::TooShort { min } => {
-                write!(f, "{} must be at least {min} characters long", self.field)
-            }
-            Reason::TooLong { max } => {
-                write!(f, "{} must be at most {max} characters long", self.field)
-            }
-            Reason::Characters { allowed } => {
-                write!(f, "{} may only contain {allowed}", self.field)
-            }
-            Reason::Malformed(reason) => write!(f, "{} is malformed: {reason}", self.field),
-        }
+        write!(f, "{} {}", self.field, self.reason.text())
     }
 }
 

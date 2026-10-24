@@ -209,13 +209,13 @@ their client and have no password.
 - Users: username, e-mail, names and `attributes` are the user profile and are validated by
   `kc_core::user_profile` in the admin context (permissions, requirements, validations,
   e-mail as username, unmanaged attribute policy). Its errors keep Keycloak's message keys and
-  arguments (`{"field": "username", "message": "error-invalid-length", "parameters": [...]}`)
+  arguments (`{"field": "username", "code": "error-invalid-length", "parameters": [...]}`)
   at the JSON path of the attribute (`attributes.<name>` for others). `emailVerified`,
   `enabled` and `requiredActions` (aliases of enabled actions) are set by the admin. New users
   get the realm's default required actions and join its default groups.
 - Passwords are checked against the realm's password policy (history is not checked yet) and
   hashed with Argon2id on the blocking pool; `temporary` adds `update-password`, a permanent
-  password removes it, as in Keycloak. Every broken rule is a field error whose `message` is
+  password removes it, as in Keycloak. Every broken rule is a field error whose `code` is
   Keycloak's message key (`invalidPasswordMinLengthMessage`, ...) and whose `parameters` hold the
   rule's limit; login pages use the same keys.
 - Imported password hashes bypass the policy, which cannot look into a hash; the replaced
@@ -260,8 +260,8 @@ representation; scope mappings are `ScopeMapping` events on `.../scope-mappings/
 ## Errors
 
 Every error is an RFC 9457 problem (`application/problem+json`):
-`{"type": "about:blank", "title", "status", "kind", "detail", "errors": [{"field", "message",
-"parameters"}]}`.
+`{"type": "about:blank", "title", "status", "kind", "detail", "code"?, "errors": [{"field",
+"code", "message", "parameters"}]}`.
 
 | `kind` | Status | Cause |
 |--------|--------|-------|
@@ -275,6 +275,26 @@ Every error is an RFC 9457 problem (`application/problem+json`):
 
 JSON type errors name their path (`oidc.redirect_uris[0]`) through `serde_path_to_error`;
 semantic checks report every failing field at once.
+
+Every refusal is a typed violation (`kc_model::Violation`) identified by its message key, the
+`code`: field errors carry it per field, a conflict carries it on the problem. `message` is the
+English text with the `parameters` filled in (`{0}`, `{1}`, …); clients translate by `code` and
+`parameters`, never by `message`.
+
+- Keycloak's keys are kept where the refusal has Keycloak's parameters: password policy
+  (`invalidPasswordMinLengthMessage`, …), user profile (`error-invalid-length`,
+  `missingUsernameMessage`, …, the attribute first as in Keycloak), `missingPasswordMessage`,
+  `unsupportedPasswordHashMessage`, `missingCredentialLabel`, `credentialLabelTooLongMessage`.
+- Invalid values any input may have share `kc_model::Invalid` with own keys (`error-required`,
+  `error-too-long`, `error-unknown`, `error-duplicate`, `error-exists`, `error-immutable`,
+  `error-reserved`, `error-malformed`, `error-out-of-range`, …): Keycloak's keys of the same
+  names take other parameters (`error-invalid-length` puts the attribute first), so they are not
+  reused there. `error-unknown` names the kind of entity (`role`, `client scope`, …); a realm
+  import names the unknown natural keys in `parameters` instead.
+- The admin API's own refusals (`kc_admin_api::violation::Refusal`) have `error-…` keys:
+  built-in entities (`error-built-in`, for clients, roles and flows alike), the system tenant,
+  the admin realm, the last signing key (naming the algorithms), organizations and invitations,
+  misplaced flow steps, cursors and lifespans.
 
 ## OpenAPI
 

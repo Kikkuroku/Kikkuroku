@@ -7,13 +7,12 @@ use kc_model::{AdminResource, Alias, Realm, User, UserId};
 
 use super::users::{self, UserPath, user_route};
 use crate::api::{Api, Doc, post, put};
-use crate::error::{AdminError, FieldError, FieldErrors, policy_error};
+use crate::error::{AdminError, FieldError, FieldErrors};
 use crate::extract::{Body, Ids};
 use crate::representation::{PasswordCheck, PasswordHashImport, PasswordReset, PasswordVerdict};
 use crate::request::{AdminRequest, Change, ManageUsers};
-use crate::vocabulary::{field, message, segment, tag};
-
-const SERVICE_ACCOUNT: &str = "service accounts have no password";
+use crate::violation::Refusal;
+use crate::vocabulary::{field, segment, tag};
 
 pub(super) fn routes() -> Api {
     Api::new(tag::CREDENTIALS)
@@ -56,14 +55,16 @@ async fn validate_password(
     let user = password_owner(&request, path.user).await?;
     let violations = policy_errors(&request.realm, &user, body.password.expose());
     request.close().await?;
-    Ok(Json(PasswordVerdict { violations }))
+    Ok(Json(PasswordVerdict {
+        violations: violations.iter().map(Into::into).collect(),
+    }))
 }
 
 /// Every way `password` breaks the realm's password policy for `user`.
 fn policy_errors(realm: &Realm, user: &User, password: &str) -> FieldErrors {
     password
         .is_empty()
-        .then(|| FieldError::new(field::PASSWORD, message::MISSING_PASSWORD))
+        .then(|| FieldError::new(field::PASSWORD, Refusal::MissingPassword))
         .into_iter()
         .chain(
             password_violations(&realm.credentials.password, password, user)
@@ -85,7 +86,7 @@ async fn set_password(
     if password.is_empty() {
         return Err(AdminError::validation(vec![FieldError::new(
             field::PASSWORD,
-            message::MISSING_PASSWORD,
+            Refusal::MissingPassword,
         )]));
     }
     let change = PasswordChange {
@@ -113,7 +114,7 @@ async fn import_password_hash(
     if !verifiable_password_hash(&body.hash) {
         return Err(AdminError::validation(vec![FieldError::new(
             field::HASH,
-            message::UNSUPPORTED_PASSWORD_HASH,
+            Refusal::UnsupportedPasswordHash,
         )]));
     }
     kc_core::import_password_hash(
@@ -134,7 +135,7 @@ async fn password_owner(
 ) -> Result<User, AdminError> {
     let user = users::find(request, id).await?;
     if user.is_service_account() {
-        return Err(AdminError::conflict(SERVICE_ACCOUNT));
+        return Err(AdminError::conflict(&Refusal::ServiceAccount));
     }
     Ok(user)
 }
@@ -178,5 +179,5 @@ fn update_password() -> Alias {
 }
 
 fn violation_error(violation: PolicyViolation) -> FieldError {
-    policy_error(field::PASSWORD, violation)
+    FieldError::new(field::PASSWORD, violation)
 }

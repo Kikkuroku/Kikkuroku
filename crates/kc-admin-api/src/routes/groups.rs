@@ -2,7 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use futures::future::BoxFuture;
 use kc_model::vocabulary::separator::GROUP_PATH;
-use kc_model::{AdminResource, Group, GroupId};
+use kc_model::{AdminResource, EntityKind, Group, GroupId, Invalid};
 use kc_storage::{GroupParent, Page};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -16,8 +16,6 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
 use crate::request::{AdminRequest, Change};
 use crate::vocabulary::{capture, field, segment};
-
-const UNKNOWN_PARENT: &str = "unknown group";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(super) struct GroupPath {
@@ -144,7 +142,12 @@ async fn check_parent<O: GroupOwner, P>(
     match body.parent_id {
         None => Ok(()),
         Some(parent) => find(request, owner, parent).await.map(|_| ()).map_err(|_| {
-            AdminError::validation(vec![FieldError::new(field::PARENT_ID, UNKNOWN_PARENT)])
+            AdminError::validation(vec![FieldError::new(
+                field::PARENT_ID,
+                Invalid::Unknown {
+                    kind: EntityKind::Group,
+                },
+            )])
         }),
     }
 }
