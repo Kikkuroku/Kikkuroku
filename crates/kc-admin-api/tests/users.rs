@@ -19,6 +19,23 @@ fn usernames(page: &Value) -> Vec<String> {
         .collect()
 }
 
+/// What `jane123` breaks for `jane` under a minimum length of 10 and the not-username rule.
+fn weak_password_violations() -> Value {
+    json!([
+        {
+            "field": "password",
+            "code": "invalidPasswordMinLengthMessage",
+            "message": "must be at least 10 characters long",
+            "parameters": ["10"],
+        },
+        {
+            "field": "password",
+            "code": "invalidPasswordNotUsernameMessage",
+            "message": "must not contain the username",
+        },
+    ])
+}
+
 async fn create(harness: &Harness, admin: &str, body: Value) -> String {
     let created = harness.post(&admin_path("/users"), admin, body).await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
@@ -95,10 +112,7 @@ async fn invalid_users_are_rejected_with_field_paths() {
         .post(&path, &admin, json!({"username": "jane", "email": "nope"}))
         .await;
     assert_eq!(bad_email.fields(), ["email"]);
-    assert_eq!(
-        bad_email.body["errors"][0]["message"],
-        "error-invalid-email"
-    );
+    assert_eq!(bad_email.body["errors"][0]["code"], "error-invalid-email");
     let unmanaged = harness
         .post(
             &path,
@@ -109,7 +123,10 @@ async fn invalid_users_are_rejected_with_field_paths() {
     assert_eq!(unmanaged.fields(), ["attributes.department"]);
     let short = harness.post(&path, &admin, json!({"username": "j"})).await;
     assert_eq!(short.fields(), ["username"]);
-    assert_eq!(short.body["errors"][0]["parameters"][0], "3");
+    assert_eq!(
+        short.body["errors"][0]["parameters"],
+        json!(["username", "3", "255"])
+    );
 
     create(&harness, &admin, json!({"username": "jane"})).await;
     let duplicate = harness
@@ -256,13 +273,7 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
         .await;
     assert_eq!(weak.status, StatusCode::BAD_REQUEST);
     assert_eq!(weak.fields(), ["password", "password"]);
-    assert_eq!(
-        weak.body["errors"],
-        json!([
-            {"field": "password", "message": "invalidPasswordMinLengthMessage", "parameters": ["10"]},
-            {"field": "password", "message": "invalidPasswordNotUsernameMessage"},
-        ])
-    );
+    assert_eq!(weak.body["errors"], weak_password_violations());
     let set = harness
         .put(
             &path,
@@ -285,7 +296,12 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     assert_eq!(reused.status, StatusCode::BAD_REQUEST);
     assert_eq!(
         reused.body["errors"],
-        json!([{"field": "password", "message": "invalidPasswordHistoryMessage", "parameters": ["2"]}])
+        json!([{
+            "field": "password",
+            "code": "invalidPasswordHistoryMessage",
+            "message": "must not be one of the last 2 passwords",
+            "parameters": ["2"],
+        }])
     );
     let read = harness
         .get(&admin_path(&format!("/users/{user}")), &admin)
@@ -366,7 +382,11 @@ async fn password_hashes_are_imported_when_a_verifier_takes_them() {
     assert_eq!(unsupported.status, StatusCode::BAD_REQUEST);
     assert_eq!(
         unsupported.body["errors"],
-        json!([{"field": "hash", "message": "unsupportedPasswordHashMessage"}])
+        json!([{
+            "field": "hash",
+            "code": "unsupportedPasswordHashMessage",
+            "message": "no verifier takes this password hash",
+        }])
     );
     let malformed = harness.put(&path, &admin, json!({"hash": "plain"})).await;
     assert_eq!(malformed.status, StatusCode::BAD_REQUEST);
@@ -508,13 +528,7 @@ async fn passwords_are_validated_without_being_set() {
         .post(&validate, &admin, json!({"password": "jane123"}))
         .await;
     assert_eq!(checked.status, StatusCode::OK);
-    assert_eq!(
-        checked.body["violations"],
-        json!([
-            {"field": "password", "message": "invalidPasswordMinLengthMessage", "parameters": ["10"]},
-            {"field": "password", "message": "invalidPasswordNotUsernameMessage"},
-        ])
-    );
+    assert_eq!(checked.body["violations"], weak_password_violations());
     let accepted = harness
         .post(
             &validate,
@@ -543,7 +557,7 @@ async fn passwords_are_validated_without_being_set() {
         .post(&validate, &admin, json!({"password": ""}))
         .await;
     assert_eq!(
-        empty.body["violations"][0]["message"],
+        empty.body["violations"][0]["code"],
         "missingPasswordMessage"
     );
 }

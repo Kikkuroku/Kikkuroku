@@ -5,6 +5,8 @@ use axum::http::request::Parts;
 use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 
+use kc_model::Invalid;
+
 use crate::error::{AdminError, FieldError};
 use crate::vocabulary::media_type;
 
@@ -43,7 +45,12 @@ fn parse<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, AdminError> {
             let inner = err.into_inner();
             match inner.classify() {
                 Category::Data if path != ROOT_PATH => {
-                    AdminError::validation(vec![FieldError::new(path, inner.to_string())])
+                    AdminError::validation(vec![FieldError::new(
+                        path,
+                        Invalid::Malformed {
+                            reason: inner.to_string(),
+                        },
+                    )])
                 }
                 _ => AdminError::invalid_request(inner.to_string()),
             }
@@ -111,9 +118,9 @@ mod tests {
     fn errors_name_the_failing_field() {
         let err = parse::<Outer>(br#"{"inner": {"values": [1, "x"]}}"#).unwrap_err();
         assert_eq!(err.kind(), AdminErrorKind::InvalidRequest);
-        assert_eq!(err.field_errors()[0].field, "inner.values[1]");
+        assert_eq!(err.field_errors()[0].at().to_string(), "inner.values[1]");
         let unknown = parse::<Outer>(br#"{"inner": {"values": []}, "extra": 1}"#).unwrap_err();
-        assert_eq!(unknown.field_errors()[0].field, "extra");
+        assert_eq!(unknown.field_errors()[0].at().to_string(), "extra");
         assert_eq!(parse::<Outer>(b"{").unwrap_err().field_errors(), []);
         assert!(parse::<Outer>(br#"{"inner": {"values": []}} x"#).is_err());
     }

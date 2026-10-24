@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
-use kc_model::Realm;
 use kc_model::realm::{CredentialPolicies, PasswordPolicy};
+use kc_model::{Invalid, Realm};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,9 +9,8 @@ use serde::{Deserialize, Serialize};
 use super::SettingsGroup;
 use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{from_seconds, positive, seconds};
+use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
-
-const BELOW_MIN_LENGTH: &str = "must not be below min_length";
 
 /// `None`: no such rule.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -63,12 +62,19 @@ impl SettingsGroup for PasswordPolicyRepresentation {
             .min_length
             .zip(self.max_length)
             .filter(|(min, max)| max < min)
-            .map(|_| FieldError::new(field::MAX_LENGTH, BELOW_MIN_LENGTH));
+            .map(|_| FieldError::new(field::MAX_LENGTH, Refusal::BelowMinLength));
         let pattern = self
             .pattern
             .as_deref()
             .and_then(|pattern| Regex::new(pattern).err())
-            .map(|err| FieldError::new(field::PATTERN, err.to_string()));
+            .map(|err| {
+                FieldError::new(
+                    field::PATTERN,
+                    Invalid::Malformed {
+                        reason: err.to_string(),
+                    },
+                )
+            });
         let expiry = self
             .expire_after_seconds
             .and_then(|expiry| positive(field::EXPIRE_AFTER, expiry));

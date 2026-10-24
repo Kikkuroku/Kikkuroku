@@ -206,7 +206,7 @@ mod tests {
             .apply(realm)
             .unwrap_err()
             .into_iter()
-            .map(|e| e.field)
+            .map(|e| e.at().to_string())
             .collect();
         assert_eq!(
             fields,

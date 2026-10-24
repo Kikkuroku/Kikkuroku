@@ -7,13 +7,12 @@ use serde::Deserialize;
 
 use super::users::{self, UserPath, user_route};
 use crate::api::{Api, Doc, delete, get, put};
-use crate::error::AdminError;
+use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids, Params};
 use crate::representation::{CredentialLabel, CredentialRepresentation};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
-use crate::vocabulary::{capture, segment, tag};
-
-const HISTORY_NOT_ADDRESSABLE: &str = "the password history goes with the password";
+use crate::violation::Refusal;
+use crate::vocabulary::{capture, field, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct CredentialPath {
@@ -103,7 +102,10 @@ async fn remove_kind(
     Params(filter): Params<KindFilter>,
 ) -> Result<StatusCode, AdminError> {
     if filter.kind == CredentialKind::PasswordHistory {
-        return Err(AdminError::invalid_request(HISTORY_NOT_ADDRESSABLE));
+        return Err(AdminError::validation(vec![FieldError::new(
+            field::KIND,
+            Refusal::HistoryNotAddressable,
+        )]));
     }
     let user = users::find(&request, path.user).await?;
     let deleted = delete_credentials(&request, user.id, |candidate| {

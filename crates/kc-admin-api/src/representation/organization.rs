@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use kc_model::{
-    Alias, Attributes, DomainName, IdentityProviderId, IdentityProviderLink, MembershipType,
-    Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
+    Alias, Attributes, DomainName, FieldPath, IdentityProviderId, IdentityProviderLink, Invalid,
+    MembershipType, Organization, OrganizationAdmin, OrganizationDomain, OrganizationId,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -10,12 +10,8 @@ use url::Url;
 
 use super::{UserRepresentation, yes};
 use crate::error::{FieldError, FieldErrors, validated};
-use crate::vocabulary::{field, separator};
-
-const EMPTY_NAME: &str = "an organization needs a name";
-const UNLINKED_PROVIDER: &str = "not an identity provider of the organization";
-const REDIRECT_WITHOUT_PROVIDER: &str = "redirecting needs an identity provider";
-const ALIAS_CHANGED: &str = "the alias cannot be changed";
+use crate::violation::Refusal;
+use crate::vocabulary::field;
 
 /// An organization: a customer of the realm, sharing its clients, roles and flows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -144,10 +140,10 @@ impl OrganizationRepresentation {
     pub fn apply(self, base: Organization) -> Result<Organization, FieldErrors> {
         let name = self.name.trim().to_owned();
         let alias_changed =
-            (self.alias != base.alias).then(|| FieldError::new(field::ALIAS, ALIAS_CHANGED));
+            (self.alias != base.alias).then(|| FieldError::new(field::ALIAS, Invalid::Immutable));
         let errors: FieldErrors = name
             .is_empty()
-            .then(|| FieldError::new(field::NAME, EMPTY_NAME))
+            .then(|| FieldError::new(field::NAME, Invalid::Required))
             .into_iter()
             .chain(alias_changed)
             .chain(self.domains.iter().flat_map(|(domain, settings)| {
@@ -182,21 +178,16 @@ fn domain_errors(
     linked: &BTreeMap<IdentityProviderId, IdentityProviderLinkRepresentation>,
 ) -> Vec<FieldError> {
     let at = |member: &str| {
-        [
-            field::DOMAINS,
-            separator::FIELD,
-            domain.as_str(),
-            separator::FIELD,
-            member,
-        ]
-        .concat()
+        FieldPath::member(field::DOMAINS)
+            .at(domain.as_str())
+            .at(member)
     };
     let unlinked = settings
         .identity_provider
         .filter(|provider| !linked.contains_key(provider))
-        .map(|_| FieldError::new(at(field::IDENTITY_PROVIDER), UNLINKED_PROVIDER));
+        .map(|_| FieldError::new(at(field::IDENTITY_PROVIDER), Refusal::UnlinkedProvider));
     let redirect = (settings.auto_redirect && settings.identity_provider.is_none())
-        .then(|| FieldError::new(at(field::AUTO_REDIRECT), REDIRECT_WITHOUT_PROVIDER));
+        .then(|| FieldError::new(at(field::AUTO_REDIRECT), Refusal::RedirectWithoutProvider));
     unlinked.into_iter().chain(redirect).collect()
 }
 

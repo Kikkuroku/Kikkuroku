@@ -4,19 +4,15 @@ use kc_model::realm::{
     AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, FiniteF64,
     ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
 };
-use kc_model::{AttributeName, ProviderId, Realm, ScopeName, StringMap};
+use kc_model::{AttributeName, FieldPath, Invalid, ProviderId, Realm, ScopeName, StringMap};
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::SettingsGroup;
 use crate::error::{FieldError, FieldErrors, validated};
-use crate::vocabulary::separator::{FIELD, INDEX_CLOSE, INDEX_OPEN};
+use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
-
-const DUPLICATE: &str = "is declared twice";
-const UNKNOWN_GROUP: &str = "names no group of the profile";
-const INVALID_PATTERN: &str = "is not a valid regular expression";
 
 /// The realm's declarative user profile. Username and e-mail are part of every profile, whether
 /// listed or not.
@@ -196,29 +192,33 @@ impl UserProfileRepresentation {
             .enumerate()
             .flat_map(|(index, attribute)| {
                 let at = move |member: &str| {
-                    format!(
-                        "{}{INDEX_OPEN}{index}{INDEX_CLOSE}{FIELD}{member}",
-                        field::ATTRIBUTES
-                    )
+                    FieldPath::member(field::ATTRIBUTES).index(index).at(member)
                 };
                 let duplicate = self.attributes[..index]
                     .iter()
                     .any(|earlier| earlier.name == attribute.name)
-                    .then(|| FieldError::new(at(field::NAME), DUPLICATE));
+                    .then(|| FieldError::new(at(field::NAME), Invalid::Duplicate));
                 let unknown_group = attribute
                     .group
                     .as_deref()
                     .filter(|group| !groups.contains(group))
-                    .map(|_| FieldError::new(at(field::ATTRIBUTE_GROUP), UNKNOWN_GROUP));
+                    .map(|_| {
+                        FieldError::new(at(field::ATTRIBUTE_GROUP), Refusal::UnknownAttributeGroup)
+                    });
                 let bad_patterns =
                     attribute
                         .validations
                         .iter()
                         .filter_map(move |validation| match validation {
-                            ValidationRepresentation::Pattern { pattern, .. }
-                                if Regex::new(pattern).is_err() =>
-                            {
-                                Some(FieldError::new(at(field::VALIDATIONS), INVALID_PATTERN))
+                            ValidationRepresentation::Pattern { pattern, .. } => {
+                                Regex::new(pattern).err().map(|err| {
+                                    FieldError::new(
+                                        at(field::VALIDATIONS),
+                                        Invalid::Malformed {
+                                            reason: err.to_string(),
+                                        },
+                                    )
+                                })
                             }
                             _ => None,
                         });

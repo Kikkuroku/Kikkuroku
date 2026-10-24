@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_crypto::{JwkSet, hash_secret};
-use kc_model::ImpersonationExchange;
 use kc_model::{
     AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
     BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
@@ -9,6 +8,7 @@ use kc_model::{
     ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
     WebOrigins,
 };
+use kc_model::{ImpersonationExchange, Invalid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,12 +16,8 @@ use url::Url;
 
 use super::{SigningAlgorithm, from_seconds, positive, seconds, yes};
 use crate::error::{FieldError, FieldErrors, validated};
+use crate::violation::Refusal;
 use crate::vocabulary::field;
-
-const UNKNOWN_GRANT_TYPE: &str = "unknown grant type";
-const ONE_KEY_SOURCE: &str = "set exactly one of jwks_uri and jwks";
-const INVALID_JWKS: &str = "not a JWK Set";
-const SECRET_REQUIRED: &str = "a client starting to use a secret needs one here";
 
 /// A client. `authentication` never contains secrets: a secret is generated when a client
 /// starts using secret authentication and returned once, next to the representation.
@@ -360,7 +356,8 @@ impl OidcRepresentation {
             .into_iter()
             .filter_map(Result::err)
             .map(|name| {
-                FieldError::new(field::GRANT_TYPES, format!("{UNKNOWN_GRANT_TYPE}: {name}"))
+                FieldError::new(field::GRANT_TYPES, Invalid::Unsupported)
+                    .with_parameters([name.clone()])
             })
             .chain(
                 self.access_token_lifespan_seconds
@@ -440,7 +437,7 @@ impl ClientAuthenticationRepresentation {
             }
             (Self::ClientSecret { .. }, _) => fresh_secret
                 .map(|fresh| (secret_authentication(fresh.clone()), true))
-                .ok_or_else(|| FieldError::new(field::AUTHENTICATION, SECRET_REQUIRED)),
+                .ok_or_else(|| FieldError::new(field::AUTHENTICATION, Refusal::SecretRequired)),
             (
                 Self::PrivateKeyJwt {
                     jwks_uri: Some(url),
@@ -464,12 +461,19 @@ impl ClientAuthenticationRepresentation {
                         false,
                     )
                 })
-                .map_err(|_| {
-                    FieldError::new(field::JWKS, INVALID_JWKS).within(field::AUTHENTICATION)
+                .map_err(|err| {
+                    FieldError::new(
+                        field::JWKS,
+                        Invalid::Malformed {
+                            reason: err.to_string(),
+                        },
+                    )
+                    .within(field::AUTHENTICATION)
                 }),
-            (Self::PrivateKeyJwt { .. }, _) => {
-                Err(FieldError::new(field::AUTHENTICATION, ONE_KEY_SOURCE))
-            }
+            (Self::PrivateKeyJwt { .. }, _) => Err(FieldError::new(
+                field::AUTHENTICATION,
+                Refusal::OneKeySource,
+            )),
         }
     }
 }
@@ -528,7 +532,7 @@ impl ClientRepresentation {
         .with_oidc(oidc);
         client
             .validate()
-            .map_err(|err| vec![FieldError::new(field::OIDC, err.to_string())])
+            .map_err(|err| vec![FieldError::new(field::OIDC, err)])
             .map(|()| AppliedClient {
                 client,
                 secret_issued,
@@ -613,7 +617,7 @@ mod tests {
             .apply(base(), Some(&hash_secret("x")))
             .unwrap_err()
             .into_iter()
-            .map(|e| e.field)
+            .map(|e| e.at().to_string())
             .collect();
         assert_eq!(
             fields,
@@ -634,7 +638,7 @@ mod tests {
         let errors = public_service
             .apply(base(), Some(&hash_secret("x")))
             .unwrap_err();
-        assert_eq!(errors[0].field, "oidc");
+        assert_eq!(errors[0].at().to_string(), "oidc");
     }
 
     #[test]
@@ -645,7 +649,9 @@ mod tests {
             "oidc": {"grantTypes": ["client_credentials"]},
         }));
         assert_eq!(
-            invalid.apply(base(), Some(&hash_secret("x"))).unwrap_err()[0].field,
+            invalid.apply(base(), Some(&hash_secret("x"))).unwrap_err()[0]
+                .at()
+                .to_string(),
             "authentication.jwks"
         );
     }

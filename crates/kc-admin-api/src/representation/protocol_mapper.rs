@@ -2,18 +2,16 @@ use std::collections::BTreeSet;
 
 use kc_model::{
     AttributeName, Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientId,
-    ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim, HardcodedRole, MapperName,
-    Mapping, OrganizationDetail, OrganizationFormat, OrganizationsClaim, ProtocolMapper,
-    ProviderId, RealmRolesClaim, RoleId, RoleName, RoleRename, SessionNoteClaim, StringMap,
-    TokenTarget, UserClaim, UserField,
+    ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim, HardcodedRole, Invalid,
+    MapperName, Mapping, OrganizationDetail, OrganizationFormat, OrganizationsClaim,
+    ProtocolMapper, ProviderId, RealmRolesClaim, RoleId, RoleName, RoleRename, SessionNoteClaim,
+    StringMap, TokenTarget, UserClaim, UserField,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FieldError, FieldErrors};
 use crate::vocabulary::field;
-
-const EMPTY: &str = "must not be empty";
 
 /// A protocol mapper of a client or client scope, named by the last segment of its path. Roles
 /// and clients it refers to are `R` and `C`: ids in the admin API, names in documents.
@@ -319,10 +317,10 @@ impl<R, C> MappingRepresentation<R, C> {
     fn empty_member(&self) -> Option<FieldError> {
         match self {
             Self::SessionNote { note, .. } if note.is_empty() => {
-                Some(FieldError::new(field::MAPPING_NOTE, EMPTY))
+                Some(FieldError::new(field::MAPPING_NOTE, Invalid::Empty))
             }
             Self::CustomAudience { audience } if audience.is_empty() => {
-                Some(FieldError::new(field::MAPPING_AUDIENCE, EMPTY))
+                Some(FieldError::new(field::MAPPING_AUDIENCE, Invalid::Empty))
             }
             _ => None,
         }
@@ -642,7 +640,10 @@ mod tests {
         let empty: ProtocolMapperRepresentation =
             serde_json::from_value(json!({"mapping": {"type": "custom_audience", "audience": ""}}))
                 .unwrap();
-        assert_eq!(empty.apply().unwrap_err()[0].field, field::MAPPING_AUDIENCE);
+        assert_eq!(
+            empty.apply().unwrap_err()[0].at().to_string(),
+            field::MAPPING_AUDIENCE
+        );
         for body in [
             json!({"mapping": {"type": "realm_roles", "claim": "a..b"}}),
             json!({"mapping": {"type": "subject"}, "targets": ["everything"]}),

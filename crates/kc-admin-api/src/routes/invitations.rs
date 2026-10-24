@@ -5,8 +5,9 @@ use axum::http::StatusCode;
 use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
-    AdminResource, Client, ClientId, ClientIdentifier, Email, InvitationStatus, Organization,
-    OrganizationInvitation, OrganizationInvitationId, Realm, Timestamp,
+    AdminResource, Client, ClientId, ClientIdentifier, Email, EntityKind, Invalid,
+    InvitationStatus, Organization, OrganizationInvitation, OrganizationInvitationId, Realm,
+    Timestamp,
 };
 use kc_storage::Page;
 use schemars::JsonSchema;
@@ -23,15 +24,8 @@ use crate::representation::{
     InvitationRepresentation, InvitationStatusRepresentation, NewInvitation,
 };
 use crate::request::{AdminRequest, Change, ManageOrganization, ViewOrganization};
+use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
-
-const ORGANIZATIONS_DISABLED: &str = "organizations are disabled in this realm";
-const ORGANIZATION_DISABLED: &str = "the organization is disabled";
-const UNDELIVERABLE: &str = "invitations cannot be delivered in this realm";
-const ALREADY_MEMBER: &str = "the address belongs to a member already";
-const PENDING: &str = "the address has a pending invitation; resend it instead";
-const UNKNOWN_CLIENT: &str = "unknown client";
-const CLIENT_GONE: &str = "the invitation's client no longer exists";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct InvitationPath {
@@ -100,13 +94,13 @@ fn deliverable(
     delivery: &dyn InvitationDelivery,
 ) -> Result<(), AdminError> {
     [
-        (realm.organizations_enabled, ORGANIZATIONS_DISABLED),
-        (organization.enabled, ORGANIZATION_DISABLED),
-        (delivery.reaches(realm), UNDELIVERABLE),
+        (realm.organizations_enabled, Refusal::OrganizationsDisabled),
+        (organization.enabled, Refusal::OrganizationDisabled),
+        (delivery.reaches(realm), Refusal::Undeliverable),
     ]
     .into_iter()
     .find(|(holds, _)| !holds)
-    .map_or(Ok(()), |(_, problem)| Err(AdminError::conflict(problem)))
+    .map_or(Ok(()), |(_, refusal)| Err(AdminError::conflict(&refusal)))
 }
 
 /// How long invitations of `realm` last: as long as action links an administrator sends.
@@ -140,7 +134,12 @@ async fn client_named<P>(
         .await?
         .filter(|client| client.enabled)
         .ok_or_else(|| {
-            AdminError::validation(vec![FieldError::new(field::CLIENT_ID, UNKNOWN_CLIENT)])
+            AdminError::validation(vec![FieldError::new(
+                field::CLIENT_ID,
+                Invalid::Unknown {
+                    kind: EntityKind::Client,
+                },
+            )])
         })
 }
 
@@ -179,7 +178,7 @@ async fn refuse_members<P>(
         .membership(request.context(), organization.id, user.id)
         .await?
     {
-        Some(_) => Err(AdminError::conflict(ALREADY_MEMBER)),
+        Some(_) => Err(AdminError::conflict(&Refusal::AlreadyMember)),
         None => Ok(()),
     }
 }
@@ -199,7 +198,7 @@ async fn replace_expired<P>(
         return Ok(None);
     };
     if existing.status(request.now) == InvitationStatus::Pending {
-        return Err(AdminError::conflict(PENDING));
+        return Err(AdminError::conflict(&Refusal::PendingInvitation));
     }
     request
         .tx
@@ -376,7 +375,7 @@ async fn resend(
         .get(request.context(), invitation.target.client_id)
         .await?
         .filter(|client| client.enabled)
-        .ok_or_else(|| AdminError::conflict(CLIENT_GONE))?;
+        .ok_or_else(|| AdminError::conflict(&Refusal::ClientGone))?;
     let now = request.now;
     let renewed = request
         .tx

@@ -4,7 +4,8 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_authn::{FlowProblem, StepProblem};
 use kc_model::{
-    AdminResource, Alias, AuthenticationFlow, AuthenticationFlowId, FlowKind, FlowStepId, Realm,
+    AdminResource, Alias, AuthenticationFlow, AuthenticationFlowId, EntityKind, FieldPath,
+    FlowKind, FlowStepId, Invalid, Realm,
 };
 use serde::Deserialize;
 
@@ -17,19 +18,8 @@ use crate::representation::{
     RequiredActionChange, RequiredActionRepresentation, renumbered,
 };
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
-use crate::vocabulary::separator::{FIELD, INDEX_CLOSE, INDEX_OPEN};
+use crate::violation::Refusal;
 use crate::vocabulary::{capture, field, segment, tag};
-
-const BUILT_IN: &str = "built-in flows cannot be changed or deleted; copy one instead";
-const CLIENT_FLOW: &str = "client authentication flows are built in";
-const UNKNOWN_FLOW: &str = "unknown flow";
-const WRONG_KIND: &str = "a flow of another kind";
-const UNKNOWN_PROVIDER: &str = "no provider is registered under this id";
-const FORM_AS_STEP: &str = "a form renders a sub-flow; set it as the sub-flow's form";
-const CONDITION_OUTSIDE: &str = "conditions belong in conditional sub-flows";
-const FORM_ACTION_OUTSIDE: &str = "form actions belong in sub-flows rendered by a form";
-const NOT_A_FORM_ACTION: &str = "a sub-flow rendered by a form holds form actions only";
-const NOT_A_FORM: &str = "not a form provider";
 
 #[derive(Debug, Deserialize)]
 struct FlowPath {
@@ -216,7 +206,7 @@ async fn copy_flow(
 ) -> Result<(StatusCode, Json<FlowRepresentation>), AdminError> {
     let original = find(&request, path.flow).await?;
     if original.kind == FlowKind::Client {
-        return Err(AdminError::conflict(CLIENT_FLOW));
+        return Err(AdminError::conflict(&Refusal::ClientFlow));
     }
     let copy = AuthenticationFlow {
         description: body.description.or(original.description.clone()),
@@ -239,8 +229,8 @@ async fn copy_flow(
 /// Refuses built-in and client authentication flows.
 fn editable(flow: AuthenticationFlow) -> Result<AuthenticationFlow, AdminError> {
     match (flow.built_in, flow.kind) {
-        (true, _) => Err(AdminError::conflict(BUILT_IN)),
-        (false, FlowKind::Client) => Err(AdminError::conflict(CLIENT_FLOW)),
+        (true, _) => Err(AdminError::conflict(&Refusal::BuiltIn)),
+        (false, FlowKind::Client) => Err(AdminError::conflict(&Refusal::ClientFlow)),
         (false, FlowKind::User) => Ok(flow),
     }
 }
@@ -265,21 +255,18 @@ fn checked<P>(
 }
 
 fn problem_error(found: &FlowProblem) -> FieldError {
-    let step = found
-        .path
-        .iter()
-        .map(|index| format!("{}{INDEX_OPEN}{index}{INDEX_CLOSE}", field::STEPS))
-        .collect::<Vec<_>>()
-        .join(FIELD);
-    let (member, message) = match found.problem {
-        StepProblem::UnknownProvider => (field::PROVIDER, UNKNOWN_PROVIDER),
-        StepProblem::FormAsStep => (field::PROVIDER, FORM_AS_STEP),
-        StepProblem::ConditionOutsideConditional => (field::PROVIDER, CONDITION_OUTSIDE),
-        StepProblem::FormActionOutsideForm => (field::PROVIDER, FORM_ACTION_OUTSIDE),
-        StepProblem::NotAFormAction => (field::PROVIDER, NOT_A_FORM_ACTION),
-        StepProblem::NotAForm => (field::FORM, NOT_A_FORM),
+    let step = found.path.iter().fold(FieldPath::root(), |path, index| {
+        path.at(field::STEPS).index(*index)
+    });
+    let (member, refusal) = match found.problem {
+        StepProblem::UnknownProvider => (field::PROVIDER, Refusal::UnknownProvider),
+        StepProblem::FormAsStep => (field::PROVIDER, Refusal::FormAsStep),
+        StepProblem::ConditionOutsideConditional => (field::PROVIDER, Refusal::ConditionOutside),
+        StepProblem::FormActionOutsideForm => (field::PROVIDER, Refusal::FormActionOutside),
+        StepProblem::NotAFormAction => (field::PROVIDER, Refusal::NotAFormAction),
+        StepProblem::NotAForm => (field::FORM, Refusal::NotAForm),
     };
-    FieldError::new([step.as_str(), FIELD, member].concat(), message)
+    FieldError::new(step.at(member), refusal)
 }
 
 async fn bindings(
@@ -306,8 +293,15 @@ async fn bind(
         .filter_map(|(member, id, kind)| {
             let id = id?;
             match flows.iter().find(|flow| flow.id == id) {
-                None => Some(FieldError::new(member, UNKNOWN_FLOW)),
-                Some(flow) if flow.kind != kind => Some(FieldError::new(member, WRONG_KIND)),
+                None => Some(FieldError::new(
+                    member,
+                    Invalid::Unknown {
+                        kind: EntityKind::AuthenticationFlow,
+                    },
+                )),
+                Some(flow) if flow.kind != kind => {
+                    Some(FieldError::new(member, Refusal::WrongKind))
+                }
                 Some(_) => None,
             }
         })

@@ -1,6 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_model::{AdminResource, MapperName, MappingReference};
+use kc_model::{AdminResource, EntityKind, Invalid, MapperName, MappingReference};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -11,9 +11,6 @@ use crate::extract::{Body, Ids};
 use crate::representation::ProtocolMapperRepresentation;
 use crate::request::{AdminRequest, Change};
 use crate::vocabulary::{capture, field, segment};
-
-const UNKNOWN_ROLE: &str = "unknown role";
-const UNKNOWN_CLIENT: &str = "unknown client";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct MapperPath {
@@ -161,14 +158,28 @@ async fn resolve<P>(
             .get(request.context(), role)
             .await?
             .is_none()
-            .then(|| FieldError::new(field::MAPPING_ROLE, UNKNOWN_ROLE)),
+            .then(|| {
+                FieldError::new(
+                    field::MAPPING_ROLE,
+                    Invalid::Unknown {
+                        kind: EntityKind::Role,
+                    },
+                )
+            }),
         MappingReference::Client(client) => request
             .tx
             .clients()
             .get(request.context(), client)
             .await?
             .is_none()
-            .then(|| FieldError::new(field::MAPPING_CLIENT, UNKNOWN_CLIENT)),
+            .then(|| {
+                FieldError::new(
+                    field::MAPPING_CLIENT,
+                    Invalid::Unknown {
+                        kind: EntityKind::Client,
+                    },
+                )
+            }),
     };
     missing.map_or(Ok(()), |error| Err(AdminError::validation(vec![error])))
 }

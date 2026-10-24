@@ -1,7 +1,7 @@
 use axum::Json;
 use kc_core::{ExpansionError, GroupMembers, Holders, RoleHolding, member_groups, role_holders};
 use kc_crypto::{base64url, from_base64url};
-use kc_model::Username;
+use kc_model::{EntityKind, Invalid, Username, Violation};
 use kc_storage::UserQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -15,16 +15,11 @@ use crate::representation::{
     UserRepresentation,
 };
 use crate::request::{AdminRequest, ViewUsers};
+use crate::violation::Refusal;
 use crate::vocabulary::limit::{
     DEFAULT_QUERY_PAGE_SIZE, MAX_ATTRIBUTE_FILTERS, MAX_QUERY_PAGE_SIZE, QUERY_BREADTH,
 };
 use crate::vocabulary::{field, segment, tag};
-
-const UNKNOWN: &str = "not found in the realm";
-const TOO_BROAD: &str = "reaches too many roles or groups; narrow the query";
-const MALFORMED_CURSOR: &str = "not a cursor of this listing";
-const PAGE_SIZE: &str = "must be between 1 and the page size limit";
-const TOO_MANY_ATTRIBUTES: &str = "too many attribute filters";
 
 /// Where a query's page starts and how long it is.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -67,7 +62,13 @@ async fn query(
 ) -> Result<Json<UserQueryPage>, AdminError> {
     let max = page.max.unwrap_or(DEFAULT_QUERY_PAGE_SIZE);
     if !(1..=MAX_QUERY_PAGE_SIZE).contains(&max) {
-        return Err(refused(field::MAX, PAGE_SIZE));
+        return Err(refused(
+            field::MAX,
+            Invalid::OutOfRange {
+                min: 1,
+                max: MAX_QUERY_PAGE_SIZE.into(),
+            },
+        ));
     }
     let after = page.cursor.as_deref().map(position).transpose()?;
     let query = UserQuery {
@@ -115,11 +116,11 @@ fn position(cursor: &str) -> Result<Username, AdminError> {
         .ok()
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .and_then(|name| Username::parse(&name).ok())
-        .ok_or_else(|| refused(field::CURSOR, MALFORMED_CURSOR))
+        .ok_or_else(|| refused(field::CURSOR, Refusal::NotACursor))
 }
 
-fn refused(field: &str, message: &str) -> AdminError {
-    AdminError::validation(vec![FieldError::new(field, message)])
+fn refused(field: &str, violation: impl Violation + 'static) -> AdminError {
+    AdminError::validation(vec![FieldError::new(field, violation)])
 }
 
 /// The storage query `criteria` stands for, with roles and groups expanded and every named
@@ -129,7 +130,12 @@ async fn storage_query(
     criteria: UserCriteria,
 ) -> Result<UserQuery, AdminError> {
     if criteria.attributes.len() > MAX_ATTRIBUTE_FILTERS {
-        return Err(refused(field::ATTRIBUTES, TOO_MANY_ATTRIBUTES));
+        return Err(refused(
+            field::ATTRIBUTES,
+            Invalid::TooMany {
+                max: MAX_ATTRIBUTE_FILTERS,
+            },
+        ));
     }
     let missing = missing(request, &criteria).await?;
     if !missing.is_empty() {
@@ -190,7 +196,7 @@ async fn storage_query(
 
 fn expansion(error: ExpansionError, field: &str) -> AdminError {
     match error {
-        ExpansionError::TooBroad => refused(field, TOO_BROAD),
+        ExpansionError::TooBroad => refused(field, Invalid::TooBroad),
         ExpansionError::Storage(error) => error.into(),
     }
 }
@@ -227,14 +233,18 @@ async fn missing(
         None => false,
     };
     Ok([
-        (role, field::ROLE),
-        (group, field::GROUP),
-        (provider, field::IDENTITY_PROVIDER),
-        (organization, field::ORGANIZATION),
-        (federation, field::FEDERATION),
+        (role, field::ROLE, EntityKind::Role),
+        (group, field::GROUP, EntityKind::Group),
+        (
+            provider,
+            field::IDENTITY_PROVIDER,
+            EntityKind::IdentityProvider,
+        ),
+        (organization, field::ORGANIZATION, EntityKind::Organization),
+        (federation, field::FEDERATION, EntityKind::Component),
     ]
     .into_iter()
-    .filter(|(missing, _)| *missing)
-    .map(|(_, at)| FieldError::new(at, UNKNOWN))
+    .filter(|(missing, _, _)| *missing)
+    .map(|(_, at, kind)| FieldError::new(at, Invalid::Unknown { kind }))
     .collect())
 }

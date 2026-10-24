@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use kc_model::{
-    AliasMode, DomainName, Secret, Tenant, TenantDomains, TenantId, TenantName, Timestamp, Username,
+    AliasMode, DomainName, Invalid, Secret, Tenant, TenantDomains, TenantId, TenantName, Timestamp,
+    Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,8 +10,6 @@ use serde::{Deserialize, Serialize};
 use super::yes;
 use crate::error::{FieldError, FieldErrors, validated};
 use crate::vocabulary::field;
-
-const RENAMED: &str = "tenants cannot be renamed";
 
 /// A tenant of the installation: realms isolated from every other tenant's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -89,7 +88,7 @@ impl DomainsRepresentation {
             })
             .collect();
         TenantDomains::new(self.canonical, aliases)
-            .map_err(|error| FieldError::new(field::DOMAINS, error.to_string()))
+            .map_err(|error| FieldError::new(field::DOMAINS, error))
     }
 }
 
@@ -108,7 +107,8 @@ impl From<&Tenant> for TenantRepresentation {
 
 impl TenantRepresentation {
     pub fn apply(self, tenant: Tenant) -> Result<Tenant, FieldErrors> {
-        let renamed = (self.name != tenant.name).then(|| FieldError::new(field::NAME, RENAMED));
+        let renamed =
+            (self.name != tenant.name).then(|| FieldError::new(field::NAME, Invalid::Immutable));
         match self.domains.domains() {
             Ok(domains) => validated(
                 Tenant {
@@ -190,7 +190,9 @@ mod tests {
             ..suspended
         };
         assert_eq!(
-            renamed.apply(tenant.clone()).unwrap_err()[0].field,
+            renamed.apply(tenant.clone()).unwrap_err()[0]
+                .at()
+                .to_string(),
             field::NAME
         );
         let redirecting_nowhere = TenantRepresentation {
@@ -204,7 +206,9 @@ mod tests {
             ..TenantRepresentation::from(&tenant)
         };
         assert_eq!(
-            redirecting_nowhere.apply(tenant).unwrap_err()[0].field,
+            redirecting_nowhere.apply(tenant).unwrap_err()[0]
+                .at()
+                .to_string(),
             field::DOMAINS
         );
     }

@@ -4,16 +4,18 @@
 mod contents;
 mod keys;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 
 use kc_core::{Administration, RealmBlueprint};
-use kc_model::{Client, ClientScope, Realm, Role, RoleContainer};
+use kc_model::{Client, ClientScope, Realm, Role, RoleContainer, Violation};
 
 pub use self::contents::{Contents, UserContents};
 use self::keys::Keys;
 use super::document::{FormatVersion, RealmDocument, RoleDocument};
 use crate::representation::RealmRepresentation;
+use crate::vocabulary::violation::{key, template};
 
 /// Whether an export shows the realm's local users.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -44,13 +46,23 @@ pub struct DanglingReference {
     pub at: String,
 }
 
+impl Violation for DanglingReference {
+    fn key(&self) -> Cow<'_, str> {
+        Cow::Borrowed(key::DANGLING_REFERENCE)
+    }
+
+    fn arguments(&self) -> Vec<String> {
+        vec![self.at.clone()]
+    }
+
+    fn template(&self) -> Cow<'_, str> {
+        Cow::Borrowed(template::DANGLING_REFERENCE)
+    }
+}
+
 impl fmt::Display for DanglingReference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} refers to a role or client that no longer exists",
-            self.at
-        )
+        f.write_str(&self.text())
     }
 }
 

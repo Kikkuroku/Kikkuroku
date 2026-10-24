@@ -19,9 +19,9 @@ Keycloak semantics reproduced:
   `max=2147483647` returns everything. Without `max`, user queries return 100 rows, as in Keycloak.
 - `PUT` is a partial update: members left out keep their values, an empty string clears a text
   member, `attributes` replaces every attribute.
-- Field errors answer `{"error": key, "error_description": key}` with the message key
-  (`invalidPasswordMinLengthMessage`, …); other errors `{"errorMessage": detail}`; statuses are
-  the native ones.
+- Field errors answer `{"error": code, "error_description": message}` with the first field
+  error's message key (`invalidPasswordMinLengthMessage`, …) and English message; other errors
+  `{"errorMessage": detail}`; statuses are the native ones.
 
 | Keycloak | Native calls |
 |----------|--------------|

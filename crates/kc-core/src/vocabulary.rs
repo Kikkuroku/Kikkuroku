@@ -62,14 +62,31 @@ pub(crate) mod separator {
 
 /// Message keys of password policy violations, shared by pages and APIs.
 pub(crate) mod violation {
-    pub(crate) const TOO_SHORT: &str = "invalidPasswordMinLengthMessage";
-    pub(crate) const TOO_LONG: &str = "invalidPasswordMaxLengthMessage";
-    pub(crate) const DIGITS: &str = "invalidPasswordMinDigitsMessage";
-    pub(crate) const LOWERCASE: &str = "invalidPasswordMinLowerCaseCharsMessage";
-    pub(crate) const UPPERCASE: &str = "invalidPasswordMinUpperCaseCharsMessage";
-    pub(crate) const SPECIAL: &str = "invalidPasswordMinSpecialCharsMessage";
-    pub(crate) const USERNAME: &str = "invalidPasswordNotUsernameMessage";
-    pub(crate) const EMAIL: &str = "invalidPasswordNotEmailMessage";
-    pub(crate) const PATTERN: &str = "invalidPasswordRegexPatternMessage";
-    pub(crate) const HISTORY: &str = "invalidPasswordHistoryMessage";
+    /// Keycloak's message keys of password policy violations.
+    pub(crate) mod key {
+        pub(crate) const TOO_SHORT: &str = "invalidPasswordMinLengthMessage";
+        pub(crate) const TOO_LONG: &str = "invalidPasswordMaxLengthMessage";
+        pub(crate) const DIGITS: &str = "invalidPasswordMinDigitsMessage";
+        pub(crate) const LOWERCASE: &str = "invalidPasswordMinLowerCaseCharsMessage";
+        pub(crate) const UPPERCASE: &str = "invalidPasswordMinUpperCaseCharsMessage";
+        pub(crate) const SPECIAL: &str = "invalidPasswordMinSpecialCharsMessage";
+        pub(crate) const USERNAME: &str = "invalidPasswordNotUsernameMessage";
+        pub(crate) const EMAIL: &str = "invalidPasswordNotEmailMessage";
+        pub(crate) const PATTERN: &str = "invalidPasswordRegexPatternMessage";
+        pub(crate) const HISTORY: &str = "invalidPasswordHistoryMessage";
+    }
+
+    /// English messages; `{0}` is the rule's limit.
+    pub(crate) mod template {
+        pub(crate) const TOO_SHORT: &str = "must be at least {0} characters long";
+        pub(crate) const TOO_LONG: &str = "must be at most {0} characters long";
+        pub(crate) const DIGITS: &str = "must contain at least {0} digits";
+        pub(crate) const LOWERCASE: &str = "must contain at least {0} lowercase letters";
+        pub(crate) const UPPERCASE: &str = "must contain at least {0} uppercase letters";
+        pub(crate) const SPECIAL: &str = "must contain at least {0} special characters";
+        pub(crate) const USERNAME: &str = "must not contain the username";
+        pub(crate) const EMAIL: &str = "must not contain the e-mail address";
+        pub(crate) const PATTERN: &str = "does not match the required pattern";
+        pub(crate) const HISTORY: &str = "must not be one of the last {0} passwords";
+    }
 }

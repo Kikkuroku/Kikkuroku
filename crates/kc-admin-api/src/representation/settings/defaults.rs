@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::realm::RealmDefaults;
-use kc_model::{ClientScopeId, GroupId, Realm, RealmContext};
+use kc_model::{ClientScopeId, EntityKind, GroupId, Invalid, Realm, RealmContext, Violation};
 use kc_storage::TenantTransaction;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,10 +9,8 @@ use serde::{Deserialize, Serialize};
 use super::SettingsGroup;
 use crate::error::{AdminError, FieldError, FieldErrors};
 use crate::representation::ScopeBindingRepresentation;
+use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
-
-const UNKNOWN_SCOPE: &str = "unknown client scope";
-const NOT_A_REALM_GROUP: &str = "not a group of the realm";
 
 /// The client scopes every new client of the realm gets, by id: as default scopes, or as
 /// optional ones it may request.
@@ -68,7 +66,13 @@ impl SettingsGroup for DefaultClientScopesRepresentation {
             .filter(|id| !held.contains(id))
             .map(ToString::to_string)
             .collect();
-        refused(field::CLIENT_SCOPES, UNKNOWN_SCOPE, unknown)
+        refused(
+            field::CLIENT_SCOPES,
+            Invalid::Unknown {
+                kind: EntityKind::ClientScope,
+            },
+            unknown,
+        )
     }
 }
 
@@ -117,17 +121,21 @@ impl SettingsGroup for DefaultGroupsRepresentation {
             .difference(&realm_groups)
             .map(ToString::to_string)
             .collect();
-        refused(field::GROUPS, NOT_A_REALM_GROUP, refused_groups)
+        refused(field::GROUPS, Refusal::NotARealmGroup, refused_groups)
     }
 }
 
 /// A field error on `field` naming every refused id, if there is one.
-fn refused(field: &str, message: &str, ids: Vec<String>) -> Result<(), AdminError> {
+fn refused(
+    field: &str,
+    violation: impl Violation + 'static,
+    ids: Vec<String>,
+) -> Result<(), AdminError> {
     if ids.is_empty() {
         Ok(())
     } else {
         Err(AdminError::validation(vec![
-            FieldError::new(field, message).with_parameters(ids),
+            FieldError::new(field, violation).with_parameters(ids),
         ]))
     }
 }

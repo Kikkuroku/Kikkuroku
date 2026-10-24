@@ -256,6 +256,7 @@ pub(crate) mod param {
 /// Members of the native API's problem answers.
 pub(crate) mod problem {
     pub(crate) const ERRORS: &str = "errors";
+    pub(crate) const CODE: &str = "code";
     pub(crate) const MESSAGE: &str = "message";
     pub(crate) const DETAIL: &str = "detail";
 }

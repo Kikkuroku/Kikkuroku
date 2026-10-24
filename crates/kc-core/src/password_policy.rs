@@ -4,68 +4,26 @@ use kc_model::User;
 use kc_model::realm::PasswordPolicy;
 use regex::Regex;
 
-use crate::vocabulary::violation;
+use crate::vocabulary::violation::{key, template};
 
-/// A rule of the realm's password policy a password breaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PolicyViolation {
-    TooShort {
-        min: u32,
-    },
-    TooLong {
-        max: u32,
-    },
-    Digits {
-        min: u32,
-    },
-    Lowercase {
-        min: u32,
-    },
-    Uppercase {
-        min: u32,
-    },
-    Special {
-        min: u32,
-    },
-    ContainsUsername,
-    ContainsEmail,
-    /// The password does not match the pattern, or the pattern is invalid.
-    Pattern,
-    /// The password is the current one or one of the previous `history - 1`.
-    Reused {
-        history: u32,
-    },
-}
-
-impl PolicyViolation {
-    /// The message key of the broken rule.
-    pub const fn message_key(self) -> &'static str {
-        match self {
-            Self::TooShort { .. } => violation::TOO_SHORT,
-            Self::TooLong { .. } => violation::TOO_LONG,
-            Self::Digits { .. } => violation::DIGITS,
-            Self::Lowercase { .. } => violation::LOWERCASE,
-            Self::Uppercase { .. } => violation::UPPERCASE,
-            Self::Special { .. } => violation::SPECIAL,
-            Self::ContainsUsername => violation::USERNAME,
-            Self::ContainsEmail => violation::EMAIL,
-            Self::Pattern => violation::PATTERN,
-            Self::Reused { .. } => violation::HISTORY,
-        }
-    }
-
-    /// The parameters of the message: the rule's limit, if it has one.
-    pub fn parameters(self) -> Vec<String> {
-        match self {
-            Self::TooShort { min }
-            | Self::Digits { min }
-            | Self::Lowercase { min }
-            | Self::Uppercase { min }
-            | Self::Special { min } => vec![min.to_string()],
-            Self::TooLong { max } => vec![max.to_string()],
-            Self::Reused { history } => vec![history.to_string()],
-            Self::ContainsUsername | Self::ContainsEmail | Self::Pattern => Vec::new(),
-        }
+kc_model::violations! {
+    keys: key, templates: template;
+    /// A rule of the realm's password policy a password breaks, with Keycloak's message key and
+    /// the rule's limit as the argument.
+    #[derive(Copy, Hash)]
+    pub enum PolicyViolation {
+        TooShort { min: u32 } = TOO_SHORT,
+        TooLong { max: u32 } = TOO_LONG,
+        Digits { min: u32 } = DIGITS,
+        Lowercase { min: u32 } = LOWERCASE,
+        Uppercase { min: u32 } = UPPERCASE,
+        Special { min: u32 } = SPECIAL,
+        ContainsUsername = USERNAME,
+        ContainsEmail = EMAIL,
+        /// The password does not match the pattern, or the pattern is invalid.
+        Pattern = PATTERN,
+        /// The password is the current one or one of the previous `history - 1`.
+        Reused { history: u32 } = HISTORY,
     }
 }
 
@@ -142,7 +100,7 @@ fn anchored(pattern: &str) -> String {
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use kc_model::{RealmId, TenantContext, TenantId, UserId};
+    use kc_model::{RealmId, TenantContext, TenantId, UserId, Violation};
 
     use super::*;
 
@@ -219,21 +177,21 @@ mod tests {
             PolicyViolation::ContainsEmail,
             PolicyViolation::Pattern,
         ];
-        let keys: std::collections::BTreeSet<&str> = limited
+        let keys: std::collections::BTreeSet<String> = limited
             .iter()
             .chain(&plain)
-            .map(|violation| violation.message_key())
+            .map(|violation| violation.key().into_owned())
             .collect();
         assert_eq!(keys.len(), limited.len() + plain.len());
         assert!(
             limited
                 .iter()
-                .all(|violation| violation.parameters() == ["8"])
+                .all(|violation| violation.arguments() == ["8"])
         );
         assert!(
             plain
                 .iter()
-                .all(|violation| violation.parameters().is_empty())
+                .all(|violation| violation.arguments().is_empty())
         );
     }
 }

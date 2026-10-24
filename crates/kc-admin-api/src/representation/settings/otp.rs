@@ -1,5 +1,5 @@
-use kc_model::Realm;
 use kc_model::realm::{CredentialPolicies, OtpAlgorithm, OtpDigits, OtpKind, OtpPolicy};
+use kc_model::{Invalid, Realm};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,6 @@ use crate::representation::{from_seconds, positive, seconds};
 use crate::vocabulary::{field, settings};
 
 const DIGITS: [(u8, OtpDigits); 2] = [(6, OtpDigits::Six), (8, OtpDigits::Eight)];
-const UNSUPPORTED_DIGITS: &str = "must be 6 or 8";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
@@ -112,7 +111,7 @@ impl SettingsGroup for OtpPolicyRepresentation {
         };
         let digits_error = digits
             .is_none()
-            .then(|| FieldError::new(field::DIGITS, UNSUPPORTED_DIGITS));
+            .then(|| FieldError::new(field::DIGITS, Invalid::Unsupported));
         let otp = OtpPolicy {
             algorithm: match self.algorithm {
                 OtpAlgorithmRepresentation::Sha1 => OtpAlgorithm::Sha1,

@@ -1,13 +1,11 @@
 use kc_model::realm::TlsRequirement;
-use kc_model::{Realm, RealmId, RealmName};
+use kc_model::{Invalid, Realm, RealmId, RealmName};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::yes;
 use crate::error::{FieldError, FieldErrors, validated};
 use crate::vocabulary::field;
-
-const RENAMED: &str = "realms cannot be renamed";
 
 /// A realm's identity and switches; its settings are separate groups.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -61,7 +59,7 @@ impl RealmRepresentation {
             .name
             .as_ref()
             .filter(|name| **name != realm.name)
-            .map(|_| FieldError::new(field::NAME, RENAMED));
+            .map(|_| FieldError::new(field::NAME, Invalid::Immutable));
         validated(
             Realm {
                 display_name: self.display_name,
@@ -108,6 +106,9 @@ mod tests {
             name: Some("other".parse().unwrap()),
             ..representation
         };
-        assert_eq!(renamed.apply(realm).unwrap_err()[0].field, field::NAME);
+        assert_eq!(
+            renamed.apply(realm).unwrap_err()[0].at().to_string(),
+            field::NAME
+        );
     }
 }

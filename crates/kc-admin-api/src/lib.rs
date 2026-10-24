@@ -14,6 +14,7 @@ mod request;
 mod routes;
 mod state;
 pub mod transfer;
+pub mod violation;
 pub mod vocabulary;
 
 pub use crate::auth::{

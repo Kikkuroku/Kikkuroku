@@ -2,6 +2,8 @@ use kc_storage::Page;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use kc_model::Invalid;
+
 use crate::error::{AdminError, FieldError};
 use crate::vocabulary::field;
 use crate::vocabulary::limit::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
@@ -33,7 +35,10 @@ impl PageParams {
         } else {
             Err(AdminError::validation(vec![FieldError::new(
                 field::MAX,
-                format!("must be between 1 and {MAX_PAGE_SIZE}"),
+                Invalid::OutOfRange {
+                    min: 1,
+                    max: u64::from(MAX_PAGE_SIZE),
+                },
             )]))
         }
     }

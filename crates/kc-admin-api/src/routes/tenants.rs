@@ -6,23 +6,21 @@ use kc_core::{
 };
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    AdminResource, Alias, Credential, CredentialData, CredentialId, Realm, RealmId, Tenant,
-    TenantId, TenantName, User, UserId,
+    AdminResource, Alias, Credential, CredentialData, CredentialId, FieldPath, Invalid, Realm,
+    RealmId, Tenant, TenantId, TenantName, User, UserId,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::tenant_route;
 use crate::api::{Api, Doc, get};
-use crate::error::{AdminError, FieldError, policy_error};
+use crate::error::{AdminError, FieldError};
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{NewTenant, TenantAdmin, TenantRepresentation};
 use crate::request::{Change, ManageTenants, OperatorRequest, ViewTenants};
-use crate::vocabulary::{capture, field, segment, separator, tag};
-
-const SYSTEM_TENANT: &str = "the system tenant cannot be suspended or deleted";
-const RESERVED: &str = "the server answers this domain itself";
+use crate::violation::Refusal;
+use crate::vocabulary::{capture, field, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -128,11 +126,11 @@ async fn first_admin<P>(
         required_actions: temporary.then(update_password).into_iter().collect(),
         ..User::new(UserId::generate(), realm.context(), username, request.now)
     };
-    let at = [field::ADMIN, field::PASSWORD].join(separator::FIELD);
+    let at = FieldPath::member(field::ADMIN).at(field::PASSWORD);
     let violations: Vec<FieldError> =
         password_violations(&realm.credentials.password, password.expose(), &user)
             .into_iter()
-            .map(|violation| policy_error(&at, violation))
+            .map(|violation| FieldError::new(at.clone(), violation))
             .collect();
     if !violations.is_empty() {
         return Err(AdminError::validation(violations));
@@ -174,7 +172,7 @@ async fn update(
     let changed = body.apply(existing)?;
     unreserved(&request, &changed)?;
     if !changed.enabled && changed.name == request.tenant.name {
-        return Err(AdminError::conflict(SYSTEM_TENANT));
+        return Err(AdminError::conflict(&Refusal::SystemTenant));
     }
     let sys = request.state.store().begin_system().await?;
     let stored = sys.tenants().update(changed).await?;
@@ -193,7 +191,7 @@ async fn remove(
 ) -> Result<StatusCode, AdminError> {
     let tenant = find(&request, &path).await?;
     if tenant.name == request.tenant.name {
-        return Err(AdminError::conflict(SYSTEM_TENANT));
+        return Err(AdminError::conflict(&Refusal::SystemTenant));
     }
     let sys = request.state.store().begin_system().await?;
     sys.tenants().delete(tenant.id).await?;
@@ -219,7 +217,7 @@ fn unreserved<P>(request: &OperatorRequest<P>, tenant: &Tenant) -> Result<(), Ad
         Ok(())
     } else {
         Err(AdminError::validation(vec![
-            FieldError::new(field::DOMAINS, RESERVED).with_parameters(reserved),
+            FieldError::new(field::DOMAINS, Invalid::Reserved).with_parameters(reserved),
         ]))
     }
 }

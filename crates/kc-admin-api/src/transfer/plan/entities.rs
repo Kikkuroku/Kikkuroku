@@ -7,8 +7,8 @@ use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Alias, Client, ClientAuthentication, ClientScope, ClientScopeId, ClientSecret, Credential,
-    CredentialData, GrantType, Group, GroupId, GroupName, MapperContainer, RealmContext, Role,
-    RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret, Timestamp, User,
+    CredentialData, GrantType, Group, GroupId, GroupName, Invalid, MapperContainer, RealmContext,
+    Role, RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret, Timestamp, User,
     UserId,
 };
 
@@ -16,7 +16,7 @@ use super::names::Names;
 use super::select::GroupInput;
 use super::written::{Outcome, Written};
 use super::{both, ids, within};
-use crate::error::{FieldError, FieldErrors, policy_error, validated};
+use crate::error::{FieldError, FieldErrors, validated};
 use crate::representation::{
     ClientRepresentation, ClientScopeRepresentation, GroupRepresentation, RoleRepresentation,
     UserRepresentation,
@@ -26,11 +26,8 @@ use crate::transfer::document::{
     RoleDocument, UserDocument,
 };
 use crate::transfer::snapshot::{GroupPath, RoleKey, Snapshot};
-use crate::vocabulary::{document as member, message, separator};
-
-const NO_SERVICE_ACCOUNT: &str = "the client does not use the client credentials grant";
-const UNSUPPORTED_SECRET_HASH: &str = "not a client secret hash this server verifies";
-const MALFORMED_GROUP_PATH: &str = "not a group path";
+use crate::violation::Refusal;
+use crate::vocabulary::{document as member, separator};
 
 /// What the planner builds from: the realm before the import, every name after it, and the
 /// time of the import.
@@ -296,7 +293,7 @@ impl Context<'_> {
             return if document.service_account_roles.is_empty() {
                 Ok(None)
             } else {
-                Err(vec![FieldError::new(at, NO_SERVICE_ACCOUNT)])
+                Err(vec![FieldError::new(at, Refusal::NoServiceAccount)])
             };
         }
         let roles = self.names.roles(&document.service_account_roles, &at);
@@ -310,12 +307,8 @@ impl Context<'_> {
             });
         }
         let id = ids::service_account(client.id);
-        let user = service_account(self.realm(), client, id, self.now).map_err(|err| {
-            vec![FieldError::new(
-                Self::field(field, member::CLIENT_ID),
-                err.to_string(),
-            )]
-        });
+        let user = service_account(self.realm(), client, id, self.now)
+            .map_err(|err| vec![FieldError::new(Self::field(field, member::CLIENT_ID), err)]);
         both(user, roles).map(|(user, roles)| {
             Some(PlannedServiceAccount::New {
                 user: Box::new(user),
@@ -412,10 +405,12 @@ impl Context<'_> {
         let groups = super::all(document.groups.iter().map(|raw| {
             parse_group_path(raw)
                 .ok_or_else(|| {
-                    vec![
-                        FieldError::new(&groups_field, MALFORMED_GROUP_PATH)
-                            .with_parameters([raw.clone()]),
-                    ]
+                    vec![FieldError::new(
+                        &groups_field,
+                        Invalid::Malformed {
+                            reason: raw.clone(),
+                        },
+                    )]
                 })
                 .and_then(|path| self.names.group(&path, raw, &groups_field))
         }));
@@ -447,7 +442,7 @@ impl Context<'_> {
         } else {
             Err(vec![FieldError::new(
                 Self::field(field, member::HASH),
-                message::UNSUPPORTED_PASSWORD_HASH,
+                Refusal::UnsupportedPasswordHash,
             )])
         }
     }
@@ -463,12 +458,12 @@ impl Context<'_> {
         let password = plain.value.expose();
         let errors: FieldErrors = password
             .is_empty()
-            .then(|| FieldError::new(&at, message::MISSING_PASSWORD))
+            .then(|| FieldError::new(&at, Refusal::MissingPassword))
             .into_iter()
             .chain(
                 password_violations(&self.snapshot.realm.credentials.password, password, user)
                     .into_iter()
-                    .map(|violation| policy_error(&at, violation)),
+                    .map(|violation| FieldError::new(&at, violation)),
             )
             .collect();
         validated(PlannedPassword::Plain(plain.value.clone()), errors)
@@ -480,7 +475,7 @@ fn verified(field: &str, hash: Option<&SecretHash>) -> Result<(), FieldErrors> {
     match hash {
         Some(hash) if !verifiable_secret_hash(hash) => Err(vec![FieldError::new(
             [field, member::AUTHENTICATION, member::SECRET, member::HASH].join(separator::FIELD),
-            UNSUPPORTED_SECRET_HASH,
+            Invalid::Unsupported,
         )]),
         _ => Ok(()),
     }
