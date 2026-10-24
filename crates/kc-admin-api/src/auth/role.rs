@@ -53,6 +53,14 @@ impl AdminRole {
         }
     }
 
+    /// The narrowest role granting `action`.
+    pub const fn least_granting(action: AdminAction) -> Self {
+        match action {
+            AdminAction::View(area) => Self::View(area),
+            AdminAction::Manage(area) => Self::Manage(area),
+        }
+    }
+
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|role| role.name() == name)
     }

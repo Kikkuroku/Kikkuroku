@@ -10,6 +10,8 @@ use schemars::generate::SchemaSettings;
 use schemars::{Schema, SchemaGenerator};
 use serde_json::Value;
 
+use crate::auth::AdminRole;
+
 use self::model::{
     Components, Document, Info, Location, MediaType, Operation, Parameter, PathItem, RequestBody,
     Response, SecurityScheme,
@@ -19,7 +21,7 @@ use crate::error::Problem;
 use crate::vocabulary::{capture, media_type, openapi};
 
 /// The path captures that hold ids.
-const ID_CAPTURES: [&str; 12] = [
+const ID_CAPTURES: [&str; 13] = [
     capture::CLIENT,
     capture::SCOPE,
     capture::ROLE,
@@ -32,6 +34,7 @@ const ID_CAPTURES: [&str; 12] = [
     capture::FLOW,
     capture::ORGANIZATION,
     capture::INVITATION,
+    capture::ACCESS,
 ];
 
 /// The document describing `operations`.
@@ -134,6 +137,13 @@ fn described(
     Operation {
         summary: doc.summary,
         tags: vec![operation.tag],
+        required_roles: operation
+            .requirement
+            .actions
+            .iter()
+            .map(|action| AdminRole::least_granting(*action).name())
+            .collect(),
+        addressing: operation.requirement.addressing,
         parameters,
         request_body,
         responses,

@@ -30,6 +30,45 @@ pub(crate) trait Permission: Send + Sync + 'static {
     const TARGET: Target = Target::Scope;
 }
 
+/// How a request is addressed and authorized, as the API documents it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Addressing {
+    /// One realm, by tokens of the realm or of an admin realm reaching it.
+    Realm,
+    /// One organization of a realm; its admins may act on it too.
+    Organization,
+    /// A tenant as a whole, by tokens of its or the system tenant's admin realm.
+    Tenant,
+    /// Every tenant, through the system tenant, by operators.
+    Installation,
+}
+
+/// An extractor that authorizes its request before the handler runs.
+pub(crate) trait Guard {
+    /// Each one is authorized.
+    const ACTIONS: &'static [AdminAction];
+    const ADDRESSING: Addressing;
+}
+
+impl<P: Permission> Guard for AdminRequest<P> {
+    const ACTIONS: &'static [AdminAction] = P::ACTIONS;
+    const ADDRESSING: Addressing = match P::TARGET {
+        Target::Scope => Addressing::Realm,
+        Target::Organization => Addressing::Organization,
+    };
+}
+
+impl<P: Permission> Guard for TenantRequest<P, Tenant> {
+    const ACTIONS: &'static [AdminAction] = P::ACTIONS;
+    const ADDRESSING: Addressing = Addressing::Tenant;
+}
+
+impl<P: Permission> Guard for TenantRequest<P, Installation> {
+    const ACTIONS: &'static [AdminAction] = P::ACTIONS;
+    const ADDRESSING: Addressing = Addressing::Installation;
+}
+
 /// What a permission's actions are authorized on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
