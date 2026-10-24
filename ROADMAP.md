@@ -411,7 +411,7 @@ Needs: M8 (representations).
 - [ ] Import apply: configuration in one transaction, users in batches; strategies fail / skip /
       overwrite, optional prune (converge to the document) — one transaction with every
       strategy and pruning of imported entities is done; users in batches are not
-- [ ] Startup import directory (idempotent) and `kc-server export|import` subcommands
+- [x] Startup import directory (idempotent) and `kc-server export|import` subcommands
 - [x] Admin endpoints: realm export, partial import with strategy
 - [ ] Tenant export/import (all realms) for moving tenants between clusters
 - [x] Tests: round trip (export → import into empty realm → equal export), blueprint import;

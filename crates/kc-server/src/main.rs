@@ -1,28 +1,157 @@
 use std::error::Error;
 use std::io;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use axum::Router;
 use chrono::Utc;
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use futures::future::OptionFuture;
+use kc_admin_api::transfer::{
+    ExportOptions, ImportPolicy, ImportStrategy, Pruning, Run, Secrets, Users,
+};
 use kc_server::bootstrap::bootstrap;
 use kc_server::telemetry::{Metrics, init_tracing};
+use kc_server::transfer::{self, Existing, ImportMode, Outcome};
 use kc_server::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
+use serde::Serialize;
+use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing_appender::non_blocking::NonBlocking;
 
 type BoxError = Box<dyn Error + Send + Sync>;
 
+/// An identity and access management server.
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Serve the configured listeners, after importing the configured import directory (the
+    /// default).
+    Serve,
+    /// Import a realm document into a tenant: create its realm, or import into the existing one.
+    Import(ImportArgs),
+    /// Write a realm as a realm document.
+    Export(ExportArgs),
+}
+
+#[derive(Debug, Args)]
+struct ImportArgs {
+    /// The tenant, by name.
+    #[arg(long)]
+    tenant: String,
+    /// The realm document (JSON).
+    #[arg(long)]
+    file: PathBuf,
+    /// What happens to the document's entities the realm holds already.
+    #[arg(long, value_enum, default_value_t)]
+    strategy: Strategy,
+    /// Delete what earlier imports created and the document leaves out.
+    #[arg(long)]
+    prune: bool,
+    /// Print what the import would do without keeping anything.
+    #[arg(long)]
+    dry_run: bool,
+}
+
+#[derive(Debug, Args)]
+struct ExportArgs {
+    /// The tenant, by name.
+    #[arg(long)]
+    tenant: String,
+    /// The realm, by name.
+    #[arg(long)]
+    realm: String,
+    /// Include the realm's local users with their roles and group memberships.
+    #[arg(long)]
+    users: bool,
+    /// Include the hashes of client secrets and, with users, of passwords.
+    #[arg(long)]
+    secrets: bool,
+    /// Where to write the document; standard output without it.
+    #[arg(long)]
+    file: Option<PathBuf>,
+}
+
+/// [`ImportStrategy`] on the command line.
+#[derive(Debug, Clone, Copy, Default, ValueEnum)]
+enum Strategy {
+    #[default]
+    Fail,
+    Skip,
+    Overwrite,
+}
+
+impl From<Strategy> for ImportStrategy {
+    fn from(strategy: Strategy) -> Self {
+        match strategy {
+            Strategy::Fail => Self::Fail,
+            Strategy::Skip => Self::Skip,
+            Strategy::Overwrite => Self::Overwrite,
+        }
+    }
+}
+
+impl ImportArgs {
+    fn mode(&self) -> ImportMode {
+        let strategy = ImportStrategy::from(self.strategy);
+        ImportMode {
+            existing: Existing::Import(ImportPolicy {
+                strategy,
+                pruning: if self.prune {
+                    Pruning::DeleteImported
+                } else {
+                    Pruning::Keep
+                },
+            }),
+            strategy,
+            run: if self.dry_run {
+                Run::DryRun
+            } else {
+                Run::Write
+            },
+        }
+    }
+}
+
+impl ExportArgs {
+    fn options(&self) -> ExportOptions {
+        ExportOptions {
+            users: if self.users {
+                Users::Included
+            } else {
+                Users::Omitted
+            },
+            secrets: if self.secrets {
+                Secrets::Hashed
+            } else {
+                Secrets::Omitted
+            },
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    let command = Cli::parse().command.unwrap_or(Command::Serve);
     let started = ServerConfig::load()
         .map_err(|err| Box::new(err) as BoxError)
         .and_then(|config| {
-            let (writer, _guard) = tracing_appender::non_blocking(std::io::stdout());
+            let (writer, _guard) = match command {
+                Command::Serve => tracing_appender::non_blocking(io::stdout()),
+                Command::Import(_) | Command::Export(_) => {
+                    tracing_appender::non_blocking(io::stderr())
+                }
+            };
             tokio::runtime::Runtime::new()
                 .map_err(|err| Box::new(err) as BoxError)
-                .and_then(|runtime| runtime.block_on(run(config, writer)))
+                .and_then(|runtime| runtime.block_on(run(config, writer, command)))
         });
     match started {
         Ok(()) => ExitCode::SUCCESS,
@@ -33,12 +162,70 @@ fn main() -> ExitCode {
     }
 }
 
-async fn run(config: ServerConfig, writer: NonBlocking) -> Result<(), BoxError> {
+async fn run(config: ServerConfig, writer: NonBlocking, command: Command) -> Result<(), BoxError> {
     let tracing = init_tracing(&config.log, &config.telemetry, writer)?;
-    let served = serve(config).await;
+    let done = match command {
+        Command::Serve => serve(config).await,
+        Command::Import(args) => import(config, args).await,
+        Command::Export(args) => export(config, args).await,
+    };
     tracing.shutdown().await?;
-    served
+    done
 }
+
+/// Imports one document, then prints the report.
+async fn import(config: ServerConfig, args: ImportArgs) -> Result<(), BoxError> {
+    let storage = open_storage(&config.storage, config.cache).await?;
+    bootstrap(
+        storage.store.as_ref(),
+        &config.tenancy.system_tenant,
+        &config.bootstrap,
+        Utc::now(),
+    )
+    .await?;
+    let document = transfer::read_document(&args.file).await?;
+    let outcome = transfer::import_document(
+        storage.store.as_ref(),
+        &args.tenant,
+        &document,
+        args.mode(),
+        Utc::now(),
+    )
+    .await?;
+    match outcome {
+        Outcome::Imported(report) => print(&report).await,
+        Outcome::Skipped(_) => Ok(()),
+    }
+}
+
+/// Writes one realm as a document to the file asked for, or prints it.
+async fn export(config: ServerConfig, args: ExportArgs) -> Result<(), BoxError> {
+    let storage = open_storage(&config.storage, config.cache).await?;
+    let document = transfer::export_document(
+        storage.store.as_ref(),
+        &config,
+        &args.tenant,
+        &args.realm,
+        args.options(),
+    )
+    .await?;
+    match &args.file {
+        Some(path) => Ok(transfer::write_document(path, &document).await?),
+        None => print(&document).await,
+    }
+}
+
+/// Prints `value` as JSON on standard output.
+async fn print(value: &impl Serialize) -> Result<(), BoxError> {
+    let bytes = serde_json::to_vec_pretty(value)?;
+    let mut stdout = tokio::io::stdout();
+    stdout.write_all(&bytes).await?;
+    stdout.write_all(NEWLINE).await?;
+    Ok(stdout.flush().await?)
+}
+
+/// Ends printed documents.
+const NEWLINE: &[u8] = b"\n";
 
 async fn serve(config: ServerConfig) -> Result<(), BoxError> {
     let metrics = Metrics::install()?;
@@ -50,6 +237,7 @@ async fn serve(config: ServerConfig) -> Result<(), BoxError> {
         Utc::now(),
     )
     .await?;
+    transfer::import_directory(storage.store.as_ref(), &config.import, Utc::now()).await?;
     let metrics = storage
         .cache
         .clone()

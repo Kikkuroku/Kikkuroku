@@ -1,0 +1,321 @@
+//! Realm documents from and to files: the `import` and `export` commands and the startup import
+//! directory. They write no admin events, as no admin acts.
+
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
+use std::fs::Metadata;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use futures::{StreamExt, TryStreamExt, future, stream};
+use kc_admin_api::AdminError;
+use kc_admin_api::Tenancy;
+use kc_admin_api::transfer::{
+    ExportOptions, ImportPolicy, ImportReport, ImportRun, ImportStrategy, Pruning, RealmDocument,
+    Run, export_realm, import_into, import_new,
+};
+use kc_crypto::PasswordHashing;
+use kc_model::{RealmName, Tenant, TenantName, Timestamp};
+use kc_storage::{StorageError, Store, TenantTransaction};
+use tokio::fs;
+use tokio_stream::wrappers::ReadDirStream;
+
+use crate::config::{ExistingRealms, ImportConfig, ServerConfig};
+
+/// Extension of the realm documents of an import directory.
+const DOCUMENT_EXTENSION: &str = "json";
+/// Starts the names of entries an import directory ignores, such as those mounting tools add.
+const HIDDEN_PREFIX: &str = ".";
+
+/// What an import does with the realm of its document when it exists, and how it creates it
+/// when it does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Existing {
+    /// Leave it as it is.
+    Skip,
+    /// Import into it under this policy.
+    Import(ImportPolicy),
+}
+
+/// How a document is imported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportMode {
+    pub existing: Existing,
+    /// For a new realm: what happens to the blueprint's entities the document names.
+    pub strategy: ImportStrategy,
+    pub run: Run,
+}
+
+impl ImportMode {
+    /// What a startup import does: new realms take the document's entities over the blueprint's.
+    fn at_startup(existing: ExistingRealms) -> Self {
+        Self {
+            existing: match existing {
+                ExistingRealms::Skip => Existing::Skip,
+                ExistingRealms::Converge => Existing::Import(ImportPolicy {
+                    strategy: ImportStrategy::Overwrite,
+                    pruning: Pruning::DeleteImported,
+                }),
+            },
+            strategy: ImportStrategy::Overwrite,
+            run: Run::Write,
+        }
+    }
+}
+
+/// What importing one document did.
+#[derive(Debug, Clone)]
+pub enum Outcome {
+    /// The realm existed and was left as it is.
+    Skipped(RealmName),
+    Imported(ImportReport),
+}
+
+impl Outcome {
+    fn log(&self, tenant: &str) {
+        match self {
+            Self::Skipped(realm) => tracing::info!(tenant, %realm, "realm exists, import skipped"),
+            Self::Imported(report) => {
+                tracing::info!(tenant, realm = ?report.realm.name, "realm document imported");
+            }
+        }
+    }
+}
+
+/// Why a transfer failed.
+#[derive(Debug)]
+pub enum TransferError {
+    Read(PathBuf, io::Error),
+    Write(PathBuf, io::Error),
+    Parse(PathBuf, serde_json::Error),
+    UnknownTenant(String),
+    UnknownRealm(String),
+    /// A document without a realm name.
+    Unnamed(PathBuf),
+    Storage(StorageError),
+    Refused(AdminError),
+}
+
+impl fmt::Display for TransferError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(path, error) => write!(f, "cannot read {}: {error}", path.display()),
+            Self::Write(path, error) => write!(f, "cannot write {}: {error}", path.display()),
+            Self::Parse(path, error) => {
+                write!(f, "{} is no realm document: {error}", path.display())
+            }
+            Self::UnknownTenant(name) => write!(f, "no tenant {name}"),
+            Self::UnknownRealm(name) => write!(f, "no realm {name}"),
+            Self::Unnamed(path) => write!(f, "{} names no realm", path.display()),
+            Self::Storage(error) => error.fmt(f),
+            Self::Refused(error) => error.fmt(f).and_then(|()| {
+                error
+                    .field_errors()
+                    .iter()
+                    .try_for_each(|refused| write!(f, "\n  {}: {}", refused.at(), refused.text()))
+            }),
+        }
+    }
+}
+
+impl Error for TransferError {}
+
+impl From<StorageError> for TransferError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
+    }
+}
+
+impl From<AdminError> for TransferError {
+    fn from(error: AdminError) -> Self {
+        Self::Refused(error)
+    }
+}
+
+/// The realm document at `path`.
+pub async fn read_document(path: &Path) -> Result<RealmDocument, TransferError> {
+    let bytes = fs::read(path)
+        .await
+        .map_err(|error| TransferError::Read(path.to_owned(), error))?;
+    serde_json::from_slice(&bytes).map_err(|error| TransferError::Parse(path.to_owned(), error))
+}
+
+/// Writes `document` to `path`.
+pub async fn write_document(path: &Path, document: &RealmDocument) -> Result<(), TransferError> {
+    let bytes = serde_json::to_vec_pretty(document)
+        .map_err(|error| TransferError::Parse(path.to_owned(), error))?;
+    fs::write(path, bytes)
+        .await
+        .map_err(|error| TransferError::Write(path.to_owned(), error))
+}
+
+async fn tenant(store: &dyn Store, name: &str) -> Result<Tenant, TransferError> {
+    let unknown = || TransferError::UnknownTenant(name.to_owned());
+    let parsed = TenantName::parse(name).map_err(|_| unknown())?;
+    let system = store.begin_system().await?;
+    let found = system.tenants().get_by_name(&parsed).await?;
+    system.rollback().await?;
+    found.ok_or_else(unknown)
+}
+
+/// Imports `document` into the tenant `tenant_name` in one transaction, as `mode` says.
+pub async fn import_document(
+    store: &dyn Store,
+    tenant_name: &str,
+    document: &RealmDocument,
+    mode: ImportMode,
+    now: Timestamp,
+) -> Result<Outcome, TransferError> {
+    let tenant = tenant(store, tenant_name).await?;
+    let tx = store.begin(tenant.context()).await?;
+    let outcome = imported(tx.as_ref(), &tenant, document, mode, now).await;
+    match outcome {
+        Ok((outcome, true)) => {
+            tx.commit().await?;
+            Ok(outcome)
+        }
+        Ok((outcome, false)) => {
+            tx.rollback().await?;
+            Ok(outcome)
+        }
+        Err(error) => {
+            tx.rollback().await?;
+            Err(error)
+        }
+    }
+}
+
+/// What importing `document` does within `tx`, and whether it wrote anything.
+async fn imported(
+    tx: &dyn TenantTransaction,
+    tenant: &Tenant,
+    document: &RealmDocument,
+    mode: ImportMode,
+    now: Timestamp,
+) -> Result<(Outcome, bool), TransferError> {
+    let run = ImportRun {
+        run: mode.run,
+        hashing: PasswordHashing::default(),
+        now,
+    };
+    let existing = match &document.realm.name {
+        Some(name) => tx.realms().get_by_name(name).await?,
+        None => None,
+    };
+    let done = match (existing, mode.existing) {
+        (Some(realm), Existing::Skip) => return Ok((Outcome::Skipped(realm.name), false)),
+        (Some(realm), Existing::Import(policy)) => {
+            import_into(tx, realm, document, policy, run).await?
+        }
+        (None, _) => import_new(tx, tenant.context(), document, mode.strategy, run).await?,
+    };
+    Ok((Outcome::Imported(done.report), done.changed))
+}
+
+/// Imports every document of the configured directory, tenant by tenant and file by file in
+/// name order, each in its own transaction; stops at the first failure.
+pub async fn import_directory(
+    store: &dyn Store,
+    config: &ImportConfig,
+    now: Timestamp,
+) -> Result<Vec<(String, Outcome)>, TransferError> {
+    let Some(directory) = &config.directory else {
+        return Ok(Vec::new());
+    };
+    let mode = ImportMode::at_startup(config.existing);
+    let tenants = entries(directory, Wanted::Directories).await?;
+    stream::iter(tenants)
+        .then(|tenant_directory| async move {
+            let tenant_name = tenant_directory
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let documents = entries(&tenant_directory, Wanted::Documents).await?;
+            stream::iter(documents)
+                .then(|path| {
+                    let tenant_name = tenant_name.clone();
+                    async move {
+                        let document = read_document(&path).await?;
+                        if document.realm.name.is_none() {
+                            return Err(TransferError::Unnamed(path));
+                        }
+                        let outcome =
+                            import_document(store, &tenant_name, &document, mode, now).await?;
+                        outcome.log(&tenant_name);
+                        Ok((tenant_name, outcome))
+                    }
+                })
+                .try_collect::<Vec<_>>()
+                .await
+        })
+        .try_concat()
+        .await
+}
+
+/// What a startup import reads from a directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    /// Tenant directories.
+    Directories,
+    /// Realm documents.
+    Documents,
+}
+
+impl Wanted {
+    fn admits(self, metadata: &Metadata, path: &Path) -> bool {
+        let hidden = path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with(HIDDEN_PREFIX));
+        !hidden
+            && match self {
+                Self::Directories => metadata.is_dir(),
+                Self::Documents => {
+                    metadata.is_file()
+                        && path
+                            .extension()
+                            .is_some_and(|extension| extension == DOCUMENT_EXTENSION)
+                }
+            }
+    }
+}
+
+/// The entries of `directory` that are `wanted`, by name; links are followed.
+async fn entries(directory: &Path, wanted: Wanted) -> Result<Vec<PathBuf>, TransferError> {
+    let unreadable = |error| TransferError::Read(directory.to_owned(), error);
+    let read = fs::read_dir(directory).await.map_err(unreadable)?;
+    let admitted: BTreeSet<PathBuf> = ReadDirStream::new(read)
+        .and_then(|entry| async move {
+            let path = entry.path();
+            let metadata = fs::metadata(&path).await?;
+            Ok(wanted.admits(&metadata, &path).then_some(path))
+        })
+        .try_filter_map(future::ok)
+        .try_collect()
+        .await
+        .map_err(unreadable)?;
+    Ok(admitted.into_iter().collect())
+}
+
+/// The realm `realm` of the tenant `tenant_name` as a realm document.
+pub async fn export_document(
+    store: &dyn Store,
+    config: &ServerConfig,
+    tenant_name: &str,
+    realm: &str,
+    options: ExportOptions,
+) -> Result<RealmDocument, TransferError> {
+    let tenant = tenant(store, tenant_name).await?;
+    let unknown = || TransferError::UnknownRealm(realm.to_owned());
+    let name = RealmName::parse(realm).map_err(|_| unknown())?;
+    let tx = store.begin(tenant.context()).await?;
+    let found = tx.realms().get_by_name(&name).await?;
+    let Some(found) = found else {
+        tx.rollback().await?;
+        return Err(unknown());
+    };
+    let administration = crate::admin::tenancy(config).administration(&tenant.name, &found.name);
+    let document = export_realm(tx.as_ref(), found, administration, options).await;
+    tx.rollback().await?;
+    Ok(document?)
+}

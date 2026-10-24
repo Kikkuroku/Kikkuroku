@@ -39,6 +39,7 @@ figment = { version = "0.10", features = ["env", "toml"] }
 http-body-util = "0.1"
 cookie = "0.18"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+clap = { version = "4.6", features = ["derive"] }
 imbl = "7"
 lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", "builder", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
 metrics = "0.24"

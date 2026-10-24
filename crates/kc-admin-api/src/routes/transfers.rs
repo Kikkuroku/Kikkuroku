@@ -1,8 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::{RealmBlueprint, create_realm, default_keys};
-use kc_model::validation::Refused;
-use kc_model::{AdminResource, FieldPath, Invalid, Realm, RealmId};
+use kc_model::AdminResource;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -15,10 +13,10 @@ use crate::request::{
     AdminRequest, AdministerRealm, Change, ManageRealms, TenantRequest, TransferRealm,
 };
 use crate::transfer::{
-    Contents, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning, RealmDocument,
-    Secrets, Snapshot, Target, Users, apply, export, plan,
+    ExportOptions, ImportPolicy, ImportReport, ImportRun, ImportStrategy, Pruning, RealmDocument,
+    Run, Secrets, Users, export_realm, import_into, import_new,
 };
-use crate::vocabulary::{document as member, segment, tag};
+use crate::vocabulary::{segment, tag};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -117,7 +115,7 @@ pub(super) fn routes() -> Api {
         .route(
             &realm_route(&[segment::DOCUMENT]),
             get(
-                export_realm,
+                export_document,
                 Doc::new(
                     "The realm as a realm document; the blueprint's entities only once changed",
                 )
@@ -125,6 +123,26 @@ pub(super) fn routes() -> Api {
                 .ok::<RealmDocument>(),
             ),
         )
+}
+
+impl NewRealmOptions {
+    fn run(&self) -> Run {
+        if self.dry_run {
+            Run::DryRun
+        } else {
+            Run::Write
+        }
+    }
+}
+
+impl ImportOptions {
+    fn run(&self) -> Run {
+        if self.dry_run {
+            Run::DryRun
+        } else {
+            Run::Write
+        }
+    }
 }
 
 /// A new realm from the blueprint, filled with what `document` holds, in one transaction: either
@@ -135,47 +153,27 @@ async fn import_realm(
     Params(options): Params<NewRealmOptions>,
     Body(document): Body<RealmDocument>,
 ) -> Result<(StatusCode, Json<ImportReport>), AdminError> {
-    let name = document.realm.name.clone().ok_or_else(|| {
-        let at = FieldPath::member(member::REALM).at(member::NAME);
-        AdminError::validation(vec![Refused::new(at, Invalid::Required)])
-    })?;
-    let id = RealmId::generate();
-    let realm = document
-        .realm
-        .clone()
-        .apply(Realm::new(id, request.tenant.context(), name))
-        .map_err(|errors| {
-            AdminError::validation(
-                errors
-                    .into_iter()
-                    .map(|error| error.within(member::REALM))
-                    .collect(),
-            )
-        })?;
-    let keys = default_keys(request.tenant.context().realm(id), request.now).await?;
-    let created = create_realm(request.tx.as_ref(), RealmBlueprint::new(realm), keys).await?;
-    let snapshot = Snapshot::load(request.tx.as_ref(), created, &document).await?;
-    let policy = ImportPolicy {
-        strategy: options.strategy,
-        pruning: Pruning::Keep,
-    };
-    let planned = plan(&document, &snapshot, policy, request.now)?;
-    let report = ImportReport::of(&planned, options.dry_run);
-    if options.dry_run {
-        request.close().await?;
-        return Ok((StatusCode::OK, Json(report)));
-    }
-    let target = Target {
-        tx: request.tx.as_ref(),
-        realm: &planned.realm,
+    let run = ImportRun {
+        run: options.run(),
         hashing: request.state.hashing(),
         now: request.now,
     };
-    apply(&target, planned.steps).await?;
-    let change = Change::create(AdminResource::Realm, &realm_path(&planned.realm.name))
-        .with_representation(&report.realm);
+    let imported = import_new(
+        request.tx.as_ref(),
+        request.tenant.context(),
+        &document,
+        options.strategy,
+        run,
+    )
+    .await?;
+    if !imported.changed {
+        request.close().await?;
+        return Ok((StatusCode::OK, Json(imported.report)));
+    }
+    let change = Change::create(AdminResource::Realm, &realm_path(&imported.realm.name))
+        .with_representation(&imported.report.realm);
     request.commit([change]).await?;
-    Ok((StatusCode::CREATED, Json(report)))
+    Ok((StatusCode::CREATED, Json(imported.report)))
 }
 
 /// Writes what `document` holds into the realm in one transaction. The document's entities the
@@ -186,45 +184,45 @@ async fn import(
     Params(options): Params<ImportOptions>,
     Body(document): Body<RealmDocument>,
 ) -> Result<Json<ImportReport>, AdminError> {
-    let snapshot = Snapshot::load(request.tx.as_ref(), request.realm.clone(), &document).await?;
-    let planned = plan(&document, &snapshot, options.policy(), request.now)?;
-    let report = ImportReport::of(&planned, options.dry_run);
-    if options.dry_run || planned.steps.is_empty() {
-        request.close().await?;
-        return Ok(Json(report));
-    }
-    let target = Target {
-        tx: request.tx.as_ref(),
-        realm: &planned.realm,
+    let run = ImportRun {
+        run: options.run(),
         hashing: request.state.hashing(),
         now: request.now,
     };
-    apply(&target, planned.steps).await?;
-    let change =
-        Change::action(AdminResource::Realm, &[segment::IMPORTS]).with_representation(&report);
-    request.with_realm(planned.realm).commit([change]).await?;
-    Ok(Json(report))
+    let imported = import_into(
+        request.tx.as_ref(),
+        request.realm.clone(),
+        &document,
+        options.policy(),
+        run,
+    )
+    .await?;
+    if !imported.changed {
+        request.close().await?;
+        return Ok(Json(imported.report));
+    }
+    let change = Change::action(AdminResource::Realm, &[segment::IMPORTS])
+        .with_representation(&imported.report);
+    request.with_realm(imported.realm).commit([change]).await?;
+    Ok(Json(imported.report))
 }
 
 /// What the realm holds as a document another realm can import.
-async fn export_realm(
+async fn export_document(
     request: AdminRequest<TransferRealm>,
     Params(params): Params<ExportParams>,
 ) -> Result<Json<RealmDocument>, AdminError> {
-    let options = params.options();
     let administration = request
         .state
         .tenancy()
         .administration(&request.tenant.name, &request.realm.name);
-    let contents = Contents::load(
+    let document = export_realm(
         request.tx.as_ref(),
         request.realm.clone(),
         administration,
-        options,
+        params.options(),
     )
     .await?;
     request.close().await?;
-    export(&contents, options)
-        .map(Json)
-        .map_err(|dangling| AdminError::conflict(&dangling))
+    Ok(Json(document))
 }

@@ -13,6 +13,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::bootstrap::MASTER_REALM;
+use crate::config::ServerConfig;
 use crate::invitations::MailedInvitations;
 use crate::paths::{self, param};
 use crate::state::AppState;
@@ -55,15 +56,20 @@ impl Tenancy for ServerTenancy {
     }
 }
 
-/// The admin API routes, sharing the store and key rings of `state`.
-pub(crate) fn routes(state: &AppState) -> Router<AppState> {
-    let config = state.config();
-    let tenancy = ServerTenancy {
+/// The tenancy `config` describes.
+pub(crate) fn tenancy(config: &ServerConfig) -> impl Tenancy + 'static {
+    ServerTenancy {
         resolution: config.tenancy.resolution.clone(),
         public_url: config.http.public_url.clone(),
         system_tenant: config.tenancy.system_tenant.clone(),
         admin_realm: RealmName::parse(MASTER_REALM).expect("valid realm name"),
-    };
+    }
+}
+
+/// The admin API routes, sharing the store and key rings of `state`.
+pub(crate) fn routes(state: &AppState) -> Router<AppState> {
+    let config = state.config();
+    let tenancy = tenancy(config);
     kc_admin_api::router(
         AdminState::new(
             state.shared_store(),

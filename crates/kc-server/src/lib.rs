@@ -16,6 +16,7 @@ mod routes;
 mod state;
 pub mod telemetry;
 pub mod tenancy;
+pub mod transfer;
 
 use std::fmt;
 use std::sync::Arc;
