@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt;
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use figment::Figment;
@@ -71,6 +71,7 @@ pub struct ServerConfig {
     /// Talking to identity providers; `None` turns brokering off.
     pub brokering: Option<BrokeringConfig>,
     pub admin: AdminConfig,
+    pub import: ImportConfig,
 }
 
 impl ServerConfig {
@@ -111,6 +112,7 @@ impl Default for ServerConfig {
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
             brokering: Some(BrokeringConfig::default()),
             admin: AdminConfig::default(),
+            import: ImportConfig::default(),
         }
     }
 }
@@ -316,6 +318,28 @@ impl Default for BackchannelLogoutConfig {
             backoff_millis: defaults::BACKCHANNEL_BACKOFF_MILLIS,
         }
     }
+}
+
+/// Realm documents imported at startup, before serving.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImportConfig {
+    /// One directory per tenant, named like the tenant, holding realm documents (`*.json`);
+    /// `None` imports nothing.
+    pub directory: Option<PathBuf>,
+    pub existing: ExistingRealms,
+}
+
+/// What a startup import does with the realms of its documents that exist already.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExistingRealms {
+    /// Leaves them as they are, so restarts change nothing.
+    #[default]
+    Skip,
+    /// Converges them to the document: its entities overwrite theirs, and what earlier imports
+    /// created and the document leaves out is deleted.
+    Converge,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

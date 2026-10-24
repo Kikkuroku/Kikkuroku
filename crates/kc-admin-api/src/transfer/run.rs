@@ -1,0 +1,132 @@
+//! Imports and exports as whole operations within a caller's transaction, shared by the admin
+//! endpoints and the server's command line.
+
+use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
+use kc_crypto::PasswordHashing;
+use kc_model::validation::Refused;
+use kc_model::{FieldPath, Invalid, Realm, RealmId, TenantContext, Timestamp};
+use kc_storage::TenantTransaction;
+
+use super::ImportReport;
+use super::apply::{Target, apply};
+use super::document::RealmDocument;
+use super::export::{Contents, ExportOptions, export};
+use super::plan::{ImportPolicy, ImportStrategy, Plan, Pruning, plan};
+use super::snapshot::Snapshot;
+use crate::error::AdminError;
+use crate::vocabulary::document as member;
+
+/// Whether an import writes what it plans.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Run {
+    #[default]
+    Write,
+    /// Plan only; the caller rolls the transaction back.
+    DryRun,
+}
+
+/// What an import did, or would do.
+#[derive(Debug, Clone)]
+pub struct Imported {
+    pub report: ImportReport,
+    /// The realm as the import leaves it.
+    pub realm: Realm,
+    /// Whether anything was written, so the caller has something to commit.
+    pub changed: bool,
+}
+
+/// How an import is performed besides what it imports.
+#[derive(Debug, Clone, Copy)]
+pub struct ImportRun {
+    pub run: Run,
+    pub hashing: PasswordHashing,
+    pub now: Timestamp,
+}
+
+/// Writes what `document` holds into `realm` within `tx`.
+pub async fn import_into(
+    tx: &dyn TenantTransaction,
+    realm: Realm,
+    document: &RealmDocument,
+    policy: ImportPolicy,
+    run: ImportRun,
+) -> Result<Imported, AdminError> {
+    let snapshot = Snapshot::load(tx, realm, document).await?;
+    let planned = plan(document, &snapshot, policy, run.now)?;
+    performed(tx, planned, run).await
+}
+
+/// Creates the realm `document` names within the tenant `tenant` from the blueprint, filled
+/// with what the document holds. The blueprint's entities the document names are refused,
+/// skipped or overwritten by `strategy`.
+pub async fn import_new(
+    tx: &dyn TenantTransaction,
+    tenant: TenantContext,
+    document: &RealmDocument,
+    strategy: ImportStrategy,
+    run: ImportRun,
+) -> Result<Imported, AdminError> {
+    let name = document.realm.name.clone().ok_or_else(|| {
+        let at = FieldPath::member(member::REALM).at(member::NAME);
+        AdminError::validation(vec![Refused::new(at, Invalid::Required)])
+    })?;
+    let id = RealmId::generate();
+    let realm = document
+        .realm
+        .clone()
+        .apply(Realm::new(id, tenant, name))
+        .map_err(|errors| {
+            AdminError::validation(
+                errors
+                    .into_iter()
+                    .map(|error| error.within(member::REALM))
+                    .collect(),
+            )
+        })?;
+    let keys = default_keys(tenant.realm(id), run.now).await?;
+    let created = create_realm(tx, RealmBlueprint::new(realm), keys).await?;
+    let policy = ImportPolicy {
+        strategy,
+        pruning: Pruning::Keep,
+    };
+    let imported = import_into(tx, created, document, policy, run).await?;
+    Ok(Imported {
+        changed: run.run == Run::Write,
+        ..imported
+    })
+}
+
+/// Performs `planned` unless the run is dry.
+async fn performed(
+    tx: &dyn TenantTransaction,
+    planned: Plan,
+    run: ImportRun,
+) -> Result<Imported, AdminError> {
+    let report = ImportReport::of(&planned, run.run == Run::DryRun);
+    let changed = run.run == Run::Write && !planned.steps.is_empty();
+    if changed {
+        let target = Target {
+            tx,
+            realm: &planned.realm,
+            hashing: run.hashing,
+            now: run.now,
+        };
+        apply(&target, planned.steps).await?;
+    }
+    Ok(Imported {
+        report,
+        realm: planned.realm,
+        changed,
+    })
+}
+
+/// What `realm` holds as a document another realm can import.
+pub async fn export_realm(
+    tx: &dyn TenantTransaction,
+    realm: Realm,
+    administration: Administration,
+    options: ExportOptions,
+) -> Result<RealmDocument, AdminError> {
+    let contents = Contents::load(tx, realm, administration, options).await?;
+    export(&contents, options).map_err(|dangling| AdminError::conflict(&dangling))
+}

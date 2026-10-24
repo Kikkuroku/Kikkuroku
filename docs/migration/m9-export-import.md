@@ -103,10 +103,31 @@ Rules:
 - Users are matched by `username`; in realms using e-mails as usernames a clash shows up as a
   conflict when the import is applied.
 
+## Command line and startup import
+
+Keycloak has `kc.sh export --realm … --users …` and `kc.sh import --file …` (a stopped server),
+and `start --import-realm` for the files in `data/import`, skipping realms that exist. Here:
+
+- `kc-server export --tenant T --realm R [--users] [--secrets] [--file F]` writes the realm's
+  document (standard output without `--file`), as `GET …/document` does.
+- `kc-server import --tenant T --file F [--strategy fail|skip|overwrite] [--prune] [--dry-run]`
+  creates the realm the document names from the blueprint, or imports into it when it exists,
+  as the admin endpoints do, and prints the report. Both run against the configured storage,
+  next to running servers, in one transaction per document.
+- At startup, before serving, `import.directory` is read as one directory per tenant, named like
+  the tenant, holding documents (`*.json`, by name; entries starting with `.`, such as those of
+  mounted volumes, are ignored; links are followed). New realms take the documents' entities over
+  the blueprint's (`overwrite`). Realms that exist are skipped by default, so restarts change
+  nothing; with `import.existing = "converge"` they are converged to their documents on every
+  start: overwritten and pruned. The tenants must exist; the first failure stops the start.
+- The `kc_admin_api::transfer` functions `import_into`, `import_new` and `export_realm` perform
+  imports and exports for the endpoints and the command line alike. Command line and startup
+  imports record no admin events, as no admin acts.
+
 ## Not done yet
 
 YAML documents and their JSON Schema, users exported and imported in pages, users' consents,
 federated identities and second factors, realm settings beyond `RealmRepresentation` (and the
-realm's default client scopes), identity providers, flows, organizations, the startup import
-directory and `kc-server export|import`, tenant export, and the compatibility profile's
-`partialImport` and `partial-export` on top of `imports` and `document`.
+realm's default client scopes), identity providers, flows, organizations, policies and admin
+permissions, tenant export, and the compatibility profile's `partialImport` and `partial-export`
+on top of `imports` and `document`.

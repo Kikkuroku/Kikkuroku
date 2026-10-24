@@ -84,6 +84,16 @@ A local playground with a demo realm, a demo app and Mailpit for e-mails:
 With PostgreSQL: `KC_STORAGE__KIND=postgres KC_STORAGE__URL=postgres://kc_app:...@host/kc` (the
 role must own the schema and must not be superuser or `BYPASSRLS`).
 
+Realm documents (see `docs/migration/m9-export-import.md`) from the command line, with the same
+configuration as the server:
+
+```sh
+cargo run -p kc-server -- export --tenant system --realm master --users --file master.json
+cargo run -p kc-server -- import --tenant acme --file shop.json --strategy overwrite --dry-run
+# at startup: <directory>/<tenant>/*.json, existing realms skipped or converged
+KC_IMPORT__DIRECTORY=/etc/kc/realms KC_IMPORT__EXISTING=converge cargo run -p kc-server
+```
+
 Health and Prometheus metrics are on the management port (`KC_MANAGEMENT__BIND`, default 9000):
 `curl localhost:9000/health/ready`, `curl localhost:9000/metrics`. Traces go to an OTLP/gRPC
 collector with `cargo run -p kc-server --features otel` and

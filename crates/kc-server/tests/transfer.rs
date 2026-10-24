@@ -1,0 +1,212 @@
+use std::path::{Path, PathBuf};
+
+use chrono::Utc;
+use kc_admin_api::transfer::{ExportOptions, ImportStrategy, RealmDocument, Run};
+use kc_model::{RealmName, RoleContainer, TenantId};
+use kc_server::ServerConfig;
+use kc_server::bootstrap::bootstrap;
+use kc_server::config::{ExistingRealms, ImportConfig};
+use kc_server::transfer::{
+    Existing, ImportMode, Outcome, TransferError, export_document, import_directory,
+    import_document,
+};
+use kc_storage::Store;
+use kc_storage_memory::MemoryStore;
+use serde_json::{Value, json};
+use tokio::fs;
+
+const SHOP: &str = "shop";
+const OUTLET: &str = "outlet";
+const READER: &str = "reader";
+const WRITER: &str = "writer";
+const SHOP_FILE: &str = "shop.json";
+const HIDDEN_FILE: &str = ".shop.json";
+const NOTES_FILE: &str = "notes.txt";
+const HIDDEN_DIRECTORY: &str = "..data";
+const NOWHERE: &str = "nowhere";
+
+fn document(realm: &str, role: &str) -> Value {
+    json!({"version": 1, "realm": {"name": realm}, "roles": [{"name": role}]})
+}
+
+/// A store with the system tenant, and an empty import directory.
+struct Setup {
+    store: MemoryStore,
+    config: ServerConfig,
+    directory: PathBuf,
+}
+
+impl Setup {
+    async fn new() -> Self {
+        let store = MemoryStore::new();
+        let config = ServerConfig::default();
+        bootstrap(
+            &store,
+            &config.tenancy.system_tenant,
+            &config.bootstrap,
+            Utc::now(),
+        )
+        .await
+        .unwrap();
+        let directory = std::env::temp_dir().join(TenantId::generate().to_string());
+        fs::create_dir_all(directory.join(config.tenancy.system_tenant.as_str()))
+            .await
+            .unwrap();
+        Self {
+            store,
+            config,
+            directory,
+        }
+    }
+
+    fn tenant(&self) -> &str {
+        self.config.tenancy.system_tenant.as_str()
+    }
+
+    fn in_tenant(&self, file: &str) -> PathBuf {
+        self.directory.join(self.tenant()).join(file)
+    }
+
+    async fn write(&self, path: &Path, contents: &Value) {
+        fs::write(path, serde_json::to_vec(contents).unwrap())
+            .await
+            .unwrap();
+    }
+
+    async fn import(&self, existing: ExistingRealms) -> Vec<(String, Outcome)> {
+        let config = ImportConfig {
+            directory: Some(self.directory.clone()),
+            existing,
+        };
+        import_directory(&self.store, &config, Utc::now())
+            .await
+            .unwrap()
+    }
+
+    async fn has_role(&self, realm: &str, role: &str) -> bool {
+        let tenant = self
+            .store
+            .begin_system()
+            .await
+            .unwrap()
+            .tenants()
+            .get_by_name(&self.config.tenancy.system_tenant)
+            .await
+            .unwrap()
+            .unwrap();
+        let tx = self.store.begin(tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get_by_name(&realm.parse::<RealmName>().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.roles()
+            .get_by_name(
+                realm.context(),
+                RoleContainer::Realm,
+                &role.parse().unwrap(),
+            )
+            .await
+            .unwrap()
+            .is_some()
+    }
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        drop(std::fs::remove_dir_all(&self.directory));
+    }
+}
+
+#[tokio::test]
+async fn startup_imports_create_realms_and_skip_or_converge_existing_ones() {
+    let setup = Setup::new().await;
+    setup
+        .write(&setup.in_tenant(SHOP_FILE), &document(SHOP, READER))
+        .await;
+    setup
+        .write(&setup.in_tenant(HIDDEN_FILE), &document(OUTLET, READER))
+        .await;
+    setup
+        .write(&setup.in_tenant(NOTES_FILE), &document(OUTLET, READER))
+        .await;
+    fs::create_dir_all(setup.directory.join(HIDDEN_DIRECTORY))
+        .await
+        .unwrap();
+
+    let first = setup.import(ExistingRealms::Skip).await;
+    assert!(
+        matches!(first.as_slice(), [(_, Outcome::Imported(_))]),
+        "{first:?}"
+    );
+    assert!(setup.has_role(SHOP, READER).await);
+
+    setup
+        .write(&setup.in_tenant(SHOP_FILE), &document(SHOP, WRITER))
+        .await;
+    let again = setup.import(ExistingRealms::Skip).await;
+    assert!(
+        matches!(again.as_slice(), [(_, Outcome::Skipped(_))]),
+        "{again:?}"
+    );
+    assert!(!setup.has_role(SHOP, WRITER).await);
+
+    let converged = setup.import(ExistingRealms::Converge).await;
+    assert!(matches!(converged.as_slice(), [(_, Outcome::Imported(_))]));
+    assert!(setup.has_role(SHOP, WRITER).await);
+    assert!(
+        !setup.has_role(SHOP, READER).await,
+        "what earlier imports created and the document leaves out is deleted"
+    );
+}
+
+#[tokio::test]
+async fn exported_documents_import_as_equal_realms() {
+    let setup = Setup::new().await;
+    setup
+        .write(&setup.in_tenant(SHOP_FILE), &document(SHOP, READER))
+        .await;
+    setup.import(ExistingRealms::Skip).await;
+    let export = |realm: &'static str| {
+        export_document(
+            &setup.store,
+            &setup.config,
+            setup.tenant(),
+            realm,
+            ExportOptions::default(),
+        )
+    };
+    let exported = export(SHOP).await.unwrap();
+    let renamed: RealmDocument = serde_json::from_value({
+        let mut value = serde_json::to_value(&exported).unwrap();
+        value["realm"]["name"] = json!(OUTLET);
+        value
+    })
+    .unwrap();
+    let mode = ImportMode {
+        existing: Existing::Skip,
+        strategy: ImportStrategy::Fail,
+        run: Run::Write,
+    };
+    let imported = import_document(&setup.store, setup.tenant(), &renamed, mode, Utc::now())
+        .await
+        .unwrap();
+    assert!(matches!(imported, Outcome::Imported(_)));
+    let again = export(OUTLET).await.unwrap();
+    assert_eq!(
+        serde_json::to_value(&again).unwrap()["roles"],
+        serde_json::to_value(&exported).unwrap()["roles"]
+    );
+
+    let dry = ImportMode {
+        run: Run::DryRun,
+        ..mode
+    };
+    let unknown = import_document(&setup.store, NOWHERE, &renamed, dry, Utc::now()).await;
+    assert!(matches!(unknown, Err(TransferError::UnknownTenant(_))));
+    assert!(matches!(
+        export(NOWHERE).await,
+        Err(TransferError::UnknownRealm(_))
+    ));
+}

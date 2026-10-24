@@ -6,6 +6,7 @@ mod apply;
 mod document;
 mod export;
 mod plan;
+mod run;
 mod snapshot;
 
 use schemars::JsonSchema;
@@ -21,6 +22,7 @@ pub use self::export::{
     Contents, DanglingReference, ExportOptions, Secrets, UserContents, Users, export,
 };
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
+pub use self::run::{ImportRun, Imported, Run, export_realm, import_into, import_new};
 pub use self::snapshot::{GroupPath, RoleKey, ServiceAccount, Snapshot, group_paths};
 use crate::representation::RealmRepresentation;
 
