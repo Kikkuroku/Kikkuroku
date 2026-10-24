@@ -78,6 +78,7 @@ macro_rules! conformance_tests {
             roles,
             groups,
             users,
+            user_queries,
             user_relations_and_cascade,
             credentials,
             identity_providers_and_federated_identities,

@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use kc_model::{
-    AdminOperation, AdminResource, ClientIdentifier, ComponentId, EventKind, GroupId,
-    OrganizationId, ProviderId, Timestamp, UserId,
+    AdminOperation, AdminResource, Alias, ClientIdentifier, ComponentId, CredentialKind, EventKind,
+    GroupId, OrganizationId, ProviderId, RoleId, Timestamp, UserId, Username,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +66,25 @@ pub struct UserQuery {
     /// Every pair must be among the user's attribute values.
     pub attributes: Vec<(String, String)>,
     pub include_service_accounts: bool,
+    pub holding: Option<Holding>,
+    /// Directly a member of one of these groups.
+    pub member_of: Option<BTreeSet<GroupId>>,
+    /// Linked to the identity provider with this alias.
+    pub linked_to: Option<Alias>,
+    pub organization: Option<OrganizationId>,
+    /// Holds a credential of this kind.
+    pub credential: Option<CredentialKind>,
+    /// Imported from this user storage component.
+    pub federation: Option<ComponentId>,
+    /// Only users whose username sorts (byte-wise) after this one, to continue a listing.
+    pub after: Option<Username>,
+}
+
+/// Users with a direct mapping of one of `roles`, or directly members of one of `groups`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Holding {
+    pub roles: BTreeSet<RoleId>,
+    pub groups: BTreeSet<GroupId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

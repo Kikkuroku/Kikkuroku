@@ -30,6 +30,12 @@ pub trait RoleRepository: Send + Sync {
         search: Option<&str>,
         page: Page,
     ) -> StorageResult<Vec<Role>>;
+    /// The ids of the roles with one of `roles` among their direct composites.
+    async fn containing(
+        &self,
+        realm: RealmContext,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<BTreeSet<RoleId>>;
     /// The container of a role cannot change.
     async fn update(&self, role: Role) -> StorageResult<Role>;
     /// Also removes the role from composites, role and scope mappings and realm defaults.

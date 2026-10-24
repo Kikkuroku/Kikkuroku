@@ -44,6 +44,7 @@ fn credential(row: &PgRow) -> OpResult<Credential> {
 
 fn fields(credential: &Credential) -> OpResult<Fields<Credentials>> {
     Ok(vec![
+        (Credentials::Kind, Expr::val(to_json(&credential.kind())?)),
         (Credentials::Label, Expr::val(credential.label.clone())),
         (Credentials::Data, Expr::val(to_json(&credential.data)?)),
     ])

@@ -21,6 +21,7 @@ mod session;
 pub mod settings;
 mod tenant;
 mod user;
+mod user_query;
 
 use std::time::Duration;
 
@@ -78,6 +79,10 @@ pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
     PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,
     UserOriginRepresentation, UserRepresentation,
+};
+pub use self::user_query::{
+    GroupCriterion, GroupMembersRepresentation, RoleCriterion, RoleHoldingRepresentation,
+    UserCriteria, UserQueryPage,
 };
 use crate::error::FieldError;
 

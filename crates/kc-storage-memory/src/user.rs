@@ -145,6 +145,48 @@ impl TenantState {
     }
 }
 
+/// Whether `user` has the relations `query` asks for.
+fn related(state: &TenantState, user: &User, query: &UserQuery) -> bool {
+    let holds = |roles: &BTreeSet<RoleId>| {
+        roles
+            .iter()
+            .any(|role| state.user_roles.contains(&(user.id, *role)))
+    };
+    let member = |groups: &BTreeSet<GroupId>| {
+        groups
+            .iter()
+            .any(|group| state.user_groups.contains(&(user.id, *group)))
+    };
+    query
+        .holding
+        .as_ref()
+        .is_none_or(|holding| holds(&holding.roles) || member(&holding.groups))
+        && query.member_of.as_ref().is_none_or(member)
+        && query.linked_to.as_ref().is_none_or(|alias| {
+            state
+                .federated_identities
+                .contains_key(&(user.id, alias.clone()))
+        })
+        && query.organization.is_none_or(|organization| {
+            state
+                .organization_members
+                .contains_key(&(organization, user.id))
+        })
+        && query.credential.is_none_or(|kind| {
+            state
+                .credentials
+                .values()
+                .any(|credential| credential.user_id == user.id && credential.kind() == kind)
+        })
+        && query
+            .federation
+            .is_none_or(|component| user.origin == UserOrigin::Federated(component))
+        && query
+            .after
+            .as_ref()
+            .is_none_or(|after| user.username.as_str() > after.as_str())
+}
+
 fn matches(user: &User, query: &UserQuery) -> bool {
     let email = user.email_address().map(Email::as_str);
     let field = |value: Option<&str>, filter: &Option<String>| {
@@ -260,17 +302,22 @@ impl UserRepository for MemoryTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<User>> {
         let realm = self.scope(realm)?;
-        Ok(self.read(|state| state.users_where(realm, |u| matches(u, query), page)))
+        Ok(self.read(|state| {
+            state.users_where(
+                realm,
+                |u| matches(u, query) && related(state, u, query),
+                page,
+            )
+        }))
     }
 
     async fn count(&self, realm: RealmContext, query: &UserQuery) -> StorageResult<u64> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| {
             count(
-                state
-                    .users
-                    .values()
-                    .filter(|u| u.realm_id == realm && matches(u, query)),
+                state.users.values().filter(|u| {
+                    u.realm_id == realm && matches(u, query) && related(state, u, query)
+                }),
             )
         }))
     }

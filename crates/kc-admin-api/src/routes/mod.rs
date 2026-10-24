@@ -22,6 +22,7 @@ mod sessions;
 mod settings;
 mod tenants;
 mod transfers;
+mod user_queries;
 mod users;
 
 use axum::Router;
@@ -59,6 +60,7 @@ fn api() -> Api {
         .merge(scope_mappings::routes::<ClientScope>())
         .merge(roles::routes())
         .merge(users::routes())
+        .merge(user_queries::routes())
         .merge(passwords::routes())
         .merge(credentials::routes())
         .merge(login_failures::routes())

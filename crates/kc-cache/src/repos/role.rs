@@ -43,6 +43,14 @@ impl RoleRepository for CachedTenantTransaction {
         }
     }
 
+    async fn containing(
+        &self,
+        realm: RealmContext,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<BTreeSet<RoleId>> {
+        self.inner.roles().containing(realm, roles).await
+    }
+
     async fn get_by_name(
         &self,
         realm: RealmContext,

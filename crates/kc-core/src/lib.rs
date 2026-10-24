@@ -1,6 +1,7 @@
 pub mod blueprint;
 pub mod brute_force;
 pub mod events;
+pub mod holders;
 pub mod keys;
 pub mod password_change;
 pub mod password_policy;
@@ -18,6 +19,9 @@ pub use blueprint::{
 };
 pub use brute_force::{Factor, Verdict, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
+pub use holders::{
+    Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, member_groups, role_holders,
+};
 pub use keys::{Rotation, new_key, priority_above, rotation, signers_lost};
 pub use password_change::{
     PasswordChange, PasswordChangeError, change_password, hash_password, import_password_hash,

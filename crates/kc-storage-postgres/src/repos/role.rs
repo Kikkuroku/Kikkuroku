@@ -9,7 +9,7 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, optional_id, parsed, touched, uuid, value};
+use crate::rows::{ensure, id, ids, json, optional_id, parsed, touched, uuid, value};
 use crate::schema::{RoleComposites, Roles};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, equals_optional, id_rows,
@@ -136,6 +136,27 @@ impl RoleRepository for PgTenantTransaction {
                 .to_owned(),
             role,
         )
+        .await
+    }
+
+    async fn containing(
+        &self,
+        realm: RealmContext,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<BTreeSet<RoleId>> {
+        let scope = self.scope(realm, KIND)?;
+        self.read(KIND, async |conn| {
+            let rows =
+                select(&[RoleComposites::RoleId])
+                    .distinct()
+                    .cond_where(scoped::<RoleComposites>(scope).add(
+                        col(RoleComposites::CompositeId).is_in(roles.iter().copied().map(uuid)),
+                    ))
+                    .to_owned()
+                    .fetch_all(conn)
+                    .await?;
+            ids(&rows, RoleComposites::RoleId)
+        })
         .await
     }
 

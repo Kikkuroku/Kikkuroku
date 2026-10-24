@@ -38,6 +38,7 @@ tenant routes.
 | `/groups`, `/groups/{id}/children`, `/groups/{id}/members` | same; moving a group is a `PUT` with another `parentId` |
 | `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, paged |
 | `GET /events` (`type`, `client`, `user`, `ipAddress`, `dateFrom`, `dateTo`) | `GET /events` (`kind`, `client`, `user`, `from`, `to`), newest first, paged; no IP filter |
+| `GET /users?search=&briefRepresentation=…`, `GET /users/count`, `GET /roles/{role}/users`, `GET /groups/{id}/members` | besides those: `POST /users/query?max=&cursor=` and `POST /users/query/count` with criteria in the body (see User queries) |
 | `GET /users/{id}/credentials` | same; metadata only (`id`, `kind`, `label`, `createdAt`), never secrets |
 | `DELETE /users/{id}/credentials/{credentialId}` | same; the password takes the password history along; recorded as `delete` on `Credential` (`users/{id}/credentials/{credentialId}`) instead of an `ACTION` on the user |
 | `PUT /users/{id}/credentials/{credentialId}/userLabel` (plain text) | `PUT .../credentials/{credentialId}/label` (`{"label"}`): trimmed, 1 to 255 characters (`missingCredentialLabel`, `credentialLabelTooLongMessage`); answers the credential and records an `update`, which Keycloak does not |
@@ -310,6 +311,27 @@ token (Swagger UI's "Authorize").
   `oneOf`, `anyOf`, `allOf`, `items`, `uniqueItems`, bounds); formats are not checked. Members
   left out when empty are optional in their schemas (`#[serde(default)]` next to
   `skip_serializing_if`).
+
+## User queries
+
+`POST /users/query` finds users by every criterion its body gives: the name and e-mail filters
+of `GET /users`, attribute values, `role` (`{"id", "holding": "direct" | "effective"}`), `group`
+(`{"id", "members": "direct" | "subtree"}`), `identityProvider` (a linked alias),
+`organization`, `credential` (a kind the user holds) and `federation` (a user storage
+component). Answers are pages by username of at most 100 (`max`, default 20) with an opaque
+`cursor` continuing after the page's last user (keyset, not offsets, so pages stay stable while
+users are added); `POST /users/query/count` counts the same users. `view-users` allows both.
+
+An effective role is held through the role itself, any role containing it (composites, followed
+upward until no new role appears), the groups mapping one of those roles and every group below
+them, and the realm's default role, which every user holds (then the role criterion matches
+everyone). `kc_core::role_holders` and `member_groups` expand the criteria into the role and
+group sets storage filters by (`UserQuery::holding`, `member_of`, through
+`RoleRepository::containing` and the group tree); an expansion reaching more than 1000 roles or
+groups is refused as too broad (400 on `role` or `group`), as are unknown roles, groups,
+identity providers, organizations and components, more than 16 attribute filters and broken
+cursors. Keycloak's `GET /users` offers some of these filters as query parameters, with offsets
+and no effective-role or subtree queries.
 
 ## Initial access tokens
 
