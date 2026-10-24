@@ -57,9 +57,18 @@ fn document() -> Value {
     })
 }
 
-/// `document` with policies over its user and roles and permissions they select admins for.
+/// `document` with policies over its user and roles and permissions they select admins for,
+/// an identity provider with a mapper granting a role, and texts.
 fn governed() -> Value {
     let mut governed = document();
+    governed["localization"] = json!({"de": {"login-title": "Anmelden"}});
+    governed["identityProviders"] = json!([{
+        "alias": "corp", "displayName": "Corp", "firstBrokerLoginFlow": "browser",
+        "config": {"type": "oidc", "issuer": "https://idp.example", "clientId": "shop",
+                   "clientAuthentication": {"method": "client_secret_post", "secret": "upstream"}},
+        "mappers": {"readers": {"mapping": {"type": "claim_to_role", "claim": "groups",
+                                            "value": "readers", "role": {"name": "reader"}}}},
+    }]);
     governed["policies"] = json!([
         {"name": "auditors", "rule": {"users": ["jane"]}},
         {"name": "readers", "rule": {"roles": {"required": {"realm": ["reader"]}}}},
@@ -479,6 +488,19 @@ async fn exported_documents_import_into_equal_realms() {
             .is_some_and(|hash| hash.starts_with("$sha256$"))
     );
     assert_eq!(document["users"][0]["groups"], json!(["/staff/leads"]));
+    assert_eq!(document["localization"], governed()["localization"]);
+    let corp = &document["identityProviders"][0];
+    assert_eq!(
+        (&corp["firstBrokerLoginFlow"], &corp["mappers"]),
+        (
+            &governed()["identityProviders"][0]["firstBrokerLoginFlow"],
+            &governed()["identityProviders"][0]["mappers"]
+        )
+    );
+    assert_eq!(
+        corp["config"]["clientAuthentication"],
+        json!({"method": "client_secret_post", "secret": "upstream"})
+    );
 
     let imported = harness
         .post(&imports(""), &admin, renamed(&document, "outlet"))
@@ -496,6 +518,10 @@ async fn exported_documents_import_into_equal_realms() {
     assert_eq!(
         without_secrets.body["clients"][0]["authentication"],
         json!({"method": "client_secret"})
+    );
+    assert_eq!(
+        without_secrets.body["identityProviders"][0]["config"]["clientAuthentication"],
+        json!({"method": "client_secret_post"})
     );
     assert_eq!(without_secrets.body.get("users"), None);
 }

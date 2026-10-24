@@ -7,17 +7,20 @@ mod entities;
 mod ids;
 mod leftovers;
 mod names;
+mod providers;
 mod select;
 mod selection;
 mod steps;
+mod texts;
 mod written;
 
 use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
-    AdminPermissionId, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId, Credential,
-    Group, GroupId, PermissionName, PolicyId, PolicyName, Realm, RealmName, Role, RoleId, RoleName,
-    ScopeName, Secret, Timestamp, User, UserId, Username,
+    AdminPermissionId, Alias, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId,
+    Credential, Group, GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
+    IdentityProviderMapperId, Locale, LocalizedTexts, PermissionName, PolicyId, PolicyName, Realm,
+    RealmName, Role, RoleId, RoleName, ScopeName, Secret, Timestamp, User, UserId, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -49,8 +52,9 @@ pub enum ImportStrategy {
 pub enum Pruning {
     #[default]
     Keep,
-    /// Delete the client scopes, realm roles, clients, client roles, groups, policies and
-    /// permissions an import created; users and entities created otherwise always stay.
+    /// Delete the client scopes, realm roles, clients, client roles, groups, identity providers,
+    /// policies and permissions an import created; users, localized texts and entities created
+    /// otherwise always stay.
     DeleteImported,
 }
 
@@ -116,12 +120,20 @@ pub enum Step {
         user: UserId,
         group: GroupId,
     },
+    PutTexts(LocalizedTexts),
+    CreateIdentityProvider(Box<IdentityProvider>),
+    UpdateIdentityProvider(Box<IdentityProvider>),
+    DeleteIdpMapper(IdentityProviderMapperId),
+    CreateIdpMapper(IdentityProviderMapper),
+    UpdateIdpMapper(IdentityProviderMapper),
     CreatePolicy(Policy),
     UpdatePolicy(Policy),
     CreatePermission(AdminPermission),
     UpdatePermission(AdminPermission),
     DeletePermission(AdminPermissionId),
     DeletePolicy(PolicyId),
+    /// Also deletes its mappers and the accounts linked with it.
+    DeleteIdentityProvider(IdentityProviderId),
     /// Also deletes its subgroups.
     DeleteGroup(GroupId),
     /// Also deletes its roles and service account.
@@ -142,6 +154,10 @@ pub enum Entry {
     Realm {
         name: RealmName,
     },
+    /// The realm's texts of one locale.
+    Localization {
+        locale: Locale,
+    },
     ClientScope {
         name: ScopeName,
     },
@@ -158,6 +174,9 @@ pub enum Entry {
     },
     User {
         username: Username,
+    },
+    IdentityProvider {
+        alias: Alias,
     },
     Policy {
         name: PolicyName,

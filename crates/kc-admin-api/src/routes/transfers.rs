@@ -48,7 +48,8 @@ struct ExportParams {
     /// Include the realm's local users with their roles and group memberships.
     #[serde(default)]
     users: bool,
-    /// Include the hashes of client secrets and, with users, of passwords.
+    /// Include the hashes of client secrets and, with users, of passwords, and the secrets of
+    /// identity providers in plain text.
     #[serde(default)]
     secrets: bool,
 }
@@ -62,7 +63,7 @@ impl ExportParams {
                 Users::Omitted
             },
             secrets: if self.secrets {
-                Secrets::Hashed
+                Secrets::Included
             } else {
                 Secrets::Omitted
             },

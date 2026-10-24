@@ -232,11 +232,13 @@ impl KcRealmImport {
         Ok(RealmDocument {
             version: FormatVersion::V1,
             realm,
+            localization: BTreeMap::new(),
             client_scopes,
             roles,
             clients,
             groups,
             users,
+            identity_providers: Vec::new(),
             policies: Vec::new(),
             permissions: Vec::new(),
         })

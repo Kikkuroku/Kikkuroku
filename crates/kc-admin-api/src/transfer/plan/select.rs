@@ -37,10 +37,8 @@ impl<I> Default for Selected<I> {
     }
 }
 
-/// How the keys of a list are judged: by the realm's entities and the import strategy.
+/// How keys are judged: by the realm's entities and the import strategy.
 pub(super) struct Judge<'k, K> {
-    /// The field of the key within an item, e.g. `clientId`.
-    pub(super) key_member: &'static str,
     pub(super) exists: &'k dyn Fn(&K) -> bool,
     pub(super) entry: &'k dyn Fn(&K) -> Entry,
     pub(super) strategy: ImportStrategy,
@@ -64,13 +62,33 @@ impl<K> Judge<'_, K> {
             (ImportStrategy::Fail, true) => Verdict::Refuse(Invalid::Exists),
         }
     }
+
+    /// `item` imported, skipped, or refused at `refused_at`.
+    fn selected<I>(&self, key: &K, repeated: bool, item: I, refused_at: FieldPath) -> Selected<I> {
+        match self.verdict(key, repeated) {
+            Verdict::Import => Selected {
+                imported: vec![item],
+                ..Selected::default()
+            },
+            Verdict::Skip(entry) => Selected {
+                skipped: vec![entry],
+                ..Selected::default()
+            },
+            Verdict::Refuse(violation) => Selected {
+                errors: vec![Refused::new(refused_at, violation)],
+                ..Selected::default()
+            },
+        }
+    }
 }
 
 /// The items of the list at `field` the import writes, each with its field; items the realm
-/// holds are overwritten, skipped or refused by the strategy, and repeated keys are refused.
+/// holds are overwritten, skipped or refused by the strategy, and repeated keys are refused at
+/// the key's member within the item, `key_member` (e.g. `clientId`).
 pub(super) fn select<'a, T, K: Ord>(
     items: &'a [T],
     field: &FieldPath,
+    key_member: &str,
     key: impl Fn(&T) -> K,
     judge: &Judge<'_, K>,
 ) -> Selected<(FieldPath, &'a T)> {
@@ -87,20 +105,24 @@ pub(super) fn select<'a, T, K: Ord>(
         .enumerate()
         .map(|(index, (item, key))| {
             let at = field.index(index);
-            match judge.verdict(key, first[key] != index) {
-                Verdict::Import => Selected {
-                    imported: vec![(at, item)],
-                    ..Selected::default()
-                },
-                Verdict::Skip(entry) => Selected {
-                    skipped: vec![entry],
-                    ..Selected::default()
-                },
-                Verdict::Refuse(violation) => Selected {
-                    errors: vec![Refused::new(at.at(judge.key_member), violation)],
-                    ..Selected::default()
-                },
-            }
+            let refused_at = at.at(key_member);
+            judge.selected(key, first[key] != index, (at, item), refused_at)
+        })
+        .fold(Selected::default(), Selected::merge)
+}
+
+/// The entries of the map at `field` the import writes, each with its field; entries the realm
+/// holds are overwritten, skipped or refused by the strategy.
+pub(super) fn select_entries<'a, K: Ord + AsRef<str>, V>(
+    entries: &'a BTreeMap<K, V>,
+    field: &FieldPath,
+    judge: &Judge<'_, K>,
+) -> Selected<(FieldPath, &'a K, &'a V)> {
+    entries
+        .iter()
+        .map(|(key, value)| {
+            let at = field.at(key.as_ref());
+            judge.selected(key, false, (at.clone(), key, value), at)
         })
         .fold(Selected::default(), Selected::merge)
 }
@@ -143,12 +165,11 @@ pub(super) fn select_groups<'a>(
         path: display_path(path),
     };
     let judge = Judge {
-        key_member: member::NAME,
         exists: &exists,
         entry: &entry,
         strategy: scope.strategy,
     };
-    let level = select(groups, field, path_of, &judge);
+    let level = select(groups, field, member::NAME, path_of, &judge);
     let base = Selected {
         imported: Vec::new(),
         skipped: level.skipped,

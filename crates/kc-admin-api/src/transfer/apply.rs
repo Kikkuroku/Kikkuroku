@@ -65,6 +65,34 @@ impl Step {
                 tx.users().revoke_role(realm, user, role).await.map(drop)?;
             }
             Self::JoinGroup { user, group } => tx.users().join_group(realm, user, group).await?,
+            Self::PutTexts(texts) => tx.localizations().put(texts).await.map(drop)?,
+            Self::CreateIdentityProvider(provider) => {
+                tx.identity_providers().create(*provider).await.map(drop)?;
+            }
+            Self::UpdateIdentityProvider(provider) => {
+                tx.identity_providers().update(*provider).await.map(drop)?;
+            }
+            Self::DeleteIdpMapper(id) => {
+                tx.identity_provider_mappers()
+                    .delete(realm, id)
+                    .await
+                    .map(drop)?;
+            }
+            Self::CreateIdpMapper(mapper) => {
+                tx.identity_provider_mappers()
+                    .create(mapper)
+                    .await
+                    .map(drop)?;
+            }
+            Self::UpdateIdpMapper(mapper) => {
+                tx.identity_provider_mappers()
+                    .update(mapper)
+                    .await
+                    .map(drop)?;
+            }
+            Self::DeleteIdentityProvider(id) => {
+                tx.identity_providers().delete(realm, id).await.map(drop)?;
+            }
             Self::CreatePolicy(policy) => tx.policies().create(policy).await.map(drop)?,
             Self::UpdatePolicy(policy) => tx.policies().update(policy).await.map(drop)?,
             Self::CreatePermission(permission) => {

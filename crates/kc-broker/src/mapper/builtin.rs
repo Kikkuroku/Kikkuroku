@@ -95,11 +95,12 @@ mod tests {
     }
 
     fn mapper(provider: &IdentityProvider, mapping: IdpMapping) -> IdentityProviderMapper {
+        let id = IdentityProviderMapperId::generate();
         IdentityProviderMapper::new(
-            IdentityProviderMapperId::generate(),
+            id,
             TenantContext::new(provider.tenant_id).realm(provider.realm_id),
             provider.alias.clone(),
-            "m",
+            id.to_string().parse().unwrap(),
             mapping,
         )
     }

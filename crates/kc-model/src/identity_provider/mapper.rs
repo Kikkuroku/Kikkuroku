@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::SyncMode;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{IdentityProviderMapperId, RealmId, RoleId, TenantId};
-use crate::names::{Alias, AttributeName};
+use crate::names::{Alias, AttributeName, MapperName};
 use crate::protocol_mapper::{ClaimPath, CustomMapping};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,7 +12,8 @@ pub struct IdentityProviderMapper {
     pub tenant_id: TenantId,
     pub realm_id: RealmId,
     pub identity_provider: Alias,
-    pub name: String,
+    /// Unique within its provider.
+    pub name: MapperName,
     pub mapping: IdpMapping,
     /// `None`: the provider's sync mode.
     pub sync_mode: Option<SyncMode>,
@@ -24,7 +25,7 @@ impl IdentityProviderMapper {
         id: IdentityProviderMapperId,
         realm: RealmContext,
         identity_provider: Alias,
-        name: impl Into<String>,
+        name: MapperName,
         mapping: IdpMapping,
     ) -> Self {
         Self {
@@ -32,7 +33,7 @@ impl IdentityProviderMapper {
             tenant_id: realm.tenant_id(),
             realm_id: realm.realm_id(),
             identity_provider,
-            name: name.into(),
+            name,
             mapping,
             sync_mode: None,
         }

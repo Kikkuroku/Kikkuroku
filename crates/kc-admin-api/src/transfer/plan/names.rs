@@ -53,7 +53,7 @@ impl Names {
         .map(|roles| roles.into_iter().collect())
     }
 
-    fn role(&self, role: RoleRef, field: &FieldPath) -> Result<RoleId, Refused> {
+    pub(super) fn role(&self, role: RoleRef, field: &FieldPath) -> Result<RoleId, Refused> {
         let RoleRef { client, name } = role;
         let parameters = [
             Some(name.to_string()),

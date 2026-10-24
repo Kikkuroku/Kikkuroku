@@ -25,12 +25,13 @@ pub enum Users {
     Included,
 }
 
-/// Whether an export shows the hashes of client secrets and passwords.
+/// Whether an export shows secrets: client secrets and passwords hashed, the secrets the realm
+/// authenticates to identity providers with in plain text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Secrets {
     #[default]
     Omitted,
-    Hashed,
+    Included,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -39,10 +40,11 @@ pub struct ExportOptions {
     pub secrets: Secrets,
 }
 
-/// A protocol mapper referring to a role or client that no longer exists.
+/// A mapper referring to a role or client, or an identity provider referring to a flow, that no
+/// longer exists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DanglingReference {
-    /// The mapper, e.g. `clients/web/protocolMappers/audience`.
+    /// The mapper or provider, e.g. `clients/web/protocolMappers/audience`.
     pub at: String,
 }
 
@@ -110,17 +112,37 @@ pub fn export(
         contents.users.iter().map(|user| keys.user(user)).collect(),
         |user| user.username.clone(),
     );
+    let identity_providers = sorted(
+        contents
+            .identity_providers
+            .iter()
+            .map(|provider| {
+                let mappers = contents
+                    .idp_mappers
+                    .iter()
+                    .filter(|mapper| mapper.identity_provider == provider.alias);
+                keys.identity_provider(provider, mappers, options.secrets)
+            })
+            .collect::<Result<Vec<_>, _>>()?,
+        |provider| provider.alias.clone(),
+    );
     Ok(RealmDocument {
         version: FormatVersion::V1,
         realm: RealmRepresentation {
             id: None,
             ..RealmRepresentation::from(&contents.realm)
         },
+        localization: contents
+            .localization
+            .iter()
+            .map(|texts| (texts.locale.clone(), texts.texts.clone()))
+            .collect(),
         client_scopes,
         roles,
         clients,
         groups: keys.groups(&contents.groups, None),
         users,
+        identity_providers,
         policies: sorted(
             contents
                 .policies

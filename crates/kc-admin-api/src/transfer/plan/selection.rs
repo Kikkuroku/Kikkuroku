@@ -3,20 +3,24 @@ use std::collections::BTreeMap;
 use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Refusals, Validated, all, both};
 use kc_model::{
-    ClientId, ClientIdentifier, ClientScope, PermissionName, PolicyId, PolicyName, RealmId, Role,
-    RoleContainer, RoleName, ScopeName, UserId, Username,
+    Alias, ClientId, ClientIdentifier, ClientScope, Locale, LocalizedTexts, PermissionName,
+    PolicyId, PolicyName, RealmId, Role, RoleContainer, RoleName, ScopeName, StringMap, UserId,
+    Username,
 };
 
 use super::authz::acyclic;
 use super::entities::{Context, PlannedClient, PlannedGroup, PlannedUser};
 use super::leftovers::Leftovers;
 use super::names::Names;
-use super::select::{GroupInput, GroupScope, Judge, Selected, select, select_groups};
+use super::providers::PlannedProvider;
+use super::select::{
+    GroupInput, GroupScope, Judge, Selected, select, select_entries, select_groups,
+};
 use super::written::Written;
 use super::{Entry, ImportStrategy, ids};
 use crate::transfer::document::{
-    ClientDocument, ClientScopeDocument, PermissionDocument, PolicyDocument, RealmDocument,
-    RoleDocument, UserDocument,
+    ClientDocument, ClientScopeDocument, IdentityProviderDocument, PermissionDocument,
+    PolicyDocument, RealmDocument, RoleDocument, UserDocument,
 };
 use crate::transfer::snapshot::Snapshot;
 use crate::vocabulary::document as member;
@@ -33,6 +37,8 @@ pub(super) struct Selection<'a> {
     client_roles: Vec<Chosen<'a, RoleDocument>>,
     groups: Selected<GroupInput<'a>>,
     users: Chosen<'a, UserDocument>,
+    texts: Selected<(FieldPath, &'a Locale, &'a StringMap)>,
+    identity_providers: Chosen<'a, IdentityProviderDocument>,
     policies: Chosen<'a, PolicyDocument>,
     permissions: Chosen<'a, PermissionDocument>,
 }
@@ -44,6 +50,8 @@ pub(super) struct Built {
     pub(super) clients: Vec<PlannedClient>,
     pub(super) groups: Vec<PlannedGroup>,
     pub(super) users: Vec<PlannedUser>,
+    pub(super) texts: Vec<Written<LocalizedTexts>>,
+    pub(super) identity_providers: Vec<PlannedProvider>,
     pub(super) policies: Vec<Written<Policy>>,
     pub(super) permissions: Vec<Written<AdminPermission>>,
 }
@@ -79,6 +87,12 @@ impl<'a> Selection<'a> {
                 },
             ),
             users: select_users(&document.users, snapshot, strategy),
+            texts: select_texts(&document.localization, snapshot, strategy),
+            identity_providers: select_identity_providers(
+                &document.identity_providers,
+                snapshot,
+                strategy,
+            ),
             policies: select_policies(&document.policies, snapshot, strategy),
             permissions: select_permissions(&document.permissions, snapshot, strategy),
         };
@@ -103,6 +117,8 @@ impl<'a> Selection<'a> {
             )
             .chain(&self.groups.errors)
             .chain(&self.users.errors)
+            .chain(&self.texts.errors)
+            .chain(&self.identity_providers.errors)
             .chain(&self.policies.errors)
             .chain(&self.permissions.errors)
             .cloned()
@@ -117,6 +133,8 @@ impl<'a> Selection<'a> {
             .chain(&self.clients.skipped)
             .chain(&self.groups.skipped)
             .chain(&self.users.skipped)
+            .chain(&self.texts.skipped)
+            .chain(&self.identity_providers.skipped)
             .chain(&self.policies.skipped)
             .chain(&self.permissions.skipped)
             .cloned()
@@ -287,15 +305,28 @@ impl<'a> Selection<'a> {
             .imported
             .iter()
             .map(|(field, permission)| context.permission(field, permission)));
+        let texts = all(self
+            .texts
+            .imported
+            .iter()
+            .map(|(field, locale, texts)| context.texts(field, locale, texts)));
+        let identity_providers = all(self
+            .identity_providers
+            .imported
+            .iter()
+            .map(|(field, provider)| context.identity_provider(field, provider)));
         let ((scopes, roles), (clients, (groups, users))) =
             both(both(scopes, roles), both(clients, both(groups, users)))?;
-        let (policies, permissions) = both(policies, permissions)?;
+        let ((texts, identity_providers), (policies, permissions)) =
+            both(both(texts, identity_providers), both(policies, permissions))?;
         Ok(Built {
             scopes,
             roles,
             clients,
             groups,
             users,
+            texts,
+            identity_providers,
             policies,
             permissions,
         })
@@ -310,7 +341,6 @@ fn select_scopes<'a>(
     let exists = |name: &ScopeName| snapshot.scopes.contains_key(name);
     let entry = |name: &ScopeName| Entry::ClientScope { name: name.clone() };
     let judge = Judge {
-        key_member: member::NAME,
         exists: &exists,
         entry: &entry,
         strategy,
@@ -318,6 +348,7 @@ fn select_scopes<'a>(
     select(
         scopes,
         &FieldPath::member(member::CLIENT_SCOPES),
+        member::NAME,
         |scope| scope.name.clone(),
         &judge,
     )
@@ -334,7 +365,6 @@ fn select_realm_roles<'a>(
         name: name.clone(),
     };
     let judge = Judge {
-        key_member: member::NAME,
         exists: &exists,
         entry: &entry,
         strategy,
@@ -342,6 +372,7 @@ fn select_realm_roles<'a>(
     select(
         roles,
         &FieldPath::member(member::ROLES),
+        member::NAME,
         |role| role.name.clone(),
         &judge,
     )
@@ -357,7 +388,6 @@ fn select_clients<'a>(
         client_id: client_id.clone(),
     };
     let judge = Judge {
-        key_member: member::CLIENT_ID,
         exists: &exists,
         entry: &entry,
         strategy,
@@ -365,6 +395,7 @@ fn select_clients<'a>(
     select(
         clients,
         &FieldPath::member(member::CLIENTS),
+        member::CLIENT_ID,
         |client| client.client_id.clone(),
         &judge,
     )
@@ -385,7 +416,6 @@ fn select_client_roles<'a>(
         name: name.clone(),
     };
     let judge = Judge {
-        key_member: member::NAME,
         exists: &exists,
         entry: &entry,
         strategy,
@@ -393,6 +423,7 @@ fn select_client_roles<'a>(
     select(
         &client.roles,
         &field.at(member::ROLES),
+        member::NAME,
         |role| role.name.clone(),
         &judge,
     )
@@ -409,7 +440,6 @@ fn select_users<'a>(
         username: username.clone(),
     };
     let judge = Judge {
-        key_member: member::USERNAME,
         exists: &exists,
         entry: &entry,
         strategy: match strategy {
@@ -420,6 +450,7 @@ fn select_users<'a>(
     select(
         users,
         &FieldPath::member(member::USERS),
+        member::USERNAME,
         |user| user.username.clone(),
         &judge,
     )
@@ -433,7 +464,6 @@ fn select_policies<'a>(
     let exists = |name: &PolicyName| snapshot.policies.contains_key(name);
     let entry = |name: &PolicyName| Entry::Policy { name: name.clone() };
     let judge = Judge {
-        key_member: member::NAME,
         exists: &exists,
         entry: &entry,
         strategy,
@@ -441,6 +471,7 @@ fn select_policies<'a>(
     select(
         policies,
         &FieldPath::member(member::POLICIES),
+        member::NAME,
         |policy| policy.name.clone(),
         &judge,
     )
@@ -454,7 +485,6 @@ fn select_permissions<'a>(
     let exists = |name: &PermissionName| snapshot.permissions.contains_key(name);
     let entry = |name: &PermissionName| Entry::Permission { name: name.clone() };
     let judge = Judge {
-        key_member: member::NAME,
         exists: &exists,
         entry: &entry,
         strategy,
@@ -462,7 +492,52 @@ fn select_permissions<'a>(
     select(
         permissions,
         &FieldPath::member(member::PERMISSIONS),
+        member::NAME,
         |permission| permission.name.clone(),
+        &judge,
+    )
+}
+
+fn select_texts<'a>(
+    localization: &'a BTreeMap<Locale, StringMap>,
+    snapshot: &Snapshot,
+    strategy: ImportStrategy,
+) -> Selected<(FieldPath, &'a Locale, &'a StringMap)> {
+    let exists = |locale: &Locale| snapshot.localization.contains_key(locale);
+    let entry = |locale: &Locale| Entry::Localization {
+        locale: locale.clone(),
+    };
+    let judge = Judge {
+        exists: &exists,
+        entry: &entry,
+        strategy,
+    };
+    select_entries(
+        localization,
+        &FieldPath::member(member::LOCALIZATION),
+        &judge,
+    )
+}
+
+fn select_identity_providers<'a>(
+    providers: &'a [IdentityProviderDocument],
+    snapshot: &Snapshot,
+    strategy: ImportStrategy,
+) -> Chosen<'a, IdentityProviderDocument> {
+    let exists = |alias: &Alias| snapshot.identity_providers.contains_key(alias);
+    let entry = |alias: &Alias| Entry::IdentityProvider {
+        alias: alias.clone(),
+    };
+    let judge = Judge {
+        exists: &exists,
+        entry: &entry,
+        strategy,
+    };
+    select(
+        providers,
+        &FieldPath::member(member::IDENTITY_PROVIDERS),
+        member::ALIAS,
+        |provider| provider.alias.clone(),
         &judge,
     )
 }

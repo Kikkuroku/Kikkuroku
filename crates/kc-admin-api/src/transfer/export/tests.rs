@@ -3,8 +3,10 @@ use std::collections::BTreeMap;
 use kc_core::RealmBlueprint;
 use kc_model::vocabulary::management;
 use kc_model::{
-    HardcodedRole, MapperContainer, Mapping, ProtocolMapper, RealmId, RoleId, TenantContext,
-    TenantId, TokenTarget,
+    HardcodedRole, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
+    IdentityProviderMapperId, IdpHardcodedRole, IdpMapping, MapperContainer, Mapping,
+    OidcProviderConfig, ProtocolMapper, ProviderClientAuthentication, RealmId, RoleId, Secret,
+    TenantContext, TenantId, TokenTarget,
 };
 use serde_json::{Value, json};
 
@@ -30,6 +32,10 @@ fn contents() -> Contents {
         permissions: Vec::new(),
         usernames: BTreeMap::new(),
         organizations: BTreeMap::new(),
+        flows: BTreeMap::new(),
+        identity_providers: Vec::new(),
+        idp_mappers: Vec::new(),
+        localization: Vec::new(),
     }
 }
 
@@ -140,4 +146,65 @@ fn mappers_naming_missing_roles_refuse_the_export() {
         .collect();
     let error = export(&Contents { scopes, ..base }, ExportOptions::default()).unwrap_err();
     assert_eq!(error.at, "clientScopes/profile/protocolMappers/ghost");
+}
+
+#[test]
+fn identity_providers_show_their_secret_only_when_asked_and_need_their_mappers_roles() {
+    let base = contents();
+    let provider = IdentityProvider::new(
+        IdentityProviderId::generate(),
+        base.realm.context(),
+        "corp".parse().unwrap(),
+        OidcProviderConfig::new(
+            "https://idp.example",
+            "shop".parse().unwrap(),
+            ProviderClientAuthentication::ClientSecretBasic {
+                secret: Secret::new("upstream"),
+            },
+        )
+        .into(),
+    );
+    let mapper = IdentityProviderMapper::new(
+        IdentityProviderMapperId::generate(),
+        base.realm.context(),
+        provider.alias.clone(),
+        "readers".parse().unwrap(),
+        IdpMapping::HardcodedRole(IdpHardcodedRole {
+            role: base.roles[0].id,
+        }),
+    );
+    let contents = Contents {
+        identity_providers: vec![provider],
+        idp_mappers: vec![mapper.clone()],
+        ..base
+    };
+    let authentication = |options: ExportOptions| {
+        let document = serde_json::to_value(export(&contents, options).unwrap()).unwrap();
+        document["identityProviders"][0]["config"]["clientAuthentication"].clone()
+    };
+    assert_eq!(
+        authentication(ExportOptions::default()),
+        json!({"method": "client_secret_basic"})
+    );
+    let secrets = ExportOptions {
+        secrets: Secrets::Included,
+        ..ExportOptions::default()
+    };
+    assert_eq!(
+        authentication(secrets),
+        json!({"method": "client_secret_basic", "secret": "upstream"})
+    );
+
+    let ghost = IdentityProviderMapper {
+        mapping: IdpMapping::HardcodedRole(IdpHardcodedRole {
+            role: RoleId::generate(),
+        }),
+        ..mapper
+    };
+    let broken = Contents {
+        idp_mappers: vec![ghost],
+        ..contents
+    };
+    let error = export(&broken, ExportOptions::default()).unwrap_err();
+    assert_eq!(error.at, "identityProviders/corp/mappers/readers");
 }

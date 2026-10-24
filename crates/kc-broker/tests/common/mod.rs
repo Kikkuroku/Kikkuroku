@@ -139,13 +139,14 @@ impl Fixture {
 
     pub(crate) async fn mapper(&self, mapping: IdpMapping) -> IdentityProviderMapper {
         let tx = self.tx().await;
+        let id = IdentityProviderMapperId::generate();
         let mapper = tx
             .identity_provider_mappers()
             .create(IdentityProviderMapper::new(
-                IdentityProviderMapperId::generate(),
+                id,
                 self.realm.context(),
                 self.provider.alias.clone(),
-                "mapper",
+                id.to_string().parse().unwrap(),
                 mapping,
             ))
             .await

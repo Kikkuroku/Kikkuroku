@@ -4,9 +4,11 @@ use kc_model::authz::{
     ClientAccess, DecisionStrategy, Effect, GroupAccess, GroupReach, Logic, OrganizationAccess,
     RoleAccess, Targets, TimeWindow, UserAccess,
 };
+use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
-    Alias, Attributes, ClientIdentifier, GroupName, MapperName, PermissionName, PolicyName,
-    ProvidedSecret, RoleName, ScopeName, Secret, SecretHash, Username,
+    Alias, Attributes, ClientIdentifier, GroupName, Locale, LoginVisibility, MapperName,
+    PermissionName, PolicyName, ProvidedSecret, RoleName, ScopeName, Secret, SecretHash, StringMap,
+    SyncMode, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,8 +16,9 @@ use serde_json::Value;
 use url::Url;
 
 use crate::representation::{
-    ClientAuthenticationRepresentation, ConsentRepresentation, OidcRepresentation,
-    ProtocolMapperRepresentation, RealmRepresentation, ScopeBindingRepresentation,
+    ClientAuthenticationRepresentation, ConsentRepresentation, IdpMappingRepresentation,
+    OidcRepresentation, ProtocolMapperRepresentation, ProviderAuthenticationRepresentation,
+    ProviderConfigRepresentation, RealmRepresentation, ScopeBindingRepresentation,
     ScopeParameterRepresentation, yes,
 };
 
@@ -48,12 +51,15 @@ impl From<FormatVersion> for u32 {
 }
 
 /// A realm with what it holds. Entities refer to each other by natural keys (scope names,
-/// `clientId`s, role names, group paths, usernames), never by internal ids.
+/// `clientId`s, role names, group paths, usernames, aliases), never by internal ids.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RealmDocument {
     pub version: FormatVersion,
     pub realm: RealmRepresentation,
+    /// The realm's texts by locale and message key, replacing the built-in ones.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub localization: BTreeMap<Locale, StringMap>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub client_scopes: Vec<ClientScopeDocument>,
     /// Realm roles.
@@ -66,6 +72,9 @@ pub struct RealmDocument {
     pub groups: Vec<GroupDocument>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub users: Vec<UserDocument>,
+    /// Identity providers with their mappers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub identity_providers: Vec<IdentityProviderDocument>,
     /// Authorization policies.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub policies: Vec<PolicyDocument>,
@@ -333,6 +342,81 @@ pub struct PlainPassword {
     pub value: Secret,
     #[serde(default)]
     pub temporary: bool,
+}
+
+/// An identity provider with its mappers. Flows are named by alias; they are not part of
+/// documents, so the realm must hold them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdentityProviderDocument {
+    pub alias: Alias,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub trust_email: bool,
+    #[serde(default)]
+    pub store_token: bool,
+    #[serde(default)]
+    pub visibility: LoginVisibility,
+    #[serde(default)]
+    pub sync_mode: SyncMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_broker_login_flow: Option<Alias>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_broker_login_flow: Option<Alias>,
+    pub config: ProviderConfigRepresentation<ProviderAuthenticationDocument>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mappers: BTreeMap<MapperName, IdpMapperDocument>,
+}
+
+/// How the realm authenticates to an identity provider. Unlike the admin API's representation,
+/// a document carries the secret, in plain text as the provider takes it; without one, a
+/// provider the realm holds keeps its secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ProviderAuthenticationDocument {
+    ClientSecretBasic {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret: Option<Secret>,
+    },
+    ClientSecretPost {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret: Option<Secret>,
+    },
+    PrivateKeyJwt {
+        algorithm: SignatureAlgorithm,
+    },
+}
+
+impl From<ProviderAuthenticationDocument> for ProviderAuthenticationRepresentation {
+    fn from(document: ProviderAuthenticationDocument) -> Self {
+        let plain = |secret: Option<Secret>| secret.map(|secret| secret.expose().to_owned());
+        match document {
+            ProviderAuthenticationDocument::ClientSecretBasic { secret } => {
+                Self::ClientSecretBasic {
+                    secret: plain(secret),
+                }
+            }
+            ProviderAuthenticationDocument::ClientSecretPost { secret } => Self::ClientSecretPost {
+                secret: plain(secret),
+            },
+            ProviderAuthenticationDocument::PrivateKeyJwt { algorithm } => {
+                Self::PrivateKeyJwt { algorithm }
+            }
+        }
+    }
+}
+
+/// An identity provider mapper, named by its key; the role it grants by natural key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdpMapperDocument {
+    pub mapping: IdpMappingRepresentation<RoleRef>,
+    /// The provider's sync mode without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_mode: Option<SyncMode>,
 }
 
 /// An authorization policy; its rule names what it is about by natural key.

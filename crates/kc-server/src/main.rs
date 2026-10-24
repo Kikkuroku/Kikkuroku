@@ -72,7 +72,8 @@ struct ExportArgs {
     /// Include the realm's local users with their roles and group memberships.
     #[arg(long)]
     users: bool,
-    /// Include the hashes of client secrets and, with users, of passwords.
+    /// Include the hashes of client secrets and, with users, of passwords, and the secrets of
+    /// identity providers in plain text.
     #[arg(long)]
     secrets: bool,
     /// Where to write the document; standard output without it.
@@ -130,7 +131,7 @@ impl ExportArgs {
                 Users::Omitted
             },
             secrets: if self.secrets {
-                Secrets::Hashed
+                Secrets::Included
             } else {
                 Secrets::Omitted
             },

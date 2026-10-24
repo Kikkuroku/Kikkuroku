@@ -397,7 +397,8 @@ Needs: M8 (representations).
 
 - [ ] Format: versioned YAML/JSON document per realm on M8's representations; references by
       natural keys (client id, role name, group path, scope name), never internal ids — JSON
-      version 1 with client scopes, roles, clients, groups and users is done
+      version 1 with client scopes, roles, clients, groups, users, policies, permissions,
+      identity providers and localized texts is done
 - [ ] JSON Schema generated from the types (`schemars`), published with the docs
 - [ ] Export: configuration, optionally users (credential hashes, consents, links, memberships)
       streamed in pages; secrets excluded unless explicitly requested — configuration, users
@@ -580,7 +581,8 @@ logout follow.
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
 - [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import —
-      the admin API (IdPs, mappers, federated identities) is done
+      the admin API (IdPs, mappers, federated identities) and IdPs with their mappers in realm
+      documents are done
 - [ ] Login page: IdP buttons by `LoginVisibility`
 
 **Tests / docs**

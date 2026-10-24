@@ -1,6 +1,7 @@
 use kc_model::{ClientIdentifier, Group, Role};
 
 use super::entities::{PlannedPassword, PlannedServiceAccount, PlannedUser};
+use super::providers::PlannedProvider;
 use super::selection::Built;
 use super::written::{Outcome, Written};
 use super::{Entry, Step, display_path};
@@ -15,14 +16,20 @@ impl Built {
             };
             (written.outcome(), entry)
         };
-        self.scopes
+        self.texts
             .iter()
             .map(|written| {
+                let entry = Entry::Localization {
+                    locale: written.complete.locale.clone(),
+                };
+                (written.outcome(), entry)
+            })
+            .chain(self.scopes.iter().map(|written| {
                 let entry = Entry::ClientScope {
                     name: written.complete.name.clone(),
                 };
                 (written.outcome(), entry)
-            })
+            }))
             .chain(self.roles.iter().map(|written| role(None, written)))
             .chain(self.clients.iter().flat_map(|planned| {
                 let client_id = &planned.client.complete.client_id;
@@ -48,6 +55,12 @@ impl Built {
                 };
                 (Outcome::Created, entry)
             }))
+            .chain(self.identity_providers.iter().map(|planned| {
+                let entry = Entry::IdentityProvider {
+                    alias: planned.provider.complete.alias.clone(),
+                };
+                (planned.outcome(), entry)
+            }))
             .chain(self.policies.iter().map(|written| {
                 let entry = Entry::Policy {
                     name: written.complete.name.clone(),
@@ -63,19 +76,26 @@ impl Built {
             .collect()
     }
 
-    /// The changes in dependency order: entities before what refers to them, roles before
-    /// their composites and the scope mappings naming them, groups parents first, policies
-    /// and permissions last, aggregates linked once every policy exists.
+    /// The changes in dependency order: texts, then entities before what refers to them, roles
+    /// before their composites and the scope mappings and mappers naming them, groups parents
+    /// first, policies and permissions last, aggregates linked once every policy exists.
     pub(super) fn steps(self) -> Vec<Step> {
         let creations = self.creations();
         let links = self.links();
         let Self {
             groups,
             users,
+            texts,
+            identity_providers,
             policies,
             permissions,
             ..
         } = self;
+        let texts = texts
+            .iter()
+            .filter_map(|written| written.creation().or_else(|| written.update()))
+            .map(Step::PutTexts);
+        let providers = identity_providers.iter().flat_map(PlannedProvider::steps);
         let new_policies = policies
             .iter()
             .filter_map(Written::creation)
@@ -91,8 +111,8 @@ impl Built {
                 .into_iter()
                 .chain(written.update().map(Step::UpdatePermission))
         });
-        creations
-            .into_iter()
+        texts
+            .chain(creations)
             .chain(links)
             .chain(
                 groups
@@ -100,6 +120,7 @@ impl Built {
                     .flat_map(|planned| group_steps(&planned.group)),
             )
             .chain(users.into_iter().flat_map(user_steps))
+            .chain(providers)
             .chain(new_policies)
             .chain(linked_policies)
             .chain(permissions)

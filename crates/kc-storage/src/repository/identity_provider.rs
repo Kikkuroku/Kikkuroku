@@ -35,6 +35,7 @@ pub trait IdentityProviderRepository: Send + Sync {
     async fn delete(&self, realm: RealmContext, id: IdentityProviderId) -> StorageResult<bool>;
 }
 
+/// Mapper names are unique within their provider: a repeated one is a `Duplicate`.
 #[async_trait]
 pub trait IdentityProviderMapperRepository: Send + Sync {
     async fn create(&self, mapper: IdentityProviderMapper)
