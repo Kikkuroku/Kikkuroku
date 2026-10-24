@@ -67,6 +67,10 @@ impl Leftovers {
         !self.groups.contains_key(path)
     }
 
+    pub(super) fn keeps_identity_provider(&self, alias: &Alias) -> bool {
+        !self.identity_providers.contains_key(alias)
+    }
+
     pub(super) fn keeps_policy(&self, name: &PolicyName) -> bool {
         !self.policies.contains_key(name)
     }

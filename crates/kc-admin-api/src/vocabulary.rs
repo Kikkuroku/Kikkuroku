@@ -428,6 +428,8 @@ pub mod document {
     pub const FIRST_BROKER_LOGIN_FLOW: &str = "firstBrokerLoginFlow";
     pub const POST_BROKER_LOGIN_FLOW: &str = "postBrokerLoginFlow";
     pub const LOCALIZATION: &str = "localization";
+    pub const FEDERATED_IDENTITIES: &str = "federatedIdentities";
+    pub const CONSENTS: &str = "consents";
 }
 
 /// Names the ids of imported entities are derived from, below their realm, client, parent group

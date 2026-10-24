@@ -65,6 +65,8 @@ impl Step {
                 tx.users().revoke_role(realm, user, role).await.map(drop)?;
             }
             Self::JoinGroup { user, group } => tx.users().join_group(realm, user, group).await?,
+            Self::LinkIdentity(link) => tx.federated_identities().create(link).await.map(drop)?,
+            Self::GrantConsent(consent) => tx.user_consents().create(consent).await.map(drop)?,
             Self::PutTexts(texts) => tx.localizations().put(texts).await.map(drop)?,
             Self::CreateIdentityProvider(provider) => {
                 tx.identity_providers().create(*provider).await.map(drop)?;

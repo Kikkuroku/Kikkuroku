@@ -78,7 +78,8 @@ impl Built {
 
     /// The changes in dependency order: texts, then entities before what refers to them, roles
     /// before their composites and the scope mappings and mappers naming them, groups parents
-    /// first, policies and permissions last, aggregates linked once every policy exists.
+    /// first, identity providers before the users linked with them, policies and permissions
+    /// last, aggregates linked once every policy exists.
     pub(super) fn steps(self) -> Vec<Step> {
         let creations = self.creations();
         let links = self.links();
@@ -119,8 +120,8 @@ impl Built {
                     .iter()
                     .flat_map(|planned| group_steps(&planned.group)),
             )
-            .chain(users.into_iter().flat_map(user_steps))
             .chain(providers)
+            .chain(users.into_iter().flat_map(user_steps))
             .chain(new_policies)
             .chain(linked_policies)
             .chain(permissions)
@@ -246,4 +247,6 @@ fn user_steps(planned: PlannedUser) -> impl Iterator<Item = Step> {
                 .into_iter()
                 .map(move |group| Step::JoinGroup { user, group }),
         )
+        .chain(planned.links.into_iter().map(Step::LinkIdentity))
+        .chain(planned.consents.into_iter().map(Step::GrantConsent))
 }

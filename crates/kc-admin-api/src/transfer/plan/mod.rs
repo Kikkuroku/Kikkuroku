@@ -18,9 +18,10 @@ use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
     AdminPermissionId, Alias, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId,
-    Credential, Group, GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
-    IdentityProviderMapperId, Locale, LocalizedTexts, PermissionName, PolicyId, PolicyName, Realm,
-    RealmName, Role, RoleId, RoleName, ScopeName, Secret, Timestamp, User, UserId, Username,
+    Credential, FederatedIdentity, Group, GroupId, IdentityProvider, IdentityProviderId,
+    IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts, PermissionName,
+    PolicyId, PolicyName, Realm, RealmName, Role, RoleId, RoleName, ScopeName, Secret, Timestamp,
+    User, UserConsent, UserId, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -120,6 +121,8 @@ pub enum Step {
         user: UserId,
         group: GroupId,
     },
+    LinkIdentity(FederatedIdentity),
+    GrantConsent(UserConsent),
     PutTexts(LocalizedTexts),
     CreateIdentityProvider(Box<IdentityProvider>),
     UpdateIdentityProvider(Box<IdentityProvider>),

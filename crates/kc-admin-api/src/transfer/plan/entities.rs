@@ -7,9 +7,9 @@ use kc_model::validation::{FieldPath, Refusals, Refused, Validated, all, both, v
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     Alias, Client, ClientAuthentication, ClientScope, ClientScopeId, ClientSecret, Credential,
-    CredentialData, GrantType, Group, GroupId, Invalid, MapperContainer, RealmContext, Role,
-    RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret, Timestamp, User,
-    UserId,
+    CredentialData, FederatedIdentity, GrantType, Group, GroupId, Invalid, MapperContainer,
+    RealmContext, Role, RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret,
+    Timestamp, User, UserConsent, UserId,
 };
 
 use super::ids;
@@ -17,8 +17,8 @@ use super::names::Names;
 use super::select::GroupInput;
 use super::written::{Outcome, Written};
 use crate::representation::{
-    ClientRepresentation, ClientScopeRepresentation, GroupRepresentation, RoleRepresentation,
-    UserRepresentation,
+    ClientRepresentation, ClientScopeRepresentation, FederatedIdentityRepresentation,
+    GroupRepresentation, RoleRepresentation, UserRepresentation,
 };
 use crate::transfer::document::{
     ClientDocument, ClientScopeDocument, HashedPassword, PasswordDocument, PlainPassword,
@@ -103,6 +103,8 @@ pub(super) struct PlannedUser {
     pub(super) password: Option<PlannedPassword>,
     pub(super) roles: BTreeSet<RoleId>,
     pub(super) groups: BTreeSet<GroupId>,
+    pub(super) links: Vec<FederatedIdentity>,
+    pub(super) consents: Vec<UserConsent>,
 }
 
 impl Context<'_> {
@@ -394,13 +396,58 @@ impl Context<'_> {
             .groups
             .iter()
             .map(|raw| self.names.group_at(raw, &groups_field)));
-        let ((user, password), (roles, groups)) = both(both(user, password), both(roles, groups))?;
+        let links = self.links(&field.at(member::FEDERATED_IDENTITIES), id, document);
+        let consents = self.consents(&field.at(member::CONSENTS), id, document);
+        let (((user, password), (roles, groups)), (links, consents)) = both(
+            both(both(user, password), both(roles, groups)),
+            both(links, consents),
+        )?;
         Ok(PlannedUser {
             user,
             password,
             roles,
             groups: groups.into_iter().collect(),
+            links,
+            consents,
         })
+    }
+
+    /// The links of the user `id` to its accounts at identity providers.
+    fn links(
+        &self,
+        field: &FieldPath,
+        id: UserId,
+        document: &UserDocument,
+    ) -> Validated<Vec<FederatedIdentity>> {
+        all(document.federated_identities.iter().map(|(alias, link)| {
+            let at = field.at(alias.as_str());
+            self.names.identity_provider(alias, &at).and_then(|alias| {
+                FederatedIdentityRepresentation {
+                    identity_provider: None,
+                    user_id: link.user_id.clone(),
+                    user_name: link.user_name.clone(),
+                }
+                .link(self.realm(), id, alias)
+                .map_err(|errors| within(&at, errors))
+            })
+        }))
+    }
+
+    /// The consents of the user `id`, granted at the time of the import.
+    fn consents(
+        &self,
+        field: &FieldPath,
+        id: UserId,
+        document: &UserDocument,
+    ) -> Validated<Vec<UserConsent>> {
+        all(document.consents.iter().map(|(client, scopes)| {
+            let at = field.at(client.as_str());
+            let client = self.names.client_at(client, &at);
+            let scopes = all(scopes.iter().map(|scope| self.names.scope(scope, &at)));
+            both(client, scopes).map(|(client, scopes)| {
+                UserConsent::new(self.realm(), id, client, self.now).granting(scopes, self.now)
+            })
+        }))
     }
 }
 

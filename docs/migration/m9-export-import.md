@@ -33,7 +33,8 @@ schema for its `RealmRepresentation` files.
 texts, client scopes, realm roles, clients with their roles, mappers, scope mappings, client
 scopes by name and service account roles, the group tree, identity providers with their mappers,
 policies and permissions. `?users=true` adds the local users (no service accounts, no users of
-user storage) with their direct roles, groups and required actions; `?secrets=true` adds the
+user storage) with their direct roles, groups, required actions, linked accounts
+(`federatedIdentities`) and consents; `?secrets=true` adds the
 hashes of client secrets (`{"secret": {"hash"}}`) and, with users, of passwords, and the secrets
 the realm authenticates to identity providers with, in plain text, as the server needs them to
 call the provider. Every list is sorted by natural key, so documents diff well in git.
@@ -143,6 +144,14 @@ Rules:
   they hold.
 - Users are matched by `username`; in realms using e-mails as usernames a clash shows up as a
   conflict when the import is applied.
+- A user's `federatedIdentities` link it to its accounts at identity providers, by provider
+  alias (the document's or the realm's): `{"corp": {"userId": "<subject>", "userName"?}}`, as
+  `PUT …/users/{user}/federated-identities/{alias}` takes them. An account linked to another
+  user shows up as a conflict when the import is applied. Stored brokered tokens are not part of
+  documents.
+- A user's `consents` name the client scopes granted to each client, by `clientId` and scope
+  name (`{"web": ["billing"]}`); they are granted at the time of the import. Like roles and
+  memberships, links and consents come only with users the import creates.
 
 ## Command line and startup import
 
@@ -168,8 +177,8 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 
 ## Not done yet
 
-YAML documents, users exported and imported in pages, users' consents,
-federated identities and second factors, realm settings beyond `RealmRepresentation` (and the
+YAML documents, users exported and imported in pages, users' second factors, realm settings
+beyond `RealmRepresentation` (and the
 realm's default client scopes), flows, organizations (with their links to identity providers),
 tenant export, and the compatibility profile's `partialImport` and `partial-export` on top of
 `imports` and `document`.

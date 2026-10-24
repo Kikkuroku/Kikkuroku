@@ -27,6 +27,7 @@ pub(super) struct Names {
     pub(super) users: BTreeMap<Username, UserId>,
     pub(super) organizations: BTreeMap<Alias, OrganizationId>,
     pub(super) policies: BTreeMap<PolicyName, PolicyId>,
+    pub(super) identity_providers: BTreeSet<Alias>,
 }
 
 /// The ids `keys` name in `names`, or an error on `field` for every unknown one.
@@ -69,6 +70,27 @@ impl Names {
         self.clients.get(client).copied().ok_or_else(|| {
             Refused::new(field, unknown(EntityKind::Client)).with_parameters([client.to_string()])
         })
+    }
+
+    /// `alias`, unless no provider has it.
+    pub(super) fn identity_provider(&self, alias: &Alias, field: &FieldPath) -> Validated<Alias> {
+        if self.identity_providers.contains(alias) {
+            Ok(alias.clone())
+        } else {
+            Err(vec![
+                Refused::new(field, unknown(EntityKind::IdentityProvider))
+                    .with_parameters([alias.to_string()]),
+            ])
+        }
+    }
+
+    /// The client `client` names, or an error on `field`.
+    pub(super) fn client_at(
+        &self,
+        client: &ClientIdentifier,
+        field: &FieldPath,
+    ) -> Validated<ClientId> {
+        self.client(client, field).map_err(|error| vec![error])
     }
 
     pub(super) fn scope(&self, scope: &ScopeName, field: &FieldPath) -> Validated<ClientScopeId> {

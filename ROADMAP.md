@@ -402,8 +402,8 @@ Needs: M8 (representations).
 - [x] JSON Schema generated from the types (`schemars`), published with the docs
 - [ ] Export: configuration, optionally users (credential hashes, consents, links, memberships)
       streamed in pages; secrets excluded unless explicitly requested — configuration, users
-      with password hashes, roles and memberships, and secret hashes on request are done;
-      consents, links and paging are not
+      with password hashes, roles, memberships, linked accounts and consents, and secrets on
+      request are done; paging is not
 - [x] Import planning (pure): parse → resolve references → plan of creates/updates/deletes;
       dry run prints the plan
 - [ ] Import apply: configuration in one transaction, users in batches; strategies fail / skip /

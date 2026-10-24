@@ -15,9 +15,9 @@ use serde::Serialize;
 
 pub use self::apply::{Target, apply};
 pub use self::document::{
-    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FormatVersion,
-    GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret,
-    IdentityProviderDocument, IdpMapperDocument, MapperDocument, PasswordDocument,
+    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FederatedIdentityDocument,
+    FormatVersion, GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword,
+    HashedSecret, IdentityProviderDocument, IdpMapperDocument, MapperDocument, PasswordDocument,
     PermissionDocument, PlainPassword, PolicyDocument, ProviderAuthenticationDocument,
     RealmDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument, UserDocument,
 };
