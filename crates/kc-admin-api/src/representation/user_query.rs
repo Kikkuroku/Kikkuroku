@@ -35,9 +35,9 @@ pub struct UserCriteria {
     /// Include service accounts.
     #[serde(default)]
     pub service_accounts: bool,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<RoleCriterion>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<GroupCriterion>,
     /// Linked to the identity provider with this alias.
     #[serde(default)]
@@ -45,7 +45,7 @@ pub struct UserCriteria {
     #[serde(default)]
     pub organization: Option<OrganizationId>,
     /// Holds a credential of this kind.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<CredentialKind>,
     /// Imported from this user storage component.
     #[serde(default)]

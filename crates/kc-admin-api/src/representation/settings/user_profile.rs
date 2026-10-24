@@ -38,7 +38,7 @@ pub struct AttributeRepresentation {
     #[serde(default)]
     pub multivalued: bool,
     /// Unset: optional.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required: Option<RequirementRepresentation>,
     #[serde(default)]
     pub permissions: PermissionsRepresentation,

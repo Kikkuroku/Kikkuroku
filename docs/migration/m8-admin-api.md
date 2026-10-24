@@ -551,9 +551,21 @@ token (Swagger UI's "Authorize").
   cannot drift apart. Paths keep the router's captures (`{*path}` becomes `{path}`); captures
   holding ids are UUIDs.
 - Schemas are JSON Schema 2020-12, OpenAPI 3.1's own dialect, derived with `schemars` from the
-  serde types themselves (renames, tags, defaults and `deny_unknown_fields` included); tagged
-  enums are `oneOf` with a `const` tag, optional members `["…", "null"]`. Every operation can
-  answer `4XX` with the `Problem` of the errors section.
+  serde types themselves (renames, tags, defaults and `deny_unknown_fields` included), then
+  shaped for client generators (`openapi/shape.rs`):
+  - enums of strings are closed `enum`s, their values' descriptions listed in the schema's;
+  - unions tagged by a member (`type`, `method`, `kind`, …) are `oneOf` of named schemas, one per
+    variant (`IdpMappingRoleIdHardcodedRole`), with a `discriminator` mapping the tag's values to
+    them; unions keyed by their variant (`{"users": …}`, `"all"` or `{"only": …}` of policy
+    rules, grants and targets) stay `oneOf` without one, each alternative holding a single
+    required member;
+  - no `anyOf`: optional members and parameters holding references are absent rather than
+    `null` (the server never writes `null` for them), optional scalars may be `["…", "null"]`,
+    required members holding a reference that may be `null` are `oneOf` of it and `null`;
+  - generic types carry their arguments in their names (`TargetsUserId`, `Paged…`).
+  Every operation answers `4XX` and `5XX` with the one `Problem` schema of the errors section.
+  The document describes the native API the server compiled; the Keycloak compatibility profile
+  (`keycloak-compat`) is Keycloak's own API and not part of it.
 - The document is not committed: it is generated from the code, served by the server,
   printed by `cargo run -q -p kc-admin-api --example openapi` and attached to releases. Tests check that every schema
   reference resolves, that every operation declares its path parameters, a summary and a
@@ -688,4 +700,4 @@ they touch instead of landing in the system tenant.
 - Client scope bindings by name, session listings and counts per client,
   descriptions of providers' configuration, imported keys,
   event queries.
-- OpenAPI shaped for client generation; listings by permission besides user queries.
+- Listings by permission besides user queries.
