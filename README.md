@@ -90,6 +90,9 @@ configuration as the server:
 ```sh
 cargo run -p kc-server -- export --tenant system --realm master --users --file master.json
 cargo run -p kc-server -- import --tenant acme --file shop.json --strategy overwrite --dry-run
+# their JSON Schema, for editors ("$schema" in a document) and validators; generated, not
+# committed, and also served next to the OpenAPI document
+cargo run -q -p kc-server -- schema > realm-document.schema.json
 # at startup: <directory>/<tenant>/*.json, existing realms skipped or converged
 KC_IMPORT__DIRECTORY=/etc/kc/realms KC_IMPORT__EXISTING=converge cargo run -p kc-server
 ```

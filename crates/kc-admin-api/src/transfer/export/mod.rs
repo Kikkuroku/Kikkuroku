@@ -127,6 +127,7 @@ pub fn export(
         |provider| provider.alias.clone(),
     );
     Ok(RealmDocument {
+        schema: None,
         version: FormatVersion::V1,
         realm: RealmRepresentation {
             id: None,

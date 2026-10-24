@@ -9,7 +9,7 @@ use chrono::Utc;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use futures::future::OptionFuture;
 use kc_admin_api::transfer::{
-    ExportOptions, ImportPolicy, ImportStrategy, Pruning, Run, Secrets, Users,
+    ExportOptions, ImportPolicy, ImportStrategy, Pruning, Run, Secrets, Users, document_schema,
 };
 use kc_server::bootstrap::bootstrap;
 use kc_server::telemetry::{Metrics, init_tracing};
@@ -40,6 +40,8 @@ enum Command {
     Import(ImportArgs),
     /// Write a realm as a realm document.
     Export(ExportArgs),
+    /// Print the JSON Schema of realm documents.
+    Schema,
 }
 
 #[derive(Debug, Args)]
@@ -146,7 +148,7 @@ fn main() -> ExitCode {
         .and_then(|config| {
             let (writer, _guard) = match command {
                 Command::Serve => tracing_appender::non_blocking(io::stdout()),
-                Command::Import(_) | Command::Export(_) => {
+                Command::Import(_) | Command::Export(_) | Command::Schema => {
                     tracing_appender::non_blocking(io::stderr())
                 }
             };
@@ -169,6 +171,7 @@ async fn run(config: ServerConfig, writer: NonBlocking, command: Command) -> Res
         Command::Serve => serve(config).await,
         Command::Import(args) => import(config, args).await,
         Command::Export(args) => export(config, args).await,
+        Command::Schema => print(&document_schema()).await,
     };
     tracing.shutdown().await?;
     done
