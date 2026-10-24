@@ -208,3 +208,65 @@ async fn only_operators_manage_tenants() {
         "tenants are managed through the system tenant only"
     );
 }
+
+#[tokio::test]
+async fn operators_give_tenants_their_own_domains() {
+    let harness = Harness::new().await;
+    let operator = operator(&harness, &[role::MANAGE_TENANTS]).await;
+    harness.add_realm(TENANT, ADMIN_REALM).await;
+    let before = harness
+        .token(TENANT, ADMIN_REALM, &[role::REALM_ADMIN])
+        .await;
+    let acme = tenants(&format!("/{TENANT}"));
+    let realms = format!("/t/{TENANT}/admin/v1/realms");
+
+    let domains = json!({"canonical": "login.acme.example",
+                         "aliases": {"acme.example": "redirect", "old.acme.example": "serve"}});
+    let updated = harness
+        .put(
+            &acme,
+            &operator,
+            json!({"name": TENANT, "domains": domains}),
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body["domains"], domains);
+    assert_eq!(
+        harness.get(&realms, &before).await.status,
+        StatusCode::UNAUTHORIZED,
+        "tokens of the old issuer no longer fit"
+    );
+    let after = harness
+        .token(TENANT, ADMIN_REALM, &[role::REALM_ADMIN])
+        .await;
+    assert_eq!(harness.get(&realms, &after).await.status, StatusCode::OK);
+
+    let refused = [
+        json!({"canonical": "auth.test"}),
+        json!({"aliases": {"acme.example": "redirect"}}),
+    ];
+    for domains in refused {
+        let response = harness
+            .put(
+                &acme,
+                &operator,
+                json!({"name": TENANT, "domains": domains}),
+            )
+            .await;
+        assert_eq!(
+            response.status,
+            StatusCode::BAD_REQUEST,
+            "{}",
+            response.body
+        );
+        assert_eq!(response.fields(), ["domains"]);
+    }
+    let taken = harness
+        .post(
+            &tenants(""),
+            &operator,
+            json!({"name": "newco", "domains": {"aliases": {"old.acme.example": "serve"}}}),
+        )
+        .await;
+    assert_eq!(taken.status, StatusCode::CONFLICT, "{}", taken.body);
+}

@@ -67,7 +67,9 @@ pub use self::role::RoleRepresentation;
 pub use self::session::{
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
 };
-pub use self::tenant::{NewTenant, TenantAdmin, TenantRepresentation};
+pub use self::tenant::{
+    AliasModeRepresentation, DomainsRepresentation, NewTenant, TenantAdmin, TenantRepresentation,
+};
 pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
     PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,

@@ -68,6 +68,7 @@ macro_rules! conformance_tests {
     (@all $store:tt) => {
         $crate::conformance_tests!(@each $store;
             tenant_crud,
+            tenant_domains,
             tenant_isolation,
             commit_and_rollback,
             concurrent_writers_conflict,

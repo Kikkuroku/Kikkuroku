@@ -11,7 +11,7 @@ use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::Dispatch;
 use kc_model::{
     AdminEvent, AdminOperation, AdminResource, EventId, OrganizationId, Realm, RealmContext,
-    RealmName, Tenant, TenantName, Timestamp,
+    RealmName, Tenant, Timestamp,
 };
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -201,7 +201,7 @@ impl From<Installation> for Tenant {
 /// A request allowed to perform `P` on the scope `S`, with a transaction of its tenant.
 struct Authorized<S> {
     state: AdminState,
-    tenant: TenantName,
+    tenant: Tenant,
     scope: S,
     tx: Box<dyn TenantTransaction>,
     actor: AdminActor,
@@ -216,9 +216,9 @@ async fn authorized<P: Permission, S: Scope>(
         .await
         .map_err(|_| AdminError::not_found())?;
     let host = parts.headers.get(HOST).and_then(|host| host.to_str().ok());
-    let tenant_name = state
+    let address = state
         .tenancy()
-        .tenant_name(host, &params)
+        .tenant_address(host, &params)
         .ok_or_else(AdminError::not_found)?;
     let issuing_realm =
         S::issuing_realm(&params, state.tenancy()).ok_or_else(AdminError::not_found)?;
@@ -228,15 +228,13 @@ async fn authorized<P: Permission, S: Scope>(
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(address)| address.ip());
     let now = Utc::now();
+    let tenant = state.enabled_tenant(&address).await?;
     let addressed = Addressed {
-        tenant: &tenant_name,
+        tenant: tenant.as_ref(),
         realm: &issuing_realm,
     };
     let actor = authenticate(state, addressed, token, now, ip_address).await?;
-    let tenant = state
-        .enabled_tenant(&tenant_name)
-        .await?
-        .ok_or_else(AdminError::not_found)?;
+    let tenant = tenant.ok_or_else(AdminError::not_found)?;
     let tx = state.store().begin(tenant.context()).await?;
     let scope = S::load(tx.as_ref(), &tenant, &params, state.tenancy()).await?;
     let target = P::TARGET.resolve(scope.target(), &params)?;
@@ -248,7 +246,7 @@ async fn authorized<P: Permission, S: Scope>(
     .await?;
     Ok(Authorized {
         state: state.clone(),
-        tenant: tenant_name,
+        tenant,
         scope,
         tx,
         actor,
@@ -260,7 +258,7 @@ async fn authorized<P: Permission, S: Scope>(
 /// transaction bound to the realm's tenant.
 pub(crate) struct AdminRequest<P> {
     pub(crate) state: AdminState,
-    pub(crate) tenant: TenantName,
+    pub(crate) tenant: Tenant,
     /// May be disabled: admins manage disabled realms too.
     pub(crate) realm: Realm,
     pub(crate) tx: Box<dyn TenantTransaction>,

@@ -1,4 +1,6 @@
-use kc_model::{Realm, RealmId, Tenant, TenantId, User, UserId};
+use std::collections::BTreeMap;
+
+use kc_model::{AliasMode, Realm, RealmId, Tenant, TenantDomains, TenantId, User, UserId};
 
 use super::{Fixture, assert_kind, at, create_tenant, parse};
 use crate::{ErrorKind, Page, Store};
@@ -56,6 +58,89 @@ pub async fn tenant_crud(store: &dyn Store) {
     sys.commit().await.unwrap();
 
     assert_kind(store.begin(acme.context()).await, ErrorKind::NotFound);
+}
+
+pub async fn tenant_domains(store: &dyn Store) {
+    let acme = create_tenant(store, "acme").await;
+    let globex = create_tenant(store, "globex").await;
+    let domains = TenantDomains::new(
+        Some(parse("login.acme.example")),
+        BTreeMap::from([
+            (parse("acme.example"), AliasMode::Redirect),
+            (parse("old.acme.example"), AliasMode::Serve),
+        ]),
+    )
+    .unwrap();
+
+    let sys = store.begin_system().await.unwrap();
+    let tenants = sys.tenants();
+    let stored = tenants
+        .update(acme.clone().with_domains(domains.clone()))
+        .await
+        .unwrap();
+    assert_eq!(stored.domains, domains);
+    for host in ["login.acme.example", "acme.example", "old.acme.example"] {
+        assert_eq!(
+            tenants
+                .get_by_domain(&parse(host))
+                .await
+                .unwrap()
+                .map(|t| t.id),
+            Some(acme.id),
+            "{host}"
+        );
+    }
+    assert_eq!(
+        tenants.get_by_name(&parse("acme")).await.unwrap(),
+        Some(stored.clone())
+    );
+    let taken = TenantDomains::new(
+        None,
+        BTreeMap::from([(parse("acme.example"), AliasMode::Serve)]),
+    )
+    .unwrap();
+    assert_kind(
+        tenants
+            .update(globex.clone().with_domains(taken.clone()))
+            .await,
+        ErrorKind::Duplicate,
+    );
+    assert_kind(
+        tenants
+            .create(Tenant::new(TenantId::generate(), parse("initech"), at()).with_domains(taken))
+            .await,
+        ErrorKind::Duplicate,
+    );
+    let moved = TenantDomains::new(Some(parse("acme.example")), BTreeMap::new()).unwrap();
+    tenants.update(stored.with_domains(moved)).await.unwrap();
+    assert!(
+        tenants
+            .get_by_domain(&parse("old.acme.example"))
+            .await
+            .unwrap()
+            .is_none(),
+        "replaced domains are released"
+    );
+    sys.commit().await.unwrap();
+
+    let sys = store.begin_system().await.unwrap();
+    assert_eq!(
+        sys.tenants()
+            .get_by_domain(&parse("acme.example"))
+            .await
+            .unwrap()
+            .map(|t| t.domains.canonical().cloned()),
+        Some(Some(parse("acme.example")))
+    );
+    assert!(sys.tenants().delete(acme.id).await.unwrap());
+    assert!(
+        sys.tenants()
+            .get_by_domain(&parse("acme.example"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    sys.commit().await.unwrap();
 }
 
 pub async fn tenant_isolation(store: &dyn Store) {

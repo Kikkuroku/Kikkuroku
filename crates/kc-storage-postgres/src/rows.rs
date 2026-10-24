@@ -128,7 +128,7 @@ pub(crate) fn ensure(condition: bool, violation: impl FnOnce() -> StorageError) 
     condition.then_some(()).ok_or_else(|| violation().into())
 }
 
-fn decode_error(
+pub(crate) fn decode_error(
     column: impl Iden + Copy,
     error: impl std::error::Error + Send + Sync + 'static,
 ) -> Failure {

@@ -1,5 +1,6 @@
 pub(crate) mod cors;
 mod csp;
+pub(crate) mod domains;
 pub(crate) mod login;
 pub(crate) mod logout;
 pub(crate) mod mail;

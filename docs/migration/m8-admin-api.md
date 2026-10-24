@@ -305,8 +305,15 @@ endpoints answer 404. Only tokens of the system tenant's admin realm reach them,
 | `GET /tenants` | the tenants by name, paged |
 | `POST /tenants` | `{"name", "displayName"?, "enabled"?, "admin"?: {"username", "password", "temporary"?}}`: the tenant with its admin realm `master` (blueprint with `view-realms`/`manage-realms`, fresh keys) and, when given, its first administrator holding `realm-admin`; the password is checked against the new realm's policy and hashed with the server's parameters; `temporary` (the default) adds `update-password`. A taken name answers 409 |
 | `GET /tenants/{name}` | one tenant |
-| `PUT /tenants/{name}` | `displayName` and `enabled`; the name cannot change. `enabled: false` suspends the tenant: none of its realms serves logins or tokens and its admins' tokens are refused (401) until it is resumed |
+| `PUT /tenants/{name}` | `displayName`, `enabled` and `domains`; the name cannot change. `enabled: false` suspends the tenant: none of its realms serves logins or tokens and its admins' tokens are refused (401) until it is resumed |
 | `DELETE /tenants/{name}` | deletes the tenant with everything it holds (`TenantRepository::delete` purges every row of the tenant) |
+
+`domains` (also on `POST`) is `{"canonical"?: "login.acme.example", "aliases": {"acme.example":
+"redirect" | "serve"}}` (m4-server.md, Tenants' own domains): the canonical domain becomes the
+host of every issuer of the tenant, so tokens issued before a change no longer verify. A domain
+that is both canonical and an alias, a `redirect` alias without a canonical domain, and the
+server's own names are field errors on `domains`; a domain of another tenant answers 409. The
+admin API resolves tenants the same way, so it answers at the tenant's domains too.
 
 The system tenant can be neither suspended nor deleted (409). `kc_core::provision` creates a
 tenant and its first realm in two transactions and deletes the tenant again when the realm
@@ -332,8 +339,8 @@ they touch instead of landing in the system tenant.
 
 ## Not done yet
 
-- Custom domains for tenants (host → tenant), the remaining setting groups (SMTP,
-  localization, security headers, WebAuthn, OAuth policies, flow bindings).
+- The remaining setting groups (SMTP, localization, security headers, WebAuthn, OAuth
+  policies, flow bindings).
 - Client scope bindings by name, client initial access, session listings and counts per client,
   descriptions of providers' configuration, imported keys,
   event queries.

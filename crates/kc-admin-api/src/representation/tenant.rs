@@ -1,4 +1,8 @@
-use kc_model::{Secret, Tenant, TenantId, TenantName, Timestamp, Username};
+use std::collections::BTreeMap;
+
+use kc_model::{
+    AliasMode, DomainName, Secret, Tenant, TenantDomains, TenantId, TenantName, Timestamp, Username,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -23,9 +27,70 @@ pub struct TenantRepresentation {
     /// admin API.
     #[serde(default = "yes")]
     pub enabled: bool,
+    #[serde(default)]
+    pub domains: DomainsRepresentation,
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<Timestamp>,
+}
+
+/// A tenant's own host names; each belongs to one tenant only.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct DomainsRepresentation {
+    /// The host of every issuer of the tenant; without one, issuers use the server's address of
+    /// the tenant.
+    pub canonical: Option<DomainName>,
+    /// Other host names reaching the tenant.
+    pub aliases: BTreeMap<DomainName, AliasModeRepresentation>,
+}
+
+/// What an alias does with requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AliasModeRepresentation {
+    /// Answers everything, under the tenant's issuers.
+    Serve,
+    /// Sends browsers on to the canonical domain and answers the rest itself; needs a canonical
+    /// domain.
+    Redirect,
+}
+
+impl From<&TenantDomains> for DomainsRepresentation {
+    fn from(domains: &TenantDomains) -> Self {
+        Self {
+            canonical: domains.canonical().cloned(),
+            aliases: domains
+                .aliases()
+                .iter()
+                .map(|(domain, mode)| {
+                    let mode = match mode {
+                        AliasMode::Serve => AliasModeRepresentation::Serve,
+                        AliasMode::Redirect => AliasModeRepresentation::Redirect,
+                    };
+                    (domain.clone(), mode)
+                })
+                .collect(),
+        }
+    }
+}
+
+impl DomainsRepresentation {
+    pub fn domains(self) -> Result<TenantDomains, FieldError> {
+        let aliases = self
+            .aliases
+            .into_iter()
+            .map(|(domain, mode)| {
+                let mode = match mode {
+                    AliasModeRepresentation::Serve => AliasMode::Serve,
+                    AliasModeRepresentation::Redirect => AliasMode::Redirect,
+                };
+                (domain, mode)
+            })
+            .collect();
+        TenantDomains::new(self.canonical, aliases)
+            .map_err(|error| FieldError::new(field::DOMAINS, error.to_string()))
+    }
 }
 
 impl From<&Tenant> for TenantRepresentation {
@@ -35,6 +100,7 @@ impl From<&Tenant> for TenantRepresentation {
             name: tenant.name.clone(),
             display_name: tenant.display_name.clone(),
             enabled: tenant.enabled,
+            domains: DomainsRepresentation::from(&tenant.domains),
             created_at: Some(tenant.created_at),
         }
     }
@@ -43,14 +109,18 @@ impl From<&Tenant> for TenantRepresentation {
 impl TenantRepresentation {
     pub fn apply(self, tenant: Tenant) -> Result<Tenant, FieldErrors> {
         let renamed = (self.name != tenant.name).then(|| FieldError::new(field::NAME, RENAMED));
-        validated(
-            Tenant {
-                display_name: self.display_name,
-                enabled: self.enabled,
-                ..tenant
-            },
-            renamed,
-        )
+        match self.domains.domains() {
+            Ok(domains) => validated(
+                Tenant {
+                    display_name: self.display_name,
+                    enabled: self.enabled,
+                    domains,
+                    ..tenant
+                },
+                renamed,
+            ),
+            Err(error) => Err(renamed.into_iter().chain([error]).collect()),
+        }
     }
 }
 
@@ -63,18 +133,26 @@ pub struct NewTenant {
     pub display_name: Option<String>,
     #[serde(default = "yes")]
     pub enabled: bool,
+    #[serde(default)]
+    pub domains: DomainsRepresentation,
     /// Without one, only operators administer the tenant until they appoint an administrator.
     #[serde(default)]
     pub admin: Option<TenantAdmin>,
 }
 
 impl NewTenant {
-    pub fn tenant(&self, id: TenantId, now: Timestamp) -> Tenant {
-        Tenant {
+    pub fn tenant(&self, id: TenantId, now: Timestamp) -> Result<Tenant, FieldErrors> {
+        let domains = self
+            .domains
+            .clone()
+            .domains()
+            .map_err(|error| vec![error])?;
+        Ok(Tenant {
             display_name: self.display_name.clone(),
             enabled: self.enabled,
+            domains,
             ..Tenant::new(id, self.name.clone(), now)
-        }
+        })
     }
 }
 
@@ -111,6 +189,23 @@ mod tests {
             name: "other".parse().unwrap(),
             ..suspended
         };
-        assert_eq!(renamed.apply(tenant).unwrap_err()[0].field, field::NAME);
+        assert_eq!(
+            renamed.apply(tenant.clone()).unwrap_err()[0].field,
+            field::NAME
+        );
+        let redirecting_nowhere = TenantRepresentation {
+            domains: DomainsRepresentation {
+                canonical: None,
+                aliases: BTreeMap::from([(
+                    "acme.example".parse().unwrap(),
+                    AliasModeRepresentation::Redirect,
+                )]),
+            },
+            ..TenantRepresentation::from(&tenant)
+        };
+        assert_eq!(
+            redirecting_nowhere.apply(tenant).unwrap_err()[0].field,
+            field::DOMAINS
+        );
     }
 }

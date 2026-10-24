@@ -214,7 +214,7 @@ async fn export_realm(
     let administration = request
         .state
         .tenancy()
-        .administration(&request.tenant, &request.realm.name);
+        .administration(&request.tenant.name, &request.realm.name);
     let contents = Contents::load(
         request.tx.as_ref(),
         request.realm.clone(),

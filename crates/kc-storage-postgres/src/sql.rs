@@ -296,7 +296,7 @@ pub(crate) fn correlated<Inner: RealmTable, Outer: RealmTable>(
     )
 }
 
-fn related<Inner: RealmTable>(
+fn related<Inner: Table>(
     aggregate: FunctionCall,
     rows: Condition,
     empty: serde_json::Value,
@@ -316,6 +316,17 @@ fn related<Inner: RealmTable>(
         Expr::val(empty),
     ])
     .into()
+}
+
+/// `key → value` of the `Inner` rows matching `rows`, as a JSON object.
+pub(crate) fn map_where<Inner: Table>(key: Inner, value: impl Into<Expr>, rows: Condition) -> Expr {
+    related::<Inner>(
+        Func::cust(Function::JsonbObjectAgg)
+            .arg(Expr::col((Inner::TABLE, key)))
+            .arg(value),
+        rows,
+        serde_json::Value::Object(serde_json::Map::new()),
+    )
 }
 
 /// The `member` column of the `Inner` rows matching `rows`, as a JSON array.

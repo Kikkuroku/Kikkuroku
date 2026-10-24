@@ -7,7 +7,7 @@ use axum::response::Html;
 use axum::routing::get;
 use kc_admin_api::vocabulary::media_type;
 use kc_admin_api::{AdminState, Tenancy};
-use kc_model::{RealmName, TenantName};
+use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use serde::Serialize;
 use serde_json::Value;
 use url::Url;
@@ -29,17 +29,21 @@ struct ServerTenancy {
 }
 
 impl Tenancy for ServerTenancy {
-    fn tenant_name(
+    fn tenant_address(
         &self,
         host: Option<&str>,
         path: &BTreeMap<String, String>,
-    ) -> Option<TenantName> {
+    ) -> Option<TenantAddress> {
         self.resolution
-            .tenant_name(host, path.get(param::TENANT).map(String::as_str))
+            .address(host, path.get(param::TENANT).map(String::as_str))
     }
 
-    fn issuer(&self, tenant: &TenantName, realm: &RealmName) -> String {
+    fn issuer(&self, tenant: &Tenant, realm: &RealmName) -> String {
         self.resolution.issuer(&self.public_url, tenant, realm)
+    }
+
+    fn reserves(&self, domain: &DomainName) -> bool {
+        self.resolution.reserves(&self.public_url, domain)
     }
 
     fn system_tenant(&self) -> &TenantName {

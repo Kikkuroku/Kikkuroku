@@ -4,7 +4,8 @@
 |----------|-------------|
 | Quarkus, `kc.sh start`, `keycloak.conf` + `KC_*` env | `axum` + `tokio`; defaults → TOML (`KC_CONFIG`) → `KC_*` env with `__` separators |
 | `KeycloakSession` per request | `RealmRequest` extractor: resolved tenant + realm + tenant-bound transaction |
-| One realm namespace per installation | tenant resolution: `path` (`/t/{tenant}/realms/...`) or `host` (`{tenant}.{domain}`) |
+| One realm namespace per installation | tenant resolution: `path` (`/t/{tenant}/realms/...`) or `host` (`{tenant}.{domain}`), plus each tenant's own domains in both modes |
+| `hostname` / `hostname-admin` options (one frontend host per installation) | per tenant: an optional canonical domain (the host of its issuers) and aliases that serve in place or send browsers to the canonical domain |
 | `master` realm | `master` realm inside the *system* tenant (`tenancy.system_tenant`) |
 | `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD` | `KC_BOOTSTRAP__ADMIN_USERNAME/PASSWORD`, idempotent |
 | `/health/live`, `/health/ready` on the management port | same paths on the management listener since M10 ([m10-observability.md](m10-observability.md)) |
@@ -14,7 +15,31 @@ Notes:
 
 - Unknown, invalid or disabled tenants and realms all answer `404 not_found` — responses do not
   reveal whether a tenant exists.
-- Issuer URLs follow the resolution mode (`TenantResolution::issuer`).
+- Issuer URLs follow the resolution mode (`TenantResolution::issuer`), unless the tenant has a
+  canonical domain: then every issuer of the tenant is `{scheme}://{canonical}{port}/realms/{realm}`
+  with the public URL's scheme and port, whichever host a request used.
+
+## Tenants' own domains
+
+`TenantResolution::address` names the tenant of a request: by the `{tenant}` path segment or the
+host's one label below the server's domain, otherwise by the `Host` header as one of the tenants'
+own domains (`TenantRepository::get_by_domain`, cached). In path mode the realm routes are also
+mounted at the root (`/realms/{realm}/...`, `/admin/v1/...`) for requests arriving at a tenant's
+domain. Operators set a tenant's domains through the tenant API (m8-admin-api.md):
+
+| Setting | Effect |
+|---------|--------|
+| no domains | the server's address of the tenant only, issuers on it |
+| `canonical` | issuers on that host; the server's address and the aliases keep working |
+| alias `serve` | answers everything in place, under the tenant's issuers; without a canonical domain this is a plain alias |
+| alias `redirect` | browser entry points (discovery, authorization, device page, login pages, action links, logout, broker endpoints) answer `307` to the same path on the canonical domain, so logins, SSO cookies and discovery live on the issuer's host; tokens, keys, user info, introspection, revocation, PAR, device authorization and the admin API answer in place. Needs a canonical domain |
+
+A domain belongs to one tenant (storage refuses duplicates), and the server's own names (its
+public host and, in host mode, its domain and every name below it) cannot be a tenant's.
+Keycloak has one frontend hostname per installation (`hostname`), with `hostname-strict`
+deciding whether other hosts are served; here every tenant chooses, and since a realm always has
+exactly one issuer, tokens work at every host of the tenant. TLS certificates and DNS for the
+domains are the operator's, outside the server.
 - Storage: `storage.kind = "memory" | "postgres"`; the cache (`[cache]`) wraps either.
   `cache.invalidation = "postgres"` keeps the caches of several instances in step
   ([m2-cache.md](m2-cache.md#several-instances)).

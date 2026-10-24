@@ -21,7 +21,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::middleware::from_fn;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::{get, post};
 use kc_broker::vocabulary::path as broker_path;
 use kc_cache::{CachedStore, InvalidationBus};
@@ -47,39 +47,36 @@ use crate::tenancy::TenantResolution;
 
 /// All HTTP routes of the public listener.
 pub fn app(state: AppState) -> Router {
+    let realm_routes = browser_routes(&state).merge(machine_routes(&state));
+    let tenant_routes = match state.config().tenancy.resolution {
+        TenantResolution::Path => Router::new()
+            .nest(paths::TENANT_SCOPE, realm_routes.clone())
+            .merge(realm_routes),
+        TenantResolution::Host { .. } => realm_routes,
+    };
+    let tenant_routes = keycloak_compat(tenant_routes, &state).merge(admin::docs(&state));
+    let routes = if state.config().management.health_on_public_port {
+        routes::health().merge(tenant_routes)
+    } else {
+        tenant_routes
+    };
+    routes
+        .layer(from_fn(telemetry::http::track))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(telemetry::request_span)
+                .on_response(telemetry::record_response),
+        )
+        .with_state(state)
+}
+
+/// Where browsers enter and move through logins: sent on to the tenant's canonical domain from
+/// aliases that redirect.
+fn browser_routes(state: &AppState) -> Router<AppState> {
     let protocol = |path: &str| realm_route(&[OIDC, path]);
-    let realm_routes = Router::new()
+    Router::new()
         .route(&realm_route(&[DISCOVERY]), get(oidc::discovery))
-        .route(&protocol(paths::oidc::CERTS), get(routes::certs))
-        .route(
-            &protocol(paths::oidc::TOKEN),
-            post(oidc::token).options(cors::preflight),
-        )
-        .route(
-            &protocol(paths::oidc::INTROSPECT),
-            post(oidc::introspection),
-        )
-        .route(
-            &protocol(paths::oidc::REVOKE),
-            post(oidc::revocation).options(cors::preflight),
-        )
-        .route(
-            &protocol(paths::oidc::PUSHED_REQUEST),
-            post(oidc::pushed_request),
-        )
-        .route(
-            &protocol(paths::oidc::DEVICE_AUTHORIZATION),
-            post(oidc::device_authorization),
-        )
         .route(&realm_route(&[paths::DEVICE]), get(login::device))
-        .route(
-            &protocol(paths::oidc::HEADLESS_START),
-            post(login::headless_start),
-        )
-        .route(
-            &protocol(paths::oidc::HEADLESS_CONTINUE),
-            post(login::headless_continue),
-        )
         .route(
             &protocol(paths::oidc::AUTH),
             get(login::authorize_get).post(login::authorize_post),
@@ -119,31 +116,52 @@ pub fn app(state: AppState) -> Router {
             ]),
             get(login::broker_endpoint),
         )
+        .route_layer(from_fn_with_state(
+            state.clone(),
+            routes::domains::canonical_host,
+        ))
+}
+
+/// What clients and resource servers call; answered at every host of the tenant.
+fn machine_routes(state: &AppState) -> Router<AppState> {
+    let protocol = |path: &str| realm_route(&[OIDC, path]);
+    Router::new()
+        .route(&protocol(paths::oidc::CERTS), get(routes::certs))
+        .route(
+            &protocol(paths::oidc::TOKEN),
+            post(oidc::token).options(cors::preflight),
+        )
+        .route(
+            &protocol(paths::oidc::INTROSPECT),
+            post(oidc::introspection),
+        )
+        .route(
+            &protocol(paths::oidc::REVOKE),
+            post(oidc::revocation).options(cors::preflight),
+        )
+        .route(
+            &protocol(paths::oidc::PUSHED_REQUEST),
+            post(oidc::pushed_request),
+        )
+        .route(
+            &protocol(paths::oidc::DEVICE_AUTHORIZATION),
+            post(oidc::device_authorization),
+        )
+        .route(
+            &protocol(paths::oidc::HEADLESS_START),
+            post(login::headless_start),
+        )
+        .route(
+            &protocol(paths::oidc::HEADLESS_CONTINUE),
+            post(login::headless_continue),
+        )
         .route(
             &protocol(paths::oidc::USERINFO),
             get(oidc::user_info)
                 .post(oidc::user_info)
                 .options(cors::preflight),
         )
-        .merge(admin::routes(&state));
-    let tenant_routes = match state.config().tenancy.resolution {
-        TenantResolution::Path => Router::new().nest(paths::TENANT_SCOPE, realm_routes),
-        TenantResolution::Host { .. } => realm_routes,
-    };
-    let tenant_routes = keycloak_compat(tenant_routes, &state).merge(admin::docs(&state));
-    let routes = if state.config().management.health_on_public_port {
-        routes::health().merge(tenant_routes)
-    } else {
-        tenant_routes
-    };
-    routes
-        .layer(from_fn(telemetry::http::track))
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(telemetry::request_span)
-                .on_response(telemetry::record_response),
-        )
-        .with_state(state)
+        .merge(admin::routes(state))
 }
 
 /// An opened storage backend.
