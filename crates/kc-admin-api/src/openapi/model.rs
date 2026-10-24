@@ -6,6 +6,8 @@ use axum::http::Method;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::request::Addressing;
+
 #[derive(Debug, Serialize)]
 pub(super) struct Document {
     pub(super) openapi: &'static str,
@@ -62,6 +64,13 @@ impl PathItem {
 pub(super) struct Operation {
     pub(super) summary: &'static str,
     pub(super) tags: Vec<&'static str>,
+    /// The `realm-management` roles that together allow the operation (`realm-admin` always
+    /// does).
+    #[serde(rename = "x-required-roles")]
+    pub(super) required_roles: Vec<&'static str>,
+    /// Whose tokens reach the operation.
+    #[serde(rename = "x-addressing")]
+    pub(super) addressing: Addressing,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) parameters: Vec<Parameter>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -7,7 +7,48 @@ use axum::http::{Method, StatusCode};
 use axum::routing::{self, MethodRouter};
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 
+use crate::auth::AdminAction;
+use crate::request::{Addressing, Guard};
 use crate::state::AdminState;
+
+/// The arguments of a handler whose first extractor authorizes the request (axum's handler
+/// arguments: a marker, then the extractors), so no route can run unauthorized.
+pub(crate) trait GuardedArgs {
+    const ACTIONS: &'static [AdminAction];
+    const ADDRESSING: Addressing;
+}
+
+macro_rules! guarded_args {
+    ($($rest:ident),*) => {
+        impl<M, G: Guard, $($rest),*> GuardedArgs for (M, G, $($rest,)*) {
+            const ACTIONS: &'static [AdminAction] = G::ACTIONS;
+            const ADDRESSING: Addressing = G::ADDRESSING;
+        }
+    };
+}
+
+guarded_args!();
+guarded_args!(A);
+guarded_args!(A, B);
+guarded_args!(A, B, C);
+guarded_args!(A, B, C, D);
+guarded_args!(A, B, C, D, E);
+
+/// What an operation requires of its caller.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Requirement {
+    pub(crate) actions: &'static [AdminAction],
+    pub(crate) addressing: Addressing,
+}
+
+impl Requirement {
+    const fn of<T: GuardedArgs>() -> Self {
+        Self {
+            actions: T::ACTIONS,
+            addressing: T::ADDRESSING,
+        }
+    }
+}
 
 /// Writes the schema of a type into a generator and refers to it.
 pub(crate) type SchemaOf = fn(&mut SchemaGenerator) -> Schema;
@@ -83,19 +124,20 @@ impl Doc {
     }
 }
 
-/// An operation of the API: its path, method, tag and documentation.
+/// An operation of the API: its path, method, tag, requirement and documentation.
 #[derive(Debug, Clone)]
 pub(crate) struct Operation {
     pub(crate) path: String,
     pub(crate) method: Method,
     pub(crate) tag: &'static str,
+    pub(crate) requirement: Requirement,
     pub(crate) doc: Doc,
 }
 
-/// The handlers at one path, each with its documentation.
+/// The handlers at one path, each with its requirement and documentation.
 pub(crate) struct Endpoint {
     methods: MethodRouter<AdminState>,
-    docs: Vec<(Method, Doc)>,
+    docs: Vec<(Method, Requirement, Doc)>,
 }
 
 macro_rules! methods {
@@ -104,11 +146,11 @@ macro_rules! methods {
             pub(crate) fn $open<H, T>(handler: H, doc: Doc) -> Endpoint
             where
                 H: Handler<T, AdminState>,
-                T: 'static,
+                T: GuardedArgs + 'static,
             {
                 Endpoint {
                     methods: routing::$open(handler),
-                    docs: vec![(Method::$open_method, doc)],
+                    docs: vec![(Method::$open_method, Requirement::of::<T>(), doc)],
                 }
             }
         )*
@@ -119,11 +161,16 @@ macro_rules! methods {
                 pub(crate) fn $name<H, T>(self, handler: H, doc: Doc) -> Self
                 where
                     H: Handler<T, AdminState>,
-                    T: 'static,
+                    T: GuardedArgs + 'static,
                 {
+                    let requirement = Requirement::of::<T>();
                     Self {
                         methods: self.methods.$name(handler),
-                        docs: self.docs.into_iter().chain([(Method::$method, doc)]).collect(),
+                        docs: self
+                            .docs
+                            .into_iter()
+                            .chain([(Method::$method, requirement, doc)])
+                            .collect(),
                     }
                 }
             )*
@@ -165,12 +212,15 @@ impl Api {
     pub(crate) fn route(self, path: &str, endpoint: Endpoint) -> Self {
         let Endpoint { methods, docs } = endpoint;
         let tag = self.tag;
-        let operations = docs.into_iter().map(|(method, doc)| Operation {
-            path: path.to_owned(),
-            method,
-            tag,
-            doc,
-        });
+        let operations = docs
+            .into_iter()
+            .map(|(method, requirement, doc)| Operation {
+                path: path.to_owned(),
+                method,
+                tag,
+                requirement,
+                doc,
+            });
         Self {
             router: self.router.route(path, methods),
             operations: self.operations.into_iter().chain(operations).collect(),

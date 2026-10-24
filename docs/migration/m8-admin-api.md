@@ -144,7 +144,15 @@ realms here hold no roles they could never use. Realm exports compare built-ins 
 blueprint of the realm's own administration.
 
 `manage-*` implies `view-*` of the same area. Handlers declare their permission in their
-signature (`AdminRequest<ManageClients>`), so no route runs unauthorized. A permission is one
+signature (`AdminRequest<ManageClients>`), and the route table only takes handlers whose first
+extractor is such a guarded request (`api::GuardedArgs` over axum's handler arguments), so a
+route without a permission does not compile. The OpenAPI document lists each operation's
+`x-required-roles` (the narrowest roles that together allow it; `realm-admin` always does) and
+`x-addressing` (`realm`, `organization`, `tenant` or `installation`: whose tokens reach it).
+`tests/authorization_matrix.rs` sends every operation of the document without a token (401),
+with a token without roles (403), with a role of another area (403) and with exactly the
+documented roles (neither 401 nor 403), and sends every realm operation reading or deleting by
+id the ids of another realm's and another tenant's entities (404, nothing deleted). A permission is one
 or more actions, all required (`ManageOrganizationUsers`: organizations and users), on the
 addressed realm or on the organization the path names.
 
