@@ -1,37 +1,20 @@
 use axum::Json;
 use kc_core::{ExpansionError, GroupMembers, Holders, RoleHolding, member_groups, role_holders};
-use kc_crypto::{base64url, from_base64url};
 use kc_model::validation::{Refused, validated};
 use kc_model::{Invalid, Rule, Username, Violation};
 use kc_storage::UserQuery;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use super::realm_route;
 use crate::api::{Api, Doc, post};
 use crate::error::AdminError;
 use crate::extract::{Body, Params};
+use crate::paging::{CursorPage, CursorParams, Keyset, QUERY};
 use crate::representation::{
-    Count, GroupMembersRepresentation, RoleHoldingRepresentation, UserCriteria, UserQueryPage,
-    UserRepresentation,
+    Count, GroupMembersRepresentation, RoleHoldingRepresentation, UserCriteria, UserRepresentation,
 };
 use crate::request::{AdminRequest, ViewUsers};
-use crate::violation::Refusal;
-use crate::vocabulary::limit::{
-    ATTRIBUTE_FILTERS, DEFAULT_QUERY_PAGE_SIZE, MAX_QUERY_PAGE_SIZE, MIN_PAGE_SIZE, QUERY_BREADTH,
-    QUERY_PAGE_SIZES,
-};
+use crate::vocabulary::limit::{ATTRIBUTE_FILTERS, QUERY_BREADTH};
 use crate::vocabulary::{field, segment, tag};
-
-/// Where a query's page starts and how long it is.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-struct QueryPage {
-    /// Users per page, at most 100.
-    max: Option<u32>,
-    /// Continues the listing a previous page ended.
-    cursor: Option<String>,
-}
 
 pub(super) fn routes() -> Api {
     Api::new(tag::USERS)
@@ -40,9 +23,9 @@ pub(super) fn routes() -> Api {
             post(
                 query,
                 Doc::new("Find users by fields, roles, groups, links, credentials and origin")
-                    .query::<QueryPage>()
+                    .query::<CursorParams>()
                     .body::<UserCriteria>()
-                    .ok::<UserQueryPage>(),
+                    .ok::<CursorPage<UserRepresentation>>(),
             ),
         )
         .route(
@@ -59,45 +42,25 @@ pub(super) fn routes() -> Api {
 /// One page of the users `criteria` finds, by username; the cursor continues it.
 async fn query(
     request: AdminRequest<ViewUsers>,
-    Params(page): Params<QueryPage>,
+    Params(page): Params<CursorParams>,
     Body(criteria): Body<UserCriteria>,
-) -> Result<Json<UserQueryPage>, AdminError> {
-    let max = page.max.unwrap_or(DEFAULT_QUERY_PAGE_SIZE);
-    validated(
-        (),
-        QUERY_PAGE_SIZES.refused(&max, field::MAX, |_| Invalid::OutOfRange {
-            min: MIN_PAGE_SIZE.into(),
-            max: MAX_QUERY_PAGE_SIZE.into(),
-        }),
-    )?;
-    let after = page.cursor.as_deref().map(position).transpose()?;
+) -> Result<Json<CursorPage<UserRepresentation>>, AdminError> {
+    let keyset: Keyset<Username> = page.keyset(QUERY)?;
     let query = UserQuery {
-        after,
+        after: keyset.after.clone(),
         ..storage_query(&request, criteria).await?
     };
     let found = request
         .tx
         .users()
-        .search(
-            request.context(),
-            &query,
-            kc_storage::Page::first(max.saturating_add(1)),
-        )
+        .search(request.context(), &query, keyset.probe())
         .await?;
     request.close().await?;
-    let more = found.len() > max as usize;
-    let items: Vec<_> = found.into_iter().take(max as usize).collect();
-    let cursor = more
-        .then(|| {
-            items
-                .last()
-                .map(|last| base64url(last.username.as_str().as_bytes()))
-        })
-        .flatten();
-    Ok(Json(UserQueryPage {
-        items: items.iter().map(UserRepresentation::from).collect(),
-        cursor,
-    }))
+    Ok(Json(keyset.finish(
+        found,
+        |user| user.username.clone(),
+        |user| UserRepresentation::from(&user),
+    )?))
 }
 
 async fn count(
@@ -108,15 +71,6 @@ async fn count(
     let count = request.tx.users().count(request.context(), &query).await?;
     request.close().await?;
     Ok(Json(Count { count }))
-}
-
-/// The username a cursor continues after.
-fn position(cursor: &str) -> Result<Username, AdminError> {
-    from_base64url(cursor)
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .and_then(|name| Username::parse(&name).ok())
-        .ok_or_else(|| refused(field::CURSOR, Refusal::NotACursor))
 }
 
 fn refused(field: &str, violation: impl Violation + 'static) -> AdminError {

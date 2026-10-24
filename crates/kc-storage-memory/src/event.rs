@@ -1,14 +1,21 @@
 use std::cmp::Reverse;
 
 use async_trait::async_trait;
-use kc_model::{AdminEvent, EntityKind, LoginEvent, RealmContext, RealmId, Timestamp};
-use kc_storage::{AdminEventQuery, EventRepository, LoginEventQuery, Page, StorageResult};
+use kc_model::{AdminEvent, EntityKind, EventId, LoginEvent, RealmContext, RealmId, Timestamp};
+use kc_storage::{
+    AdminEventQuery, EventRepository, LoginEventQuery, Page, Position, StorageResult,
+};
 
 use crate::state::{TenantState, count, inserted, keep, sorted_by};
 use crate::transaction::MemoryTenantTransaction;
 
 fn within(time: Timestamp, from: Option<Timestamp>, to: Option<Timestamp>) -> bool {
     from.is_none_or(|from| from <= time) && to.is_none_or(|to| time <= to)
+}
+
+/// Listed after `after` newest first: older, or as old with a smaller id.
+fn listed_after(event: Position<EventId>, after: Option<Position<EventId>>) -> bool {
+    after.is_none_or(|after| event < after)
 }
 
 fn login_matches(event: &LoginEvent, query: &LoginEventQuery) -> bool {
@@ -19,6 +26,7 @@ fn login_matches(event: &LoginEvent, query: &LoginEventQuery) -> bool {
             .as_ref()
             .is_none_or(|client| event.client_id.as_ref() == Some(client))
         && within(event.time, query.from, query.to)
+        && listed_after(Position::from((event.time, event.id)), query.after)
 }
 
 fn admin_matches(event: &AdminEvent, query: &AdminEventQuery) -> bool {
@@ -28,6 +36,7 @@ fn admin_matches(event: &AdminEvent, query: &AdminEventQuery) -> bool {
             .actor
             .is_none_or(|actor| event.actor.user_id == Some(actor))
         && within(event.time, query.from, query.to)
+        && listed_after(Position::from((event.time, event.id)), query.after)
 }
 
 impl TenantState {

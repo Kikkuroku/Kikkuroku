@@ -3,7 +3,7 @@ use std::net::IpAddr;
 
 use kc_model::{
     Client, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, Timestamp,
-    UserConsent, UserSession, UserSessionId,
+    UserConsent, UserId, UserSession, UserSessionId,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,11 +16,31 @@ pub enum SessionKindRepresentation {
     Offline,
 }
 
+impl From<SessionKind> for SessionKindRepresentation {
+    fn from(kind: SessionKind) -> Self {
+        match kind {
+            SessionKind::Online => Self::Online,
+            SessionKind::Offline => Self::Offline,
+        }
+    }
+}
+
+impl From<SessionKindRepresentation> for SessionKind {
+    fn from(kind: SessionKindRepresentation) -> Self {
+        match kind {
+            SessionKindRepresentation::Online => Self::Online,
+            SessionKindRepresentation::Offline => Self::Offline,
+        }
+    }
+}
+
 /// A user session with the clients taking part in it. Read-only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserSessionRepresentation {
     pub id: UserSessionId,
+    /// The user the session belongs to.
+    pub user_id: UserId,
     pub kind: SessionKindRepresentation,
     pub started_at: Timestamp,
     pub authenticated_at: Timestamp,
@@ -38,10 +58,8 @@ impl UserSessionRepresentation {
     pub fn of(session: &UserSession, clients: Vec<ClientIdentifier>) -> Self {
         Self {
             id: session.id,
-            kind: match session.kind {
-                SessionKind::Online => SessionKindRepresentation::Online,
-                SessionKind::Offline => SessionKindRepresentation::Offline,
-            },
+            user_id: session.user_id,
+            kind: session.kind.into(),
             started_at: session.started_at,
             authenticated_at: session.authenticated_at,
             last_refresh: session.last_refresh,

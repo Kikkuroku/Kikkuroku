@@ -36,8 +36,8 @@ tenant routes.
 | `/clients/{id}/protocol-mappers/models`, `.../models/{id}`, `.../add-models` (`protocolMapper` id and a string `config`) | `GET /clients/{id}/protocol-mappers`, `GET/PUT/DELETE .../protocol-mappers/{name}`: typed mappings addressed by name, see below; the same below `/client-scopes/{id}` |
 | `/clients/{id}/scope-mappings/realm`, `.../clients/{client}` (role lists), `.../available`, `.../composite` | `GET /clients/{id}/scope-mappings` (direct), `PUT/DELETE .../scope-mappings/{role}` one role at a time, for realm and client roles alike; the same below `/client-scopes/{id}`; no `available` or `composite` listings |
 | `/groups`, `/groups/{id}/children`, `/groups/{id}/members` | same; moving a group is a `PUT` with another `parentId` |
-| `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, paged |
-| `GET /events` (`type`, `client`, `user`, `ipAddress`, `dateFrom`, `dateTo`) | `GET /events` (`kind`, `client`, `user`, `from`, `to`), newest first, paged; no IP filter |
+| `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo`) | `GET /admin-events` (`operation`, `resource`, `actor`, `from`, `to` as RFC 3339), newest first, by cursor |
+| `GET /events` (`type`, `client`, `user`, `ipAddress`, `dateFrom`, `dateTo`) | `GET /events` (`kind`, `client`, `user`, `from`, `to`), newest first, by cursor; no IP filter |
 | `GET /users?search=&briefRepresentation=…`, `GET /users/count`, `GET /roles/{role}/users`, `GET /groups/{id}/members` | besides those: `POST /users/query?max=&cursor=` and `POST /users/query/count` with criteria in the body (see User queries) |
 | `GET /users/{id}/credentials` | same; metadata only (`id`, `kind`, `label`, `createdAt`), never secrets |
 | `DELETE /users/{id}/credentials/{credentialId}` | same; the password takes the password history along; recorded as `delete` on `Credential` (`users/{id}/credentials/{credentialId}`) instead of an `ACTION` on the user |
@@ -46,6 +46,7 @@ tenant routes.
 | `GET /attack-detection/brute-force/users/{id}` (`disabled`, `numFailures`, `numSecondaryAuthFailures`, `numTemporaryLockouts`, `lastFailure`, `lastIPFailure`, `failedLoginNotBefore`) | `GET /users/{id}/login-failures` (`locked`, `lockedUntil`, `failures`, `secondFactorFailures`, `temporaryLockouts`, `lastFailure`, `lastIp`), zeros when there are none |
 | `DELETE /attack-detection/brute-force/users/{id}`, `DELETE /attack-detection/brute-force/users` | `DELETE /users/{id}/login-failures` (404 for unknown users), `DELETE /login-failures`; `delete` on `UserLoginFailure`; this ends temporary lockouts, a permanently locked out user stays disabled until enabled |
 | `GET /users/{id}/sessions`, `GET /users/{id}/offline-sessions/{client}` | `GET /users/{id}/sessions`: online and offline sessions (`kind`) with the sorted `clientId`s taking part |
+| `GET /clients/{id}/user-sessions`, `GET /clients/{id}/offline-sessions`, the console's session list | `GET /sessions` (`user`, `client` by id, `kind`): the realm's live sessions, oldest first, by cursor, each with its `userId`; needs `view-users` |
 | `POST /users/{id}/logout` | `DELETE /users/{id}/sessions` ends the online sessions; `?scope=all` also the offline ones and sets the user's `revokedBefore` to now, so every token issued to the user so far is rejected. Clients using back-channel logout get logout tokens after the commit; a client that cannot be told is logged |
 | `DELETE /sessions/{session}` (`isOffline`) | same, for online and offline sessions alike |
 | `GET /users/{id}/consents`, `DELETE /users/{id}/consents/{clientId}` | same, the client by internal id; revoking a consent also ends the client's part of the user's offline sessions and offline sessions left without clients, as Keycloak revokes the offline tokens |
@@ -380,10 +381,19 @@ allowance revokes its token at once; the purge job removes expired and used-up o
 
 ## Pagination
 
-Listings take `first` (offset, default 0) and `max` (default 100, at most 1000; anything else
-is a 400 on `max`) and answer `{"items": [...], "next": <first of the next page> | null}`.
-Storage is asked for one item more than requested to know whether a next page exists. Keyset
-cursors for users, events and sessions (decision 9) are open.
+Listings of configuration take `first` (offset, default 0) and `max` (default 100, at most
+1000; anything else is a 400 on `max`) and answer `{"items": [...], "next": <first of the next
+page> | null}`.
+
+Listings that grow without bound or change while they are read (decision 9) are keyset
+listings: login and admin events (newest first), the realm's sessions (oldest first) and user
+queries (by username). They take `max` (default 100, at most 1000; user queries 20 and 100) and
+`cursor`, and answer `{"items": [...], "cursor"?: "..."}`; passing the cursor back continues
+right after the last entry, however many entries were added or removed meanwhile. A cursor is
+opaque (base64url-encoded JSON of the last entry's position: time and id, or the username);
+anything else is a 400 on `cursor` (`error-not-a-cursor`). Storage keeps the order with indexes
+on `(time, id)` and `(started_at, id)` and continues with a row-value comparison. Either way,
+storage is asked for one entry more than requested to know whether another page follows.
 
 ## Tenants (operators)
 

@@ -181,7 +181,12 @@ async fn changes_are_recorded_as_admin_events_when_the_realm_stores_them() {
     assert_eq!(listed.status, StatusCode::OK);
     assert_eq!(listed.body["items"][0]["resourcePath"], "");
     assert_eq!(listed.body["items"][0]["operation"], "update");
-    assert_eq!(listed.body["next"], 1);
+    let cursor = listed.body["cursor"].as_str().unwrap();
+    let older = admin_path(&format!(
+        "/admin-events?resource=realm&max=1&cursor={cursor}"
+    ));
+    let older = harness.get(&older, &admin).await.body;
+    assert_ne!(older["items"][0]["id"], listed.body["items"][0]["id"]);
     let deletions = harness
         .get(&admin_path("/admin-events?operation=delete"), &admin)
         .await;

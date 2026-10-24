@@ -3,7 +3,10 @@ use kc_model::{
     ClientId, ClientSession, EntityKind, RealmContext, RealmId, SessionKind, Timestamp, UserId,
     UserSession, UserSessionId,
 };
-use kc_storage::{ClientSessionRepository, StorageError, StorageResult, UserSessionRepository};
+use kc_storage::{
+    ClientSessionRepository, Page, Position, SessionQuery, StorageError, StorageResult,
+    UserSessionRepository,
+};
 
 use crate::state::{
     TenantState, count, ensure, existing, in_realm, inserted, keep, require, sorted_by,
@@ -11,6 +14,24 @@ use crate::state::{
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
+    /// Whether `session` has a live client session of `client`.
+    fn takes_part(&self, session: UserSessionId, client: ClientId, now: Timestamp) -> bool {
+        self.client_sessions
+            .get(&(session, client))
+            .is_some_and(|part| now < part.expires_at)
+    }
+
+    fn session_matches(&self, session: &UserSession, query: &SessionQuery, now: Timestamp) -> bool {
+        query.user.is_none_or(|user| session.user_id == user)
+            && query.kind.is_none_or(|kind| session.kind == kind)
+            && query
+                .client
+                .is_none_or(|client| self.takes_part(session.id, client, now))
+            && query
+                .after
+                .is_none_or(|after| Position::from((session.started_at, session.id)) > after)
+    }
+
     fn live_user_session(
         &self,
         realm: RealmId,
@@ -166,6 +187,24 @@ impl UserSessionRepository for MemoryTenantTransaction {
                 .values()
                 .filter(|s| s.realm_id == realm && s.user_id == user && !s.is_expired(now));
             sorted_by(live, |s| s.started_at).cloned().collect()
+        }))
+    }
+
+    async fn list(
+        &self,
+        realm: RealmContext,
+        query: &SessionQuery,
+        page: Page,
+        now: Timestamp,
+    ) -> StorageResult<Vec<UserSession>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let found = state.user_sessions.values().filter(|s| {
+                s.realm_id == realm && !s.is_expired(now) && state.session_matches(s, query, now)
+            });
+            page.apply(sorted_by(found, |s| (s.started_at, s.id)))
+                .cloned()
+                .collect()
         }))
     }
 

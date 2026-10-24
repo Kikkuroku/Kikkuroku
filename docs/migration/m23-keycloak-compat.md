@@ -49,7 +49,7 @@ and creates no user. `serviceAccountClientId` is not filled in.
 | `POST /admin/realms` (a realm export) | the import below |
 | `GET/PUT /users/profile` (`UPConfig`) | `GET/PUT /settings/user-profile`: validators as Keycloak's name→config map ↔ typed native validations (unknown validators become `custom`), `selector.scopes` ↔ `selector`, `unmanagedAttributePolicy` (absent: disabled), annotations as strings |
 | `GET /users/{id}?userProfileMetadata=true` | `GET /users/{id}/profile`: `userProfileMetadata.attributes` with `required` and `readOnly` |
-| `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo` as `yyyy-MM-dd` or epoch milliseconds, `first`, `max`) | `GET /admin-events`; types upper case, `time` in milliseconds, `authDetails` from the actor |
+| `GET /admin-events` (`operationTypes`, `resourceTypes`, `authUser`, `dateFrom`, `dateTo` as `yyyy-MM-dd` or epoch milliseconds, `first`, `max`) | `GET /admin-events`, page by cursor: the `first` events are read and skipped, as offsets do; types upper case, `time` in milliseconds, `authDetails` from the actor |
 
 Realm roles report the realm name as `containerId`. `GET /clients/{id}/client-secret` answers
 `501`: secrets are stored hashed, so only a regenerated one can be read (once). The password grant

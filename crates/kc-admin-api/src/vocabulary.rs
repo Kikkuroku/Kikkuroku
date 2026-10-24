@@ -369,10 +369,8 @@ pub mod limit {
     pub const DEFAULT_PAGE_SIZE: u32 = 100;
     pub const MIN_PAGE_SIZE: u32 = 1;
     pub const MAX_PAGE_SIZE: u32 = 1_000;
-    pub const PAGE_SIZES: Range<u32> = Range::between(MIN_PAGE_SIZE, MAX_PAGE_SIZE);
     pub const DEFAULT_QUERY_PAGE_SIZE: u32 = 20;
     pub const MAX_QUERY_PAGE_SIZE: u32 = 100;
-    pub const QUERY_PAGE_SIZES: Range<u32> = Range::between(MIN_PAGE_SIZE, MAX_QUERY_PAGE_SIZE);
     /// How far a user query's role and group criteria may expand.
     pub const QUERY_BREADTH: kc_core::Breadth = kc_core::Breadth {
         roles: 1_000,

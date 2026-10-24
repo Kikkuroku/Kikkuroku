@@ -153,7 +153,7 @@ async fn admin_events(
     .collect();
     let (first, max) = page(&query);
     let events: Vec<Value> = native
-        .collect(&[segment::ADMIN_EVENTS], &filters, first, max)
+        .collect_listed(&[segment::ADMIN_EVENTS], &filters, first, max)
         .await?;
     Ok(Json(events.iter().map(to_keycloak).collect()))
 }

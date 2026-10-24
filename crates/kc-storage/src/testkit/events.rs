@@ -6,8 +6,8 @@ use kc_model::{
     RealmId,
 };
 
-use super::{Fixture, assert_kind, at, parse};
-use crate::{AdminEventQuery, ErrorKind, LoginEventQuery, Page, Store};
+use super::{Fixture, assert_kind, at, pages, parse};
+use crate::{AdminEventQuery, ErrorKind, LoginEventQuery, Page, Position, Store};
 
 pub async fn login_events(store: &dyn Store) {
     let f = Fixture::new(store, "acme").await;
@@ -213,4 +213,121 @@ pub async fn admin_events(store: &dyn Store) {
             .len(),
         1
     );
+}
+
+mod listing_names {
+    pub(super) const TENANT: &str = "acme";
+    pub(super) const ADMIN: &str = "admin";
+    pub(super) const RESOURCE_PATH: &str = "users/1";
+}
+
+/// Events at three distinct times, three of them at the same time: a keyset listing must
+/// order those by id and continue after any of them.
+const EVENT_MINUTES: [i64; 6] = [0, 1, 1, 1, 2, 3];
+const EVENT_PAGE: u32 = 2;
+
+pub async fn event_listings(store: &dyn Store) {
+    use listing_names::{ADMIN, RESOURCE_PATH, TENANT};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let events = tx.events();
+    let admin = tx.users().create(f.user(ADMIN)).await.unwrap();
+    let time = |minutes| at() + Duration::minutes(minutes);
+    for minutes in EVENT_MINUTES {
+        let login = LoginEvent::new(
+            EventId::generate(),
+            f.realm,
+            EventKind::Login,
+            time(minutes),
+        )
+        .for_user(admin.id);
+        events.store_login(login).await.unwrap();
+        events
+            .store_admin(AdminEvent {
+                id: EventId::generate(),
+                tenant_id: f.tenant.tenant_id(),
+                realm_id: f.realm.realm_id(),
+                time: time(minutes),
+                operation: AdminOperation::Update,
+                resource: AdminResource::User,
+                resource_path: RESOURCE_PATH.to_owned(),
+                representation: None,
+                actor: AdminActor {
+                    realm_id: f.realm.realm_id(),
+                    client_id: None,
+                    user_id: Some(admin.id),
+                    ip_address: None,
+                },
+                error: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    let logins = events
+        .login_events(f.realm, &LoginEventQuery::default(), Page::ALL)
+        .await
+        .unwrap();
+    let newest_first: Vec<Position<EventId>> = logins
+        .iter()
+        .map(|e| Position::from((e.time, e.id)))
+        .collect();
+    assert!(
+        newest_first.is_sorted_by(|newer, older| newer > older),
+        "newest first, then by id descending"
+    );
+    let walked = pages(
+        |e: &LoginEvent| Position::from((e.time, e.id)),
+        async |after| {
+            let query = LoginEventQuery {
+                after,
+                ..LoginEventQuery::default()
+            };
+            events
+                .login_events(f.realm, &query, Page::first(EVENT_PAGE))
+                .await
+                .unwrap()
+        },
+    )
+    .await;
+    assert_eq!(
+        walked.iter().map(Vec::len).collect::<Vec<_>>(),
+        [2, 2, 2],
+        "pages of {EVENT_PAGE}"
+    );
+    assert_eq!(walked.concat(), logins);
+    let older = LoginEventQuery {
+        after: Some(newest_first[1]),
+        user: Some(admin.id),
+        ..LoginEventQuery::default()
+    };
+    assert_eq!(
+        events
+            .login_events(f.realm, &older, Page::ALL)
+            .await
+            .unwrap(),
+        logins[2..]
+    );
+
+    let admin_events = events
+        .admin_events(f.realm, &AdminEventQuery::default(), Page::ALL)
+        .await
+        .unwrap();
+    let walked = pages(
+        |e: &AdminEvent| Position::from((e.time, e.id)),
+        async |after| {
+            let query = AdminEventQuery {
+                after,
+                ..AdminEventQuery::default()
+            };
+            events
+                .admin_events(f.realm, &query, Page::first(EVENT_PAGE))
+                .await
+                .unwrap()
+        },
+    )
+    .await;
+    assert_eq!(walked.concat(), admin_events);
+    assert_eq!(admin_events.len(), EVENT_MINUTES.len());
 }
