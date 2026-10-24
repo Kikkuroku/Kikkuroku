@@ -51,6 +51,8 @@ pub mod segment {
     pub const GROUP_BY_PATH: &str = "group-by-path";
     pub const ADMIN_EVENTS: &str = "admin-events";
     pub const VALIDATE: &str = "validate";
+    pub const POLICIES: &str = "policies";
+    pub const PERMISSIONS: &str = "permissions";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
@@ -95,6 +97,8 @@ pub mod capture {
     pub const ORGANIZATION: &str = "{organization}";
     pub const INVITATION: &str = "{invitation}";
     pub const ACCESS: &str = "{access}";
+    pub const POLICY: &str = "{policy}";
+    pub const PERMISSION: &str = "{permission}";
     /// A tenant managed by operators; `{tenant}` addresses the request's own tenant.
     pub const MANAGED_TENANT: &str = "{managedTenant}";
     /// The rest of the path, slashes included.
@@ -227,6 +231,28 @@ pub mod tag {
     pub const AUTHENTICATION: &str = "authentication";
     pub const ORGANIZATIONS: &str = "organizations";
     pub const TENANTS: &str = "tenants";
+    pub const PERMISSIONS: &str = "fine-grained permissions";
+}
+
+/// JSON members of policies and admin permissions named in field errors.
+pub mod authz {
+    pub const RULE: &str = "rule";
+    pub const GRANT: &str = "grant";
+    pub const POLICIES: &str = "policies";
+    pub const TARGETS: &str = "targets";
+    pub const ACCESS: &str = "access";
+    pub const USERS: &str = "users";
+    pub const CLIENTS: &str = "clients";
+    pub const ROLES: &str = "roles";
+    pub const GROUPS: &str = "groups";
+    pub const ORGANIZATIONS: &str = "organizations";
+    pub const TIME: &str = "time";
+    pub const AGGREGATE: &str = "aggregate";
+    pub const YEARS: &str = "years";
+    pub const MONTHS: &str = "months";
+    pub const DAYS_OF_MONTH: &str = "daysOfMonth";
+    pub const HOURS: &str = "hours";
+    pub const MINUTES: &str = "minutes";
 }
 
 /// Message keys and English templates of the admin API's own violations.
@@ -269,6 +295,9 @@ pub mod violation {
         pub const NOT_A_CURSOR: &str = "error-not-a-cursor";
         pub const OUTDATED: &str = "error-outdated";
         pub const NOT_AN_ENTITY_TAG: &str = "error-not-an-entity-tag";
+        pub const POLICY_CYCLE: &str = "error-policy-cycle";
+        pub const POLICY_IN_USE: &str = "error-policy-in-use";
+        pub const REVERSED_INTERVAL: &str = "error-reversed-interval";
         pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "unsupportedPasswordHashMessage";
         pub const MISSING_CREDENTIAL_LABEL: &str = "missingCredentialLabel";
@@ -317,6 +346,9 @@ pub mod violation {
         pub const NOT_A_CURSOR: &str = "not a cursor of this listing";
         pub const OUTDATED: &str = "the resource changed since it was read; read it again";
         pub const NOT_AN_ENTITY_TAG: &str = "expected * or quoted entity tags";
+        pub const POLICY_CYCLE: &str = "an aggregate cannot contain itself";
+        pub const POLICY_IN_USE: &str = "an aggregate or an admin permission names the policy";
+        pub const REVERSED_INTERVAL: &str = "the first value must not come after the last";
         pub const MISSING_PASSWORD: &str = "a password is required";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "no verifier takes this password hash";
         pub const MISSING_CREDENTIAL_LABEL: &str = "a label is required";
@@ -404,6 +436,11 @@ pub mod limit {
     pub const MAX_SECRET_GRACE: Duration = days(30);
     pub const MAX_CREDENTIAL_LABEL_CHARS: usize = 255;
     pub const CREDENTIAL_LABEL: Length = Length::new(Range::at_most(MAX_CREDENTIAL_LABEL_CHARS));
+    /// The values of the recurring parts of a time window.
+    pub const MONTHS: Range<u32> = Range::between(1, 12);
+    pub const DAYS_OF_MONTH: Range<u32> = Range::between(1, 31);
+    pub const HOURS: Range<u32> = Range::between(0, 23);
+    pub const MINUTES: Range<u32> = Range::between(0, 59);
 }
 
 pub mod media_type {

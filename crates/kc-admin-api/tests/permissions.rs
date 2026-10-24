@@ -1,0 +1,229 @@
+mod common;
+
+use axum::http::StatusCode;
+use common::{Harness, REALM, TENANT, admin_path, created_id};
+use kc_model::vocabulary::management::role;
+use kc_model::{PolicyId, UserId};
+use serde_json::{Value, json};
+
+const AUDITOR: &str = "auditor";
+const ALICE: &str = "alice";
+const AUDITORS: &str = "auditors";
+const EITHER: &str = "either";
+const OFFICE_HOURS: &str = "office hours";
+const VIEW_USERS: &str = "view users";
+
+fn policy(name: &str, rule: Value) -> Value {
+    Value::Object(
+        [
+            ("name".to_owned(), Value::from(name)),
+            ("rule".to_owned(), rule),
+        ]
+        .into_iter()
+        .collect(),
+    )
+}
+
+fn view_all_users(policies: &[&str]) -> Value {
+    json!({
+        "name": VIEW_USERS,
+        "grant": {"users": {"targets": "all", "access": ["view"]}},
+        "policies": policies,
+    })
+}
+
+#[tokio::test]
+async fn policies_are_validated_and_kept_free_of_cycles() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let auditor = created_id(&harness, &admin, "/users", json!({"username": AUDITOR})).await;
+    let policies = admin_path("/policies");
+
+    let auditors = created_id(
+        &harness,
+        &admin,
+        "/policies",
+        policy(AUDITORS, json!({"users": [auditor]})),
+    )
+    .await;
+    let duplicate = harness
+        .post(
+            &policies,
+            &admin,
+            policy(AUDITORS, json!({"users": [auditor]})),
+        )
+        .await;
+    assert_eq!(duplicate.status, StatusCode::CONFLICT);
+    let ghost = UserId::generate();
+    let unknown = harness
+        .post(&policies, &admin, policy(EITHER, json!({"users": [ghost]})))
+        .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+    assert_eq!(unknown.fields(), [format!("rule.users.{ghost}")]);
+    let empty = harness
+        .post(&policies, &admin, policy(EITHER, json!({"users": []})))
+        .await;
+    assert_eq!(empty.fields(), ["rule.users"]);
+    assert_eq!(empty.body["errors"][0]["code"], "error-required");
+
+    let either = created_id(
+        &harness,
+        &admin,
+        "/policies",
+        policy(
+            EITHER,
+            json!({"aggregate": {"policies": [auditors], "strategy": "affirmative"}}),
+        ),
+    )
+    .await;
+    let path = admin_path(&format!("/policies/{auditors}"));
+    let cycle = harness
+        .put(
+            &path,
+            &admin,
+            policy(
+                AUDITORS,
+                json!({"aggregate": {"policies": [either], "strategy": "unanimous"}}),
+            ),
+        )
+        .await;
+    assert_eq!(cycle.status, StatusCode::BAD_REQUEST, "{}", cycle.body);
+    assert_eq!(cycle.fields(), ["rule.aggregate.policies"]);
+    assert_eq!(cycle.body["errors"][0]["code"], "error-policy-cycle");
+
+    let negated = harness
+        .put(
+            &path,
+            &admin,
+            json!({"name": AUDITORS, "logic": "negative", "rule": {"users": [auditor]}}),
+        )
+        .await;
+    assert_eq!(negated.status, StatusCode::OK, "{}", negated.body);
+    assert_eq!(negated.body["logic"], "negative");
+    let listed = harness.get(&policies, &admin).await;
+    let names: Vec<&str> = listed
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, [AUDITORS, EITHER]);
+}
+
+#[tokio::test]
+async fn time_windows_need_ordered_bounds_in_range() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let window = |time: Value| policy(OFFICE_HOURS, json!({"time": time}));
+    let policies = admin_path("/policies");
+    let invalid = harness
+        .post(
+            &policies,
+            &admin,
+            window(json!({"months": {"first": 13, "last": 14}, "hours": {"first": 17, "last": 9}})),
+        )
+        .await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST, "{}", invalid.body);
+    assert_eq!(invalid.fields(), ["rule.time.months", "rule.time.hours"]);
+    assert_eq!(invalid.body["errors"][0]["code"], "error-out-of-range");
+    assert_eq!(invalid.body["errors"][1]["code"], "error-reversed-interval");
+    let valid = harness
+        .post(
+            &policies,
+            &admin,
+            window(json!({"hours": {"first": 9, "last": 17}, "notBefore": "2026-01-01T00:00:00Z"})),
+        )
+        .await;
+    assert_eq!(valid.status, StatusCode::CREATED, "{}", valid.body);
+}
+
+#[tokio::test]
+async fn permissions_created_through_the_api_take_effect() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let auditor = created_id(&harness, &admin, "/users", json!({"username": AUDITOR})).await;
+    let alice = created_id(&harness, &admin, "/users", json!({"username": ALICE})).await;
+    let auditors = created_id(
+        &harness,
+        &admin,
+        "/policies",
+        policy(AUDITORS, json!({"users": [auditor]})),
+    )
+    .await;
+    let permissions = admin_path("/permissions");
+
+    let unknown_policy = PolicyId::generate();
+    let dangling = harness
+        .post(
+            &permissions,
+            &admin,
+            view_all_users(&[&unknown_policy.to_string()]),
+        )
+        .await;
+    assert_eq!(dangling.fields(), [format!("policies.{unknown_policy}")]);
+    let nothing = harness
+        .post(
+            &permissions,
+            &admin,
+            json!({"name": VIEW_USERS, "grant": {"users": {"targets": {"only": []}, "access": []}}, "policies": []}),
+        )
+        .await;
+    assert_eq!(
+        nothing.fields(),
+        ["grant.users.access", "grant.users.targets", "policies"]
+    );
+
+    let token = harness
+        .user_token(TENANT, REALM, auditor.parse().unwrap(), true)
+        .await;
+    let alice_path = admin_path(&format!("/users/{alice}"));
+    assert_eq!(
+        harness.get(&alice_path, &token).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let permission = created_id(
+        &harness,
+        &admin,
+        "/permissions",
+        view_all_users(&[&auditors]),
+    )
+    .await;
+    assert_eq!(
+        harness.get(&alice_path, &token).await.status,
+        StatusCode::OK
+    );
+
+    let in_use = harness
+        .delete(&admin_path(&format!("/policies/{auditors}")), &admin)
+        .await;
+    assert_eq!(in_use.status, StatusCode::CONFLICT);
+    assert_eq!(in_use.body["code"], "error-policy-in-use");
+    let removed = harness
+        .delete(&admin_path(&format!("/permissions/{permission}")), &admin)
+        .await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        harness.get(&alice_path, &token).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let unused = harness
+        .delete(&admin_path(&format!("/policies/{auditors}")), &admin)
+        .await;
+    assert_eq!(unused.status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn realm_viewers_read_permissions_and_realm_managers_change_them() {
+    let harness = Harness::new().await;
+    let viewer = harness.token(TENANT, REALM, &[role::VIEW_REALM]).await;
+    let permissions = admin_path("/permissions");
+    assert_eq!(
+        harness.get(&permissions, &viewer).await.status,
+        StatusCode::OK
+    );
+    let refused = harness
+        .post(&permissions, &viewer, view_all_users(&[]))
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+}

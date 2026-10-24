@@ -231,6 +231,24 @@ with a unique name) holds:
 - the policies that select the admins it applies to, combined by a decision strategy (Keycloak
   accepts only unanimous).
 
+The admin API manages them at `GET/POST /policies`, `GET/PUT/DELETE /policies/{policy}`,
+`GET/POST /permissions` and `GET/PUT/DELETE /permissions/{permission}` (Keycloak:
+`/clients/{admin-permissions client}/authz/resource-server/policy|permission/...`), with
+`view-realm` to read and `manage-realm` to change, as in Keycloak; whoever manages the realm can
+therefore grant themselves fine-grained access. Bodies: a policy is `{"name", "description"?,
+"logic"?, "rule"}` with the rule as `{"users": [ids]}`, `{"clients": [ids]}`,
+`{"roles": {"<id>": "required" | "optional"}}`, `{"groups": {"<id>": "group" | "subtree"}}`,
+`{"time": {"notBefore"?, "notOnOrAfter"?, "years"?, "months"?, "daysOfMonth"?, "hours"?,
+"minutes"?}}` (intervals `{"first", "last"}`) or `{"aggregate": {"policies": [ids],
+"strategy"}}`; a permission is `{"name", "description"?, "grant": {"<type>": {"targets": "all" |
+{"only": [ids]}, "access": [...]}}, "effect"?, "policies": [ids], "strategy"?}`. Everything they
+name must exist in the realm (400 at e.g. `rule.users.<id>`, `grant.users.targets.<id>`,
+`policies.<id>`), rules, accesses and policy lists must not be empty, time intervals must be
+ordered and in range (`error-reversed-interval`, `error-out-of-range`), an aggregate must not
+contain itself (`error-policy-cycle` at `rule.aggregate.policies`), and a policy still named
+cannot be deleted (409 `error-policy-in-use`). Reads answer an `ETag`, changes take `If-Match`;
+changes are `AuthorizationPolicy` and `AdminPermission` admin events.
+
 Policies and permissions are stored per realm (`PolicyRepository`, `AdminPermissionRepository`;
 Postgres keeps their content as JSON and the policies they name as relations): a policy an
 aggregate or a permission names cannot be deleted, and the entities a grant or rule names are

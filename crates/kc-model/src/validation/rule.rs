@@ -52,6 +52,16 @@ impl<T> Range<T> {
     }
 }
 
+impl<T: Copy> Range<T> {
+    pub const fn min(&self) -> Option<T> {
+        self.min
+    }
+
+    pub const fn max(&self) -> Option<T> {
+        self.max
+    }
+}
+
 /// Where a value lies outside a range, with the bound it crosses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutOfRange<T> {

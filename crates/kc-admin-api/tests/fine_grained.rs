@@ -86,7 +86,7 @@ async fn user(harness: &Harness, admin: &str, username: &str) -> String {
 
 fn users(targets: Targets<UserId>, access: UserAccess) -> Grant {
     Grant::Users {
-        users: targets,
+        targets,
         access: BTreeSet::from([access]),
     }
 }
@@ -195,7 +195,7 @@ async fn group_member_access_reaches_members_of_subgroups() {
     fixture
         .permit(vec![(
             Grant::Groups {
-                groups: Targets::Only(BTreeSet::from([staff])),
+                targets: Targets::Only(BTreeSet::from([staff])),
                 access: BTreeSet::from([GroupAccess::ViewMembers, GroupAccess::View]),
             },
             Effect::Permit,
@@ -232,7 +232,7 @@ async fn client_permissions_cover_the_clients_they_name() {
     fixture
         .permit(vec![(
             Grant::Clients {
-                clients: Targets::Only(BTreeSet::from([web])),
+                targets: Targets::Only(BTreeSet::from([web])),
                 access: BTreeSet::from([ClientAccess::View, ClientAccess::Manage]),
             },
             Effect::Permit,

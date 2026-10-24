@@ -392,7 +392,7 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             context,
             parse(VIEW_USERS),
             Grant::Users {
-                users: Targets::All,
+                targets: Targets::All,
                 access: BTreeSet::from([UserAccess::View]),
             },
             [combined.id],

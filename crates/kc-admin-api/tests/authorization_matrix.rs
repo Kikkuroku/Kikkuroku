@@ -15,6 +15,8 @@ const NO_REALM: &str = "matrix";
 /// A tenant that does not exist, for operations on managed tenants.
 const NO_TENANT: &str = "nobody";
 const NO_NAME: &str = "nothing";
+/// Policies and permissions of the realms whose ids other realms must not reach.
+const FOREIGN: &str = "foreign";
 const CONCURRENCY: usize = 8;
 
 struct Case {
@@ -217,6 +219,13 @@ fn document(name: &str) -> Value {
 }
 
 /// The id of the item named `name` (by `name`, `clientId`, `username` or `alias`) at `path`.
+/// The id of what `token` creates by posting `body` to `path`.
+async fn created(harness: &Harness, token: &str, path: &str, body: Value) -> String {
+    let created = harness.post(path, token, body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    created.body["id"].as_str().unwrap().to_owned()
+}
+
 async fn id_named(harness: &Harness, token: &str, path: &str, name: &str) -> String {
     let listed = harness.get(path, token).await;
     let items = listed.body["items"]
@@ -252,6 +261,25 @@ async fn foreign_ids(harness: &Harness, tenant: &str, realm: &str) -> Vec<(&'sta
     let admin = harness.token(tenant, realm, &[role::REALM_ADMIN]).await;
     let base = format!("/t/{tenant}/admin/v1/realms/{realm}");
     let role = id_named(harness, &admin, &format!("{base}/roles"), "reader").await;
+    let jane = id_named(harness, &admin, &format!("{base}/users"), "jane").await;
+    let policy = created(
+        harness,
+        &admin,
+        &format!("{base}/policies"),
+        json!({"name": FOREIGN, "rule": {"users": [jane]}}),
+    )
+    .await;
+    let permission = created(
+        harness,
+        &admin,
+        &format!("{base}/permissions"),
+        json!({
+            "name": FOREIGN,
+            "grant": {"users": {"targets": "all", "access": ["view"]}},
+            "policies": [policy],
+        }),
+    )
+    .await;
     vec![
         (
             "client",
@@ -285,6 +313,8 @@ async fn foreign_ids(harness: &Harness, tenant: &str, realm: &str) -> Vec<(&'sta
             )
             .await,
         ),
+        ("policy", policy),
+        ("permission", permission),
     ]
 }
 

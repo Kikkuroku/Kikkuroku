@@ -5,14 +5,15 @@ use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
     Alias, ClientId, ClientScopeId, ComponentId, EntityKind, FieldPath, GroupId,
-    IdentityProviderId, Invalid, MappingReference, OrganizationId, RealmContext, Refusals, Refused,
-    RoleId,
+    IdentityProviderId, Invalid, MappingReference, OrganizationId, PolicyId, RealmContext,
+    Refusals, Refused, RoleId, UserId,
 };
 use kc_storage::{StorageResult, TenantTransaction};
 
 /// An entity of the realm, as an input names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Reference {
+    User(UserId),
     Role(RoleId),
     Group(GroupId),
     Client(ClientId),
@@ -22,11 +23,13 @@ pub enum Reference {
     IdentityProviderAlias(Alias),
     Organization(OrganizationId),
     Component(ComponentId),
+    Policy(PolicyId),
 }
 
 impl Reference {
     pub const fn kind(&self) -> EntityKind {
         match self {
+            Self::User(_) => EntityKind::User,
             Self::Role(_) => EntityKind::Role,
             Self::Group(_) => EntityKind::Group,
             Self::Client(_) => EntityKind::Client,
@@ -36,6 +39,7 @@ impl Reference {
             }
             Self::Organization(_) => EntityKind::Organization,
             Self::Component(_) => EntityKind::Component,
+            Self::Policy(_) => EntityKind::Policy,
         }
     }
 }
@@ -60,6 +64,7 @@ pub trait References: Send + Sync {
 impl<T: TenantTransaction + ?Sized> References for T {
     async fn holds(&self, realm: RealmContext, reference: &Reference) -> StorageResult<bool> {
         Ok(match reference {
+            Reference::User(id) => self.users().get(realm, *id).await?.is_some(),
             Reference::Role(id) => self.roles().get(realm, *id).await?.is_some(),
             Reference::Group(id) => self.groups().get(realm, *id).await?.is_some(),
             Reference::Client(id) => self.clients().get(realm, *id).await?.is_some(),
@@ -74,6 +79,7 @@ impl<T: TenantTransaction + ?Sized> References for T {
                 .is_some(),
             Reference::Organization(id) => self.organizations().get(realm, *id).await?.is_some(),
             Reference::Component(id) => self.components().get(realm, *id).await?.is_some(),
+            Reference::Policy(id) => self.policies().get(realm, *id).await?.is_some(),
         })
     }
 }

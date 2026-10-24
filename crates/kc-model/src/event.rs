@@ -188,6 +188,10 @@ pub enum AdminResource {
     OrganizationMembership,
     /// An invitation into an organization.
     OrganizationInvitation,
+    /// An authorization policy of the realm.
+    AuthorizationPolicy,
+    /// A fine-grained admin permission.
+    AdminPermission,
     AuthenticationFlow,
     RequiredAction,
     Component,
