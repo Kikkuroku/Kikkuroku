@@ -1,5 +1,7 @@
 #![allow(dead_code, unreachable_pub)]
 
+mod contract;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -366,11 +368,10 @@ impl Harness {
         token: Option<&str>,
         body: Option<Value>,
     ) -> Response {
-        let request = token
-            .into_iter()
-            .fold(Request::builder().method(method).uri(path), |r, token| {
-                r.header(AUTHORIZATION, format!("Bearer {token}"))
-            });
+        let request = token.into_iter().fold(
+            Request::builder().method(method.clone()).uri(path),
+            |r, token| r.header(AUTHORIZATION, format!("Bearer {token}")),
+        );
         let request = match body {
             Some(body) => request
                 .header(CONTENT_TYPE, "application/json")
@@ -382,10 +383,12 @@ impl Harness {
         let status = response.status();
         let headers = response.headers().clone();
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        contract::check(&method, path, status, &body, bytes.is_empty());
         Response {
             status,
             headers,
-            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+            body,
         }
     }
 

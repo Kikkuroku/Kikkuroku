@@ -355,7 +355,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 **Tests / docs**
 - [x] Authorization matrix: every endpoint × role → expected status; cross-tenant and
       cross-realm ids answer 404
-- [ ] Responses validated against the generated OpenAPI in integration tests
+- [x] Responses validated against the generated OpenAPI in integration tests
 - [ ] `docs/migration/m8-admin-api.md` (resource map, FGAP differences) — resource map,
       authentication and authorization are written; FGAP comes with the permissions
 - [x] `realm-admin` composite includes `impersonation`, `view-events`/`manage-events` and the
