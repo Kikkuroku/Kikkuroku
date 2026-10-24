@@ -56,6 +56,9 @@ pub mod segment {
     pub const PERMISSIONS: &str = "permissions";
     pub const LOCALIZATION: &str = "localization";
     pub const SERVER_INFO: &str = "server-info";
+    pub const IDENTITY_PROVIDERS: &str = "identity-providers";
+    pub const MAPPERS: &str = "mappers";
+    pub const FEDERATED_IDENTITIES: &str = "federated-identities";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
@@ -91,6 +94,10 @@ pub mod capture {
     pub const COMPOSITE: &str = "{composite}";
     pub const SUPERVISED: &str = "{supervised}";
     pub const LOCALE: &str = "{locale}";
+    pub const IDENTITY_PROVIDER: &str = "{identityProvider}";
+    pub const IDENTITY_PROVIDER_MAPPER: &str = "{identityProviderMapper}";
+    /// An identity provider by alias.
+    pub const ALIAS: &str = "{alias}";
     pub const MESSAGE: &str = "{message}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
@@ -119,6 +126,13 @@ pub mod capture {
 pub mod field {
     pub const TEXTS: &str = "texts";
     pub const TEXT: &str = "text";
+    pub const CONFIG: &str = "config";
+    pub const ISSUER: &str = "issuer";
+    pub const PROVIDER_SECRET: &str = "secret";
+    pub const CLOCK_SKEW_SECONDS: &str = "clockSkewSeconds";
+    pub const FIRST_BROKER_LOGIN_FLOW: &str = "firstBrokerLoginFlow";
+    pub const USER_ID: &str = "userId";
+    pub const POST_BROKER_LOGIN_FLOW: &str = "postBrokerLoginFlow";
     pub const NAME: &str = "name";
     pub const CLIENT_SCOPES: &str = "clientScopes";
     pub const GROUPS: &str = "groups";
@@ -241,6 +255,7 @@ pub mod tag {
     pub const TENANTS: &str = "tenants";
     pub const PERMISSIONS: &str = "fine-grained permissions";
     pub const LOCALIZATION: &str = "localization";
+    pub const IDENTITY_PROVIDERS: &str = "identity providers";
 }
 
 /// JSON members of policies and admin permissions named in field errors.
@@ -405,6 +420,8 @@ pub mod document {
     pub const TARGETS: &str = "targets";
     pub const REQUIRED: &str = "required";
     pub const OPTIONAL: &str = "optional";
+    pub const MAPPING: &str = "mapping";
+    pub const ROLE: &str = "role";
 }
 
 /// Names the ids of imported entities are derived from, below their realm, client, parent group
@@ -477,6 +494,12 @@ pub mod limit {
     pub const MAX_MESSAGE_KEY_CHARS: usize = 255;
     pub const MAX_MESSAGE_TEXT_CHARS: usize = 10_000;
     pub const MAX_MESSAGES: usize = 5_000;
+    /// Longest clock difference tolerated with an identity provider.
+    pub const MAX_CLOCK_SKEW_SECONDS: u64 = 300;
+    pub const CLOCK_SKEW_SECONDS: Range<u64> = Range::at_most(MAX_CLOCK_SKEW_SECONDS);
+    pub const MAX_MAPPER_NAME_CHARS: usize = 255;
+    /// Names of identity provider mappers.
+    pub const MAPPER_NAME: Length = Length::new(Range::between(1, MAX_MAPPER_NAME_CHARS));
     /// Keys of localized texts.
     pub const MESSAGE_KEY: Length = Length::new(Range::at_most(MAX_MESSAGE_KEY_CHARS));
     pub const MESSAGE_TEXT: Length = Length::new(Range::at_most(MAX_MESSAGE_TEXT_CHARS));

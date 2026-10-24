@@ -15,6 +15,9 @@
 | `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
 | `kc_idp_hint` client note | `AuthorizationRequest::idp_hint` |
 | broker session id `alias.sid` on the user session | `UserSession::broker: Option<BrokerSession>` with an optional `session_id` |
+| `GET/POST /identity-provider/instances`, `GET/PUT/DELETE /identity-provider/instances/{alias}` (config as a string map, secrets masked as `**********`) | `GET/POST /identity-providers` (search, paged by alias), `GET/PUT/DELETE /identity-providers/{id}` (versioned), with `view-identity-providers`/`manage-identity-providers`; the typed config as `{"type": "oidc", "issuer", "endpoints"?, "clientId", "clientAuthentication": {"method": "client_secret_basic"\|"client_secret_post", "secret"?} \| {"method": "private_key_jwt", "algorithm"}, "scopes", "pkce", "userinfo", "clockSkewSeconds"}` or `{"type": "custom", "provider", "config"}`. The client secret is write-only: never answered, kept when an update keeps a secret method without one, required otherwise. The issuer must be a URL, the clock skew at most 300 seconds, the flows must exist; aliases are unique (409) |
+| `GET/POST /identity-provider/instances/{alias}/mappers`, `GET/PUT/DELETE …/mappers/{id}` (config map) | `GET/POST /identity-providers/{id}/mappers`, `GET/PUT/DELETE …/mappers/{mapper}` (versioned): `{"name", "mapping": {"type": "hardcoded_role" \| "hardcoded_attribute" \| "claim_to_attribute" \| "claim_to_role" \| "custom", …}, "syncMode"?}`; the role a mapping grants must exist (`mapping.role`), and admin roles only their holders map (403 `error-admin-role-not-held`, as for every other way roles reach users) |
+| `GET /users/{id}/federated-identity`, `POST/DELETE /users/{id}/federated-identity/{alias}` | `GET /users/{user}/federated-identities`, `PUT/DELETE /users/{user}/federated-identities/{alias}` (`{"userId", "userName"?}`), with the user's view and manage permissions; `PUT` links or replaces the linked account, an account linked to another user is a conflict (409), an unknown provider 404; `FederatedIdentity` admin events |
 
 ## Semantics
 
@@ -75,4 +78,5 @@ provider buttons on the login page; configurable first and post broker login flo
 profile, confirm-link page, verification by e-mail); stored brokered tokens; brokered logout in
 both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
 claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;
-signed or encrypted userinfo; `client_secret_jwt`; the admin API for providers and mappers.
+signed or encrypted userinfo; `client_secret_jwt`; providers and their mappers in realm
+documents.

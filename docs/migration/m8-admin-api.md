@@ -138,6 +138,7 @@ addressed tenant's facts through a port (`kc_core::AuthorizationFacts`) and the 
 | `view-users` / `manage-users` | users, groups, memberships (`ManageMembership`), role mappings (`MapRoles`), passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `view-organizations` / `manage-organizations` | organizations, their members and groups (m15-organizations.md) |
+| `view-identity-providers` / `manage-identity-providers` | identity providers (m14-brokering.md) |
 | `view-realms` / `manage-realms` | only in admin realms: listing, creating, importing and deleting the tenant's realms (the system tenant's: every tenant's) |
 | `view-tenants` / `manage-tenants` | only in the system tenant's admin realm: the installation's tenants |
 | `realm-admin` | everything (composite of all of the above the realm holds) |
@@ -168,8 +169,9 @@ impersonation token exchange (m18-grants.md). `query-users` allows user queries
 the admin view (as in Keycloak, where `query-users` alone lists nobody); `view-users` and
 `manage-users` include it and show everyone. `query-groups`/`-clients`/`-realms` exist and are
 part of `realm-admin`, so applications can reference them in composites, but they grant nothing
-yet. `view-identity-providers`, `view-authorization` and
-`create-client` come with the endpoints that need them. The
+yet. `view-identity-providers`/`manage-identity-providers` guard the identity providers
+(m14-brokering.md); `view-authorization` and `create-client` come with the endpoints that need
+them. The
 bootstrap administrator gets `realm-admin` of the system tenant's `master` realm.
 
 Getting an admin token (Keycloak 26: `bootstrap-admin user|service`, `admin-cli` with the password

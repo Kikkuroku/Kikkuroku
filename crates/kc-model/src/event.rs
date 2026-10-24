@@ -202,6 +202,8 @@ pub enum AdminResource {
     ClientInitialAccess,
     /// The realm's texts of one locale.
     RealmLocalization,
+    /// A user's account at an identity provider.
+    FederatedIdentity,
 }
 
 /// Who performed an admin operation; admins may act on realms other than their own.

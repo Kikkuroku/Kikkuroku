@@ -37,6 +37,14 @@ const ROLES: &[(&str, &str)] = &[
         role::MANAGE_ORGANIZATIONS,
         "Change organizations and their groups, remove members",
     ),
+    (
+        role::VIEW_IDENTITY_PROVIDERS,
+        "Read identity providers and their mappers",
+    ),
+    (
+        role::MANAGE_IDENTITY_PROVIDERS,
+        "Change identity providers and their mappers",
+    ),
     (role::IMPERSONATION, "Act as another user"),
     (
         role::QUERY_USERS,
