@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
@@ -85,6 +85,12 @@ pub trait UserRepository: Send + Sync {
         realm: RealmContext,
         user: UserId,
     ) -> StorageResult<BTreeSet<GroupId>>;
+    /// The direct memberships of each of `users` that has any.
+    async fn memberships_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<GroupId>>>;
     /// Direct members; sorted by username.
     async fn group_members(
         &self,

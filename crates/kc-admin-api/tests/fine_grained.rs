@@ -8,12 +8,14 @@ use kc_model::authz::{
     AdminPermission, ClientAccess, Effect, Grant, GroupAccess, Policy, PolicyRule, Targets,
     UserAccess,
 };
-use kc_model::{AdminPermissionId, ClientId, GroupId, PolicyId, UserId};
+use kc_model::vocabulary::management;
+use kc_model::{AdminPermissionId, ClientId, GroupId, PolicyId, RoleContainer, UserId};
 use serde_json::json;
 
 const AUDITOR: &str = "auditor";
 const ALICE: &str = "alice";
 const BOB: &str = "bob";
+const CAROL: &str = "carol";
 const STAFF: &str = "staff";
 const WEB: &str = "web";
 const API: &str = "api";
@@ -26,6 +28,7 @@ struct Fixture {
     harness: Harness,
     admin: String,
     auditor: String,
+    auditor_id: UserId,
     policy: PolicyId,
 }
 
@@ -49,8 +52,58 @@ impl Fixture {
             harness,
             admin,
             auditor,
+            auditor_id,
             policy: policy.id,
         }
+    }
+
+    /// Grants the auditor the `realm-management` role `name`.
+    async fn grant(&self, name: &str) {
+        let realm = self.harness.realm(TENANT, REALM).await.context();
+        let tenant = self.harness.find_tenant(TENANT).await;
+        let tx = self.harness.store.begin(tenant.context()).await.unwrap();
+        let management = tx
+            .clients()
+            .get_by_client_id(realm, &management::CLIENT_ID.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let role = tx
+            .roles()
+            .get_by_name(
+                realm,
+                RoleContainer::Client(management.id),
+                &name.parse().unwrap(),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        tx.users()
+            .grant_role(realm, self.auditor_id, role.id)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// The usernames a user query by `criteria` answers the auditor, and their count.
+    async fn queried(&self, criteria: serde_json::Value) -> (Vec<String>, u64) {
+        let page = self
+            .harness
+            .post(&admin_path("/users/query"), &self.auditor, criteria.clone())
+            .await;
+        assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+        let count = self
+            .harness
+            .post(&admin_path("/users/query/count"), &self.auditor, criteria)
+            .await;
+        assert_eq!(count.status, StatusCode::OK, "{}", count.body);
+        let names = page.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|user| user["username"].as_str().unwrap().to_owned())
+            .collect();
+        (names, count.body["count"].as_u64().unwrap())
     }
 
     /// Stores permissions granting `grants` to the auditor, each with its effect.
@@ -256,4 +309,75 @@ async fn client_permissions_cover_the_clients_they_name() {
         fixture.status(&format!("/clients/{api}")).await,
         StatusCode::FORBIDDEN
     );
+}
+
+#[tokio::test]
+async fn user_queries_show_query_only_admins_the_users_they_may_view() {
+    let fixture = Fixture::new().await;
+    let staff: GroupId = created_id(
+        &fixture.harness,
+        &fixture.admin,
+        "/groups",
+        json!({"name": STAFF}),
+    )
+    .await
+    .parse()
+    .unwrap();
+    let alice = user(&fixture.harness, &fixture.admin, ALICE).await;
+    let bob = user(&fixture.harness, &fixture.admin, BOB).await;
+    user(&fixture.harness, &fixture.admin, CAROL).await;
+    for member in [&alice, &bob] {
+        let joined = fixture
+            .harness
+            .put(
+                &admin_path(&format!("/users/{member}/groups/{staff}")),
+                &fixture.admin,
+                json!({}),
+            )
+            .await;
+        assert!(joined.status.is_success(), "{}", joined.body);
+    }
+    let query = admin_path("/users/query");
+    assert_eq!(
+        fixture
+            .harness
+            .post(&query, &fixture.auditor, json!({}))
+            .await
+            .status,
+        StatusCode::FORBIDDEN,
+        "querying needs query-users"
+    );
+    fixture.grant(management::role::QUERY_USERS).await;
+    assert_eq!(fixture.queried(json!({})).await, (vec![], 0));
+
+    fixture
+        .permit(vec![
+            (
+                Grant::Groups {
+                    targets: Targets::Only(BTreeSet::from([staff])),
+                    access: BTreeSet::from([GroupAccess::ViewMembers]),
+                },
+                Effect::Permit,
+            ),
+            (
+                users(
+                    Targets::Only(BTreeSet::from([bob.parse().unwrap()])),
+                    UserAccess::View,
+                ),
+                Effect::Deny,
+            ),
+        ])
+        .await;
+    assert_eq!(
+        fixture.queried(json!({})).await,
+        (vec![ALICE.to_owned()], 1)
+    );
+
+    fixture.grant(management::role::VIEW_USERS).await;
+    let (everyone, count) = fixture.queried(json!({})).await;
+    assert!(
+        everyone.len() >= 4 && everyone.contains(&CAROL.to_owned()),
+        "{everyone:?}"
+    );
+    assert_eq!(count, u64::try_from(everyone.len()).unwrap());
 }

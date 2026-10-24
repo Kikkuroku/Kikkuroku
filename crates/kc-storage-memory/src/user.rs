@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
@@ -404,6 +404,32 @@ impl UserRepository for MemoryTenantTransaction {
     ) -> StorageResult<bool> {
         let realm = self.scope(realm)?;
         self.remove(|state| state.without_member(realm, user, group))
+    }
+
+    async fn memberships_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<GroupId>>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let pairs: Vec<(UserId, GroupId)> = state
+                .user_groups
+                .iter()
+                .filter(|(user, _)| {
+                    users.contains(user) && in_realm(&state.users, realm, user).is_some()
+                })
+                .copied()
+                .collect();
+            pairs
+                .chunk_by(|first, second| first.0 == second.0)
+                .filter_map(|chunk| {
+                    chunk
+                        .first()
+                        .map(|(user, _)| (*user, chunk.iter().map(|(_, group)| *group).collect()))
+                })
+                .collect()
+        }))
     }
 
     async fn group_memberships(

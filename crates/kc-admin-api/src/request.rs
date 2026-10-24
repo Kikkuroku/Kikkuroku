@@ -125,6 +125,7 @@ permissions! {
     ManageRealm => [AdminAction::Manage(AdminArea::Realm)];
     ViewClients => [AdminAction::View(AdminArea::Clients)];
     ManageClients => [AdminAction::Manage(AdminArea::Clients)];
+    QueryUsers => [AdminAction::Query(AdminArea::Users)];
     ViewUsers => [AdminAction::View(AdminArea::Users)];
     ManageUsers => [AdminAction::Manage(AdminArea::Users)];
     ViewEvents => [AdminAction::View(AdminArea::Events)];

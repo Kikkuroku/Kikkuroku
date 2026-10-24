@@ -143,6 +143,13 @@ impl CursorParams {
     }
 }
 
+impl<P> Keyset<P> {
+    /// The most entries a page holds.
+    pub(crate) fn max(&self) -> usize {
+        usize::try_from(self.max).unwrap_or(usize::MAX)
+    }
+}
+
 impl<P: Serialize> Keyset<P> {
     /// The page to read from storage after `after`: one entry more than requested tells
     /// whether another page follows.
@@ -163,7 +170,7 @@ impl<P: Serialize> Keyset<P> {
         let cursor = page
             .last()
             .filter(|_| more)
-            .map(|last| encode(&position(last)))
+            .map(|last| cursor(&position(last)))
             .transpose()?;
         Ok(CursorPage {
             items: page.into_iter().map(represent).collect(),
@@ -173,7 +180,7 @@ impl<P: Serialize> Keyset<P> {
 }
 
 /// A position as an opaque cursor: base64url-encoded JSON.
-fn encode<P: Serialize>(position: &P) -> Result<String, AdminError> {
+pub(crate) fn cursor<P: Serialize>(position: &P) -> Result<String, AdminError> {
     serde_json::to_vec(position)
         .map(|json| base64url(&json))
         .map_err(|_| AdminError::internal())

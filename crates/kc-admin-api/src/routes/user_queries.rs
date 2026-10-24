@@ -8,11 +8,12 @@ use super::realm_route;
 use crate::api::{Api, Doc, post};
 use crate::error::AdminError;
 use crate::extract::{Body, Params};
-use crate::paging::{CursorPage, CursorParams, Keyset, QUERY};
+use crate::paging::{CursorPage, CursorParams, Keyset, QUERY, cursor};
 use crate::representation::{
     Count, GroupMembersRepresentation, RoleHoldingRepresentation, UserCriteria, UserRepresentation,
 };
-use crate::request::{AdminRequest, ViewUsers};
+use crate::request::{AdminRequest, QueryUsers};
+use crate::visibility::{self, Visibility, scan};
 use crate::vocabulary::limit::{ATTRIBUTE_FILTERS, QUERY_BREADTH};
 use crate::vocabulary::{field, segment, tag};
 
@@ -39,9 +40,11 @@ pub(super) fn routes() -> Api {
         )
 }
 
-/// One page of the users `criteria` finds, by username; the cursor continues it.
+/// One page of the users `criteria` finds, by username; the cursor continues it. Admins whose
+/// roles do not let them view users get the users their permissions let them view, and a page
+/// may then hold fewer than `max`.
 async fn query(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<QueryUsers>,
     Params(page): Params<CursorParams>,
     Body(criteria): Body<UserCriteria>,
 ) -> Result<Json<CursorPage<UserRepresentation>>, AdminError> {
@@ -50,25 +53,49 @@ async fn query(
         after: keyset.after.clone(),
         ..storage_query(&request, criteria).await?
     };
-    let found = request
-        .tx
-        .users()
-        .search(request.context(), &query, keyset.probe())
-        .await?;
+    let page = match Visibility::of(&request).await? {
+        Visibility::Everyone => {
+            let found = request
+                .tx
+                .users()
+                .search(request.context(), &query, keyset.probe())
+                .await?;
+            keyset.finish(
+                found,
+                |user| user.username.clone(),
+                |user| UserRepresentation::from(&user),
+            )?
+        }
+        Visibility::Permitted {
+            permissions,
+            identity,
+        } => {
+            let applicable = permissions.applying_to(&identity);
+            let scanned = scan(&request, query, keyset.max(), &applicable).await?;
+            CursorPage {
+                items: scanned.users.iter().map(UserRepresentation::from).collect(),
+                cursor: scanned.after.as_ref().map(cursor).transpose()?,
+            }
+        }
+    };
     request.close().await?;
-    Ok(Json(keyset.finish(
-        found,
-        |user| user.username.clone(),
-        |user| UserRepresentation::from(&user),
-    )?))
+    Ok(Json(page))
 }
 
+/// Counts what the listing shows the admin: every user `criteria` finds, or the users their
+/// permissions let them view (read one by one).
 async fn count(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<QueryUsers>,
     Body(criteria): Body<UserCriteria>,
 ) -> Result<Json<Count>, AdminError> {
     let query = storage_query(&request, criteria).await?;
-    let count = request.tx.users().count(request.context(), &query).await?;
+    let count = match Visibility::of(&request).await? {
+        Visibility::Everyone => request.tx.users().count(request.context(), &query).await?,
+        Visibility::Permitted {
+            permissions,
+            identity,
+        } => visibility::count(&request, query, &permissions.applying_to(&identity)).await?,
+    };
     request.close().await?;
     Ok(Json(Count { count }))
 }
@@ -79,8 +106,8 @@ fn refused(field: &str, violation: impl Violation + 'static) -> AdminError {
 
 /// The storage query `criteria` stands for, with roles and groups expanded and every named
 /// entity checked to exist in the realm.
-async fn storage_query(
-    request: &AdminRequest<ViewUsers>,
+async fn storage_query<P: Sync>(
+    request: &AdminRequest<P>,
     criteria: UserCriteria,
 ) -> Result<UserQuery, AdminError> {
     validated(

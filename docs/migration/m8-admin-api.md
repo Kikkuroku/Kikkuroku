@@ -160,11 +160,12 @@ or more actions, all required (`ManageOrganizationUsers`: organizations and user
 addressed realm or on the organization the path names.
 
 `view-events` reads admin events (`manage-events` implies it); `impersonation` allows the
-impersonation token exchange (m18-grants.md). `query-users`/`-groups`/`-clients`/`-realms` exist
-and are part of `realm-admin`, so applications can reference them in composites, but they grant
-nothing yet: the `query-*`
-roles only allow searching what fine-grained permissions let one view (as in Keycloak, where
-`query-users` alone lists nobody). `view-identity-providers`, `view-authorization` and
+impersonation token exchange (m18-grants.md). `query-users` allows user queries
+(`POST /users/query` and `/count`), which then show only the users fine-grained permissions let
+the admin view (as in Keycloak, where `query-users` alone lists nobody); `view-users` and
+`manage-users` include it and show everyone. `query-groups`/`-clients`/`-realms` exist and are
+part of `realm-admin`, so applications can reference them in composites, but they grant nothing
+yet. `view-identity-providers`, `view-authorization` and
 `create-client` come with the endpoints that need them. The
 bootstrap administrator gets `realm-admin` of the system tenant's `master` realm.
 
@@ -284,11 +285,21 @@ What permissions allow so far (the permission types `ViewUser`, `ManageUser`, `V
 deleting a user, its profile, role mappings (reading), credentials, passwords, login failures,
 sessions and consents; reading a group; reading, updating and deleting a client, rotating its
 secret and reading its service account; the organization endpoints. Still decided by roles
-only, until escalation guards come (subtree delegation, role supervision): listings (which
-filter by permissions next), granting roles, group memberships, changing and moving groups,
+only, until escalation guards come (subtree delegation, role supervision): the offset listings
+(`GET /users`, groups, clients), granting roles, group memberships, changing and moving groups,
 client roles, protocol mappers and scope mappings — each of these could otherwise hand out
 more than the actor holds. Keycloak's `map-roles`, `manage-group-membership`, `impersonate`
 and `reset-password` accesses are stored but not yet consulted.
+
+Listings by permission (user queries, for admins holding `query-users` but not `view-users`):
+the actor's applicable permissions are found once, then candidates are read in batches of
+`limit::SCAN_BATCH` with their group lineages (`UserRepository::memberships_of`, one query per
+batch) and kept when the permissions let the actor view them, with the same levels as for a
+single user. A page reads at most `limit::SCAN_BUDGET` candidates, so it may hold fewer users than
+`max` (even none) while its cursor continues the listing; the count reads every candidate.
+Keycloak instead turns view permissions into database filters (ids, groups without their
+subgroups), which can disagree with what a single read allows; here both use one evaluation.
+Offset listings cannot skip what they do not show, so `GET /users` keeps needing `view-users`.
 
 ## Representations
 
