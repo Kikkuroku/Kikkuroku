@@ -140,6 +140,22 @@ impl RoleRepository for MemoryTenantTransaction {
         }))
     }
 
+    async fn containing(
+        &self,
+        realm: RealmContext,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<BTreeSet<RoleId>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            state
+                .roles
+                .values()
+                .filter(|role| role.realm_id == realm && !role.composites.is_disjoint(roles))
+                .map(|role| role.id)
+                .collect()
+        }))
+    }
+
     async fn update(&self, role: Role) -> StorageResult<Role> {
         let role = self.owned(role)?;
         self.write(|state| state.updated_role(role.clone()))

@@ -3,13 +3,14 @@ use std::time::Duration;
 
 use kc_model::realm::{EmailUsage, LoginSettings};
 use kc_model::{
-    AttestationFormat, AuthenticatorTransport, BackupState, Credential, CredentialData,
-    CredentialId, FederatedIdentity, MembershipType, OrganizationMember, OtpCredential, OtpMode,
-    Realm, RoleId, Secret, SecretHash, User, UserConsent, UserId, UserOrigin, WebAuthnCredential,
+    AttestationFormat, AuthenticatorTransport, BackupState, Component, ComponentId, Credential,
+    CredentialData, CredentialId, CredentialKind, FederatedIdentity, MembershipType,
+    OrganizationMember, OtpCredential, OtpMode, Realm, RoleId, Secret, SecretHash, User,
+    UserConsent, UserId, UserOrigin, WebAuthnCredential,
 };
 
 use super::{Fixture, assert_kind, at, expect_err, parse};
-use crate::{ErrorKind, Page, Store, UserQuery};
+use crate::{ErrorKind, Holding, Page, Store, UserQuery};
 
 pub async fn users(store: &dyn Store) {
     let f = Fixture::new(store, "acme").await;
@@ -426,4 +427,207 @@ pub async fn credentials(store: &dyn Store) {
 
     assert!(credentials.delete(f.realm, otp.id).await.unwrap());
     assert!(!credentials.delete(f.realm, otp.id).await.unwrap());
+}
+
+/// What the user query contract creates and expects back.
+mod query_names {
+    pub(super) const TENANT: &str = "acme";
+    pub(super) const READER: &str = "reader";
+    pub(super) const ADMIN: &str = "admin";
+    pub(super) const STAFF: &str = "staff";
+    pub(super) const LEADS: &str = "leads";
+    pub(super) const PROVIDER: &str = "google";
+    pub(super) const SUBJECT: &str = "g-1";
+    pub(super) const ORGANIZATION: &str = "Acme";
+    pub(super) const ORGANIZATION_ALIAS: &str = "acme";
+    pub(super) const STORAGE: &str = "ldap";
+    pub(super) const STORAGE_TYPE: &str = "user-storage";
+    pub(super) const PASSWORD_HASH: &str = "$argon2id$aGFzaA";
+    pub(super) const ALICE: &str = "alice";
+    pub(super) const BOB: &str = "bob";
+    pub(super) const CAROL: &str = "carol";
+    pub(super) const DAVE: &str = "dave";
+}
+
+pub async fn user_queries(store: &dyn Store) {
+    use query_names::{
+        ADMIN, ALICE, BOB, CAROL, DAVE, LEADS, ORGANIZATION, ORGANIZATION_ALIAS, PASSWORD_HASH,
+        PROVIDER, READER, STAFF, STORAGE, STORAGE_TYPE, SUBJECT, TENANT,
+    };
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let reader = tx.roles().create(f.realm_role(READER)).await.unwrap();
+    let admin = tx
+        .roles()
+        .create(f.realm_role(ADMIN).with_composites([reader.id]))
+        .await
+        .unwrap();
+    assert_eq!(
+        tx.roles()
+            .containing(f.realm, &BTreeSet::from([reader.id]))
+            .await
+            .unwrap(),
+        BTreeSet::from([admin.id])
+    );
+    let staff = tx.groups().create(f.group(STAFF)).await.unwrap();
+    let leads = tx
+        .groups()
+        .create(Fixture::subgroup(&staff, LEADS))
+        .await
+        .unwrap();
+    tx.identity_providers()
+        .create(f.provider(PROVIDER))
+        .await
+        .unwrap();
+    let acme = tx
+        .organizations()
+        .create(f.organization(ORGANIZATION, ORGANIZATION_ALIAS))
+        .await
+        .unwrap();
+    let component = tx
+        .components()
+        .create(Component::new(
+            ComponentId::generate(),
+            f.realm,
+            STORAGE,
+            parse(STORAGE_TYPE),
+            parse(STORAGE),
+        ))
+        .await
+        .unwrap();
+    let create = |user: User| {
+        let tx = &tx;
+        async move { tx.users().create(user).await.unwrap() }
+    };
+    let alice = create(f.user(ALICE)).await;
+    let bob = create(f.user(BOB)).await;
+    let carol = create(f.user(CAROL)).await;
+    let dave = create(
+        f.user(DAVE)
+            .with_origin(UserOrigin::Federated(component.id)),
+    )
+    .await;
+    tx.users()
+        .grant_role(f.realm, alice.id, reader.id)
+        .await
+        .unwrap();
+    tx.users()
+        .join_group(f.realm, bob.id, staff.id)
+        .await
+        .unwrap();
+    tx.users()
+        .join_group(f.realm, carol.id, leads.id)
+        .await
+        .unwrap();
+    tx.federated_identities()
+        .create(FederatedIdentity::new(
+            f.realm,
+            bob.id,
+            parse(PROVIDER),
+            SUBJECT,
+        ))
+        .await
+        .unwrap();
+    tx.organizations()
+        .add_member(f.realm, acme.id, carol.id, MembershipType::Managed)
+        .await
+        .unwrap();
+    tx.credentials()
+        .create(Credential::new(
+            CredentialId::generate(),
+            f.realm,
+            dave.id,
+            CredentialData::Password(SecretHash::from_phc(PASSWORD_HASH).unwrap()),
+            at(),
+        ))
+        .await
+        .unwrap();
+
+    let found = |query: UserQuery| {
+        let tx = &tx;
+        async move {
+            let names: Vec<String> = tx
+                .users()
+                .search(f.realm, &query, Page::ALL)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|user| user.username.to_string())
+                .collect();
+            assert_eq!(
+                tx.users().count(f.realm, &query).await.unwrap(),
+                names.len() as u64
+            );
+            names
+        }
+    };
+    assert_eq!(
+        found(UserQuery {
+            holding: Some(Holding {
+                roles: BTreeSet::from([reader.id]),
+                groups: BTreeSet::from([staff.id]),
+            }),
+            ..UserQuery::default()
+        })
+        .await,
+        [ALICE, BOB]
+    );
+    assert_eq!(
+        found(UserQuery {
+            member_of: Some(BTreeSet::from([staff.id, leads.id])),
+            ..UserQuery::default()
+        })
+        .await,
+        [BOB, CAROL]
+    );
+    assert_eq!(
+        found(UserQuery {
+            linked_to: Some(parse(PROVIDER)),
+            ..UserQuery::default()
+        })
+        .await,
+        [BOB]
+    );
+    assert_eq!(
+        found(UserQuery {
+            organization: Some(acme.id),
+            ..UserQuery::default()
+        })
+        .await,
+        [CAROL]
+    );
+    assert_eq!(
+        found(UserQuery {
+            credential: Some(CredentialKind::Password),
+            ..UserQuery::default()
+        })
+        .await,
+        [DAVE]
+    );
+    assert_eq!(
+        found(UserQuery {
+            federation: Some(component.id),
+            ..UserQuery::default()
+        })
+        .await,
+        [DAVE]
+    );
+    assert_eq!(
+        found(UserQuery {
+            after: Some(parse(BOB)),
+            ..UserQuery::default()
+        })
+        .await,
+        [CAROL, DAVE]
+    );
+    assert_eq!(
+        found(UserQuery {
+            holding: Some(Holding::default()),
+            ..UserQuery::default()
+        })
+        .await,
+        Vec::<String>::new(),
+        "holding nothing matches nobody"
+    );
 }

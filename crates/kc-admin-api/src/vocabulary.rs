@@ -14,6 +14,7 @@ pub mod segment {
     pub const REALM_IMPORTS: &str = "realm-imports";
     pub const TENANTS: &str = "tenants";
     pub const CLIENT_INITIAL_ACCESS: &str = "client-initial-access";
+    pub const QUERY: &str = "query";
     pub const IMPORTS: &str = "imports";
     pub const DOCUMENT: &str = "document";
     pub const ROLES: &str = "roles";
@@ -116,6 +117,11 @@ pub mod field {
     pub const GROUPS: &str = "groups";
     /// The first administrator of a new tenant.
     pub const ADMIN: &str = "admin";
+    pub const CURSOR: &str = "cursor";
+    pub const ROLE: &str = "role";
+    pub const GROUP: &str = "group";
+    pub const ORGANIZATION: &str = "organization";
+    pub const FEDERATION: &str = "federation";
     pub const EXPIRES_IN_SECONDS: &str = "expiresInSeconds";
     pub const CLIENT_ID: &str = "clientId";
     pub const OIDC: &str = "oidc";
@@ -280,6 +286,13 @@ pub mod limit {
 
     pub const DEFAULT_PAGE_SIZE: u32 = 100;
     pub const MAX_PAGE_SIZE: u32 = 1_000;
+    pub const DEFAULT_QUERY_PAGE_SIZE: u32 = 20;
+    pub const MAX_QUERY_PAGE_SIZE: u32 = 100;
+    /// How far a user query's role and group criteria may expand.
+    pub const QUERY_BREADTH: kc_core::Breadth = kc_core::Breadth {
+        roles: 1_000,
+        groups: 1_000,
+    };
     /// Attribute pairs in one user search.
     pub const MAX_ATTRIBUTE_FILTERS: usize = 16;
     /// Longest time a rotated client secret stays valid.

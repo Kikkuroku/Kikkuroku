@@ -297,8 +297,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [ ] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
       resource set, scopes, policies — model, contract, testkit, backends
 - [ ] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
+      — users are done (`UserQuery::after`)
 - [ ] Versions on configuration aggregates for `ETag`/`If-Match`, if decision 9 says so
-- [ ] User queries for admin: by role, by group (with subgroups), by IdP link, counts
+- [x] User queries for admin: by role, by group (with subgroups), by IdP link, counts
 
 **Core** (`kc-authz`, `kc-admin-api`)
 - [ ] `kc-authz` policy core: `Policy` trait, user/role/group/client/aggregate policies,
@@ -323,7 +324,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       password hash import (`PUT /users/{id}/password-hash`, PHC hashes a verifier takes)
 - [x] Errors: RFC 9457 problem details with typed kinds and field errors
 - [ ] Pagination and filters: opaque cursors, page-size limit, `next` links — offsets
-      (`first`/`max`, limit 1000, `next`) are done, cursors are open
+      (`first`/`max`, limit 1000, `next`) are done, cursors are done for user queries
 - [x] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, generated from the route
       table — optional (`admin.openapi`), with Swagger UI behind `admin.swagger_ui`
 - [x] Realms: create (blueprint + default keys), read, update per setting group, delete — on
@@ -382,7 +383,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       it; escalation tests (no self-elevation, no unsupervised grants); open decision:
       transitive or explicit-only supervision
 - [ ] Subgroup attribute inheritance on create, opt-in per realm, also for organization groups
-- [ ] Rich user queries: typed role (effective/direct), credential, federation, group-subtree and
+- [x] Rich user queries: typed role (effective/direct), credential, federation, group-subtree and
       organization filters; `POST …/users/query` and `/count` with keyset cursors and strict
       limits (over-broad queries answer 400)
 - [ ] OpenAPI shaped for client generation: one error schema per endpoint, no `oneOf`/`anyOf`,

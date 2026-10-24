@@ -101,6 +101,7 @@ impl From<UserFilter> for UserQuery {
             email_verified: filter.email_verified,
             attributes: filter.q.unwrap_or_default().0,
             include_service_accounts: filter.service_accounts.unwrap_or_default(),
+            ..Self::default()
         }
     }
 }

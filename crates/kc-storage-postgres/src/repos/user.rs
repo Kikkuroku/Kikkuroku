@@ -14,11 +14,14 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use super::realm::email_usage;
-use crate::error::OpResult;
+use crate::error::{Failure, OpResult, Operation};
 use crate::rows::{
     affected, ensure, id, ids, json, optional_id, optional_parsed, parsed, touched, uuid, value,
 };
-use crate::schema::{UserGroupMemberships, UserRoleMappings, Users};
+use crate::schema::{
+    Credentials, FederatedIdentities, OrganizationMembers, RealmTable, UserGroupMemberships,
+    UserRoleMappings, Users,
+};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete,
     equals_ignoring_case, has_rows, insert, json as to_json, link, matching, scope_fields, scoped,
@@ -121,14 +124,15 @@ fn field_matches(column: Users, value: &str, exact: bool) -> Expr {
     }
 }
 
-fn filter(query: &UserQuery) -> Condition {
+/// The users matching `query`'s field filters and relations, within `scope`.
+fn filter(scope: Scope, query: &UserQuery) -> OpResult<Condition> {
     let fields = [
         (Users::Username, &query.username),
         (Users::Email, &query.email),
         (Users::FirstName, &query.first_name),
         (Users::LastName, &query.last_name),
     ];
-    fields
+    let fielded = fields
         .into_iter()
         .fold(Condition::all(), |condition, (column, value)| {
             condition.add_option(
@@ -154,7 +158,94 @@ fn filter(query: &UserQuery) -> Condition {
         .add_option(
             (!query.attributes.is_empty())
                 .then(|| col(Users::Attributes).contains(Expr::val(required_attributes(query)))),
+        );
+    Ok(fielded.add(relations(scope, query)?))
+}
+
+/// Users with a row of `T` whose `column` is among `values`, by `T`'s `user` column.
+fn related<T: RealmTable>(
+    scope: Scope,
+    user: T,
+    column: T,
+    values: impl IntoIterator<Item = Expr>,
+) -> Expr {
+    col(Users::Id).in_subquery(
+        select(&[user])
+            .cond_where(scoped::<T>(scope).add(col(column).is_in(values)))
+            .to_owned(),
+    )
+}
+
+fn values<T: Into<Uuid> + Copy>(ids: &BTreeSet<T>) -> Vec<Expr> {
+    ids.iter().map(|id| Expr::val(uuid(*id))).collect()
+}
+
+/// The relations `query` asks for: roles, memberships, links, credentials, origin, position.
+fn relations(scope: Scope, query: &UserQuery) -> OpResult<Condition> {
+    let holding = query.holding.as_ref().map(|holding| {
+        Condition::any()
+            .add(related(
+                scope,
+                UserRoleMappings::UserId,
+                UserRoleMappings::RoleId,
+                values(&holding.roles),
+            ))
+            .add(related(
+                scope,
+                UserGroupMemberships::UserId,
+                UserGroupMemberships::GroupId,
+                values(&holding.groups),
+            ))
+    });
+    let member_of = query.member_of.as_ref().map(|groups| {
+        related(
+            scope,
+            UserGroupMemberships::UserId,
+            UserGroupMemberships::GroupId,
+            values(groups),
         )
+    });
+    let linked_to = query.linked_to.as_ref().map(|alias| {
+        related(
+            scope,
+            FederatedIdentities::UserId,
+            FederatedIdentities::IdentityProvider,
+            [Expr::val(alias.as_str())],
+        )
+    });
+    let organization = query.organization.map(|organization| {
+        related(
+            scope,
+            OrganizationMembers::UserId,
+            OrganizationMembers::OrganizationId,
+            [Expr::val(uuid(organization))],
+        )
+    });
+    let credential = query
+        .credential
+        .map(|kind| {
+            Ok::<_, Failure>(related(
+                scope,
+                Credentials::UserId,
+                Credentials::Kind,
+                [Expr::val(to_json(&kind)?)],
+            ))
+        })
+        .transpose()?;
+    Ok(Condition::all()
+        .add_option(holding)
+        .add_option(member_of)
+        .add_option(linked_to)
+        .add_option(organization)
+        .add_option(credential)
+        .add_option(
+            query
+                .federation
+                .map(|component| col(Users::FederationComponentId).eq(uuid(component))),
+        )
+        .add_option(query.after.as_ref().map(|after| {
+            byte_order(col(Users::Username)).gt(byte_order(Expr::val(after.as_str())))
+        })))
 }
 
 async fn fields(conn: &mut PgConnection, scope: Scope, user: &User) -> OpResult<Fields<Users>> {
@@ -288,17 +379,18 @@ impl UserRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<User>> {
         let scope = self.scope(realm, KIND)?;
-        self.user_page(scoped::<Users>(scope).add(filter(query)), page)
+        let condition =
+            filter(scope, query).map_err(|failure| failure.into_storage(KIND, Operation::Read))?;
+        self.user_page(scoped::<Users>(scope).add(condition), page)
             .await
     }
 
     async fn count(&self, realm: RealmContext, query: &UserQuery) -> StorageResult<u64> {
         let scope = self.scope(realm, KIND)?;
-        self.count_rows(
-            KIND,
-            count::<Users>(scoped::<Users>(scope).add(filter(query))),
-        )
-        .await
+        let condition =
+            filter(scope, query).map_err(|failure| failure.into_storage(KIND, Operation::Read))?;
+        self.count_rows(KIND, count::<Users>(scoped::<Users>(scope).add(condition)))
+            .await
     }
 
     async fn update(&self, user: User) -> StorageResult<User> {
