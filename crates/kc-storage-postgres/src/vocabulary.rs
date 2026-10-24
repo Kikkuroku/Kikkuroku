@@ -31,6 +31,14 @@ pub(crate) mod encoding {
     pub(crate) const UTF8: &str = "UTF8";
 }
 
+/// Distances in tree queries.
+pub(crate) mod depth {
+    /// The node a tree query starts from.
+    pub(crate) const START: i32 = 0;
+    /// Each step to a parent.
+    pub(crate) const STEP: i32 = 1;
+}
+
 pub(crate) mod search {
     /// `strpos` result when the needle does not occur.
     pub(crate) const NOT_FOUND: i32 = 0;

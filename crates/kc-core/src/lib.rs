@@ -23,7 +23,8 @@ pub use blueprint::{
 pub use brute_force::{Factor, Verdict, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
 pub use holders::{
-    Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, member_groups, role_holders,
+    Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, group_subtree, member_groups,
+    role_holders,
 };
 pub use keys::{Rotation, new_key, priority_above, rotation, signers_lost};
 pub use password_change::{
@@ -37,7 +38,10 @@ pub use provisioning::{
 };
 pub use references::{Reference, References, unknown};
 pub use registration::redeem;
-pub use roles::{effective_roles, expand_composites, expand_roles, group_roles, supervised_roles};
+pub use roles::{
+    conferred_roles, effective_roles, expand_composites, expand_roles, group_roles,
+    supervised_roles,
+};
 pub use service_account::service_account;
 pub use sessions::{client_session_expiry, user_session_expiry};
 pub use user_profile::{

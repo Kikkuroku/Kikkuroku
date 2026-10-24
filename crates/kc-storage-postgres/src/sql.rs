@@ -7,7 +7,7 @@ use kc_model::Timestamp;
 use kc_storage::Page;
 use sea_query::{
     Asterisk, CommonTableExpression, Condition, DeleteStatement, Expr, ExprTrait, Func,
-    FunctionCall, InsertStatement, OnConflict, PostgresQueryBuilder, Query, SelectStatement,
+    FunctionCall, InsertStatement, OnConflict, Order, PostgresQueryBuilder, Query, SelectStatement,
     UnionType, UpdateStatement, WithClause, WithQuery,
 };
 use sea_query_sqlx::SqlxBinder;
@@ -20,7 +20,7 @@ use crate::error::{Failure, OpResult};
 use crate::rows::result;
 use crate::schema::{Derived, Function, Keyed, RealmTable, Table, Tree};
 use crate::tx::Scope;
-use crate::vocabulary::{encoding, search};
+use crate::vocabulary::{depth, encoding, search};
 
 /// Executes statements on a connection. The SQL is rendered before the returned future runs,
 /// so the future only borrows the connection.
@@ -474,18 +474,23 @@ pub(crate) async fn closes_cycle<T: Tree>(
     }
 }
 
-/// Whether `node` is `start` or one of its ancestors.
-fn is_ancestor_or_self<T: Tree>(scope: Scope, start: Uuid, node: Uuid) -> WithQuery {
+/// `start` and its ancestors with their distance from it, as the table [`Derived::Ancestors`].
+fn ancestry<T: Tree>(scope: Scope, start: Uuid) -> WithClause {
     let ancestors = Query::select()
         .column((T::TABLE, T::ID))
         .column((T::TABLE, T::PARENT_ID))
+        .expr_as(Expr::val(depth::START), Derived::Depth)
         .from(T::TABLE)
         .cond_where(by_id::<T>(scope, start))
         .union(
-            UnionType::Distinct,
+            UnionType::All,
             Query::select()
                 .column((T::TABLE, T::ID))
                 .column((T::TABLE, T::PARENT_ID))
+                .expr_as(
+                    Expr::col((Derived::Ancestors, Derived::Depth)).add(depth::STEP),
+                    Derived::Depth,
+                )
                 .from(T::TABLE)
                 .inner_join(
                     Derived::Ancestors,
@@ -500,16 +505,34 @@ fn is_ancestor_or_self<T: Tree>(scope: Scope, start: Uuid, node: Uuid) -> WithQu
         .cte(
             CommonTableExpression::new()
                 .query(ancestors)
-                .columns([T::ID, T::PARENT_ID])
+                .column(T::ID)
+                .column(T::PARENT_ID)
+                .column(Derived::Depth)
                 .table_name(Derived::Ancestors)
                 .to_owned(),
         )
         .to_owned()
-        .query(exists(
-            Query::select()
-                .column((Derived::Ancestors, T::ID))
-                .from(Derived::Ancestors)
-                .and_where(Expr::col((Derived::Ancestors, T::ID)).eq(node))
-                .to_owned(),
-        ))
+}
+
+/// Whether `node` is `start` or one of its ancestors.
+fn is_ancestor_or_self<T: Tree>(scope: Scope, start: Uuid, node: Uuid) -> WithQuery {
+    ancestry::<T>(scope, start).query(exists(
+        Query::select()
+            .column((Derived::Ancestors, T::ID))
+            .from(Derived::Ancestors)
+            .and_where(Expr::col((Derived::Ancestors, T::ID)).eq(node))
+            .to_owned(),
+    ))
+}
+
+/// The ids of the ancestors of `start`, nearest first.
+pub(crate) fn ancestors<T: Tree>(scope: Scope, start: Uuid) -> WithQuery {
+    ancestry::<T>(scope, start).query(
+        Query::select()
+            .column((Derived::Ancestors, T::ID))
+            .from(Derived::Ancestors)
+            .and_where(Expr::col((Derived::Ancestors, Derived::Depth)).gt(depth::START))
+            .order_by((Derived::Ancestors, Derived::Depth), Order::Asc)
+            .to_owned(),
+    )
 }

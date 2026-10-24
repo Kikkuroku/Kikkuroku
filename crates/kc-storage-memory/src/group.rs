@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::iter;
 
 use async_trait::async_trait;
 use kc_model::{EntityKind, Group, GroupId, RealmContext, RealmId, RoleId};
@@ -120,6 +121,16 @@ impl GroupRepository for MemoryTenantTransaction {
     async fn get(&self, realm: RealmContext, id: GroupId) -> StorageResult<Option<Group>> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| in_realm(&state.groups, realm, &id).cloned()))
+    }
+
+    async fn ancestors(&self, realm: RealmContext, id: GroupId) -> StorageResult<Vec<GroupId>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            let parent = |group: &GroupId| {
+                in_realm(&state.groups, realm, group).and_then(|group| group.parent_id)
+            };
+            iter::successors(parent(&id), parent).collect()
+        }))
     }
 
     async fn get_many(

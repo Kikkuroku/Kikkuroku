@@ -199,6 +199,7 @@ pub(crate) enum Function {
 pub(crate) enum Derived {
     Result,
     Ancestors,
+    Depth,
 }
 
 /// A table forming a tree through `parent_id`.

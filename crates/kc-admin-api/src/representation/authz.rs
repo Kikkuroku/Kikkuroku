@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kc_core::Reference;
 use kc_model::authz::{
-    AdminPermission, DecisionStrategy, Effect, Grant, Interval, Logic, Policy, PolicyRule, Targets,
+    AdminPermission, DecisionStrategy, Effect, Grant, Interval, Logic, Policy, PolicyRule,
     TimeWindow,
 };
 use kc_model::validation::{Refusals, Validated, validated};
@@ -219,39 +219,38 @@ impl From<&AdminPermission> for AdminPermissionRepresentation {
 /// The member of a grant's type, its targets' ids as references, and whether it allows
 /// anything and names any entity.
 fn grant_parts(grant: &Grant) -> (&'static str, Vec<(String, Reference)>, bool, bool) {
-    fn only<I: Ord + ToString + Copy>(
-        targets: &Targets<I>,
+    fn named<I: Ord + ToString + Copy>(
+        ids: Option<&BTreeSet<I>>,
         reference: fn(I) -> Reference,
     ) -> (Vec<(String, Reference)>, bool) {
-        match targets {
-            Targets::All => (Vec::new(), false),
-            Targets::Only(ids) => (
+        ids.map_or((Vec::new(), false), |ids| {
+            (
                 ids.iter()
                     .map(|id| (id.to_string(), reference(*id)))
                     .collect(),
                 ids.is_empty(),
-            ),
-        }
+            )
+        })
     }
     match grant {
         Grant::Users { targets, access } => {
-            let (ids, empty) = only(targets, Reference::User);
+            let (ids, empty) = named(targets.named(), Reference::User);
             (USERS, ids, access.is_empty(), empty)
         }
         Grant::Groups { targets, access } => {
-            let (ids, empty) = only(targets, Reference::Group);
+            let (ids, empty) = named(targets.named(), Reference::Group);
             (GROUPS, ids, access.is_empty(), empty)
         }
         Grant::Clients { targets, access } => {
-            let (ids, empty) = only(targets, Reference::Client);
+            let (ids, empty) = named(targets.named(), Reference::Client);
             (CLIENTS, ids, access.is_empty(), empty)
         }
         Grant::Roles { targets, access } => {
-            let (ids, empty) = only(targets, Reference::Role);
+            let (ids, empty) = named(targets.named(), Reference::Role);
             (ROLES, ids, access.is_empty(), empty)
         }
         Grant::Organizations { targets, access } => {
-            let (ids, empty) = only(targets, Reference::Organization);
+            let (ids, empty) = named(targets.named(), Reference::Organization);
             (ORGANIZATIONS, ids, access.is_empty(), empty)
         }
     }

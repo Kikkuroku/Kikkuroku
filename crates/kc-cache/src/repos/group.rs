@@ -44,6 +44,10 @@ impl GroupRepository for CachedTenantTransaction {
         }
     }
 
+    async fn ancestors(&self, realm: RealmContext, id: GroupId) -> StorageResult<Vec<GroupId>> {
+        self.inner.groups().ancestors(realm, id).await
+    }
+
     async fn list_children(
         &self,
         realm: RealmContext,

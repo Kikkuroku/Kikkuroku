@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::authz::{
-    AdminPermission, DecisionStrategy, Effect, Grant, GroupAccess, Logic, Policy, PolicyRule,
-    RoleRequirement, Targets, UserAccess,
+    AdminPermission, DecisionStrategy, Effect, Grant, GroupAccess, GroupTargets, Logic, Policy,
+    PolicyRule, RoleRequirement, Targets, UserAccess,
 };
 use kc_model::{AdminPermissionId, PolicyId, Realm, RealmId};
 
@@ -228,7 +228,7 @@ pub async fn admin_permissions(store: &dyn Store) {
             permission(
                 MANAGE_STAFF,
                 Grant::Groups {
-                    targets: Targets::Only(BTreeSet::from([staff.id])),
+                    targets: GroupTargets::Subtrees(BTreeSet::from([staff.id])),
                     access: BTreeSet::from([GroupAccess::ManageMembers, GroupAccess::View]),
                 },
                 &[admins.id],

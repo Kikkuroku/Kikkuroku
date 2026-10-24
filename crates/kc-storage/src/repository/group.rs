@@ -28,6 +28,9 @@ pub trait GroupRepository: Send + Sync {
         search: Option<&str>,
         page: Page,
     ) -> StorageResult<Vec<Group>>;
+    /// The group's parent, the parent's parent and so on up to the top level; empty for top-level
+    /// and missing groups.
+    async fn ancestors(&self, realm: RealmContext, id: GroupId) -> StorageResult<Vec<GroupId>>;
     /// Realm groups at any depth; sorted by name.
     async fn search(
         &self,

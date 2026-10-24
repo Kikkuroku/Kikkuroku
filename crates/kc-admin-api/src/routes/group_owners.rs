@@ -6,10 +6,11 @@ use serde::de::DeserializeOwned;
 
 use super::organizations::{self, OrganizationPath};
 use super::{realm_route, users};
+use crate::auth::AdminTarget;
 use crate::error::AdminError;
 use crate::request::{
-    AdminRequest, ManageOrganization, ManageOrganizationUsers, ManageUsers, Permission, ViewGroup,
-    ViewOrganization, ViewUsers,
+    AdminRequest, ManageGroup, ManageMembership, ManageOrganization, ManageOrganizationUsers,
+    ManageUsers, MapGroupRoles, Permission, ViewGroup, ViewOrganization, ViewUser, ViewUsers,
 };
 use crate::vocabulary::{capture, segment, tag};
 
@@ -23,10 +24,16 @@ pub(super) trait GroupOwner: Send + Sync + Sized + 'static {
     type View: Permission;
     /// Reading one group of the owner, which a fine-grained permission may allow.
     type ViewOne: Permission;
-    /// Changing the owner's groups and their members.
+    /// Creating the owner's top-level groups and placing groups anywhere.
     type Manage: Permission;
-    /// Granting and revoking the roles of the owner's groups.
+    /// Changing one group of the owner, which a fine-grained permission may allow.
+    type ManageOne: Permission;
+    /// Granting and revoking the roles of one of the owner's groups.
     type MapRoles: Permission;
+    /// Adding one user to one of the owner's groups or removing them.
+    type Join: Permission;
+    /// Reading one user's memberships in the owner's groups.
+    type ViewMemberships: Permission;
     /// Route segments between the realm and the owner's groups.
     const PREFIX: &'static [&'static str];
     /// The collection, below [`Self::PREFIX`], of the users whose memberships the owner manages.
@@ -49,6 +56,10 @@ pub(super) trait GroupOwner: Send + Sync + Sized + 'static {
 
     fn owns(&self, group: &Group) -> bool;
 
+    /// What the permissions of one group of the owner are checked on: the group, or for `None`
+    /// the owner's top level.
+    fn guard(&self, realm: RealmContext, group: Option<GroupId>) -> AdminTarget;
+
     /// The owner's resource path below the realm, as recorded in admin events.
     fn resource(&self) -> Vec<String>;
 
@@ -70,7 +81,10 @@ impl GroupOwner for Realm {
     type View = ViewUsers;
     type ViewOne = ViewGroup;
     type Manage = ManageUsers;
-    type MapRoles = ManageUsers;
+    type ManageOne = ManageGroup;
+    type MapRoles = MapGroupRoles;
+    type Join = ManageMembership;
+    type ViewMemberships = ViewUser;
     const PREFIX: &'static [&'static str] = &[];
     const USERS: &'static str = segment::USERS;
     const TAG: &'static str = tag::GROUPS;
@@ -95,6 +109,13 @@ impl GroupOwner for Realm {
         group.organization_id.is_none()
     }
 
+    fn guard(&self, realm: RealmContext, group: Option<GroupId>) -> AdminTarget {
+        group.map_or(AdminTarget::Realm(realm), |group| AdminTarget::Group {
+            realm,
+            group,
+        })
+    }
+
     fn resource(&self) -> Vec<String> {
         Vec::new()
     }
@@ -114,7 +135,10 @@ impl GroupOwner for Organization {
     type View = ViewOrganization;
     type ViewOne = ViewOrganization;
     type Manage = ManageOrganization;
+    type ManageOne = ManageOrganization;
     type MapRoles = ManageOrganizationUsers;
+    type Join = ManageOrganization;
+    type ViewMemberships = ViewOrganization;
     const PREFIX: &'static [&'static str] = &[segment::ORGANIZATIONS, capture::ORGANIZATION];
     const USERS: &'static str = segment::MEMBERS;
     const TAG: &'static str = tag::ORGANIZATIONS;
@@ -137,6 +161,13 @@ impl GroupOwner for Organization {
 
     fn owns(&self, group: &Group) -> bool {
         group.organization_id == Some(self.id)
+    }
+
+    fn guard(&self, realm: RealmContext, _: Option<GroupId>) -> AdminTarget {
+        AdminTarget::Organization {
+            realm,
+            organization: self.id,
+        }
     }
 
     fn resource(&self) -> Vec<String> {

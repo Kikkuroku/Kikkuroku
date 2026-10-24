@@ -69,11 +69,18 @@ impl Asked {
             (AdminAction::MapRoles, AdminTarget::User { user, .. }) => {
                 Some(Self::User(user, UserAccess::MapRoles))
             }
+            (AdminAction::ManageMembership, AdminTarget::User { user, .. }) => {
+                Some(Self::User(user, UserAccess::ManageGroupMembership))
+            }
+            (
+                AdminAction::Manage(AdminArea::Users) | AdminAction::MapRoles,
+                AdminTarget::Group { group, .. },
+            ) => Some(Self::Group(group, GroupAccess::Manage)),
+            (AdminAction::ManageMembership, AdminTarget::Group { group, .. }) => {
+                Some(Self::Group(group, GroupAccess::ManageMembership))
+            }
             (AdminAction::View(AdminArea::Users), AdminTarget::Group { group, .. }) => {
                 Some(Self::Group(group, GroupAccess::View))
-            }
-            (AdminAction::Manage(AdminArea::Users), AdminTarget::Group { group, .. }) => {
-                Some(Self::Group(group, GroupAccess::Manage))
             }
             (AdminAction::View(AdminArea::Clients), AdminTarget::Client { client, .. }) => {
                 Some(Self::Client(client, ClientAccess::View))
@@ -117,7 +124,11 @@ impl Asked {
                 lineage: context.facts.lineage(realm, user).await?,
                 access,
             },
-            Self::Group(group, access) => AccessRequest::Group { group, access },
+            Self::Group(group, access) => AccessRequest::Group {
+                group,
+                ancestors: context.facts.ancestors(realm, group).await?,
+                access,
+            },
             Self::Client(client, access) => AccessRequest::Client { client, access },
             Self::Organization(organization, access) => AccessRequest::Organization {
                 organization,

@@ -374,7 +374,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Users holding a role (realm and client roles) and attribute search (`q=name:value`)
 - [x] User profile configuration (`/settings/user-profile`) and per-user metadata
       (`/users/{id}/profile`)
-- [ ] Subtree admin delegation: resource set `Subtree(GroupId)` bound by id, `AdminTarget` with
+- [x] Subtree admin delegation: resource set `Subtree(GroupId)` bound by id, `AdminTarget` with
       the addressed group or user, `GroupRepository::ancestors` (contract, testkit, backends),
       escalation guards (no granting roles the actor lacks, moves need both subtrees, membership
       changes only inside), escalation test matrix

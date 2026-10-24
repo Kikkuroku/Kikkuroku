@@ -178,3 +178,55 @@ pub async fn groups(store: &dyn Store) {
     );
     assert!(groups.get(f.realm, org_group.id).await.unwrap().is_some());
 }
+
+mod ancestry_names {
+    pub(super) const TENANT: &str = "acme";
+    pub(super) const STAFF: &str = "staff";
+    pub(super) const LEADS: &str = "leads";
+    pub(super) const INTERNS: &str = "interns";
+}
+
+pub async fn group_ancestors(store: &dyn Store) {
+    use ancestry_names::{INTERNS, LEADS, STAFF, TENANT};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let groups = tx.groups();
+    let staff = groups.create(f.group(STAFF)).await.unwrap();
+    let leads = groups
+        .create(Fixture::subgroup(&staff, LEADS))
+        .await
+        .unwrap();
+    let interns = groups
+        .create(Fixture::subgroup(&leads, INTERNS))
+        .await
+        .unwrap();
+    assert_eq!(
+        groups.ancestors(f.realm, interns.id).await.unwrap(),
+        [leads.id, staff.id],
+        "nearest first"
+    );
+    assert_eq!(
+        groups.ancestors(f.realm, staff.id).await.unwrap(),
+        Vec::<GroupId>::new()
+    );
+    assert_eq!(
+        groups
+            .ancestors(f.realm, GroupId::generate())
+            .await
+            .unwrap(),
+        Vec::<GroupId>::new()
+    );
+    groups
+        .update(Group {
+            parent_id: None,
+            ..leads.clone()
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        groups.ancestors(f.realm, interns.id).await.unwrap(),
+        [leads.id],
+        "moves change the ancestry"
+    );
+}

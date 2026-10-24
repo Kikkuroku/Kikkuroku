@@ -80,6 +80,7 @@ macro_rules! conformance_tests {
             roles,
             role_supervision,
             groups,
+            group_ancestors,
             users,
             user_queries,
             memberships_in_bulk,
