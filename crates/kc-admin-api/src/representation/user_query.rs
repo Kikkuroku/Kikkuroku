@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
-use kc_model::{Alias, ComponentId, CredentialKind, GroupId, OrganizationId, RoleId};
+use kc_core::Reference;
+use kc_model::{Alias, ComponentId, CredentialKind, FieldPath, GroupId, OrganizationId, RoleId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::UserRepresentation;
+use crate::vocabulary::field;
 
 /// Users to find; every given criterion must match.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -49,6 +51,34 @@ pub struct UserCriteria {
     /// Imported from this user storage component.
     #[serde(default)]
     pub federation: Option<ComponentId>,
+}
+
+impl UserCriteria {
+    /// The entities the criteria name, at their members.
+    pub fn references(&self) -> Vec<(FieldPath, Reference)> {
+        [
+            self.role
+                .as_ref()
+                .map(|role| (field::ROLE, Reference::Role(role.id))),
+            self.group
+                .as_ref()
+                .map(|group| (field::GROUP, Reference::Group(group.id))),
+            self.identity_provider.as_ref().map(|alias| {
+                (
+                    field::IDENTITY_PROVIDER,
+                    Reference::IdentityProviderAlias(alias.clone()),
+                )
+            }),
+            self.organization
+                .map(|id| (field::ORGANIZATION, Reference::Organization(id))),
+            self.federation
+                .map(|id| (field::FEDERATION, Reference::Component(id))),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|(member, reference)| (FieldPath::member(member), reference))
+        .collect()
+    }
 }
 
 /// Users holding a role.

@@ -2,12 +2,11 @@ use kc_storage::Page;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use kc_model::Invalid;
-use kc_model::validation::Refused;
+use kc_model::{Invalid, Refused, Rule};
 
 use crate::error::AdminError;
 use crate::vocabulary::field;
-use crate::vocabulary::limit::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE};
+use crate::vocabulary::limit::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE, PAGE_SIZES};
 
 /// `first` (offset, default 0) and `max` (page size, default [`DEFAULT_PAGE_SIZE`], at most
 /// [`MAX_PAGE_SIZE`]) query parameters.
@@ -28,20 +27,21 @@ pub(crate) struct Paging {
 impl PageParams {
     pub(crate) fn paging(self) -> Result<Paging, AdminError> {
         let max = self.max.unwrap_or(DEFAULT_PAGE_SIZE);
-        if (1..=MAX_PAGE_SIZE).contains(&max) {
-            Ok(Paging {
+        PAGE_SIZES
+            .check(&max)
+            .map(|()| Paging {
                 first: self.first.unwrap_or_default(),
                 max,
             })
-        } else {
-            Err(AdminError::validation(vec![Refused::new(
-                field::MAX,
-                Invalid::OutOfRange {
-                    min: 1,
-                    max: u64::from(MAX_PAGE_SIZE),
-                },
-            )]))
-        }
+            .map_err(|_| {
+                AdminError::validation(vec![Refused::new(
+                    field::MAX,
+                    Invalid::OutOfRange {
+                        min: MIN_PAGE_SIZE.into(),
+                        max: MAX_PAGE_SIZE.into(),
+                    },
+                )])
+            })
     }
 }
 

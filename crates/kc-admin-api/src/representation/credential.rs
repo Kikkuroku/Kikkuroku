@@ -1,13 +1,15 @@
 use std::net::IpAddr;
 
-use kc_model::validation::{Refused, Validated};
-use kc_model::{Credential, CredentialId, CredentialKind, LoginFailures, Timestamp};
+use kc_model::validation::{Validated, validated};
+use kc_model::{
+    Credential, CredentialId, CredentialKind, LoginFailures, NotBlank, Rule, Timestamp,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::violation::Refusal;
 use crate::vocabulary::field;
-use crate::vocabulary::limit::MAX_CREDENTIAL_LABEL_CHARS;
+use crate::vocabulary::limit::CREDENTIAL_LABEL;
 
 /// A credential without its secret. Read-only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -39,23 +41,19 @@ pub struct CredentialLabel {
 }
 
 impl CredentialLabel {
-    /// The label without surrounding whitespace: not empty and at most
-    /// [`MAX_CREDENTIAL_LABEL_CHARS`] characters.
+    /// The label without surrounding whitespace: not blank and within [`CREDENTIAL_LABEL`].
     pub fn validated(self) -> Validated<String> {
         let label = self.label.trim();
-        match label.chars().count() {
-            0 => Err(vec![Refused::new(
-                field::LABEL,
-                Refusal::MissingCredentialLabel,
-            )]),
-            length if length > MAX_CREDENTIAL_LABEL_CHARS => Err(vec![Refused::new(
-                field::LABEL,
-                Refusal::CredentialLabelTooLong {
-                    max: MAX_CREDENTIAL_LABEL_CHARS,
-                },
-            )]),
-            _ => Ok(label.to_owned()),
-        }
+        let refused = NotBlank
+            .refused(label, field::LABEL, |_| Refusal::MissingCredentialLabel)
+            .or_else(|| {
+                CREDENTIAL_LABEL.refused(label, field::LABEL, |broken| {
+                    Refusal::CredentialLabelTooLong {
+                        max: broken.limit(),
+                    }
+                })
+            });
+        validated(label.to_owned(), refused)
     }
 }
 

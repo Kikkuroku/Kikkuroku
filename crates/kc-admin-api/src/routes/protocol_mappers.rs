@@ -1,7 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_model::validation::Refused;
-use kc_model::{AdminResource, EntityKind, Invalid, MapperName, MappingReference};
+use kc_model::{AdminResource, FieldPath, MapperName, MappingReference};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -110,7 +109,8 @@ async fn put<O: MapperOwner>(
     let owner: O = find(&request, path).await?;
     let mapper = body.apply()?;
     if let Some(reference) = mapper.mapping.reference() {
-        resolve(&request, reference).await?;
+        let at = FieldPath::member(reference_member(reference));
+        request.known(vec![(at, reference.into())]).await?;
     }
     let outcome = if owner.protocol_mappers().contains_key(&name) {
         Outcome::Replaced
@@ -147,40 +147,10 @@ async fn remove<O: MapperOwner>(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Fails with a field error unless the role or client `reference` names is in the realm.
-async fn resolve<P>(
-    request: &AdminRequest<P>,
-    reference: MappingReference,
-) -> Result<(), AdminError> {
-    let missing = match reference {
-        MappingReference::Role(role) => request
-            .tx
-            .roles()
-            .get(request.context(), role)
-            .await?
-            .is_none()
-            .then(|| {
-                Refused::new(
-                    field::MAPPING_ROLE,
-                    Invalid::Unknown {
-                        kind: EntityKind::Role,
-                    },
-                )
-            }),
-        MappingReference::Client(client) => request
-            .tx
-            .clients()
-            .get(request.context(), client)
-            .await?
-            .is_none()
-            .then(|| {
-                Refused::new(
-                    field::MAPPING_CLIENT,
-                    Invalid::Unknown {
-                        kind: EntityKind::Client,
-                    },
-                )
-            }),
-    };
-    missing.map_or(Ok(()), |error| Err(AdminError::validation(vec![error])))
+/// The member of a mapper representation naming the role or client `reference` names.
+const fn reference_member(reference: MappingReference) -> &'static str {
+    match reference {
+        MappingReference::Role(_) => field::MAPPING_ROLE,
+        MappingReference::Client(_) => field::MAPPING_CLIENT,
+    }
 }

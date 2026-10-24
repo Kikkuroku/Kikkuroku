@@ -7,6 +7,7 @@ use url::Url;
 
 use crate::assurance::AuthenticationLevel;
 use crate::error::ValidationError;
+use crate::validation::{Length, OutOfRange, Range, Rule};
 use crate::vocabulary::separator::{DOMAIN_LABEL, EMAIL_DOMAIN, GROUP_PATH};
 use crate::vocabulary::url_scheme;
 
@@ -353,12 +354,16 @@ fn trimmed_lowercase(v: &str) -> String {
     v.trim().to_lowercase()
 }
 
+/// Names have at least one character.
+const MIN_CHARS: usize = 1;
+
 fn bounded(field: &'static str, v: &str, max: usize) -> Result<(), ValidationError> {
-    match v.chars().count() {
-        0 => Err(ValidationError::empty(field)),
-        n if n > max => Err(ValidationError::too_long(field, max)),
-        _ => Ok(()),
-    }
+    Length::new(Range::between(MIN_CHARS, max))
+        .check(v)
+        .map_err(|broken| match broken {
+            OutOfRange::Below(_) => ValidationError::empty(field),
+            OutOfRange::Above(max) => ValidationError::too_long(field, max),
+        })
 }
 
 fn only(

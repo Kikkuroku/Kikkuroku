@@ -1,8 +1,8 @@
 use std::sync::LazyLock;
 
+use kc_model::{Length, Range, Rule};
 use regex::Regex;
 
-use super::ValueRule;
 use crate::user_profile::error::FieldErrorKind;
 use crate::user_profile::vocabulary::{character, pattern};
 
@@ -20,18 +20,17 @@ impl LengthRule {
     }
 }
 
-impl ValueRule for LengthRule {
+impl Rule<str> for LengthRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
-        let length = u32::try_from(value.trim().chars().count()).unwrap_or(u32::MAX);
-        let too_short = self.min.is_some_and(|min| length < min);
-        let too_long = self.max.is_some_and(|max| length > max);
-        reject_if(
-            too_short || too_long,
-            FieldErrorKind::Length {
+        let widened = |bound: u32| usize::try_from(bound).unwrap_or(usize::MAX);
+        Length::new(Range::new(self.min.map(widened), self.max.map(widened)))
+            .check(value.trim())
+            .map_err(|_| FieldErrorKind::Length {
                 min: self.min,
                 max: self.max,
-            },
-        )
+            })
     }
 }
 
@@ -53,7 +52,9 @@ impl<'a> PatternRule<'a> {
     }
 }
 
-impl ValueRule for PatternRule<'_> {
+impl Rule<str> for PatternRule<'_> {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(
             !self
@@ -78,7 +79,9 @@ impl<'a> OptionsRule<'a> {
     }
 }
 
-impl ValueRule for OptionsRule<'_> {
+impl Rule<str> for OptionsRule<'_> {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(
             !self.options.iter().any(|option| option == value),
@@ -89,7 +92,9 @@ impl ValueRule for OptionsRule<'_> {
 
 pub(super) struct PersonNameRule;
 
-impl ValueRule for PersonNameRule {
+impl Rule<str> for PersonNameRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(
             value.chars().any(|c| {
@@ -104,7 +109,9 @@ impl ValueRule for PersonNameRule {
 
 pub(super) struct UsernameCharactersRule;
 
-impl ValueRule for UsernameCharactersRule {
+impl Rule<str> for UsernameCharactersRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(
             value.chars().any(|c| {
@@ -118,7 +125,9 @@ impl ValueRule for UsernameCharactersRule {
 /// Rejects usernames mixing in other scripts, which could imitate Latin letters.
 pub(super) struct UsernameScriptRule;
 
-impl ValueRule for UsernameScriptRule {
+impl Rule<str> for UsernameScriptRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(
             !USERNAME_SCRIPTS.is_match(value),
@@ -134,6 +143,7 @@ pub(super) fn reject_if(rejected: bool, kind: FieldErrorKind) -> Result<(), Fiel
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::user_profile::ValueRule;
 
     fn rejected(rule: &dyn ValueRule, value: &str) -> bool {
         rule.check(value).is_err()

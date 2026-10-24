@@ -3,10 +3,10 @@ use std::sync::LazyLock;
 
 use chrono::NaiveDate;
 use kc_model::vocabulary::url_scheme;
+use kc_model::{Length, Range, Rule};
 use regex::Regex;
 use url::Url;
 
-use super::ValueRule;
 use super::text::reject_if;
 use crate::user_profile::error::FieldErrorKind;
 use crate::user_profile::vocabulary::{character, format, limit, pattern};
@@ -21,7 +21,9 @@ static EMAIL_DOMAIN: LazyLock<Regex> =
 /// RFC 5322 addresses with a host name or an IP address literal as domain.
 pub(super) struct EmailRule;
 
-impl ValueRule for EmailRule {
+impl Rule<str> for EmailRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(!is_email(value), FieldErrorKind::Email)
     }
@@ -34,11 +36,12 @@ fn is_email(value: &str) -> bool {
 }
 
 fn is_local_part(local: &str) -> bool {
-    local.chars().count() <= limit::EMAIL_LOCAL_PART && EMAIL_LOCAL_PART.is_match(local)
+    Length::new(Range::at_most(limit::EMAIL_LOCAL_PART)).keeps(local)
+        && EMAIL_LOCAL_PART.is_match(local)
 }
 
 fn is_domain(domain: &str) -> bool {
-    domain.chars().count() <= limit::EMAIL_DOMAIN
+    Length::new(Range::at_most(limit::EMAIL_DOMAIN)).keeps(domain)
         && (EMAIL_DOMAIN.is_match(domain) || is_address_literal(domain))
 }
 
@@ -60,7 +63,9 @@ fn is_address_literal(domain: &str) -> bool {
 /// Absolute `http` or `https` URLs.
 pub(super) struct UriRule;
 
-impl ValueRule for UriRule {
+impl Rule<str> for UriRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         value
             .chars()
@@ -80,7 +85,9 @@ impl ValueRule for UriRule {
 /// ISO 8601 calendar dates in their canonical `YYYY-MM-DD` form.
 pub(super) struct LocalDateRule;
 
-impl ValueRule for LocalDateRule {
+impl Rule<str> for LocalDateRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(
             !NaiveDate::parse_from_str(value, format::LOCAL_DATE)

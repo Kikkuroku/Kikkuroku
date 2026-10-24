@@ -364,11 +364,15 @@ pub mod limit {
     use std::time::Duration;
 
     use kc_model::duration::days;
+    use kc_model::{Length, Range};
 
     pub const DEFAULT_PAGE_SIZE: u32 = 100;
+    pub const MIN_PAGE_SIZE: u32 = 1;
     pub const MAX_PAGE_SIZE: u32 = 1_000;
+    pub const PAGE_SIZES: Range<u32> = Range::between(MIN_PAGE_SIZE, MAX_PAGE_SIZE);
     pub const DEFAULT_QUERY_PAGE_SIZE: u32 = 20;
     pub const MAX_QUERY_PAGE_SIZE: u32 = 100;
+    pub const QUERY_PAGE_SIZES: Range<u32> = Range::between(MIN_PAGE_SIZE, MAX_QUERY_PAGE_SIZE);
     /// How far a user query's role and group criteria may expand.
     pub const QUERY_BREADTH: kc_core::Breadth = kc_core::Breadth {
         roles: 1_000,
@@ -376,9 +380,11 @@ pub mod limit {
     };
     /// Attribute pairs in one user search.
     pub const MAX_ATTRIBUTE_FILTERS: usize = 16;
+    pub const ATTRIBUTE_FILTERS: Range<usize> = Range::at_most(MAX_ATTRIBUTE_FILTERS);
     /// Longest time a rotated client secret stays valid.
     pub const MAX_SECRET_GRACE: Duration = days(30);
     pub const MAX_CREDENTIAL_LABEL_CHARS: usize = 255;
+    pub const CREDENTIAL_LABEL: Length = Length::new(Range::at_most(MAX_CREDENTIAL_LABEL_CHARS));
 }
 
 pub mod media_type {

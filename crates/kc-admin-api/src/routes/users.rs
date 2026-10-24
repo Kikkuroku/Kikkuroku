@@ -4,7 +4,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::effective_roles;
 use kc_core::user_profile::{NewUser, ProfileTarget};
-use kc_model::{AdminResource, Alias, Invalid, User, UserId, Violation};
+use kc_model::{AdminResource, Alias, Invalid, Rule, User, UserId, Violation};
 use kc_storage::UserQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -21,7 +21,7 @@ use crate::representation::{
 };
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::violation::Refusal;
-use crate::vocabulary::limit::MAX_ATTRIBUTE_FILTERS;
+use crate::vocabulary::limit::ATTRIBUTE_FILTERS;
 use crate::vocabulary::{capture, segment, separator, tag};
 
 /// Why an attribute filter is malformed.
@@ -86,16 +86,17 @@ impl<'de> Deserialize<'de> for AttributeFilter {
             })
             .collect::<Result<Vec<_>, _>>()
             .and_then(|pairs| {
-                if pairs.len() > MAX_ATTRIBUTE_FILTERS {
-                    Err(de::Error::custom(
-                        Invalid::TooMany {
-                            max: MAX_ATTRIBUTE_FILTERS,
-                        }
-                        .text(),
-                    ))
-                } else {
-                    Ok(Self(pairs))
-                }
+                ATTRIBUTE_FILTERS
+                    .check(&pairs.len())
+                    .map_err(|broken| {
+                        de::Error::custom(
+                            Invalid::TooMany {
+                                max: broken.limit(),
+                            }
+                            .text(),
+                        )
+                    })
+                    .map(|()| Self(pairs))
             })
     }
 }

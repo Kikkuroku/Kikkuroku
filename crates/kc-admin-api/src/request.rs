@@ -8,10 +8,11 @@ use axum::http::header::HOST;
 use axum::http::request::Parts;
 use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, future, stream};
-use kc_core::Dispatch;
+use kc_core::{Dispatch, Reference};
+use kc_model::validation::validated;
 use kc_model::{
-    AdminEvent, AdminOperation, AdminResource, EventId, OrganizationId, Realm, RealmContext,
-    RealmName, Tenant, Timestamp,
+    AdminEvent, AdminOperation, AdminResource, EventId, FieldPath, OrganizationId, Realm,
+    RealmContext, RealmName, Tenant, Timestamp,
 };
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -415,6 +416,15 @@ impl<P, S> TenantRequest<P, S> {
 impl<P> AdminRequest<P> {
     pub(crate) fn context(&self) -> RealmContext {
         self.realm.context()
+    }
+
+    /// Fails with a field error at the place of every reference the realm does not hold.
+    pub(crate) async fn known(&self, named: Vec<(FieldPath, Reference)>) -> Result<(), AdminError>
+    where
+        P: Sync,
+    {
+        let unknown = kc_core::unknown(self.tx.as_ref(), self.context(), named).await?;
+        Ok(validated((), unknown)?)
     }
 
     /// The issuer identifier of the request's realm, as in its tokens.

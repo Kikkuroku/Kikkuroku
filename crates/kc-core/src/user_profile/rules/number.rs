@@ -1,9 +1,8 @@
 use std::str::FromStr;
 
 use kc_model::realm::FiniteF64;
+use kc_model::{Range, Rule};
 
-use super::ValueRule;
-use super::text::reject_if;
 use crate::user_profile::error::FieldErrorKind;
 
 pub(super) struct IntegerRule {
@@ -17,16 +16,17 @@ impl IntegerRule {
     }
 }
 
-impl ValueRule for IntegerRule {
+impl Rule<str> for IntegerRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         let number: i64 = parse(value)?;
-        reject_if(
-            !within(number, self.min, self.max),
-            FieldErrorKind::IntegerRange {
+        Range::new(self.min, self.max)
+            .check(&number)
+            .map_err(|_| FieldErrorKind::IntegerRange {
                 min: self.min,
                 max: self.max,
-            },
-        )
+            })
     }
 }
 
@@ -42,28 +42,25 @@ impl DoubleRule {
     }
 }
 
-impl ValueRule for DoubleRule {
+impl Rule<str> for DoubleRule {
+    type Broken = FieldErrorKind;
+
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         let number = parse(value)
             .ok()
             .and_then(FiniteF64::new)
             .ok_or(FieldErrorKind::Number)?;
-        reject_if(
-            !within(number, self.min, self.max),
-            FieldErrorKind::DoubleRange {
+        Range::new(self.min, self.max)
+            .check(&number)
+            .map_err(|_| FieldErrorKind::DoubleRange {
                 min: self.min,
                 max: self.max,
-            },
-        )
+            })
     }
 }
 
 fn parse<T: FromStr>(value: &str) -> Result<T, FieldErrorKind> {
     value.parse().map_err(|_| FieldErrorKind::Number)
-}
-
-fn within<T: PartialOrd + Copy>(number: T, min: Option<T>, max: Option<T>) -> bool {
-    min.is_none_or(|min| number >= min) && max.is_none_or(|max| number <= max)
 }
 
 #[cfg(test)]

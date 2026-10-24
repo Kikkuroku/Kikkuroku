@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::http::StatusCode;
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::validation::{Refusals, Refused, validated};
+use kc_core::Reference;
 use kc_model::{
-    AdminResource, EntityKind, FieldPath, IdentityProviderId, Invalid, MembershipType,
-    Organization, OrganizationId, OrganizationMember, User, UserId,
+    AdminResource, FieldPath, MembershipType, Organization, OrganizationId, OrganizationMember,
+    User, UserId,
 };
 use kc_storage::Page;
 use schemars::JsonSchema;
@@ -136,32 +136,21 @@ pub(super) async fn find<P>(
 }
 
 /// Fails unless every identity provider the organization links exists.
-async fn check_providers<P>(
+async fn check_providers<P: Sync>(
     request: &AdminRequest<P>,
     organization: &Organization,
 ) -> Result<(), AdminError> {
-    let errors: Refusals = stream::iter(organization.identity_providers.keys())
-        .then(|id| async move {
-            let found = request
-                .tx
-                .identity_providers()
-                .get(request.context(), *id)
-                .await?;
-            Ok::<_, AdminError>(found.is_none().then(|| unknown_provider(id)))
+    let named = organization
+        .identity_providers
+        .keys()
+        .map(|id| {
+            (
+                FieldPath::member(field::IDENTITY_PROVIDERS).at(id.to_string()),
+                Reference::IdentityProvider(*id),
+            )
         })
-        .try_filter_map(|error| async move { Ok(error) })
-        .try_collect()
-        .await?;
-    Ok(validated((), errors)?)
-}
-
-fn unknown_provider(id: &IdentityProviderId) -> Refused {
-    Refused::new(
-        FieldPath::member(field::IDENTITY_PROVIDERS).at(id.to_string()),
-        Invalid::Unknown {
-            kind: EntityKind::IdentityProvider,
-        },
-    )
+        .collect();
+    request.known(named).await
 }
 
 async fn list(

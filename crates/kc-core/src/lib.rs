@@ -6,6 +6,7 @@ pub mod keys;
 pub mod password_change;
 pub mod password_policy;
 pub mod provisioning;
+pub mod references;
 pub mod registration;
 pub mod roles;
 pub mod service_account;
@@ -32,6 +33,7 @@ pub use provisioning::{
     FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,
     provision_tenant,
 };
+pub use references::{Reference, References, unknown};
 pub use registration::redeem;
 pub use roles::{effective_roles, expand_composites, expand_roles, group_roles};
 pub use service_account::service_account;
