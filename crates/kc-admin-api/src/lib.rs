@@ -23,6 +23,6 @@ pub use crate::auth::{
 };
 pub use crate::error::{AdminError, AdminErrorKind};
 pub use crate::openapi::swagger_ui;
-pub use crate::paging::Paged;
+pub use crate::paging::{CursorPage, Paged};
 pub use crate::routes::{openapi, router};
 pub use crate::state::{AdminState, Tenancy};

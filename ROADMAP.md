@@ -296,8 +296,7 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
       realms and tenants roles of admin realms exists; IdP roles are open
 - [ ] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
       resource set, scopes, policies — model, contract, testkit, backends
-- [ ] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
-      — users are done (`UserQuery::after`)
+- [x] Keyset pagination for users, events, sessions (contract, testkit, backends) (decision 9)
 - [ ] Versions on configuration aggregates for `ETag`/`If-Match`, if decision 9 says so
 - [x] User queries for admin: by role, by group (with subgroups), by IdP link, counts
 
@@ -323,8 +322,8 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Moving credentials in: chosen client secrets (write-only, at least 32 characters) and
       password hash import (`PUT /users/{id}/password-hash`, PHC hashes a verifier takes)
 - [x] Errors: RFC 9457 problem details with typed kinds and field errors
-- [ ] Pagination and filters: opaque cursors, page-size limit, `next` links — offsets
-      (`first`/`max`, limit 1000, `next`) are done, cursors are done for user queries
+- [x] Pagination and filters: opaque cursors for events, sessions and user queries, offsets
+      (`first`/`max`, limit 1000, `next`) for configuration listings
 - [x] OpenAPI 3.1 (decision 10) served at `…/admin/v1/openapi.json`, generated from the route
       table — optional (`admin.openapi`), with Swagger UI behind `admin.swagger_ui`
 - [x] Realms: create (blueprint + default keys), read, update per setting group, delete — on

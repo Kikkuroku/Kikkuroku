@@ -2,10 +2,12 @@ use std::net::IpAddr;
 
 use async_trait::async_trait;
 use kc_model::{
-    AdminActor, AdminEvent, EntityKind, LoginEvent, RealmContext, StringMap, Timestamp,
+    AdminActor, AdminEvent, EntityKind, EventId, LoginEvent, RealmContext, StringMap, Timestamp,
     UserSessionId,
 };
-use kc_storage::{AdminEventQuery, EventRepository, LoginEventQuery, Page, StorageResult};
+use kc_storage::{
+    AdminEventQuery, EventRepository, LoginEventQuery, Page, Position, StorageResult,
+};
 use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgRow;
@@ -14,7 +16,8 @@ use crate::error::OpResult;
 use crate::rows::{id, json, optional_id, optional_parsed, uuid, value};
 use crate::schema::{AdminEvents, LoginEvents, RealmTable};
 use crate::sql::{
-    Paged, Run, col, delete, insert, json as to_json, json_in, scope_fields, scoped, select,
+    Paged, Run, col, delete, insert, json as to_json, json_in, position, position_of, scope_fields,
+    scoped, select,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 
@@ -125,6 +128,11 @@ fn window<T: RealmTable>(
         .add_option(to.map(|to| col(time).lte(to)))
 }
 
+/// Events listed after `after` newest first: older, or as old with a smaller id.
+fn listed_after<T: RealmTable>(time: T, id: T, after: Option<Position<EventId>>) -> Option<Expr> {
+    after.map(|after| position(time, id).lt(position_of(after.time, uuid(after.id))))
+}
+
 /// Newest first.
 fn chronological<T: RealmTable>(
     mut select: SelectStatement,
@@ -152,7 +160,12 @@ fn login_filter(scope: Scope, query: &LoginEventQuery) -> OpResult<Condition> {
                 .client
                 .as_ref()
                 .map(|client| col(LoginEvents::ClientId).eq(client.as_str())),
-        ))
+        )
+        .add_option(listed_after(
+            LoginEvents::Time,
+            LoginEvents::Id,
+            query.after,
+        )))
 }
 
 fn admin_filter(scope: Scope, query: &AdminEventQuery) -> OpResult<Condition> {
@@ -163,7 +176,12 @@ fn admin_filter(scope: Scope, query: &AdminEventQuery) -> OpResult<Condition> {
             query
                 .actor
                 .map(|actor| col(AdminEvents::ActorUserId).eq(uuid(actor))),
-        ))
+        )
+        .add_option(listed_after(
+            AdminEvents::Time,
+            AdminEvents::Id,
+            query.after,
+        )))
 }
 
 #[async_trait]

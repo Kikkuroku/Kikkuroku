@@ -4,8 +4,8 @@ use axum::Json;
 use axum::http::StatusCode;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
-    AdminResource, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, User, UserId,
-    UserSession, UserSessionId,
+    AdminResource, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, Timestamp,
+    User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::{
@@ -13,6 +13,7 @@ use kc_oidc::logout::{
     log_out_user, notify_backchannel,
 };
 use kc_oidc::{Issuer, MapperRegistry};
+use kc_storage::{Position, SessionQuery};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -21,7 +22,10 @@ use super::users::{self, UserPath, user_route};
 use crate::api::{Api, Doc, delete, get};
 use crate::error::AdminError;
 use crate::extract::{Ids, Params};
-use crate::representation::{UserConsentRepresentation, UserSessionRepresentation};
+use crate::paging::{CursorPage, CursorParams, Keyset, LISTING};
+use crate::representation::{
+    SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
+};
 use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
 use crate::vocabulary::{capture, segment, tag};
 
@@ -53,6 +57,19 @@ struct EndOptions {
     scope: Ending,
 }
 
+/// Unset filters match every live session of the realm.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct SessionFilter {
+    user: Option<UserId>,
+    /// Sessions this client (by id) takes part in.
+    client: Option<ClientId>,
+    kind: Option<SessionKindRepresentation>,
+}
+
+/// Where a listing of sessions stopped, as its cursor holds it.
+type SessionCursor = (Timestamp, UserSessionId);
+
 /// The sessions an admin ends.
 enum Target {
     Session(UserSessionId),
@@ -73,6 +90,16 @@ pub(super) fn routes() -> Api {
                 Doc::new("End the user's sessions; with scope=all also every token issued so far")
                     .query::<EndOptions>()
                     .no_content(),
+            ),
+        )
+        .route(
+            &realm_route(&[segment::SESSIONS]),
+            get(
+                realm_sessions,
+                Doc::new("List the realm's live sessions, oldest first")
+                    .query::<SessionFilter>()
+                    .query::<CursorParams>()
+                    .ok::<CursorPage<UserSessionRepresentation>>(),
             ),
         )
         .route(
@@ -112,6 +139,36 @@ async fn list(
         .await?;
     request.close().await?;
     Ok(Json(representations))
+}
+
+/// The realm's live sessions, oldest first; the cursor continues the listing.
+async fn realm_sessions(
+    request: AdminRequest<ViewUsers>,
+    Params(filter): Params<SessionFilter>,
+    Params(page): Params<CursorParams>,
+) -> Result<Json<CursorPage<UserSessionRepresentation>>, AdminError> {
+    let keyset: Keyset<SessionCursor> = page.keyset(LISTING)?;
+    let query = SessionQuery {
+        user: filter.user,
+        client: filter.client,
+        kind: filter.kind.map(SessionKind::from),
+        after: keyset.after.map(Position::from),
+    };
+    let sessions = request
+        .tx
+        .user_sessions()
+        .list(request.context(), &query, keyset.probe(), request.now)
+        .await?;
+    let page = keyset.finish(sessions, |s| (s.started_at, s.id), |s| s)?;
+    let items = stream::iter(page.items.iter().map(Ok))
+        .and_then(|session| represented(&request, session))
+        .try_collect()
+        .await?;
+    request.close().await?;
+    Ok(Json(CursorPage {
+        items,
+        cursor: page.cursor,
+    }))
 }
 
 async fn represented<P>(

@@ -5,6 +5,7 @@ use kc_model::{
 };
 
 use crate::error::StorageResult;
+use crate::query::{Page, SessionQuery};
 
 /// Sessions past their `expires_at` behave as missing, before and after they are purged.
 /// Sessions are stored as given, `authenticated_at` and `assurance` (levels with their times,
@@ -24,6 +25,14 @@ pub trait UserSessionRepository: Send + Sync {
         &self,
         realm: RealmContext,
         user: UserId,
+        now: Timestamp,
+    ) -> StorageResult<Vec<UserSession>>;
+    /// The live sessions of the realm `query` matches, oldest first: by start, then by id.
+    async fn list(
+        &self,
+        realm: RealmContext,
+        query: &SessionQuery,
+        page: Page,
         now: Timestamp,
     ) -> StorageResult<Vec<UserSession>>;
     /// The user of a session cannot change.

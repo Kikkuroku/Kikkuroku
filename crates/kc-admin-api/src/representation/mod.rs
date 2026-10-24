@@ -84,7 +84,7 @@ pub use self::user::{
 };
 pub use self::user_query::{
     GroupCriterion, GroupMembersRepresentation, RoleCriterion, RoleHoldingRepresentation,
-    UserCriteria, UserQueryPage,
+    UserCriteria,
 };
 
 /// Serde default of members that are `true` unless sent.

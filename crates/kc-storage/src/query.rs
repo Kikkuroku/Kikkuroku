@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
 use kc_model::{
-    AdminOperation, AdminResource, Alias, ClientIdentifier, ComponentId, CredentialKind, EventKind,
-    GroupId, OrganizationId, ProviderId, RoleId, Timestamp, UserId, Username,
+    AdminOperation, AdminResource, Alias, ClientId, ClientIdentifier, ComponentId, CredentialKind,
+    EventId, EventKind, GroupId, OrganizationId, ProviderId, RoleId, SessionKind, Timestamp,
+    UserId, UserSessionId, Username,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +111,19 @@ pub struct ComponentQuery {
     pub provider_type: Option<ProviderId>,
 }
 
+/// The entry a listing ordered by time and then id stopped at, to continue it from there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Position<I> {
+    pub time: Timestamp,
+    pub id: I,
+}
+
+impl<I> From<(Timestamp, I)> for Position<I> {
+    fn from((time, id): (Timestamp, I)) -> Self {
+        Self { time, id }
+    }
+}
+
 /// Empty sets match everything; `from` and `to` are inclusive.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LoginEventQuery {
@@ -118,6 +132,8 @@ pub struct LoginEventQuery {
     pub client: Option<ClientIdentifier>,
     pub from: Option<Timestamp>,
     pub to: Option<Timestamp>,
+    /// Only events listed after this one: older, or as old with a smaller id.
+    pub after: Option<Position<EventId>>,
 }
 
 /// Empty sets match everything; `from` and `to` are inclusive.
@@ -128,6 +144,20 @@ pub struct AdminEventQuery {
     pub actor: Option<UserId>,
     pub from: Option<Timestamp>,
     pub to: Option<Timestamp>,
+    /// Only events listed after this one: older, or as old with a smaller id.
+    pub after: Option<Position<EventId>>,
+}
+
+/// Unset filters match every live session of the realm.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionQuery {
+    pub user: Option<UserId>,
+    /// Sessions with a live client session of this client.
+    pub client: Option<ClientId>,
+    pub kind: Option<SessionKind>,
+    /// Only sessions listed after this one: started later, or at the same time with a greater
+    /// id.
+    pub after: Option<Position<UserSessionId>>,
 }
 
 #[cfg(test)]

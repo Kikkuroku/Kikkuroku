@@ -203,6 +203,63 @@ async fn sessions_are_listed_and_ended_with_back_channel_logout() {
 }
 
 #[tokio::test]
+async fn realm_sessions_are_listed_by_cursor() {
+    let fixture = Fixture::new().await;
+    let in_web = fixture.session(SessionKind::Online, &[fixture.web]).await;
+    fixture.session(SessionKind::Online, &[]).await;
+    let offline = fixture.session(SessionKind::Offline, &[fixture.app]).await;
+    let viewer = fixture
+        .harness
+        .token(TENANT, REALM, &[management::role::VIEW_USERS])
+        .await;
+    let listed = |query: String| {
+        let harness = &fixture.harness;
+        let viewer = &viewer;
+        async move {
+            let page = harness
+                .get(&admin_path(&format!("/sessions{query}")), viewer)
+                .await;
+            assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+            page.body
+        }
+    };
+    let ids = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|session| session["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let first = listed("?max=2".to_owned()).await;
+    assert_eq!(ids(&first).len(), 2);
+    assert_eq!(first["items"][0]["userId"], fixture.user.to_string());
+    let cursor = first["cursor"].as_str().unwrap();
+    let rest = listed(format!("?max=2&cursor={cursor}")).await;
+    assert_eq!(ids(&rest), [offline.to_string()]);
+    assert!(rest.get("cursor").is_none());
+
+    let web = listed(format!("?client={}", fixture.web)).await;
+    assert_eq!(ids(&web), [in_web.to_string()]);
+    assert_eq!(web["items"][0]["clients"], json!(["web"]));
+    let offline_only = listed("?kind=offline".to_owned()).await;
+    assert_eq!(ids(&offline_only), [offline.to_string()]);
+    assert_eq!(
+        ids(&listed(format!("?user={}", fixture.user)).await).len(),
+        3
+    );
+
+    let garbled = fixture
+        .harness
+        .get(&admin_path("/sessions?cursor=not-a-cursor"), &viewer)
+        .await;
+    assert_eq!(garbled.status, StatusCode::BAD_REQUEST);
+    assert_eq!(garbled.fields(), ["cursor"]);
+    assert_eq!(garbled.body["errors"][0]["code"], "error-not-a-cursor");
+}
+
+#[tokio::test]
 async fn single_sessions_are_ended_by_id() {
     let fixture = Fixture::new().await;
     let ended = fixture.session(SessionKind::Online, &[fixture.web]).await;

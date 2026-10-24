@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 
+use kc_model::Timestamp;
 use kc_storage::Page;
 use sea_query::{
     Asterisk, CommonTableExpression, Condition, DeleteStatement, Expr, ExprTrait, Func,
@@ -84,6 +85,16 @@ impl Paged for SelectStatement {
 /// A column qualified with its table.
 pub(crate) fn col<T: Table>(column: T) -> Expr {
     Expr::col((T::TABLE, column))
+}
+
+/// The row value `(time, id)` keyset listings are ordered by.
+pub(crate) fn position<T: Table>(time: T, id: T) -> Expr {
+    Expr::tuple([col(time), col(id)])
+}
+
+/// A position as a row value, to compare with [`position`].
+pub(crate) fn position_of(time: Timestamp, id: Uuid) -> Expr {
+    Expr::tuple([Expr::val(time), Expr::val(id)])
 }
 
 /// `SELECT columns FROM T`.

@@ -3,9 +3,8 @@ use std::collections::BTreeMap;
 use kc_core::Reference;
 use kc_model::{Alias, ComponentId, CredentialKind, FieldPath, GroupId, OrganizationId, RoleId};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use super::UserRepresentation;
 use crate::vocabulary::field;
 
 /// Users to find; every given criterion must match.
@@ -117,14 +116,4 @@ pub enum GroupMembersRepresentation {
     Direct,
     /// Members of the group and of every group below it.
     Subtree,
-}
-
-/// One page of the users a query finds, by username.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct UserQueryPage {
-    pub items: Vec<UserRepresentation>,
-    /// Continues the listing after this page; absent on the last page.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<String>,
 }

@@ -4,8 +4,8 @@ use kc_model::{
     PresentedToken, RefreshTokenState, SessionKind, SignIn, UserId, UserSession, UserSessionId,
 };
 
-use super::{Fixture, assert_kind, at};
-use crate::{ErrorKind, Store};
+use super::{Fixture, assert_kind, at, pages};
+use crate::{ErrorKind, Page, Position, SessionQuery, Store};
 
 fn session(
     f: &Fixture,
@@ -265,5 +265,109 @@ pub async fn client_sessions(store: &dyn Store) {
             .await
             .unwrap()
             .is_none()
+    );
+}
+
+mod listing_names {
+    pub(super) const TENANT: &str = "acme";
+    pub(super) const ALICE: &str = "alice";
+    pub(super) const BOB: &str = "bob";
+    pub(super) const WEB: &str = "web";
+}
+
+const SESSION_PAGE: u32 = 2;
+
+pub async fn session_listings(store: &dyn Store) {
+    use listing_names::{ALICE, BOB, TENANT, WEB};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let sessions = tx.user_sessions();
+    let alice = tx.users().create(f.user(ALICE)).await.unwrap();
+    let bob = tx.users().create(f.user(BOB)).await.unwrap();
+    let web = tx.clients().create(f.client(WEB)).await.unwrap();
+    let created = [
+        session(&f, alice.id, SessionKind::Online, 0, 60),
+        session(&f, alice.id, SessionKind::Online, 0, 60),
+        session(&f, bob.id, SessionKind::Online, 0, 60),
+        session(&f, alice.id, SessionKind::Offline, 5, 600),
+        session(&f, bob.id, SessionKind::Online, 10, 60),
+        session(&f, bob.id, SessionKind::Online, 0, 1),
+    ];
+    for created in &created {
+        sessions.create(created.clone()).await.unwrap();
+    }
+    let in_web = &created[2];
+    tx.client_sessions()
+        .put(ClientSession::new(
+            in_web,
+            web.id,
+            at(),
+            at() + Duration::minutes(60),
+        ))
+        .await
+        .unwrap();
+    tx.client_sessions()
+        .put(ClientSession::new(
+            &created[4],
+            web.id,
+            at(),
+            at() + Duration::minutes(1),
+        ))
+        .await
+        .unwrap();
+
+    let now = at() + Duration::minutes(15);
+    let list = async |query: &SessionQuery, page| sessions.list(f.realm, query, page, now).await;
+    let ids = |found: &[UserSession]| found.iter().map(|s| s.id).collect::<Vec<_>>();
+    let all = list(&SessionQuery::default(), Page::ALL).await.unwrap();
+    let live: Vec<&UserSession> = created
+        .iter()
+        .filter(|session| !session.is_expired(now))
+        .collect();
+    assert_eq!(all.len(), live.len(), "expired sessions are not listed");
+    assert!(
+        all.iter()
+            .map(|s| Position::from((s.started_at, s.id)))
+            .is_sorted(),
+        "oldest first, then by id"
+    );
+    let walked = pages(
+        |s: &UserSession| Position::from((s.started_at, s.id)),
+        async |after| {
+            let query = SessionQuery {
+                after,
+                ..SessionQuery::default()
+            };
+            list(&query, Page::first(SESSION_PAGE)).await.unwrap()
+        },
+    )
+    .await;
+    assert_eq!(walked.concat(), all);
+
+    let of_alice = SessionQuery {
+        user: Some(alice.id),
+        ..SessionQuery::default()
+    };
+    assert_eq!(
+        ids(&list(&of_alice, Page::ALL).await.unwrap()).len(),
+        created.iter().filter(|s| s.user_id == alice.id).count()
+    );
+    let offline = SessionQuery {
+        kind: Some(SessionKind::Offline),
+        ..SessionQuery::default()
+    };
+    assert_eq!(
+        ids(&list(&offline, Page::ALL).await.unwrap()),
+        [created[3].id]
+    );
+    let with_web = SessionQuery {
+        client: Some(web.id),
+        ..SessionQuery::default()
+    };
+    assert_eq!(
+        ids(&list(&with_web, Page::ALL).await.unwrap()),
+        [in_web.id],
+        "only live client sessions count"
     );
 }

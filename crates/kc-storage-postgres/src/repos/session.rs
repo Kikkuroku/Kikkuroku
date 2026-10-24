@@ -7,7 +7,9 @@ use kc_model::{
     RealmContext, RefreshTokenState, SessionKind, StringMap, Timestamp, UserId, UserSession,
     UserSessionId,
 };
-use kc_storage::{ClientSessionRepository, StorageError, StorageResult, UserSessionRepository};
+use kc_storage::{
+    ClientSessionRepository, Page, SessionQuery, StorageError, StorageResult, UserSessionRepository,
+};
 use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgRow;
@@ -18,8 +20,8 @@ use crate::error::OpResult;
 use crate::rows::{ensure, id, json, uuid, value};
 use crate::schema::{ClientSessions, UserSessions};
 use crate::sql::{
-    Fields, Run, by_id, col, delete, insert, json as to_json, matching, scope_fields, select,
-    tenant_wide, update,
+    Fields, Paged, Run, by_id, col, delete, insert, json as to_json, matching, position,
+    position_of, scope_fields, scoped, select, tenant_wide, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
@@ -137,6 +139,35 @@ fn user_session_fields(session: &UserSession) -> OpResult<Fields<UserSessions>> 
     ])
 }
 
+/// Sessions with a live client session of `client`.
+fn taking_part(scope: Scope, client: ClientId, now: Timestamp) -> Expr {
+    col(UserSessions::Id).in_subquery(
+        select(&[ClientSessions::UserSessionId])
+            .cond_where(
+                scoped::<ClientSessions>(scope)
+                    .add(col(ClientSessions::ClientId).eq(uuid(client)))
+                    .add(col(ClientSessions::ExpiresAt).gt(now)),
+            )
+            .to_owned(),
+    )
+}
+
+fn session_filter(scope: Scope, query: &SessionQuery, now: Timestamp) -> OpResult<Condition> {
+    let kind = query.kind.as_ref().map(to_json).transpose()?;
+    Ok(scoped::<UserSessions>(scope)
+        .add_option(
+            query
+                .user
+                .map(|user| col(UserSessions::UserId).eq(uuid(user))),
+        )
+        .add_option(kind.map(|kind| col(UserSessions::Kind).eq(kind)))
+        .add_option(query.client.map(|client| taking_part(scope, client, now)))
+        .add_option(query.after.map(|after| {
+            position(UserSessions::StartedAt, UserSessions::Id)
+                .gt(position_of(after.time, uuid(after.id)))
+        })))
+}
+
 fn live_user_sessions(condition: Condition, now: Timestamp) -> SelectStatement {
     select(&USER_SESSION_COLUMNS)
         .cond_where(condition.add(col(UserSessions::ExpiresAt).gt(now)))
@@ -236,6 +267,29 @@ impl UserSessionRepository for PgTenantTransaction {
                 .to_owned(),
             user_session,
         )
+        .await
+    }
+
+    async fn list(
+        &self,
+        realm: RealmContext,
+        query: &SessionQuery,
+        page: Page,
+        now: Timestamp,
+    ) -> StorageResult<Vec<UserSession>> {
+        let scope = self.scope(realm, USER_SESSION)?;
+        self.read(USER_SESSION, async |conn| {
+            live_user_sessions(session_filter(scope, query, now)?, now)
+                .order_by((UserSessions::Table, UserSessions::StartedAt), Order::Asc)
+                .order_by((UserSessions::Table, UserSessions::Id), Order::Asc)
+                .paged(page)
+                .to_owned()
+                .fetch_all(conn)
+                .await?
+                .iter()
+                .map(user_session)
+                .collect()
+        })
         .await
     }
 

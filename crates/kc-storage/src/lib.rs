@@ -10,7 +10,7 @@ pub mod testkit;
 pub use error::{ErrorKind, StorageError, StorageResult};
 pub use query::{
     AdminEventQuery, ClientQuery, ComponentParent, ComponentQuery, GroupParent, Holding,
-    LoginEventQuery, Page, UserQuery,
+    LoginEventQuery, Page, Position, SessionQuery, UserQuery,
 };
 pub use repository::*;
 pub use store::{Store, SystemTransaction, TenantTransaction};

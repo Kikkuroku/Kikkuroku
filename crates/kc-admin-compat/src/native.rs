@@ -184,6 +184,58 @@ impl Native {
         self.pages(path, filters, Some(first), wanted, Vec::new())
     }
 
+    /// Every entry of the native keyset listing at `path` from the `first`th on, at most `max`:
+    /// Keycloak pages by offset, so the entries before `first` are read and dropped.
+    pub(crate) fn collect_listed<'a, T: DeserializeOwned + Send + 'a>(
+        &'a self,
+        path: &'a [&'a str],
+        filters: &'a [(&'static str, String)],
+        first: u32,
+        max: Option<u32>,
+    ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
+        let skipped = usize::try_from(first).unwrap_or(usize::MAX);
+        let wanted = max.map_or(usize::MAX, |max| usize::try_from(max).unwrap_or(usize::MAX));
+        Box::pin(async move {
+            let listed = self
+                .cursor_pages(
+                    path,
+                    filters,
+                    None,
+                    skipped.saturating_add(wanted),
+                    Vec::new(),
+                )
+                .await?;
+            Ok(listed.into_iter().skip(skipped).take(wanted).collect())
+        })
+    }
+
+    fn cursor_pages<'a, T: DeserializeOwned + Send + 'a>(
+        &'a self,
+        path: &'a [&'a str],
+        filters: &'a [(&'static str, String)],
+        cursor: Option<String>,
+        wanted: usize,
+        collected: Vec<T>,
+    ) -> BoxFuture<'a, Result<Vec<T>, CompatError>> {
+        Box::pin(async move {
+            let query: Vec<(&str, String)> = filters
+                .iter()
+                .cloned()
+                .chain([(param::MAX, NATIVE_PAGE_SIZE.to_string())])
+                .chain(cursor.map(|cursor| (param::CURSOR, cursor)))
+                .collect();
+            let page: CursorPage<T> = self.expect(Method::GET, path, &query, None::<&()>).await?;
+            let collected: Vec<T> = collected.into_iter().chain(page.items).collect();
+            match page.cursor.filter(|_| collected.len() < wanted) {
+                Some(cursor) => {
+                    self.cursor_pages(path, filters, Some(cursor), wanted, collected)
+                        .await
+                }
+                None => Ok(collected),
+            }
+        })
+    }
+
     fn pages<'a, T: DeserializeOwned + Send + 'a>(
         &'a self,
         path: &'a [&'a str],
@@ -216,4 +268,10 @@ impl Native {
 struct Page<T> {
     items: Vec<T>,
     next: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+struct CursorPage<T> {
+    items: Vec<T>,
+    cursor: Option<String>,
 }

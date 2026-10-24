@@ -94,11 +94,13 @@ macro_rules! conformance_tests {
             revoked_tokens,
             realm_keys,
             user_sessions,
+            session_listings,
             client_sessions,
             single_use_entries,
             login_failures,
             login_events,
             admin_events,
+            event_listings,
             authentication_sessions,
         );
     };
@@ -131,6 +133,29 @@ where
     T::Err: Debug,
 {
     raw.parse().expect("valid test value")
+}
+
+/// Every page of a keyset listing, each fetched after the last entry of the one before; the
+/// listing ends with a page shorter than the first.
+async fn pages<T, P>(
+    position: impl Fn(&T) -> P,
+    fetch: impl AsyncFn(Option<P>) -> Vec<T>,
+) -> Vec<Vec<T>> {
+    let first = fetch(None).await;
+    let size = first.len();
+    let mut pages = vec![first];
+    while let Some(last) = pages
+        .last()
+        .filter(|page| page.len() == size && size > 0)
+        .and_then(|page| page.last())
+    {
+        let next = fetch(Some(position(last))).await;
+        if next.is_empty() {
+            break;
+        }
+        pages.push(next);
+    }
+    pages
 }
 
 #[track_caller]
