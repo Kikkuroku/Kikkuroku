@@ -13,11 +13,14 @@ use kc_admin_api::AdminError;
 use kc_admin_api::Tenancy;
 use kc_admin_api::transfer::{
     ExportOptions, ImportPolicy, ImportReport, ImportRun, ImportStrategy, Pruning, RealmDocument,
-    Run, export_realm, import_into, import_new,
+    Run, TenantDocument, TenantImport, export_realm, export_tenant, import_into, import_new,
+    import_tenant,
 };
 use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName, Timestamp};
 use kc_storage::{StorageError, Store, TenantTransaction};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tokio::fs;
 use tokio_stream::wrappers::ReadDirStream;
 
@@ -93,6 +96,8 @@ pub enum TransferError {
     UnknownRealm(String),
     /// A document without a realm name.
     Unnamed(PathBuf),
+    /// A dry run of a tenant document naming a tenant that does not exist yet.
+    DryRunOfNewTenant(String),
     Storage(StorageError),
     Refused(AdminError),
 }
@@ -108,6 +113,9 @@ impl fmt::Display for TransferError {
             Self::UnknownTenant(name) => write!(f, "no tenant {name}"),
             Self::UnknownRealm(name) => write!(f, "no realm {name}"),
             Self::Unnamed(path) => write!(f, "{} names no realm", path.display()),
+            Self::DryRunOfNewTenant(name) => {
+                write!(f, "no tenant {name}: dry runs need an existing tenant")
+            }
             Self::Storage(error) => error.fmt(f),
             Self::Refused(error) => error.fmt(f).and_then(|()| {
                 error
@@ -133,8 +141,8 @@ impl From<AdminError> for TransferError {
     }
 }
 
-/// The realm document at `path`.
-pub async fn read_document(path: &Path) -> Result<RealmDocument, TransferError> {
+/// The document at `path`: a realm or a tenant document.
+pub async fn read_document<D: DeserializeOwned>(path: &Path) -> Result<D, TransferError> {
     let bytes = fs::read(path)
         .await
         .map_err(|error| TransferError::Read(path.to_owned(), error))?;
@@ -142,7 +150,7 @@ pub async fn read_document(path: &Path) -> Result<RealmDocument, TransferError> 
 }
 
 /// Writes `document` to `path`.
-pub async fn write_document(path: &Path, document: &RealmDocument) -> Result<(), TransferError> {
+pub async fn write_document(path: &Path, document: &impl Serialize) -> Result<(), TransferError> {
     let bytes = serde_json::to_vec_pretty(document)
         .map_err(|error| TransferError::Parse(path.to_owned(), error))?;
     fs::write(path, bytes)
@@ -178,6 +186,55 @@ pub async fn import_document(
         Ok((outcome, false)) => {
             tx.rollback().await?;
             Ok(outcome)
+        }
+        Err(error) => {
+            tx.rollback().await?;
+            Err(error)
+        }
+    }
+}
+
+/// Imports the realms of `document`: into its tenant in one transaction, as `mode` says, when
+/// the tenant exists; otherwise creates the tenant with them.
+pub async fn import_tenant_document(
+    store: &dyn Store,
+    config: &ServerConfig,
+    document: &TenantDocument,
+    mode: ImportMode,
+    now: Timestamp,
+) -> Result<Vec<Outcome>, TransferError> {
+    let name = document.tenant.name.as_str();
+    let system = store.begin_system().await?;
+    let existing = system.tenants().get_by_name(&document.tenant.name).await?;
+    system.rollback().await?;
+    let Some(tenant) = existing else {
+        if mode.run == Run::DryRun {
+            return Err(TransferError::DryRunOfNewTenant(name.to_owned()));
+        }
+        let import = TenantImport {
+            strategy: mode.strategy,
+            hashing: PasswordHashing::default(),
+            now,
+        };
+        let tenancy = crate::admin::tenancy(config);
+        let (_, report) = Box::pin(import_tenant(store, &tenancy, document, import)).await?;
+        return Ok(report.realms.into_iter().map(Outcome::Imported).collect());
+    };
+    let tx = store.begin(tenant.context()).await?;
+    let open = tx.as_ref();
+    let tenant = &tenant;
+    let outcomes = stream::iter(&document.realms)
+        .then(|realm| async move { imported(open, tenant, realm, mode, now).await })
+        .try_collect::<Vec<_>>()
+        .await;
+    match outcomes {
+        Ok(outcomes) if outcomes.iter().any(|(_, changed)| *changed) => {
+            tx.commit().await?;
+            Ok(outcomes.into_iter().map(|(outcome, _)| outcome).collect())
+        }
+        Ok(outcomes) => {
+            tx.rollback().await?;
+            Ok(outcomes.into_iter().map(|(outcome, _)| outcome).collect())
         }
         Err(error) => {
             tx.rollback().await?;
@@ -236,7 +293,7 @@ pub async fn import_directory(
                 .then(|path| {
                     let tenant_name = tenant_name.clone();
                     async move {
-                        let document = read_document(&path).await?;
+                        let document: RealmDocument = read_document(&path).await?;
                         if document.realm.name.is_none() {
                             return Err(TransferError::Unnamed(path));
                         }
@@ -318,4 +375,16 @@ pub async fn export_document(
     let document = export_realm(tx.as_ref(), found, administration, options).await;
     tx.rollback().await?;
     Ok(document?)
+}
+
+/// The tenant `tenant_name` with every realm as a tenant document.
+pub async fn export_tenant_document(
+    store: &dyn Store,
+    config: &ServerConfig,
+    tenant_name: &str,
+    options: ExportOptions,
+) -> Result<TenantDocument, TransferError> {
+    let tenant = tenant(store, tenant_name).await?;
+    let tenancy = crate::admin::tenancy(config);
+    Ok(export_tenant(store, &tenancy, &tenant, options).await?)
 }

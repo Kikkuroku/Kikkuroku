@@ -411,7 +411,7 @@ Needs: M8 (representations).
       strategy and pruning of imported entities is done; users in batches are not
 - [x] Startup import directory (idempotent) and `kc-server export|import` subcommands
 - [x] Admin endpoints: realm export, partial import with strategy
-- [ ] Tenant export/import (all realms) for moving tenants between clusters
+- [x] Tenant export/import (all realms) for moving tenants between clusters
 - [x] Tests: round trip (export → import into empty realm → equal export), blueprint import;
       fuzz target for the importer
 - [x] `docs/migration/m9-export-import.md`

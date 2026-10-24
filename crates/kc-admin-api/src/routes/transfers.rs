@@ -44,7 +44,7 @@ struct ImportOptions {
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct ExportParams {
+pub(super) struct ExportParams {
     /// Include the realm's local users with their roles and group memberships.
     #[serde(default)]
     users: bool,
@@ -55,7 +55,7 @@ struct ExportParams {
 }
 
 impl ExportParams {
-    fn options(&self) -> ExportOptions {
+    pub(super) fn options(&self) -> ExportOptions {
         ExportOptions {
             users: if self.users {
                 Users::Included

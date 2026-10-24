@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -9,7 +9,8 @@ use chrono::Utc;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use futures::future::OptionFuture;
 use kc_admin_api::transfer::{
-    ExportOptions, ImportPolicy, ImportStrategy, Pruning, Run, Secrets, Users, document_schema,
+    ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning, RealmDocument, Run,
+    Secrets, TenantDocument, Users, document_schema,
 };
 use kc_server::bootstrap::bootstrap;
 use kc_server::telemetry::{Metrics, init_tracing};
@@ -46,10 +47,11 @@ enum Command {
 
 #[derive(Debug, Args)]
 struct ImportArgs {
-    /// The tenant, by name.
+    /// The tenant, by name; without it the file is a tenant document naming its tenant, which is
+    /// created with its realms unless it exists.
     #[arg(long)]
-    tenant: String,
-    /// The realm document (JSON).
+    tenant: Option<String>,
+    /// The realm document (JSON), or the tenant document without `--tenant`.
     #[arg(long)]
     file: PathBuf,
     /// What happens to the document's entities the realm holds already.
@@ -68,9 +70,9 @@ struct ExportArgs {
     /// The tenant, by name.
     #[arg(long)]
     tenant: String,
-    /// The realm, by name.
+    /// The realm, by name; without it the whole tenant as a tenant document.
     #[arg(long)]
-    realm: String,
+    realm: Option<String>,
     /// Include the realm's local users with their roles and group memberships.
     #[arg(long)]
     users: bool,
@@ -187,35 +189,49 @@ async fn import(config: ServerConfig, args: ImportArgs) -> Result<(), BoxError> 
         Utc::now(),
     )
     .await?;
-    let document = transfer::read_document(&args.file).await?;
-    let outcome = transfer::import_document(
-        storage.store.as_ref(),
-        &args.tenant,
-        &document,
-        args.mode(),
-        Utc::now(),
-    )
-    .await?;
+    let store = storage.store.as_ref();
+    let Some(tenant) = &args.tenant else {
+        let document: TenantDocument = transfer::read_document(&args.file).await?;
+        let outcomes =
+            transfer::import_tenant_document(store, &config, &document, args.mode(), Utc::now())
+                .await?;
+        let reports: Vec<&ImportReport> = outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                Outcome::Imported(report) => Some(report),
+                Outcome::Skipped(_) => None,
+            })
+            .collect();
+        return print(&reports).await;
+    };
+    let document: RealmDocument = transfer::read_document(&args.file).await?;
+    let outcome =
+        transfer::import_document(store, tenant, &document, args.mode(), Utc::now()).await?;
     match outcome {
         Outcome::Imported(report) => print(&report).await,
         Outcome::Skipped(_) => Ok(()),
     }
 }
 
-/// Writes one realm as a document to the file asked for, or prints it.
+/// Writes one realm, or the whole tenant, as a document to the file asked for, or prints it.
 async fn export(config: ServerConfig, args: ExportArgs) -> Result<(), BoxError> {
     let storage = open_storage(&config.storage, config.cache).await?;
-    let document = transfer::export_document(
-        storage.store.as_ref(),
-        &config,
-        &args.tenant,
-        &args.realm,
-        args.options(),
-    )
-    .await?;
-    match &args.file {
-        Some(path) => Ok(transfer::write_document(path, &document).await?),
-        None => print(&document).await,
+    let store = storage.store.as_ref();
+    let Some(realm) = &args.realm else {
+        let document =
+            transfer::export_tenant_document(store, &config, &args.tenant, args.options()).await?;
+        return emit(args.file.as_deref(), &document).await;
+    };
+    let document =
+        transfer::export_document(store, &config, &args.tenant, realm, args.options()).await?;
+    emit(args.file.as_deref(), &document).await
+}
+
+/// Writes `document` to `file`, or prints it without one.
+async fn emit(file: Option<&Path>, document: &impl Serialize) -> Result<(), BoxError> {
+    match file {
+        Some(path) => Ok(transfer::write_document(path, document).await?),
+        None => print(document).await,
     }
 }
 
