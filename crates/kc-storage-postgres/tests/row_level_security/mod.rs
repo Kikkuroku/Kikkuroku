@@ -107,7 +107,8 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
     tx.roles()
         .create(
             Role::realm_role(RoleId::generate(), context, parse("default"))
-                .with_composites([role.id]),
+                .with_composites([role.id])
+                .with_supervised([role.id]),
         )
         .await
         .unwrap();

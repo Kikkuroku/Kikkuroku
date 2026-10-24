@@ -128,6 +128,7 @@ impl Keys {
             description: role.description.clone(),
             attributes: role.attributes.clone(),
             composites: self.role_refs(&role.composites),
+            supervises: self.role_refs(&role.supervises),
         }
     }
 

@@ -8,10 +8,10 @@ use std::pin::Pin;
 use async_trait::async_trait;
 use kc_authz::Identity;
 use kc_model::authz::{AdminPermission, Policy};
-use kc_model::{ClientId, GroupId, RealmContext, Timestamp, UserId};
+use kc_model::{ClientId, GroupId, RealmContext, RoleId, Timestamp, UserId};
 use kc_storage::{StorageResult, TenantTransaction};
 
-use crate::roles::effective_roles;
+use crate::roles::{effective_roles, supervised_roles};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -52,6 +52,34 @@ pub trait AuthorizationFacts: Send + Sync {
         realm: RealmContext,
         users: &BTreeSet<UserId>,
     ) -> StorageResult<BTreeMap<UserId, Vec<BTreeSet<GroupId>>>>;
+
+    /// The roles `user` supervises, transitively.
+    async fn supervised(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+    ) -> StorageResult<BTreeSet<RoleId>>;
+
+    /// The roles mapped to `user` directly or through their groups and the groups' ancestors;
+    /// not expanded through composites, without the realm's default role.
+    async fn held_roles(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+    ) -> StorageResult<BTreeSet<RoleId>> {
+        Ok(self
+            .held_roles_of(realm, &BTreeSet::from([user]))
+            .await?
+            .remove(&user)
+            .unwrap_or_default())
+    }
+
+    /// [`Self::held_roles`] of each of `users`.
+    async fn held_roles_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<RoleId>>>;
 }
 
 /// The facts as a transaction's storage holds them.
@@ -100,6 +128,52 @@ impl AuthorizationFacts for StoredFacts<'_> {
         Ok(memberships
             .into_iter()
             .map(|(user, groups)| (user, lineage_of(groups, &parents)))
+            .collect())
+    }
+
+    async fn supervised(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+    ) -> StorageResult<BTreeSet<RoleId>> {
+        supervised_roles(self.0, realm, user).await
+    }
+
+    async fn held_roles_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<RoleId>>> {
+        let direct = self.0.users().role_mappings_of(realm, users).await?;
+        let lineages = self.lineages(realm, users).await?;
+        let groups: BTreeSet<GroupId> = lineages.values().flatten().flatten().copied().collect();
+        let mapped: BTreeMap<GroupId, BTreeSet<RoleId>> = self
+            .0
+            .groups()
+            .get_many(realm, &groups)
+            .await?
+            .into_iter()
+            .map(|group| (group.id, group.role_mappings))
+            .collect();
+        Ok(users
+            .iter()
+            .map(|user| {
+                let through_groups = lineages
+                    .get(user)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(|group| mapped.get(group))
+                    .flatten();
+                let roles = direct
+                    .get(user)
+                    .into_iter()
+                    .flatten()
+                    .chain(through_groups)
+                    .copied()
+                    .collect();
+                (*user, roles)
+            })
             .collect())
     }
 }

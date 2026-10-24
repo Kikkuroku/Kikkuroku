@@ -58,6 +58,12 @@ pub trait UserRepository: Send + Sync {
         realm: RealmContext,
         user: UserId,
     ) -> StorageResult<BTreeSet<RoleId>>;
+    /// The direct role mappings of each of `users` that has any.
+    async fn role_mappings_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<RoleId>>>;
     /// Users with a direct mapping; sorted by username.
     async fn users_with_role(
         &self,

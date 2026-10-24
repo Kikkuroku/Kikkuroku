@@ -53,6 +53,11 @@ kc_model::violations! {
         AdminRoleNotHeld = ADMIN_ROLE_NOT_HELD,
         /// A user holding admin roles the actor does not hold.
         Superior = SUPERIOR,
+        /// A role the actor, acting through fine-grained permissions, does not supervise.
+        RoleNotSupervised = ROLE_NOT_SUPERVISED,
+        /// A user holding roles the actor, acting through fine-grained permissions, does not
+        /// supervise.
+        Unsupervised = UNSUPERVISED,
         /// An interval of a time window whose first value comes after its last.
         ReversedInterval = REVERSED_INTERVAL,
         MissingPassword = MISSING_PASSWORD,

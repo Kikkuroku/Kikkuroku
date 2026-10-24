@@ -135,6 +135,9 @@ pub struct RoleDocument {
     pub attributes: Attributes,
     #[serde(default, skip_serializing_if = "RoleRefs::is_empty")]
     pub composites: RoleRefs,
+    /// Roles the role supervises.
+    #[serde(default, skip_serializing_if = "RoleRefs::is_empty")]
+    pub supervises: RoleRefs,
 }
 
 /// A client with its roles, mappers and scope mappings.

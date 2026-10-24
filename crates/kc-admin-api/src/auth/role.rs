@@ -64,6 +64,7 @@ impl AdminRole {
             AdminAction::Query(AdminArea::Users) => Self::QueryUsers,
             AdminAction::Query(area) | AdminAction::View(area) => Self::View(area),
             AdminAction::Manage(area) => Self::Manage(area),
+            AdminAction::MapRoles => Self::Manage(AdminArea::Users),
         }
     }
 
@@ -83,8 +84,9 @@ impl AdminRole {
                 | AdminAction::View(wanted)
                 | AdminAction::Manage(wanted),
             ) => held == wanted,
+            (Self::Manage(held), AdminAction::MapRoles) => held == AdminArea::Users,
             (Self::QueryUsers, _)
-            | (Self::View(_), AdminAction::Manage(_))
+            | (Self::View(_), AdminAction::Manage(_) | AdminAction::MapRoles)
             | (Self::View(_) | Self::Manage(_), AdminAction::Administer) => false,
         }
     }
@@ -126,6 +128,18 @@ mod tests {
         assert!(view_realm.grants(AdminAction::View(AdminArea::Realm)));
         assert!(!view_realm.grants(AdminAction::Manage(AdminArea::Realm)));
         assert!(AdminRole::RealmAdmin.grants(AdminAction::Manage(AdminArea::Clients)));
+    }
+
+    #[test]
+    fn mapping_roles_is_part_of_managing_users() {
+        assert!(AdminRole::Manage(AdminArea::Users).grants(AdminAction::MapRoles));
+        assert!(AdminRole::RealmAdmin.grants(AdminAction::MapRoles));
+        assert!(!AdminRole::View(AdminArea::Users).grants(AdminAction::MapRoles));
+        assert!(!AdminRole::Manage(AdminArea::Clients).grants(AdminAction::MapRoles));
+        assert_eq!(
+            AdminRole::least_granting(AdminAction::MapRoles),
+            AdminRole::Manage(AdminArea::Users)
+        );
     }
 
     #[test]

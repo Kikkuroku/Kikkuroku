@@ -7,6 +7,7 @@ use super::{
     AdminAction, AdminActor, AdminArea, AdminAuthorizer, AdminTarget, AuthorizationContext, Denied,
 };
 use crate::error::AdminError;
+use crate::supervision;
 
 /// Grants an action when the target lies within the actor's reach and one of its admin roles
 /// covers the action, or when the target is an organization the actor administers as a member.
@@ -41,7 +42,8 @@ impl AdminAuthorizer for RoleAuthorizer {
 
 /// Grants what [`RoleAuthorizer`] grants, and otherwise what the fine-grained admin permissions
 /// of the target's realm permit the actor on one user, group, client or organization; only
-/// actors of that realm hold permissions there.
+/// actors of that realm hold permissions there, and on users only when they supervise every role
+/// the user holds.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PermissionAuthorizer;
 
@@ -64,6 +66,9 @@ impl Asked {
             (AdminAction::Manage(AdminArea::Users), AdminTarget::User { user, .. }) => {
                 Some(Self::User(user, UserAccess::Manage))
             }
+            (AdminAction::MapRoles, AdminTarget::User { user, .. }) => {
+                Some(Self::User(user, UserAccess::MapRoles))
+            }
             (AdminAction::View(AdminArea::Users), AdminTarget::Group { group, .. }) => {
                 Some(Self::Group(group, GroupAccess::View))
             }
@@ -85,6 +90,19 @@ impl Asked {
                 AdminTarget::Organization { organization, .. },
             ) => Some(Self::Organization(organization, OrganizationAccess::Manage)),
             _ => None,
+        }
+    }
+
+    /// Fails unless `actor` supervises what it asks about: every role a user holds.
+    async fn supervised(
+        self,
+        actor: &AdminActor,
+        realm: RealmContext,
+        context: AuthorizationContext<'_>,
+    ) -> Result<(), AdminError> {
+        match self {
+            Self::User(user, _) => supervision::may_act_on(context.facts, actor, realm, user).await,
+            Self::Group(..) | Self::Client(..) | Self::Organization(..) => Ok(()),
         }
     }
 
@@ -151,7 +169,9 @@ impl AdminAuthorizer for PermissionAuthorizer {
             .filter(|realm| *realm == actor.realm)
             .zip(Asked::of(action, target));
         match fine_grained {
-            Some((realm, asked)) if Self::permits(actor, realm, asked, context).await? => Ok(()),
+            Some((realm, asked)) if Self::permits(actor, realm, asked, context).await? => {
+                asked.supervised(actor, realm, context).await
+            }
             _ => Err(denied.into()),
         }
     }

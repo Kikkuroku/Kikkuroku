@@ -19,7 +19,9 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{
     Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
 };
-use crate::request::{AdminRequest, Change, ManageUser, ManageUsers, ViewUser, ViewUsers};
+use crate::request::{
+    AdminRequest, Change, ManageUser, ManageUsers, MapUserRoles, ViewUser, ViewUsers,
+};
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::limit::ATTRIBUTE_FILTERS;
@@ -390,13 +392,14 @@ async fn effective_role_mappings(
 
 /// Idempotent.
 async fn grant_role(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<MapUserRoles>,
     Ids(path): Ids<UserPath>,
     Ids(role): Ids<RolePath>,
 ) -> Result<StatusCode, AdminError> {
     let user = find(&request, path.user).await?;
     let role = find_role(&request, role.role).await?;
     request.may_hand_out([role.id]).await?;
+    request.may_supervise([role.id]).await?;
     request
         .tx
         .users()
@@ -412,12 +415,13 @@ async fn grant_role(
 }
 
 async fn revoke_role(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<MapUserRoles>,
     Ids(path): Ids<UserPath>,
     Ids(role): Ids<RolePath>,
 ) -> Result<StatusCode, AdminError> {
     let user = find(&request, path.user).await?;
     request.may_hand_out([role.role]).await?;
+    request.may_supervise([role.role]).await?;
     if !request
         .tx
         .users()

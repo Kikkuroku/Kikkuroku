@@ -22,11 +22,12 @@ use crate::error::Problem;
 use crate::vocabulary::{capture, media_type, openapi};
 
 /// The path captures that hold ids.
-const ID_CAPTURES: [&str; 15] = [
+const ID_CAPTURES: [&str; 16] = [
     capture::CLIENT,
     capture::SCOPE,
     capture::ROLE,
     capture::COMPOSITE,
+    capture::SUPERVISED,
     capture::GROUP,
     capture::USER,
     capture::CREDENTIAL,

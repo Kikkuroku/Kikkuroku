@@ -19,6 +19,7 @@ pub mod segment {
     pub const DOCUMENT: &str = "document";
     pub const ROLES: &str = "roles";
     pub const COMPOSITES: &str = "composites";
+    pub const SUPERVISED: &str = "supervised";
     pub const GROUPS: &str = "groups";
     pub const CHILDREN: &str = "children";
     pub const MEMBERS: &str = "members";
@@ -86,6 +87,7 @@ pub mod capture {
     pub const SCOPE: &str = "{scope}";
     pub const ROLE: &str = "{role}";
     pub const COMPOSITE: &str = "{composite}";
+    pub const SUPERVISED: &str = "{supervised}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
     pub const CREDENTIAL: &str = "{credential}";
@@ -299,6 +301,8 @@ pub mod violation {
         pub const POLICY_IN_USE: &str = "error-policy-in-use";
         pub const ADMIN_ROLE_NOT_HELD: &str = "error-admin-role-not-held";
         pub const SUPERIOR: &str = "error-superior";
+        pub const ROLE_NOT_SUPERVISED: &str = "error-role-not-supervised";
+        pub const UNSUPERVISED: &str = "error-unsupervised";
         pub const REVERSED_INTERVAL: &str = "error-reversed-interval";
         pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "unsupportedPasswordHashMessage";
@@ -353,6 +357,9 @@ pub mod violation {
         pub const ADMIN_ROLE_NOT_HELD: &str =
             "only realm admins and admins holding them may hand out admin roles";
         pub const SUPERIOR: &str = "the user holds admin roles the actor does not hold";
+        pub const ROLE_NOT_SUPERVISED: &str =
+            "admins acting through permissions hand out only roles they supervise";
+        pub const UNSUPERVISED: &str = "the user holds roles the actor does not supervise";
         pub const REVERSED_INTERVAL: &str = "the first value must not come after the last";
         pub const MISSING_PASSWORD: &str = "a password is required";
         pub const UNSUPPORTED_PASSWORD_HASH: &str = "no verifier takes this password hash";
@@ -377,6 +384,7 @@ pub mod document {
     pub const PROTOCOL_MAPPERS: &str = "protocolMappers";
     pub const SCOPE_MAPPINGS: &str = "scopeMappings";
     pub const COMPOSITES: &str = "composites";
+    pub const SUPERVISES: &str = "supervises";
     pub const SERVICE_ACCOUNT_ROLES: &str = "serviceAccountRoles";
     pub const PASSWORD: &str = "password";
     pub const HASH: &str = "hash";

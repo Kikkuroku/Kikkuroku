@@ -132,7 +132,7 @@ addressed tenant's facts through a port (`kc_core::AuthorizationFacts`) and the 
 |---------------------------|--------|
 | `view-realm` / `manage-realm` | realm settings (except events), realm roles, client scopes with their mappers and scope mappings, keys, flows, flow bindings, required actions |
 | `view-clients` / `manage-clients` | clients, client roles, secrets, the clients' mappers and scope mappings |
-| `view-users` / `manage-users` | users, groups, memberships, role mappings, passwords, credentials, login failures, sessions, consents |
+| `view-users` / `manage-users` | users, groups, memberships, role mappings (`MapRoles`), passwords, credentials, login failures, sessions, consents |
 | `view-events` / `manage-events` | admin events; event settings (so `manage-realm` cannot switch off auditing) |
 | `view-organizations` / `manage-organizations` | organizations, their members and groups (m15-organizations.md) |
 | `view-realms` / `manage-realms` | only in admin realms: listing, creating, importing and deleting the tenant's realms (the system tenant's: every tenant's) |
@@ -204,7 +204,9 @@ than they hold (`kc_admin_api` module `escalation`, checked after authorization)
   holds: 403 `error-superior` otherwise, so a `manage-users` admin cannot take over a realm
   admin by resetting their password. Viewing is not guarded.
 - Importing into an existing realm needs `realm-admin` (`AdminAction::Administer`): a document
-  can hand out any role, membership and composite at once.
+  can hand out any role, membership and composite at once. Editing role supervision needs it
+  too.
+- Mapping roles to a user (`MapRoles`) is managing them: it needs their admin roles as well.
 
 Keycloak lets admins map only admin roles they hold (and with FGAP v2 only realm admins map
 admin roles) and guards impersonation the same way, but lets `manage-users` reset any user's
@@ -303,16 +305,18 @@ explicit (`effect: deny`) and the nearest level decides, independently of order.
 policies do not compile (an aggregate cycle stored around the admin API) gets nothing from
 permissions; this is logged.
 
-What permissions allow so far (the permission types `ViewUser`, `ManageUser`, `ViewGroup`,
-`ViewClient`, `ManageClient`, targeting the entity the path names): reading, updating and
-deleting a user, its profile, role mappings (reading), credentials, passwords, login failures,
-sessions and consents; reading a group; reading, updating and deleting a client, rotating its
-secret and reading its service account; the organization endpoints. Still decided by roles
-only, until escalation guards come (subtree delegation, role supervision): the offset listings
-(`GET /users`, groups, clients), granting roles, group memberships, changing and moving groups,
-client roles, protocol mappers and scope mappings — each of these could otherwise hand out
-more than the actor holds. Keycloak's `map-roles`, `manage-group-membership`, `impersonate`
-and `reset-password` accesses are stored but not yet consulted.
+What permissions allow so far (the permission types `ViewUser`, `ManageUser`, `MapUserRoles`,
+`ViewGroup`, `ViewClient`, `ManageClient`, targeting the entity the path names): reading,
+updating and deleting a user, its profile, role mappings, credentials, passwords, login
+failures, sessions and consents; granting a user roles and revoking them (`map_roles`, within
+role supervision, below); reading a group; reading, updating and deleting a client, rotating its
+secret and reading its service account; the organization endpoints. On users, permissions only
+take effect within role supervision. Still decided by roles only, until subtree delegation
+comes: the offset listings (`GET /users`, groups, clients), group role mappings, group
+memberships, changing and moving groups, client roles, protocol mappers and scope mappings —
+each of these could otherwise hand out more than the actor holds. Keycloak's
+`manage-group-membership`, `impersonate` and `reset-password` accesses and the `Roles` grants
+are stored but not yet consulted.
 
 Listings by permission (user queries, for admins holding `query-users` but not `view-users`):
 the actor's applicable permissions are found once, then candidates are read in batches of
@@ -323,6 +327,46 @@ single user. A page reads at most `limit::SCAN_BUDGET` candidates, so it may hol
 Keycloak instead turns view permissions into database filters (ids, groups without their
 subgroups), which can disagree with what a single read allows; here both use one evaluation.
 Offset listings cannot skip what they do not show, so `GET /users` keeps needing `view-users`.
+
+## Role supervision
+
+Admins acting through fine-grained permissions (those whose `realm-management` roles do not
+allow the action) are also bound by role supervision, a relation between the roles of a realm.
+Keycloak has nothing like it: it guards role mappings with `map-role` permissions on single
+roles and does not keep delegated admins away from their peers.
+
+- `Role::supervises` holds the roles a role supervises, by id; Postgres keeps it as the relation
+  `role_supervisions`, and deleting either role removes the link. An admin supervises the roles
+  their effective roles supervise (direct, through groups and their ancestors, the default role,
+  expanded through composites), and in turn the roles those supervise (`kc_core::supervised_roles`).
+  Holding a role does not mean supervising it. A role may supervise itself, which lets its
+  holders administer one another; a cycle has the same effect.
+- Acting on a user through permissions (viewing, managing, mapping roles) needs every role the
+  user holds to be supervised (`AuthorizationFacts::held_roles`: direct mappings and those of
+  their groups and the groups' ancestors, not expanded through composites, without the default
+  role); 403 `error-unsupervised` otherwise. Delegated admins therefore reach neither peers nor
+  superiors nor themselves. `PermissionAuthorizer` checks it after the permissions permit, so it
+  combines with whatever the permissions target (subtree delegation later) by AND.
+- Granting a user a role or revoking it (`PUT`/`DELETE /users/{user}/role-mappings/{role}`,
+  action `MapRoles`, part of `manage-users`; through permissions the user access `map_roles`)
+  needs the role to be supervised: 403 `error-role-not-supervised`. Supervising a composite
+  covers what it contains. Admin roles also follow the escalation guards.
+- User queries show delegated admins only the users their permissions let them view and whose
+  roles they all supervise (the batch's direct mappings read at once,
+  `UserRepository::role_mappings_of`).
+- Only realm admins change supervision (`AdminAction::Administer`). `GET /roles/{role}/supervised`
+  (and `/clients/{client}/roles/{role}/supervised`) lists what a role supervises directly, with
+  the role's view permission; `PUT`/`DELETE …/supervised/{supervised}` add (idempotent) and
+  remove (404 when not linked) one role of the realm or of any client. Supervision is not part
+  of the role representation or its `ETag`; changes are `Role` admin events at
+  `…/supervised/{id}`. Realm documents carry it as `supervises`, referencing roles like
+  `composites` do (m9-export-import.md).
+- Admins authorized by roles, and organization admins acting on their organization, are not
+  bound by supervision. Views are guarded like changes, so a listing never shows a user a
+  single read would refuse.
+
+Supervision is transitive rather than explicit-only: a hierarchy (`lead` → `member` → `intern`)
+is stated once per level instead of repeating every lower role at every level above it.
 
 ## Representations
 

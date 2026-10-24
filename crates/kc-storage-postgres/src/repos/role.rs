@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::error::OpResult;
 use crate::rows::{ensure, id, ids, json, optional_id, parsed, touched, uuid, value};
-use crate::schema::{RoleComposites, Roles};
+use crate::schema::{RoleComposites, RoleSupervisions, Roles};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, equals_optional, id_rows,
     insert, json as to_json, replace_relation, scope_fields, scoped, select, set_of, update,
@@ -33,6 +33,7 @@ const COLUMNS: [Roles; 7] = [
 #[derive(Debug, Clone, Copy, Iden)]
 enum Computed {
     Composites,
+    Supervises,
 }
 
 fn container_client(container: RoleContainer) -> Option<Uuid> {
@@ -56,6 +57,7 @@ fn role(row: &PgRow) -> OpResult<Role> {
         name: parsed(row, Roles::Name)?,
         description: value(row, Roles::Description)?,
         composites: json(row, Computed::Composites)?,
+        supervises: json(row, Computed::Supervises)?,
         attributes: json(row, Roles::Attributes)?,
     })
 }
@@ -75,6 +77,13 @@ fn query(condition: Condition) -> SelectStatement {
             set_of::<RoleComposites, Roles>(RoleComposites::CompositeId, RoleComposites::RoleId),
             Computed::Composites,
         )
+        .expr_as(
+            set_of::<RoleSupervisions, Roles>(
+                RoleSupervisions::SupervisedId,
+                RoleSupervisions::RoleId,
+            ),
+            Computed::Supervises,
+        )
         .cond_where(condition)
         .to_owned()
 }
@@ -83,13 +92,21 @@ fn by_name() -> Expr {
     byte_order(col(Roles::Name))
 }
 
-async fn replace_composites(conn: &mut PgConnection, scope: Scope, role: &Role) -> OpResult<()> {
+async fn replace_relations(conn: &mut PgConnection, scope: Scope, role: &Role) -> OpResult<()> {
     replace_relation(
         conn,
         scope,
         &[(RoleComposites::RoleId, uuid(role.id))],
         &[RoleComposites::CompositeId],
         id_rows(&role.composites),
+    )
+    .await?;
+    replace_relation(
+        conn,
+        scope,
+        &[(RoleSupervisions::RoleId, uuid(role.id))],
+        &[RoleSupervisions::SupervisedId],
+        id_rows(&role.supervises),
     )
     .await
 }
@@ -109,7 +126,7 @@ impl RoleRepository for PgTenantTransaction {
             )?
             .run(&mut *conn)
             .await?;
-            replace_composites(conn, scope, &role).await?;
+            replace_relations(conn, scope, &role).await?;
             Ok(role)
         })
         .await
@@ -216,7 +233,7 @@ impl RoleRepository for PgTenantTransaction {
             )?;
             let result = update(fields(&role)?, target).run(&mut *conn).await?;
             touched(&result, || StorageError::not_found(KIND, role.id))?;
-            replace_composites(conn, scope, &role).await?;
+            replace_relations(conn, scope, &role).await?;
             Ok(role)
         })
         .await

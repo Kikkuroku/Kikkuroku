@@ -56,6 +56,7 @@ impl KcRole {
             description: self.description,
             attributes: self.attributes.unwrap_or_default(),
             composites,
+            supervises: RoleRefs::default(),
         })
     }
 

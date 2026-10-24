@@ -187,3 +187,83 @@ pub async fn roles(store: &dyn Store) {
             .is_none()
     );
 }
+
+mod supervision_names {
+    pub(super) const TENANT: &str = "acme";
+    pub(super) const LEAD: &str = "lead";
+    pub(super) const MEMBER: &str = "member";
+    pub(super) const GUEST: &str = "guest";
+    pub(super) const APP: &str = "app";
+}
+
+pub async fn role_supervision(store: &dyn Store) {
+    use supervision_names::{APP, GUEST, LEAD, MEMBER, TENANT};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let roles = tx.roles();
+    let client = tx.clients().create(f.client(APP)).await.unwrap();
+    let member = roles.create(f.realm_role(MEMBER)).await.unwrap();
+    let guest = roles
+        .create(Role::client_role(
+            RoleId::generate(),
+            f.realm,
+            client.id,
+            parse(GUEST),
+        ))
+        .await
+        .unwrap();
+    let lead = roles
+        .create(f.realm_role(LEAD).with_supervised([member.id, guest.id]))
+        .await
+        .unwrap();
+    assert_eq!(
+        roles
+            .get(f.realm, lead.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .supervises,
+        BTreeSet::from([member.id, guest.id])
+    );
+    assert_kind(
+        roles
+            .update(lead.clone().with_supervised([RoleId::generate()]))
+            .await,
+        ErrorKind::InvalidReference,
+    );
+    let lead = roles
+        .update(Role {
+            supervises: BTreeSet::from([member.id]),
+            ..lead
+        })
+        .await
+        .unwrap();
+    let selfish = roles
+        .update(member.clone().with_supervised([member.id]))
+        .await
+        .unwrap();
+    assert_eq!(selfish.supervises, BTreeSet::from([member.id]));
+    assert_eq!(
+        roles
+            .get_many(f.realm, &BTreeSet::from([lead.id]))
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|role| role.supervises)
+            .collect::<Vec<_>>(),
+        [BTreeSet::from([member.id])]
+    );
+
+    assert!(roles.delete(f.realm, member.id).await.unwrap());
+    assert!(
+        roles
+            .get(f.realm, lead.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .supervises
+            .is_empty(),
+        "deleting a supervised role unlinks it"
+    );
+}

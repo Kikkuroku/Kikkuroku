@@ -14,6 +14,7 @@ pub mod representation;
 mod request;
 mod routes;
 mod state;
+mod supervision;
 pub mod transfer;
 mod version;
 pub mod violation;

@@ -756,6 +756,7 @@ dependencies = [
  "chrono",
  "futures",
  "kc-authn",
+ "kc-authz",
  "kc-core",
  "kc-crypto",
  "kc-model",
@@ -790,12 +791,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-authz"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kc-model",
+]
+
+[[package]]
 name = "kc-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
  "futures",
+ "kc-authz",
  "kc-crypto",
  "kc-model",
  "kc-storage",

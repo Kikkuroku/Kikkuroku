@@ -107,6 +107,7 @@ realm_tables! {
     ClientScopes { Id, Name, Settings }
     Roles { Id, ClientId, Name, Description, Attributes }
     RoleComposites { RoleId, CompositeId }
+    RoleSupervisions { RoleId, SupervisedId }
     ClientScopeBindings { ClientId, ScopeId, Binding }
     ClientRoleScopeMappings { ClientId, RoleId }
     ScopeRoleMappings { ScopeId, RoleId }

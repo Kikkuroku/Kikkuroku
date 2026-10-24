@@ -166,16 +166,21 @@ impl Context<'_> {
             composite: false,
         }
         .apply(base);
-        self.names
-            .roles(&document.composites, &field.at(member::COMPOSITES))
-            .map(|composites| Written {
-                complete: Role {
-                    composites,
-                    ..unlinked.clone()
-                },
-                bare: unlinked,
-                current,
-            })
+        let composites = self
+            .names
+            .roles(&document.composites, &field.at(member::COMPOSITES));
+        let supervises = self
+            .names
+            .roles(&document.supervises, &field.at(member::SUPERVISES));
+        both(composites, supervises).map(|(composites, supervises)| Written {
+            complete: Role {
+                composites,
+                supervises,
+                ..unlinked.clone()
+            },
+            bare: unlinked,
+            current,
+        })
     }
 
     pub(super) fn client(

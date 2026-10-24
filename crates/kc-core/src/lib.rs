@@ -37,7 +37,7 @@ pub use provisioning::{
 };
 pub use references::{Reference, References, unknown};
 pub use registration::redeem;
-pub use roles::{effective_roles, expand_composites, expand_roles, group_roles};
+pub use roles::{effective_roles, expand_composites, expand_roles, group_roles, supervised_roles};
 pub use service_account::service_account;
 pub use sessions::{client_session_expiry, user_session_expiry};
 pub use user_profile::{

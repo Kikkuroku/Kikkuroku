@@ -100,7 +100,12 @@ pub(crate) async fn check(
 ) -> Result<(), AdminError> {
     match *target {
         AdminTarget::User { realm, user }
-            if actions.contains(&AdminAction::Manage(AdminArea::Users)) =>
+            if actions.iter().any(|action| {
+                matches!(
+                    action,
+                    AdminAction::Manage(AdminArea::Users) | AdminAction::MapRoles
+                )
+            }) =>
         {
             may_manage(tx, realm, actor, user).await
         }

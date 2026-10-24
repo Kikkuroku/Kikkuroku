@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
@@ -39,6 +39,31 @@ pub(crate) fn ids<T: From<Uuid> + Ord>(
     column: impl Iden + Copy,
 ) -> OpResult<BTreeSet<T>> {
     rows.iter().map(|row| id(row, column)).collect()
+}
+
+/// The ids of `value` in `rows`, grouped by the ids of `key`.
+pub(crate) fn grouped_ids<K, V>(
+    rows: &[PgRow],
+    key: impl Iden + Copy,
+    value: impl Iden + Copy,
+) -> OpResult<BTreeMap<K, BTreeSet<V>>>
+where
+    K: From<Uuid> + Ord + Copy,
+    V: From<Uuid> + Ord + Copy,
+{
+    let pairs: BTreeSet<(K, V)> = rows
+        .iter()
+        .map(|row| Ok((id(row, key)?, id(row, value)?)))
+        .collect::<OpResult<_>>()?;
+    let pairs: Vec<(K, V)> = pairs.into_iter().collect();
+    Ok(pairs
+        .chunk_by(|first, second| first.0 == second.0)
+        .filter_map(|chunk| {
+            chunk
+                .first()
+                .map(|(key, _)| (*key, chunk.iter().map(|(_, value)| *value).collect()))
+        })
+        .collect())
 }
 
 pub(crate) fn parsed<T: FromStr<Err = ValidationError>>(

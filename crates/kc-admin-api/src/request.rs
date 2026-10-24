@@ -143,6 +143,7 @@ permissions! {
     ManageOrganizations => [AdminAction::Manage(AdminArea::Organizations)];
     ViewUser => [AdminAction::View(AdminArea::Users)] on User;
     ManageUser => [AdminAction::Manage(AdminArea::Users)] on User;
+    MapUserRoles => [AdminAction::MapRoles] on User;
     ViewGroup => [AdminAction::View(AdminArea::Users)] on Group;
     ViewClient => [AdminAction::View(AdminArea::Clients)] on Client;
     ManageClient => [AdminAction::Manage(AdminArea::Clients)] on Client;

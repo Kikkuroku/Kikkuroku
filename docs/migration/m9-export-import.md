@@ -7,7 +7,7 @@ API's representations, in which entities refer to each other by natural keys onl
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config` | `RealmDocument` (`version: 1`): `realm`, `clientScopes`, `roles`, `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users` |
+| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config` | `RealmDocument` (`version: 1`): `realm`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users` |
 | References by id (`id`, `containerId`) or by name, depending on the member | references by natural key only: scope names, `clientId`s, role names (`{"realm": [...], "clients": {"<clientId>": [...]}}`, or `{"client"?, "name"}` in mappers), group paths, usernames |
 | Service accounts as users with `serviceAccountClientId` | `clients[].serviceAccountRoles`; the account itself follows from the client credentials grant |
 | `POST /admin/realms` with a full representation | `POST /admin/v1/realm-imports` (`ManageRealms` on the tenant), see below |
@@ -60,7 +60,7 @@ are `{"kind": "realm", "name"}`). An import that changes nothing records no admi
    knows the realm's entity it replaces, so an overwrite equal to what is stored is reported as
    `unchanged` and takes no step.
 3. `apply` performs the steps in dependency order: the realm's settings, new client scopes,
-   realm roles, clients and their roles, then composites, scope mappings and overwritten
+   realm roles, clients and their roles, then composites, supervised roles, scope mappings and overwritten
    entities once every role exists, then the clients' service accounts with their roles, groups
    (parents first) and users with passwords, role mappings and memberships, and the deletions
    last.
@@ -72,7 +72,7 @@ Rules:
   document. A new realm already holds the blueprint's clients (`realm-management`, `admin-cli`),
   roles and scopes, so documents naming them need `skip` or `overwrite`.
 - Overwriting converges an entity to the document: its settings, protocol mappers, scope
-  mappings, composites and group role mappings become the document's, an overwritten client's
+  mappings, composites, supervised roles and group role mappings become the document's, an overwritten client's
   roles are overwritten or created, and its service account gains and loses roles until it holds
   the document's `serviceAccountRoles`. What a document cannot say stays: a client's browser flow
   override and revocation time, its client scopes when the document leaves `clientScopes` out

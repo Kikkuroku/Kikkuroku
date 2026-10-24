@@ -220,6 +220,7 @@ impl TenantState {
             }),
             roles: map_values(&self.roles, |role| Role {
                 composites: role.composites.iter().copied().filter(has_role).collect(),
+                supervises: role.supervises.iter().copied().filter(has_role).collect(),
                 ..role.clone()
             }),
             groups: map_values(&self.groups, |group| Group {
@@ -400,4 +401,23 @@ pub(crate) fn search_matches<'a>(
 
 pub(crate) fn count<T>(items: impl Iterator<Item = T>) -> u64 {
     u64::try_from(items.count()).unwrap_or(u64::MAX)
+}
+
+/// `pairs` grouped by their first element.
+pub(crate) fn grouped<K: Ord + Copy, V: Ord + Copy>(
+    pairs: impl IntoIterator<Item = (K, V)>,
+) -> BTreeMap<K, BTreeSet<V>> {
+    let sorted: Vec<(K, V)> = pairs
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    sorted
+        .chunk_by(|first, second| first.0 == second.0)
+        .filter_map(|chunk| {
+            chunk
+                .first()
+                .map(|(key, _)| (*key, chunk.iter().map(|(_, value)| *value).collect()))
+        })
+        .collect()
 }

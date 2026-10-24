@@ -9,7 +9,8 @@ use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
 
 use crate::state::{
-    TenantState, count, ensure, existing, in_realm, inserted, require, search_matches, sorted_by,
+    TenantState, count, ensure, existing, grouped, in_realm, inserted, require, search_matches,
+    sorted_by,
 };
 use crate::transaction::MemoryTenantTransaction;
 
@@ -373,6 +374,19 @@ impl UserRepository for MemoryTenantTransaction {
         }))
     }
 
+    async fn role_mappings_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<RoleId>>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            grouped(state.user_roles.iter().copied().filter(|(user, _)| {
+                users.contains(user) && in_realm(&state.users, realm, user).is_some()
+            }))
+        }))
+    }
+
     async fn users_with_role(
         &self,
         realm: RealmContext,
@@ -413,22 +427,9 @@ impl UserRepository for MemoryTenantTransaction {
     ) -> StorageResult<BTreeMap<UserId, BTreeSet<GroupId>>> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| {
-            let pairs: Vec<(UserId, GroupId)> = state
-                .user_groups
-                .iter()
-                .filter(|(user, _)| {
-                    users.contains(user) && in_realm(&state.users, realm, user).is_some()
-                })
-                .copied()
-                .collect();
-            pairs
-                .chunk_by(|first, second| first.0 == second.0)
-                .filter_map(|chunk| {
-                    chunk
-                        .first()
-                        .map(|(user, _)| (*user, chunk.iter().map(|(_, group)| *group).collect()))
-                })
-                .collect()
+            grouped(state.user_groups.iter().copied().filter(|(user, _)| {
+                users.contains(user) && in_realm(&state.users, realm, user).is_some()
+            }))
         }))
     }
 
