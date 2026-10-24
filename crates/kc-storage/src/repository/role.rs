@@ -8,6 +8,8 @@ use crate::query::Page;
 
 #[async_trait]
 pub trait RoleRepository: Send + Sync {
+    /// Composites and supervised roles must be roles of the same realm; a role may supervise
+    /// itself but not contain itself.
     async fn create(&self, role: Role) -> StorageResult<Role>;
     async fn get(&self, realm: RealmContext, id: RoleId) -> StorageResult<Option<Role>>;
     /// Missing ids are skipped; sorted by name.
@@ -36,8 +38,9 @@ pub trait RoleRepository: Send + Sync {
         realm: RealmContext,
         roles: &BTreeSet<RoleId>,
     ) -> StorageResult<BTreeSet<RoleId>>;
-    /// The container of a role cannot change.
+    /// The container of a role cannot change; references as for [`Self::create`].
     async fn update(&self, role: Role) -> StorageResult<Role>;
-    /// Also removes the role from composites, role and scope mappings and realm defaults.
+    /// Also removes the role from composites, supervised roles, role and scope mappings and
+    /// realm defaults.
     async fn delete(&self, realm: RealmContext, id: RoleId) -> StorageResult<bool>;
 }

@@ -36,7 +36,9 @@ fn document() -> Value {
             "protocolMappers": {"plan": {"mapping": {"type": "user_attribute", "attribute": "plan",
                                                      "claim": {"path": "plan"}}}},
         }],
-        "roles": [{"name": "admin", "composites": {"realm": ["reader"]}}, {"name": "reader"}],
+        "roles": [{"name": "admin", "composites": {"realm": ["reader"]},
+                   "supervises": {"realm": ["reader"], "clients": {"web": ["editor"]}}},
+                  {"name": "reader"}],
         "clients": [
             {"clientId": "web", "oidc": {"redirectUris": ["https://shop.example.com/cb"]},
              "clientScopes": {"billing": "default"},
@@ -437,6 +439,10 @@ async fn exported_documents_import_into_equal_realms() {
     assert_eq!(names(&document["clients"]), ["backend", "web"]);
     assert_eq!(names(&document["clientScopes"]), ["billing"]);
     assert_eq!(names(&document["roles"]), ["admin", "reader"]);
+    assert_eq!(
+        document["roles"][0]["supervises"],
+        json!({"realm": ["reader"], "clients": {"web": ["editor"]}})
+    );
     assert!(
         document["clients"][0]["authentication"]["secret"]["hash"]
             .as_str()

@@ -16,7 +16,8 @@ use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{GroupRepresentation, RoleRepresentation, UserRepresentation};
 use crate::request::{
-    AdminRequest, Change, ManageClients, ManageRealm, Permission, ViewClients, ViewRealm, ViewUsers,
+    AdminRequest, AdministerRealm, Change, ManageClients, ManageRealm, Permission, ViewClients,
+    ViewRealm, ViewUsers,
 };
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
@@ -85,6 +86,11 @@ pub(super) struct RolePath {
 #[derive(Debug, Deserialize, JsonSchema)]
 struct CompositePath {
     composite: RoleId,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SupervisedPath {
+    supervised: RoleId,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -168,6 +174,25 @@ fn owned_by<O: Owner>(base: &[&str]) -> Api {
             put(add_composite::<O>, Doc::new("Add a composite").no_content()).delete(
                 remove_composite::<O>,
                 Doc::new("Remove a composite").no_content(),
+            ),
+        )
+        .route(
+            &route(&[capture::ROLE, segment::SUPERVISED]),
+            get(
+                supervised::<O>,
+                Doc::new("List the roles the role supervises directly")
+                    .ok::<Vec<RoleRepresentation>>(),
+            ),
+        )
+        .route(
+            &route(&[capture::ROLE, segment::SUPERVISED, capture::SUPERVISED]),
+            put(
+                supervise::<O>,
+                Doc::new("Let the role supervise another").no_content(),
+            )
+            .delete(
+                unsupervise::<O>,
+                Doc::new("Stop the role supervising another").no_content(),
             ),
         )
 }
@@ -434,6 +459,81 @@ async fn remove_composite<O: Owner>(
         .tx
         .roles()
         .update(Role { composites, ..role })
+        .await?;
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The roles the role supervises directly; those supervise others in turn.
+async fn supervised<O: Owner>(
+    request: AdminRequest<O::View>,
+    Ids(owner): Ids<O::Path>,
+    Ids(path): Ids<RolePath>,
+) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
+    let container = O::container(&request, owner).await?;
+    let role = find(&request, container, path.role).await?;
+    let supervised = request
+        .tx
+        .roles()
+        .get_many(request.context(), &role.supervises)
+        .await?;
+    request.close().await?;
+    Ok(Json(
+        supervised.iter().map(RoleRepresentation::from).collect(),
+    ))
+}
+
+/// Idempotent; the supervised role may belong to the realm or to any client, the role itself
+/// included.
+async fn supervise<O: Owner>(
+    request: AdminRequest<AdministerRealm>,
+    Ids(owner): Ids<O::Path>,
+    Ids(path): Ids<RolePath>,
+    Ids(link): Ids<SupervisedPath>,
+) -> Result<StatusCode, AdminError> {
+    let container = O::container(&request, owner).await?;
+    let role = find(&request, container, path.role).await?;
+    let member = find_any(&request, link.supervised).await?;
+    let id = member.id.to_string();
+    let change = Change::create(
+        AdminResource::Role,
+        &role_path(&role, &[segment::SUPERVISED, &id]),
+    );
+    request
+        .tx
+        .roles()
+        .update(role.with_supervised([member.id]))
+        .await?;
+    request.commit([change]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn unsupervise<O: Owner>(
+    request: AdminRequest<AdministerRealm>,
+    Ids(owner): Ids<O::Path>,
+    Ids(path): Ids<RolePath>,
+    Ids(link): Ids<SupervisedPath>,
+) -> Result<StatusCode, AdminError> {
+    let container = O::container(&request, owner).await?;
+    let role = find(&request, container, path.role).await?;
+    if !role.supervises.contains(&link.supervised) {
+        return Err(AdminError::not_found());
+    }
+    let id = link.supervised.to_string();
+    let change = Change::delete(
+        AdminResource::Role,
+        &role_path(&role, &[segment::SUPERVISED, &id]),
+    );
+    let supervises = role
+        .supervises
+        .iter()
+        .copied()
+        .filter(|kept| *kept != link.supervised)
+        .collect();
+    request
+        .tx
+        .roles()
+        .update(Role { supervises, ..role })
         .await?;
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)

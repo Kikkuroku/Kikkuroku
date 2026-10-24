@@ -290,7 +290,8 @@ async fn foreign_ids(harness: &Harness, tenant: &str, realm: &str) -> Vec<(&'sta
             id_named(harness, &admin, &format!("{base}/client-scopes"), "billing").await,
         ),
         ("role", role.clone()),
-        ("composite", role),
+        ("composite", role.clone()),
+        ("supervised", role),
         (
             "group",
             id_named(harness, &admin, &format!("{base}/groups"), "staff").await,
@@ -372,7 +373,10 @@ async fn ids_of_other_realms_and_tenants_are_not_found() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 
     let other = harness.token(TENANT, "other", &[role::REALM_ADMIN]).await;
-    let (_, user) = &elsewhere[0][5];
+    let (_, user) = elsewhere[0]
+        .iter()
+        .find(|(capture, _)| *capture == "user")
+        .unwrap();
     assert_eq!(
         harness
             .get(

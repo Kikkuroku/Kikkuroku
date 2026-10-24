@@ -31,7 +31,8 @@ impl TenantState {
         ensure(!role.composites.contains(&role.id), || {
             StorageError::constraint(kind, "a role cannot be its own composite")
         })?;
-        require_all(&self.roles, kind, realm, &role.composites)
+        require_all(&self.roles, kind, realm, &role.composites)?;
+        require_all(&self.roles, kind, realm, &role.supervises)
     }
 
     fn created_role(&self, role: Role) -> StorageResult<(Self, Role)> {

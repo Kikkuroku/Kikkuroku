@@ -3,10 +3,21 @@ use std::future::Future;
 use std::iter;
 use std::pin::Pin;
 
-use kc_model::{GroupId, RealmContext, RoleId, UserId};
+use kc_model::{GroupId, RealmContext, Role, RoleId, UserId};
 use kc_storage::{StorageResult, TenantTransaction};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// The roles a role links to along one relation.
+type Links = fn(Role) -> BTreeSet<RoleId>;
+
+fn composites(role: Role) -> BTreeSet<RoleId> {
+    role.composites
+}
+
+fn supervised(role: Role) -> BTreeSet<RoleId> {
+    role.supervises
+}
 
 /// `roots` together with every role reachable through composites. Cycles are allowed.
 pub fn expand_composites<'a>(
@@ -55,7 +66,25 @@ pub async fn effective_roles(
         .chain(from_groups)
         .chain(default_role)
         .collect();
-    role_closure(tx, realm, BTreeSet::new(), roots).await
+    role_closure(tx, realm, composites, BTreeSet::new(), roots).await
+}
+
+/// The roles `user` supervises: those their effective roles supervise, and in turn the roles
+/// those supervise. Holding a role does not mean supervising it.
+pub async fn supervised_roles(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    user: UserId,
+) -> StorageResult<BTreeSet<RoleId>> {
+    let held = effective_roles(tx, realm, user).await?;
+    let first = tx
+        .roles()
+        .get_many(realm, &held)
+        .await?
+        .into_iter()
+        .flat_map(supervised)
+        .collect();
+    role_closure(tx, realm, supervised, BTreeSet::new(), first).await
 }
 
 /// The roles `groups` grant their members: the mappings of the groups and of their ancestors,
@@ -73,7 +102,7 @@ pub async fn group_roles(
         .into_iter()
         .flat_map(|group| group.role_mappings)
         .collect();
-    role_closure(tx, realm, BTreeSet::new(), roots).await
+    role_closure(tx, realm, composites, BTreeSet::new(), roots).await
 }
 
 /// `roots` together with every role reachable through composites, loaded from storage.
@@ -82,12 +111,14 @@ pub async fn expand_roles(
     realm: RealmContext,
     roots: BTreeSet<RoleId>,
 ) -> StorageResult<BTreeSet<RoleId>> {
-    role_closure(tx, realm, BTreeSet::new(), roots).await
+    role_closure(tx, realm, composites, BTreeSet::new(), roots).await
 }
 
+/// `seen` and `frontier` together with every role reachable from them along `links`.
 fn role_closure(
     tx: &dyn TenantTransaction,
     realm: RealmContext,
+    links: Links,
     seen: BTreeSet<RoleId>,
     frontier: BTreeSet<RoleId>,
 ) -> BoxFuture<'_, StorageResult<BTreeSet<RoleId>>> {
@@ -101,10 +132,10 @@ fn role_closure(
             .get_many(realm, &frontier)
             .await?
             .into_iter()
-            .flat_map(|role| role.composites)
+            .flat_map(links)
             .filter(|id| !seen.contains(id))
             .collect();
-        role_closure(tx, realm, seen, next).await
+        role_closure(tx, realm, links, seen, next).await
     })
 }
 

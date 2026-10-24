@@ -675,3 +675,37 @@ pub async fn memberships_in_bulk(store: &dyn Store) {
         BTreeMap::new()
     );
 }
+
+pub async fn role_mappings_in_bulk(store: &dyn Store) {
+    use membership_names::{ALICE, BOB, CAROL, LEADS, STAFF, TENANT};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let users = tx.users();
+    let alice = users.create(f.user(ALICE)).await.unwrap();
+    let bob = users.create(f.user(BOB)).await.unwrap();
+    let carol = users.create(f.user(CAROL)).await.unwrap();
+    let staff = tx.roles().create(f.realm_role(STAFF)).await.unwrap();
+    let leads = tx.roles().create(f.realm_role(LEADS)).await.unwrap();
+    users.grant_role(f.realm, alice.id, staff.id).await.unwrap();
+    users.grant_role(f.realm, alice.id, leads.id).await.unwrap();
+    users.grant_role(f.realm, bob.id, staff.id).await.unwrap();
+    users.grant_role(f.realm, carol.id, leads.id).await.unwrap();
+
+    let asked = BTreeSet::from([alice.id, bob.id, UserId::generate()]);
+    assert_eq!(
+        users.role_mappings_of(f.realm, &asked).await.unwrap(),
+        BTreeMap::from([
+            (alice.id, BTreeSet::from([staff.id, leads.id])),
+            (bob.id, BTreeSet::from([staff.id])),
+        ]),
+        "only the users asked for that have mappings"
+    );
+    assert_eq!(
+        users
+            .role_mappings_of(f.realm, &BTreeSet::new())
+            .await
+            .unwrap(),
+        BTreeMap::new()
+    );
+}

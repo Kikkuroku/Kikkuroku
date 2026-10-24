@@ -41,8 +41,8 @@ pub(super) fn routes() -> Api {
 }
 
 /// One page of the users `criteria` finds, by username; the cursor continues it. Admins whose
-/// roles do not let them view users get the users their permissions let them view, and a page
-/// may then hold fewer than `max`.
+/// roles do not let them view users get the users their permissions let them view and whose
+/// roles they supervise, and a page may then hold fewer than `max`.
 async fn query(
     request: AdminRequest<QueryUsers>,
     Params(page): Params<CursorParams>,
@@ -66,12 +66,8 @@ async fn query(
                 |user| UserRepresentation::from(&user),
             )?
         }
-        Visibility::Permitted {
-            permissions,
-            identity,
-        } => {
-            let applicable = permissions.applying_to(&identity);
-            let scanned = scan(&request, query, keyset.max(), &applicable).await?;
+        Visibility::Permitted(permitted) => {
+            let scanned = scan(&request, query, keyset.max(), &permitted.admission()).await?;
             CursorPage {
                 items: scanned.users.iter().map(UserRepresentation::from).collect(),
                 cursor: scanned.after.as_ref().map(cursor).transpose()?,
@@ -83,7 +79,7 @@ async fn query(
 }
 
 /// Counts what the listing shows the admin: every user `criteria` finds, or the users their
-/// permissions let them view (read one by one).
+/// permissions let them view and whose roles they supervise (read one by one).
 async fn count(
     request: AdminRequest<QueryUsers>,
     Body(criteria): Body<UserCriteria>,
@@ -91,10 +87,9 @@ async fn count(
     let query = storage_query(&request, criteria).await?;
     let count = match Visibility::of(&request).await? {
         Visibility::Everyone => request.tx.users().count(request.context(), &query).await?,
-        Visibility::Permitted {
-            permissions,
-            identity,
-        } => visibility::count(&request, query, &permissions.applying_to(&identity)).await?,
+        Visibility::Permitted(permitted) => {
+            visibility::count(&request, query, &permitted.admission()).await?
+        }
     };
     request.close().await?;
     Ok(Json(Count { count }))

@@ -1,5 +1,5 @@
 //! Which users an admin's listings show: everyone to those whose roles let them view users,
-//! otherwise the users fine-grained permissions let them view.
+//! otherwise the users fine-grained permissions let them view and whose roles they supervise.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -8,12 +8,13 @@ use std::pin::Pin;
 use kc_authz::{AccessRequest, AdminPermissions, Applicable, Decision, Identity};
 use kc_core::{AuthorizationFacts, StoredFacts};
 use kc_model::authz::UserAccess;
-use kc_model::{User, UserId, Username};
+use kc_model::{GroupId, RoleId, User, UserId, Username};
 use kc_storage::{Page, UserQuery};
 
 use crate::auth::{AdminAction, AdminArea, AdminTarget, RoleAuthorizer};
 use crate::error::AdminError;
 use crate::request::AdminRequest;
+use crate::supervision::Supervised;
 use crate::vocabulary::limit::{SCAN_BATCH, SCAN_BUDGET};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -21,11 +22,46 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Which users a listing shows its admin.
 pub(crate) enum Visibility {
     Everyone,
-    /// Those the admin's permissions let them view.
-    Permitted {
-        permissions: AdminPermissions,
-        identity: Identity,
-    },
+    Permitted(Permitted),
+}
+
+/// Users the admin's permissions let them view and whose roles they all supervise.
+pub(crate) struct Permitted {
+    permissions: AdminPermissions,
+    identity: Identity,
+    supervised: Supervised,
+}
+
+impl Permitted {
+    /// What decides which users to show, the applicable permissions evaluated once.
+    pub(crate) fn admission(&self) -> Admission<'_> {
+        Admission {
+            applicable: self.permissions.applying_to(&self.identity),
+            supervised: &self.supervised,
+        }
+    }
+}
+
+/// Decides which candidates a filtered listing shows.
+pub(crate) struct Admission<'a> {
+    applicable: Applicable<'a>,
+    supervised: &'a Supervised,
+}
+
+impl Admission<'_> {
+    fn admits(
+        &self,
+        user: UserId,
+        lineage: Vec<BTreeSet<GroupId>>,
+        held: &BTreeSet<RoleId>,
+    ) -> bool {
+        let request = AccessRequest::User {
+            user,
+            lineage,
+            access: UserAccess::View,
+        };
+        self.applicable.decide(&request) == Some(Decision::Permit) && self.supervised.covers(held)
+    }
 }
 
 /// A page of a filtered listing: the users kept, and where the listing continues.
@@ -60,10 +96,11 @@ impl Visibility {
         }
         let identity = Identity::new(request.now);
         if request.actor.realm != realm {
-            return Ok(Self::Permitted {
+            return Ok(Self::Permitted(Permitted {
                 permissions: AdminPermissions::default(),
                 identity,
-            });
+                supervised: Supervised::default(),
+            }));
         }
         let facts = StoredFacts(request.tx.as_ref());
         let (policies, permissions) = facts.admin_permissions(realm).await?;
@@ -79,23 +116,25 @@ impl Visibility {
                 request.now,
             )
             .await?;
-        Ok(Self::Permitted {
+        let supervised = Supervised::of(&facts, &request.actor, realm).await?;
+        Ok(Self::Permitted(Permitted {
             permissions,
             identity,
-        })
+            supervised,
+        }))
     }
 }
 
-/// Up to `max` users `query` finds that `applicable` lets the admin view, reading at most
+/// Up to `max` users `query` finds that `admission` admits, reading at most
 /// [`SCAN_BUDGET`] candidates; `after` continues the listing while more may follow.
 pub(crate) async fn scan<P: Sync>(
     request: &AdminRequest<P>,
     query: UserQuery,
     max: usize,
-    applicable: &Applicable<'_>,
+    admission: &Admission<'_>,
 ) -> Result<Scanned, AdminError> {
     let until = Until::Kept(max.saturating_add(1));
-    let found = pages(request, query, applicable, until, Vec::new(), 0).await?;
+    let found = pages(request, query, admission, until, Vec::new(), 0).await?;
     let more = found.kept.len() > max;
     let users: Vec<User> = found.kept.into_iter().take(max).collect();
     let after = if more {
@@ -108,13 +147,13 @@ pub(crate) async fn scan<P: Sync>(
     Ok(Scanned { users, after })
 }
 
-/// How many users `query` finds that `applicable` lets the admin view; reads every candidate.
+/// How many users `query` finds that `admission` admits; reads every candidate.
 pub(crate) async fn count<P: Sync>(
     request: &AdminRequest<P>,
     query: UserQuery,
-    applicable: &Applicable<'_>,
+    admission: &Admission<'_>,
 ) -> Result<u64, AdminError> {
-    let found = pages(request, query, applicable, Until::Exhausted, Vec::new(), 0).await?;
+    let found = pages(request, query, admission, Until::Exhausted, Vec::new(), 0).await?;
     Ok(u64::try_from(found.kept.len()).unwrap_or(u64::MAX))
 }
 
@@ -122,13 +161,13 @@ pub(crate) async fn count<P: Sync>(
 fn pages<'a, P: Sync>(
     request: &'a AdminRequest<P>,
     query: UserQuery,
-    applicable: &'a Applicable<'_>,
+    admission: &'a Admission<'_>,
     until: Until,
     kept: Vec<User>,
     read: usize,
 ) -> BoxFuture<'a, Result<Batch, AdminError>> {
     Box::pin(async move {
-        let batch = batch(request, &query, applicable).await?;
+        let batch = batch(request, &query, admission).await?;
         let kept: Vec<User> = kept.into_iter().chain(batch.kept).collect();
         let read = read.saturating_add(batch.read);
         let enough = match until {
@@ -148,15 +187,15 @@ fn pages<'a, P: Sync>(
             after: batch.last.clone(),
             ..query
         };
-        pages(request, next, applicable, until, kept, read).await
+        pages(request, next, admission, until, kept, read).await
     })
 }
 
-/// The next batch of candidates `query` finds, with those the admin may view.
+/// The next batch of candidates `query` finds, with those `admission` admits.
 async fn batch<P: Sync>(
     request: &AdminRequest<P>,
     query: &UserQuery,
-    applicable: &Applicable<'_>,
+    admission: &Admission<'_>,
 ) -> Result<Batch, AdminError> {
     let realm = request.context();
     let candidates = request
@@ -165,20 +204,19 @@ async fn batch<P: Sync>(
         .search(realm, query, Page::first(SCAN_BATCH))
         .await?;
     let ids: BTreeSet<UserId> = candidates.iter().map(|user| user.id).collect();
-    let lineages = StoredFacts(request.tx.as_ref())
-        .lineages(realm, &ids)
-        .await?;
+    let facts = StoredFacts(request.tx.as_ref());
+    let lineages = facts.lineages(realm, &ids).await?;
+    let held = facts.held_roles_of(realm, &ids).await?;
     let read = candidates.len();
     let last = candidates.last().map(|user| user.username.clone());
     let kept = candidates
         .into_iter()
         .filter(|user| {
-            let request = AccessRequest::User {
-                user: user.id,
-                lineage: lineages.get(&user.id).cloned().unwrap_or_default(),
-                access: UserAccess::View,
-            };
-            applicable.decide(&request) == Some(Decision::Permit)
+            admission.admits(
+                user.id,
+                lineages.get(&user.id).cloned().unwrap_or_default(),
+                held.get(&user.id).unwrap_or(&BTreeSet::new()),
+            )
         })
         .collect();
     Ok(Batch {

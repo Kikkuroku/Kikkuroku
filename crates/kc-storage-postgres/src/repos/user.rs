@@ -16,7 +16,8 @@ use uuid::Uuid;
 use super::realm::email_usage;
 use crate::error::{Failure, OpResult, Operation};
 use crate::rows::{
-    affected, ensure, id, ids, json, optional_id, optional_parsed, parsed, touched, uuid, value,
+    affected, ensure, grouped_ids, id, ids, json, optional_id, optional_parsed, parsed, touched,
+    uuid, value,
 };
 use crate::schema::{
     Credentials, FederatedIdentities, OrganizationMembers, RealmTable, UserGroupMemberships,
@@ -474,6 +475,26 @@ impl UserRepository for PgTenantTransaction {
         .await
     }
 
+    async fn role_mappings_of(
+        &self,
+        realm: RealmContext,
+        users: &BTreeSet<UserId>,
+    ) -> StorageResult<BTreeMap<UserId, BTreeSet<RoleId>>> {
+        let scope = self.scope(realm, KIND)?;
+        self.read(KIND, async |conn| {
+            let rows = select(&[UserRoleMappings::UserId, UserRoleMappings::RoleId])
+                .cond_where(
+                    scoped::<UserRoleMappings>(scope)
+                        .add(col(UserRoleMappings::UserId).is_in(users.iter().copied().map(uuid))),
+                )
+                .to_owned()
+                .fetch_all(conn)
+                .await?;
+            grouped_ids(&rows, UserRoleMappings::UserId, UserRoleMappings::RoleId)
+        })
+        .await
+    }
+
     async fn users_with_role(
         &self,
         realm: RealmContext,
@@ -551,24 +572,11 @@ impl UserRepository for PgTenantTransaction {
                     .to_owned()
                     .fetch_all(conn)
                     .await?;
-            let pairs: BTreeSet<(UserId, GroupId)> = rows
-                .iter()
-                .map(|row| {
-                    Ok((
-                        id(row, UserGroupMemberships::UserId)?,
-                        id(row, UserGroupMemberships::GroupId)?,
-                    ))
-                })
-                .collect::<OpResult<_>>()?;
-            let pairs: Vec<(UserId, GroupId)> = pairs.into_iter().collect();
-            Ok(pairs
-                .chunk_by(|first, second| first.0 == second.0)
-                .filter_map(|chunk| {
-                    chunk
-                        .first()
-                        .map(|(user, _)| (*user, chunk.iter().map(|(_, group)| *group).collect()))
-                })
-                .collect())
+            grouped_ids(
+                &rows,
+                UserGroupMemberships::UserId,
+                UserGroupMemberships::GroupId,
+            )
         })
         .await
     }

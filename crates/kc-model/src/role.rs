@@ -24,6 +24,10 @@ pub struct Role {
     pub description: Option<String>,
     /// Directly contained roles. Cycles are allowed; expansion tracks visited roles.
     pub composites: BTreeSet<RoleId>,
+    /// Roles the role's holders may hand out and whose holders they may administer, together
+    /// with the roles those supervise in turn. Only consulted for admins acting through
+    /// fine-grained permissions.
+    pub supervises: BTreeSet<RoleId>,
     pub attributes: Attributes,
 }
 
@@ -38,6 +42,7 @@ impl Role {
             name,
             description: None,
             composites: BTreeSet::new(),
+            supervises: BTreeSet::new(),
             attributes: Attributes::new(),
         }
     }
@@ -64,6 +69,12 @@ impl Role {
     pub fn with_composites(self, roles: impl IntoIterator<Item = RoleId>) -> Self {
         let composites = self.composites.into_iter().chain(roles).collect();
         Self { composites, ..self }
+    }
+
+    #[must_use]
+    pub fn with_supervised(self, roles: impl IntoIterator<Item = RoleId>) -> Self {
+        let supervises = self.supervises.into_iter().chain(roles).collect();
+        Self { supervises, ..self }
     }
 
     pub fn is_composite(&self) -> bool {
