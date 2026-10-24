@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportStrategy, RealmDocument, Run, TenantDocument,
+    USERS_PER_IMPORT,
 };
 use kc_model::{RealmName, RoleContainer, TenantId};
 use kc_server::ServerConfig;
@@ -318,4 +319,97 @@ async fn yaml_documents_import_and_export_like_json_ones() {
         read_document::<RealmDocument>(&path).await,
         Err(TransferError::Parse(..))
     ));
+}
+
+/// A document for the realm `realm` with the role `READER` and `count` users holding it; the
+/// user `broken`, if any, holds a role nobody defines.
+fn populated(realm: &str, count: usize, broken: Option<usize>) -> RealmDocument {
+    let users: Vec<Value> = (0..count)
+        .map(|index| {
+            let role = if Some(index) == broken {
+                WRITER
+            } else {
+                READER
+            };
+            json!({"username": format!("user{index:05}"), "roles": {"realm": [role]}})
+        })
+        .collect();
+    serde_json::from_value(json!({
+        "version": 1, "realm": {"name": realm}, "roles": [{"name": READER}], "users": users,
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn large_documents_import_their_users_in_batches() {
+    let setup = Setup::new().await;
+    let mode = ImportMode {
+        existing: Existing::Skip,
+        strategy: ImportStrategy::Fail,
+        run: Run::Write,
+    };
+    let count = USERS_PER_IMPORT * 2 + 1;
+    let imported = import_document(
+        &setup.store,
+        setup.tenant(),
+        &populated(SHOP, count, None),
+        mode,
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+    let Outcome::Imported(report) = imported else {
+        panic!("{imported:?}");
+    };
+    let created_users = report
+        .entries
+        .created
+        .iter()
+        .filter(|entry| matches!(entry, kc_admin_api::transfer::Entry::User { .. }))
+        .count();
+    assert_eq!(created_users, count);
+    let exported = export_document(
+        &setup.store,
+        &setup.config,
+        setup.tenant(),
+        SHOP,
+        ExportOptions {
+            users: kc_admin_api::transfer::Users::Included,
+            ..ExportOptions::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        exported.users.len(),
+        count,
+        "users are exported page by page"
+    );
+
+    let failing = import_document(
+        &setup.store,
+        setup.tenant(),
+        &populated(OUTLET, count, Some(USERS_PER_IMPORT + 1)),
+        mode,
+        Utc::now(),
+    )
+    .await;
+    assert!(matches!(failing, Err(TransferError::Refused(_))));
+    let kept = export_document(
+        &setup.store,
+        &setup.config,
+        setup.tenant(),
+        OUTLET,
+        ExportOptions {
+            users: kc_admin_api::transfer::Users::Included,
+            ..ExportOptions::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        kept.users.len(),
+        USERS_PER_IMPORT,
+        "the configuration and the batches before the failing one stay"
+    );
 }

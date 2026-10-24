@@ -202,7 +202,7 @@ async fn run(config: ServerConfig, writer: NonBlocking, command: Command) -> Res
     let tracing = init_tracing(&config.log, &config.telemetry, writer)?;
     let done = match command {
         Command::Serve => serve(config).await,
-        Command::Import(args) => import(config, args).await,
+        Command::Import(args) => Box::pin(import(config, args)).await,
         Command::Export(args) => export(config, args).await,
         Command::Schema => print(&document_schema()).await,
     };

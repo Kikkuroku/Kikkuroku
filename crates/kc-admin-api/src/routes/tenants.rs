@@ -26,6 +26,7 @@ use crate::representation::{
 use crate::request::{Change, ManageTenants, OperatorRequest, ViewTenants};
 use crate::transfer::{
     ImportStrategy, TenantDocument, TenantImport, TenantImportReport, export_tenant, import_tenant,
+    tenant_within_one_import,
 };
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
@@ -219,6 +220,7 @@ async fn import_document(
     Params(options): Params<TenantImportOptions>,
     Document(document): Document<TenantDocument>,
 ) -> Result<(StatusCode, Json<TenantImportReport>), AdminError> {
+    tenant_within_one_import(&document)?;
     let import = TenantImport {
         strategy: options.strategy,
         hashing: request.state.hashing(),

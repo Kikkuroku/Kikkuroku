@@ -1,6 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_model::AdminResource;
+use kc_model::{AdminResource, User, Username};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -10,12 +10,14 @@ use crate::api::{Api, Doc, get, post};
 use crate::error::AdminError;
 use crate::extract::{Document, Params};
 use crate::negotiation::{Accepted, Formatted};
+use crate::paging::{CursorPage, CursorParams, Keyset, LISTING, cursor};
 use crate::request::{
     AdminRequest, AdministerRealm, Change, ManageRealms, TenantRequest, TransferRealm,
 };
 use crate::transfer::{
-    ExportOptions, ImportPolicy, ImportReport, ImportRun, ImportStrategy, Pruning, RealmDocument,
-    Run, Secrets, Users, export_realm, import_into, import_new,
+    Contents, ExportOptions, ImportPolicy, ImportReport, ImportRun, ImportStrategy, Pruning,
+    RealmDocument, Run, Secrets, UserContents, UserDocument, UserExporter, Users, export_realm,
+    import_into, import_new, users_after, within_one_import,
 };
 use crate::vocabulary::{segment, tag};
 
@@ -125,6 +127,73 @@ pub(super) fn routes() -> Api {
                 .document_ok::<RealmDocument>(),
             ),
         )
+        .route(
+            &realm_route(&[segment::DOCUMENT, segment::USERS]),
+            get(
+                export_users,
+                Doc::new(
+                    "One page of the realm's local users as user documents, by username; a page \
+                     may hold fewer users than max",
+                )
+                .query::<UserExportParams>()
+                .query::<CursorParams>()
+                .document_ok::<CursorPage<UserDocument>>(),
+            ),
+        )
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct UserExportParams {
+    /// Include the hashes of the users' passwords.
+    #[serde(default)]
+    secrets: bool,
+}
+
+/// The realm's local users after the cursor, as the realm's document would show them; the cursor
+/// continues after the last user read, which may be one the document leaves out.
+async fn export_users(
+    request: AdminRequest<TransferRealm>,
+    Params(params): Params<UserExportParams>,
+    Params(page): Params<CursorParams>,
+    Accepted(format): Accepted,
+) -> Result<Formatted<CursorPage<UserDocument>>, AdminError> {
+    let keyset: Keyset<Username> = page.keyset(LISTING)?;
+    let secrets = if params.secrets {
+        Secrets::Included
+    } else {
+        Secrets::Omitted
+    };
+    let tx = request.tx.as_ref();
+    let realm = &request.realm;
+    let administration = request
+        .state
+        .tenancy()
+        .administration(&request.tenant.name, &realm.name);
+    let options = ExportOptions {
+        users: Users::Omitted,
+        secrets,
+    };
+    let contents = Contents::load(tx, realm.clone(), administration, options).await?;
+    let read = users_after(tx, realm.context(), keyset.after.clone(), keyset.probe()).await?;
+    let more = read.len() > keyset.max();
+    let read: Vec<User> = read.into_iter().take(keyset.max()).collect();
+    let next = read
+        .last()
+        .filter(|_| more)
+        .map(|user| cursor(&user.username))
+        .transpose()?;
+    let users = UserContents::of_local(tx, realm.context(), read, secrets).await?;
+    let exporter = UserExporter::of(&contents);
+    let items = users.iter().map(|user| exporter.document(user)).collect();
+    request.close().await?;
+    Ok(Formatted(
+        format,
+        CursorPage {
+            items,
+            cursor: next,
+        },
+    ))
 }
 
 impl NewRealmOptions {
@@ -155,6 +224,7 @@ async fn import_realm(
     Params(options): Params<NewRealmOptions>,
     Document(document): Document<RealmDocument>,
 ) -> Result<(StatusCode, Json<ImportReport>), AdminError> {
+    within_one_import(&document)?;
     let run = ImportRun {
         run: options.run(),
         hashing: request.state.hashing(),
@@ -186,6 +256,7 @@ async fn import(
     Params(options): Params<ImportOptions>,
     Document(document): Document<RealmDocument>,
 ) -> Result<Json<ImportReport>, AdminError> {
+    within_one_import(&document)?;
     let run = ImportRun {
         run: options.run(),
         hashing: request.state.hashing(),
