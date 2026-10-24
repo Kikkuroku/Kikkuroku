@@ -289,11 +289,9 @@ authorization, admin events and tenant management for operators.
 Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in).
 
 **Model / storage**
-- [ ] Blueprint (decision 8): built-in `realm-management` client with typed admin roles
+- [x] Blueprint (decision 8): built-in `realm-management` client with typed admin roles
       (`view-*`, `manage-*`, `query-*`, `impersonation`, composite `realm-admin`); tenant and
-      operator roles — the client with `view-`/`manage-` realm, clients, users, events and
-      organizations, `realm-admin`, `impersonation`, the declared `query-*` roles, and the
-      realms and tenants roles of admin realms exists; IdP roles are open
+      operator roles, identity provider roles
 - [x] Admin permissions (FGAP v2 style): resource type (users, groups, clients, roles), optional
       resource set, scopes, policies — model, contract, testkit, backends (also organizations,
       explicit effects; admin API at `/policies` and `/permissions`)
@@ -581,7 +579,8 @@ logout follow.
 - [ ] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
-- [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import
+- [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import —
+      IdPs are done
 - [ ] Login page: IdP buttons by `LoginVisibility`
 
 **Tests / docs**

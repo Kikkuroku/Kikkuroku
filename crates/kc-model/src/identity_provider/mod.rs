@@ -68,6 +68,7 @@ impl IdentityProvider {
 
 impl_realm_scoped!(IdentityProvider => IdentityProvider);
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LoginVisibility {
@@ -79,6 +80,7 @@ pub enum LoginVisibility {
     LinkOnly,
 }
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncMode {

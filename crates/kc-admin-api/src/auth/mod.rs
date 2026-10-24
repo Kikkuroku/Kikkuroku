@@ -34,6 +34,8 @@ pub enum AdminArea {
     /// Organizations, their members and their groups; organization admins hold it for their own
     /// organization only.
     Organizations,
+    /// Identity providers and their mappers.
+    IdentityProviders,
     /// The realms of a tenant: creating, listing and deleting them.
     Realms,
     /// The installation's tenants; operators only.

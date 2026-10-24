@@ -161,6 +161,8 @@ pub mod management {
         pub const MANAGE_EVENTS: &str = "manage-events";
         pub const VIEW_ORGANIZATIONS: &str = "view-organizations";
         pub const MANAGE_ORGANIZATIONS: &str = "manage-organizations";
+        pub const VIEW_IDENTITY_PROVIDERS: &str = "view-identity-providers";
+        pub const MANAGE_IDENTITY_PROVIDERS: &str = "manage-identity-providers";
         pub const IMPERSONATION: &str = "impersonation";
         pub const QUERY_USERS: &str = "query-users";
         pub const QUERY_GROUPS: &str = "query-groups";

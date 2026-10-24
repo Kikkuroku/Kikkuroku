@@ -56,6 +56,7 @@ pub mod segment {
     pub const PERMISSIONS: &str = "permissions";
     pub const LOCALIZATION: &str = "localization";
     pub const SERVER_INFO: &str = "server-info";
+    pub const IDENTITY_PROVIDERS: &str = "identity-providers";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
@@ -91,6 +92,7 @@ pub mod capture {
     pub const COMPOSITE: &str = "{composite}";
     pub const SUPERVISED: &str = "{supervised}";
     pub const LOCALE: &str = "{locale}";
+    pub const IDENTITY_PROVIDER: &str = "{identityProvider}";
     pub const MESSAGE: &str = "{message}";
     pub const GROUP: &str = "{group}";
     pub const USER: &str = "{user}";
@@ -119,6 +121,12 @@ pub mod capture {
 pub mod field {
     pub const TEXTS: &str = "texts";
     pub const TEXT: &str = "text";
+    pub const CONFIG: &str = "config";
+    pub const ISSUER: &str = "issuer";
+    pub const PROVIDER_SECRET: &str = "secret";
+    pub const CLOCK_SKEW_SECONDS: &str = "clockSkewSeconds";
+    pub const FIRST_BROKER_LOGIN_FLOW: &str = "firstBrokerLoginFlow";
+    pub const POST_BROKER_LOGIN_FLOW: &str = "postBrokerLoginFlow";
     pub const NAME: &str = "name";
     pub const CLIENT_SCOPES: &str = "clientScopes";
     pub const GROUPS: &str = "groups";
@@ -241,6 +249,7 @@ pub mod tag {
     pub const TENANTS: &str = "tenants";
     pub const PERMISSIONS: &str = "fine-grained permissions";
     pub const LOCALIZATION: &str = "localization";
+    pub const IDENTITY_PROVIDERS: &str = "identity providers";
 }
 
 /// JSON members of policies and admin permissions named in field errors.
@@ -477,6 +486,9 @@ pub mod limit {
     pub const MAX_MESSAGE_KEY_CHARS: usize = 255;
     pub const MAX_MESSAGE_TEXT_CHARS: usize = 10_000;
     pub const MAX_MESSAGES: usize = 5_000;
+    /// Longest clock difference tolerated with an identity provider.
+    pub const MAX_CLOCK_SKEW_SECONDS: u64 = 300;
+    pub const CLOCK_SKEW_SECONDS: Range<u64> = Range::at_most(MAX_CLOCK_SKEW_SECONDS);
     /// Keys of localized texts.
     pub const MESSAGE_KEY: Length = Length::new(Range::at_most(MAX_MESSAGE_KEY_CHARS));
     pub const MESSAGE_TEXT: Length = Length::new(Range::at_most(MAX_MESSAGE_TEXT_CHARS));

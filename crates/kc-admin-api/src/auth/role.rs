@@ -16,7 +16,7 @@ pub enum AdminRole {
 }
 
 impl AdminRole {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::RealmAdmin,
         Self::QueryUsers,
         Self::View(AdminArea::Realm),
@@ -29,6 +29,8 @@ impl AdminRole {
         Self::Manage(AdminArea::Events),
         Self::View(AdminArea::Organizations),
         Self::Manage(AdminArea::Organizations),
+        Self::View(AdminArea::IdentityProviders),
+        Self::Manage(AdminArea::IdentityProviders),
         Self::View(AdminArea::Realms),
         Self::Manage(AdminArea::Realms),
         Self::View(AdminArea::Tenants),
@@ -50,6 +52,8 @@ impl AdminRole {
             Self::Manage(AdminArea::Events) => role::MANAGE_EVENTS,
             Self::View(AdminArea::Organizations) => role::VIEW_ORGANIZATIONS,
             Self::Manage(AdminArea::Organizations) => role::MANAGE_ORGANIZATIONS,
+            Self::View(AdminArea::IdentityProviders) => role::VIEW_IDENTITY_PROVIDERS,
+            Self::Manage(AdminArea::IdentityProviders) => role::MANAGE_IDENTITY_PROVIDERS,
             Self::View(AdminArea::Realms) => role::VIEW_REALMS,
             Self::Manage(AdminArea::Realms) => role::MANAGE_REALMS,
             Self::View(AdminArea::Tenants) => role::VIEW_TENANTS,

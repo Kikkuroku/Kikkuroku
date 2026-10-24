@@ -142,6 +142,8 @@ permissions! {
         AdminAction::Manage(AdminArea::Users)
     ];
     ViewOrganizations => [AdminAction::View(AdminArea::Organizations)];
+    ViewIdentityProviders => [AdminAction::View(AdminArea::IdentityProviders)];
+    ManageIdentityProviders => [AdminAction::Manage(AdminArea::IdentityProviders)];
     ManageOrganizations => [AdminAction::Manage(AdminArea::Organizations)];
     ViewUser => [AdminAction::View(AdminArea::Users)] on User;
     ManageUser => [AdminAction::Manage(AdminArea::Users)] on User;
