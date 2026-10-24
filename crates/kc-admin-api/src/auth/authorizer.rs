@@ -1,6 +1,12 @@
 use async_trait::async_trait;
+use kc_authz::{AccessRequest, AdminPermissions, Decision};
+use kc_model::authz::{ClientAccess, GroupAccess, OrganizationAccess, UserAccess};
+use kc_model::{ClientId, GroupId, OrganizationId, RealmContext, UserId};
 
-use super::{AdminAction, AdminActor, AdminAuthorizer, AdminTarget, Denied};
+use super::{
+    AdminAction, AdminActor, AdminArea, AdminAuthorizer, AdminTarget, AuthorizationContext, Denied,
+};
+use crate::error::AdminError;
 
 /// Grants an action when the target lies within the actor's reach and one of its admin roles
 /// covers the action, or when the target is an organization the actor administers as a member.
@@ -27,8 +33,127 @@ impl AdminAuthorizer for RoleAuthorizer {
         actor: &AdminActor,
         action: AdminAction,
         target: &AdminTarget,
-    ) -> Result<(), Denied> {
-        Self::decide(actor, action, target)
+        _: AuthorizationContext<'_>,
+    ) -> Result<(), AdminError> {
+        Ok(Self::decide(actor, action, target)?)
+    }
+}
+
+/// Grants what [`RoleAuthorizer`] grants, and otherwise what the fine-grained admin permissions
+/// of the target's realm permit the actor on one user, group, client or organization; only
+/// actors of that realm hold permissions there.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PermissionAuthorizer;
+
+/// The entity a permission may grant an action on, and the access it would need.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    User(UserId, UserAccess),
+    Group(GroupId, GroupAccess),
+    Client(ClientId, ClientAccess),
+    Organization(OrganizationId, OrganizationAccess),
+}
+
+impl Asked {
+    /// What `action` on `target` asks of a permission, if a permission can grant it.
+    const fn of(action: AdminAction, target: &AdminTarget) -> Option<Self> {
+        match (action, *target) {
+            (AdminAction::View(AdminArea::Users), AdminTarget::User { user, .. }) => {
+                Some(Self::User(user, UserAccess::View))
+            }
+            (AdminAction::Manage(AdminArea::Users), AdminTarget::User { user, .. }) => {
+                Some(Self::User(user, UserAccess::Manage))
+            }
+            (AdminAction::View(AdminArea::Users), AdminTarget::Group { group, .. }) => {
+                Some(Self::Group(group, GroupAccess::View))
+            }
+            (AdminAction::Manage(AdminArea::Users), AdminTarget::Group { group, .. }) => {
+                Some(Self::Group(group, GroupAccess::Manage))
+            }
+            (AdminAction::View(AdminArea::Clients), AdminTarget::Client { client, .. }) => {
+                Some(Self::Client(client, ClientAccess::View))
+            }
+            (AdminAction::Manage(AdminArea::Clients), AdminTarget::Client { client, .. }) => {
+                Some(Self::Client(client, ClientAccess::Manage))
+            }
+            (
+                AdminAction::View(AdminArea::Organizations),
+                AdminTarget::Organization { organization, .. },
+            ) => Some(Self::Organization(organization, OrganizationAccess::View)),
+            (
+                AdminAction::Manage(AdminArea::Organizations),
+                AdminTarget::Organization { organization, .. },
+            ) => Some(Self::Organization(organization, OrganizationAccess::Manage)),
+            _ => None,
+        }
+    }
+
+    async fn request(
+        self,
+        realm: RealmContext,
+        context: AuthorizationContext<'_>,
+    ) -> Result<AccessRequest, AdminError> {
+        Ok(match self {
+            Self::User(user, access) => AccessRequest::User {
+                user,
+                lineage: context.facts.lineage(realm, user).await?,
+                access,
+            },
+            Self::Group(group, access) => AccessRequest::Group { group, access },
+            Self::Client(client, access) => AccessRequest::Client { client, access },
+            Self::Organization(organization, access) => AccessRequest::Organization {
+                organization,
+                access,
+            },
+        })
+    }
+}
+
+impl PermissionAuthorizer {
+    /// Whether the permissions of `realm` permit `asked` to `actor`.
+    async fn permits(
+        actor: &AdminActor,
+        realm: RealmContext,
+        asked: Asked,
+        context: AuthorizationContext<'_>,
+    ) -> Result<bool, AdminError> {
+        let (policies, permissions) = context.facts.admin_permissions(realm).await?;
+        if permissions.is_empty() {
+            return Ok(false);
+        }
+        let Ok(permissions) = AdminPermissions::compile(&policies, permissions) else {
+            tracing::warn!(realm = %realm.realm_id(), "admin permissions do not compile");
+            return Ok(false);
+        };
+        let identity = context
+            .facts
+            .identity(realm, actor.user_id, actor.client_id, context.at)
+            .await?;
+        let request = asked.request(realm, context).await?;
+        Ok(permissions.decide(&identity, &request) == Some(Decision::Permit))
+    }
+}
+
+#[async_trait]
+impl AdminAuthorizer for PermissionAuthorizer {
+    async fn authorize(
+        &self,
+        actor: &AdminActor,
+        action: AdminAction,
+        target: &AdminTarget,
+        context: AuthorizationContext<'_>,
+    ) -> Result<(), AdminError> {
+        let Err(denied) = RoleAuthorizer::decide(actor, action, target) else {
+            return Ok(());
+        };
+        let fine_grained = target
+            .realm()
+            .filter(|realm| *realm == actor.realm)
+            .zip(Asked::of(action, target));
+        match fine_grained {
+            Some((realm, asked)) if Self::permits(actor, realm, asked, context).await? => Ok(()),
+            _ => Err(denied.into()),
+        }
     }
 }
 

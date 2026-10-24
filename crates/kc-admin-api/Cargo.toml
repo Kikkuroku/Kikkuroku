@@ -12,6 +12,7 @@ axum.workspace = true
 chrono.workspace = true
 futures.workspace = true
 kc-authn.workspace = true
+kc-authz.workspace = true
 kc-core.workspace = true
 kc-crypto.workspace = true
 kc-model = { workspace = true, features = ["openapi"] }

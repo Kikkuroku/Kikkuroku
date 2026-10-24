@@ -22,7 +22,7 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{
     ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
 };
-use crate::request::{AdminRequest, Change, ManageClients, ViewClients};
+use crate::request::{AdminRequest, Change, ManageClient, ManageClients, ViewClient, ViewClients};
 use crate::version::{Precondition, Version, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::limit::MAX_SECRET_GRACE;
@@ -73,7 +73,7 @@ pub(super) fn routes() -> Api {
 /// The user acting for the client in the client credentials grant; not found while the client
 /// does not use that grant, even when an account was kept from earlier.
 async fn service_account_user(
-    request: AdminRequest<ViewClients>,
+    request: AdminRequest<ViewClient>,
     Ids(path): Ids<ClientPath>,
 ) -> Result<Json<UserRepresentation>, AdminError> {
     let client = find(&request, path.client).await?;
@@ -155,7 +155,7 @@ async fn create(
 }
 
 async fn read(
-    request: AdminRequest<ViewClients>,
+    request: AdminRequest<ViewClient>,
     Ids(path): Ids<ClientPath>,
 ) -> Result<Versioned<ClientRepresentation>, AdminError> {
     let client = find(&request, path.client).await?;
@@ -164,7 +164,7 @@ async fn read(
 }
 
 async fn update(
-    request: AdminRequest<ManageClients>,
+    request: AdminRequest<ManageClient>,
     Ids(path): Ids<ClientPath>,
     precondition: Precondition,
     Body(body): Body<ClientRepresentation>,
@@ -194,7 +194,7 @@ async fn update(
 }
 
 async fn remove(
-    request: AdminRequest<ManageClients>,
+    request: AdminRequest<ManageClient>,
     Ids(path): Ids<ClientPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.client).await?;
@@ -215,7 +215,7 @@ async fn remove(
 /// Replaces the client's secret; the new one is returned once. With a grace period the
 /// replaced secret keeps working until it ends.
 async fn rotate_secret(
-    request: AdminRequest<ManageClients>,
+    request: AdminRequest<ManageClient>,
     Ids(path): Ids<ClientPath>,
     Params(rotation): Params<Rotation>,
 ) -> Result<Json<ClientSecretResponse>, AdminError> {
@@ -276,8 +276,8 @@ fn is_built_in(client: &Client) -> bool {
 
 /// Creates the service account of a client using the client credentials grant, unless it
 /// exists. Service accounts stay when the grant is removed again.
-async fn ensure_service_account(
-    request: &AdminRequest<ManageClients>,
+async fn ensure_service_account<P>(
+    request: &AdminRequest<P>,
     client: &Client,
 ) -> Result<(), AdminError> {
     let wanted = client

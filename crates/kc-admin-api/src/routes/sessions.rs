@@ -26,7 +26,7 @@ use crate::paging::{CursorPage, CursorParams, Keyset, LISTING};
 use crate::representation::{
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,
 };
-use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::request::{AdminRequest, Change, ManageUser, ManageUsers, ViewUser, ViewUsers};
 use crate::vocabulary::{capture, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -124,7 +124,7 @@ pub(super) fn routes() -> Api {
 
 /// The user's online and offline sessions, oldest first.
 async fn list(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<UserSessionRepresentation>>, AdminError> {
     let user = users::find(&request, path.user).await?;
@@ -198,7 +198,7 @@ async fn represented<P>(
 /// Ends the user's online sessions, or with `scope=all` every session and every token issued
 /// to the user so far; clients using back-channel logout are told after the commit.
 async fn end_user_sessions(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
     Params(options): Params<EndOptions>,
 ) -> Result<StatusCode, AdminError> {
@@ -293,7 +293,7 @@ async fn notify(notifier: &dyn BackchannelNotifier, deliveries: Vec<BackchannelD
 
 /// What the user consented to, by client.
 async fn consents(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<UserConsentRepresentation>>, AdminError> {
     let user = users::find(&request, path.user).await?;
@@ -336,7 +336,7 @@ async fn consents(
 /// Revokes the user's consent to the client, and with it the client's offline access: its
 /// part of the user's offline sessions ends, as do offline sessions left without clients.
 async fn revoke_consent(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(user_path): Ids<UserPath>,
     Ids(path): Ids<ConsentPath>,
 ) -> Result<StatusCode, AdminError> {

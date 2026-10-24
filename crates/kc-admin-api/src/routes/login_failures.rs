@@ -8,7 +8,7 @@ use crate::api::{Api, Doc, delete, get};
 use crate::error::AdminError;
 use crate::extract::Ids;
 use crate::representation::LoginFailuresRepresentation;
-use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::request::{AdminRequest, Change, ManageUser, ManageUsers, ViewUser};
 use crate::vocabulary::{segment, tag};
 
 pub(super) fn routes() -> Api {
@@ -36,7 +36,7 @@ pub(super) fn routes() -> Api {
 
 /// The user's failed logins; all counters are zero when there are none.
 async fn read(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<LoginFailuresRepresentation>, AdminError> {
     let user = users::find(&request, path.user).await?;
@@ -54,7 +54,7 @@ async fn read(
 /// Forgets the user's failed logins, which ends a temporary lockout. A permanent lockout
 /// disabled the user, who stays disabled until enabled again.
 async fn clear(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<StatusCode, AdminError> {
     let user = users::find(&request, path.user).await?;

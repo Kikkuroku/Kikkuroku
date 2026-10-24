@@ -19,7 +19,7 @@ use crate::paging::{PageParams, Paged};
 use crate::representation::{
     Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
 };
-use crate::request::{AdminRequest, Change, ManageUsers, ViewUsers};
+use crate::request::{AdminRequest, Change, ManageUser, ManageUsers, ViewUser, ViewUsers};
 use crate::version::{Precondition, Versioned};
 use crate::violation::Refusal;
 use crate::vocabulary::limit::ATTRIBUTE_FILTERS;
@@ -302,7 +302,7 @@ async fn create(
 }
 
 async fn read(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Versioned<UserRepresentation>, AdminError> {
     let user = find(&request, path.user).await?;
@@ -311,7 +311,7 @@ async fn read(
 }
 
 async fn update(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
     precondition: Precondition,
     Body(body): Body<UserRepresentation>,
@@ -331,7 +331,7 @@ async fn update(
 
 /// Also deletes credentials, sessions, consents and memberships.
 async fn remove(
-    request: AdminRequest<ManageUsers>,
+    request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<StatusCode, AdminError> {
     let existing = find(&request, path.user).await?;
@@ -351,7 +351,7 @@ async fn remove(
 
 /// What administrators may do with the user's profile attributes.
 async fn profile(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<ProfileMetadataRepresentation>, AdminError> {
     let user = find(&request, path.user).await?;
@@ -362,7 +362,7 @@ async fn profile(
 
 /// Roles granted directly.
 async fn role_mappings(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
     let user = find(&request, path.user).await?;
@@ -378,7 +378,7 @@ async fn role_mappings(
 
 /// Direct roles, roles of the user's groups and the realm's default role, with composites.
 async fn effective_role_mappings(
-    request: AdminRequest<ViewUsers>,
+    request: AdminRequest<ViewUser>,
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<Vec<RoleRepresentation>>, AdminError> {
     let user = find(&request, path.user).await?;

@@ -10,7 +10,7 @@ use kc_oidc::KeySource;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_storage::Store;
 
-use crate::auth::{AdminAuthorizer, RoleAuthorizer};
+use crate::auth::{AdminAuthorizer, PermissionAuthorizer};
 use crate::error::AdminError;
 use crate::invitation::{InvitationDelivery, NoDelivery};
 
@@ -68,7 +68,7 @@ impl AdminState {
             store,
             tenancy,
             keys,
-            authorizer: Arc::new(RoleAuthorizer),
+            authorizer: Arc::new(PermissionAuthorizer),
             events: EventPublisher::default(),
             hashing: PasswordHashing::default(),
             backchannel: Arc::new(NoBackchannel),
