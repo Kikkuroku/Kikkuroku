@@ -1,7 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_model::validation::Refused;
-use kc_model::{AdminResource, Alias, FederatedIdentity, Invalid, User};
+use kc_model::{AdminResource, Alias, FederatedIdentity, User};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -12,7 +11,7 @@ use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::FederatedIdentityRepresentation;
 use crate::request::{AdminRequest, Change, ManageUser, ViewUser};
-use crate::vocabulary::{capture, field, segment, tag};
+use crate::vocabulary::{capture, segment, tag};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ProviderAlias {
@@ -98,31 +97,19 @@ async fn link(
         .get_by_alias(context, &provider.alias)
         .await?
         .ok_or_else(AdminError::not_found)?;
-    if body.user_id.trim().is_empty() {
-        return Err(AdminError::validation(vec![Refused::new(
-            field::USER_ID,
-            Invalid::Required,
-        )]));
-    }
-    let links = request.tx.federated_identities();
     let at = link_path(&user, &provider.alias);
+    let link = body.link(context, user.id, provider.alias.clone())?;
+    let links = request.tx.federated_identities();
     let change = if let Some(current) = links.get(context, user.id, &provider.alias).await? {
         links
             .update(FederatedIdentity {
-                subject: body.user_id,
-                username: body.user_name,
-                ..current
+                token: current.token,
+                ..link
             })
             .await?;
         Change::update(AdminResource::FederatedIdentity, &at)
     } else {
-        let created = FederatedIdentity::new(context, user.id, provider.alias, body.user_id);
-        links
-            .create(FederatedIdentity {
-                username: body.user_name,
-                ..created
-            })
-            .await?;
+        links.create(link).await?;
         Change::create(AdminResource::FederatedIdentity, &at)
     };
     request.commit([change]).await?;

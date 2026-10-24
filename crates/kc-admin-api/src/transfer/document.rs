@@ -309,6 +309,22 @@ pub struct UserDocument {
     /// Group paths, e.g. `/engineering/backend`.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub groups: BTreeSet<String>,
+    /// The user's accounts at identity providers, by provider alias.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub federated_identities: BTreeMap<Alias, FederatedIdentityDocument>,
+    /// The client scopes the user consented to, by client.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub consents: BTreeMap<ClientIdentifier, BTreeSet<ScopeName>>,
+}
+
+/// A user's account at an identity provider, as the admin API links it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FederatedIdentityDocument {
+    /// The user's subject at the provider.
+    pub user_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<String>,
 }
 
 /// A user's password: `{"hash"}` hashed elsewhere, or `{"value"}` in plain text, which the

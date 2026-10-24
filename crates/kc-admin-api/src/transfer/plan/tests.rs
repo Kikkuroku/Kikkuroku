@@ -164,7 +164,11 @@ fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
                 .collect(),
             ..snapshot
         },
-        Step::CreateCredential(_) | Step::SetPassword { .. } | Step::JoinGroup { .. } => snapshot,
+        Step::CreateCredential(_)
+        | Step::SetPassword { .. }
+        | Step::JoinGroup { .. }
+        | Step::LinkIdentity(_)
+        | Step::GrantConsent(_) => snapshot,
         Step::PutTexts(_)
         | Step::CreateIdentityProvider(_)
         | Step::UpdateIdentityProvider(_)
@@ -366,6 +370,8 @@ fn outline(steps: &[Step]) -> Vec<String> {
             Step::GrantRole { .. } => "grant role".to_owned(),
             Step::RevokeRole { .. } => "revoke role".to_owned(),
             Step::JoinGroup { .. } => "join group".to_owned(),
+            Step::LinkIdentity(link) => format!("link {}", link.identity_provider),
+            Step::GrantConsent(_) => "grant consent".to_owned(),
             Step::DeleteGroup(_) => "delete group".to_owned(),
             Step::DeleteClient(_) => "delete client".to_owned(),
             Step::DeleteRole(_) => "delete role".to_owned(),
@@ -1174,5 +1180,53 @@ fn pruning_deletes_imported_providers_but_keeps_texts() {
         !outline(&plan.steps)
             .iter()
             .any(|step| step.contains("texts"))
+    );
+}
+
+#[test]
+fn users_link_their_accounts_once_the_providers_exist_and_keep_their_consents() {
+    let mut document = brokered();
+    document["users"][0]["federatedIdentities"] = json!({"corp": {"userId": "jane-at-corp"}});
+    document["users"][0]["consents"] = json!({"web": ["billing"]});
+    let empty = snapshot();
+    let plan = planned(&document, &empty, ImportStrategy::Fail).unwrap();
+    let steps = outline(&plan.steps);
+    let position = |wanted: &str| steps.iter().position(|step| step == wanted).unwrap();
+    assert!(position("create identity provider corp") < position("link corp"));
+    assert!(position("create user jane") < position("grant consent"));
+    let link = plan
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Step::LinkIdentity(link) => Some(link.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(link.subject, "jane-at-corp");
+    let consent = plan
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Step::GrantConsent(consent) => Some(consent.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let held = stored(empty, &plan.steps);
+    assert_eq!(consent.user_id, link.user_id);
+    assert_eq!(consent.client_id, held.clients["web"].id);
+    assert_eq!(consent.scopes, BTreeSet::from([held.scopes["billing"].id]));
+
+    document["users"][0]["federatedIdentities"] =
+        json!({"corp": {"userId": " "}, "elsewhere": {"userId": "x"}});
+    document["users"][0]["consents"] = json!({"web": ["missing"], "nowhere": []});
+    let errors = planned(&document, &snapshot(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(
+        fields(&errors),
+        [
+            "users[0].federatedIdentities.corp.userId",
+            "users[0].federatedIdentities.elsewhere",
+            "users[0].consents.nowhere",
+            "users[0].consents.web",
+        ]
     );
 }

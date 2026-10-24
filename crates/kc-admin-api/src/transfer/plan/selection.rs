@@ -225,6 +225,18 @@ impl<'a> Selection<'a> {
             users: self.user_names(snapshot),
             organizations: snapshot.organizations.clone(),
             policies: self.policy_names(snapshot, leftovers),
+            identity_providers: snapshot
+                .identity_providers
+                .keys()
+                .filter(|alias| leftovers.keeps_identity_provider(alias))
+                .chain(
+                    self.identity_providers
+                        .imported
+                        .iter()
+                        .map(|(_, provider)| &provider.alias),
+                )
+                .cloned()
+                .collect(),
         }
     }
 

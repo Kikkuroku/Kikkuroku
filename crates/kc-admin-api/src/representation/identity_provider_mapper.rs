@@ -1,10 +1,14 @@
+use kc_model::validation::{Refused, Validated};
 use kc_model::{
     Alias, AttributeName, ClaimPath, CustomMapping, FederatedIdentity, IdentityProviderMapper,
     IdentityProviderMapperId, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
-    IdpHardcodedRole, IdpMapping, MapperName, ProviderId, RoleId, StringMap, SyncMode,
+    IdpHardcodedRole, IdpMapping, Invalid, MapperName, ProviderId, RealmContext, RoleId, StringMap,
+    SyncMode, UserId,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use crate::vocabulary::field;
 
 /// What happens to users signing in through an identity provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -191,6 +195,24 @@ pub struct FederatedIdentityRepresentation {
     pub user_id: String,
     #[serde(default)]
     pub user_name: Option<String>,
+}
+
+impl FederatedIdentityRepresentation {
+    /// The link of `user` to its account at `provider`; the account's id must not be blank.
+    pub fn link(
+        self,
+        realm: RealmContext,
+        user: UserId,
+        provider: Alias,
+    ) -> Validated<FederatedIdentity> {
+        if self.user_id.trim().is_empty() {
+            return Err(vec![Refused::new(field::USER_ID, Invalid::Required)]);
+        }
+        Ok(FederatedIdentity {
+            username: self.user_name,
+            ..FederatedIdentity::new(realm, user, provider, self.user_id)
+        })
+    }
 }
 
 impl From<&FederatedIdentity> for FederatedIdentityRepresentation {

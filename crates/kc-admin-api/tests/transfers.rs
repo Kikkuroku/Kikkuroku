@@ -69,6 +69,9 @@ fn governed() -> Value {
         "mappers": {"readers": {"mapping": {"type": "claim_to_role", "claim": "groups",
                                             "value": "readers", "role": {"name": "reader"}}}},
     }]);
+    governed["users"][0]["federatedIdentities"] =
+        json!({"corp": {"userId": "jane-at-corp", "userName": "jane"}});
+    governed["users"][0]["consents"] = json!({"web": ["billing"]});
     governed["policies"] = json!([
         {"name": "auditors", "rule": {"users": ["jane"]}},
         {"name": "readers", "rule": {"roles": {"required": {"realm": ["reader"]}}}},
@@ -488,6 +491,16 @@ async fn exported_documents_import_into_equal_realms() {
             .is_some_and(|hash| hash.starts_with("$sha256$"))
     );
     assert_eq!(document["users"][0]["groups"], json!(["/staff/leads"]));
+    assert_eq!(
+        (
+            &document["users"][0]["federatedIdentities"],
+            &document["users"][0]["consents"]
+        ),
+        (
+            &governed()["users"][0]["federatedIdentities"],
+            &governed()["users"][0]["consents"]
+        )
+    );
     assert_eq!(document["localization"], governed()["localization"]);
     let corp = &document["identityProviders"][0];
     assert_eq!(

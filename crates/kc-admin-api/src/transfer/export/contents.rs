@@ -4,9 +4,10 @@ use futures::{TryStreamExt, stream};
 use kc_core::Administration;
 use kc_model::authz::{AdminPermission, Grant, Policy, PolicyRule, Targets};
 use kc_model::{
-    Alias, AuthenticationFlowId, Client, ClientId, ClientScope, CredentialData, GrantType, Group,
-    GroupId, IdentityProvider, IdentityProviderMapper, LocalizedTexts, OrganizationId, Realm,
-    RealmContext, Role, RoleContainer, RoleId, SecretHash, User, UserId, UserOrigin, Username,
+    Alias, AuthenticationFlowId, Client, ClientId, ClientScope, CredentialData, FederatedIdentity,
+    GrantType, Group, GroupId, IdentityProvider, IdentityProviderMapper, LocalizedTexts,
+    OrganizationId, Realm, RealmContext, Role, RoleContainer, RoleId, SecretHash, User,
+    UserConsent, UserId, UserOrigin, Username,
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction, UserQuery};
 
@@ -52,6 +53,9 @@ pub struct UserContents {
     pub groups: BTreeSet<GroupId>,
     /// The password's hash, when secrets are exported.
     pub password: Option<SecretHash>,
+    /// Links to the user's accounts at identity providers.
+    pub links: Vec<FederatedIdentity>,
+    pub consents: Vec<UserConsent>,
 }
 
 impl Contents {
@@ -212,6 +216,11 @@ async fn load_users(
             Ok(UserContents {
                 roles: tx.users().role_mappings(ctx, user.id).await?,
                 groups: tx.users().group_memberships(ctx, user.id).await?,
+                links: tx
+                    .federated_identities()
+                    .list_for_user(ctx, user.id)
+                    .await?,
+                consents: tx.user_consents().list_for_user(ctx, user.id).await?,
                 password,
                 user,
             })

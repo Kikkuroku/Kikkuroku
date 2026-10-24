@@ -449,6 +449,8 @@ impl KcUser {
             password,
             roles,
             groups,
+            federated_identities: BTreeMap::new(),
+            consents: BTreeMap::new(),
         })
     }
 

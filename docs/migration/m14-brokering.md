@@ -79,4 +79,4 @@ profile, confirm-link page, verification by e-mail); stored brokered tokens; bro
 both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
 claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;
 signed or encrypted userinfo; `client_secret_jwt`. Providers and their mappers are part of
-realm documents (m9-export-import.md); users' linked accounts are not yet.
+realm documents (m9-export-import.md), and so are users' linked accounts.

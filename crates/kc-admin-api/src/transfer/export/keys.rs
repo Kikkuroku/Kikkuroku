@@ -17,11 +17,11 @@ use crate::representation::{
     IdpMappingRepresentation, ProtocolMapperRepresentation, ProviderConfigRepresentation,
 };
 use crate::transfer::document::{
-    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, GrantDocument,
-    GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret, IdentityProviderDocument,
-    IdpMapperDocument, MapperDocument, PasswordDocument, PermissionDocument, PolicyDocument,
-    ProviderAuthenticationDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument,
-    UserDocument,
+    ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FederatedIdentityDocument,
+    GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret,
+    IdentityProviderDocument, IdpMapperDocument, MapperDocument, PasswordDocument,
+    PermissionDocument, PolicyDocument, ProviderAuthenticationDocument, RoleDocument, RoleRef,
+    RoleRefs, RuleDocument, SecretDocument, UserDocument,
 };
 use crate::transfer::snapshot::{display_path, group_paths};
 use crate::vocabulary::{document as member, separator};
@@ -360,6 +360,8 @@ impl Keys {
             roles,
             groups,
             password,
+            links,
+            consents,
         } = contents;
         UserDocument {
             username: user.username.clone(),
@@ -380,6 +382,23 @@ impl Keys {
             groups: groups
                 .iter()
                 .filter_map(|id| self.groups.get(id).cloned())
+                .collect(),
+            federated_identities: links
+                .iter()
+                .map(|link| {
+                    let document = FederatedIdentityDocument {
+                        user_id: link.subject.clone(),
+                        user_name: link.username.clone(),
+                    };
+                    (link.identity_provider.clone(), document)
+                })
+                .collect(),
+            consents: consents
+                .iter()
+                .filter_map(|consent| {
+                    let client = self.clients.get(&consent.client_id)?.clone();
+                    Some((client, keyed(&self.scopes, &consent.scopes)))
+                })
                 .collect(),
         }
     }
