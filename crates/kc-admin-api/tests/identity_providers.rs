@@ -262,12 +262,28 @@ async fn mappers_belong_to_their_provider_and_hand_out_only_held_roles() {
         .post(
             &mappers,
             &admin,
-            json!({"name": " ", "mapping": {"type": "hardcoded_role",
-                                             "role": IdentityProviderId::generate()}}),
+            json!({"name": GRANTS_READER, "mapping": {"type": "hardcoded_role",
+                                                       "role": IdentityProviderId::generate()}}),
         )
         .await;
     assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
     assert_eq!(invalid.fields(), ["mapping.role"]);
+    let blank = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": " ", "mapping": {"type": "hardcoded_role", "role": reader}}),
+        )
+        .await;
+    assert_eq!(blank.fields(), ["name"]);
+    let repeated = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": RENAMED, "mapping": {"type": "hardcoded_role", "role": reader}}),
+        )
+        .await;
+    assert_eq!(repeated.status, StatusCode::CONFLICT, "{}", repeated.body);
 
     let manager = harness
         .token(TENANT, REALM, &[role::MANAGE_IDENTITY_PROVIDERS])

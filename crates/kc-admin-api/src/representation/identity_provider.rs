@@ -46,11 +46,18 @@ pub struct IdentityProviderRepresentation {
     pub config: ProviderConfigRepresentation,
 }
 
-/// How the realm talks to the provider.
+/// How the realm talks to the provider; it authenticates to the provider as `A` says: without
+/// the secret in the admin API, with it in documents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ProviderConfigRepresentation {
-    Oidc(Box<OidcProviderRepresentation>),
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    deny_unknown_fields,
+    bound(deserialize = "A: Deserialize<'de>")
+)]
+#[schemars(rename = "ProviderConfig{A}")]
+pub enum ProviderConfigRepresentation<A = ProviderAuthenticationRepresentation> {
+    Oidc(Box<OidcProviderRepresentation<A>>),
     /// Handled by the connector registered as `provider`.
     Custom {
         provider: ProviderId,
@@ -61,8 +68,9 @@ pub enum ProviderConfigRepresentation {
 
 /// An OpenID Provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OidcProviderRepresentation {
+#[serde(rename_all = "camelCase", bound(deserialize = "A: Deserialize<'de>"))]
+#[schemars(rename = "OidcProvider{A}")]
+pub struct OidcProviderRepresentation<A = ProviderAuthenticationRepresentation> {
     /// ID tokens must carry it as `iss`, byte for byte.
     pub issuer: String,
     /// The provider's endpoints; read from its discovery document without them.
@@ -70,7 +78,7 @@ pub struct OidcProviderRepresentation {
     pub endpoints: Option<EndpointsRepresentation>,
     /// The realm's client id at the provider.
     pub client_id: ClientIdentifier,
-    pub client_authentication: ProviderAuthenticationRepresentation,
+    pub client_authentication: A,
     /// Requested besides `openid`.
     #[serde(default)]
     pub scopes: BTreeSet<ScopeName>,
@@ -132,6 +140,32 @@ impl From<&IdentityProvider> for IdentityProviderRepresentation {
 
 impl From<&IdentityProviderConfig> for ProviderConfigRepresentation {
     fn from(config: &IdentityProviderConfig) -> Self {
+        Self::of(config, |authentication| authentication.into())
+    }
+}
+
+impl From<&ProviderClientAuthentication> for ProviderAuthenticationRepresentation {
+    fn from(authentication: &ProviderClientAuthentication) -> Self {
+        match authentication {
+            ProviderClientAuthentication::ClientSecretBasic { .. } => {
+                Self::ClientSecretBasic { secret: None }
+            }
+            ProviderClientAuthentication::ClientSecretPost { .. } => {
+                Self::ClientSecretPost { secret: None }
+            }
+            ProviderClientAuthentication::PrivateKeyJwt { algorithm } => Self::PrivateKeyJwt {
+                algorithm: *algorithm,
+            },
+        }
+    }
+}
+
+impl<A> ProviderConfigRepresentation<A> {
+    /// `config`, showing how the realm authenticates to the provider through `authentication`.
+    pub fn of(
+        config: &IdentityProviderConfig,
+        authentication: impl FnOnce(&ProviderClientAuthentication) -> A,
+    ) -> Self {
         match config {
             IdentityProviderConfig::Oidc(oidc) => {
                 Self::Oidc(Box::new(OidcProviderRepresentation {
@@ -146,17 +180,7 @@ impl From<&IdentityProviderConfig> for ProviderConfigRepresentation {
                         }),
                     },
                     client_id: oidc.client_id.clone(),
-                    client_authentication: match oidc.client_authentication {
-                        ProviderClientAuthentication::ClientSecretBasic { .. } => {
-                            ProviderAuthenticationRepresentation::ClientSecretBasic { secret: None }
-                        }
-                        ProviderClientAuthentication::ClientSecretPost { .. } => {
-                            ProviderAuthenticationRepresentation::ClientSecretPost { secret: None }
-                        }
-                        ProviderClientAuthentication::PrivateKeyJwt { algorithm } => {
-                            ProviderAuthenticationRepresentation::PrivateKeyJwt { algorithm }
-                        }
-                    },
+                    client_authentication: authentication(&oidc.client_authentication),
                     scopes: oidc.scopes.clone(),
                     pkce: oidc.pkce,
                     userinfo: oidc.userinfo,
@@ -167,6 +191,40 @@ impl From<&IdentityProviderConfig> for ProviderConfigRepresentation {
                 provider: custom.provider.clone(),
                 config: custom.config.clone(),
             },
+        }
+    }
+
+    /// The configuration with its client authentication replaced through `authentication`.
+    pub fn map_authentication<B>(
+        self,
+        authentication: impl FnOnce(A) -> B,
+    ) -> ProviderConfigRepresentation<B> {
+        match self {
+            Self::Oidc(oidc) => {
+                let OidcProviderRepresentation {
+                    issuer,
+                    endpoints,
+                    client_id,
+                    client_authentication,
+                    scopes,
+                    pkce,
+                    userinfo,
+                    clock_skew_seconds,
+                } = *oidc;
+                ProviderConfigRepresentation::Oidc(Box::new(OidcProviderRepresentation {
+                    issuer,
+                    endpoints,
+                    client_id,
+                    client_authentication: authentication(client_authentication),
+                    scopes,
+                    pkce,
+                    userinfo,
+                    clock_skew_seconds,
+                }))
+            }
+            Self::Custom { provider, config } => {
+                ProviderConfigRepresentation::Custom { provider, config }
+            }
         }
     }
 }

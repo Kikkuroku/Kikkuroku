@@ -4,9 +4,9 @@ use futures::{TryStreamExt, stream};
 use kc_core::Administration;
 use kc_model::authz::{AdminPermission, Grant, Policy, PolicyRule, Targets};
 use kc_model::{
-    Alias, Client, ClientId, ClientScope, CredentialData, GrantType, Group, GroupId,
-    OrganizationId, Realm, Role, RoleContainer, RoleId, SecretHash, User, UserId, UserOrigin,
-    Username,
+    Alias, AuthenticationFlowId, Client, ClientId, ClientScope, CredentialData, GrantType, Group,
+    GroupId, IdentityProvider, IdentityProviderMapper, LocalizedTexts, OrganizationId, Realm,
+    RealmContext, Role, RoleContainer, RoleId, SecretHash, User, UserId, UserOrigin, Username,
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction, UserQuery};
 
@@ -35,6 +35,11 @@ pub struct Contents {
     pub usernames: BTreeMap<UserId, Username>,
     /// The realm's organizations, which permissions may name.
     pub organizations: BTreeMap<OrganizationId, Alias>,
+    /// The realm's flows, which identity providers name.
+    pub flows: BTreeMap<AuthenticationFlowId, Alias>,
+    pub identity_providers: Vec<IdentityProvider>,
+    pub idp_mappers: Vec<IdentityProviderMapper>,
+    pub localization: Vec<LocalizedTexts>,
 }
 
 /// A local user with what a document shows of them.
@@ -120,6 +125,16 @@ impl Contents {
             .map(|organization| (organization.id, organization.alias))
             .collect();
         Ok(Self {
+            flows: tx
+                .authentication_flows()
+                .list(ctx)
+                .await?
+                .into_iter()
+                .map(|flow| (flow.id, flow.alias))
+                .collect(),
+            identity_providers: tx.identity_providers().list(ctx, None, Page::ALL).await?,
+            idp_mappers: tx.identity_provider_mappers().list(ctx).await?,
+            localization: localization(tx, ctx).await?,
             policies,
             permissions,
             usernames,
@@ -134,6 +149,19 @@ impl Contents {
             administration,
         })
     }
+}
+
+/// The realm's texts, by locale.
+async fn localization(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+) -> StorageResult<Vec<LocalizedTexts>> {
+    let locales = tx.localizations().locales(ctx).await?;
+    stream::iter(locales.into_iter().map(Ok))
+        .and_then(|locale| async move { tx.localizations().get(ctx, &locale).await })
+        .try_filter_map(|texts| async move { Ok(texts) })
+        .try_collect()
+        .await
 }
 
 /// The users `policies` and `permissions` name.
@@ -171,7 +199,7 @@ async fn load_users(
         .and_then(|user| async move {
             let password = match secrets {
                 Secrets::Omitted => None,
-                Secrets::Hashed => tx
+                Secrets::Included => tx
                     .credentials()
                     .list_for_user(ctx, user.id)
                     .await?

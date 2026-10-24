@@ -7,8 +7,8 @@ API's representations, in which entities refer to each other by natural keys onl
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config`; FGAP v2 permissions only through the hidden `admin-permissions` client's authorization settings | `RealmDocument` (`version: 1`): `realm`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users`, `policies`, `permissions` |
-| References by id (`id`, `containerId`) or by name, depending on the member | references by natural key only: scope names, `clientId`s, role names (`{"realm": [...], "clients": {"<clientId>": [...]}}`, or `{"client"?, "name"}` in mappers), group paths, usernames |
+| `RealmRepresentation` with ids, `clientRoles`/`realmRoles` lists, `composites`, `protocolMappers` with string `config`; FGAP v2 permissions only through the hidden `admin-permissions` client's authorization settings; `identityProviders` and `identityProviderMappers` as separate lists with string `config`; texts only through `localizationTexts` | `RealmDocument` (`version: 1`): `realm`, `localization`, `clientScopes`, `roles` (with `composites` and `supervises`), `clients` (with their `roles`, `protocolMappers`, `scopeMappings`, `serviceAccountRoles`), `groups` (with `subGroups`), `users`, `identityProviders` (with their `mappers`), `policies`, `permissions` |
+| References by id (`id`, `containerId`) or by name, depending on the member | references by natural key only: scope names, `clientId`s, role names (`{"realm": [...], "clients": {"<clientId>": [...]}}`, or `{"client"?, "name"}` in mappers), group paths, usernames, flow aliases |
 | Service accounts as users with `serviceAccountClientId` | `clients[].serviceAccountRoles`; the account itself follows from the client credentials grant |
 | `POST /admin/realms` with a full representation | `POST /admin/v1/realm-imports` (`ManageRealms` on the tenant), see below |
 | `POST /admin/realms/{realm}/partialImport` with `ifResourceExists: FAIL / SKIP / OVERWRITE` | `POST /admin/v1/realms/{realm}/imports` with `?strategy=fail` (default), `skip` or `overwrite`, plus `prune` and `dryRun`; it needs `realm-admin` (it can hand out any role, membership and composite at once, see m8-admin-api.md, escalation guards) |
@@ -19,12 +19,14 @@ API's representations, in which entities refer to each other by natural keys onl
 
 ## Exporting a realm
 
-`GET /admin/v1/realms/{realm}/document` answers the realm's document: the realm's settings,
-client scopes, realm roles, clients with their roles, mappers, scope mappings, client scopes by
-name and service account roles, and the group tree. `?users=true` adds the local users (no
-service accounts, no users of user storage) with their direct roles, groups and required
-actions; `?secrets=true` adds the hashes of client secrets (`{"secret": {"hash"}}`) and, with
-users, of passwords. Every list is sorted by natural key, so documents diff well in git.
+`GET /admin/v1/realms/{realm}/document` answers the realm's document: the realm's settings and
+texts, client scopes, realm roles, clients with their roles, mappers, scope mappings, client
+scopes by name and service account roles, the group tree, identity providers with their mappers,
+policies and permissions. `?users=true` adds the local users (no service accounts, no users of
+user storage) with their direct roles, groups and required actions; `?secrets=true` adds the
+hashes of client secrets (`{"secret": {"hash"}}`) and, with users, of passwords, and the secrets
+the realm authenticates to identity providers with, in plain text, as the server needs them to
+call the provider. Every list is sorted by natural key, so documents diff well in git.
 
 The blueprint's entities appear only once they differ from what a new realm gets: a changed
 `profile` scope, the default role with more composites, `realm-management` with a role added
@@ -34,8 +36,9 @@ an export into a new realm and exporting that again yields the same document.
 
 `Contents::load` reads the realm; `export(contents, options)` is pure: it resolves every id to
 its natural key and compares built-in entities with `RealmBlueprint::new(realm)`. A protocol
-mapper naming a role or client that no longer exists makes the export fail with `409` naming
-the mapper (`clients/web/protocolMappers/audience`), since its document could not be imported.
+mapper or identity provider mapper naming a role or client that no longer exists makes the
+export fail with `409` naming the mapper (`clients/web/protocolMappers/audience`,
+`identityProviders/corp/mappers/readers`), since its document could not be imported.
 
 ## Importing a realm
 
@@ -49,8 +52,9 @@ are `{"kind": "realm", "name"}`). An import that changes nothing records no admi
 
 1. `Snapshot::load` reads what the document can refer to, collide with or leave out: client
    scopes, clients, roles and realm groups as they are stored, the users the document names,
-   the service accounts of the clients it names with their roles, and the enabled required
-   actions.
+   the service accounts of the clients it names with their roles, the enabled required
+   actions, organizations, policies and permissions, flows, identity providers with their
+   mappers, and the realm's texts.
 2. `plan(document, snapshot, policy, now)` is pure. It selects the entities the import writes,
    derives the ids of new ones, resolves every reference against the realm's entities that stay
    and the imported ones, and builds each entity through the admin API representation's
@@ -59,11 +63,12 @@ are `{"kind": "realm", "name"}`). An import that changes nothing records no admi
    `clients[1].roles[0].composites` with the unknown role in `parameters`. Each written entity
    knows the realm's entity it replaces, so an overwrite equal to what is stored is reported as
    `unchanged` and takes no step.
-3. `apply` performs the steps in dependency order: the realm's settings, new client scopes,
-   realm roles, clients and their roles, then composites, supervised roles, scope mappings and overwritten
-   entities once every role exists, then the clients' service accounts with their roles, groups
-   (parents first) and users with passwords, role mappings and memberships, and the deletions
-   last.
+3. `apply` performs the steps in dependency order: the realm's settings and texts, new client
+   scopes, realm roles, clients and their roles, then composites, supervised roles, scope
+   mappings and overwritten entities once every role exists, then the clients' service accounts
+   with their roles, groups (parents first), users with passwords, role mappings and
+   memberships, identity providers with their mappers, policies and permissions, and the
+   deletions last.
 
 Rules:
 - `fail` refuses a document entity whose key the realm holds; `skip` keeps the realm's entity and
@@ -82,15 +87,31 @@ Rules:
   `skip` the `realm` member only has to name the realm, if it names one at all.
 - Users are never overwritten: with `overwrite`, users the realm holds are skipped. Their
   passwords, roles and memberships change at runtime and belong to the admin API.
+- `localization` holds the realm's texts by locale and message key
+  (`{"de": {"login-title": "Anmelden"}}`), checked like `PUT …/localization/{locale}`. A locale
+  is one entity: `fail` refuses a locale the realm has texts for (at `localization.de`), `skip`
+  keeps the realm's texts, `overwrite` replaces them with the document's. Texts are never
+  pruned, as nothing tells a locale an import set from one set through the admin API.
+- `identityProviders` are matched by `alias` and name their flows by alias (flows are not part
+  of documents, so the realm must hold them) and the roles their mappers grant as role
+  references (`{"type": "hardcoded_role", "role": {"name": "reader"}}`). `mappers` are keyed by
+  name, which is unique within a provider. A provider authenticating with a secret carries it in
+  plain text (`{"method": "client_secret_basic", "secret": "..."}`); without one, a provider the
+  realm holds keeps its secret and a new one is refused. Overwriting a provider converges its
+  mappers to the document's: mappers of the same name are overwritten keeping their ids, the
+  others are deleted, and the document's new ones created. Organizations' links to providers
+  are not part of documents and stay.
 - `prune=true` deletes client scopes, realm roles, clients (with their roles and service
-  account), roles of overwritten clients, and groups that the document leaves out, but only
-  those an import created: an entity whose id is the one derived from its natural key. The
-  blueprint's entities, everything created through the admin API, and entities renamed since
-  their import always stay, and so does what the document nests below an entity it skips. A
-  group is deleted only with all of its subgroups, so a group holding a subgroup created
-  otherwise stays. Users are never deleted. A document referring to an entity the import
-  deletes is refused like one naming an unknown entity. Imported permissions are deleted before
-  imported policies, and aggregates before the policies they combine.
+  account), roles of overwritten clients, groups, identity providers, policies and permissions
+  that the document leaves out, but only those an import created: an entity whose id is the one
+  derived from its natural key. The blueprint's entities, everything created through the admin
+  API, and entities renamed since their import always stay, and so does what the document nests
+  below an entity it skips. A group is deleted only with all of its subgroups, so a group
+  holding a subgroup created otherwise stays. An identity provider is deleted with its mappers
+  and the accounts linked with it, as `DELETE …/identity-providers/{id}` does. Users are never
+  deleted. A document referring to an entity the import deletes is refused like one naming an
+  unknown entity. Imported permissions are deleted before imported policies, and aggregates
+  before the policies they combine.
 - `policies` and `permissions` are those of fine-grained admin permissions (m8-admin-api.md),
   by name, with what they name by natural key: users by `username`, clients by `clientId`, roles
   as role references (a roles rule as `{"required": {…}, "optional": {…}}`), groups by path
@@ -138,6 +159,6 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 
 YAML documents and their JSON Schema, users exported and imported in pages, users' consents,
 federated identities and second factors, realm settings beyond `RealmRepresentation` (and the
-realm's default client scopes), localized texts, identity providers, flows, organizations,
-tenant export, and the compatibility profile's `partialImport` and `partial-export`
-on top of `imports` and `document`.
+realm's default client scopes), flows, organizations (with their links to identity providers),
+tenant export, and the compatibility profile's `partialImport` and `partial-export` on top of
+`imports` and `document`.

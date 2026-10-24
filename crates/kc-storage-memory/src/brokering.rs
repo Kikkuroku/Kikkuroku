@@ -104,6 +104,15 @@ impl TenantState {
         let (kind, realm) = (EntityKind::IdentityProviderMapper, mapper.realm_id);
         self.require_realm(kind, realm)?;
         ensure(
+            !self.identity_provider_mappers.values().any(|m| {
+                m.realm_id == realm
+                    && m.id != mapper.id
+                    && m.identity_provider == mapper.identity_provider
+                    && m.name == mapper.name
+            }),
+            || StorageError::duplicate(kind, field::NAME, &mapper.name),
+        )?;
+        ensure(
             self.has_identity_provider(realm, &mapper.identity_provider),
             || {
                 StorageError::invalid_reference(

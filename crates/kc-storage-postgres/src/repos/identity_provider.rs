@@ -130,7 +130,7 @@ fn mapper(row: &PgRow) -> OpResult<IdentityProviderMapper> {
         tenant_id: id(row, IdentityProviderMappers::TenantId)?,
         realm_id: id(row, IdentityProviderMappers::RealmId)?,
         identity_provider: parsed(row, IdentityProviderMappers::IdentityProvider)?,
-        name: value(row, IdentityProviderMappers::Name)?,
+        name: parsed(row, IdentityProviderMappers::Name)?,
         mapping: settings.mapping,
         sync_mode: settings.sync_mode,
     })

@@ -4,7 +4,8 @@ use futures::{TryStreamExt, stream};
 use kc_model::authz::{AdminPermission, Policy, Targets};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    Alias, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName, OrganizationId,
+    Alias, AuthenticationFlowId, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName,
+    IdentityProvider, IdentityProviderMapper, Locale, LocalizedTexts, MapperName, OrganizationId,
     PermissionName, PolicyName, Realm, RealmContext, Role, RoleContainer, RoleId, RoleName,
     ScopeName, UserId, Username,
 };
@@ -36,6 +37,12 @@ pub struct Snapshot {
     pub organizations: BTreeMap<Alias, OrganizationId>,
     pub policies: BTreeMap<PolicyName, Policy>,
     pub permissions: BTreeMap<PermissionName, AdminPermission>,
+    /// The realm's authentication flows, which identity providers name.
+    pub flows: BTreeMap<Alias, AuthenticationFlowId>,
+    pub identity_providers: BTreeMap<Alias, IdentityProvider>,
+    /// The mappers of the realm's identity providers by provider alias and name.
+    pub idp_mappers: BTreeMap<Alias, BTreeMap<MapperName, IdentityProviderMapper>>,
+    pub localization: BTreeMap<Locale, LocalizedTexts>,
 }
 
 /// A client's service account with the roles granted to it directly.
@@ -122,6 +129,7 @@ impl Snapshot {
             .map(|action| action.alias)
             .collect();
         let (organizations, policies, permissions) = authorization(tx, ctx).await?;
+        let (flows, identity_providers, idp_mappers) = brokering(tx, ctx).await?;
         Ok(Self {
             realm,
             scopes,
@@ -134,8 +142,66 @@ impl Snapshot {
             organizations,
             policies,
             permissions,
+            flows,
+            identity_providers,
+            idp_mappers,
+            localization: localization(tx, ctx).await?,
         })
     }
+}
+
+type Brokering = (
+    BTreeMap<Alias, AuthenticationFlowId>,
+    BTreeMap<Alias, IdentityProvider>,
+    BTreeMap<Alias, BTreeMap<MapperName, IdentityProviderMapper>>,
+);
+
+/// The realm's flows by alias, and its identity providers and their mappers.
+async fn brokering(tx: &dyn TenantTransaction, ctx: RealmContext) -> StorageResult<Brokering> {
+    let flows = tx
+        .authentication_flows()
+        .list(ctx)
+        .await?
+        .into_iter()
+        .map(|flow| (flow.alias, flow.id))
+        .collect();
+    let providers = tx
+        .identity_providers()
+        .list(ctx, None, Page::ALL)
+        .await?
+        .into_iter()
+        .map(|provider| (provider.alias.clone(), provider))
+        .collect();
+    let mappers = tx
+        .identity_provider_mappers()
+        .list(ctx)
+        .await?
+        .into_iter()
+        .fold(
+            BTreeMap::new(),
+            |mut by_provider: BTreeMap<Alias, BTreeMap<MapperName, IdentityProviderMapper>>,
+             mapper| {
+                by_provider
+                    .entry(mapper.identity_provider.clone())
+                    .or_default()
+                    .insert(mapper.name.clone(), mapper);
+                by_provider
+            },
+        );
+    Ok((flows, providers, mappers))
+}
+
+/// The realm's texts by locale.
+async fn localization(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+) -> StorageResult<BTreeMap<Locale, LocalizedTexts>> {
+    let locales = tx.localizations().locales(ctx).await?;
+    stream::iter(locales.into_iter().map(Ok))
+        .and_then(|locale| async move { tx.localizations().get(ctx, &locale).await })
+        .try_filter_map(|texts| async move { Ok(texts.map(|texts| (texts.locale.clone(), texts))) })
+        .try_collect()
+        .await
 }
 
 /// The realm's organizations by alias, which permissions may name, and its policies and

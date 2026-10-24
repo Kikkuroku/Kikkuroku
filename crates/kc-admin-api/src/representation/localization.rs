@@ -33,7 +33,15 @@ impl LocalizedTextsRepresentation {
     /// `base` holding these texts: at most [`MESSAGES`], keys not blank and within
     /// [`MESSAGE_KEY`], texts within [`MESSAGE_TEXT`].
     pub fn apply(self, base: LocalizedTexts) -> Validated<LocalizedTexts> {
-        let at = FieldPath::member(field::TEXTS);
+        self.apply_at(base, &FieldPath::member(field::TEXTS))
+    }
+
+    /// [`Self::apply`] with the texts at `at`.
+    pub(crate) fn apply_at(
+        self,
+        base: LocalizedTexts,
+        at: &FieldPath,
+    ) -> Validated<LocalizedTexts> {
         let count = MESSAGES.check(&self.texts.len()).err().map(|broken| {
             Refused::new(
                 at.clone(),

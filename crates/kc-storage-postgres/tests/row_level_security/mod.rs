@@ -168,7 +168,7 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             IdentityProviderMapperId::generate(),
             context,
             parse("google"),
-            "email",
+            parse("email"),
             IdpMapping::ClaimToAttribute(IdpClaimToAttribute {
                 claim: parse("email"),
                 attribute: parse("email"),

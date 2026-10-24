@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::authz::{Policy, PolicyRule};
 use kc_model::{
-    AdminPermissionId, ClientId, ClientIdentifier, ClientScopeId, GroupId, PermissionName,
-    PolicyId, PolicyName, RoleContainer, RoleId, RoleName, ScopeName,
+    AdminPermissionId, Alias, ClientId, ClientIdentifier, ClientScopeId, GroupId,
+    IdentityProviderId, PermissionName, PolicyId, PolicyName, RoleContainer, RoleId, RoleName,
+    ScopeName,
 };
 
 use super::{Entry, ImportPolicy, ImportStrategy, Pruning, Step, display_path, ids};
@@ -21,6 +22,7 @@ pub(super) struct Leftovers {
     roles: BTreeMap<RoleKey, RoleId>,
     /// Groups whose subgroups are all deleted too.
     groups: BTreeMap<GroupPath, GroupId>,
+    identity_providers: BTreeMap<Alias, IdentityProviderId>,
     policies: BTreeMap<PolicyName, Policy>,
     permissions: BTreeMap<PermissionName, AdminPermissionId>,
 }
@@ -37,6 +39,7 @@ impl Leftovers {
                     .chain(client_roles(document, snapshot, policy.strategy))
                     .collect(),
                 groups: groups(document, snapshot, policy.strategy),
+                identity_providers: identity_providers(document, snapshot),
                 policies: policies(document, snapshot),
                 permissions: permissions(document, snapshot),
             },
@@ -83,6 +86,12 @@ impl Leftovers {
         let groups = self.groups.keys().map(|path| Entry::Group {
             path: display_path(path),
         });
+        let identity_providers =
+            self.identity_providers
+                .keys()
+                .map(|alias| Entry::IdentityProvider {
+                    alias: alias.clone(),
+                });
         let policies = self
             .policies
             .keys()
@@ -95,14 +104,15 @@ impl Leftovers {
             .chain(roles)
             .chain(clients)
             .chain(groups)
+            .chain(identity_providers)
             .chain(policies)
             .chain(permissions)
             .collect()
     }
 
     /// The deletions: permissions, then policies, aggregates before what they combine; then
-    /// groups with their subgroups, clients with their roles and service accounts, roles and
-    /// scopes.
+    /// identity providers with their mappers, groups with their subgroups, clients with their
+    /// roles and service accounts, roles and scopes.
     pub(super) fn steps(&self) -> Vec<Step> {
         let permissions = self
             .permissions
@@ -111,6 +121,10 @@ impl Leftovers {
         let policies = outermost_first(&self.policies)
             .into_iter()
             .map(Step::DeletePolicy);
+        let identity_providers = self
+            .identity_providers
+            .values()
+            .map(|id| Step::DeleteIdentityProvider(*id));
         let groups = self
             .groups
             .iter()
@@ -121,6 +135,7 @@ impl Leftovers {
         let scopes = self.scopes.values().map(|id| Step::DeleteClientScope(*id));
         permissions
             .chain(policies)
+            .chain(identity_providers)
             .chain(groups)
             .chain(clients)
             .chain(roles)
@@ -166,6 +181,27 @@ fn policies(document: &RealmDocument, snapshot: &Snapshot) -> BTreeMap<PolicyNam
         .filter(|policy| policy.id == ids::policy(snapshot.realm.id, &policy.name))
         .filter(|policy| !named.contains(&policy.name))
         .map(|policy| (policy.name.clone(), policy.clone()))
+        .collect()
+}
+
+/// Identity providers an import created and the document leaves out.
+fn identity_providers(
+    document: &RealmDocument,
+    snapshot: &Snapshot,
+) -> BTreeMap<Alias, IdentityProviderId> {
+    let named: BTreeSet<&Alias> = document
+        .identity_providers
+        .iter()
+        .map(|provider| &provider.alias)
+        .collect();
+    snapshot
+        .identity_providers
+        .values()
+        .filter(|provider| {
+            provider.id == ids::identity_provider(snapshot.realm.id, &provider.alias)
+        })
+        .filter(|provider| !named.contains(&provider.alias))
+        .map(|provider| (provider.alias.clone(), provider.id))
         .collect()
 }
 

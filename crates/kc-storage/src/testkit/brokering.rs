@@ -49,7 +49,7 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
             IdentityProviderMapperId::generate(),
             f.realm,
             parse(provider),
-            "email",
+            parse("email"),
             IdpMapping::ClaimToAttribute(IdpClaimToAttribute {
                 claim: parse("email"),
                 attribute: parse("email"),
@@ -71,6 +71,32 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
     assert_kind(
         tx.identity_provider_mappers().create(mapper("nope")).await,
         ErrorKind::InvalidReference,
+    );
+    assert_kind(
+        tx.identity_provider_mappers()
+            .create(mapper("google"))
+            .await,
+        ErrorKind::Duplicate,
+    );
+    let github_mapper = tx
+        .identity_provider_mappers()
+        .create(mapper("github"))
+        .await
+        .unwrap();
+    assert_kind(
+        tx.identity_provider_mappers()
+            .update(IdentityProviderMapper {
+                identity_provider: parse("google"),
+                ..github_mapper.clone()
+            })
+            .await,
+        ErrorKind::Duplicate,
+    );
+    assert!(
+        tx.identity_provider_mappers()
+            .delete(f.realm, github_mapper.id)
+            .await
+            .unwrap()
     );
     assert_eq!(
         tx.identity_provider_mappers()

@@ -4,10 +4,12 @@ use chrono::Utc;
 use kc_crypto::PasswordHashing;
 use kc_model::authz::{DecisionStrategy, PolicyRule};
 use kc_model::validation::{Refusals, Validated};
+use kc_model::vocabulary::flow;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    ClientScopeId, Group, GroupId, MapperContainer, Realm, RealmId, Role, RoleContainer, RoleId,
-    ScopeContainer, TenantContext, TenantId, UserOrigin,
+    AuthenticationFlowId, ClientScopeId, Group, GroupId, IdentityProviderConfig, IdpHardcodedRole,
+    IdpMapping, MapperContainer, ProviderClientAuthentication, Realm, RealmId, Role, RoleContainer,
+    RoleId, ScopeContainer, TenantContext, TenantId, UserOrigin,
 };
 use serde_json::{Value, json};
 
@@ -34,6 +36,13 @@ fn snapshot() -> Snapshot {
         organizations: BTreeMap::new(),
         policies: BTreeMap::new(),
         permissions: BTreeMap::new(),
+        flows: BTreeMap::from([(
+            flow::BROWSER.parse().unwrap(),
+            AuthenticationFlowId::generate(),
+        )]),
+        identity_providers: BTreeMap::new(),
+        idp_mappers: BTreeMap::new(),
+        localization: BTreeMap::new(),
     }
 }
 
@@ -156,6 +165,84 @@ fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
             ..snapshot
         },
         Step::CreateCredential(_) | Step::SetPassword { .. } | Step::JoinGroup { .. } => snapshot,
+        Step::PutTexts(_)
+        | Step::CreateIdentityProvider(_)
+        | Step::UpdateIdentityProvider(_)
+        | Step::CreateIdpMapper(_)
+        | Step::UpdateIdpMapper(_)
+        | Step::DeleteIdpMapper(_)
+        | Step::DeleteIdentityProvider(_) => store_brokering(snapshot, step),
+    }
+}
+
+/// `snapshot` once `step` stored texts, an identity provider or one of its mappers.
+fn store_brokering(snapshot: Snapshot, step: &Step) -> Snapshot {
+    match step {
+        Step::PutTexts(texts) => {
+            let mut localization = snapshot.localization.clone();
+            localization.insert(texts.locale.clone(), texts.clone());
+            Snapshot {
+                localization,
+                ..snapshot
+            }
+        }
+        Step::CreateIdentityProvider(provider) | Step::UpdateIdentityProvider(provider) => {
+            let mut identity_providers = snapshot.identity_providers.clone();
+            identity_providers.insert(provider.alias.clone(), provider.as_ref().clone());
+            Snapshot {
+                identity_providers,
+                ..snapshot
+            }
+        }
+        Step::CreateIdpMapper(mapper) | Step::UpdateIdpMapper(mapper) => {
+            let mut idp_mappers = snapshot.idp_mappers.clone();
+            idp_mappers
+                .entry(mapper.identity_provider.clone())
+                .or_default()
+                .insert(mapper.name.clone(), mapper.clone());
+            Snapshot {
+                idp_mappers,
+                ..snapshot
+            }
+        }
+        Step::DeleteIdpMapper(id) => Snapshot {
+            idp_mappers: snapshot
+                .idp_mappers
+                .iter()
+                .map(|(alias, mappers)| {
+                    let kept = mappers
+                        .iter()
+                        .filter(|(_, mapper)| mapper.id != *id)
+                        .map(|(name, mapper)| (name.clone(), mapper.clone()))
+                        .collect();
+                    (alias.clone(), kept)
+                })
+                .collect(),
+            ..snapshot
+        },
+        Step::DeleteIdentityProvider(id) => {
+            let deleted = snapshot
+                .identity_providers
+                .values()
+                .find(|provider| provider.id == *id)
+                .map(|provider| provider.alias.clone());
+            Snapshot {
+                identity_providers: snapshot
+                    .identity_providers
+                    .iter()
+                    .filter(|(_, provider)| provider.id != *id)
+                    .map(|(alias, provider)| (alias.clone(), provider.clone()))
+                    .collect(),
+                idp_mappers: snapshot
+                    .idp_mappers
+                    .iter()
+                    .filter(|(alias, _)| Some(*alias) != deleted.as_ref())
+                    .map(|(alias, mappers)| (alias.clone(), mappers.clone()))
+                    .collect(),
+                ..snapshot
+            }
+        }
+        _ => snapshot,
     }
 }
 
@@ -289,6 +376,17 @@ fn outline(steps: &[Step]) -> Vec<String> {
             Step::UpdatePermission(permission) => format!("update permission {}", permission.name),
             Step::DeletePermission(_) => "delete permission".to_owned(),
             Step::DeletePolicy(_) => "delete policy".to_owned(),
+            Step::PutTexts(texts) => format!("put texts {}", texts.locale),
+            Step::CreateIdentityProvider(provider) => {
+                format!("create identity provider {}", provider.alias)
+            }
+            Step::UpdateIdentityProvider(provider) => {
+                format!("update identity provider {}", provider.alias)
+            }
+            Step::CreateIdpMapper(mapper) => format!("create idp mapper {}", mapper.name),
+            Step::UpdateIdpMapper(mapper) => format!("update idp mapper {}", mapper.name),
+            Step::DeleteIdpMapper(_) => "delete idp mapper".to_owned(),
+            Step::DeleteIdentityProvider(_) => "delete identity provider".to_owned(),
         })
         .collect()
 }
@@ -925,4 +1023,156 @@ fn pruning_deletes_permissions_then_aggregates_then_their_members() {
     assert!(position(policy("both")) < position(policy("auditors")));
     assert!(position(policy("both")) < position(policy("staff-members")));
     assert_eq!(deletions.len(), 5);
+}
+
+fn brokered() -> Value {
+    let mut document = shop();
+    document["localization"] = json!({"de": {"login-title": "Anmelden"}});
+    document["identityProviders"] = json!([{
+        "alias": "corp",
+        "firstBrokerLoginFlow": "browser",
+        "config": {"type": "oidc", "issuer": "https://idp.example", "clientId": "shop",
+                   "clientAuthentication": {"method": "client_secret_basic", "secret": "upstream"}},
+        "mappers": {
+            "readers": {"mapping": {"type": "hardcoded_role", "role": {"name": "reader"}}},
+            "department": {"mapping": {"type": "claim_to_attribute", "claim": "department",
+                                       "attribute": "department"},
+                           "syncMode": "force"},
+        },
+    }]);
+    document
+}
+
+fn provider_steps(steps: &[Step]) -> Vec<String> {
+    outline(steps)
+        .into_iter()
+        .filter(|step| step.contains("identity provider") || step.contains("idp mapper"))
+        .collect()
+}
+
+#[test]
+fn identity_providers_come_with_their_mappers_once_their_roles_exist() {
+    let snapshot = snapshot();
+    let plan = planned(&brokered(), &snapshot, ImportStrategy::Fail).unwrap();
+    let steps = outline(&plan.steps);
+    let position = |wanted: &str| steps.iter().position(|step| step == wanted).unwrap();
+    assert_eq!(steps[0], "put texts de");
+    assert!(position("create role reader") < position("create idp mapper readers"));
+    assert_eq!(
+        provider_steps(&plan.steps),
+        [
+            "create identity provider corp",
+            "create idp mapper department",
+            "create idp mapper readers",
+        ]
+    );
+    let held = stored(snapshot.clone(), &plan.steps);
+    let corp = &held.identity_providers["corp"];
+    assert_eq!(
+        corp.first_broker_login_flow,
+        Some(snapshot.flows[flow::BROWSER])
+    );
+    assert!(matches!(
+        &corp.config,
+        IdentityProviderConfig::Oidc(oidc) if matches!(
+            &oidc.client_authentication,
+            ProviderClientAuthentication::ClientSecretBasic { secret } if secret.expose() == "upstream"
+        )
+    ));
+    let readers = &held.idp_mappers[&corp.alias]["readers"];
+    let reader = held.roles[&(None, "reader".parse::<RoleName>().unwrap())].id;
+    assert_eq!(
+        readers.mapping,
+        IdpMapping::HardcodedRole(IdpHardcodedRole { role: reader })
+    );
+    assert_eq!(held.localization["de"].texts["login-title"], "Anmelden");
+    assert_eq!(
+        entries(&plan.entries.created)[0],
+        json!({"kind": "localization", "locale": "de"})
+    );
+}
+
+#[test]
+fn providers_name_only_flows_and_roles_that_exist_and_new_ones_need_their_secret() {
+    let mut document = brokered();
+    document["identityProviders"][0]["postBrokerLoginFlow"] = json!("nowhere");
+    document["identityProviders"][0]["mappers"]["readers"]["mapping"]["role"] =
+        json!({"name": "ghost"});
+    document["identityProviders"][0]["config"]["clientAuthentication"] =
+        json!({"method": "client_secret_post"});
+    document["localization"]["de"]["login-title"] = json!("x".repeat(10_001));
+    let errors = planned(&document, &snapshot(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(
+        fields(&errors),
+        [
+            "localization.de.login-title",
+            "identityProviders[0].postBrokerLoginFlow",
+            "identityProviders[0].mappers.readers.mapping.role",
+        ]
+    );
+    document["identityProviders"][0]["postBrokerLoginFlow"] = json!(null);
+    document["identityProviders"][0]["mappers"]["readers"]["mapping"]["role"] =
+        json!({"name": "reader"});
+    document["localization"]["de"]["login-title"] = json!("Anmelden");
+    let errors = planned(&document, &snapshot(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(
+        fields(&errors),
+        ["identityProviders[0].config.clientAuthentication.secret"]
+    );
+}
+
+#[test]
+fn overwriting_a_provider_converges_its_mappers_and_keeps_its_secret() {
+    let held = holding(&brokered());
+    let again = planned(&brokered(), &held, ImportStrategy::Overwrite).unwrap();
+    assert_eq!(outline(&again.steps), Vec::<String>::new());
+
+    let mut document = brokered();
+    document["identityProviders"][0]["config"]["clientAuthentication"] =
+        json!({"method": "client_secret_basic"});
+    document["identityProviders"][0]["mappers"] = json!({
+        "readers": {"mapping": {"type": "hardcoded_role", "role": {"name": "admin"}}},
+        "staff": {"mapping": {"type": "hardcoded_attribute", "attribute": "staff", "value": "yes"}},
+    });
+    let plan = planned(&document, &held, ImportStrategy::Overwrite).unwrap();
+    assert_eq!(
+        provider_steps(&plan.steps),
+        [
+            "delete idp mapper",
+            "update idp mapper readers",
+            "create idp mapper staff",
+        ]
+    );
+    assert!(
+        entries(&plan.entries.updated)
+            .as_array()
+            .unwrap()
+            .contains(&json!({"kind": "identity_provider", "alias": "corp"}))
+    );
+    let mapper = |snapshot: &Snapshot| snapshot.idp_mappers["corp"]["readers"].id;
+    assert_eq!(mapper(&stored(held.clone(), &plan.steps)), mapper(&held));
+
+    let skipped = planned(&brokered(), &held, ImportStrategy::Skip).unwrap();
+    assert_eq!(provider_steps(&skipped.steps), Vec::<String>::new());
+    let refused = planned(&brokered(), &held, ImportStrategy::Fail).unwrap_err();
+    assert!(fields(&refused).contains(&"identityProviders[0].alias".to_owned()));
+    assert!(fields(&refused).contains(&"localization.de".to_owned()));
+}
+
+#[test]
+fn pruning_deletes_imported_providers_but_keeps_texts() {
+    let held = holding(&brokered());
+    let plan = pruned(&shop(), &held, ImportStrategy::Overwrite);
+    assert!(
+        entries(&plan.entries.deleted)
+            .as_array()
+            .unwrap()
+            .contains(&json!({"kind": "identity_provider", "alias": "corp"}))
+    );
+    assert_eq!(provider_steps(&plan.steps), ["delete identity provider"]);
+    assert!(
+        !outline(&plan.steps)
+            .iter()
+            .any(|step| step.contains("texts"))
+    );
 }

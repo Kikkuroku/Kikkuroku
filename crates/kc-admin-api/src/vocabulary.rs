@@ -422,6 +422,12 @@ pub mod document {
     pub const OPTIONAL: &str = "optional";
     pub const MAPPING: &str = "mapping";
     pub const ROLE: &str = "role";
+    pub const IDENTITY_PROVIDERS: &str = "identityProviders";
+    pub const ALIAS: &str = "alias";
+    pub const MAPPERS: &str = "mappers";
+    pub const FIRST_BROKER_LOGIN_FLOW: &str = "firstBrokerLoginFlow";
+    pub const POST_BROKER_LOGIN_FLOW: &str = "postBrokerLoginFlow";
+    pub const LOCALIZATION: &str = "localization";
 }
 
 /// Names the ids of imported entities are derived from, below their realm, client, parent group
@@ -438,6 +444,8 @@ pub mod derivation {
     pub const PASSWORD: &str = "imported-password";
     pub const POLICY: &str = "imported-policy";
     pub const PERMISSION: &str = "imported-permission";
+    pub const IDENTITY_PROVIDER: &str = "imported-identity-provider";
+    pub const IDENTITY_PROVIDER_MAPPER: &str = "imported-identity-provider-mapper";
 }
 
 /// Entity tags of `ETag` and `If-Match` (RFC 9110 section 8.8.3).
@@ -497,9 +505,6 @@ pub mod limit {
     /// Longest clock difference tolerated with an identity provider.
     pub const MAX_CLOCK_SKEW_SECONDS: u64 = 300;
     pub const CLOCK_SKEW_SECONDS: Range<u64> = Range::at_most(MAX_CLOCK_SKEW_SECONDS);
-    pub const MAX_MAPPER_NAME_CHARS: usize = 255;
-    /// Names of identity provider mappers.
-    pub const MAPPER_NAME: Length = Length::new(Range::between(1, MAX_MAPPER_NAME_CHARS));
     /// Keys of localized texts.
     pub const MESSAGE_KEY: Length = Length::new(Range::at_most(MAX_MESSAGE_KEY_CHARS));
     pub const MESSAGE_TEXT: Length = Length::new(Range::at_most(MAX_MESSAGE_TEXT_CHARS));

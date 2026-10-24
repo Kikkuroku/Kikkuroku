@@ -103,7 +103,7 @@ async fn grantable<P: Sync>(
     request: &AdminRequest<P>,
     body: &IdentityProviderMapperRepresentation,
 ) -> Result<(), AdminError> {
-    let Some(role) = body.mapping.role() else {
+    let Some(&role) = body.mapping.role() else {
         return Ok(());
     };
     let at = FieldPath::member(member::MAPPING).at(member::ROLE);
@@ -145,7 +145,7 @@ async fn create(
         body.name.clone(),
         body.mapping.clone().into(),
     );
-    let mapper = body.apply(base)?;
+    let mapper = body.apply(base);
     let created = request
         .tx
         .identity_provider_mappers()
@@ -186,7 +186,7 @@ async fn update(
     let updated = request
         .tx
         .identity_provider_mappers()
-        .update(body.apply(existing)?)
+        .update(body.apply(existing))
         .await?;
     let representation = IdentityProviderMapperRepresentation::from(&updated);
     let change = Change::update(
