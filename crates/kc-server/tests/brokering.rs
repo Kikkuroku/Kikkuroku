@@ -13,7 +13,7 @@ use kc_model::{
     Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, LoginVisibility,
     OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
     ProviderClientAuthentication, ProviderPrompt, RealmContext, RealmId, Secret, Tenant, TenantId,
-    UserClaims,
+    TokenParameters, UserClaims,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
@@ -108,6 +108,7 @@ fn providers(idp: &FakeIdp, realm: RealmContext) -> [IdentityProvider; 3] {
             family_name: None,
         },
         prompt: ProviderPrompt::default(),
+        token_parameters: TokenParameters::default(),
     };
     [
         oidc("corp"),

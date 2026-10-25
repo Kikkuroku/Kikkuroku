@@ -3,6 +3,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
+use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 use url::Url;
 
 use crate::assurance::AuthenticationLevel;
@@ -35,6 +36,7 @@ mod max_len {
 }
 
 const HYPHEN: char = '-';
+const NO_BREAK_SPACES: [char; 3] = ['\u{a0}', '\u{2007}', '\u{202f}'];
 const IDENTIFIER_PUNCTUATION: [char; 3] = ['.', '_', HYPHEN];
 const SCOPE_NAME_EXCLUDED: [char; 2] = ['"', '\\'];
 const WEB_SCHEMES: [&str; 2] = [url_scheme::HTTP, url_scheme::HTTPS];
@@ -245,6 +247,7 @@ name_types! {
         validate: |field, v| {
             bounded(field, v, max_len::GROUP_NAME)
                 .and_then(|()| printable(field, v))
+                .and_then(|()| visible(field, v))
                 .and_then(|()| only(field, v, "characters other than '/'", |c| c != GROUP_PATH))
         },
     }
@@ -428,6 +431,14 @@ fn printable(field: &'static str, v: &str) -> Result<(), ValidationError> {
     only(field, v, "printable characters", |c| !c.is_control())
 }
 
+/// No invisible formatting characters (Unicode `Cf`, e.g. zero-width spaces and direction
+/// marks) and no no-break spaces, which make different names look alike.
+fn visible(field: &'static str, v: &str) -> Result<(), ValidationError> {
+    only(field, v, "visible characters and ordinary spaces", |c| {
+        c.general_category() != GeneralCategory::Format && !NO_BREAK_SPACES.contains(&c)
+    })
+}
+
 fn no_edge_hyphen(field: &'static str, v: &str) -> Result<(), ValidationError> {
     (!v.starts_with(HYPHEN) && !v.ends_with(HYPHEN))
         .then_some(())
@@ -456,6 +467,25 @@ mod tests {
         assert!(Username::parse("john doe").is_err());
         assert!(Email::parse("john@").is_err());
         assert!(Email::parse("a@b@c").is_err());
+    }
+
+    #[test]
+    fn group_names_are_visible() {
+        assert!(GroupName::parse("Sales Team").is_ok());
+        assert!(GroupName::parse("Zespół Sprzedaży").is_ok());
+        for lookalike in [
+            "admins\u{200b}",
+            "ad\u{200d}mins",
+            "\u{202e}snimda",
+            "sales\u{a0}team",
+            "sales\u{202f}team",
+            "\u{feff}admins",
+        ] {
+            assert!(
+                GroupName::parse(lookalike).is_err(),
+                "{lookalike:?} accepted"
+            );
+        }
     }
 
     #[test]

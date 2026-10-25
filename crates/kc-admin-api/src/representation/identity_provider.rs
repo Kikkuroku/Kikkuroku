@@ -10,7 +10,8 @@ use kc_model::{
     IdentityProviderConfig, IdentityProviderId, Invalid, KeyAlgorithm, LoginVisibility,
     OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
     ProviderClientAuthentication, ProviderEndpoints, ProviderId, ProviderLogout, ProviderPrompt,
-    ProviderResponseMode, RealmContext, ScopeName, Secret, StringMap, SyncMode, UserClaims,
+    ProviderResponseMode, RealmContext, ScopeName, Secret, StringMap, SyncMode, TokenParameters,
+    UserClaims,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -106,6 +107,9 @@ pub struct OAuth2ProviderRepresentation<A = ProviderAuthenticationRepresentation
     /// What logins ask the provider for in `prompt`.
     #[serde(default)]
     pub prompt: ProviderPrompt,
+    /// Added to the token requests; the token request's own parameters are reserved.
+    #[serde(default)]
+    pub token_parameters: TokenParameters,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -202,6 +206,9 @@ pub struct OidcProviderRepresentation<A = ProviderAuthenticationRepresentation> 
     /// What logins ask the provider for in `prompt`.
     #[serde(default)]
     pub prompt: ProviderPrompt,
+    /// Added to the token requests; the token request's own parameters are reserved.
+    #[serde(default)]
+    pub token_parameters: TokenParameters,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -324,6 +331,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     logout: oidc.logout,
                     response_mode: oidc.response_mode,
                     prompt: oidc.prompt.clone(),
+                    token_parameters: oidc.token_parameters.clone(),
                 }))
             }
             IdentityProviderConfig::OAuth2(oauth2) => {
@@ -339,6 +347,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     pkce: oauth2.pkce,
                     claims: UserClaimsRepresentation::from(&oauth2.claims),
                     prompt: oauth2.prompt.clone(),
+                    token_parameters: oauth2.token_parameters.clone(),
                 }))
             }
             IdentityProviderConfig::Custom(custom) => Self::Custom {
@@ -367,6 +376,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     logout,
                     response_mode,
                     prompt,
+                    token_parameters,
                 } = *oidc;
                 ProviderConfigRepresentation::Oidc(Box::new(OidcProviderRepresentation {
                     issuer,
@@ -380,6 +390,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     logout,
                     response_mode,
                     prompt,
+                    token_parameters,
                 }))
             }
             Self::OAuth2(oauth2) => {
@@ -391,6 +402,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     pkce,
                     claims,
                     prompt,
+                    token_parameters,
                 } = *oauth2;
                 ProviderConfigRepresentation::OAuth2(Box::new(OAuth2ProviderRepresentation {
                     endpoints,
@@ -400,6 +412,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     pkce,
                     claims,
                     prompt,
+                    token_parameters,
                 }))
             }
             Self::Preset {
@@ -440,6 +453,7 @@ impl OAuth2ProviderRepresentation {
             pkce: self.pkce,
             claims: self.claims.into(),
             prompt: self.prompt,
+            token_parameters: self.token_parameters,
         })
     }
 }
@@ -638,6 +652,7 @@ impl OidcProviderRepresentation {
             logout: self.logout,
             response_mode: self.response_mode,
             prompt: self.prompt,
+            token_parameters: self.token_parameters,
         });
         match config {
             Ok(config) => validated(config, refusals),

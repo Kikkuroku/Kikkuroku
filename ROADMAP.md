@@ -591,7 +591,8 @@ logout and linking from applications are in; stored tokens and the remaining tes
 - [ ] Brokering hardening: extra token request parameters per provider (reserved OAuth names
       rejected), IdP mappers may not grant `realm-management` roles unless the provider allows it,
       ownership-scoped revocation (implies sync mode Force), `GroupName` rejects Unicode format
-      characters and NBSP, `MappedUser` carries groups, async custom IdP mappers
+      characters and NBSP, `MappedUser` carries groups, async custom IdP mappers *(token
+      parameters and `GroupName` done)*
 
 ### M15 — Organizations
 

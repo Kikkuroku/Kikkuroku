@@ -4,11 +4,12 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::error::ValidationError;
 use crate::names::{ClientIdentifier, ProviderId, ScopeName};
 use crate::protocol_mapper::ClaimPath;
 use crate::realm::SignatureAlgorithm;
 use crate::secret::Secret;
-use crate::vocabulary::scope;
+use crate::vocabulary::{scope, token_request};
 use crate::{Prompt, StringMap, serde_util};
 
 /// How the realm talks to an identity provider.
@@ -70,6 +71,52 @@ pub struct OAuth2ProviderConfig {
     pub claims: UserClaims,
     #[serde(default)]
     pub prompt: ProviderPrompt,
+    #[serde(default)]
+    pub token_parameters: TokenParameters,
+}
+
+/// Parameters the realm adds to its token requests at a provider, e.g. the `audience` or
+/// `resource` some providers ask for. The token request's own parameters are reserved.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "StringMap", into = "StringMap")]
+pub struct TokenParameters(StringMap);
+
+const TOKEN_PARAMETER_FIELD: &str = "token parameter";
+
+impl TokenParameters {
+    pub fn parse(parameters: StringMap) -> Result<Self, ValidationError> {
+        parameters.keys().try_for_each(|name| {
+            if name.is_empty() {
+                Err(ValidationError::empty(TOKEN_PARAMETER_FIELD))
+            } else if token_request::RESERVED.contains(&name.as_str()) {
+                Err(ValidationError::reserved(TOKEN_PARAMETER_FIELD))
+            } else {
+                Ok(())
+            }
+        })?;
+        Ok(Self(parameters))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+    }
+}
+
+impl TryFrom<StringMap> for TokenParameters {
+    type Error = ValidationError;
+
+    fn try_from(parameters: StringMap) -> Result<Self, Self::Error> {
+        Self::parse(parameters)
+    }
+}
+
+impl From<TokenParameters> for StringMap {
+    fn from(parameters: TokenParameters) -> Self {
+        parameters.0
+    }
 }
 
 /// What logins through a provider ask it for in `prompt`.
@@ -146,6 +193,8 @@ pub struct OidcProviderConfig {
     pub response_mode: ProviderResponseMode,
     #[serde(default)]
     pub prompt: ProviderPrompt,
+    #[serde(default)]
+    pub token_parameters: TokenParameters,
 }
 
 /// How the provider answers the browser's login (OAuth 2.0 Multiple Response Type Encoding
@@ -198,6 +247,7 @@ impl OidcProviderConfig {
             logout: ProviderLogout::Kept,
             response_mode: ProviderResponseMode::Query,
             prompt: ProviderPrompt::Unspecified,
+            token_parameters: TokenParameters::default(),
         }
     }
 }

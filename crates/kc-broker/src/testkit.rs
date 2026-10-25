@@ -64,6 +64,7 @@ const LOGOUT_TOKEN_ID_PREFIX: &str = "lt-";
 const ACCESS_DENIED: &str = "access_denied";
 const INVALID_CLIENT: &str = "invalid_client";
 const INVALID_GRANT: &str = "invalid_grant";
+const INVALID_REQUEST: &str = "invalid_request";
 
 /// How the fake provider authenticates the realm at its token endpoint.
 #[derive(Debug, Clone)]
@@ -88,6 +89,8 @@ struct Inner {
     client_id: String,
     check: FakeClientCheck,
     users: BTreeMap<String, Claims>,
+    /// Parameters token requests must carry.
+    token_parameters: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -124,6 +127,7 @@ impl FakeIdp {
                 client_id: client_id.into(),
                 check,
                 users: BTreeMap::new(),
+                token_parameters: BTreeMap::new(),
             }),
         }
     }
@@ -143,6 +147,22 @@ impl FakeIdp {
         Self {
             inner: Arc::new(Inner {
                 users: inner.users.into_iter().chain([(subject, claims)]).collect(),
+                ..inner
+            }),
+        }
+    }
+
+    /// The provider requiring token requests to carry `name` with `value`.
+    #[must_use]
+    pub fn requiring_token_parameter(self, name: &str, value: &str) -> Self {
+        let inner = Arc::try_unwrap(self.inner).unwrap_or_else(|_| panic!("configure first"));
+        Self {
+            inner: Arc::new(Inner {
+                token_parameters: inner
+                    .token_parameters
+                    .into_iter()
+                    .chain([(name.to_owned(), value.to_owned())])
+                    .collect(),
                 ..inner
             }),
         }
@@ -469,6 +489,13 @@ async fn token(
     let get = |name: &str| form.get(name).map(String::as_str);
     if !client_authenticated(&idp, &headers, &form) {
         return oauth_error(INVALID_CLIENT);
+    }
+    if idp
+        .token_parameters
+        .iter()
+        .any(|(name, value)| form.get(name) != Some(value))
+    {
+        return oauth_error(INVALID_REQUEST);
     }
     let code = get(param::CODE)
         .and_then(|code| UnverifiedJws::parse(code).ok())

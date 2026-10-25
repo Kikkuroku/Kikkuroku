@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub use self::config::{
     CustomProvider, IdentityProviderConfig, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints,
     OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints, ProviderLogout,
-    ProviderPrompt, ProviderResponseMode, UserClaims,
+    ProviderPrompt, ProviderResponseMode, TokenParameters, UserClaims,
 };
 pub use self::mapper::{
     IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
@@ -115,6 +115,20 @@ mod tests {
                 .into(),
             )
         }
+    }
+
+    #[test]
+    fn token_parameters_may_not_take_the_requests_own_names() {
+        let parameters = |name: &str| {
+            TokenParameters::parse(crate::StringMap::from([(name.to_owned(), "x".to_owned())]))
+        };
+        assert!(parameters("audience").is_ok());
+        assert!(parameters("resource").is_ok());
+        for reserved in crate::vocabulary::token_request::RESERVED {
+            let refused = parameters(reserved).unwrap_err();
+            assert_eq!(refused.reason(), &crate::Invalid::Reserved, "{reserved}");
+        }
+        assert!(parameters("").is_err());
     }
 
     #[test]

@@ -24,7 +24,7 @@ use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId,
     GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig, OidcSettings,
     OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, ProviderLogout, Realm,
-    RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, User, UserId,
+    RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, TokenParameters, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
@@ -281,6 +281,36 @@ impl Fixture {
             .await
             .unwrap();
         tx.commit().await.unwrap();
+    }
+
+    /// The fixture whose provider gets `parameters` in token requests.
+    async fn with_token_parameters(self, parameters: &[(&str, &str)]) -> Self {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let provider = tx
+            .identity_providers()
+            .get_by_alias(self.realm.context(), &ALIAS.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let config = OidcProviderConfig {
+            token_parameters: TokenParameters::parse(
+                parameters
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .collect(),
+            )
+            .unwrap(),
+            ..provider.config.oidc().unwrap().clone()
+        };
+        tx.identity_providers()
+            .update(IdentityProvider {
+                config: config.into(),
+                ..provider
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        self
     }
 
     /// The fixture whose provider logs browsers out too.
@@ -1025,4 +1055,37 @@ async fn users_link_their_accounts_at_their_clients_request() {
     );
     assert_eq!(f.linked_user("u-12").await, Some(jane.id));
     assert_ne!(f.linked_user("u-12").await, Some(max.id));
+}
+
+const AUDIENCE_PARAMETER: &str = "audience";
+const AUDIENCE: &str = "https://api.corp.example";
+
+#[tokio::test]
+async fn token_requests_carry_the_providers_extra_parameters() {
+    let idp = upstream_user(json!({
+        "sub": "u-9",
+        "preferred_username": "ann",
+        "email": "ann@corp.example",
+        "email_verified": true,
+        "name": "Ann Example",
+    }))
+    .requiring_token_parameter(AUDIENCE_PARAMETER, AUDIENCE);
+    let f = Fixture::new(idp).await;
+    let (jar, answer) = f.at_provider("u-9").await;
+    let refused = f.callback(&jar, &answer).await;
+    assert_eq!(
+        refused.outcome,
+        Outcome::Error(Message::IdentityProviderFailed)
+    );
+
+    let f = f
+        .with_token_parameters(&[(AUDIENCE_PARAMETER, AUDIENCE)])
+        .await;
+    let (jar, answer) = f.at_provider("u-9").await;
+    let done = f.callback(&jar, &answer).await;
+    assert!(
+        code(&done).is_some(),
+        "a code expected, got {:?}",
+        done.outcome
+    );
 }
