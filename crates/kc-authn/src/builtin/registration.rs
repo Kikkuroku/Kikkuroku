@@ -1,17 +1,17 @@
 use async_trait::async_trait;
 use futures::{TryStreamExt, stream};
-use kc_core::user_profile::{Access, NewUser};
+use kc_core::user_profile::NewUser;
 use kc_core::{
-    AttributeChanges, FieldError, FieldErrorKind, ProfileContext, ProfileTarget, ProfileUpdate,
-    UserProfile, password_violations,
+    AttributeChanges, FieldError, ProfileContext, ProfileTarget, ProfileUpdate, UserProfile,
+    password_violations,
 };
-use kc_model::realm::EmailUsage;
 use kc_model::vocabulary::attribute;
 use kc_model::{User, UserId};
 
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
-use crate::outcome::{FormError, FormField, Message, Page};
+use crate::outcome::{FormError, Message, Page};
+use crate::profile_form;
 use crate::provider::{FormAction, FormPage, StepContext};
 use crate::required_action::{PasswordProblem, confirmed_password, store_password};
 use crate::vocabulary::{REGISTERED_USER, field};
@@ -29,30 +29,27 @@ impl FormPage for RegistrationPage {
         errors: Vec<FormError>,
     ) -> Page {
         let profile = UserProfile::for_realm(ctx.realm, ProfileContext::Registration);
-        let attributes = profile
-            .attributes(new_user(ctx))
-            .into_iter()
-            .filter(|attribute| attribute.access.is_editable())
-            .map(|attribute| FormField {
-                name: attribute.name().to_owned(),
-                label: attribute.definition.display_name.clone(),
-                required: attribute.access == Access::Required,
-                value: match submitted {
-                    Some(form) => form.get(attribute.name()).map(str::to_owned),
-                    None => hint(ctx, attribute.name()),
-                },
-            })
-            .collect();
-        Page::Register { attributes, errors }
+        let target = new_user(ctx);
+        let values = match submitted {
+            Some(form) => profile_form::submitted(&profile, target, form),
+            None => hints(ctx),
+        };
+        Page::Register {
+            attributes: profile_form::fields(&profile, target, &values),
+            errors,
+        }
     }
 }
 
-/// What the authorization request suggests for the attribute `name` of a new account: its
-/// `login_hint` as e-mail address, e.g. the address an invitation was sent to.
-fn hint(ctx: &StepContext<'_>, name: &str) -> Option<String> {
-    (name == attribute::EMAIL)
-        .then(|| ctx.session.request.login_hint.clone())
-        .flatten()
+/// What the authorization request suggests for a new account: its `login_hint` as e-mail
+/// address, e.g. the address an invitation was sent to.
+fn hints(ctx: &StepContext<'_>) -> AttributeChanges {
+    ctx.session
+        .request
+        .login_hint
+        .iter()
+        .map(|hint| (attribute::EMAIL.to_owned(), vec![hint.clone()]))
+        .collect()
 }
 
 /// Creates the user from the profile attributes of the registration form, validated by the
@@ -65,7 +62,7 @@ pub struct RegistrationUserCreation;
 impl FormAction for RegistrationUserCreation {
     async fn validate(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Vec<FormError>> {
         match registered(ctx, form) {
-            Ok(update) => taken(ctx, update.user()).await,
+            Ok(update) => profile_form::taken(ctx.tx, ctx.realm, update.user()).await,
             Err(errors) => Ok(errors.into_iter().map(FormError::Attribute).collect()),
         }
     }
@@ -157,43 +154,7 @@ fn new_user<'a>(ctx: &StepContext<'_>) -> ProfileTarget<'a> {
 fn registered(ctx: &StepContext<'_>, form: &Form) -> Result<ProfileUpdate, Vec<FieldError>> {
     let profile = UserProfile::for_realm(ctx.realm, ProfileContext::Registration);
     let target = new_user(ctx);
-    let changes = profile
-        .attributes(target)
-        .into_iter()
-        .filter(|attribute| attribute.access.is_editable())
-        .filter_map(|attribute| {
-            form.get(attribute.name())
-                .map(|value| (attribute.name().to_owned(), vec![value.to_owned()]))
-        })
-        .collect::<AttributeChanges>();
-    profile.validate(target, &changes)
-}
-
-/// Errors for the username and e-mail address of `user` that other users have; a taken
-/// username is reported on the e-mail field when the e-mail is the username.
-async fn taken(ctx: &StepContext<'_>, user: &User) -> AuthResult<Vec<FormError>> {
-    let realm = ctx.realm.context();
-    let users = ctx.tx.users();
-    let username_taken = users
-        .get_by_username(realm, &user.username)
-        .await?
-        .is_some();
-    let email_taken = match user.email_address() {
-        Some(address) if ctx.realm.login.email.requires_unique_email() => {
-            users.get_by_email(realm, address).await?.is_some()
-        }
-        _ => false,
-    };
-    let email_is_username = ctx.realm.login.email == EmailUsage::AsUsername;
-    let in_use =
-        |name: &str| FormError::Attribute(FieldError::new(name, FieldErrorKind::AlreadyInUse));
-    Ok([
-        (username_taken && !email_is_username).then(|| in_use(attribute::USERNAME)),
-        (email_taken || (username_taken && email_is_username)).then(|| in_use(attribute::EMAIL)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect())
+    profile.validate(target, &profile_form::submitted(&profile, target, form))
 }
 
 /// The form accepted by every action no longer validates when they act on it.

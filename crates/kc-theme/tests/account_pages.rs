@@ -239,3 +239,34 @@ fn deletions_name_what_they_delete_and_can_be_cancelled() {
     assert!(account.contains(DELETE_BUTTON));
     assert!(account.contains(CANCEL_BUTTON));
 }
+
+const LAST_NAME_VALUE: &str = "Doe";
+
+#[test]
+fn profile_updates_show_the_values_and_their_errors() {
+    let page = Page::UpdateProfile {
+        attributes: vec![
+            field(attribute::EMAIL, Some("jane@example.com")),
+            field(attribute::LAST_NAME, Some(LAST_NAME_VALUE)),
+            field(attribute::FIRST_NAME, None),
+        ],
+        errors: vec![FormError::Attribute(FieldError::new(
+            attribute::FIRST_NAME,
+            FieldErrorKind::Required,
+        ))],
+    };
+    let shown = flow(
+        &page,
+        Links {
+            cancellable: true,
+            ..Links::default()
+        },
+        "en",
+    );
+    assert!(shown.contains("Update your profile"), "{shown}");
+    assert!(shown.contains(&format!(r#"value="{LAST_NAME_VALUE}""#)));
+    assert!(shown.contains(CANCEL_BUTTON));
+    let required = flow(&page, Links::default(), "pl");
+    assert!(required.contains("Zaktualizuj profil"));
+    assert!(!required.contains(CANCEL_BUTTON));
+}

@@ -8,7 +8,7 @@ use kc_authn::vocabulary::{event_detail, field};
 use kc_authn::{Form, Message, Page};
 use kc_login::{Login, Outcome};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
-use kc_model::vocabulary::{account, action_status, required_action, separator};
+use kc_model::vocabulary::{account, action_status, attribute, required_action, separator};
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, CredentialKind, EventKind,
     OtpCredential, OtpMode, RequiredAction, Role, RoleContainer, RoleId, RoleName, Secret,
@@ -365,5 +365,71 @@ async fn accounts_stay_without_the_role() {
     assert_eq!(
         reported(&refused),
         status(required_action::DELETE_ACCOUNT, action_status::ERROR)
+    );
+}
+
+const UPDATED_EMAIL: &str = "jane@updated.example";
+const UPDATED_FIRST_NAME: &str = "Jane";
+const UPDATED_LAST_NAME: &str = "Doe";
+
+#[tokio::test]
+async fn users_update_their_profile_at_the_clients_request() {
+    let f = Fixture::new().await;
+    f.store_login_events().await;
+    let jar = signed_in(&f).await;
+
+    let asked = asking(&f, &jar, required_action::UPDATE_PROFILE).await;
+    assert!(
+        matches!(
+            asked.outcome,
+            Outcome::Page {
+                page: Page::UpdateProfile { .. },
+                ..
+            }
+        ),
+        "{:?}",
+        asked.outcome
+    );
+    assert!(asked.cancellable);
+    let done = f
+        .submit(
+            &jar,
+            &asked,
+            Form::new([
+                (attribute::EMAIL.to_owned(), UPDATED_EMAIL.to_owned()),
+                (
+                    attribute::FIRST_NAME.to_owned(),
+                    UPDATED_FIRST_NAME.to_owned(),
+                ),
+                (
+                    attribute::LAST_NAME.to_owned(),
+                    UPDATED_LAST_NAME.to_owned(),
+                ),
+            ]),
+        )
+        .await;
+    assert!(
+        query_value(&done, param::CODE).is_some(),
+        "{:?}",
+        done.outcome
+    );
+    assert_eq!(
+        reported(&done),
+        status(required_action::UPDATE_PROFILE, action_status::SUCCESS)
+    );
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let user = tx
+        .users()
+        .get(f.realm.context(), f.user.id)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(user.last_name.as_deref(), Some(UPDATED_LAST_NAME));
+    assert!(
+        f.login_events()
+            .await
+            .iter()
+            .any(|event| event.kind == EventKind::UpdateProfile && event.user_id == Some(f.user.id))
     );
 }

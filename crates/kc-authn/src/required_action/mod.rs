@@ -1,6 +1,7 @@
 mod delete_account;
 mod delete_credential;
 mod password;
+mod profile;
 mod recovery_codes;
 mod terms;
 mod totp;
@@ -26,6 +27,7 @@ pub use self::password::UpdatePassword;
 pub(crate) use self::password::{
     PasswordProblem, confirmed_password, hash as hash_password, store_password,
 };
+pub use self::profile::UpdateProfile;
 pub use self::recovery_codes::ConfigureRecoveryCodes;
 pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;
@@ -274,6 +276,7 @@ impl RequiredActions {
                 Arc::new(DeleteCredential),
             )
             .with(id(required_action::DELETE_ACCOUNT), Arc::new(DeleteAccount))
+            .with(id(required_action::UPDATE_PROFILE), Arc::new(UpdateProfile))
     }
 
     #[must_use]
@@ -448,13 +451,20 @@ impl RequiredActions {
     }
 }
 
-/// Drops `alias` from the user's and the session's pending actions.
+/// Drops `alias` from the user's and the session's pending actions; the user is read again, as
+/// the action may have changed it.
 async fn completed(
     ctx: FlowContext<'_>,
     session: AuthenticationSession,
     user: User,
     alias: &Alias,
 ) -> AuthResult<(AuthenticationSession, User)> {
+    let user = ctx
+        .tx
+        .users()
+        .get(ctx.realm.context(), user.id)
+        .await?
+        .unwrap_or(user);
     let user = if user.required_actions.contains(alias) {
         ctx.tx
             .users()

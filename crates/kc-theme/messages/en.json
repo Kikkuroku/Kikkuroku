@@ -158,5 +158,7 @@
   "passkey": "Passkey",
   "web_authn": "Security key",
   "otp": "Authenticator app",
-  "recovery_codes": "Recovery codes"
+  "recovery_codes": "Recovery codes",
+  "updateProfileTitle": "Update your profile",
+  "updateProfileInstruction": "Check your details and complete what is missing."
 }

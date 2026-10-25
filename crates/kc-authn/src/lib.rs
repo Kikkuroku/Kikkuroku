@@ -7,6 +7,7 @@ mod form;
 pub mod level;
 mod notification;
 mod outcome;
+pub mod profile_form;
 mod provider;
 pub mod required_action;
 pub mod vocabulary;

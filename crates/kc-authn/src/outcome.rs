@@ -170,6 +170,11 @@ pub enum Page {
     },
     /// Asks whether to delete the user's account for good.
     DeleteAccount,
+    /// The user's profile to complete or correct, and what is wrong with the last submission.
+    UpdateProfile {
+        attributes: Vec<FormField>,
+        errors: Vec<FormError>,
+    },
     /// Asks the user whether to join `organization`, which invited them.
     JoinOrganization {
         organization: String,
