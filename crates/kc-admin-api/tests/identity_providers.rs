@@ -5,6 +5,7 @@ use common::{Harness, REALM, TENANT, admin_path};
 use kc_broker::vocabulary::preset::microsoft;
 use kc_model::IdentityProviderId;
 use kc_model::vocabulary::management::{self, role};
+use kc_oidc::vocabulary::param;
 use serde_json::{Value, json};
 
 const CORP: &str = "corp";
@@ -616,4 +617,33 @@ async fn providers_can_always_ask_users_to_choose_an_account() {
     unknown["config"]["prompt"] = json!({"mode": "sometimes"});
     let refused = harness.post(&providers(""), &admin, unknown).await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+}
+
+const WITH_AUDIENCE: &str = "with-audience";
+const AUDIENCE_PARAMETER: &str = "audience";
+const AUDIENCE: &str = "https://api.example";
+
+#[tokio::test]
+async fn providers_take_extra_token_parameters_except_reserved_ones() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let mut provider = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    provider["alias"] = json!(WITH_AUDIENCE);
+    provider["config"]["tokenParameters"] = json!({ AUDIENCE_PARAMETER: AUDIENCE });
+    let created = harness.post(&providers(""), &admin, provider).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["config"]["tokenParameters"],
+        json!({ AUDIENCE_PARAMETER: AUDIENCE })
+    );
+    for reserved in [
+        param::CLIENT_SECRET,
+        param::CODE_VERIFIER,
+        param::GRANT_TYPE,
+    ] {
+        let mut overriding = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+        overriding["config"]["tokenParameters"] = json!({ reserved: AUDIENCE });
+        let refused = harness.post(&providers(""), &admin, overriding).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{reserved}");
+    }
 }

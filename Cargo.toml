@@ -74,6 +74,7 @@ tracing = "0.1"
 tracing-appender = "0.2"
 tracing-opentelemetry = { version = "0.34", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+unicode-properties = { version = "0.1.4", default-features = false, features = ["general-category"] }
 url = { version = "2.5", features = ["serde"] }
 uuid = { version = "1", features = ["v5", "v7", "serde"] }
 

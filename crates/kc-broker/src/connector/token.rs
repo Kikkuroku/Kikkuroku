@@ -1,7 +1,9 @@
 use chrono::TimeDelta;
 use kc_crypto::{JwsHeader, SigningKey, base64url, pkcs8_from_pem, random_bytes};
 use kc_model::vocabulary::grant_type;
-use kc_model::{ClientIdentifier, KeyAlgorithm, ProviderClientAuthentication, Secret};
+use kc_model::{
+    ClientIdentifier, KeyAlgorithm, ProviderClientAuthentication, Secret, TokenParameters,
+};
 use kc_oidc::Issuer;
 use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, param};
 use serde::{Deserialize, Serialize};
@@ -48,6 +50,8 @@ pub(super) struct CodeExchange<'a> {
     /// The provider's issuer, the audience of signed client secrets; OAuth 2.0 providers
     /// have none.
     pub(super) provider_issuer: Option<&'a str>,
+    /// The provider's extra parameters.
+    pub(super) parameters: &'a TokenParameters,
 }
 
 /// Redeems the code at the token endpoint, authenticated as configured.
@@ -67,6 +71,12 @@ pub(super) async fn exchange(
             exchange.code_verifier.expose().to_owned(),
         )
     }))
+    .chain(
+        exchange
+            .parameters
+            .iter()
+            .map(|(name, value)| (name, value.to_owned())),
+    )
     .map(|(name, value)| (name.to_owned(), value))
     .collect();
     let (authorization, form) = authenticated(exchange, form)?;

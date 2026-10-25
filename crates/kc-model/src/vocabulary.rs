@@ -144,6 +144,26 @@ pub mod grant_type {
     pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 }
 
+/// OAuth 2.0 parameters of the token requests the realm sends to identity providers (RFC 6749,
+/// RFC 7636, RFC 7523); providers' extra parameters may not take these names.
+pub mod token_request {
+    pub const RESERVED: [&str; 13] = [
+        "grant_type",
+        "code",
+        "redirect_uri",
+        "code_verifier",
+        "client_id",
+        "client_secret",
+        "client_assertion",
+        "client_assertion_type",
+        "refresh_token",
+        "scope",
+        "username",
+        "password",
+        "assertion",
+    ];
+}
+
 /// The built-in public client administrators sign in with from a terminal (device grant).
 pub mod admin_cli {
     pub const CLIENT_ID: &str = "admin-cli";

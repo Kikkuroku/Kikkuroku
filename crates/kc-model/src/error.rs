@@ -40,6 +40,13 @@ impl ValidationError {
         }
     }
 
+    pub(crate) const fn reserved(field: &'static str) -> Self {
+        Self {
+            field,
+            reason: Invalid::Reserved,
+        }
+    }
+
     pub fn malformed(field: &'static str, reason: impl Into<String>) -> Self {
         Self {
             field,

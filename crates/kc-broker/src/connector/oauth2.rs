@@ -106,6 +106,7 @@ impl IdentityProviderConnector for OAuth2Connector {
                 code_verifier: callback.code_verifier,
                 realm: callback.realm,
                 provider_issuer: None,
+                parameters: &config.token_parameters,
             },
         )
         .await?;

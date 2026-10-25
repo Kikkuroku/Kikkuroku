@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kc_model::{
     ClaimPath, IdentityProviderConfig, OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig,
-    ProviderPrompt, ProviderResponseMode, ScopeName, StringMap, UserClaims,
+    ProviderPrompt, ProviderResponseMode, ScopeName, StringMap, TokenParameters, UserClaims,
 };
 use url::Url;
 
@@ -225,6 +225,7 @@ fn oauth2(
         pkce,
         claims,
         prompt: ProviderPrompt::Unspecified,
+        token_parameters: TokenParameters::default(),
     }
     .into()
 }

@@ -70,7 +70,7 @@ pub use identity_provider::{
     IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute, IdpHardcodedRole, IdpMapping,
     LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
     ProviderClientAuthentication, ProviderEndpoints, ProviderLogout, ProviderPrompt,
-    ProviderResponseMode, SyncMode, UserClaims,
+    ProviderResponseMode, SyncMode, TokenParameters, UserClaims,
 };
 pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};

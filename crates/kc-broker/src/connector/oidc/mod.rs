@@ -149,6 +149,7 @@ impl IdentityProviderConnector for OidcConnector {
                 code_verifier: callback.code_verifier,
                 realm: callback.realm,
                 provider_issuer: Some(&config.issuer),
+                parameters: &config.token_parameters,
             },
         )
         .await?;
