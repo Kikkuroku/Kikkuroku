@@ -85,6 +85,10 @@ pub mod event_detail {
     /// The profile attributes an update changed, separated by
     /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
     pub const UPDATED_ATTRIBUTES: &str = "updated_attributes";
+    /// The failures counted when a lockout began.
+    pub const NUM_FAILURES: &str = "num_failures";
+    /// When a temporary lockout ends.
+    pub const NOT_BEFORE: &str = "not_before";
 }
 
 /// Between the values of a list in an event detail.

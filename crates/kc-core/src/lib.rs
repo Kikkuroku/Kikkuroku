@@ -20,7 +20,7 @@ pub use blueprint::{
     Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
     built_in_scope, first_broker_login_flow,
 };
-pub use brute_force::{Factor, Verdict, record_failure};
+pub use brute_force::{Factor, Verdict, after_success, record_failure};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
 pub use holders::{
     Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, group_subtree, member_groups,

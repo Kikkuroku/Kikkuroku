@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use kc_model::vocabulary::{action_status, required_action};
 use kc_model::{
     ActionStatus, Alias, AuthenticationSession, Credential, EventKind, ProviderId, Realm,
-    RequestedAction, RequiredAction, StringMap, User,
+    RequestedAction, RequiredAction, StringMap, User, UserId,
 };
 
 pub use self::delete_account::DeleteAccount;
@@ -74,10 +74,12 @@ impl fmt::Debug for ActionContext<'_> {
     }
 }
 
-/// What a required action changed, for the realm's events.
+/// What a required action or a flow step did, for the realm's events.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionEvent {
     pub kind: EventKind,
+    /// The user it is about, when not the login's.
+    pub user: Option<UserId>,
     pub details: StringMap,
 }
 
@@ -85,7 +87,16 @@ impl ActionEvent {
     pub fn new(kind: EventKind) -> Self {
         Self {
             kind,
+            user: None,
             details: StringMap::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn for_user(self, user: UserId) -> Self {
+        Self {
+            user: Some(user),
+            ..self
         }
     }
 

@@ -42,7 +42,8 @@
 `failure_reset`, multiplicative or linear back-off capped at `max_wait`, quick-login detection
 (`min_quick_login_wait`), permanent lockout either immediately or after N temporary lockouts,
 and a separate limit for second-factor failures. Applying the verdict (disabling the user,
-emitting `UserDisabledBy*Lockout`) is the caller's job. Counters and waits saturate: a policy
+emitting `UserDisabledBy*Lockout`) is the caller's job; `after_success` gives what a successful
+login leaves of the record (see m7-browser-login.md). Counters and waits saturate: a policy
 with absurdly long waits locks until the latest representable instant instead of failing.
 
 ## Events

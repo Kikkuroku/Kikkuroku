@@ -191,10 +191,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       of authentication
 - [ ] Allow/deny access authenticators; user session limits authenticator (deny new or end
       oldest; deferred from M5) *(allow/deny done)*
-- [ ] Brute force applied: lockout messages, permanent lockout disables the user and emits
+- [x] Brute force applied: lockout messages, permanent lockout disables the user and emits
       `UserDisabledBy*Lockout`, success resets failures, second-factor failure limit
-      *(lockout check in progress)*
-- [ ] Password policy as a pure check (length, character classes, not username/e-mail, pattern,
+- [x] Password policy as a pure check (length, character classes, not username/e-mail, pattern,
       history, expiry → `update-password`); hashing stays in `spawn_blocking`
 - [x] User profile validation (pure): attribute changes against `UserProfileConfig` per context
       (registration, update profile, admin, account) → field errors

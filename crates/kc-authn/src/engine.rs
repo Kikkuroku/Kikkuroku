@@ -16,6 +16,7 @@ use crate::form::Form;
 use crate::notification::Notification;
 use crate::outcome::{Failure, FormError, Outcome, Page, Redirect};
 use crate::provider::{Authenticator, FormPage, LoginRequest, Provider, Registry, StepContext};
+use crate::required_action::ActionEvent;
 use crate::vocabulary::note;
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -55,6 +56,8 @@ pub struct Run {
     pub session: AuthenticationSession,
     pub result: FlowResult,
     pub notifications: Vec<Notification>,
+    /// What the steps recorded, e.g. lockouts.
+    pub events: Vec<ActionEvent>,
 }
 
 /// Interprets flows the way Keycloak does: required and conditional steps all have to succeed;
@@ -75,6 +78,7 @@ struct State {
     /// The answer to the page of the step the session waits at, until that step takes it.
     answer: Option<Form>,
     notifications: Vec<Notification>,
+    events: Vec<ActionEvent>,
 }
 
 impl State {
@@ -190,6 +194,13 @@ impl State {
         }
     }
 
+    fn with_event(self, event: ActionEvent) -> Self {
+        Self {
+            events: self.events.into_iter().chain([event]).collect(),
+            ..self
+        }
+    }
+
     fn with_notification(self, notification: Notification) -> Self {
         Self {
             notifications: self
@@ -299,6 +310,7 @@ impl FlowEngine {
             user,
             answer,
             notifications: Vec::new(),
+            events: Vec::new(),
         };
         let scope = Scope { outer: ctx, flow };
         let (state, level) = match self.level(scope, &flow.steps, state).await? {
@@ -326,6 +338,7 @@ impl FlowEngine {
             session: state.session,
             result,
             notifications: state.notifications,
+            events: state.events,
         })
     }
 
@@ -770,6 +783,7 @@ fn after_outcome(state: State, step: &FlowStep, outcome: Outcome) -> (State, Nex
         Outcome::Notify { page, notification } => {
             challenged(state.with_notification(notification), step, page)
         }
+        Outcome::Recording { event, then } => after_outcome(state.with_event(event), step, *then),
         Outcome::Require(action) => (
             state
                 .with_required_action(action)

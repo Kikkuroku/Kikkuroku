@@ -328,7 +328,7 @@ impl Question for Consent {
                 );
                 let events = asking
                     .service
-                    .record_events(browser, client, user.id, vec![granted])
+                    .record_events(browser, client, Some(user.id), vec![granted])
                     .await?;
                 Ok(Asked::settled(session).with_events(events))
             }

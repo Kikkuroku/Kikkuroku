@@ -116,6 +116,25 @@ pub fn record_failure(
     (record, verdict)
 }
 
+/// The failures left after a successful login with `factor`: a first factor clears the
+/// failures and lockouts, but not the second-factor failures; a second factor clears
+/// everything. `None` when nothing is left.
+pub fn after_success(previous: &LoginFailures, factor: Factor) -> Option<LoginFailures> {
+    let kept = match factor {
+        Factor::First => previous.second_factor_failures,
+        Factor::Second => 0,
+    };
+    (kept > 0).then_some(LoginFailures {
+        failures: 0,
+        temporary_lockouts: 0,
+        last_failure: None,
+        last_ip: None,
+        locked_until: None,
+        second_factor_failures: kept,
+        ..*previous
+    })
+}
+
 fn to_delta(duration: std::time::Duration) -> TimeDelta {
     TimeDelta::from_std(duration).unwrap_or(TimeDelta::MAX)
 }
@@ -253,5 +272,33 @@ mod tests {
         };
         let (_, verdict) = fail_every(&capped, &[0, 10, 20, 30, 40, 50]);
         assert_eq!(verdict, Verdict::LockedUntil(t(50 + 90)));
+    }
+
+    #[test]
+    fn successes_clear_what_their_factor_proves() {
+        let failed = LoginFailures {
+            failures: 3,
+            second_factor_failures: 2,
+            temporary_lockouts: 1,
+            last_failure: Some(t(0)),
+            locked_until: Some(t(60)),
+            ..fresh()
+        };
+        let kept = after_success(&failed, Factor::First).expect("second-factor failures stay");
+        assert_eq!(kept.failures, 0);
+        assert_eq!(kept.temporary_lockouts, 0);
+        assert_eq!(kept.locked_until, None);
+        assert_eq!(kept.second_factor_failures, 2);
+        assert_eq!(after_success(&failed, Factor::Second), None);
+        assert_eq!(
+            after_success(
+                &LoginFailures {
+                    failures: 3,
+                    ..fresh()
+                },
+                Factor::First
+            ),
+            None
+        );
     }
 }

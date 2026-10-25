@@ -3,6 +3,7 @@ use kc_crypto::webauthn::{CreationOptions, RequestOptions};
 use kc_model::{Alias, CredentialKind, Email, MessageKey, Secret, StringMap, User};
 
 use crate::notification::Notification;
+use crate::required_action::ActionEvent;
 
 /// What a step reports back to the flow.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +50,11 @@ pub enum Outcome {
     /// Starts the flow over with `notes` added: no progress, no user, nothing proved (e.g. to
     /// review a profile again). A run starts over at most once.
     Restart { notes: StringMap },
+    /// `then`, recording `event`, e.g. the lockout a failed attempt caused.
+    Recording {
+        event: ActionEvent,
+        then: Box<Outcome>,
+    },
 }
 
 /// Where a step sends the browser instead of showing a page.
@@ -65,6 +71,18 @@ impl Outcome {
         Self::Challenge {
             page,
             notes: StringMap::new(),
+        }
+    }
+
+    /// The outcome, recording `event` when there is one.
+    #[must_use]
+    pub fn recording(self, event: Option<ActionEvent>) -> Self {
+        match event {
+            Some(event) => Self::Recording {
+                event,
+                then: Box::new(self),
+            },
+            None => self,
         }
     }
 }

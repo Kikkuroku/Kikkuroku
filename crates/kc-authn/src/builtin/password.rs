@@ -1,13 +1,13 @@
 use std::fmt;
 
 use async_trait::async_trait;
-use kc_core::{Factor, Verdict, password_expired, record_failure};
+use kc_core::{Factor, Verdict, after_success, password_expired, record_failure};
 use kc_crypto::{PasswordHashing, verify_password};
 use kc_model::realm::BruteForceProtection;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    Alias, Credential, CredentialData, CredentialKind, Email, LoginFailures, SecretHash, User,
-    Username,
+    Alias, Credential, CredentialData, CredentialKind, Email, EventKind, LoginFailures, SecretHash,
+    User, Username,
 };
 
 use super::webauthn::{
@@ -17,8 +17,8 @@ use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
-use crate::required_action::hash_password;
-use crate::vocabulary::{field, note};
+use crate::required_action::{ActionEvent, hash_password};
+use crate::vocabulary::{event_detail, field, note};
 use crate::webauthn::{Role, Verifier, answers_ceremony};
 
 /// Verified for unknown users so that the response time does not reveal which usernames
@@ -61,7 +61,9 @@ impl Authenticator for UsernamePasswordForm {
                 .await?
             {
                 Ok(user) => Ok(passkey_verified(user)),
-                Err(message) => login_page(ctx, None, Some(message)).await,
+                Err(refusal) => Ok(login_page(ctx, None, Some(refusal.message))
+                    .await?
+                    .recording(refusal.lockout)),
             };
         }
         let Some(username) = form.get(field::USERNAME) else {
@@ -78,7 +80,11 @@ impl Authenticator for UsernamePasswordForm {
         let user = find_user(ctx, username).await?;
         match check_password(ctx, user, password).await? {
             Ok(user) => Ok(password_verified(user)),
-            Err(message) => login_page(ctx, Some(username.to_owned()), Some(message)).await,
+            Err(refusal) => Ok(
+                login_page(ctx, Some(username.to_owned()), Some(refusal.message))
+                    .await?
+                    .recording(refusal.lockout),
+            ),
         }
     }
 }
@@ -172,10 +178,10 @@ pub(super) async fn check_password(
     ctx: &StepContext<'_>,
     user: Option<User>,
     password: &str,
-) -> AuthResult<Result<User, Message>> {
+) -> AuthResult<Result<User, Refusal>> {
     let Some(user) = user else {
         verify(decoy()?, password.to_owned()).await?;
-        return Ok(Err(Message::InvalidCredentials));
+        return Ok(Err(Message::InvalidCredentials.into()));
     };
     let realm = ctx.realm.context();
     let failures = ctx.tx.login_failures().get(realm, user.id).await?;
@@ -184,7 +190,7 @@ pub(super) async fn check_password(
         .is_some_and(|failures| failures.is_locked(ctx.request.now))
     {
         verify(decoy()?, password.to_owned()).await?;
-        return Ok(Err(Message::InvalidCredentials));
+        return Ok(Err(Message::InvalidCredentials.into()));
     }
     let credential = password_credential(ctx, &user).await?;
     let hash = match credential.as_ref().and_then(password_of) {
@@ -192,15 +198,16 @@ pub(super) async fn check_password(
         None => decoy()?,
     };
     if !(verify(hash, password.to_owned()).await? && credential.is_some()) {
-        record(ctx, &user, failures, Factor::First).await?;
-        return Ok(Err(Message::InvalidCredentials));
+        let lockout = record(ctx, &user, failures, Factor::First).await?;
+        return Ok(Err(Refusal {
+            message: Message::InvalidCredentials,
+            lockout,
+        }));
     }
     if !user.enabled {
-        return Ok(Err(Message::AccountDisabled));
+        return Ok(Err(Message::AccountDisabled.into()));
     }
-    if failures.is_some() {
-        ctx.tx.login_failures().delete(realm, user.id).await?;
-    }
+    succeeded(ctx, &user, failures, Factor::First).await?;
     let expired = credential.as_ref().is_some_and(|credential| {
         password_expired(&ctx.realm.credentials.password, credential, ctx.request.now)
     });
@@ -265,15 +272,57 @@ async fn verify(hash: SecretHash, password: String) -> AuthResult<bool> {
         .map_err(|err| AuthError::new(AuthErrorKind::Internal, err))
 }
 
-/// Counts a failed attempt and disables the user when the realm's policy says so.
+/// Why a credential did not sign the user in: the message to show, and the lockout the
+/// failure caused, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Refusal {
+    pub(super) message: Message,
+    pub(super) lockout: Option<ActionEvent>,
+}
+
+impl From<Message> for Refusal {
+    fn from(message: Message) -> Self {
+        Self {
+            message,
+            lockout: None,
+        }
+    }
+}
+
+/// Clears from `user`'s failures what a successful check of `factor` proves.
+pub(crate) async fn succeeded(
+    ctx: &StepContext<'_>,
+    user: &User,
+    failures: Option<LoginFailures>,
+    factor: Factor,
+) -> AuthResult<()> {
+    let Some(previous) = failures else {
+        return Ok(());
+    };
+    match after_success(&previous, factor) {
+        Some(kept) => {
+            ctx.tx.login_failures().put(kept).await?;
+        }
+        None => {
+            ctx.tx
+                .login_failures()
+                .delete(ctx.realm.context(), user.id)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Counts a failed attempt and disables the user when the realm's policy says so; returns the
+/// lockout the failure caused.
 pub(crate) async fn record(
     ctx: &StepContext<'_>,
     user: &User,
     previous: Option<LoginFailures>,
     factor: Factor,
-) -> AuthResult<()> {
+) -> AuthResult<Option<ActionEvent>> {
     let BruteForceProtection::Enabled(policy) = &ctx.realm.brute_force else {
-        return Ok(());
+        return Ok(None);
     };
     let realm = ctx.realm.context();
     let previous = previous.unwrap_or_else(|| LoginFailures::none(realm, user.id));
@@ -284,7 +333,7 @@ pub(crate) async fn record(
         ctx.request.ip_address,
         ctx.request.now,
     );
-    ctx.tx.login_failures().put(failures).await?;
+    let failures = ctx.tx.login_failures().put(failures).await?;
     if verdict == Verdict::PermanentlyLocked {
         ctx.tx
             .users()
@@ -294,5 +343,22 @@ pub(crate) async fn record(
             })
             .await?;
     }
-    Ok(())
+    Ok(lockout(user, &failures, verdict))
+}
+
+/// The event of the lockout `verdict` stands for.
+fn lockout(user: &User, failures: &LoginFailures, verdict: Verdict) -> Option<ActionEvent> {
+    let event = |kind| {
+        ActionEvent::new(kind)
+            .for_user(user.id)
+            .with_detail(event_detail::NUM_FAILURES, failures.failures.to_string())
+    };
+    match verdict {
+        Verdict::Allowed => None,
+        Verdict::LockedUntil(until) => Some(
+            event(EventKind::UserDisabledByTemporaryLockout)
+                .with_detail(event_detail::NOT_BEFORE, until.to_rfc3339()),
+        ),
+        Verdict::PermanentlyLocked => Some(event(EventKind::UserDisabledByPermanentLockout)),
+    }
 }
