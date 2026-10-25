@@ -15,6 +15,7 @@ use kc_oidc::{
     sign, verify,
 };
 use serde::{Deserialize, Serialize};
+use url::Url;
 
 use crate::error::LoginResult;
 use crate::identity::sso_session;
@@ -41,10 +42,11 @@ pub enum LogoutOutcome {
     /// Ask the user before ending the browser's session; the form posts `confirmation` back.
     Confirm { confirmation: String },
     /// The session ended, or there was none: clear the identity cookie, tell the front-channel
-    /// clients, then go to `redirect` or say the user is logged out.
+    /// clients, then go to `redirect` (back to the client, or on to the identity provider the
+    /// session came from) or say the user is logged out.
     LoggedOut {
         logged_out: LoggedOut,
-        redirect: Option<PostLogoutRedirect>,
+        redirect: Option<Url>,
     },
     /// The request cannot go on.
     Error(Message),
@@ -69,12 +71,22 @@ impl Logout {
     }
 
     fn ended(logged_out: LoggedOut, request: LogoutRequest, events: Vec<Dispatch>) -> Self {
+        let redirect = request.redirect.as_ref().map(PostLogoutRedirect::location);
+        Self::going_on(logged_out, redirect, request.ui_locales, events)
+    }
+
+    pub(crate) fn going_on(
+        logged_out: LoggedOut,
+        redirect: Option<Url>,
+        ui_locales: Vec<Locale>,
+        events: Vec<Dispatch>,
+    ) -> Self {
         Self {
             outcome: LogoutOutcome::LoggedOut {
                 logged_out,
-                redirect: request.redirect,
+                redirect,
             },
-            ui_locales: request.ui_locales,
+            ui_locales,
             events,
         }
     }
@@ -149,7 +161,20 @@ impl LoginService {
             .then(|session| self.logout_event(browser, &request, session))
             .try_collect()
             .await?;
-        Ok(Logout::ended(logged_out, request, events))
+        let next = request.redirect.as_ref().map(PostLogoutRedirect::location);
+        let redirect = match self
+            .upstream_logout_url(browser, &logged_out, next.as_ref())
+            .await?
+        {
+            Some(upstream) => Some(upstream),
+            None => next,
+        };
+        Ok(Logout::going_on(
+            logged_out,
+            redirect,
+            request.ui_locales,
+            events,
+        ))
     }
 
     /// Stores the logout event of `session` within the request's transaction.

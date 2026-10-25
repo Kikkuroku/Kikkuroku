@@ -17,6 +17,8 @@ pub(super) struct Endpoints {
     pub(super) token: Url,
     pub(super) jwks: Url,
     pub(super) userinfo: Option<Url>,
+    /// Where browsers log out (OpenID Connect RP-Initiated Logout 1.0).
+    pub(super) end_session: Option<Url>,
     /// Authorization responses carry `iss` (RFC 9207).
     pub(super) issuer_parameter: bool,
 }
@@ -28,6 +30,7 @@ impl From<&OidcEndpoints> for Endpoints {
             token: endpoints.token.clone(),
             jwks: endpoints.jwks.clone(),
             userinfo: endpoints.userinfo.clone(),
+            end_session: endpoints.end_session.clone(),
             issuer_parameter: false,
         }
     }
@@ -43,6 +46,8 @@ struct ProviderMetadata {
     jwks_uri: Url,
     #[serde(default)]
     userinfo_endpoint: Option<Url>,
+    #[serde(default)]
+    end_session_endpoint: Option<Url>,
     #[serde(default)]
     authorization_response_iss_parameter_supported: bool,
 }
@@ -121,6 +126,7 @@ async fn discover(http: &dyn HttpClient, issuer: &str) -> BrokerResult<Endpoints
         token: metadata.token_endpoint,
         jwks: metadata.jwks_uri,
         userinfo: metadata.userinfo_endpoint,
+        end_session: metadata.end_session_endpoint,
         issuer_parameter: metadata.authorization_response_iss_parameter_supported,
     })
 }

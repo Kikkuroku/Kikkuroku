@@ -8,9 +8,12 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use kc_model::{IdentityProvider, IdentityProviderConfig, ProviderId, Secret};
+use kc_model::{
+    BrokerSession, IdentityProvider, IdentityProviderConfig, ProviderId, Secret, Timestamp,
+};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
+use kc_storage::BrokerMatch;
 use url::Url;
 
 pub use self::oauth2::OAuth2Connector;
@@ -45,6 +48,26 @@ pub struct LoginCallback<'a> {
     pub realm: Issuer<'a>,
 }
 
+/// What logging the browser out at a provider needs.
+#[derive(Debug, Clone, Copy)]
+pub struct LogoutStart<'a> {
+    pub provider: &'a IdentityProvider,
+    /// The provider session the user session came from.
+    pub session: &'a BrokerSession,
+    /// Where the provider sends the browser back to.
+    pub redirect_uri: &'a Url,
+    pub state: &'a str,
+}
+
+/// A back-channel logout request a provider sent.
+#[derive(Debug, Clone, Copy)]
+pub struct LogoutNotice<'a> {
+    pub provider: &'a IdentityProvider,
+    /// The logout token it posted.
+    pub token: &'a str,
+    pub now: Timestamp,
+}
+
 /// Talks to one kind of identity provider.
 #[async_trait]
 pub trait IdentityProviderConnector: Send + Sync {
@@ -53,6 +76,21 @@ pub trait IdentityProviderConnector: Send + Sync {
 
     /// The identity the provider vouches for in its answer.
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity>;
+
+    /// Where the browser logs out at the provider before it comes back; `None` when logging
+    /// out of the realm leaves the provider's session alone.
+    async fn logout_url(&self, _logout: &LogoutStart<'_>) -> BrokerResult<Option<Url>> {
+        Ok(None)
+    }
+
+    /// The provider sessions a back-channel logout request ends; providers that log users out
+    /// that way only.
+    async fn logged_out(&self, notice: &LogoutNotice<'_>) -> BrokerResult<BrokerMatch> {
+        Err(BrokerError::invalid_request(format!(
+            "{} sends no back-channel logouts",
+            notice.provider.alias
+        )))
+    }
 }
 
 /// The provider's refusal of the login, when its answer carries one.

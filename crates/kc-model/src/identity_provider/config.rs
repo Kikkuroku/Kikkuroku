@@ -123,6 +123,21 @@ pub struct OidcProviderConfig {
     /// Tolerated clock difference when checking the times in tokens.
     #[serde(with = "serde_util::secs")]
     pub clock_skew: Duration,
+    #[serde(default)]
+    pub logout: ProviderLogout,
+}
+
+/// What logging out of the realm does to the session at the provider the user signed in with.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderLogout {
+    /// It stays.
+    #[default]
+    Kept,
+    /// The browser logs out there too, at the provider's end-session endpoint (OpenID Connect
+    /// RP-Initiated Logout 1.0), and comes back.
+    Browser,
 }
 
 impl OidcProviderConfig {
@@ -146,6 +161,7 @@ impl OidcProviderConfig {
             pkce: true,
             userinfo: false,
             clock_skew: Duration::ZERO,
+            logout: ProviderLogout::Kept,
         }
     }
 }
@@ -164,6 +180,9 @@ pub struct OidcEndpoints {
     pub token: Url,
     pub jwks: Url,
     pub userinfo: Option<Url>,
+    /// Where browsers log out (OpenID Connect RP-Initiated Logout 1.0).
+    #[serde(default)]
+    pub end_session: Option<Url>,
 }
 
 /// How the realm authenticates to the provider's token endpoint.

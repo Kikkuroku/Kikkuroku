@@ -3,12 +3,13 @@ use std::net::IpAddr;
 
 use async_trait::async_trait;
 use kc_model::{
-    Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind, Impersonation,
-    RealmContext, RefreshTokenState, SessionKind, StringMap, Timestamp, UserId, UserSession,
-    UserSessionId,
+    Alias, Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind,
+    Impersonation, RealmContext, RefreshTokenState, SessionKind, StringMap, Timestamp, UserId,
+    UserSession, UserSessionId,
 };
 use kc_storage::{
-    ClientSessionRepository, Page, SessionQuery, StorageError, StorageResult, UserSessionRepository,
+    BrokerMatch, BrokerSessions, ClientSessionRepository, Page, SessionQuery, StorageError,
+    StorageResult, UserSessionRepository,
 };
 use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
@@ -17,7 +18,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, uuid, value};
+use crate::rows::{ensure, id, json, optional_parsed, uuid, value};
 use crate::schema::{ClientSessions, UserSessions};
 use crate::sql::{
     Fields, Paged, Run, by_id, col, delete, insert, json as to_json, matching, position,
@@ -29,7 +30,7 @@ use crate::vocabulary::message;
 const USER_SESSION: EntityKind = EntityKind::UserSession;
 const CLIENT_SESSION: EntityKind = EntityKind::ClientSession;
 
-const USER_SESSION_COLUMNS: [UserSessions; 9] = [
+const USER_SESSION_COLUMNS: [UserSessions; 12] = [
     UserSessions::TenantId,
     UserSessions::RealmId,
     UserSessions::Id,
@@ -39,6 +40,9 @@ const USER_SESSION_COLUMNS: [UserSessions; 9] = [
     UserSessions::AuthenticatedAt,
     UserSessions::ExpiresAt,
     UserSessions::State,
+    UserSessions::BrokerProvider,
+    UserSessions::BrokerSessionId,
+    UserSessions::BrokerSubject,
 ];
 
 const CLIENT_SESSION_COLUMNS: [ClientSessions; 7] = [
@@ -57,7 +61,6 @@ struct UserSessionState {
     assurance: Assurance,
     last_refresh: Timestamp,
     ip_address: Option<IpAddr>,
-    broker: Option<BrokerSession>,
     notes: StringMap,
     #[serde(default)]
     impersonated_by: Option<Impersonation>,
@@ -72,7 +75,6 @@ impl From<&UserSession> for UserSessionState {
             assurance: session.assurance.clone(),
             last_refresh: session.last_refresh,
             ip_address: session.ip_address,
-            broker: session.broker.clone(),
             notes: session.notes.clone(),
             impersonated_by: session.impersonated_by,
             impersonating: session.impersonating,
@@ -116,7 +118,7 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
         last_refresh: state.last_refresh,
         expires_at: value(row, UserSessions::ExpiresAt)?,
         ip_address: state.ip_address,
-        broker: state.broker,
+        broker: broker_session(row)?,
         notes: state.notes,
         impersonated_by: state.impersonated_by,
         impersonating: state.impersonating,
@@ -136,7 +138,53 @@ fn user_session_fields(session: &UserSession) -> OpResult<Fields<UserSessions>> 
             UserSessions::State,
             Expr::val(to_json(&UserSessionState::from(session))?),
         ),
+        (
+            UserSessions::BrokerProvider,
+            Expr::val(
+                session
+                    .broker
+                    .as_ref()
+                    .map(|broker| broker.identity_provider.to_string()),
+            ),
+        ),
+        (
+            UserSessions::BrokerSessionId,
+            Expr::val(
+                session
+                    .broker
+                    .as_ref()
+                    .and_then(|broker| broker.session_id.clone()),
+            ),
+        ),
+        (
+            UserSessions::BrokerSubject,
+            Expr::val(session.broker.as_ref().map(|broker| broker.subject.clone())),
+        ),
     ])
+}
+
+/// The provider session of the session `row` holds.
+fn broker_session(row: &PgRow) -> OpResult<Option<BrokerSession>> {
+    let provider: Option<Alias> = optional_parsed(row, UserSessions::BrokerProvider)?;
+    let subject: Option<String> = value(row, UserSessions::BrokerSubject)?;
+    Ok(match (provider, subject) {
+        (Some(identity_provider), Some(subject)) => Some(BrokerSession {
+            identity_provider,
+            session_id: value(row, UserSessions::BrokerSessionId)?,
+            subject,
+        }),
+        _ => None,
+    })
+}
+
+/// Sessions `broker` matches.
+fn brokered(broker: &BrokerSessions) -> Condition {
+    let provider = col(UserSessions::BrokerProvider).eq(broker.provider.to_string());
+    let of = match &broker.of {
+        BrokerMatch::Session(sid) => col(UserSessions::BrokerSessionId).eq(sid.clone()),
+        BrokerMatch::Subject(sub) => col(UserSessions::BrokerSubject).eq(sub.clone()),
+    };
+    Condition::all().add(provider).add(of)
 }
 
 /// Sessions with a live client session of `client`.
@@ -165,7 +213,8 @@ fn session_filter(scope: Scope, query: &SessionQuery, now: Timestamp) -> OpResul
         .add_option(query.after.map(|after| {
             position(UserSessions::StartedAt, UserSessions::Id)
                 .gt(position_of(after.time, uuid(after.id)))
-        })))
+        }))
+        .add_option(query.broker.as_ref().map(brokered)))
 }
 
 fn live_user_sessions(condition: Condition, now: Timestamp) -> SelectStatement {

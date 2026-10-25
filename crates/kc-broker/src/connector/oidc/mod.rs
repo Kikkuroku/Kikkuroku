@@ -1,5 +1,7 @@
 mod endpoints;
 mod id_token;
+mod logout_token;
+mod signed;
 mod userinfo;
 
 use std::borrow::Cow;
@@ -8,15 +10,18 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::vocabulary::{scope, separator};
-use kc_model::{IdentityProvider, OidcProviderConfig};
+use kc_model::{IdentityProvider, OidcProviderConfig, ProviderLogout};
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_storage::BrokerMatch;
 use url::Url;
 
 use self::endpoints::Discovered;
 use self::id_token::Expected;
 use super::token::{self, CodeExchange, RealmClient};
-use super::{IdentityProviderConnector, LoginCallback, LoginStart, refusal};
+use super::{
+    IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart, refusal,
+};
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::HttpClient;
 use crate::identity::BrokeredIdentity;
@@ -163,6 +168,52 @@ impl IdentityProviderConnector for OidcConnector {
         };
         BrokeredIdentity::from_claims(callback.provider.alias.clone(), claims)
             .ok_or_else(|| BrokerError::invalid_response("the identity has no subject"))
+    }
+
+    /// The provider's end-session endpoint with the realm's client id, where to come back and
+    /// the `state`; `None` without one, or unless the provider logs browsers out.
+    async fn logout_url(&self, logout: &LogoutStart<'_>) -> BrokerResult<Option<Url>> {
+        let config = config(logout.provider)?;
+        if config.logout != ProviderLogout::Browser {
+            return Ok(None);
+        }
+        let endpoints = self
+            .discovered
+            .endpoints(self.http.as_ref(), config)
+            .await?;
+        Ok(endpoints.end_session.clone().map(|end_session| {
+            with_params(
+                end_session,
+                [
+                    (param::CLIENT_ID, config.client_id.as_str()),
+                    (
+                        param::POST_LOGOUT_REDIRECT_URI,
+                        logout.redirect_uri.as_str(),
+                    ),
+                    (param::STATE, logout.state),
+                ],
+            )
+        }))
+    }
+
+    async fn logged_out(&self, notice: &LogoutNotice<'_>) -> BrokerResult<BrokerMatch> {
+        let config = config(notice.provider)?;
+        let endpoints = self
+            .discovered
+            .endpoints(self.http.as_ref(), config)
+            .await?;
+        logout_token::verify(
+            self.jwks.as_ref(),
+            &endpoints.jwks,
+            notice.token,
+            logout_token::Expected {
+                issuer: &config.issuer,
+                client_id: config.client_id.as_str(),
+                now: notice.now,
+                clock_skew: config.clock_skew,
+            },
+        )
+        .await
     }
 }
 

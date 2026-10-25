@@ -545,7 +545,7 @@ Goal: users sign in through external OpenID Providers and OAuth 2.0 social provi
 first broker login, account linking and IdP mappers. SAML IdPs follow in M19.
 Needs: M7, M8, M11 (e-mail verification for linking), M12 (linked accounts).
 In progress: OIDC and OAuth 2.0 connectors, IdP mappers, the first and post broker login flows
-are in; linking from applications and logout follow.
+and brokered logout are in; linking from applications follows.
 
 **Model / storage**
 - [x] Typed IdP configuration replacing the config map (M1 deferred): OIDC kind, client
@@ -576,7 +576,7 @@ are in; linking from applications and logout follow.
 **HTTP / UI**
 - [x] `…/broker/{alias}/endpoint`; IdP hint parameter; IdP redirector authenticator
 - [x] `…/broker/{alias}/login` (login page buttons)
-- [ ] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
+- [x] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
 - [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import —

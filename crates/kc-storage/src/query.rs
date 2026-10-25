@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use kc_model::{
-    AdminOperation, AdminResource, Alias, ClientId, ClientIdentifier, ComponentId, CredentialKind,
-    EventId, EventKind, GroupId, OrganizationId, ProviderId, RoleId, SessionKind, Timestamp,
-    UserId, UserSessionId, Username,
+    AdminOperation, AdminResource, Alias, BrokerSession, ClientId, ClientIdentifier, ComponentId,
+    CredentialKind, EventId, EventKind, GroupId, OrganizationId, ProviderId, RoleId, SessionKind,
+    Timestamp, UserId, UserSessionId, Username,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +158,34 @@ pub struct SessionQuery {
     /// Only sessions listed after this one: started later, or at the same time with a greater
     /// id.
     pub after: Option<Position<UserSessionId>>,
+    /// Only sessions an identity provider signed in, as this filter matches them.
+    pub broker: Option<BrokerSessions>,
+}
+
+/// Sessions the identity provider `provider` signed users in with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrokerSessions {
+    pub provider: Alias,
+    pub of: BrokerMatch,
+}
+
+/// Which of a provider's sessions match.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum BrokerMatch {
+    /// The provider's session `sid`.
+    Session(String),
+    /// Every session of the provider's user `sub`.
+    Subject(String),
+}
+
+impl BrokerSessions {
+    pub fn matches(&self, session: &BrokerSession) -> bool {
+        session.identity_provider == self.provider
+            && match &self.of {
+                BrokerMatch::Session(sid) => session.session_id.as_ref() == Some(sid),
+                BrokerMatch::Subject(sub) => session.subject == *sub,
+            }
+    }
 }
 
 #[cfg(test)]
