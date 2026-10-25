@@ -40,6 +40,9 @@ pub mod field {
     pub const RECOVERY_CODES_SAVED: &str = "recoveryCodesSaved";
     /// Present when the user cancels an action the client asked for.
     pub const CANCEL_ACTION: &str = "cancel-aia";
+    /// [`DELETE_CONFIRM`] deletes what the page names; anything else keeps it.
+    pub const DELETE: &str = "delete";
+    pub const DELETE_CONFIRM: &str = "confirm";
 }
 
 /// Message keys, as in Keycloak's message bundles.
@@ -70,6 +73,15 @@ pub mod message {
     pub const INVALID_RECOVERY_CODE: &str = "recovery-codes-error-invalid";
     pub const RECOVERY_CODES_NOT_SAVED: &str = "recovery-codes-error-not-saved";
     pub const INVITATION_FOR_ANOTHER_ADDRESS: &str = "invitationForAnotherAddressMessage";
+    pub const ACCOUNT_DELETED: &str = "userDeletedSuccessfully";
+}
+
+/// Details of the events required actions record.
+pub mod event_detail {
+    pub const CREDENTIAL_TYPE: &str = "credential_type";
+    pub const CREDENTIAL_ID: &str = "credential_id";
+    pub const CREDENTIAL_LABEL: &str = "credential_user_label";
+    pub const USERNAME: &str = "username";
 }
 
 /// Authentication session notes.

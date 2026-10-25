@@ -31,7 +31,8 @@ fn challenge(result: ActionsResult) -> (AuthenticationSession, Page) {
         ActionsResult::Challenge { session, page, .. } => (session, page),
         ActionsResult::Done { .. }
         | ActionsResult::Failed { .. }
-        | ActionsResult::Redirect { .. } => {
+        | ActionsResult::Redirect { .. }
+        | ActionsResult::Ended { .. } => {
             panic!("a page was expected")
         }
     }

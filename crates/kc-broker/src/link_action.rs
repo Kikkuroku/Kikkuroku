@@ -24,7 +24,7 @@ impl RequiredActionProvider for LinkIdentityProvider {
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
-        let Some(alias) = ctx.parameter.and_then(|alias| Alias::parse(alias).ok()) else {
+        let Some(alias) = ctx.parameter().and_then(|alias| Alias::parse(alias).ok()) else {
             return Ok(ActionOutcome::Skipped);
         };
         match link_outcome(ctx.session, &alias) {

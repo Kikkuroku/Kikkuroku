@@ -148,5 +148,15 @@
   "webauthn-error-api-invalid-state": "This security key or passkey is already registered.",
   "webauthn-error-registration-not-allowed": "Your organization does not accept this security key. Please use another one.",
   "recovery-codes-error-invalid": "Invalid recovery code.",
-  "recovery-codes-error-not-saved": "Please confirm that you saved the codes. These are new codes; the previous ones are void."
+  "recovery-codes-error-not-saved": "Please confirm that you saved the codes. These are new codes; the previous ones are void.",
+  "doDelete": "Delete",
+  "deleteCredentialTitle": "Delete credential",
+  "deleteCredentialMessage": "Do you want to delete “{0}”? You will no longer be able to sign in with it.",
+  "deleteAccountTitle": "Delete account",
+  "deleteAccountMessage": "Deleting your account removes your profile and your ways to sign in for good. This cannot be undone.",
+  "userDeletedSuccessfully": "Your account has been deleted.",
+  "passkey": "Passkey",
+  "web_authn": "Security key",
+  "otp": "Authenticator app",
+  "recovery_codes": "Recovery codes"
 }

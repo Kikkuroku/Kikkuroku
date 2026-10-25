@@ -11,6 +11,7 @@ use crate::ids::{CredentialId, RealmId, TenantId, UserId};
 use crate::realm::{OtpAlgorithm, OtpDigits};
 use crate::secret::{Secret, SecretHash};
 use crate::serde_util;
+use crate::vocabulary::credential_kind;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credential {
@@ -116,6 +117,22 @@ impl CredentialKind {
     pub const fn first_factor(self) -> bool {
         matches!(self, Self::Password | Self::Passkey)
     }
+
+    /// Whether users may remove credentials of this kind themselves; passwords stay.
+    pub const fn removable(self) -> bool {
+        !matches!(self, Self::Password | Self::PasswordHistory)
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Passkey => credential_kind::PASSKEY,
+            Self::Password => credential_kind::PASSWORD,
+            Self::WebAuthn => credential_kind::WEB_AUTHN,
+            Self::Otp => credential_kind::OTP,
+            Self::RecoveryCodes => credential_kind::RECOVERY_CODES,
+            Self::PasswordHistory => credential_kind::PASSWORD_HISTORY,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,4 +213,30 @@ pub enum AttestationFormat {
     None,
     Packed,
     FidoU2f,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kind_names_are_their_serialized_names() {
+        let kinds = [
+            CredentialKind::Passkey,
+            CredentialKind::Password,
+            CredentialKind::WebAuthn,
+            CredentialKind::Otp,
+            CredentialKind::RecoveryCodes,
+            CredentialKind::PasswordHistory,
+        ];
+        let serialized: Vec<_> = kinds
+            .iter()
+            .map(|kind| serde_json::to_value(kind).unwrap())
+            .collect();
+        let named: Vec<_> = kinds
+            .iter()
+            .map(|kind| serde_json::Value::from(kind.as_str()))
+            .collect();
+        assert_eq!(serialized, named);
+    }
 }

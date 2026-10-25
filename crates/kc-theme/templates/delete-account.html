@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import cancel_action %}
+{% block content %}
+<h2>{{ msg.deleteAccountTitle }}</h2>
+<p>{{ msg.deleteAccountMessage }}</p>
+<form method="post" action="{{ action }}">
+<button type="submit" name="delete" value="confirm">{{ msg.doDelete }}</button>
+</form>
+{{ cancel_action(links, action) }}
+{% endblock %}

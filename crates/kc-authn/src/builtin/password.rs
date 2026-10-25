@@ -44,6 +44,10 @@ impl Authenticator for UsernamePasswordForm {
         false
     }
 
+    fn credential_kind(&self) -> Option<CredentialKind> {
+        Some(CredentialKind::Password)
+    }
+
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
         if signed_in_with_passkey(ctx) {
             return Ok(Outcome::Success(None));

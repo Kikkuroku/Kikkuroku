@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::{
-    AuthenticationFlow, AuthenticationSession, Client, FlowStep, ProviderId, Realm, StringMap,
-    Timestamp, User, UserSession,
+    AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId, Realm,
+    StringMap, Timestamp, User, UserSession,
 };
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -70,6 +70,11 @@ pub trait Authenticator: Send + Sync {
 
     /// The required action that sets the step up for a user who is not configured.
     fn setup_action(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// The kind of credential the step checks.
+    fn credential_kind(&self) -> Option<CredentialKind> {
         None
     }
 

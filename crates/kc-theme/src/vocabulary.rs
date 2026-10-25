@@ -11,6 +11,8 @@ pub mod template {
     pub const CONFIGURE_TOTP: &str = "configure-totp.html";
     pub const CONSENT: &str = "consent.html";
     pub const TERMS: &str = "terms.html";
+    pub const DELETE_CREDENTIAL: &str = "delete-credential.html";
+    pub const DELETE_ACCOUNT: &str = "delete-account.html";
     pub const JOIN_ORGANIZATION: &str = "join-organization.html";
     pub const SELECT_ORGANIZATION: &str = "select-organization.html";
     pub const DEVICE: &str = "device.html";

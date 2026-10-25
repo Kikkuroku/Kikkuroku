@@ -207,7 +207,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       enablement from the realm's `RequiredAction`s; runs between flow success and code issuance
 - [x] Required actions: `update-password`, `configure-totp`
 - [ ] Required actions: `terms-and-conditions`, `update-profile`, `update-locale`
-- [ ] Required actions: `delete-credential`, `delete-account` (application-initiated only,
+- [x] Required actions: `delete-credential`, `delete-account` (application-initiated only,
       role-gated)
 - [x] Application-initiated actions: own request parameter runs one required action for a
       signed-in user and reports its status to the client

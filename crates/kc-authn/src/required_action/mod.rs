@@ -1,3 +1,5 @@
+mod delete_account;
+mod delete_credential;
 mod password;
 mod recovery_codes;
 mod terms;
@@ -14,9 +16,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::vocabulary::{action_status, required_action};
 use kc_model::{
-    ActionStatus, Alias, AuthenticationSession, ProviderId, Realm, RequiredAction, StringMap, User,
+    ActionStatus, Alias, AuthenticationSession, EventKind, ProviderId, Realm, RequestedAction,
+    RequiredAction, StringMap, User,
 };
 
+pub use self::delete_account::DeleteAccount;
+pub use self::delete_credential::DeleteCredential;
 pub use self::password::UpdatePassword;
 pub(crate) use self::password::{
     PasswordProblem, confirmed_password, hash as hash_password, store_password,
@@ -29,8 +34,9 @@ pub use self::webauthn::RegisterWebAuthn;
 use crate::engine::FlowContext;
 use crate::error::AuthResult;
 use crate::form::Form;
+use crate::level::Standing;
 use crate::notification::Notification;
-use crate::outcome::{Failure, Page, Redirect};
+use crate::outcome::{Failure, Message, Page, Redirect};
 use crate::vocabulary::{field, note};
 use crate::webauthn::{Verifier, native_verifier};
 
@@ -40,11 +46,20 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[derive(Clone, Copy)]
 pub struct ActionContext<'a> {
     pub flow: FlowContext<'a>,
+    pub standing: &'a Standing,
     pub session: &'a AuthenticationSession,
     pub user: &'a User,
     pub action: &'a RequiredAction,
-    /// The parameter of the action when the client asked for it (`kc_action=alias:parameter`).
-    pub parameter: Option<&'a str>,
+    /// The client's request for the action (`kc_action`), when it asked for it.
+    pub requested: Option<&'a RequestedAction>,
+}
+
+impl<'a> ActionContext<'a> {
+    /// The parameter of the action the client asked for (`kc_action=alias:parameter`).
+    pub fn parameter(&self) -> Option<&'a str> {
+        self.requested
+            .and_then(|requested| requested.parameter.as_deref())
+    }
 }
 
 impl fmt::Debug for ActionContext<'_> {
@@ -55,9 +70,39 @@ impl fmt::Debug for ActionContext<'_> {
     }
 }
 
+/// What a required action changed, for the realm's events.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionEvent {
+    pub kind: EventKind,
+    pub details: StringMap,
+}
+
+impl ActionEvent {
+    pub fn new(kind: EventKind) -> Self {
+        Self {
+            kind,
+            details: StringMap::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_detail(self, key: &str, value: impl Into<String>) -> Self {
+        Self {
+            details: self
+                .details
+                .into_iter()
+                .chain([(key.to_owned(), value.into())])
+                .collect(),
+            ..self
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
     Completed,
+    /// Completed; `event` records what changed.
+    CompletedWith(ActionEvent),
     /// Does not apply to this login; stays pending for later ones.
     Skipped,
     /// Show the page; `notes` are kept on the authentication session until the answer, the
@@ -71,6 +116,12 @@ pub enum ActionOutcome {
     Refused(Failure),
     /// Send the browser elsewhere; the action runs again once it is back.
     Redirect(Redirect),
+    /// The login ends on `message` without answering the client, and the user's sessions
+    /// end, e.g. because the action deleted the account; `event` records why.
+    Ended {
+        message: Message,
+        event: ActionEvent,
+    },
 }
 
 impl ActionOutcome {
@@ -125,6 +176,57 @@ pub enum ActionsResult {
         session: AuthenticationSession,
         redirect: Redirect,
     },
+    /// The login ends on `message` without answering the client; `user`'s sessions end.
+    Ended {
+        session: AuthenticationSession,
+        user: User,
+        message: Message,
+    },
+}
+
+/// How running the required actions ended, with the events the actions recorded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionsRun {
+    pub result: ActionsResult,
+    pub events: Vec<ActionEvent>,
+}
+
+/// What a run of the required actions works with.
+struct Running<'a> {
+    ctx: FlowContext<'a>,
+    standing: &'a Standing,
+    defined: Vec<RequiredAction>,
+}
+
+/// What running the actions did so far.
+#[derive(Default)]
+struct Progress {
+    /// Actions that do not apply to this login.
+    skipped: BTreeSet<Alias>,
+    events: Vec<ActionEvent>,
+}
+
+impl Progress {
+    fn skipping(self, alias: Alias) -> Self {
+        Self {
+            skipped: self.skipped.into_iter().chain([alias]).collect(),
+            ..self
+        }
+    }
+
+    fn recording(self, event: ActionEvent) -> Self {
+        Self {
+            events: self.events.into_iter().chain([event]).collect(),
+            ..self
+        }
+    }
+
+    fn ended(self, result: ActionsResult) -> ActionsRun {
+        ActionsRun {
+            result,
+            events: self.events,
+        }
+    }
 }
 
 /// Required action providers by id; runs the actions pending for a user in priority order.
@@ -167,6 +269,11 @@ impl RequiredActions {
                 id(required_action::CONFIGURE_RECOVERY_CODES),
                 Arc::new(ConfigureRecoveryCodes),
             )
+            .with(
+                id(required_action::DELETE_CREDENTIAL),
+                Arc::new(DeleteCredential),
+            )
+            .with(id(required_action::DELETE_ACCOUNT), Arc::new(DeleteAccount))
     }
 
     #[must_use]
@@ -178,17 +285,23 @@ impl RequiredActions {
 
     /// Runs the actions pending for `user` (their own, those the flow added and those their
     /// providers trigger), enabled in the realm and known here; `answer` answers the page of the
-    /// action the session shows.
+    /// action the session shows. `standing` is what the login proved.
     pub async fn run(
         &self,
         ctx: FlowContext<'_>,
+        standing: &Standing,
         session: AuthenticationSession,
         user: User,
         answer: Option<Form>,
-    ) -> AuthResult<ActionsResult> {
+    ) -> AuthResult<ActionsRun> {
         let defined = ctx.tx.required_actions().list(ctx.realm.context()).await?;
         let session = self.requested(&defined, session);
-        self.next(ctx, defined, session, user, answer, BTreeSet::new())
+        let running = Running {
+            ctx,
+            standing,
+            defined,
+        };
+        self.next(&running, session, user, answer, Progress::default())
             .await
     }
 
@@ -230,17 +343,18 @@ impl RequiredActions {
 
     fn next<'a>(
         &'a self,
-        ctx: FlowContext<'a>,
-        defined: Vec<RequiredAction>,
+        run: &'a Running<'a>,
         session: AuthenticationSession,
         user: User,
         answer: Option<Form>,
-        skipped: BTreeSet<Alias>,
-    ) -> BoxFuture<'a, AuthResult<ActionsResult>> {
+        progress: Progress,
+    ) -> BoxFuture<'a, AuthResult<ActionsRun>> {
         Box::pin(async move {
-            let pending = defined
+            let ctx = run.ctx;
+            let pending = run
+                .defined
                 .iter()
-                .filter(|action| action.enabled && !skipped.contains(&action.alias))
+                .filter(|action| action.enabled && !progress.skipped.contains(&action.alias))
                 .filter_map(|action| {
                     self.providers
                         .get(&action.provider)
@@ -253,9 +367,8 @@ impl RequiredActions {
                 })
                 .min_by_key(|(action, _)| action.priority);
             let Some((action, provider)) = pending else {
-                return Ok(ActionsResult::Done { session, user });
+                return Ok(progress.ended(ActionsResult::Done { session, user }));
             };
-            let action = action.clone();
             let requested = session
                 .request
                 .action
@@ -272,16 +385,15 @@ impl RequiredActions {
                     without_action(session, &action.alias),
                     ActionStatus::Cancelled,
                 );
-                return self.next(ctx, defined, session, user, None, skipped).await;
+                return self.next(run, session, user, None, progress).await;
             }
             let action_ctx = ActionContext {
                 flow: ctx,
+                standing: run.standing,
                 session: &session,
                 user: &user,
-                action: &action,
-                parameter: requested
-                    .as_ref()
-                    .and_then(|requested| requested.parameter.as_deref()),
+                action,
+                requested: requested.as_ref(),
             };
             let outcome = match answer.as_ref() {
                 Some(form) => provider.process(&action_ctx, form).await?,
@@ -295,27 +407,42 @@ impl RequiredActions {
                 ActionOutcome::Completed => {
                     let (session, user) = completed(ctx, session, user, &action.alias).await?;
                     let session = ended(session, ActionStatus::Success);
-                    self.next(ctx, defined, session, user, None, skipped).await
+                    self.next(run, session, user, None, progress).await
+                }
+                ActionOutcome::CompletedWith(event) => {
+                    let (session, user) = completed(ctx, session, user, &action.alias).await?;
+                    let session = ended(session, ActionStatus::Success);
+                    self.next(run, session, user, None, progress.recording(event))
+                        .await
                 }
                 ActionOutcome::Skipped => {
                     let session = ended(session, ActionStatus::Error);
-                    let skipped = skipped.into_iter().chain([action.alias]).collect();
-                    self.next(ctx, defined, session, user, None, skipped).await
+                    let progress = progress.skipping(action.alias.clone());
+                    self.next(run, session, user, None, progress).await
                 }
                 ActionOutcome::Challenge {
                     page,
                     notes,
                     notifications,
-                } => Ok(ActionsResult::Challenge {
+                } => Ok(progress.ended(ActionsResult::Challenge {
                     session: showing(session, &action.alias, notes),
                     page,
                     notifications,
-                }),
-                ActionOutcome::Refused(failure) => Ok(ActionsResult::Failed { session, failure }),
-                ActionOutcome::Redirect(redirect) => Ok(ActionsResult::Redirect {
+                })),
+                ActionOutcome::Refused(failure) => {
+                    Ok(progress.ended(ActionsResult::Failed { session, failure }))
+                }
+                ActionOutcome::Redirect(redirect) => Ok(progress.ended(ActionsResult::Redirect {
                     session: showing(session, &action.alias, StringMap::new()),
                     redirect,
-                }),
+                })),
+                ActionOutcome::Ended { message, event } => {
+                    Ok(progress.recording(event).ended(ActionsResult::Ended {
+                        session,
+                        user,
+                        message,
+                    }))
+                }
             }
         })
     }

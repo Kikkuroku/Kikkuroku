@@ -148,5 +148,15 @@
   "webauthn-error-api-invalid-state": "Ten klucz bezpieczeństwa lub klucz dostępu jest już zarejestrowany.",
   "webauthn-error-registration-not-allowed": "Twoja organizacja nie akceptuje tego klucza bezpieczeństwa. Użyj innego.",
   "recovery-codes-error-invalid": "Nieprawidłowy kod odzyskiwania.",
-  "recovery-codes-error-not-saved": "Potwierdź, że zapisałeś kody. To są nowe kody; poprzednie są nieważne."
+  "recovery-codes-error-not-saved": "Potwierdź, że zapisałeś kody. To są nowe kody; poprzednie są nieważne.",
+  "doDelete": "Usuń",
+  "deleteCredentialTitle": "Usuń dane logowania",
+  "deleteCredentialMessage": "Czy usunąć „{0}”? Nie będzie można się już nim logować.",
+  "deleteAccountTitle": "Usuń konto",
+  "deleteAccountMessage": "Usunięcie konta na zawsze usuwa profil i sposoby logowania. Tego nie da się cofnąć.",
+  "userDeletedSuccessfully": "Konto zostało usunięte.",
+  "passkey": "Klucz dostępu",
+  "web_authn": "Klucz bezpieczeństwa",
+  "otp": "Aplikacja uwierzytelniająca",
+  "recovery_codes": "Kody odzyskiwania"
 }

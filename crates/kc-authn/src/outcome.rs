@@ -162,6 +162,14 @@ pub enum Page {
     },
     /// Asks the user to accept the realm's terms and conditions.
     Terms,
+    /// Asks whether to delete the user's credential of `kind`, called `label` when the user
+    /// named it.
+    DeleteCredential {
+        kind: CredentialKind,
+        label: Option<String>,
+    },
+    /// Asks whether to delete the user's account for good.
+    DeleteAccount,
     /// Asks the user whether to join `organization`, which invited them.
     JoinOrganization {
         organization: String,
@@ -305,6 +313,7 @@ pub enum Message {
     RecoveryCodesNotSaved,
     /// An invitation is for an e-mail address the signed-in user does not have.
     InvitationForAnotherAddress,
+    AccountDeleted,
 }
 
 impl Message {
@@ -337,6 +346,7 @@ impl Message {
             Self::InvalidRecoveryCode => message::INVALID_RECOVERY_CODE,
             Self::RecoveryCodesNotSaved => message::RECOVERY_CODES_NOT_SAVED,
             Self::InvitationForAnotherAddress => message::INVITATION_FOR_ANOTHER_ADDRESS,
+            Self::AccountDeleted => message::ACCOUNT_DELETED,
         }
     }
 }
