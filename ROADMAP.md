@@ -163,7 +163,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] `UserSession`: SSO cookie binding (`SecretHash`), `authenticated_at`, achieved levels of
       authentication with times (for `max_age`, `auth_time`, step-up)
 - [x] ACR ↔ level-of-authentication mapping on realm and client, client default ACR values
-- [ ] Typed step configuration: providers parse their config once when a flow is loaded or
+- [x] Typed step configuration: providers parse their config once when a flow is loaded or
       saved; unknown provider ids are rejected
 
 **Storage**

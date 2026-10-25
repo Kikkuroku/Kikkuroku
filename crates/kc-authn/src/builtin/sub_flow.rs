@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::vocabulary::authenticator::{check_result, config};
 use kc_model::{StepAction, StepStatus, StringMap};
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 
@@ -54,6 +54,10 @@ impl StepConfig for SubFlowConfig {
 
 #[async_trait]
 impl Condition for SubFlowExecuted {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<SubFlowConfig>(config)
+    }
+
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
         let config = SubFlowConfig::parse(ctx.config)?;
         let executed = ctx

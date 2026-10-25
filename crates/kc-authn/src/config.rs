@@ -10,6 +10,11 @@ pub trait StepConfig: Sized {
     fn parse(config: Option<&StringMap>) -> Result<Self, ConfigError>;
 }
 
+/// Whether `config` reads as a `C`, the way the step reads it when it runs.
+pub fn check_config<C: StepConfig>(config: Option<&StringMap>) -> Result<(), ConfigError> {
+    C::parse(config).map(drop)
+}
+
 /// A step configuration entry that is missing or cannot be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigError {

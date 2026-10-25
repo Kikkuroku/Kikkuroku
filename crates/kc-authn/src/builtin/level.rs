@@ -5,7 +5,7 @@ use kc_model::duration::hours;
 use kc_model::vocabulary::authenticator::config;
 use kc_model::{AuthenticationLevel, StringMap};
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::level::{LevelGuard, previous_levels};
 use crate::provider::{Condition, StepContext};
@@ -39,6 +39,10 @@ impl StepConfig for LevelGuard {
 
 #[async_trait]
 impl Condition for LevelOfAuthentication {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<LevelGuard>(config)
+    }
+
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
         let guard = LevelGuard::parse(ctx.config)?;
         let now = ctx.request.now;

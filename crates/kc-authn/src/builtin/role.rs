@@ -8,7 +8,7 @@ use kc_model::vocabulary::authenticator::config;
 use kc_model::vocabulary::separator;
 use kc_model::{ClientIdentifier, Role, RoleContainer, RoleName, StringMap, ValidationError};
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 
@@ -83,6 +83,10 @@ impl StepConfig for UserRoleConfig {
 
 #[async_trait]
 impl Condition for UserRole {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<UserRoleConfig>(config)
+    }
+
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
         let config = UserRoleConfig::parse(ctx.config)?;
         let Some(user) = ctx.user else {

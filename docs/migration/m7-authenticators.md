@@ -14,8 +14,13 @@ How the built-in flow step providers relate to Keycloak's authenticators.
 - `conditional-credential` requires `credentials`; unknown credential kinds are invalid
   instead of being ignored. It looks at the credentials verified earlier in the flow, as
   Keycloak does (see [M13](m13-webauthn.md)); `none` is not a kind.
-- Validating configurations when a flow is saved is left to the admin API (M8), which can call
-  the same `parse` functions.
+- Flows are checked before they are stored: besides unknown and misplaced providers,
+  `Registry::check` reports `StepProblem::InvalidConfig` from each provider's `check_config`,
+  the same `StepConfig::parse` the step runs with. The admin API refuses such a flow at
+  `steps[…].config.<key>` (`required` for a missing entry, `malformed` for an unreadable one).
+  Disabled steps are not checked. Keycloak stores any configuration and falls back at runtime.
+- Steps still parse their configuration on every run: parsing is pure and cheap, and a stored
+  flow cannot hold a configuration its steps fail on. Built-in flows pass the same check.
 
 ## OTP form
 

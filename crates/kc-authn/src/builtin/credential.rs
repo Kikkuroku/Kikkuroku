@@ -5,7 +5,7 @@ use kc_model::vocabulary::authenticator::config;
 use kc_model::{CredentialKind, StringMap};
 use serde_json::Value;
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 use crate::vocabulary::CONFIG_LIST_SEPARATOR;
@@ -39,6 +39,10 @@ impl StepConfig for CredentialConfig {
 
 #[async_trait]
 impl Condition for CredentialPresence {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<CredentialConfig>(config)
+    }
+
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
         let config = CredentialConfig::parse(ctx.config)?;
         if ctx.user.is_none() {

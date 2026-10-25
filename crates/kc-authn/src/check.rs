@@ -1,12 +1,16 @@
 //! Flows checked against the providers a registry offers, before they are stored.
 
-use kc_model::{FlowStep, ProviderId, Requirement, StepAction, SubFlow};
+use kc_model::{FlowStep, ProviderId, Requirement, StepAction, StringMap, SubFlow};
+
+use crate::config::ConfigError;
 
 use crate::provider::{Provider, Registry};
 
 /// What is wrong with one step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StepProblem {
+    /// The step's configuration is not one it can run with.
+    InvalidConfig(ConfigError),
     /// No provider is registered under the step's id; a disabled step may name one that is not
     /// available (yet).
     UnknownProvider,
@@ -52,8 +56,8 @@ impl Registry {
             .flat_map(|(index, step)| {
                 let at: StepPath = path.iter().copied().chain([index]).collect();
                 match &step.action {
-                    StepAction::Authenticator { provider, .. } => self
-                        .step_problem(provider, step.requirement, parent)
+                    StepAction::Authenticator { provider, config } => self
+                        .step_problem(provider, config.as_ref(), step.requirement, parent)
                         .map(|problem| FlowProblem { path: at, problem })
                         .into_iter()
                         .collect::<Vec<_>>(),
@@ -91,6 +95,7 @@ impl Registry {
     fn step_problem(
         &self,
         provider: &ProviderId,
+        config: Option<&StringMap>,
         requirement: Requirement,
         parent: Parent,
     ) -> Option<StepProblem> {
@@ -106,8 +111,17 @@ impl Registry {
             (Some(Provider::Condition(_)), false) if !parent.conditional => {
                 Some(StepProblem::ConditionOutsideConditional)
             }
-            (Some(Provider::FormAction(_)), true)
-            | (Some(Provider::Authenticator(_) | Provider::Condition(_)), false) => None,
+            (Some(Provider::FormAction(_)), true) => None,
+            (Some(Provider::Authenticator(authenticator)), false) => authenticator
+                .check_config(config)
+                .err()
+                .filter(|_| requirement != Requirement::Disabled)
+                .map(StepProblem::InvalidConfig),
+            (Some(Provider::Condition(condition)), false) => condition
+                .check_config(config)
+                .err()
+                .filter(|_| requirement != Requirement::Disabled)
+                .map(StepProblem::InvalidConfig),
         }
     }
 }
@@ -116,7 +130,8 @@ impl Registry {
 mod tests {
     use kc_core::RealmBlueprint;
     use kc_model::vocabulary::authenticator::{
-        CONDITIONAL_USER_CONFIGURED, OTP_FORM, REGISTRATION_PAGE_FORM, REGISTRATION_PASSWORD,
+        CONDITIONAL_CREDENTIAL, CONDITIONAL_USER_CONFIGURED, DENY_ACCESS, OTP_FORM,
+        REGISTRATION_PAGE_FORM, REGISTRATION_PASSWORD, config,
     };
     use kc_model::vocabulary::flow;
     use kc_model::{
@@ -191,6 +206,63 @@ mod tests {
                 (vec![5], StepProblem::NotAForm),
                 (vec![5, 0], StepProblem::NotAFormAction),
             ]
+        );
+    }
+
+    const NOT_A_MESSAGE_KEY: &str = "not a message key";
+
+    fn configured(provider: &str, requirement: Requirement, entries: &[(&str, &str)]) -> FlowStep {
+        FlowStep::new(
+            FlowStepId::generate(),
+            requirement,
+            StepAction::Authenticator {
+                provider: provider.parse().unwrap(),
+                config: Some(
+                    entries
+                        .iter()
+                        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                        .collect(),
+                ),
+            },
+        )
+    }
+
+    #[test]
+    fn configurations_steps_cannot_run_with_are_found() {
+        let registry = builtin::built_in();
+        let unreadable = [(config::ERROR_MESSAGE, NOT_A_MESSAGE_KEY)];
+        let steps = [
+            configured(DENY_ACCESS, Requirement::Required, &unreadable),
+            configured(DENY_ACCESS, Requirement::Disabled, &unreadable),
+            sub(
+                Requirement::Conditional,
+                None,
+                vec![configured(
+                    CONDITIONAL_CREDENTIAL,
+                    Requirement::Required,
+                    &[],
+                )],
+            ),
+            configured(DENY_ACCESS, Requirement::Required, &[]),
+        ];
+        let problems: Vec<(StepPath, StepProblem)> = registry
+            .check(&steps)
+            .into_iter()
+            .map(|found| (found.path, found.problem))
+            .collect();
+        assert_eq!(
+            problems,
+            [
+                (
+                    vec![0],
+                    StepProblem::InvalidConfig(ConfigError::invalid(config::ERROR_MESSAGE))
+                ),
+                (
+                    vec![2, 0],
+                    StepProblem::InvalidConfig(ConfigError::missing(config::CREDENTIALS))
+                ),
+            ],
+            "disabled steps and optional entries pass"
         );
     }
 }

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::vocabulary::authenticator::config;
 use kc_model::{MessageKey, StringMap};
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Outcome};
@@ -47,6 +47,10 @@ impl StepConfig for DenyAccessConfig {
 
 #[async_trait]
 impl Authenticator for DenyAccess {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<DenyAccessConfig>(config)
+    }
+
     fn requires_user(&self) -> bool {
         false
     }

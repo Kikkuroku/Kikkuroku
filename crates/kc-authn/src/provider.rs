@@ -78,6 +78,12 @@ pub trait Authenticator: Send + Sync {
         None
     }
 
+    /// Whether `config` is a configuration the step can run with; flows are checked with it
+    /// before they are stored.
+    fn check_config(&self, _config: Option<&StringMap>) -> Result<(), ConfigError> {
+        Ok(())
+    }
+
     /// The message key naming the step among the ways to authenticate users may choose from
     /// ("try another way"); steps without one are not offered.
     fn label(&self) -> Option<&'static str> {
@@ -94,6 +100,12 @@ pub trait Authenticator: Send + Sync {
 #[async_trait]
 pub trait Condition: Send + Sync {
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool>;
+
+    /// Whether `config` is a configuration the condition can run with; flows are checked with
+    /// it before they are stored.
+    fn check_config(&self, _config: Option<&StringMap>) -> Result<(), ConfigError> {
+        Ok(())
+    }
 
     /// The level of authentication the sub-flow reaches when the condition matched and the
     /// sub-flow succeeded; read from the step's configuration.

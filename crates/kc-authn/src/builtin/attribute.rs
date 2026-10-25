@@ -4,7 +4,7 @@ use kc_model::vocabulary::authenticator::config;
 use kc_model::{AttributeName, Email, StringMap, User};
 use regex::Regex;
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 
@@ -84,6 +84,10 @@ fn values<'a>(user: &'a User, name: &AttributeName) -> Vec<&'a str> {
 
 #[async_trait]
 impl Condition for UserAttribute {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<UserAttributeConfig>(config)
+    }
+
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
         let config = UserAttributeConfig::parse(ctx.config)?;
         let Some(user) = ctx.user else {

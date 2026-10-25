@@ -3,7 +3,7 @@ use kc_model::vocabulary::authenticator::config;
 use kc_model::vocabulary::separator;
 use kc_model::{ScopeBinding, ScopeName, StringMap};
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
 
@@ -30,6 +30,10 @@ impl StepConfig for ClientScopeConfig {
 
 #[async_trait]
 impl Condition for ClientScopeRequested {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<ClientScopeConfig>(config)
+    }
+
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
         let config = ClientScopeConfig::parse(ctx.config)?;
         let scope = ctx
