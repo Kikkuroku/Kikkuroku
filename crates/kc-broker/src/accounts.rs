@@ -35,8 +35,8 @@ pub(crate) async fn link_of(
         .await?)
 }
 
-/// Stores `user` as a member of the realm's default groups, with the mapped roles, linked to
-/// the identity.
+/// Stores `user` as a member of the realm's default groups, with the mapped roles and groups,
+/// linked to the identity.
 pub(crate) async fn create(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -50,6 +50,7 @@ pub(crate) async fn create(
         tx.users().join_group(context, user.id, *group).await?;
     }
     grant(tx, realm, &user, mapped).await?;
+    join(tx, realm, &user, mapped).await?;
     link(tx, realm, identity, &user).await?;
     Ok(user)
 }
@@ -97,8 +98,8 @@ pub(crate) async fn refresh_link(
     Ok(())
 }
 
-/// Saves `updated` when it differs from `user`, and applies the mapped roles, taking revoked
-/// ones away.
+/// Saves `updated` when it differs from `user`, and applies the mapped roles and groups,
+/// taking revoked roles away and leaving left groups.
 pub(crate) async fn update(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -117,6 +118,12 @@ pub(crate) async fn update(
             .revoke_role(realm.context(), user.id, *role)
             .await?;
     }
+    join(tx, realm, &user, mapped).await?;
+    for group in &mapped.left {
+        tx.users()
+            .leave_group(realm.context(), user.id, *group)
+            .await?;
+    }
     Ok(user)
 }
 
@@ -130,6 +137,20 @@ async fn grant(
     let context = realm.context();
     for role in tx.roles().get_many(context, &mapped.granted).await? {
         tx.users().grant_role(context, user.id, role.id).await?;
+    }
+    Ok(())
+}
+
+/// Joins the mapped groups that still exist.
+async fn join(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    user: &User,
+    mapped: &MappedUser,
+) -> BrokerResult<()> {
+    let context = realm.context();
+    for group in tx.groups().get_many(context, &mapped.joined).await? {
+        tx.users().join_group(context, user.id, group.id).await?;
     }
     Ok(())
 }

@@ -6,9 +6,9 @@ use kc_crypto::{SigningKey, pkcs8_from_pem};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::validation::{FieldPath, Refused, Rule, Validated, validated};
 use kc_model::{
-    Alias, AuthenticationFlowId, ClaimPath, ClientIdentifier, CustomProvider, IdentityProvider,
-    IdentityProviderConfig, IdentityProviderId, Invalid, KeyAlgorithm, LoginVisibility,
-    OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
+    AdminRoleMapping, Alias, AuthenticationFlowId, ClaimPath, ClientIdentifier, CustomProvider,
+    IdentityProvider, IdentityProviderConfig, IdentityProviderId, Invalid, KeyAlgorithm,
+    LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
     ProviderClientAuthentication, ProviderEndpoints, ProviderId, ProviderLogout, ProviderPrompt,
     ProviderResponseMode, RealmContext, ScopeName, Secret, StringMap, SyncMode, TokenParameters,
     UserClaims,
@@ -43,6 +43,9 @@ pub struct IdentityProviderRepresentation {
     pub visibility: LoginVisibility,
     #[serde(default)]
     pub sync_mode: SyncMode,
+    /// Whether the provider's mappers may grant the realm's admin roles.
+    #[serde(default)]
+    pub admin_roles: AdminRoleMapping,
     #[serde(default)]
     pub first_broker_login_flow: Option<AuthenticationFlowId>,
     #[serde(default)]
@@ -266,6 +269,7 @@ impl From<&IdentityProvider> for IdentityProviderRepresentation {
             store_token: provider.store_token,
             visibility: provider.visibility,
             sync_mode: provider.sync_mode,
+            admin_roles: provider.admin_roles,
             first_broker_login_flow: provider.first_broker_login_flow,
             post_broker_login_flow: provider.post_broker_login_flow,
             config: ProviderConfigRepresentation::from(&provider.config),
@@ -581,6 +585,7 @@ impl IdentityProviderRepresentation {
             store_token: self.store_token,
             visibility: self.visibility,
             sync_mode: self.sync_mode,
+            admin_roles: self.admin_roles,
             first_broker_login_flow: self.first_broker_login_flow,
             post_broker_login_flow: self.post_broker_login_flow,
             config: config.clone(),

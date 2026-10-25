@@ -31,6 +31,8 @@ pub struct IdentityProvider {
     pub store_token: bool,
     pub visibility: LoginVisibility,
     pub sync_mode: SyncMode,
+    #[serde(default)]
+    pub admin_roles: AdminRoleMapping,
     pub first_broker_login_flow: Option<AuthenticationFlowId>,
     pub post_broker_login_flow: Option<AuthenticationFlowId>,
     pub config: IdentityProviderConfig,
@@ -55,6 +57,7 @@ impl IdentityProvider {
             store_token: false,
             visibility: LoginVisibility::default(),
             sync_mode: SyncMode::default(),
+            admin_roles: AdminRoleMapping::default(),
             first_broker_login_flow: None,
             post_broker_login_flow: None,
             config,
@@ -90,6 +93,18 @@ pub enum SyncMode {
     Import,
     /// User data is overwritten on every login.
     Force,
+}
+
+/// Whether a provider's mappers may grant the realm's admin roles: the roles of its
+/// `realm-management` client and composites that include one.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdminRoleMapping {
+    /// Mappers granting admin roles are skipped.
+    #[default]
+    Refused,
+    Allowed,
 }
 
 #[cfg(test)]

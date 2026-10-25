@@ -647,3 +647,28 @@ async fn providers_take_extra_token_parameters_except_reserved_ones() {
         assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{reserved}");
     }
 }
+
+const GRANTING_ADMIN: &str = "granting-admin";
+const REFUSED: &str = "refused";
+const ALLOWED: &str = "allowed";
+
+#[tokio::test]
+async fn providers_refuse_mapped_admin_roles_unless_they_allow_them() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let plain = harness
+        .post(
+            &providers(""),
+            &admin,
+            oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET})),
+        )
+        .await;
+    assert_eq!(plain.status, StatusCode::CREATED, "{}", plain.body);
+    assert_eq!(plain.body["adminRoles"], json!(REFUSED));
+    let mut allowing = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    allowing["alias"] = json!(GRANTING_ADMIN);
+    allowing["adminRoles"] = json!(ALLOWED);
+    let created = harness.post(&providers(""), &admin, allowing).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["adminRoles"], json!(ALLOWED));
+}

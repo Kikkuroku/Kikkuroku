@@ -1,7 +1,7 @@
 use kc_model::{
-    Alias, FederatedIdentity, IdentityProvider, IdentityProviderLink, IdentityProviderMapper,
-    IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping, MembershipType, OrganizationDomain,
-    Secret, UserId,
+    AdminRoleMapping, Alias, FederatedIdentity, IdentityProvider, IdentityProviderLink,
+    IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping,
+    MembershipType, OrganizationDomain, Secret, UserId,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -13,7 +13,13 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
     let providers = tx.identity_providers();
     let identities = tx.federated_identities();
 
-    let google = providers.create(f.provider("google")).await.unwrap();
+    let google = providers
+        .create(IdentityProvider {
+            admin_roles: AdminRoleMapping::Allowed,
+            ..f.provider("google")
+        })
+        .await
+        .unwrap();
     assert_eq!(
         providers
             .get_by_alias(f.realm, &parse("google"))
