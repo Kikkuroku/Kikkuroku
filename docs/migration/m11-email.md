@@ -1,4 +1,14 @@
-# M11 — e-mail (`kc-email`)
+# M11 — e-mail, registration and credential recovery
+
+M11 adds:
+- **Sending e-mails:** the SMTP adapter and the e-mail templates (`kc-email`), with message
+  catalogs shared with the login theme (`kc-i18n`).
+- **Links:** signed, single-use links in e-mails (`kc_login::action`).
+- **Flows and actions** (`kc-authn`): e-mail verification and updates, credential reset,
+  registration, and bot protection.
+- **Server** (`kc-server`): the outbox that sends e-mails, and e-mails about events.
+
+## E-mail (`kc-email`)
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
@@ -13,7 +23,7 @@
 | `authType=token`, `authTokenUrl`, `authTokenClientId`, `authTokenClientSecret`, `authTokenScope` | `SmtpAuth::OAuth2 { username, grant: SmtpTokenGrant { token_url, client_id, client_secret, scope } }` (`{"mechanism": "oauth2", ...}`): `XOAUTH2` with tokens from the client credentials grant |
 | "Test connection" sends a test e-mail | `SmtpSender::test_connection` (connect, TLS, AUTH, `NOOP`) without a message; `Notice::TestConnection` renders the test e-mail |
 | `EmailTemplateProvider` / `FreeMarkerEmailTemplateProvider`, `email` theme (`html/*.ftl`, `text/*.ftl`, `messages_*.properties`) | `EmailRenderer` port; `EmailTemplates` with embedded minijinja templates per notice (`subject.txt`, `body.txt`, `body.html`) and JSON bundles `en`, `pl` |
-| `email-verification.ftl`, `password-reset.ftl`, `email-test.ftl` | `Notice::VerifyEmail`, `Notice::PasswordReset`, `Notice::TestConnection` |
+| `email-verification.ftl`, `password-reset.ftl`, `email-test.ftl`, `email-update-confirmation.ftl`, `executeActions.ftl`, `identity-provider-link.ftl`, `org-invite.ftl`, `event-*.ftl` | `Notice::VerifyEmail`, `PasswordReset`, `TestConnection`, `UpdateEmail`, `ExecuteActions`, `LinkAccount`, `OrganizationInvitation`, `Event`; `email-verification-with-code.ftl`, `verifiable-credential-offer.ftl` and `workflow-notification.ftl` belong to features not ported |
 | Message bodies carrying HTML (`*BodyHtml`), cleaned by `kcSanitize` | messages are plain text; markup exists only in templates and every inserted value is HTML-escaped |
 | Body parameters `{0}` link, `{1}` minutes, `{2}` realm, `{3}` formatted expiration | `{0}` is the realm title; link and expiration are template variables (`fill` filter, single pass) |
 | `linkExpirationFormatter` with `ChoiceFormat` patterns | largest exact unit (days, hours, minutes), keys `timePeriodUnit.<unit>.<one\|few\|many\|other>` with CLDR plural rules (English, Polish) |
@@ -130,9 +140,9 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 | `reset-otp` (`ResetOTP`, "remove one" / "remove all") | `ResetOtp`: removes all OTP credentials and requires `configure-totp`; "remove one" is not ported (the user cannot say which device was lost) |
 
 - The reset flow ends like a login: required actions, consent, user session and code.
-- Responses for known and unknown users are identical; e-mails are sent in the background after
-  the commit, so the response time does not depend on SMTP either. Known users cost one more
-  user lookup (for the e-mail's locale) and one HMAC.
+- Responses for known and unknown users are identical. E-mails are queued in the outbox and
+  sent by its job, so the response time does not depend on SMTP either. Known users cost one
+  more user lookup (for the e-mail's locale), one HMAC and the queued row.
 - Events: `SendResetPassword` when the e-mail is produced, `ResetPassword` when the flow
   identified the user (the link was opened).
 
@@ -257,13 +267,19 @@ render their key with the attribute's label as `{0}` (`fill` filter, single pass
 - Like Keycloak, every failed login is mailed: someone guessing passwords fills the user's
   inbox until brute-force protection locks the account.
 
-Administrators set the mail settings through `/settings/email` (secrets write-only and kept
-only for the same destination; see [m8-admin-api.md](m8-admin-api.md)), and send
-execute-actions and verification e-mails and test the mail settings through the admin API (`kc_admin_api::user_mail::UserMailDelivery`, mailed by the server like
-invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
-actions by their names.
+## Admin API
 
-Not done yet: `XOAUTH2` against a real server (Mailpit
-offers `PLAIN`, `LOGIN` and `CRAM-MD5` only), a single
-runner for the outbox job across instances (claims keep e-mails from going out twice, but every
-instance polls).
+See [m8-admin-api.md](m8-admin-api.md) for the endpoints.
+- **Mail settings:** `/settings/email`. Secrets are write-only and are kept only for the same
+  destination.
+- **User e-mails:** execute-actions and verification e-mails go through
+  `kc_admin_api::user_mail::UserMailDelivery`, queued in the outbox like invitations. The
+  execute-actions e-mail lists the actions by their names.
+- **Test e-mail:** sent at once through the stored settings, so that the answer can report the
+  mail server's reply.
+
+## Not done yet
+
+- `XOAUTH2` against a real server: Mailpit offers `PLAIN`, `LOGIN` and `CRAM-MD5` only.
+- A single runner for the outbox job across instances. Claims keep e-mails from going out
+  twice, but every instance polls.
