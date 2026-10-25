@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% from "macros.html" import field_errors, back_to_login %}
+{% from "macros.html" import field_errors, back_to_login, form_token %}
 {% block content %}
 <h2>{{ msg.registerTitle }}</h2>
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 {% for field in page.attributes %}
 <label for="{{ field.name }}">{{ field.label }}</label>
 <input id="{{ field.name }}" name="{{ field.name }}" value="{{ field.value or "" }}"{% if field.autocomplete %} autocomplete="{{ field.autocomplete }}"{% endif %}{% if field.required %} required{% endif %}>

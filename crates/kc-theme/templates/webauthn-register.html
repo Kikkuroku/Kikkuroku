@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert, attestation_fields, cancel_action %}
+{% from "macros.html" import alert, attestation_fields, cancel_action, form_token %}
 {% block content %}
 <h2>{% if page.passkey %}{{ msg.passkeyRegisterTitle }}{% else %}{{ msg.securityKeyRegisterTitle }}{% endif %}</h2>
 {{ alert(page.message) }}
 <p>{% if page.passkey %}{{ msg.passkeyRegisterHint }}{% else %}{{ msg.securityKeyRegisterHint }}{% endif %}</p>
-<form id="webauthn" method="post" action="{{ action }}" data-mode="create" data-options="{{ page.options }}">
+<form id="webauthn" method="post" action="{{ action }}" data-mode="create" data-options="{{ page.options }}">{{ form_token() }}
 <label for="authenticatorLabel">{{ msg.webauthnLabel }}</label>
 <input id="authenticatorLabel" name="authenticatorLabel" maxlength="64" autocomplete="off">
 {{ attestation_fields() }}

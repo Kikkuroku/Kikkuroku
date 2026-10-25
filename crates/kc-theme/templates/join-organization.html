@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "macros.html" import form_token %}
 {% block content %}
 <h2>{{ msg.joinOrganizationTitle | replace("{0}", page.organization) }}</h2>
 <p>{{ msg.joinOrganizationText | replace("{0}", page.organization) }}</p>
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 <button type="submit" name="join" value="accept">{{ msg.doJoin }}</button>
 <button type="submit" name="join" value="decline">{{ msg.doDecline }}</button>
 </form>

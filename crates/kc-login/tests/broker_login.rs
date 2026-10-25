@@ -598,6 +598,7 @@ async fn existing_accounts_confirm_the_link_with_their_password() {
             duplicate,
         },
         session,
+        ..
     } = &asked.outcome
     else {
         panic!("the confirm-link page expected, got {:?}", asked.outcome)
@@ -623,6 +624,7 @@ async fn existing_accounts_confirm_the_link_with_their_password() {
     let Outcome::Page {
         page: Page::Password { username, .. },
         session,
+        ..
     } = &confirm.outcome
     else {
         panic!("the password page expected, got {:?}", confirm.outcome)
@@ -724,6 +726,7 @@ async fn incomplete_profiles_are_reviewed_before_the_account_is_created() {
     let Outcome::Page {
         page: Page::ReviewProfile { attributes, .. },
         session,
+        ..
     } = &asked.outcome
     else {
         panic!("the profile page expected, got {:?}", asked.outcome)
@@ -799,6 +802,7 @@ async fn reviewing_the_profile_again_leads_to_a_separate_account() {
     let Outcome::Page {
         page: Page::ReviewProfile { .. },
         session,
+        ..
     } = &review.outcome
     else {
         panic!("the profile page expected, got {:?}", review.outcome)
@@ -888,6 +892,7 @@ async fn post_broker_login_flows_check_users_the_provider_signed_in() {
     let Outcome::Page {
         page: Page::Otp { .. },
         session,
+        ..
     } = &asked.outcome
     else {
         panic!("the OTP page expected, got {:?}", asked.outcome)

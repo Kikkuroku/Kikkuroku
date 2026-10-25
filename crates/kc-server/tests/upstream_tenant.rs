@@ -40,11 +40,14 @@ const PROTOCOL: &str = "/protocol/openid-connect";
 const AUTH: &str = "/auth";
 const TOKEN: &str = "/token";
 const LOGOUT: &str = "/logout";
-const LOGIN_ACTIONS: &str = "/login-actions/authenticate?";
 const LOGOUT_ACTION: &str = "/login-actions/logout";
 /// Where the logout confirmation's token starts on the page.
 const CONFIRMATION_MARKER: &str = "name=\"confirmation\" value=\"";
-const SESSION_MARKER: &str = "session=";
+const ACTION_ATTRIBUTE: &str = "action=\"";
+const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
+const FORM_TOKEN: &str = "form_token";
+const ESCAPED_SLASH: &str = "&#x2f;";
+const SLASH: &str = "/";
 const ATTRIBUTE_END: char = '"';
 const QUERY_START: char = '?';
 const LOCAL_PORT: &str = "127.0.0.1:0";
@@ -374,17 +377,23 @@ impl Browser {
             "a login page expected: {}",
             page.body
         );
-        let session = page
-            .body
-            .split(SESSION_MARKER)
-            .nth(1)
-            .and_then(|rest| rest.split(ATTRIBUTE_END).next())
-            .expect("the page has a login form");
-        let action = [realm, LOGIN_ACTIONS, SESSION_MARKER, session].concat();
+        let value = |marker: &str| {
+            page.body
+                .split(marker)
+                .nth(1)
+                .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+                .expect("the page has a login form")
+        };
+        let action = Url::parse(&value(ACTION_ATTRIBUTE).replace(ESCAPED_SLASH, SLASH)).unwrap();
+        assert!(action.path().starts_with(realm));
         self.post(
             server,
-            &action,
-            &[(USERNAME_FIELD, user), (PASSWORD_FIELD, PASSWORD)],
+            action.path(),
+            &[
+                (USERNAME_FIELD, user),
+                (PASSWORD_FIELD, PASSWORD),
+                (FORM_TOKEN, value(TOKEN_VALUE)),
+            ],
         )
         .await
     }
@@ -596,5 +605,5 @@ async fn a_tenant_of_the_server_is_the_upstream_provider_of_another() {
         StatusCode::OK,
         "the provider signed the browser out, so it asks for the password again"
     );
-    assert!(page.body.contains(SESSION_MARKER), "{}", page.body);
+    assert!(page.body.contains(TOKEN_VALUE), "{}", page.body);
 }

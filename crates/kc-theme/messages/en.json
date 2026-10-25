@@ -6,6 +6,7 @@
   "doSubmit": "Submit",
   "doContinue": "Continue",
   "doCancel": "Cancel",
+  "doRestartLogin": "Restart login",
   "loginOtpTitle": "Two-factor authentication",
   "loginOtpOneTime": "One-time code",
   "updatePasswordTitle": "Update password",

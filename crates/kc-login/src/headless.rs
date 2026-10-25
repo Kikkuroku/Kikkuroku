@@ -72,7 +72,7 @@ mod error {
 impl HeadlessStep {
     pub fn of(login: &Login) -> Self {
         match &login.outcome {
-            Outcome::Page { page, session } => {
+            Outcome::Page { page, session, .. } => {
                 let (challenge, message) = challenge(page);
                 Self::Challenge {
                     session: *session,

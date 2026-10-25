@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import cancel_action %}
+{% from "macros.html" import cancel_action, form_token %}
 {% block content %}
 <h2>{{ msg.termsTitle }}</h2>
 <p>{{ msg.termsText }}</p>
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 <button type="submit" name="terms" value="accept">{{ msg.doAccept }}</button>
 <button type="submit" name="terms" value="decline">{{ msg.doDecline }}</button>
 </form>

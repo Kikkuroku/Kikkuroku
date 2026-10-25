@@ -201,6 +201,20 @@ impl Server {
         .await
     }
 
+    /// Posts `fields` from the form of the page `html`, with the page's token when it has one.
+    async fn submit(&self, jar: &Jar, html: &str, fields: &[(&str, &str)]) -> Response {
+        let token = html
+            .split(TOKEN_VALUE)
+            .nth(1)
+            .and_then(|rest| rest.split('"').next());
+        let fields: Vec<(&str, &str)> = fields
+            .iter()
+            .copied()
+            .chain(token.map(|token| (FORM_TOKEN, token)))
+            .collect();
+        self.post(jar, &form_action(html), &fields).await
+    }
+
     async fn post(&self, jar: &Jar, uri: &str, fields: &[(&str, &str)]) -> Response {
         let body = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(fields)
@@ -256,13 +270,25 @@ fn unescaped(value: &str) -> String {
     value.replace("&#x2f;", "/").replace("&amp;", "&")
 }
 
-/// `html` without the session ids of its links and its CSP nonces.
+/// `html` without the session ids of its links, its CSP nonces and its form tokens.
 fn without_sessions(html: &str) -> String {
-    [SESSION_MARKER, NONCE_MARKER]
+    [SESSION_MARKER, NONCE_MARKER, TOKEN_VALUE]
         .into_iter()
-        .fold(html.to_owned(), |html, marker| {
+        .fold(without_session_paths(html), |html, marker| {
             without_values(&html, marker)
         })
+}
+
+/// `html` without the session ids in the paths of its login actions.
+fn without_session_paths(html: &str) -> String {
+    html.split(LOGIN_ACTIONS_MARKER)
+        .enumerate()
+        .map(|(index, part)| match part.get(SESSION_ID_LENGTH..) {
+            Some(rest) if index > 0 => rest,
+            _ => part,
+        })
+        .collect::<Vec<_>>()
+        .join(LOGIN_ACTIONS_MARKER)
 }
 
 /// `html` without the values that follow `marker`, up to the closing quote.
@@ -278,7 +304,12 @@ fn without_values(html: &str, marker: &str) -> String {
 }
 
 const SESSION_MARKER: &str = "session=";
+const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
+const FORM_TOKEN: &str = "form_token";
 const NONCE_MARKER: &str = "nonce=\"";
+const LOGIN_ACTIONS_MARKER: &str = "login-actions&#x2f;";
+/// The length of a session id in text.
+const SESSION_ID_LENGTH: usize = 36;
 
 /// The request path (with query) of an absolute URL.
 fn path_of(url: &str) -> String {
@@ -338,9 +369,9 @@ async fn users_verify_their_address_before_they_get_a_code() {
     let server = server().await;
     let (jar, login) = server.authorize().await;
     let asked = server
-        .post(
+        .submit(
             &jar,
-            &form_action(&login.body),
+            &login.body,
             &[("username", "jane"), ("password", PASSWORD)],
         )
         .await;
@@ -353,7 +384,7 @@ async fn users_verify_their_address_before_they_get_a_code() {
     assert_eq!(email.to.address.as_str(), JANE);
     assert_eq!(email.content.subject.as_str(), "Verify your email");
 
-    let resent = server.post(&jar, &form_action(&asked.body), &[]).await;
+    let resent = server.submit(&jar, &asked.body, &[]).await;
     assert!(resent.body.contains("Please wait a moment"));
     assert_eq!(
         server.delivered(2).await.len(),
@@ -385,7 +416,7 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
         choose.body
     );
     let unknown = server
-        .post(&jar, &form_action(&choose.body), &[("username", "nobody")])
+        .submit(&jar, &choose.body, &[("username", "nobody")])
         .await;
     assert!(unknown.body.contains("Check your email"));
 
@@ -394,7 +425,7 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
         .get(&jar, &link_to(&login.body, "Forgot password?"))
         .await;
     let sent = server
-        .post(&jar, &form_action(&choose.body), &[("username", JANE)])
+        .submit(&jar, &choose.body, &[("username", JANE)])
         .await;
     assert_eq!(
         without_sessions(&sent.body),
@@ -417,15 +448,13 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
         .find(|(name, _)| name == "key")
         .map(|(_, value)| value.into_owned())
         .unwrap();
-    let update = server
-        .post(&phone, &form_action(&confirm.body), &[("key", &key)])
-        .await;
+    let update = server.submit(&phone, &confirm.body, &[("key", &key)]).await;
     assert!(update.body.contains("Update password"), "{}", update.body);
     let phone = phone.absorb(&update);
     let done = server
-        .post(
+        .submit(
             &phone,
-            &form_action(&update.body),
+            &update.body,
             &[
                 ("password-new", NEW_PASSWORD),
                 ("password-confirm", NEW_PASSWORD),
@@ -436,9 +465,9 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
 
     let (jar, login) = server.authorize().await;
     let signed_in = server
-        .post(
+        .submit(
             &jar,
-            &form_action(&login.body),
+            &login.body,
             &[("username", "jane"), ("password", NEW_PASSWORD)],
         )
         .await;
@@ -461,9 +490,7 @@ async fn new_users_register_and_verify_their_address() {
             ("password-confirm", NEW_PASSWORD),
         ]
     };
-    let taken = server
-        .post(&jar, &form_action(&form.body), &fields("jane", JANE))
-        .await;
+    let taken = server.submit(&jar, &form.body, &fields("jane", JANE)).await;
     assert!(
         taken.body.contains("Username already exists."),
         "{}",
@@ -472,11 +499,7 @@ async fn new_users_register_and_verify_their_address() {
     assert!(taken.body.contains("Email already exists."));
 
     let registered = server
-        .post(
-            &jar,
-            &form_action(&taken.body),
-            &fields("john", "john@example.com"),
-        )
+        .submit(&jar, &taken.body, &fields("john", "john@example.com"))
         .await;
     assert!(
         registered.body.contains("Verify your email address"),

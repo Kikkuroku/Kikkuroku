@@ -27,7 +27,12 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const FORM: &str = "application/x-www-form-urlencoded";
-const SESSION_MARKER: &str = "session=";
+const ACTION_ATTRIBUTE: &str = "action=\"";
+const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
+const FORM_TOKEN: &str = "form_token";
+const ATTRIBUTE_END: char = '"';
+const ESCAPED_SLASH: &str = "&#x2f;";
+const SLASH: &str = "/";
 
 /// A realm with organizations; the clients `spa`, `portal` (also a detailed `orgs` claim) and
 /// `narrow` (the same without full scope); the organizations Acme and Globex; jane in both of
@@ -208,13 +213,20 @@ fn encoded(pairs: &[(&str, &str)]) -> String {
         .finish()
 }
 
-fn form_action(html: &str) -> String {
-    let session = html
-        .split(SESSION_MARKER)
+/// The value following `marker` in `html`, up to the closing quote.
+fn value_after<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
+    html.split(marker)
         .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("the page has a form");
-    format!("/t/acme/realms/main/login-actions/authenticate?{SESSION_MARKER}{session}")
+        .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+}
+
+/// The path the page's first form posts to.
+fn form_action(html: &str) -> String {
+    let action = value_after(html, ACTION_ATTRIBUTE).expect("the page has a form");
+    Url::parse(&action.replace(ESCAPED_SLASH, SLASH))
+        .unwrap()
+        .path()
+        .to_owned()
 }
 
 async fn post_form(
@@ -230,7 +242,13 @@ async fn post_form(
             .header("origin", "null")
             .header("sec-fetch-site", "same-origin")
             .header(COOKIE, jar.join("; "))
-            .body(Body::from(encoded(fields)))
+            .body(Body::from(encoded(
+                &fields
+                    .iter()
+                    .copied()
+                    .chain(value_after(&page.body, TOKEN_VALUE).map(|token| (FORM_TOKEN, token)))
+                    .collect::<Vec<_>>(),
+            )))
             .unwrap(),
     )
     .await

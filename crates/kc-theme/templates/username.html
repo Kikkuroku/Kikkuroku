@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert, flow_links, identity_providers, passkey_autofill %}
+{% from "macros.html" import alert, flow_links, identity_providers, passkey_autofill, form_token %}
 {% block content %}
 <h2>{{ msg.loginTitle }}</h2>
 {{ alert(page.message) }}
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 <label for="username">{{ msg.usernameOrEmail }}</label>
 <input id="username" name="username" value="{{ page.username or "" }}" autocomplete="username{% if page.passkey %} webauthn{% endif %}" autofocus required>
 <button type="submit">{{ msg.doContinue }}</button>

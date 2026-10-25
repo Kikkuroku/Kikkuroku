@@ -7,10 +7,10 @@ use kc_authn::Form;
 use kc_authn::vocabulary::field;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
-use kc_login::{Browser, Login, LoginService, Outcome};
+use kc_login::{Browser, Login, LoginService, Outcome, Posted};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, Locale, OidcSettings,
-    Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
+    AuthenticationSessionId, Client, ClientId, Credential, CredentialData, CredentialId, GrantType,
+    Locale, OidcSettings, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::grant::{GrantContext, TokenEndpoint};
@@ -268,12 +268,33 @@ impl Fixture {
         self.submit(jar, login, form).await
     }
 
+    /// Posts `form` from the page `login` shows, as its forms do.
     pub(crate) async fn submit(&self, jar: &Jar, login: &Login, form: Form) -> Login {
-        let Outcome::Page { session, .. } = &login.outcome else {
+        let Outcome::Page {
+            session,
+            step,
+            token,
+            ..
+        } = &login.outcome
+        else {
             panic!("a page was expected, got {:?}", login.outcome)
         };
+        let posted = Posted {
+            step: *step,
+            token: token.clone(),
+        };
+        self.post(jar, *session, &posted, form).await
+    }
+
+    pub(crate) async fn post(
+        &self,
+        jar: &Jar,
+        session: AuthenticationSessionId,
+        posted: &Posted,
+        form: Form,
+    ) -> Login {
         self.with_browser(jar, async |browser| {
-            Box::pin(self.service.answer(browser, *session, form))
+            Box::pin(self.service.answer_page(browser, session, posted, form))
                 .await
                 .unwrap()
         })

@@ -1,5 +1,6 @@
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::digest::{SHA256, digest};
+use aws_lc_rs::hmac;
 use kc_model::vocabulary::separator::PHC_FIELD;
 use kc_model::{Secret, SecretHash};
 
@@ -40,6 +41,19 @@ pub fn verify_secret(hash: &SecretHash, candidate: &str) -> bool {
     .is_ok()
 }
 
+/// The MAC of `message` under the secret `key` (HMAC-SHA256, base64url): only holders of the
+/// key can compute it.
+pub fn secret_mac(key: &str, message: &str) -> String {
+    let key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
+    base64url(hmac::sign(&key, message.as_bytes()).as_ref())
+}
+
+/// Constant-time check of `mac` as the [`secret_mac`] of `message` under `key`.
+pub fn verify_secret_mac(key: &str, message: &str, mac: &str) -> bool {
+    let key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
+    from_base64url(mac).is_ok_and(|tag| hmac::verify(&key, message.as_bytes(), &tag).is_ok())
+}
+
 /// A new client secret (256 bits) and its hash.
 pub fn generate_secret() -> CryptoResult<(Secret, SecretHash)> {
     random_token(SECRET_BYTES).map(|secret| {
@@ -51,6 +65,20 @@ pub fn generate_secret() -> CryptoResult<(Secret, SecretHash)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const KEY: &str = "key";
+    const OTHER_KEY: &str = "other key";
+    const MESSAGE: &str = "message";
+    const OTHER_MESSAGE: &str = "other message";
+
+    #[test]
+    fn macs_verify_only_under_their_key_and_message() {
+        let mac = secret_mac(KEY, MESSAGE);
+        assert!(verify_secret_mac(KEY, MESSAGE, &mac));
+        assert!(!verify_secret_mac(OTHER_KEY, MESSAGE, &mac));
+        assert!(!verify_secret_mac(KEY, OTHER_MESSAGE, &mac));
+        assert!(!verify_secret_mac(KEY, MESSAGE, MESSAGE));
+    }
 
     #[test]
     fn generated_secrets_verify_against_their_hash() {

@@ -10,6 +10,8 @@ const NONCE: &str = "n0nce";
 const NONCED_SCRIPT: &str = r#"<script nonce="n0nce">"#;
 const NONCED_STYLE: &str = r#"<style nonce="n0nce">"#;
 
+const TOKEN: &str = "t0ken";
+
 fn realm() -> Realm {
     Realm::new(
         RealmId::generate(),
@@ -52,6 +54,7 @@ fn login_pages_are_localized_and_escaped() {
         View::Flow {
             page: &page,
             action: ACTION,
+            token: TOKEN,
             links: Links::default(),
         },
         "pl",
@@ -80,6 +83,7 @@ fn realm_texts_override_the_theme() {
         View::Flow {
             page: &page,
             action: ACTION,
+            token: TOKEN,
             links: Links::default(),
         },
         "en",
@@ -200,6 +204,7 @@ fn flow(page: &Page) -> String {
         View::Flow {
             page,
             action: ACTION,
+            token: TOKEN,
             links: Links::default(),
         },
         "en",
@@ -276,6 +281,7 @@ fn recovery_codes_are_listed_with_a_confirmation() {
         View::Flow {
             page: &page,
             action: ACTION,
+            token: TOKEN,
             links: Links::default(),
         },
         "pl",
@@ -303,6 +309,7 @@ fn totp_setup_shows_a_qr_code() {
         View::Flow {
             page: &page,
             action: ACTION,
+            token: TOKEN,
             links: Links::default(),
         },
         "en",
@@ -320,6 +327,7 @@ fn joining_an_organization_names_it_and_posts_the_answer() {
         View::Flow {
             page: &page,
             action: ACTION,
+            token: TOKEN,
             links: Links::default(),
         },
         "pl",
@@ -349,4 +357,37 @@ fn choosing_an_organization_offers_each_of_them() {
     assert!(html.contains("Choose an organization"));
     assert!(html.contains(r#"name="organization" value="acme">Acme &lt;Rockets&gt;</button>"#));
     assert!(html.contains(r#"name="organization" value="globex">Globex</button>"#));
+}
+
+const TOKEN_FIELD: &str = r#"<input type="hidden" name="form_token" value="t0ken">"#;
+const RESTART_BUTTON: &str = r#"name="restart""#;
+const USERNAME: &str = "jane";
+
+#[test]
+fn flow_forms_carry_the_page_token_and_known_users_may_restart() {
+    let page = Page::Password {
+        username: USERNAME.to_owned(),
+        message: None,
+    };
+    let view = |links: Links<'static>| View::Flow {
+        page: &page,
+        action: ACTION,
+        token: TOKEN,
+        links,
+    };
+    let known = render(
+        view(Links {
+            restart: true,
+            ..Links::default()
+        }),
+        "en",
+        &StringMap::new(),
+    );
+    assert_eq!(known.matches(TOKEN_FIELD).count(), 2, "{known}");
+    assert!(known.contains(RESTART_BUTTON));
+    assert!(known.contains("Restart login"));
+
+    let plain = render(view(Links::default()), "en", &StringMap::new());
+    assert_eq!(plain.matches(TOKEN_FIELD).count(), 1);
+    assert!(!plain.contains(RESTART_BUTTON));
 }
