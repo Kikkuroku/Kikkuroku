@@ -38,10 +38,10 @@ server-rendered pages in M7.
 | `kc-oidc` | OAuth 2.1 / OIDC: scopes, claims, tokens, client authentication, grants, endpoints | M6 ✅ |
 | `kc-authn` | Flow engine, authenticators, required actions | M7 |
 | `kc-theme` | Login page templates and their message bundles | M7 |
-| `kc-i18n` | Message catalogs and the template engine pages and e-mails share | M11 |
+| `kc-i18n` | Message catalogs and the template engine pages and e-mails share | M11 ✅ |
 | `kc-admin-api` | Admin REST API (own JSON), tenant admin API, OpenAPI | M8 |
 | `kc-authz` | Policy core: admin permissions, later Authorization Services | M8, M20 |
-| `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 |
+| `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 ✅ |
 | `kc-account-api` | Account self-service API | M12 |
 | `kc-broker` | IdP connectors, first broker login, IdP mappers | M14 |
 | `kc-federation-ldap` | LDAP/AD federation | M16 |
@@ -482,8 +482,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 
 **Tests / docs**
 - [x] Tests with a capturing `EmailSender`; SMTP adapter against a Mailpit container
-- [ ] `docs/migration/m11-email.md` *(e-mail, action tokens, verification, reset and
-      registration so far)*
+- [x] `docs/migration/m11-email.md`
 
 ### M12 — Account API
 
