@@ -10,7 +10,7 @@ use kc_model::realm::{SignCountRegression, WebAuthnPolicy};
 use kc_model::vocabulary::required_action;
 use kc_model::{Credential, CredentialData, CredentialKind, StringMap, User};
 
-use super::password::record;
+use super::password::{Refusal, record, succeeded};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Message, Outcome, Page};
@@ -72,7 +72,9 @@ impl Authenticator for SecurityKeyForm {
                 user: None,
                 kind: CredentialKind::WebAuthn,
             }),
-            Err(message) => security_key_page(ctx, Some(message)).await,
+            Err(refusal) => Ok(security_key_page(ctx, Some(refusal.message))
+                .await?
+                .recording(refusal.lockout)),
         }
     }
 }
@@ -135,7 +137,9 @@ impl Authenticator for PasskeyForm {
         }
         match verify_assertion(ctx, self.verifier.as_ref(), Role::Passkey, ctx.user, form).await? {
             Ok(user) => Ok(passkey_verified(user)),
-            Err(message) => passkey_page(ctx, Some(message)).await,
+            Err(refusal) => Ok(passkey_page(ctx, Some(refusal.message))
+                .await?
+                .recording(refusal.lockout)),
         }
     }
 }
@@ -212,11 +216,11 @@ pub(super) async fn verify_assertion(
     role: Role,
     user: Option<&User>,
     form: &Form,
-) -> AuthResult<Result<User, Message>> {
-    let invalid = Ok(Err(Message::InvalidWebAuthn));
+) -> AuthResult<Result<User, Refusal>> {
+    let invalid = Ok(Err(Message::InvalidWebAuthn.into()));
     let response = match assertion(form) {
         Answer::Response(response) => response,
-        Answer::Unavailable => return Ok(Err(Message::WebAuthnUnavailable)),
+        Answer::Unavailable => return Ok(Err(Message::WebAuthnUnavailable.into())),
         Answer::Malformed => return invalid,
     };
     let Some(challenge) = stored_challenge(ctx.session) else {
@@ -269,11 +273,14 @@ pub(super) async fn verify_assertion(
             .map(|asserted| (credential, asserted))
     });
     let Some((credential, asserted)) = accepted else {
-        record(ctx, &user, failures, factor).await?;
-        return invalid;
+        let lockout = record(ctx, &user, failures, factor).await?;
+        return Ok(Err(Refusal {
+            message: Message::InvalidWebAuthn,
+            lockout,
+        }));
     };
     if !user.enabled {
-        return Ok(Err(Message::AccountDisabled));
+        return Ok(Err(Message::AccountDisabled.into()));
     }
     ctx.tx
         .credentials()
@@ -282,9 +289,7 @@ pub(super) async fn verify_assertion(
             ..credential
         })
         .await?;
-    if role.is_passkey() && failures.is_some() {
-        ctx.tx.login_failures().delete(realm, user.id).await?;
-    }
+    succeeded(ctx, &user, failures, factor).await?;
     Ok(Ok(user))
 }
 

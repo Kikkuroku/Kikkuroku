@@ -29,6 +29,15 @@
   step's setup action (`configure-totp`) instead of failing.
 - Unknown users and wrong passwords get the same page; unknown users still pay for one Argon2
   verification. A temporarily locked user sees the invalid-credentials message, not the lockout.
+- Brute-force protection in the steps: passwords and passkeys count as first-factor failures,
+  OTP codes, security keys and recovery codes as second-factor ones. A first factor that
+  verifies clears the failures and lockouts but keeps the second-factor failures; a second
+  factor that verifies clears everything (`kc_core::after_success`, as Keycloak's
+  `clearFailures`/`clearPrimaryAndSecondaryAuthFailures`), so the second-factor limit counts
+  across logins. Each lockout is recorded for the user: `user_disabled_by_temporary_lockout`
+  (`num_failures`, `not_before`) or `user_disabled_by_permanent_lockout`, which also disables
+  the user; Keycloak's `disabledReason` attribute is not set. Steps record such events through
+  `Outcome::Recording`; the flow's `Run::events` reach the realm's events with the login.
 - Errors that concern the client or its redirect URI are shown to the user and never
   redirected; every other error goes back to the client with `iss` (RFC 9207).
 - Only `response_type=code`; PKCE only `S256`; `plain` is refused; public clients and clients

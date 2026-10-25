@@ -462,3 +462,42 @@ async fn passkeys_offered_on_the_login_page_lead_to_codes() {
     let token = f.exchange("spa", &code).await;
     assert_eq!(token.claims["sub"], user.id.to_string());
 }
+
+const WRONG_PASSWORD: &str = "not-the-password";
+
+#[tokio::test]
+async fn lockouts_are_recorded_as_events() {
+    let f = Fixture::new().await;
+    f.store_login_events().await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            brute_force: kc_model::realm::BruteForceProtection::Enabled(
+                kc_model::realm::BruteForcePolicy {
+                    failure_factor: std::num::NonZeroU32::new(2).unwrap(),
+                    ..kc_model::realm::BruteForcePolicy::default()
+                },
+            ),
+            ..realm
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let started = f.authorize(&Jar::default(), SPA, &[]).await;
+    let jar = Jar::default().absorb(&started);
+    let once = f.answer(&jar, &started, WRONG_PASSWORD).await;
+    f.answer(&jar, &once, WRONG_PASSWORD).await;
+    let lockout = f
+        .login_events()
+        .await
+        .into_iter()
+        .find(|event| event.kind == EventKind::UserDisabledByTemporaryLockout)
+        .expect("the lockout is recorded");
+    assert_eq!(lockout.user_id, Some(f.user.id));
+    assert_eq!(
+        lockout.client_id,
+        Some(ClientIdentifier::parse(SPA).unwrap())
+    );
+}

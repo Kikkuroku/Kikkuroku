@@ -328,7 +328,7 @@ impl LoginService {
         &self,
         browser: Browser<'_>,
         client: &Client,
-        user: UserId,
+        user: Option<UserId>,
         events: Vec<ActionEvent>,
     ) -> LoginResult<Vec<Dispatch>> {
         let recorded = stream::iter(events).then(|action| {
@@ -338,8 +338,12 @@ impl LoginService {
                 action.kind,
                 browser.issuer.now,
             )
-            .for_client(client.client_id.clone())
-            .for_user(user);
+            .for_client(client.client_id.clone());
+            let event = action
+                .user
+                .or(user)
+                .into_iter()
+                .fold(event, LoginEvent::for_user);
             let event = browser
                 .ip_address
                 .into_iter()
@@ -728,7 +732,7 @@ impl LoginService {
             session,
             user,
             answer,
-            event,
+            events: identified,
         } = match Box::pin(self.identify(browser, flow_context, session, answer)).await? {
             Ok(identified) => identified,
             Err(login) => return Ok(login),
@@ -743,7 +747,9 @@ impl LoginService {
                 .actions
                 .run(flow_context, &standing, session, user, answer)
                 .await?;
-            let recorded = self.record_events(browser, client, user_id, events).await?;
+            let recorded = self
+                .record_events(browser, client, Some(user_id), events)
+                .await?;
             let continued = match result {
                 ActionsResult::Done { session, user } => Ok((session, user)),
                 ActionsResult::Challenge {
@@ -775,7 +781,7 @@ impl LoginService {
             };
             match continued {
                 Ok((session, user)) => (session, user, None, recorded),
-                Err(login) => return Ok(login.with_event(event).with_events(recorded)),
+                Err(login) => return Ok(login.with_events(identified).with_events(recorded)),
             }
         };
         let ready = Ready {
@@ -787,7 +793,7 @@ impl LoginService {
             answer,
         };
         let login = Box::pin(ending.end(self, ready)).await?;
-        Ok(login.with_event(event).with_events(recorded))
+        Ok(login.with_events(identified).with_events(recorded))
     }
 
     /// What the login proved: the level it reached in the client's browser flow, and the
@@ -856,7 +862,7 @@ impl LoginService {
                     session,
                     user,
                     answer,
-                    event: None,
+                    events: Vec::new(),
                 }),
                 None => Err(Login::shown(Outcome::Error(Message::SessionExpired))),
             });
@@ -877,61 +883,88 @@ impl LoginService {
             session,
             result,
             notifications,
+            events,
         } = match brokering {
             Some(Brokering::PostLogin(_)) => {
                 self.engine.confirm(ctx, &flow, session, answer).await?
             }
             _ => self.engine.run(ctx, &flow, session, answer).await?,
         };
-        match (result, brokering) {
-            (FlowResult::Authenticated(user), Some(brokering)) => {
-                Box::pin(self.brokered(browser, ctx, session, brokering, user)).await
-            }
-            (FlowResult::Authenticated(user), None) => {
-                let levels = self.levels(&flow)?;
-                let achieved =
-                    Achievement::of(&levels, ctx.request.sso.as_ref(), &session, ctx.request.now);
-                if falls_short(&session, &achieved) {
-                    return self.unmet(browser, ctx.client, &session).await.map(Err);
+        let recorded = self
+            .record_events(browser, ctx.client, session.user_id, events)
+            .await?;
+        let identified = async {
+            match (result, brokering) {
+                (FlowResult::Authenticated(user), Some(brokering)) => {
+                    Box::pin(self.brokered(browser, ctx, session, brokering, user)).await
                 }
-                let event = match login_flow.event() {
-                    Some(kind) => Some(
-                        self.event(
-                            browser,
-                            &ctx.client.client_id,
-                            kind,
-                            Some(user.id),
-                            None,
-                            None,
-                        )
-                        .await?,
-                    ),
-                    None => None,
-                };
-                Ok(Ok(Identified {
-                    session: with_note(session, note::ACTIONS_PHASE),
-                    user,
-                    answer: None,
-                    event,
-                }))
-            }
-            (FlowResult::Challenge(page), _) => self
-                .show(browser, ctx.client, session, page, notifications)
-                .await
-                .map(Err),
-            (FlowResult::Redirect(Redirect::IdentityProvider(alias)), _) => {
-                Box::pin(self.redirect_to_provider(browser, ctx.client, session, &alias))
+                (FlowResult::Authenticated(user), None) => {
+                    self.authenticated(browser, ctx, &flow, session, user).await
+                }
+                (FlowResult::Challenge(page), _) => self
+                    .show(browser, ctx.client, session, page, notifications)
                     .await
-                    .map(Err)
+                    .map(Err),
+                (FlowResult::Redirect(Redirect::IdentityProvider(alias)), _) => {
+                    Box::pin(self.redirect_to_provider(browser, ctx.client, session, &alias))
+                        .await
+                        .map(Err)
+                }
+                (FlowResult::Redirect(_), _) => Ok(Err(Login::shown(Outcome::Error(
+                    Message::AuthenticationFailed,
+                )))),
+                (FlowResult::Failed(failure), _) => self
+                    .fail(browser, ctx.client, session, failure)
+                    .await
+                    .map(Err),
             }
-            (FlowResult::Redirect(_), _) => Ok(Err(Login::shown(Outcome::Error(
-                Message::AuthenticationFailed,
-            )))),
-            (FlowResult::Failed(failure), _) => self
-                .fail(browser, ctx.client, session, failure)
-                .await
-                .map(Err),
         }
+        .await?;
+        Ok(match identified {
+            Ok(identified) => Ok(Identified {
+                events: recorded.into_iter().chain(identified.events).collect(),
+                ..identified
+            }),
+            Err(login) => Err(login.with_events(recorded)),
+        })
+    }
+
+    /// The user the login's own flow authenticated, unless the login falls short of the level
+    /// the client asked for; records the flow's event (e.g. a registration).
+    async fn authenticated(
+        &self,
+        browser: Browser<'_>,
+        ctx: FlowContext<'_>,
+        flow: &AuthenticationFlow,
+        session: AuthenticationSession,
+        user: User,
+    ) -> LoginResult<Result<Identified, Login>> {
+        let levels = self.levels(flow)?;
+        let achieved =
+            Achievement::of(&levels, ctx.request.sso.as_ref(), &session, ctx.request.now);
+        if falls_short(&session, &achieved) {
+            return self.unmet(browser, ctx.client, &session).await.map(Err);
+        }
+        let event = match LoginFlow::of(&session).event() {
+            Some(kind) => Some(
+                self.event(
+                    browser,
+                    &ctx.client.client_id,
+                    kind,
+                    Some(user.id),
+                    None,
+                    None,
+                )
+                .await?,
+            ),
+            None => None,
+        };
+        Ok(Ok(Identified {
+            session: with_note(session, note::ACTIONS_PHASE),
+            user,
+            answer: None,
+            events: event.into_iter().collect(),
+        }))
     }
 
     /// The user a brokering flow identified, once the flow's work is completed; a post broker
@@ -963,7 +996,7 @@ impl LoginService {
                 session,
                 user,
                 answer: None,
-                event: None,
+                events: Vec::new(),
             })),
             Err(login) => Ok(Err(login)),
         }
@@ -1322,7 +1355,7 @@ struct Identified {
     session: AuthenticationSession,
     user: User,
     answer: Option<Form>,
-    event: Option<Dispatch>,
+    events: Vec<Dispatch>,
 }
 
 /// The response to a refused authorization request.
