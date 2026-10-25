@@ -2,6 +2,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{Harness, REALM, TENANT, admin_path};
+use kc_broker::vocabulary::preset::microsoft;
 use kc_model::vocabulary::management::{self, role};
 use kc_model::{IdentityProviderId, ProviderClientAuthentication};
 use serde_json::{Value, json};
@@ -437,7 +438,7 @@ async fn oauth2_providers_and_presets_are_configured_like_oidc_ones() {
     assert_eq!(created.body["config"]["type"], "oauth2");
     assert_eq!(
         created.body["config"]["endpoints"]["user"],
-        kc_model::vocabulary::preset::GITHUB_USER
+        kc_broker::vocabulary::preset::github::USER
     );
     let google = json!({
         "alias": GOOGLE,
@@ -456,6 +457,69 @@ async fn oauth2_providers_and_presets_are_configured_like_oidc_ones() {
     assert_eq!(created.body["config"]["type"], "oidc");
     assert_eq!(
         created.body["config"]["issuer"],
-        kc_model::vocabulary::preset::GOOGLE_ISSUER
+        kc_broker::vocabulary::preset::GOOGLE_ISSUER
+    );
+}
+
+const MICROSOFT: &str = "microsoft";
+const DIRECTORY: &str = "contoso.onmicrosoft.com";
+const DIRECTORY_AUTHORIZATION: &str =
+    "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/authorize";
+const MALFORMED_DIRECTORY: &str = "contoso/evil";
+const UNKNOWN_PRESET: &str = "myspace";
+const UNKNOWN_PARAMETER: &str = "region";
+
+#[tokio::test]
+async fn presets_take_their_parameters_and_refuse_others() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let microsoft = |preset: &str, parameters: Value| {
+        json!({
+            "alias": MICROSOFT,
+            "config": {"type": "preset", "preset": preset, "clientId": CLIENT_ID,
+                       "clientAuthentication": {"method": CLIENT_SECRET_POST, "secret": SECRET},
+                       "parameters": parameters},
+        })
+    };
+
+    let unknown = harness
+        .post(&providers(""), &admin, microsoft(UNKNOWN_PRESET, json!({})))
+        .await;
+    assert_eq!(unknown.fields(), ["config.preset"]);
+    let foreign = harness
+        .post(
+            &providers(""),
+            &admin,
+            microsoft(MICROSOFT, json!({UNKNOWN_PARAMETER: DIRECTORY})),
+        )
+        .await;
+    assert_eq!(
+        foreign.fields(),
+        [format!("config.parameters.{UNKNOWN_PARAMETER}")]
+    );
+    let malformed = harness
+        .post(
+            &providers(""),
+            &admin,
+            microsoft(MICROSOFT, json!({ microsoft::TENANT: MALFORMED_DIRECTORY })),
+        )
+        .await;
+    assert_eq!(
+        malformed.fields(),
+        [format!("config.parameters.{}", microsoft::TENANT)]
+    );
+
+    let created = harness
+        .post(
+            &providers(""),
+            &admin,
+            microsoft(MICROSOFT, json!({ microsoft::TENANT: DIRECTORY })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["config"]["type"], "oauth2");
+    assert_eq!(
+        created.body["config"]["endpoints"]["authorization"],
+        DIRECTORY_AUTHORIZATION
     );
 }

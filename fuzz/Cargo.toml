@@ -15,6 +15,7 @@ members = ["."]
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 kc-admin-api = { path = "../crates/kc-admin-api" }
+kc-broker = { path = "../crates/kc-broker" }
 kc-core = { path = "../crates/kc-core" }
 kc-crypto = { path = "../crates/kc-crypto", features = ["testkit"] }
 kc-model = { path = "../crates/kc-model" }

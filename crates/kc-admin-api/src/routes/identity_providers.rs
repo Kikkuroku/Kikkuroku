@@ -151,7 +151,11 @@ async fn create(
     request: AdminRequest<ManageIdentityProviders>,
     Body(body): Body<IdentityProviderRepresentation>,
 ) -> Result<(StatusCode, Json<IdentityProviderRepresentation>), AdminError> {
-    let provider = body.create(IdentityProviderId::generate(), request.context())?;
+    let provider = body.create(
+        IdentityProviderId::generate(),
+        request.context(),
+        request.state.presets(),
+    )?;
     flows_exist(&request, &provider).await?;
     let created = request.tx.identity_providers().create(provider).await?;
     let representation = IdentityProviderRepresentation::from(&created);
@@ -178,7 +182,7 @@ async fn update(
 ) -> Result<Versioned<IdentityProviderRepresentation>, AdminError> {
     let existing = find(&request, path.identity_provider).await?;
     precondition.check(&IdentityProviderRepresentation::from(&existing))?;
-    let provider = body.apply(existing)?;
+    let provider = body.apply(existing, request.state.presets())?;
     flows_exist(&request, &provider).await?;
     let updated = request.tx.identity_providers().update(provider).await?;
     let representation = IdentityProviderRepresentation::from(&updated);

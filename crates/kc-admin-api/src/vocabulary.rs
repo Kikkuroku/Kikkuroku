@@ -129,6 +129,8 @@ pub mod field {
     pub const TEXT: &str = "text";
     pub const CONFIG: &str = "config";
     pub const ISSUER: &str = "issuer";
+    pub const PRESET: &str = "preset";
+    pub const PARAMETERS: &str = "parameters";
     pub const PROVIDER_SECRET: &str = "secret";
     pub const CLOCK_SKEW_SECONDS: &str = "clockSkewSeconds";
     pub const FIRST_BROKER_LOGIN_FLOW: &str = "firstBrokerLoginFlow";

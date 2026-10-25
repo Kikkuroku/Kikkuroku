@@ -112,8 +112,8 @@ impl Context<'_> {
                 config: document.config.clone().map_authentication(Into::into),
             };
             match &current {
-                Some(held) => representation.apply(held.clone()),
-                None => representation.create(id, self.snapshot.realm.context()),
+                Some(held) => representation.apply(held.clone(), self.presets),
+                None => representation.create(id, self.snapshot.realm.context(), self.presets),
             }
             .map_err(|errors| within(field, errors))
         });

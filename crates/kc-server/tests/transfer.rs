@@ -4,6 +4,7 @@ use chrono::Utc;
 use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportStrategy, RealmDocument, Run, TenantDocument,
 };
+use kc_broker::Presets;
 use kc_model::{RealmName, RoleContainer, TenantId};
 use kc_server::ServerConfig;
 use kc_server::bootstrap::bootstrap;
@@ -83,7 +84,7 @@ impl Setup {
             directory: Some(self.directory.clone()),
             existing,
         };
-        import_directory(&self.store, &config, Utc::now())
+        import_directory(&self.store, &config, &Presets::built_in(), Utc::now())
             .await
             .unwrap()
     }
@@ -194,9 +195,16 @@ async fn exported_documents_import_as_equal_realms() {
         strategy: ImportStrategy::Fail,
         run: Run::Write,
     };
-    let imported = import_document(&setup.store, setup.tenant(), &renamed, mode, Utc::now())
-        .await
-        .unwrap();
+    let imported = import_document(
+        &setup.store,
+        setup.tenant(),
+        &renamed,
+        mode,
+        &Presets::built_in(),
+        Utc::now(),
+    )
+    .await
+    .unwrap();
     assert!(matches!(imported, Outcome::Imported(_)));
     let again = export(OUTLET).await.unwrap();
     assert_eq!(
@@ -208,7 +216,15 @@ async fn exported_documents_import_as_equal_realms() {
         run: Run::DryRun,
         ..mode
     };
-    let unknown = import_document(&setup.store, NOWHERE, &renamed, dry, Utc::now()).await;
+    let unknown = import_document(
+        &setup.store,
+        NOWHERE,
+        &renamed,
+        dry,
+        &Presets::built_in(),
+        Utc::now(),
+    )
+    .await;
     assert!(matches!(unknown, Err(TransferError::UnknownTenant(_))));
     assert!(matches!(
         export(NOWHERE).await,
@@ -256,12 +272,27 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
         ..mode
     };
     assert!(matches!(
-        import_tenant_document(&setup.store, &setup.config, &moved, dry, Utc::now()).await,
+        import_tenant_document(
+            &setup.store,
+            &setup.config,
+            &moved,
+            dry,
+            &Presets::built_in(),
+            Utc::now()
+        )
+        .await,
         Err(TransferError::DryRunOfNewTenant(_))
     ));
-    let created = import_tenant_document(&setup.store, &setup.config, &moved, mode, Utc::now())
-        .await
-        .unwrap();
+    let created = import_tenant_document(
+        &setup.store,
+        &setup.config,
+        &moved,
+        mode,
+        &Presets::built_in(),
+        Utc::now(),
+    )
+    .await
+    .unwrap();
     assert_eq!(created.len(), moved.realms.len());
     let again =
         export_tenant_document(&setup.store, &setup.config, MOVED, ExportOptions::default())
@@ -269,9 +300,16 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
             .unwrap();
     assert_eq!(realms(&again), realms(&exported));
 
-    let skipped = import_tenant_document(&setup.store, &setup.config, &moved, mode, Utc::now())
-        .await
-        .unwrap();
+    let skipped = import_tenant_document(
+        &setup.store,
+        &setup.config,
+        &moved,
+        mode,
+        &Presets::built_in(),
+        Utc::now(),
+    )
+    .await
+    .unwrap();
     assert!(
         skipped
             .iter()

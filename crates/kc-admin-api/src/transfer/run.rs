@@ -1,6 +1,7 @@
 //! Imports and exports as whole operations within a caller's transaction, shared by the admin
 //! endpoints and the server's command line.
 
+use kc_broker::Presets;
 use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
 use kc_crypto::PasswordHashing;
 use kc_model::validation::Refused;
@@ -37,9 +38,11 @@ pub struct Imported {
 
 /// How an import is performed besides what it imports.
 #[derive(Debug, Clone, Copy)]
-pub struct ImportRun {
+pub struct ImportRun<'a> {
     pub run: Run,
     pub hashing: PasswordHashing,
+    /// What identity providers configured from presets become.
+    pub presets: &'a Presets,
     pub now: Timestamp,
 }
 
@@ -49,10 +52,10 @@ pub async fn import_into(
     realm: Realm,
     document: &RealmDocument,
     policy: ImportPolicy,
-    run: ImportRun,
+    run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
     let snapshot = Snapshot::load(tx, realm, document).await?;
-    let planned = plan(document, &snapshot, policy, run.now)?;
+    let planned = plan(document, &snapshot, policy, run.presets, run.now)?;
     performed(tx, planned, run).await
 }
 
@@ -64,7 +67,7 @@ pub async fn import_new(
     tenant: TenantContext,
     document: &RealmDocument,
     strategy: ImportStrategy,
-    run: ImportRun,
+    run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
     let name = document.realm.name.clone().ok_or_else(|| {
         let at = FieldPath::member(member::REALM).at(member::NAME);
@@ -100,7 +103,7 @@ pub async fn import_new(
 async fn performed(
     tx: &dyn TenantTransaction,
     planned: Plan,
-    run: ImportRun,
+    run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
     let report = ImportReport::of(&planned, run.run == Run::DryRun);
     let changed = run.run == Run::Write && !planned.steps.is_empty();

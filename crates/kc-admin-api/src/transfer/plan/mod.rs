@@ -14,6 +14,7 @@ mod steps;
 mod texts;
 mod written;
 
+use kc_broker::Presets;
 use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
@@ -195,6 +196,7 @@ pub fn plan(
     document: &RealmDocument,
     snapshot: &Snapshot,
     policy: ImportPolicy,
+    presets: &Presets,
     now: Timestamp,
 ) -> Validated<Plan> {
     let settings = document
@@ -209,6 +211,7 @@ pub fn plan(
     let context = Context {
         snapshot,
         names: selection.names(snapshot, &leftovers),
+        presets,
         now,
     };
     let built = selection.built(&context, &leftovers)?;

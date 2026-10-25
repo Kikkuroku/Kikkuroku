@@ -12,6 +12,7 @@ use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning,
     RealmDocument, Run, Secrets, TenantDocument, Users, document_schema,
 };
+use kc_broker::Presets;
 use kc_server::bootstrap::bootstrap;
 use kc_server::telemetry::{Metrics, init_tracing};
 use kc_server::transfer::{self, Existing, ImportMode, Outcome};
@@ -223,9 +224,15 @@ async fn import(config: ServerConfig, args: ImportArgs) -> Result<(), BoxError> 
     let store = storage.store.as_ref();
     let Some(tenant) = &args.tenant else {
         let document: TenantDocument = transfer::read_document(&args.file).await?;
-        let outcomes =
-            transfer::import_tenant_document(store, &config, &document, args.mode(), Utc::now())
-                .await?;
+        let outcomes = transfer::import_tenant_document(
+            store,
+            &config,
+            &document,
+            args.mode(),
+            &Presets::built_in(),
+            Utc::now(),
+        )
+        .await?;
         let reports: Vec<&ImportReport> = outcomes
             .iter()
             .filter_map(|outcome| match outcome {
@@ -236,8 +243,15 @@ async fn import(config: ServerConfig, args: ImportArgs) -> Result<(), BoxError> 
         return print(&reports).await;
     };
     let document: RealmDocument = transfer::read_document(&args.file).await?;
-    let outcome =
-        transfer::import_document(store, tenant, &document, args.mode(), Utc::now()).await?;
+    let outcome = transfer::import_document(
+        store,
+        tenant,
+        &document,
+        args.mode(),
+        &Presets::built_in(),
+        Utc::now(),
+    )
+    .await?;
     match outcome {
         Outcome::Imported(report) => print(&report).await,
         Outcome::Skipped(_) => Ok(()),
@@ -295,7 +309,13 @@ async fn serve(config: ServerConfig) -> Result<(), BoxError> {
         Utc::now(),
     )
     .await?;
-    transfer::import_directory(storage.store.as_ref(), &config.import, Utc::now()).await?;
+    transfer::import_directory(
+        storage.store.as_ref(),
+        &config.import,
+        &Presets::built_in(),
+        Utc::now(),
+    )
+    .await?;
     let metrics = storage
         .cache
         .clone()

@@ -7,6 +7,7 @@ mod http;
 mod identity;
 mod login;
 mod mapper;
+pub mod preset;
 mod profile;
 mod query;
 pub mod vocabulary;
@@ -29,4 +30,5 @@ pub use login::{
     LoginState, PendingLogin, broker_session, take_pending_login, with_broker_session,
 };
 pub use mapper::{CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase};
+pub use preset::{PresetClient, PresetError, PresetParameter, Presets, ProviderPreset};
 pub use profile::{new_user, updated_user, username};
