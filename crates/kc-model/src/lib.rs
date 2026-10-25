@@ -45,7 +45,8 @@ pub use authentication::{
     AuthenticationFlow, FlowKind, FlowStep, Requirement, StepAction, SubFlow,
 };
 pub use authentication_session::{
-    AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt, ResponseMode, StepStatus,
+    ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt,
+    RequestedAction, ResponseMode, StepStatus,
 };
 pub use client::ImpersonationExchange;
 pub use client::{

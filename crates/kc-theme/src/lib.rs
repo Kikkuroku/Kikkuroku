@@ -99,6 +99,8 @@ pub struct Links<'a> {
     pub registration: Option<&'a str>,
     pub reset_credentials: Option<&'a str>,
     pub identity_providers: &'a [ProviderLink<'a>],
+    /// The page shows an action the client asked for, which the user may cancel.
+    pub cancellable: bool,
 }
 
 /// A button of the login page signing in through an identity provider.

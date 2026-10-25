@@ -12,6 +12,7 @@ use kc_model::{
 
 use crate::config::ConfigError;
 use crate::provider::{Provider, Registry};
+use crate::vocabulary::ACTION_MAX_AUTH_AGE;
 
 /// A level of authentication guarded by a condition: its sub-flow authenticates the user at
 /// `level`, which counts for later logins for `max_age`.
@@ -149,10 +150,12 @@ pub fn requires_reauthentication(
     sso: &UserSession,
     now: Timestamp,
 ) -> bool {
+    let older_than = |max_age: Duration| {
+        TimeDelta::from_std(max_age).is_ok_and(|max_age| now - sso.authenticated_at > max_age)
+    };
     request.prompt.contains(&Prompt::Login)
-        || request.max_age.is_some_and(|max_age| {
-            TimeDelta::from_std(max_age).is_ok_and(|max_age| now - sso.authenticated_at > max_age)
-        })
+        || request.max_age.is_some_and(older_than)
+        || (request.action.is_some() && older_than(ACTION_MAX_AUTH_AGE))
 }
 
 /// The levels of the browser's single sign-on session when they count for `session`: the

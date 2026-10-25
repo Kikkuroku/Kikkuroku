@@ -115,6 +115,13 @@ pub mod scope {
     pub const ADMIN_API: &str = "admin-api";
 }
 
+/// Values of `kc_action_status`.
+pub mod action_status {
+    pub const SUCCESS: &str = "success";
+    pub const CANCELLED: &str = "cancelled";
+    pub const ERROR: &str = "error";
+}
+
 pub mod audience {
     /// The admin API accepts only access tokens for it.
     pub const ADMIN_API: &str = "admin-api";
@@ -342,6 +349,8 @@ pub mod url_scheme {
 
 /// Separators inside names and paths.
 pub mod separator {
+    /// Between an application-initiated action and its parameter (`kc_action=idp-link:corp`).
+    pub const ACTION_PARAMETER: char = ':';
     /// Between the segments of a group path; paths also start with it.
     pub const GROUP_PATH: char = '/';
     /// Between the values of a space-delimited parameter such as `scope`.

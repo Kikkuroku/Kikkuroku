@@ -26,5 +26,6 @@ pub use provider::{
 };
 pub use required_action::{
     ActionContext, ActionOutcome, ActionsResult, RequiredActionProvider, RequiredActions,
+    requested_action_shown, requested_action_status,
 };
 pub use webauthn::{Verifier, native_verifier};

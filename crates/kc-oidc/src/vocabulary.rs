@@ -45,6 +45,10 @@ pub mod param {
     pub const LOGOUT_TOKEN: &str = "logout_token";
     /// The alias of the identity provider to sign in with.
     pub const IDP_HINT: &str = "kc_idp_hint";
+    /// The required action the client asks the signed-in user to go through, and, in the
+    /// response, how it ended.
+    pub const ACTION: &str = "kc_action";
+    pub const ACTION_STATUS: &str = "kc_action_status";
 }
 
 /// `response_type` values; only the authorization code flow is supported.

@@ -12,8 +12,10 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use kc_model::vocabulary::required_action;
-use kc_model::{Alias, AuthenticationSession, ProviderId, Realm, RequiredAction, StringMap, User};
+use kc_model::vocabulary::{action_status, required_action};
+use kc_model::{
+    ActionStatus, Alias, AuthenticationSession, ProviderId, Realm, RequiredAction, StringMap, User,
+};
 
 pub use self::password::UpdatePassword;
 pub(crate) use self::password::{
@@ -29,7 +31,7 @@ use crate::error::AuthResult;
 use crate::form::Form;
 use crate::notification::Notification;
 use crate::outcome::{Failure, Page};
-use crate::vocabulary::note;
+use crate::vocabulary::{field, note};
 use crate::webauthn::{Verifier, native_verifier};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -41,6 +43,8 @@ pub struct ActionContext<'a> {
     pub session: &'a AuthenticationSession,
     pub user: &'a User,
     pub action: &'a RequiredAction,
+    /// The parameter of the action when the client asked for it (`kc_action=alias:parameter`).
+    pub parameter: Option<&'a str>,
 }
 
 impl fmt::Debug for ActionContext<'_> {
@@ -83,6 +87,11 @@ pub trait RequiredActionProvider: Send + Sync {
     /// Whether the action is due for `user` without anybody asking for it, e.g. because of a
     /// realm setting.
     fn triggered(&self, _realm: &Realm, _user: &User) -> bool {
+        false
+    }
+
+    /// Whether clients may ask signed-in users to go through the action (`kc_action`).
+    fn initiated_by_applications(&self) -> bool {
         false
     }
 
@@ -171,8 +180,45 @@ impl RequiredActions {
         answer: Option<Form>,
     ) -> AuthResult<ActionsResult> {
         let defined = ctx.tx.required_actions().list(ctx.realm.context()).await?;
+        let session = self.requested(&defined, session);
         self.next(ctx, defined, session, user, answer, BTreeSet::new())
             .await
+    }
+
+    /// `session` with the action its client asked for pending, taken up once; an action that
+    /// is unknown, disabled or not for clients to ask for ends as an error right away.
+    fn requested(
+        &self,
+        defined: &[RequiredAction],
+        session: AuthenticationSession,
+    ) -> AuthenticationSession {
+        let Some(requested) = session.request.action.clone() else {
+            return session;
+        };
+        if session.notes.contains_key(note::ACTION_REQUESTED) {
+            return session;
+        }
+        let runnable = defined
+            .iter()
+            .filter(|action| action.enabled && action.alias == requested.alias)
+            .filter_map(|action| self.providers.get(&action.provider))
+            .any(|provider| provider.initiated_by_applications());
+        let session = with_notes(
+            session,
+            [(note::ACTION_REQUESTED, requested.alias.to_string())],
+        );
+        if runnable {
+            AuthenticationSession {
+                required_actions: session
+                    .required_actions
+                    .into_iter()
+                    .chain([requested.alias])
+                    .collect(),
+                ..session
+            }
+        } else {
+            with_status(session, ActionStatus::Error)
+        }
     }
 
     fn next<'a>(
@@ -203,23 +249,49 @@ impl RequiredActions {
                 return Ok(ActionsResult::Done { session, user });
             };
             let action = action.clone();
+            let requested = session
+                .request
+                .action
+                .clone()
+                .filter(|requested| requested.alias == action.alias);
+            let shown = session.notes.get(note::REQUIRED_ACTION) == Some(&action.alias.to_string());
+            let answer = answer.filter(|_| shown);
+            if requested.is_some()
+                && answer
+                    .as_ref()
+                    .is_some_and(|form| form.get(field::CANCEL_ACTION).is_some())
+            {
+                let session = with_status(
+                    without_action(session, &action.alias),
+                    ActionStatus::Cancelled,
+                );
+                return self.next(ctx, defined, session, user, None, skipped).await;
+            }
             let action_ctx = ActionContext {
                 flow: ctx,
                 session: &session,
                 user: &user,
                 action: &action,
+                parameter: requested
+                    .as_ref()
+                    .and_then(|requested| requested.parameter.as_deref()),
             };
-            let shown = session.notes.get(note::REQUIRED_ACTION) == Some(&action.alias.to_string());
-            let outcome = match answer.as_ref().filter(|_| shown) {
+            let outcome = match answer.as_ref() {
                 Some(form) => provider.process(&action_ctx, form).await?,
                 None => provider.challenge(&action_ctx).await?,
+            };
+            let ended = |session: AuthenticationSession, status: ActionStatus| match &requested {
+                Some(_) => with_status(session, status),
+                None => session,
             };
             match outcome {
                 ActionOutcome::Completed => {
                     let (session, user) = completed(ctx, session, user, &action.alias).await?;
+                    let session = ended(session, ActionStatus::Success);
                     self.next(ctx, defined, session, user, None, skipped).await
                 }
                 ActionOutcome::Skipped => {
+                    let session = ended(session, ActionStatus::Error);
                     let skipped = skipped.into_iter().chain([action.alias]).collect();
                     self.next(ctx, defined, session, user, None, skipped).await
                 }
@@ -260,7 +332,12 @@ async fn completed(
     } else {
         user
     };
-    let session = AuthenticationSession {
+    Ok((without_action(session, alias), user))
+}
+
+/// `session` without `alias` pending or shown.
+fn without_action(session: AuthenticationSession, alias: &Alias) -> AuthenticationSession {
+    AuthenticationSession {
         required_actions: session
             .required_actions
             .into_iter()
@@ -272,8 +349,48 @@ async fn completed(
             .filter(|(key, _)| key != note::REQUIRED_ACTION)
             .collect(),
         ..session
-    };
-    Ok((session, user))
+    }
+}
+
+fn with_notes<'a>(
+    session: AuthenticationSession,
+    notes: impl IntoIterator<Item = (&'a str, String)>,
+) -> AuthenticationSession {
+    AuthenticationSession {
+        notes: session
+            .notes
+            .into_iter()
+            .chain(
+                notes
+                    .into_iter()
+                    .map(|(key, value)| (key.to_owned(), value)),
+            )
+            .collect(),
+        ..session
+    }
+}
+
+fn with_status(session: AuthenticationSession, status: ActionStatus) -> AuthenticationSession {
+    with_notes(session, [(note::ACTION_STATUS, status.as_str().to_owned())])
+}
+
+/// How the action the client asked for ended; an error unless it was taken up and ended.
+pub fn requested_action_status(session: &AuthenticationSession) -> Option<ActionStatus> {
+    session.request.action.as_ref().map(|_| {
+        match session.notes.get(note::ACTION_STATUS).map(String::as_str) {
+            Some(action_status::SUCCESS) => ActionStatus::Success,
+            Some(action_status::CANCELLED) => ActionStatus::Cancelled,
+            _ => ActionStatus::Error,
+        }
+    })
+}
+
+/// Whether the page `session` shows is that of the action its client asked for, which the
+/// user may cancel.
+pub fn requested_action_shown(session: &AuthenticationSession) -> bool {
+    session.request.action.as_ref().is_some_and(|requested| {
+        session.notes.get(note::REQUIRED_ACTION) == Some(&requested.alias.to_string())
+    })
 }
 
 fn showing(

@@ -19,6 +19,10 @@ pub struct ConfigureRecoveryCodes;
 
 #[async_trait]
 impl RequiredActionProvider for ConfigureRecoveryCodes {
+    fn initiated_by_applications(&self) -> bool {
+        true
+    }
+
     async fn challenge(&self, _: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
         offer(None)
     }

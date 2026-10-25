@@ -71,6 +71,7 @@ fn login_pages_link_to_the_flows_the_realm_offers() {
                 name: CORP,
                 url: CORP_LOGIN,
             }],
+            cancellable: false,
         },
         "en",
     );
@@ -170,4 +171,33 @@ fn info_and_confirmation_pages() {
     );
     assert!(confirm.contains(r#"name="key" value="a.b.c""#));
     assert!(confirm.contains("Continue in this browser?"));
+}
+
+const CANCEL_BUTTON: &str = r#"name="cancel-aia""#;
+
+#[test]
+fn actions_clients_asked_for_can_be_cancelled() {
+    let page = Page::UpdatePassword {
+        message: None,
+        violations: Vec::new(),
+    };
+    let asked = flow(
+        &page,
+        Links {
+            login: Some(LOGIN),
+            cancellable: true,
+            ..Links::default()
+        },
+        "en",
+    );
+    assert!(asked.contains(CANCEL_BUTTON), "{asked}");
+    let required = flow(
+        &page,
+        Links {
+            login: Some(LOGIN),
+            ..Links::default()
+        },
+        "en",
+    );
+    assert!(!required.contains(CANCEL_BUTTON));
 }

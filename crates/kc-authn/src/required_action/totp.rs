@@ -17,6 +17,10 @@ pub struct ConfigureTotp;
 
 #[async_trait]
 impl RequiredActionProvider for ConfigureTotp {
+    fn initiated_by_applications(&self) -> bool {
+        true
+    }
+
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
         let secret = match ctx.session.notes.get(note::TOTP_SECRET) {
             Some(secret) => Secret::new(secret.clone()),

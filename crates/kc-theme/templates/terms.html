@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import cancel_action %}
 {% block content %}
 <h2>{{ msg.termsTitle }}</h2>
 <p>{{ msg.termsText }}</p>
@@ -6,4 +7,5 @@
 <button type="submit" name="terms" value="accept">{{ msg.doAccept }}</button>
 <button type="submit" name="terms" value="decline">{{ msg.doDecline }}</button>
 </form>
+{{ cancel_action(links, action) }}
 {% endblock %}

@@ -6,7 +6,8 @@ use kc_authn::level::{Achievement, FlowLevels, SsoDecision};
 use kc_authn::vocabulary::{field, note as authn_note};
 use kc_authn::{
     ActionsResult, AuthError, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
-    Message, Notification, Page, Redirect, RequiredActions, Run,
+    Message, Notification, Page, Redirect, RequiredActions, Run, requested_action_shown,
+    requested_action_status,
 };
 use kc_broker::{Broker, broker_session, first_login, post_login};
 use kc_core::{Dispatch, EventPublisher};
@@ -146,6 +147,9 @@ pub struct Login {
     pub events: Vec<Dispatch>,
     /// E-mails to send after the transaction committed.
     pub mails: Vec<Mail>,
+    /// The page shows the action the client asked for (`kc_action`), which the user may
+    /// cancel.
+    pub cancellable: bool,
 }
 
 impl Login {
@@ -160,6 +164,7 @@ impl Login {
             cookies: Cookies::default(),
             events: Vec::new(),
             mails: Vec::new(),
+            cancellable: false,
         }
     }
 
@@ -534,6 +539,7 @@ impl LoginService {
             },
             events: vec![event],
             mails: Vec::new(),
+            cancellable: false,
         })
     }
 
@@ -978,10 +984,13 @@ impl LoginService {
         let outgoing = self
             .outgoing(browser, client, &session, notifications)
             .await?;
-        Ok(Login::shown(Outcome::Page {
-            page,
-            session: session.id,
-        })
+        Ok(Login {
+            cancellable: requested_action_shown(&session),
+            ..Login::shown(Outcome::Page {
+                page,
+                session: session.id,
+            })
+        }
         .with_event(event)
         .with_outgoing(outgoing))
     }
@@ -1013,12 +1022,23 @@ impl LoginService {
                 None,
             )
             .await?;
+        let action = session
+            .request
+            .action
+            .as_ref()
+            .zip(requested_action_status(session));
+        let reported = action.map_or_else(Vec::new, |(action, status)| {
+            vec![
+                (param::ACTION, action.alias.to_string()),
+                (param::ACTION_STATUS, status.as_str().to_owned()),
+            ]
+        });
         Ok(Login {
-            outcome: Outcome::Respond(
-                completed
-                    .target
-                    .success(browser.issuer.url, completed.code.expose()),
-            ),
+            outcome: Outcome::Respond(completed.target.success_with(
+                browser.issuer.url,
+                completed.code.expose(),
+                reported,
+            )),
             cookies: Cookies {
                 binding: None,
                 identity: Some(identity),
@@ -1026,6 +1046,7 @@ impl LoginService {
             },
             events: vec![event],
             mails: Vec::new(),
+            cancellable: false,
         })
     }
 }

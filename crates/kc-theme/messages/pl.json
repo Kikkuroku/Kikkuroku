@@ -5,6 +5,7 @@
   "doLogIn": "Zaloguj",
   "doSubmit": "Zatwierdź",
   "doContinue": "Dalej",
+  "doCancel": "Anuluj",
   "loginOtpTitle": "Uwierzytelnianie dwuskładnikowe",
   "loginOtpOneTime": "Kod jednorazowy",
   "updatePasswordTitle": "Zmień hasło",
