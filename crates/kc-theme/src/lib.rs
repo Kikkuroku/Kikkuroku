@@ -101,6 +101,17 @@ pub struct Links<'a> {
     pub identity_providers: &'a [ProviderLink<'a>],
     /// The page shows an action the client asked for, which the user may cancel.
     pub cancellable: bool,
+    /// The page in each locale the realm offers; empty unless it offers several.
+    pub locales: &'a [LocaleLink<'a>],
+}
+
+/// The page in another locale.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct LocaleLink<'a> {
+    pub tag: &'a str,
+    pub url: &'a str,
+    /// The page is shown in this locale.
+    pub current: bool,
 }
 
 /// A button of the login page signing in through an identity provider.

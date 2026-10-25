@@ -79,6 +79,8 @@ pub(crate) mod separator {
     pub(crate) const PORT: char = ':';
     pub(crate) const HOST_LABEL: char = '.';
     pub(crate) const SCHEME: &str = "://";
+    /// Between the pairs of a query.
+    pub(crate) const QUERY_PAIRS: &str = "&";
 }
 
 /// A realm-relative route: `/realms/{realm}` followed by `parts`.

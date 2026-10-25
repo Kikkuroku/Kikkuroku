@@ -8,10 +8,10 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
-use kc_model::realm::CredentialPolicies;
+use kc_model::realm::{CredentialPolicies, Localization};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Realm,
-    RealmId, Tenant, TenantId, User, UserId,
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, Locale, OidcSettings,
+    Realm, RealmId, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
@@ -554,4 +554,131 @@ async fn passkey_login_pages_allow_only_the_hashed_webauthn_script() {
     let plain = login(server().await).await;
     assert!(!plain.body.contains("<script>"));
     assert!(!script_policy(&plain));
+}
+
+const ENGLISH: &str = "en";
+const POLISH: &str = "pl";
+const POLISH_TITLE: &str = "Zaloguj się na swoje konto";
+const ENGLISH_TITLE: &str = "Sign in to your account";
+const LOCALE_COOKIE: &str = "KC_LOCALE=";
+const ESCAPED_SLASH: &str = "&#x2f;";
+const ESCAPED_AMPERSAND: &str = "&amp;";
+const HREF: &str = "href=\"";
+const ATTRIBUTE_END: char = '"';
+const SLASH: &str = "/";
+const AMPERSAND: &str = "&";
+const SPA: &str = "spa";
+const OPENID: &str = "openid";
+const COOKIE_SEPARATOR: &str = "; ";
+/// Where the switcher's link to a locale names it.
+const HREFLANG: &str = "hreflang=\"";
+/// The switcher's link to the locale the page is shown in.
+const CURRENT_ENGLISH: &str = "aria-current=\"true\">English";
+
+fn localized(realm: Realm) -> Realm {
+    Realm {
+        localization: Some(Localization::new(
+            Locale::parse(ENGLISH).unwrap(),
+            [Locale::parse(POLISH).unwrap()],
+        )),
+        ..realm
+    }
+}
+
+fn login_query(extra: &[(&str, &str)]) -> String {
+    let challenge = s256_challenge(VERIFIER);
+    encoded(
+        &[
+            (param::CLIENT_ID, SPA),
+            (param::RESPONSE_TYPE, response_type::CODE),
+            (param::REDIRECT_URI, REDIRECT_URI),
+            (param::SCOPE, OPENID),
+            (param::CODE_CHALLENGE, challenge.as_str()),
+            (param::CODE_CHALLENGE_METHOD, pkce::S256),
+        ]
+        .into_iter()
+        .chain(extra.iter().copied())
+        .collect::<Vec<_>>(),
+    )
+}
+
+/// The link of the locale switcher to `tag`, as a request path.
+fn switch_to(html: &str, tag: &str) -> String {
+    let marker = [HREFLANG, tag].concat();
+    let before = &html[..html.find(&marker).expect("a link to the locale")];
+    let href = &before[before.rfind(HREF).unwrap() + HREF.len()..];
+    let url = href[..href.find(ATTRIBUTE_END).unwrap()]
+        .replace(ESCAPED_SLASH, SLASH)
+        .replace(ESCAPED_AMPERSAND, AMPERSAND);
+    let url = Url::parse(&url).unwrap();
+    url[url::Position::BeforePath..].to_owned()
+}
+
+#[tokio::test]
+async fn users_pick_the_locale_of_the_login_pages() {
+    let app = server_with(localized).await;
+    let picked = send(
+        &app,
+        Request::get(format!(
+            "{PROTOCOL}/auth?{}",
+            login_query(&[(param::LOCALE, POLISH)])
+        ))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(picked.status, StatusCode::OK);
+    assert!(picked.body.contains(POLISH_TITLE), "{}", picked.body);
+    let jar = cookies(&picked);
+    assert!(jar.iter().any(|cookie| cookie.starts_with(LOCALE_COOKIE)));
+
+    let english = send(
+        &app,
+        Request::get(switch_to(&picked.body, ENGLISH))
+            .header(COOKIE, jar.join(COOKIE_SEPARATOR))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(english.status, StatusCode::OK, "{}", english.body);
+    assert!(english.body.contains(ENGLISH_TITLE), "{}", english.body);
+    assert!(english.body.contains(CURRENT_ENGLISH));
+
+    let asked = send(
+        &app,
+        Request::get(format!(
+            "{PROTOCOL}/auth?{}",
+            login_query(&[(param::UI_LOCALES, POLISH)])
+        ))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert!(
+        asked.body.contains(POLISH_TITLE),
+        "the client asked for Polish"
+    );
+    assert!(
+        !cookies(&asked)
+            .iter()
+            .any(|cookie| cookie.starts_with(LOCALE_COOKIE)),
+        "only picked locales are remembered"
+    );
+
+    let unlocalized = server().await;
+    let ignored = send(
+        &unlocalized,
+        Request::get(format!(
+            "{PROTOCOL}/auth?{}",
+            login_query(&[(param::LOCALE, POLISH)])
+        ))
+        .body(Body::empty())
+        .unwrap(),
+    )
+    .await;
+    assert!(ignored.body.contains(ENGLISH_TITLE));
+    assert!(
+        !ignored.body.contains(HREFLANG),
+        "no switcher without localization"
+    );
 }

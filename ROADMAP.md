@@ -206,8 +206,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] `RequiredActionProvider` trait + registry: triggers, challenge, process; order and
       enablement from the realm's `RequiredAction`s; runs between flow success and code issuance
 - [x] Required actions: `update-password`, `configure-totp`
-- [ ] Required actions: `terms-and-conditions`, `update-profile`, `update-locale`
-      *(`terms-and-conditions` and `update-profile` done)*
+- [x] Required actions: `terms-and-conditions`, `update-profile`, `update-locale`
 - [x] Required actions: `delete-credential`, `delete-account` (application-initiated only,
       role-gated)
 - [x] Application-initiated actions: own request parameter runs one required action for a
@@ -264,9 +263,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       TOTP (server-side QR code as SVG)
 - [ ] Pages: update password, update profile, terms, consent, logout confirmation, error/info,
       "try another way" *(logout confirmation and the front-channel logout page done)*
-- [ ] i18n: catalogs (English + one more locale), pure locale resolution (`ui_locales` → user
-      locale → cookie → `Accept-Language` → realm default), `LocalizedTexts` overrides,
-      locale switcher
+- [x] i18n: catalogs (English + one more locale), pure locale resolution (picked locale → user
+      locale → `ui_locales` → cookie → `Accept-Language` → realm default, as in Keycloak),
+      `LocalizedTexts` overrides, locale switcher
 - [x] No-JS baseline and accessibility: labels, `autocomplete` tokens (`username`,
       `current-password`, `one-time-code`, `new-password`)
 

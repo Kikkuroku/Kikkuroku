@@ -72,6 +72,7 @@ fn login_pages_link_to_the_flows_the_realm_offers() {
                 url: CORP_LOGIN,
             }],
             cancellable: false,
+            locales: &[],
         },
         "en",
     );

@@ -85,6 +85,7 @@ async fn answers_from_another_browser_are_refused() {
         binding: Some(Secret::new("not-the-browser")),
         identity: None,
         restart: None,
+        locale: None,
     };
     let refused = f.answer(&stranger, &started, PASSWORD).await;
     assert_eq!(refused.outcome, Outcome::Error(Message::SessionExpired));

@@ -1,5 +1,6 @@
 mod delete_account;
 mod delete_credential;
+mod locale;
 mod password;
 mod profile;
 mod recovery_codes;
@@ -23,6 +24,7 @@ use kc_model::{
 
 pub use self::delete_account::DeleteAccount;
 pub use self::delete_credential::DeleteCredential;
+pub use self::locale::UpdateLocale;
 pub use self::password::UpdatePassword;
 pub(crate) use self::password::{
     PasswordProblem, confirmed_password, hash as hash_password, store_password,
@@ -139,9 +141,9 @@ impl ActionOutcome {
 /// Something the user has to do before the login completes.
 #[async_trait]
 pub trait RequiredActionProvider: Send + Sync {
-    /// Whether the action is due for `user` without anybody asking for it, e.g. because of a
-    /// realm setting.
-    fn triggered(&self, _realm: &Realm, _user: &User) -> bool {
+    /// Whether the action is due for `user` in the login `session` without anybody asking for
+    /// it, e.g. because of a realm setting.
+    fn triggered(&self, _realm: &Realm, _session: &AuthenticationSession, _user: &User) -> bool {
         false
     }
 
@@ -277,6 +279,7 @@ impl RequiredActions {
             )
             .with(id(required_action::DELETE_ACCOUNT), Arc::new(DeleteAccount))
             .with(id(required_action::UPDATE_PROFILE), Arc::new(UpdateProfile))
+            .with(id(required_action::UPDATE_LOCALE), Arc::new(UpdateLocale))
     }
 
     #[must_use]
@@ -366,7 +369,7 @@ impl RequiredActions {
                 .filter(|(action, provider)| {
                     user.required_actions.contains(&action.alias)
                         || session.required_actions.contains(&action.alias)
-                        || provider.triggered(ctx.realm, &user)
+                        || provider.triggered(ctx.realm, &session, &user)
                 })
                 .min_by_key(|(action, _)| action.priority);
             let Some((action, provider)) = pending else {

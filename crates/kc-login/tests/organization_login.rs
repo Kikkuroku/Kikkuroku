@@ -140,6 +140,7 @@ impl Fixture {
             binding: jar.binding.as_ref(),
             identity: None,
             restart: None,
+            locale: None,
         })
         .await;
         tx.commit().await.unwrap();

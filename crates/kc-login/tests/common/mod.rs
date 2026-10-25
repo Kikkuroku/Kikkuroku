@@ -9,8 +9,8 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Outcome};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Realm,
-    RealmId, Secret, Tenant, TenantId, User, UserId,
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, Locale, OidcSettings,
+    Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::grant::{GrantContext, TokenEndpoint};
@@ -41,6 +41,8 @@ pub(crate) struct Jar {
     pub(crate) binding: Option<Secret>,
     pub(crate) identity: Option<String>,
     pub(crate) restart: Option<String>,
+    /// The locale picked on the next request (`kc_locale`).
+    pub(crate) locale: Option<Locale>,
 }
 
 impl Jar {
@@ -59,6 +61,15 @@ impl Jar {
                 .as_ref()
                 .map(|restart| restart.value.clone())
                 .or(self.restart),
+            locale: None,
+        }
+    }
+
+    /// The browser picking `locale` on its next request.
+    pub(crate) fn picking(self, locale: &str) -> Self {
+        Self {
+            locale: Some(Locale::parse(locale).unwrap()),
+            ..self
         }
     }
 }
@@ -209,6 +220,7 @@ impl Fixture {
             binding: jar.binding.as_ref(),
             identity: jar.identity.as_deref(),
             restart: jar.restart.as_deref(),
+            locale: jar.locale.as_ref(),
         })
         .await;
         tx.commit().await.unwrap();

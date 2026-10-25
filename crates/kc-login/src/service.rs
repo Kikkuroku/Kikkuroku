@@ -14,11 +14,12 @@ use kc_broker::{Broker, broker_session, first_login, post_login};
 use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
+use kc_model::vocabulary::attribute;
 use kc_model::{
     AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
-    ClientScope, EventId, EventKind, LoginEvent, Prompt, Realm, Secret, SecretHash, StringMap,
-    Timestamp, User, UserId, UserSession, UserSessionId,
+    ClientScope, EventId, EventKind, Locale, LoginEvent, Prompt, Realm, Secret, SecretHash,
+    StringMap, Timestamp, User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -55,6 +56,8 @@ pub struct Browser<'a> {
     pub identity: Option<&'a str>,
     /// The browser's restart cookie.
     pub restart: Option<&'a str>,
+    /// The locale the user picked on this request (`kc_locale`), one the realm supports.
+    pub locale: Option<&'a Locale>,
 }
 
 impl Browser<'_> {
@@ -151,6 +154,11 @@ pub struct Login {
     /// The page shows the action the client asked for (`kc_action`), which the user may
     /// cancel.
     pub cancellable: bool,
+    /// The locales the page prefers, most preferred first: the one the user picked during the
+    /// login, their profile's, then those the client asked for (`ui_locales`).
+    pub locales: Vec<Locale>,
+    /// The flow the page belongs to.
+    pub flow: Option<LoginFlow>,
 }
 
 impl Login {
@@ -166,6 +174,8 @@ impl Login {
             events: Vec::new(),
             mails: Vec::new(),
             cancellable: false,
+            locales: Vec::new(),
+            flow: None,
         }
     }
 
@@ -577,6 +587,8 @@ impl LoginService {
             events: vec![event],
             mails: Vec::new(),
             cancellable: false,
+            locales: Vec::new(),
+            flow: None,
         })
     }
 
@@ -1076,6 +1088,10 @@ impl LoginService {
         page: Page,
         notifications: Vec<Notification>,
     ) -> LoginResult<Login> {
+        let session = match browser.locale {
+            Some(locale) => with_value(session, authn_note::LOCALE, locale.as_str()),
+            None => session,
+        };
         let session = browser.tx.authentication_sessions().update(session).await?;
         let event = match rejection(&page) {
             Some(error) => Some(self.failed(browser, client, session.user_id, error).await?),
@@ -1086,6 +1102,8 @@ impl LoginService {
             .await?;
         Ok(Login {
             cancellable: requested_action_shown(&session),
+            locales: preferred_locales(browser, &session).await?,
+            flow: Some(LoginFlow::of(&session)),
             ..Login::shown(Outcome::Page {
                 page,
                 session: session.id,
@@ -1147,6 +1165,8 @@ impl LoginService {
             events: vec![event],
             mails: Vec::new(),
             cancellable: false,
+            locales: Vec::new(),
+            flow: None,
         })
     }
 }
@@ -1368,12 +1388,30 @@ pub(crate) fn with_value(
 }
 
 pub(crate) fn with_note(session: AuthenticationSession, key: &str) -> AuthenticationSession {
-    AuthenticationSession {
-        notes: session
-            .notes
-            .into_iter()
-            .chain([(key.to_owned(), note::SET.to_owned())])
-            .collect(),
-        ..session
-    }
+    with_value(session, key, note::SET)
+}
+
+/// The locales the pages of `session` prefer, most preferred first: the one the user picked
+/// during the login, their profile's, then those the client asked for (`ui_locales`).
+async fn preferred_locales(
+    browser: Browser<'_>,
+    session: &AuthenticationSession,
+) -> LoginResult<Vec<Locale>> {
+    let picked = session
+        .notes
+        .get(authn_note::LOCALE)
+        .and_then(|tag| Locale::parse(tag).ok());
+    let user = match session.user_id {
+        Some(id) => browser.tx.users().get(browser.realm.context(), id).await?,
+        None => None,
+    };
+    let profile = user
+        .as_ref()
+        .and_then(|user| user.attribute(attribute::LOCALE))
+        .and_then(|tag| Locale::parse(tag).ok());
+    Ok(picked
+        .into_iter()
+        .chain(profile)
+        .chain(session.request.ui_locales.iter().cloned())
+        .collect())
 }
