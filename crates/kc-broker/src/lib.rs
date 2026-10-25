@@ -27,7 +27,8 @@ pub use first_login::{
 pub use http::{HttpClient, HttpRequest, HttpResponse, NoHttp};
 pub use identity::BrokeredIdentity;
 pub use login::{
-    LoginState, PendingLogin, broker_session, take_pending_login, with_broker_session,
+    LoginState, PendingLogin, broker_session, post_login, take_pending_login, with_broker_session,
+    with_post_login, without_post_login,
 };
 pub use mapper::{CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase};
 pub use preset::{PresetClient, PresetError, PresetParameter, Presets, ProviderPreset};

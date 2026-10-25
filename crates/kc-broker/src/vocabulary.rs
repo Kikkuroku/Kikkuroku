@@ -17,6 +17,8 @@ pub mod note {
     pub const PENDING_LOGIN: &str = "broker-login";
     /// The first broker login of an identity no account is linked to yet.
     pub const FIRST_LOGIN: &str = "broker-first-login";
+    /// The provider whose post broker login flow the signed-in user goes through.
+    pub const POST_LOGIN: &str = "broker-post-login";
     /// The provider session the user session will come from.
     pub const BROKER_SESSION: &str = "broker-session";
 }

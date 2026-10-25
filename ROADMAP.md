@@ -544,8 +544,8 @@ Needs: M7; M12 for credential management.
 Goal: users sign in through external OpenID Providers and OAuth 2.0 social providers, with
 first broker login, account linking and IdP mappers. SAML IdPs follow in M19.
 Needs: M7, M8, M11 (e-mail verification for linking), M12 (linked accounts).
-In progress: OIDC and OAuth 2.0 connectors, IdP mappers and the first broker login flow are in;
-post broker login, linking from applications and logout follow.
+In progress: OIDC and OAuth 2.0 connectors, IdP mappers, the first and post broker login flows
+are in; linking from applications and logout follow.
 
 **Model / storage**
 - [x] Typed IdP configuration replacing the config map (M1 deferred): OIDC kind, client
@@ -570,7 +570,7 @@ post broker login, linking from applications and logout follow.
 - [x] First broker login as a configurable flow (blueprint): review profile, confirm-link page,
       verify by e-mail
 - [x] Trusted e-mail auto-linking (only with the IdP's `email_verified`)
-- [ ] Post-broker-login flow
+- [x] Post-broker-login flow
 - [ ] Linking via the `idp-link` application-initiated action; unlinking
 
 **HTTP / UI**

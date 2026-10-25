@@ -2,7 +2,8 @@ use kc_authn::vocabulary::note as authn_note;
 use kc_authn::{Failure, Message};
 use kc_broker::{
     Arrival, BrokerContext, BrokerError, BrokeredIdentity, FirstLogin, LoginState, Refusal,
-    take_pending_login, with_broker_session, with_first_login, without_first_login,
+    first_login, post_login, take_pending_login, with_broker_session, with_first_login,
+    with_post_login, without_first_login, without_post_login,
 };
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
@@ -10,7 +11,7 @@ use kc_model::{
 };
 use kc_oidc::Params;
 
-use crate::error::LoginResult;
+use crate::error::{LoginError, LoginResult};
 use crate::identity::sso_session;
 use crate::membership;
 use crate::service::{Browser, Login, LoginService, Outcome, failure_code, with_note};
@@ -104,7 +105,7 @@ impl LoginService {
         {
             Arrival::SignedIn(user) => {
                 membership::join_through(browser, &provider, &user).await?;
-                let session = signed_in(session, &user, &identity, browser.issuer.now)?;
+                let session = arrived(session, &provider, &user, &identity, browser.issuer.now)?;
                 Box::pin(self.proceed(browser, &client, session, sso, None)).await
             }
             Arrival::FirstLogin(first) => {
@@ -113,6 +114,47 @@ impl LoginService {
             }
             Arrival::Refused(refusal) => self.refused(browser, &client, &session, refusal).await,
         }
+    }
+
+    /// The post broker login flow of the provider `alias`.
+    pub(crate) async fn post_broker_login_flow(
+        &self,
+        browser: Browser<'_>,
+        alias: &Alias,
+    ) -> LoginResult<AuthenticationFlow> {
+        let bound = provider(browser, alias)
+            .await?
+            .and_then(|provider| provider.post_broker_login_flow);
+        match bound {
+            Some(id) => {
+                browser
+                    .tx
+                    .authentication_flows()
+                    .get(browser.realm.context(), id)
+                    .await?
+            }
+            None => None,
+        }
+        .ok_or_else(|| LoginError::internal("the provider lacks its post broker login flow"))
+    }
+
+    /// Ends the post broker login flow of `session`, which `user` passed; it must not have
+    /// identified anybody else.
+    pub(crate) async fn complete_post_login(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        user: User,
+    ) -> LoginResult<Result<(AuthenticationSession, User), Login>> {
+        if session.user_id != Some(user.id) {
+            return self
+                .fail(browser, client, session, Failure::NotAuthenticated)
+                .await
+                .map(Err);
+        }
+        let session = ready(without_post_login(session), browser.issuer.now);
+        Ok(Ok((session, user)))
     }
 
     /// The first broker login flow for identities of the provider `alias`: the provider's,
@@ -157,8 +199,9 @@ impl LoginService {
         {
             Ok(user) => {
                 membership::join_through(browser, &provider, &user).await?;
-                let session = signed_in(
+                let session = arrived(
                     without_first_login(session),
+                    &provider,
                     &user,
                     &first.identity,
                     browser.issuer.now,
@@ -240,24 +283,62 @@ fn context(browser: Browser<'_>) -> BrokerContext<'_> {
     }
 }
 
-/// `session` authenticated as `user` through the identity's provider at `now`, ready for
-/// required actions. The provider's authentication counts as the first level.
-fn signed_in(
+/// The brokering flow a session runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Brokering {
+    /// The first broker login flow, for an identity no account is linked to yet.
+    FirstLogin(Box<FirstLogin>),
+    /// The post broker login flow of the provider, for the user it signed in.
+    PostLogin(Alias),
+}
+
+impl Brokering {
+    pub(crate) fn of(session: &AuthenticationSession) -> Option<Self> {
+        first_login(session)
+            .map(|first| Self::FirstLogin(Box::new(first)))
+            .or_else(|| post_login(session).map(Self::PostLogin))
+    }
+}
+
+/// `session` authenticated as `user` through `provider` at `now`: on to the provider's post
+/// broker login flow when it has one, else ready for required actions.
+fn arrived(
     session: AuthenticationSession,
+    provider: &IdentityProvider,
     user: &User,
     identity: &BrokeredIdentity,
     now: Timestamp,
 ) -> LoginResult<AuthenticationSession> {
+    let session = with_broker_session(
+        AuthenticationSession {
+            user_id: Some(user.id),
+            ..session
+        },
+        &identity.broker_session(),
+    )?;
+    Ok(match provider.post_broker_login_flow {
+        Some(_) => with_post_login(
+            AuthenticationSession {
+                progress: FlowProgress::default(),
+                ..session
+            },
+            &provider.alias,
+        )?,
+        None => ready(session, now),
+    })
+}
+
+/// `session` ready for required actions; the provider's authentication counts as the first
+/// level.
+fn ready(session: AuthenticationSession, now: Timestamp) -> AuthenticationSession {
     let session = with_note(session, note::ACTIONS_PHASE);
-    let session = AuthenticationSession {
-        user_id: Some(user.id),
+    AuthenticationSession {
         assurance: session
             .assurance
             .clone()
             .with_level(AuthenticationLevel::AUTHENTICATED, now),
         ..session
-    };
-    Ok(with_broker_session(session, &identity.broker_session())?)
+    }
 }
 
 /// `session` starting the first broker login flow: no progress, no user, nothing proved.
