@@ -709,12 +709,13 @@ impl FlowLinks {
             .collect()
     }
 
-    fn view<'a>(&'a self, buttons: &'a [ProviderLink<'a>]) -> Links<'a> {
+    fn view<'a>(&'a self, buttons: &'a [ProviderLink<'a>], cancellable: bool) -> Links<'a> {
         Links {
             login: Some(&self.login),
             registration: self.registration.as_deref(),
             reset_credentials: self.reset_credentials.as_deref(),
             identity_providers: buttons,
+            cancellable,
         }
     }
 }
@@ -832,7 +833,7 @@ fn render(
                 View::Flow {
                     page: shown,
                     action: &action,
-                    links: links.view(&buttons),
+                    links: links.view(&buttons, login.cancellable),
                 },
             )
         }

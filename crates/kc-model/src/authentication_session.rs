@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::str::FromStr;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,8 @@ use crate::credential::CredentialKind;
 use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantId, UserId};
 use crate::names::{Alias, Locale};
 use crate::secret::SecretHash;
-use crate::{StringMap, Timestamp, serde_util};
+use crate::vocabulary::{action_status, separator};
+use crate::{StringMap, Timestamp, ValidationError, serde_util};
 
 /// A login in progress: one authorization request in one browser, until it yields an
 /// authorization code or expires. Storage treats it as missing once `expires_at` passed.
@@ -107,6 +109,55 @@ pub struct AuthorizationRequest {
     pub ui_locales: Vec<Locale>,
     /// The identity provider to sign in with (`kc_idp_hint`).
     pub idp_hint: Option<Alias>,
+    /// The required action the client asks the signed-in user to go through (`kc_action`).
+    #[serde(default)]
+    pub action: Option<RequestedAction>,
+}
+
+/// A required action a client asks for (an application-initiated action): `kc_action=alias`,
+/// or `kc_action=alias:parameter` for actions that take one (e.g. the identity provider to
+/// link).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct RequestedAction {
+    pub alias: Alias,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameter: Option<String>,
+}
+
+impl FromStr for RequestedAction {
+    type Err = ValidationError;
+
+    fn from_str(raw: &str) -> Result<Self, Self::Err> {
+        let (alias, parameter) = match raw.split_once(separator::ACTION_PARAMETER) {
+            Some((alias, parameter)) => (alias, Some(parameter.to_owned())),
+            None => (raw, None),
+        };
+        Ok(Self {
+            alias: Alias::parse(alias)?,
+            parameter: parameter.filter(|parameter| !parameter.is_empty()),
+        })
+    }
+}
+
+/// How an application-initiated action ended, as the client is told (`kc_action_status`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionStatus {
+    Success,
+    /// The user declined it.
+    Cancelled,
+    /// It cannot run: unknown, disabled, not for applications to ask for, or not applicable.
+    Error,
+}
+
+impl ActionStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => action_status::SUCCESS,
+            Self::Cancelled => action_status::CANCELLED,
+            Self::Error => action_status::ERROR,
+        }
+    }
 }
 
 impl AuthorizationRequest {
@@ -125,6 +176,7 @@ impl AuthorizationRequest {
             acr: RequestedAcr::Unspecified,
             ui_locales: Vec::new(),
             idp_hint: None,
+            action: None,
         }
     }
 }

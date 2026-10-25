@@ -247,6 +247,7 @@ async fn join(service: &LoginService, ready: Ready<'_>, invited: &Invited) -> Lo
         },
         events,
         mails: Vec::new(),
+        cancellable: false,
     })
 }
 

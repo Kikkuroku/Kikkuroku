@@ -38,6 +38,8 @@ pub mod field {
     pub const RECOVERY_CODE: &str = "recoveryCodeInput";
     /// Checked ([`CHECKED`]) once the user saved new recovery codes.
     pub const RECOVERY_CODES_SAVED: &str = "recoveryCodesSaved";
+    /// Present when the user cancels an action the client asked for.
+    pub const CANCEL_ACTION: &str = "cancel-aia";
 }
 
 /// Message keys, as in Keycloak's message bundles.
@@ -91,11 +93,19 @@ pub mod note {
     pub const USERNAME_HINT: &str = "username-hint";
     /// The alias of the organization the authorization request names.
     pub const ORGANIZATION_HINT: &str = "organization-hint";
+    /// Set once the action the client asked for (`kc_action`) was taken up.
+    pub const ACTION_REQUESTED: &str = "action-requested";
+    /// How the action the client asked for ended (`ActionStatus`).
+    pub const ACTION_STATUS: &str = "action-status";
 }
 
 /// Name the id of the user a registration creates is derived under from its authentication
 /// session.
 pub(crate) const REGISTERED_USER: &str = "registered-user";
+
+/// How recently users must have authenticated for an application-initiated action to run on
+/// their single sign-on session; older sessions authenticate again.
+pub const ACTION_MAX_AUTH_AGE: std::time::Duration = kc_model::duration::seconds(300);
 
 /// Between the transports of a WebAuthn response.
 pub const TRANSPORTS_SEPARATOR: char = ',';

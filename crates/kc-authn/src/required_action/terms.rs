@@ -12,6 +12,10 @@ pub struct TermsAndConditions;
 
 #[async_trait]
 impl RequiredActionProvider for TermsAndConditions {
+    fn initiated_by_applications(&self) -> bool {
+        true
+    }
+
     async fn challenge(&self, _: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
         Ok(ActionOutcome::page(Page::Terms))
     }

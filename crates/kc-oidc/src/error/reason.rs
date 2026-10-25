@@ -48,6 +48,8 @@ pub enum Reason {
     UnmetAuthenticationRequirements,
 
     InvalidIdTokenHint,
+    /// `kc_action` names no action, or comes with `prompt=none`.
+    InvalidAction,
     /// A back-channel logout request from an identity provider that the realm does not take.
     InvalidLogoutToken,
     LogoutClientMismatch,
@@ -124,6 +126,7 @@ impl Reason {
             | Self::UnsupportedTokenType
             | Self::InvalidSubjectToken
             | Self::InvalidIdTokenHint
+            | Self::InvalidAction
             | Self::InvalidLogoutToken
             | Self::LogoutClientMismatch
             | Self::PostLogoutRedirectWithoutClient
@@ -247,6 +250,7 @@ impl fmt::Display for Reason {
                 f.write_str("the requested level of authentication cannot be reached")
             }
             Self::InvalidIdTokenHint => f.write_str("invalid id_token_hint"),
+            Self::InvalidAction => f.write_str("invalid kc_action"),
             Self::InvalidLogoutToken => f.write_str("invalid logout_token"),
             Self::LogoutClientMismatch => {
                 f.write_str("client_id differs from the client the ID token was issued to")

@@ -81,6 +81,10 @@ impl RegisterWebAuthn {
 
 #[async_trait]
 impl RequiredActionProvider for RegisterWebAuthn {
+    fn initiated_by_applications(&self) -> bool {
+        true
+    }
+
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
         self.page(ctx, None).await
     }

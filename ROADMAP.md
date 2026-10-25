@@ -209,7 +209,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [ ] Required actions: `terms-and-conditions`, `update-profile`, `update-locale`
 - [ ] Required actions: `delete-credential`, `delete-account` (application-initiated only,
       role-gated)
-- [ ] Application-initiated actions: own request parameter runs one required action for a
+- [x] Application-initiated actions: own request parameter runs one required action for a
       signed-in user and reports its status to the client
 - [x] Consent: scopes needing consent (`consent_required`, `ConsentScreen`, stored
       `UserConsent`), `prompt=consent`, denial → `access_denied`, grant persisted
