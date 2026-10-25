@@ -9,6 +9,8 @@ pub(crate) mod param {
     pub(crate) const TENANT: &str = "tenant";
     pub(crate) const REALM: &str = "realm";
     pub(crate) const ALIAS: &str = "alias";
+    pub(crate) const SESSION: &str = "session";
+    pub(crate) const STEP: &str = "step";
 }
 
 /// The admin API's OpenAPI document, its Swagger UI and the JSON Schema of realm documents,
@@ -57,12 +59,17 @@ pub(crate) const LOGIN_ACTIONS: &str = "/login-actions";
 
 /// Relative to [`LOGIN_ACTIONS`].
 pub(crate) mod login_actions {
-    pub(crate) const AUTHENTICATE: &str = "/authenticate";
     /// Confirms an RP-initiated logout.
     pub(crate) const LOGOUT: &str = "/logout";
+    /// An authentication session: its current page.
+    pub(crate) const SESSION_SEGMENT: &str = "/{session}";
+    /// Relative to [`SESSION_SEGMENT`]: answers to the session's page `{step}`.
+    pub(crate) const STEP_SEGMENT: &str = "/{step}";
+    /// Relative to [`SESSION_SEGMENT`]: the flows a session switches to.
+    pub(crate) const AUTHENTICATE: &str = "/authenticate";
     pub(crate) const REGISTRATION: &str = "/registration";
     pub(crate) const RESET_CREDENTIALS: &str = "/reset-credentials";
-    /// Query parameter naming the authentication session.
+    /// Query parameter naming the authentication session of a provider's login button.
     pub(crate) const SESSION: &str = "session";
 }
 
@@ -79,11 +86,19 @@ pub(crate) mod separator {
     pub(crate) const PORT: char = ':';
     pub(crate) const HOST_LABEL: char = '.';
     pub(crate) const SCHEME: &str = "://";
-    /// Between the pairs of a query.
-    pub(crate) const QUERY_PAIRS: &str = "&";
 }
 
 /// A realm-relative route: `/realms/{realm}` followed by `parts`.
 pub(crate) fn realm_route(parts: &[&str]) -> String {
     [REALM_SCOPE].iter().chain(parts).copied().collect()
+}
+
+/// A route of an authentication session: its login actions followed by `parts`.
+pub(crate) fn session_route(parts: &[&str]) -> String {
+    realm_route(
+        &[LOGIN_ACTIONS, login_actions::SESSION_SEGMENT]
+            .into_iter()
+            .chain(parts.iter().copied())
+            .collect::<Vec<_>>(),
+    )
 }

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert %}
+{% from "macros.html" import alert, form_token %}
 {% block content %}
 <h2>{{ msg.recoveryCodeTitle }}</h2>
 {{ alert(page.message) }}
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 <label for="recoveryCodeInput">{{ msg.recoveryCodePrompt }}</label>
 <input id="recoveryCodeInput" name="recoveryCodeInput" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" autofocus required>
 <button type="submit">{{ msg.doLogIn }}</button>

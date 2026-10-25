@@ -13,6 +13,7 @@ mod membership;
 mod question;
 mod restart;
 mod service;
+mod step;
 mod upstream;
 pub mod vocabulary;
 
@@ -23,4 +24,5 @@ pub use logout::{Logout, LogoutConfirmation, LogoutOutcome};
 pub use mail::{Mail, MailKind};
 pub use restart::RestartToken;
 pub use service::{Browser, Cookies, Identity, Login, LoginService, Outcome};
+pub use step::{FormToken, Posted, Step};
 pub use upstream::{BackchannelLogout, BrokerLogoutState};

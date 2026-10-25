@@ -44,7 +44,7 @@ use crate::jobs::FollowsInvalidations;
 pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
 pub use crate::management::management_app;
-use crate::paths::{DISCOVERY, OIDC, realm_route};
+use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
 use crate::routes::{cors, login, logout, oidc};
 pub use crate::state::{AppState, OidcServices};
@@ -87,19 +87,21 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             &protocol(paths::oidc::AUTH),
             get(login::authorize_get).post(login::authorize_post),
         )
+        .route(&session_route(&[]), get(login::current))
         .route(
-            &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::AUTHENTICATE]),
-            get(login::login_form).post(login::authenticate),
+            &session_route(&[paths::login_actions::STEP_SEGMENT]),
+            post(login::authenticate),
         )
         .route(
-            &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::REGISTRATION]),
+            &session_route(&[paths::login_actions::AUTHENTICATE]),
+            get(login::login_form),
+        )
+        .route(
+            &session_route(&[paths::login_actions::REGISTRATION]),
             get(login::registration),
         )
         .route(
-            &realm_route(&[
-                paths::LOGIN_ACTIONS,
-                paths::login_actions::RESET_CREDENTIALS,
-            ]),
+            &session_route(&[paths::login_actions::RESET_CREDENTIALS]),
             get(login::reset_credentials),
         )
         .route(

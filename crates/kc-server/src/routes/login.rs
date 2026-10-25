@@ -17,8 +17,8 @@ use kc_broker::vocabulary::path as broker_path;
 use kc_core::Dispatch;
 use kc_crypto::{KeyRing, random_token};
 use kc_login::headless::HeadlessStep;
-use kc_login::vocabulary::link;
-use kc_login::{Browser, Cookies, Login, LoginFlow, Outcome};
+use kc_login::vocabulary::{field as login_field, link};
+use kc_login::{Browser, Cookies, FormToken, Login, LoginFlow, Outcome, Posted, Step};
 use kc_model::{
     Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Realm, Secret,
     StringMap, Timestamp,
@@ -130,16 +130,16 @@ impl Site {
         Url::parse(&self.issuer).ok()
     }
 
-    /// The request comes from the realm's own pages, or does not say where from. An opaque
-    /// `Origin` (sent when the referrer policy hides it) is trusted only when the browser's fetch
-    /// metadata says the request is same-origin.
+    /// The request comes from the realm's own pages, or says nothing about where it comes from
+    /// (neither `Origin` nor fetch metadata, as from clients other than browsers). Without an
+    /// `Origin`, or with an opaque one (sent when the referrer policy hides it), it counts only
+    /// when the browser's fetch metadata says the request is same-origin.
     pub(super) fn same_origin(&self, headers: &HeaderMap) -> bool {
         let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+        let site = header(fetch_metadata::SITE);
         match header(ORIGIN.as_str()) {
-            None => true,
-            Some(fetch_metadata::OPAQUE_ORIGIN) => {
-                header(fetch_metadata::SITE) == Some(fetch_metadata::SAME_ORIGIN)
-            }
+            None if site.is_none() => true,
+            None | Some(fetch_metadata::OPAQUE_ORIGIN) => site == Some(fetch_metadata::SAME_ORIGIN),
             Some(origin) => self
                 .url()
                 .is_some_and(|url| url.origin().ascii_serialization() == origin),
@@ -151,39 +151,30 @@ impl Site {
         [self.issuer.as_str(), LOGIN_ACTIONS, login_actions::LOGOUT].concat()
     }
 
-    /// The login action at `path` for `session`.
-    fn login_action(&self, path: &str, session: AuthenticationSessionId) -> String {
-        let query = form_urlencoded::Serializer::new(String::new())
-            .append_pair(login_actions::SESSION, &session.to_string())
-            .finish();
+    /// The current page of `session`, or with `path` one of its login actions.
+    fn session_url(&self, session: AuthenticationSessionId, path: &str) -> String {
         [
             self.issuer.as_str(),
             LOGIN_ACTIONS,
+            separator::PATH,
+            &session.to_string(),
             path,
-            QUERY_START,
-            &query,
         ]
         .concat()
     }
 
-    /// Where the forms of `session`'s pages post to; opening it shows the login form.
-    fn action(&self, session: AuthenticationSessionId) -> String {
-        self.login_action(login_actions::AUTHENTICATE, session)
+    /// Where the forms of `session`'s page `step` post to.
+    fn action(&self, session: AuthenticationSessionId, step: Step) -> String {
+        self.session_url(session, &[separator::PATH, &step.to_string()].concat())
     }
 
-    /// The page of `session`, which runs `flow`, in each locale the realm offers; none unless
-    /// it offers several.
+    /// The current page of `session` in each locale the realm offers; none unless it offers
+    /// several.
     fn locale_choices(
         &self,
         session: AuthenticationSessionId,
-        flow: Option<LoginFlow>,
         current: &Locale,
     ) -> Vec<LocaleChoice> {
-        let path = match flow {
-            Some(LoginFlow::Registration) => login_actions::REGISTRATION,
-            Some(LoginFlow::ResetCredentials) => login_actions::RESET_CREDENTIALS,
-            Some(LoginFlow::Browser) | None => login_actions::AUTHENTICATE,
-        };
         self.realm
             .localization
             .iter()
@@ -196,8 +187,8 @@ impl Site {
                 LocaleChoice {
                     tag: locale.to_string(),
                     url: [
-                        self.login_action(path, session).as_str(),
-                        separator::QUERY_PAIRS,
+                        self.session_url(session, "").as_str(),
+                        QUERY_START,
                         &picking,
                     ]
                     .concat(),
@@ -212,10 +203,10 @@ impl Site {
     fn links(&self, session: AuthenticationSessionId, providers: &[IdentityProvider]) -> FlowLinks {
         let offered = |flow: LoginFlow, path: &str| {
             flow.allowed(&self.realm)
-                .then(|| self.login_action(path, session))
+                .then(|| self.session_url(session, path))
         };
         FlowLinks {
-            login: self.action(session),
+            login: self.session_url(session, login_actions::AUTHENTICATE),
             registration: offered(LoginFlow::Registration, login_actions::REGISTRATION),
             reset_credentials: offered(
                 LoginFlow::ResetCredentials,
@@ -376,32 +367,69 @@ pub(crate) async fn device(
     Ok(response)
 }
 
+/// The answer to a page of an authentication session, posted from the realm's own pages with
+/// the page's token.
 pub(crate) async fn authenticate(
     State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    body: Result<RawForm, RawFormRejection>,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let step = path
+        .get(path_param::STEP)
+        .and_then(|step| step.parse::<Step>().ok());
+    let form = body
+        .ok()
+        .filter(|_| site.same_origin(&headers))
+        .map(|RawForm(bytes)| Form::new(form_urlencoded::parse(&bytes).into_owned()));
+    let posted = step.zip(form.as_ref()).and_then(|(step, form)| {
+        form.get(login_field::FORM_TOKEN).map(|token| Posted {
+            step,
+            token: FormToken::new(token),
+        })
+    });
+    let login = match (session_in(&path), posted, form) {
+        (Some(session), Some(posted), Some(form)) => {
+            let cookies = site.cookies(&headers);
+            Box::pin(state.oidc().login.answer_page(
+                site.browser(request.tx.as_ref(), &cookies),
+                session,
+                &posted,
+                form,
+            ))
+            .await?
+        }
+        _ => Login::error(Message::InvalidRequest),
+    };
+    respond(&state, request, &headers, &site, login).await
+}
+
+/// The page an authentication session is at, e.g. in the locale the query picks (`kc_locale`).
+pub(crate) async fn current(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
     request: RealmRequest,
     headers: HeaderMap,
     RawQuery(query): RawQuery,
-    body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
     let picked = query_value(query.as_deref(), param::LOCALE);
     let site = Site::load(&state, &request)
         .await?
         .picking(picked.as_deref());
-    let login = match (
-        session_of(query.as_deref()),
-        body,
-        site.same_origin(&headers),
-    ) {
-        (Some(session), Ok(RawForm(bytes)), true) => {
-            let form = Form::new(form_urlencoded::parse(&bytes).into_owned());
+    let login = match session_in(&path) {
+        Some(session) => {
             let cookies = site.cookies(&headers);
-            state
-                .oidc()
-                .login
-                .answer(site.browser(request.tx.as_ref(), &cookies), session, form)
-                .await?
+            Box::pin(
+                state
+                    .oidc()
+                    .login
+                    .current(site.browser(request.tx.as_ref(), &cookies), session),
+            )
+            .await?
         }
-        _ => Login::error(Message::InvalidRequest),
+        None => Login::error(Message::InvalidRequest),
     };
     respond(&state, request, &headers, &site, login).await
 }
@@ -409,24 +437,24 @@ pub(crate) async fn authenticate(
 /// Shows the login form of a session (back from registration or credential reset).
 pub(crate) async fn login_form(
     State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
     request: RealmRequest,
     headers: HeaderMap,
-    RawQuery(query): RawQuery,
 ) -> Result<Response, ApiError> {
-    Box::pin(switch(state, request, headers, query, LoginFlow::Browser)).await
+    Box::pin(switch(state, request, headers, &path, LoginFlow::Browser)).await
 }
 
 pub(crate) async fn registration(
     State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
     request: RealmRequest,
     headers: HeaderMap,
-    RawQuery(query): RawQuery,
 ) -> Result<Response, ApiError> {
     Box::pin(switch(
         state,
         request,
         headers,
-        query,
+        &path,
         LoginFlow::Registration,
     ))
     .await
@@ -434,15 +462,15 @@ pub(crate) async fn registration(
 
 pub(crate) async fn reset_credentials(
     State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
     request: RealmRequest,
     headers: HeaderMap,
-    RawQuery(query): RawQuery,
 ) -> Result<Response, ApiError> {
     Box::pin(switch(
         state,
         request,
         headers,
-        query,
+        &path,
         LoginFlow::ResetCredentials,
     ))
     .await
@@ -452,14 +480,11 @@ async fn switch(
     state: AppState,
     request: RealmRequest,
     headers: HeaderMap,
-    query: Option<String>,
+    path: &BTreeMap<String, String>,
     flow: LoginFlow,
 ) -> Result<Response, ApiError> {
-    let picked = query_value(query.as_deref(), param::LOCALE);
-    let site = Site::load(&state, &request)
-        .await?
-        .picking(picked.as_deref());
-    let login = match session_of(query.as_deref()) {
+    let site = Site::load(&state, &request).await?;
+    let login = match session_in(path) {
         Some(session) => {
             let cookies = site.cookies(&headers);
             state
@@ -613,7 +638,13 @@ pub(crate) async fn broker_login(
     respond(&state, request, &headers, &site, login).await
 }
 
-/// The session a login action names in its query.
+/// The session a login action's path names.
+fn session_in(path: &BTreeMap<String, String>) -> Option<AuthenticationSessionId> {
+    path.get(path_param::SESSION)
+        .and_then(|session| AuthenticationSessionId::from_str(session).ok())
+}
+
+/// The session a provider's login button names in its query.
 fn session_of(query: Option<&str>) -> Option<AuthenticationSessionId> {
     query_value(query, login_actions::SESSION)
         .and_then(|value| AuthenticationSessionId::from_str(&value).ok())
@@ -724,11 +755,12 @@ impl FlowLinks {
             .collect()
     }
 
+    /// The links of `login`'s page.
     fn view<'a>(
         &'a self,
         buttons: &'a [ProviderLink<'a>],
         locales: &'a [LocaleLink<'a>],
-        cancellable: bool,
+        login: &Login,
     ) -> Links<'a> {
         Links {
             locales,
@@ -736,7 +768,8 @@ impl FlowLinks {
             registration: self.registration.as_deref(),
             reset_credentials: self.reset_credentials.as_deref(),
             identity_providers: buttons,
-            cancellable,
+            cancellable: login.cancellable,
+            restart: login.restartable,
         }
     }
 }
@@ -863,10 +896,12 @@ fn render(
         Outcome::Page {
             page: shown,
             session,
+            step,
+            token,
         } => {
-            let action = site.action(*session);
+            let action = site.action(*session, *step);
             let links = FlowLinks {
-                locales: site.locale_choices(*session, login.flow, &texts.locale),
+                locales: site.locale_choices(*session, &texts.locale),
                 ..site.links(*session, providers)
             };
             let buttons = links.buttons();
@@ -876,7 +911,8 @@ fn render(
                 View::Flow {
                     page: shown,
                     action: &action,
-                    links: links.view(&buttons, &locales, login.cancellable),
+                    token: token.as_str(),
+                    links: links.view(&buttons, &locales, login),
                 },
             )
         }

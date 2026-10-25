@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "macros.html" import form_token %}
 {% block content %}
 <h2>{{ msg.selectOrganizationTitle }}</h2>
 <p>{{ msg.selectOrganizationText }}</p>
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 {% for organization in page.organizations %}
 <button type="submit" name="organization" value="{{ organization.alias }}">{{ organization.name }}</button>
 {% endfor %}

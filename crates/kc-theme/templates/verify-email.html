@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert, cancel_action %}
+{% from "macros.html" import alert, cancel_action, form_token %}
 {% block content %}
 <h2>{{ msg.emailVerifyTitle }}</h2>
 {{ alert(page.message) }}
 <p>{{ msg.emailVerifyInstruction | fill([page.address]) }}</p>
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 <p>{{ msg.emailVerifyResendQuestion }}</p>
 <button type="submit">{{ msg.doResendEmail }}</button>
 </form>

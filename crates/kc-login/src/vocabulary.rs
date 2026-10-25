@@ -69,6 +69,10 @@ pub const BROKER_LOGOUT_STATE_TYPE: &str = "broker-logout+jwt";
 pub mod field {
     /// The logout confirmation form's token.
     pub const LOGOUT_CONFIRMATION: &str = "confirmation";
+    /// The token of the page a form answers.
+    pub const FORM_TOKEN: &str = "form_token";
+    /// Present when the user starts the login over.
+    pub const RESTART: &str = "restart";
 }
 
 /// Details of login and logout events.
@@ -97,6 +101,9 @@ pub const BINDING_BYTES: usize = 32;
 
 /// Random bytes in the single sign-on cookie's secret.
 pub const SSO_SECRET_BYTES: usize = 32;
+
+/// Between the session and the step a form token is computed over.
+pub const FORM_TOKEN_SEPARATOR: &str = ".";
 
 /// Between the session and the secret of the single sign-on cookie.
 pub const SSO_COOKIE_SEPARATOR: &str = ".";

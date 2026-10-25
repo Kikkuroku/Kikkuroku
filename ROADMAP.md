@@ -227,9 +227,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       the flow, render or redirect; `iss` in responses (RFC 9207); `prompt=none` errors
 - [x] PAR (RFC 9126): authenticated `POST …/ext/par/request`, single-use `request_uri` with
       `ParPolicy::request_uri_lifespan`, realm/client `require_par`
-- [ ] Login actions: `POST …/login-actions/{session}/{step}` for answers, restart and back
+- [x] Login actions: `POST …/login-actions/{session}/{step}` for answers, restart and back
       navigation; a stale step re-renders the current page
-- [ ] CSRF: form token bound to session, step and version + `Origin`/`Sec-Fetch-Site` checks on
+- [x] CSRF: form token bound to session, step and version + `Origin`/`Sec-Fetch-Site` checks on
       every POST
 - [x] Cookies: authentication-session and SSO cookies (decision 7; `__Host-` in host mode,
       `Secure`, `HttpOnly`, `SameSite=Lax`, realm path in path mode), remember-me persistence

@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert, cancel_action %}
+{% from "macros.html" import alert, cancel_action, form_token %}
 {% block content %}
 <h2>{{ msg.recoveryCodesTitle }}</h2>
 {{ alert(page.message) }}
 <p class="alert">{{ msg.recoveryCodesWarning }}</p>
 <ol class="codes">{% for code in page.codes %}<li><code>{{ code }}</code></li>{% endfor %}</ol>
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 <label><input type="checkbox" name="recoveryCodesSaved" value="on" required> {{ msg.recoveryCodesConfirmation }}</label>
 <button type="submit">{{ msg.recoveryCodesDoComplete }}</button>
 </form>

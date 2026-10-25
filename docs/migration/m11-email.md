@@ -116,7 +116,7 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `/login-actions/registration`, `/login-actions/reset-credentials` (GET starts the flow), `/login-actions/authenticate` (GET re-renders or restarts) | `GET …/login-actions/{registration,reset-credentials,authenticate}?session=…` (`LoginService::switch`): shows the current page when the session runs that flow, else starts the flow over for the session (progress, user, pending actions and notes reset); forms of every flow post to `POST …/login-actions/authenticate?session=…` |
+| `/login-actions/registration`, `/login-actions/reset-credentials` (GET starts the flow), `/login-actions/authenticate` (GET re-renders or restarts) | `GET …/login-actions/{session}/{registration,reset-credentials,authenticate}` (`LoginService::switch`): shows the current page when the session runs that flow, else starts the flow over for the session (progress, user, pending actions and notes reset); forms of every flow post to `POST …/login-actions/{session}/{step}` (see [m7-browser-login.md](m7-browser-login.md)) |
 | `realm.isRegistrationAllowed()`, `realm.isResetPasswordAllowed()` | `LoginFlow::allowed`: switching to a flow the realm does not offer shows the invalid-request page; the login pages link to the offered flows only |
 | Auth session's flow path (client note) | session note `flow` (`browser`, `registration`, `reset-credentials`); the client's browser flow override applies to the browser flow only |
 

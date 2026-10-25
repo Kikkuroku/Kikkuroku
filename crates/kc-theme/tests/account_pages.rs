@@ -14,6 +14,8 @@ const CORP: &str = "Corp";
 const CORP_LOGIN: &str = "/realms/main/broker/corp/login?session=1";
 const NONCE: &str = "n0nce";
 
+const TOKEN: &str = "t0ken";
+
 fn render(view: View<'_>, locale: &str) -> String {
     let realm = Realm::new(
         RealmId::generate(),
@@ -41,6 +43,7 @@ fn flow(page: &Page, links: Links<'_>, locale: &str) -> String {
         View::Flow {
             page,
             action: ACTION,
+            token: TOKEN,
             links,
         },
         locale,
@@ -74,6 +77,7 @@ fn login_pages_link_to_the_flows_the_realm_offers() {
                 url: CORP_LOGIN,
             }],
             cancellable: false,
+            restart: false,
             locales: &[],
         },
         "en",

@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "macros.html" import form_token %}<!doctype html>
 <html lang="{{ locale }}">
 <head>
 <meta charset="utf-8">
@@ -30,6 +30,7 @@ button { margin-top: 1.5rem; width: 100%; padding: 0.7rem; font-size: 1rem; curs
 {% endfor %}</nav>
 {% endif %}
 {% block content %}{% endblock %}
-</main>
+{% if links is defined and links.restart %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="restart" value="true">{{ msg.doRestartLogin }}</button></form>
+{% endif %}</main>
 </body>
 </html>

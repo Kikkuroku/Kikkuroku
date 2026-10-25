@@ -37,7 +37,12 @@ const STATE: &str = "af0ifjsldkj";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const FORM: &str = "application/x-www-form-urlencoded";
-const SESSION_MARKER: &str = "session=";
+const ACTION_ATTRIBUTE: &str = "action=\"";
+const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
+const FORM_TOKEN: &str = "form_token";
+const ATTRIBUTE_END: char = '"';
+const ESCAPED_SLASH: &str = "&#x2f;";
+const SLASH: &str = "/";
 const CONFIRMATION_MARKER: &str = r#"name="confirmation" value=""#;
 const CLEARED_IDENTITY: &str = "KC_IDENTITY=;";
 const EXPIRED: &str = "Max-Age=0";
@@ -192,24 +197,16 @@ async fn sign_in(app: &Router) -> SignedIn {
             .unwrap(),
     )
     .await;
-    let session = page
-        .body
-        .split(SESSION_MARKER)
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("the page has a login form");
     let answered = send(
         app,
-        Request::post(format!(
-            "/t/acme/realms/main/login-actions/authenticate?{SESSION_MARKER}{session}"
-        ))
-        .header(CONTENT_TYPE, FORM)
-        .header(COOKIE, cookies(&page).join("; "))
-        .body(Body::from(encoded(&[
-            ("username", "jane"),
-            ("password", PASSWORD),
-        ])))
-        .unwrap(),
+        Request::post(form_action(&page.body))
+            .header(CONTENT_TYPE, FORM)
+            .header(COOKIE, cookies(&page).join("; "))
+            .body(Body::from(answer(
+                &page.body,
+                &[("username", "jane"), ("password", PASSWORD)],
+            )))
+            .unwrap(),
     )
     .await;
     assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
@@ -271,6 +268,28 @@ async fn refresh(app: &Router, browser: &SignedIn) -> StatusCode {
     )
     .await
     .status
+}
+
+/// The value following `marker` in `html`, up to the closing quote.
+fn value_after<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
+    html.split(marker)
+        .nth(1)
+        .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+}
+
+/// The path the page's first form posts to.
+fn form_action(html: &str) -> String {
+    let action = value_after(html, ACTION_ATTRIBUTE).expect("the page has a form");
+    Url::parse(&action.replace(ESCAPED_SLASH, SLASH))
+        .unwrap()
+        .path()
+        .to_owned()
+}
+
+/// `pairs` and the page's form token, as a form body.
+fn answer(html: &str, pairs: &[(&str, &str)]) -> String {
+    let token = value_after(html, TOKEN_VALUE).expect("the form carries the page's token");
+    encoded(&[pairs, &[(FORM_TOKEN, token)]].concat())
 }
 
 #[tokio::test]

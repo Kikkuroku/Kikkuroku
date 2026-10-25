@@ -31,10 +31,12 @@ pub const WEBAUTHN_SCRIPT: &str = include_str!("../static/webauthn.js");
 /// A page the server shows in the browser.
 #[derive(Debug, Clone, Copy)]
 pub enum View<'a> {
-    /// A page of the authentication flow or of a required action; its form posts to `action`.
+    /// A page of the authentication flow or of a required action; its forms post to `action`
+    /// with `token`, which proves the browser was shown the page.
     Flow {
         page: &'a Page,
         action: &'a str,
+        token: &'a str,
         links: Links<'a>,
     },
     /// Tells the user `message`; `link` leads back to the application.
@@ -89,6 +91,8 @@ pub struct Links<'a> {
     pub identity_providers: &'a [ProviderLink<'a>],
     /// The page shows an action the client asked for, which the user may cancel.
     pub cancellable: bool,
+    /// The page knows the user and offers to start the login over.
+    pub restart: bool,
     /// The page in each locale the realm offers; empty unless it offers several.
     pub locales: &'a [LocaleLink<'a>],
 }
@@ -327,9 +331,9 @@ impl PageRenderer for Theme {
     ) -> Result<String, ThemeError> {
         let messages = self.messages(audience.locale, audience.texts);
         let (name, page, action) = layout(view, &messages);
-        let links = match view {
-            View::Flow { links, .. } => links,
-            _ => Links::default(),
+        let (links, token) = match view {
+            View::Flow { links, token, .. } => (links, Some(token)),
+            _ => (Links::default(), None),
         };
         let realm = audience.realm;
         let title = realm
@@ -353,6 +357,7 @@ impl PageRenderer for Theme {
                     script => script_of(view),
                     webauthn_script => WEBAUTHN_SCRIPT,
                     nonce => nonce,
+                    token => token,
                 })
             })
             .map_err(|err| ThemeError(Box::new(err)))

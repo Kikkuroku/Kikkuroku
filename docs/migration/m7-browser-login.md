@@ -18,7 +18,8 @@
 | `KEYCLOAK_IDENTITY` cookie (a signed token) | `KC_IDENTITY`: opaque, `{user session id}.{secret}`; the user session stores the secret's hash (`UserSession::browser`). No key signs it, so key rotation keeps browsers signed in, and ending the session revokes it. A login reusing the session keeps the browser's cookie; a new session gets a new secret |
 | `AUTH_SESSION_ID` cookie | `KC_BINDING`: a random secret; only its hash is stored |
 | `KEYCLOAK_SESSION`, `AUTH_SESSION_ID_LEGACY`, `KC_STATE_CHECKER` cookies | not ported |
-| `LoginActionsService` | `POST …/login-actions/authenticate?session=…` |
+| `LoginActionsService`, `session_code`, `execution`, `tab_id` | `POST …/login-actions/{session}/{step}` answers the page `{step}` of the authentication session: its version when the page was shown (`kc_login::Step`). Each form carries `form_token`, a MAC of session and step keyed with the hash of the browser's binding secret (`FormToken`); the hash never leaves the server, so only pages shown to that browser have valid tokens. An answer to an earlier page (back button, second tab, double submit) shows the current page instead, as Keycloak does for a replayed `session_code`; a token the session did not issue is `invalid_request`. `GET …/login-actions/{session}` shows the current page (also with `kc_locale`) |
+| `LoginActionsService.restartSession` (`…/login-actions/restart`, "Restart login") | a `restart` field on the page's form: the session starts the browser flow over, forgetting the user, and records `restart_authentication`. Pages offer it once the browser flow got past one of its pages, whether or not the user exists, so the offer reveals nothing about accounts; registration and credential reset link back to the login instead. Keycloak also logs out a user session found during re-authentication; here the single sign-on session stays |
 | `AuthorizationEndpoint` | `GET/POST …/protocol/openid-connect/auth`, validated by a pure `kc_oidc::authorize::validate` |
 | PAR endpoint | `POST …/protocol/openid-connect/ext/par/request`; `request_uri` is single-use and stored hashed |
 
@@ -56,9 +57,14 @@
   with the `__Secure-` prefix over HTTPS. Keycloak scopes its cookies to the realm path without
   prefixes. The identity cookie of a remembered session (remember me) lasts as long as the
   session; otherwise it ends with the browser session.
-- CSRF: cookies are `SameSite=Lax`, answers must come from the realm's origin, and answers are
-  accepted only from the browser whose binding secret the session stores. An opaque `Origin`
-  (`null`) is accepted only with `Sec-Fetch-Site: same-origin`.
+- CSRF, in layers:
+  - cookies are `SameSite=Lax`;
+  - answers are accepted only from the browser whose binding secret the session stores;
+  - answers must carry the page's form token;
+  - every POST of the login pages (answers, logout and action link confirmations) must come
+    from the realm's origin. An opaque `Origin` (`null`), or none with fetch metadata, counts
+    only with `Sec-Fetch-Site: same-origin`; requests with neither header (clients other than
+    browsers) are not refused for it, as the token and the binding still apply.
 - Every page is `Cache-Control: no-store` and carries the realm's security headers
   (`SecurityHeaders`: Content Security Policy with `frame-ancestors`, HSTS, `X-Frame-Options`,
   `Referrer-Policy`, …), as do the redirects. Pages also get a second policy of their own:

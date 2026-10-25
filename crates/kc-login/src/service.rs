@@ -19,7 +19,7 @@ use kc_model::{
     AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
     ClientScope, EventId, EventKind, Locale, LoginEvent, Prompt, Realm, Secret, SecretHash,
-    StringMap, Timestamp, User, UserId, UserSession, UserSessionId,
+    StepStatus, StringMap, Timestamp, User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -43,7 +43,8 @@ use crate::identity::{SsoSecret, sso_session};
 use crate::logout;
 use crate::mail::{Mail, Outgoing};
 use crate::restart::{restart_cookie, restart_params};
-use crate::vocabulary::{BINDING_BYTES, event_error, note};
+use crate::step::{FormToken, Freshness, Posted, Step};
+use crate::vocabulary::{BINDING_BYTES, event_error, field as login_field, note};
 
 /// One browser request to a realm.
 #[derive(Clone, Copy)]
@@ -104,10 +105,12 @@ impl fmt::Debug for Browser<'_> {
 /// What the browser is shown next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Render `page`; its form posts the answer for `session`.
+    /// Render `page`, the page `step` of `session`; its forms post the answer with `token`.
     Page {
         page: Page,
         session: AuthenticationSessionId,
+        step: Step,
+        token: FormToken,
     },
     /// Send the authorization response to the client.
     Respond(AuthorizationResponse),
@@ -156,6 +159,8 @@ pub struct Login {
     /// The page shows the action the client asked for (`kc_action`), which the user may
     /// cancel.
     pub cancellable: bool,
+    /// The page knows the user and offers to start the login over, e.g. as someone else.
+    pub restartable: bool,
     /// The locales the page prefers, most preferred first: the one the user picked during the
     /// login, their profile's, then those the client asked for (`ui_locales`).
     pub locales: Vec<Locale>,
@@ -179,6 +184,7 @@ impl Login {
             events: Vec::new(),
             mails: Vec::new(),
             cancellable: false,
+            restartable: false,
             locales: Vec::new(),
             flow: None,
             logged_out: LoggedOut::default(),
@@ -642,13 +648,16 @@ impl LoginService {
             events: vec![event],
             mails: Vec::new(),
             cancellable: false,
+            restartable: false,
             locales: Vec::new(),
             flow: None,
             logged_out: LoggedOut::default(),
         })
     }
 
-    /// Continues `session` with the answer to the page it showed.
+    /// Continues `session` with the answer to the page it shows. The browser proves itself by
+    /// its binding secret alone, as over the headless API; page forms go through
+    /// [`LoginService::answer_page`].
     pub async fn answer(
         &self,
         browser: Browser<'_>,
@@ -659,6 +668,93 @@ impl LoginService {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };
+        self.answered(browser, &client, session, form).await
+    }
+
+    /// Continues `session` with a form `posted` from one of its pages. A form of an earlier
+    /// page shows the current one instead; one whose token the session did not issue is
+    /// refused. The form may start the login over (`restart`).
+    pub async fn answer_page(
+        &self,
+        browser: Browser<'_>,
+        session: AuthenticationSessionId,
+        posted: &Posted,
+        form: Form,
+    ) -> LoginResult<Login> {
+        let (session, client) = match self.resume(browser, session).await? {
+            Ok(resumed) => resumed,
+            Err(login) => return Ok(login),
+        };
+        match posted.freshness(&session) {
+            Freshness::Forged => Ok(Login::error(Message::InvalidRequest)),
+            Freshness::Stale => self.again(browser, &client, session).await,
+            Freshness::Current if form.get(login_field::RESTART).is_some() => {
+                Box::pin(self.restart(browser, &client, session)).await
+            }
+            Freshness::Current => self.answered(browser, &client, session, form).await,
+        }
+    }
+
+    /// Shows the page `session` is at.
+    pub async fn current(
+        &self,
+        browser: Browser<'_>,
+        session: AuthenticationSessionId,
+    ) -> LoginResult<Login> {
+        match self.resume(browser, session).await? {
+            Ok((session, client)) => self.again(browser, &client, session).await,
+            Err(login) => Ok(login),
+        }
+    }
+
+    /// The page `session` is at, shown again.
+    async fn again(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+    ) -> LoginResult<Login> {
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
+        self.proceed(browser, client, session, sso, None).await
+    }
+
+    /// Starts the login of `session` over in the browser flow, forgetting the user it knew.
+    async fn restart(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+    ) -> LoginResult<Login> {
+        let user = session.user_id;
+        let event = self
+            .event(
+                browser,
+                &client.client_id,
+                EventKind::RestartAuthentication,
+                user,
+                None,
+                None,
+            )
+            .await?;
+        let login = self
+            .again(browser, client, LoginFlow::Browser.restart(session))
+            .await?;
+        Ok(login.with_event(Some(event)))
+    }
+
+    async fn answered(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        form: Form,
+    ) -> LoginResult<Login> {
         let sso = sso_session(
             browser.tx,
             browser.realm,
@@ -673,7 +769,7 @@ impl LoginService {
         } else {
             session
         };
-        self.proceed(browser, &client, session, sso, Some(form))
+        self.proceed(browser, client, session, sso, Some(form))
             .await
     }
 
@@ -1216,13 +1312,17 @@ impl LoginService {
         let outgoing = self
             .outgoing(browser, client, &session, notifications)
             .await?;
+        let step = Step::of(&session);
         Ok(Login {
             cancellable: requested_action_shown(&session),
+            restartable: restartable(&session),
             locales: preferred_locales(browser, &session).await?,
             flow: Some(LoginFlow::of(&session)),
             ..Login::shown(Outcome::Page {
                 page,
                 session: session.id,
+                step,
+                token: FormToken::of(&session, step),
             })
         }
         .with_event(event)
@@ -1282,6 +1382,7 @@ impl LoginService {
             events: vec![event],
             mails: Vec::new(),
             cancellable: false,
+            restartable: false,
             locales: Vec::new(),
             flow: None,
             logged_out: LoggedOut::default(),
@@ -1404,6 +1505,18 @@ fn hinted(session: AuthenticationSession, hint: Option<String>) -> Authenticatio
         Some(alias) => with_value(session, authn_note::ORGANIZATION_HINT, &alias),
         None => session,
     }
+}
+
+/// Whether the page of `session` offers to start the login over: the browser flow got past one
+/// of its pages. Unknown users get as far as known ones, so the offer reveals nothing about
+/// them.
+fn restartable(session: &AuthenticationSession) -> bool {
+    LoginFlow::of(session) == LoginFlow::Browser
+        && session
+            .progress
+            .statuses
+            .values()
+            .any(|status| *status == StepStatus::Success)
 }
 
 /// The single sign-on cookie of the browser signed in with `user_session`: carrying `secret`

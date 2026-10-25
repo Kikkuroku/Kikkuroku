@@ -26,7 +26,15 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const FORM: &str = "application/x-www-form-urlencoded";
-const SESSION_MARKER: &str = "session=";
+const ACTION_ATTRIBUTE: &str = "action=\"";
+const TOKEN_VALUE: &str = "name=\"form_token\" value=\"";
+const FORM_TOKEN: &str = "form_token";
+const SEC_FETCH_SITE: &str = "sec-fetch-site";
+const CROSS_SITE: &str = "cross-site";
+const SAME_ORIGIN: &str = "same-origin";
+const ORIGIN_HEADER: &str = "origin";
+const EVIL_ORIGIN: &str = "https://evil.example";
+const OPAQUE_ORIGIN: &str = "null";
 
 async fn server() -> Router {
     server_with(|realm| realm).await
@@ -169,14 +177,29 @@ fn encoded(pairs: &[(&str, &str)]) -> String {
         .finish()
 }
 
+/// The value following `marker` in `html`, up to the closing quote.
+fn value_after<'a>(html: &'a str, marker: &str) -> Option<&'a str> {
+    html.split(marker)
+        .nth(1)
+        .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+}
+
 /// The form's action, as a request path.
 fn form_action(html: &str) -> String {
-    let session = html
-        .split(SESSION_MARKER)
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("the page has a login form");
-    format!("/t/acme/realms/main/login-actions/authenticate?{SESSION_MARKER}{session}")
+    let action = value_after(html, ACTION_ATTRIBUTE).expect("the page has a form");
+    let url = Url::parse(
+        &action
+            .replace(ESCAPED_SLASH, SLASH)
+            .replace(ESCAPED_AMPERSAND, AMPERSAND),
+    )
+    .unwrap();
+    url.path().to_owned()
+}
+
+/// `pairs` and the page's form token, as a form body.
+fn answer(html: &str, pairs: &[(&str, &str)]) -> String {
+    let token = value_after(html, TOKEN_VALUE).expect("the form carries the page's token");
+    encoded(&[pairs, &[(FORM_TOKEN, token)]].concat())
 }
 
 #[tokio::test]
@@ -213,10 +236,10 @@ async fn browsers_sign_in_and_clients_exchange_the_code() {
             .header("origin", "null")
             .header("sec-fetch-site", "same-origin")
             .header(COOKIE, jar.join("; "))
-            .body(Body::from(encoded(&[
-                ("username", "jane"),
-                ("password", PASSWORD),
-            ])))
+            .body(Body::from(answer(
+                &page.body,
+                &[("username", "jane"), ("password", PASSWORD)],
+            )))
             .unwrap(),
     )
     .await;
@@ -293,29 +316,50 @@ async fn cors_is_granted_only_to_the_client_origins() {
 }
 
 #[tokio::test]
-async fn answers_from_other_origins_are_refused() {
+async fn answers_need_the_realm_s_origin_and_the_page_s_token() {
     let app = server().await;
-    let refused = send(
+    let page = send(
         &app,
-        Request::post("/t/acme/realms/main/login-actions/authenticate?session=00000000-0000-7000-8000-000000000000")
-            .header(CONTENT_TYPE, FORM)
-            .header("origin", "https://evil.example")
-            .body(Body::from(encoded(&[("username", "jane")])))
+        Request::get(format!("{PROTOCOL}/auth?{}", login_query(&[])))
+            .body(Body::empty())
             .unwrap(),
     )
     .await;
-    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
-    let framed = send(
-        &app,
-        Request::post("/t/acme/realms/main/login-actions/authenticate?session=00000000-0000-7000-8000-000000000000")
+    let jar = cookies(&page).join(COOKIE_SEPARATOR);
+    let post = |headers: &[(&str, &str)], body: String| {
+        headers
+            .iter()
+            .fold(
+                Request::post(form_action(&page.body)),
+                |request, (name, value)| request.header(*name, *value),
+            )
             .header(CONTENT_TYPE, FORM)
-            .header("origin", "null")
-            .header("sec-fetch-site", "cross-site")
-            .body(Body::from(encoded(&[("username", "jane")])))
-            .unwrap(),
+            .header(COOKIE, jar.as_str())
+            .body(Body::from(body))
+            .unwrap()
+    };
+    let credentials = answer(&page.body, &[("username", "jane"), ("password", PASSWORD)]);
+    let foreign: [&[(&str, &str)]; 3] = [
+        &[(ORIGIN_HEADER, EVIL_ORIGIN)],
+        &[(ORIGIN_HEADER, OPAQUE_ORIGIN), (SEC_FETCH_SITE, CROSS_SITE)],
+        &[(SEC_FETCH_SITE, CROSS_SITE)],
+    ];
+    for headers in foreign {
+        let refused = send(&app, post(headers, credentials.clone())).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{headers:?}");
+    }
+    let tokenless = send(
+        &app,
+        post(
+            &[],
+            encoded(&[("username", "jane"), ("password", PASSWORD)]),
+        ),
     )
     .await;
-    assert_eq!(framed.status, StatusCode::BAD_REQUEST);
+    assert_eq!(tokenless.status, StatusCode::BAD_REQUEST);
+
+    let accepted = send(&app, post(&[(SEC_FETCH_SITE, SAME_ORIGIN)], credentials)).await;
+    assert_eq!(accepted.status, StatusCode::FOUND, "{}", accepted.body);
 }
 
 #[tokio::test]
@@ -416,10 +460,10 @@ async fn devices_are_approved_in_the_browser() {
         Request::post(form_action(&page.body))
             .header(CONTENT_TYPE, FORM)
             .header(COOKIE, jar.join("; "))
-            .body(Body::from(encoded(&[
-                ("username", "jane"),
-                ("password", PASSWORD),
-            ])))
+            .body(Body::from(answer(
+                &page.body,
+                &[("username", "jane"), ("password", PASSWORD)],
+            )))
             .unwrap(),
     )
     .await;
@@ -437,7 +481,7 @@ async fn devices_are_approved_in_the_browser() {
         Request::post(form_action(&confirm.body))
             .header(CONTENT_TYPE, FORM)
             .header(COOKIE, jar.join("; "))
-            .body(Body::from(encoded(&[("consent", "accept")])))
+            .body(Body::from(answer(&confirm.body, &[("consent", "accept")])))
             .unwrap(),
     )
     .await;

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "macros.html" import form_token %}
 {% block content %}
 <h2>{{ msg.consentTitle }}</h2>
 <p>{{ msg.consentIntro | replace("{0}", page.client) }}</p>
 <ul>{% for scope in page.scopes %}<li>{{ scope }}</li>{% endfor %}</ul>
-<form method="post" action="{{ action }}">
+<form method="post" action="{{ action }}">{{ form_token() }}
 <button type="submit" name="consent" value="accept">{{ msg.doAccept }}</button>
 <button type="submit" name="consent" value="deny">{{ msg.doDeny }}</button>
 </form>

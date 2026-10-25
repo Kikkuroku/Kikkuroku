@@ -6,6 +6,7 @@
   "doSubmit": "Zatwierdź",
   "doContinue": "Dalej",
   "doCancel": "Anuluj",
+  "doRestartLogin": "Zacznij logowanie od nowa",
   "loginOtpTitle": "Uwierzytelnianie dwuskładnikowe",
   "loginOtpOneTime": "Kod jednorazowy",
   "updatePasswordTitle": "Zmień hasło",
