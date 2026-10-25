@@ -7,7 +7,7 @@ use kc_oidc::{TokenClaims, verify};
 
 use super::invitation::InvitationToken;
 use super::kind::{ActionKind, Applied, LinkContext};
-use super::kinds::{ExecuteActionsLink, ResetCredentialsLink, VerifyEmailLink};
+use super::kinds::{ExecuteActionsLink, ResetCredentialsLink, VerifyAccountLink, VerifyEmailLink};
 use super::token::{ActionToken, LinkClaims};
 use crate::error::LoginResult;
 use crate::service::{Browser, Login, LoginService};
@@ -80,6 +80,7 @@ impl ActionTokens {
         Self::default()
             .with::<VerifyEmailLink>()
             .with::<ResetCredentialsLink>()
+            .with::<VerifyAccountLink>()
             .with::<ExecuteActionsLink>()
             .verifying(InvitationToken::TYPE, verified::<InvitationToken>)
     }

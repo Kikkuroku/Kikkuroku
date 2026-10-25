@@ -120,6 +120,8 @@ pub enum EventKind {
     ResetPassword,
     SendResetPassword,
     IdentityProviderLogin,
+    /// A first broker login sent the link confirming that an account is the user's.
+    SendIdentityProviderLink,
     FederatedIdentityLink,
     RemoveFederatedIdentity,
     GrantConsent,

@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
+use kc_authn::{AuthError, AuthErrorKind};
 use kc_crypto::CryptoError;
 use kc_oidc::OAuthError;
 use kc_storage::StorageError;
@@ -107,6 +108,17 @@ impl From<CryptoError> for BrokerError {
 impl From<OAuthError> for BrokerError {
     fn from(err: OAuthError) -> Self {
         Self::unavailable(err)
+    }
+}
+
+/// Flow steps fail on storage failures; anything else is the server's fault there.
+impl From<BrokerError> for AuthError {
+    fn from(err: BrokerError) -> Self {
+        let kind = match err.kind {
+            BrokerErrorKind::Storage => AuthErrorKind::Storage,
+            _ => AuthErrorKind::Internal,
+        };
+        Self::new(kind, err)
     }
 }
 

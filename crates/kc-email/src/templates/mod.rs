@@ -20,6 +20,13 @@ pub enum Notice<'a> {
     VerifyEmail { link: &'a Url, lifespan: Duration },
     /// Lets the user choose new credentials by opening `link`.
     PasswordReset { link: &'a Url, lifespan: Duration },
+    /// Asks the user to confirm linking the identity at `provider` (its display name) to their
+    /// account by opening `link`.
+    LinkAccount {
+        provider: &'a str,
+        link: &'a Url,
+        lifespan: Duration,
+    },
     /// Invites into the organization named `organization`; opening `link` accepts.
     OrganizationInvitation {
         organization: &'a str,
@@ -73,6 +80,12 @@ const PASSWORD_RESET: Files = Files {
     html: template::password_reset::HTML,
 };
 
+const LINK_ACCOUNT: Files = Files {
+    subject: template::link_account::SUBJECT,
+    text: template::link_account::TEXT,
+    html: template::link_account::HTML,
+};
+
 const ORGANIZATION_INVITATION: Files = Files {
     subject: template::organization_invitation::SUBJECT,
     text: template::organization_invitation::TEXT,
@@ -85,7 +98,7 @@ const TEST_CONNECTION: Files = Files {
     html: template::test_connection::HTML,
 };
 
-const TEMPLATES: [(&str, &str); 13] = [
+const TEMPLATES: [(&str, &str); 16] = [
     (template::BASE, include_str!("../../templates/base.html")),
     (
         template::verify_email::SUBJECT,
@@ -110,6 +123,18 @@ const TEMPLATES: [(&str, &str); 13] = [
     (
         template::password_reset::HTML,
         include_str!("../../templates/password-reset/body.html"),
+    ),
+    (
+        template::link_account::SUBJECT,
+        include_str!("../../templates/link-account/subject.txt"),
+    ),
+    (
+        template::link_account::TEXT,
+        include_str!("../../templates/link-account/body.txt"),
+    ),
+    (
+        template::link_account::HTML,
+        include_str!("../../templates/link-account/body.html"),
     ),
     (
         template::organization_invitation::SUBJECT,
@@ -147,6 +172,7 @@ impl Notice<'_> {
         match self {
             Self::VerifyEmail { .. } => &VERIFY_EMAIL,
             Self::PasswordReset { .. } => &PASSWORD_RESET,
+            Self::LinkAccount { .. } => &LINK_ACCOUNT,
             Self::OrganizationInvitation { .. } => &ORGANIZATION_INVITATION,
             Self::TestConnection => &TEST_CONNECTION,
         }
@@ -156,6 +182,7 @@ impl Notice<'_> {
         match self {
             Self::VerifyEmail { link, .. }
             | Self::PasswordReset { link, .. }
+            | Self::LinkAccount { link, .. }
             | Self::OrganizationInvitation { link, .. } => Some(link),
             Self::TestConnection => None,
         }
@@ -165,6 +192,7 @@ impl Notice<'_> {
         match self {
             Self::VerifyEmail { lifespan, .. }
             | Self::PasswordReset { lifespan, .. }
+            | Self::LinkAccount { lifespan, .. }
             | Self::OrganizationInvitation { lifespan, .. } => Some(*lifespan),
             Self::TestConnection => None,
         }
@@ -173,7 +201,20 @@ impl Notice<'_> {
     fn organization(&self) -> Option<&str> {
         match self {
             Self::OrganizationInvitation { organization, .. } => Some(organization),
-            Self::VerifyEmail { .. } | Self::PasswordReset { .. } | Self::TestConnection => None,
+            Self::VerifyEmail { .. }
+            | Self::PasswordReset { .. }
+            | Self::LinkAccount { .. }
+            | Self::TestConnection => None,
+        }
+    }
+
+    fn provider(&self) -> Option<&str> {
+        match self {
+            Self::LinkAccount { provider, .. } => Some(provider),
+            Self::VerifyEmail { .. }
+            | Self::PasswordReset { .. }
+            | Self::OrganizationInvitation { .. }
+            | Self::TestConnection => None,
         }
     }
 }
@@ -236,6 +277,7 @@ impl EmailRenderer for EmailTemplates {
             link => notice.link().map(Url::as_str),
             expiration => expiration,
             organization => notice.organization(),
+            provider => notice.provider(),
         };
         let files = notice.files();
         let subject = HeaderText::new(&self.render_template(files.subject, &base)?);

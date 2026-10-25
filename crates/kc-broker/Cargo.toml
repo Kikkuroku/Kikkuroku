@@ -1,6 +1,6 @@
 [package]
 name = "kc-broker"
-description = "Identity brokering: provider connectors, brokered identities, IdP mappers, first broker login"
+description = "Identity brokering: provider connectors, brokered identities, IdP mappers, first broker login steps"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,8 @@ chrono.workspace = true
 data-encoding.workspace = true
 futures.workspace = true
 http-body-util = { workspace = true, optional = true }
+kc-authn.workspace = true
+kc-core.workspace = true
 kc-crypto.workspace = true
 kc-model.workspace = true
 kc-oidc.workspace = true
@@ -28,7 +30,6 @@ url.workspace = true
 
 [dev-dependencies]
 kc-broker = { workspace = true, features = ["testkit"] }
-kc-core.workspace = true
 kc-storage-memory.workspace = true
 tokio.workspace = true
 

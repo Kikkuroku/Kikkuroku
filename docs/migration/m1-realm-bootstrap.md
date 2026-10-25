@@ -29,7 +29,8 @@ short form for a plain first realm).
   sign in from a terminal through their browser.
 - No `account`, `account-console`, `broker` or `security-admin-console`: consoles are out of
   scope, `broker` comes back with brokering (M14).
-- No `direct grant`, `docker auth` or `first broker login` flows (the latter returns in M10).
+- No `direct grant` or `docker auth` flows; `first broker login` came back with brokering (M14,
+  m14-brokering.md).
 - Browser flow without Kerberos; the 2FA sub-flow skips second factors after a passkey login
   (`conditional-credential`), as in Keycloak with passkeys enabled.
 - `clients` flow: `client-secret` and `client-jwt` only.

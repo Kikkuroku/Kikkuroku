@@ -9,7 +9,9 @@ use kc_model::{AuthenticationSession, Client, EventKind, Locale, UserId};
 use kc_oidc::OAuthResult;
 use url::Url;
 
-use crate::action::{ActionKind, ActionToken, ResetCredentialsLink, VerifyEmailLink};
+use crate::action::{
+    ActionKind, ActionToken, ResetCredentialsLink, VerifyAccountLink, VerifyEmailLink,
+};
 use crate::error::LoginResult;
 use crate::service::{Browser, LoginService};
 
@@ -25,21 +27,30 @@ pub struct Mail {
     pub kind: MailKind,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MailKind {
     VerifyEmail,
     ResetCredentials,
+    /// Confirms linking the identity at `provider` (its display name) to the account.
+    LinkAccount {
+        provider: String,
+    },
 }
 
 impl Mail {
     /// What the e-mail templates render.
     pub fn notice(&self) -> Notice<'_> {
-        match self.kind {
+        match &self.kind {
             MailKind::VerifyEmail => Notice::VerifyEmail {
                 link: &self.link,
                 lifespan: self.lifespan,
             },
             MailKind::ResetCredentials => Notice::PasswordReset {
+                link: &self.link,
+                lifespan: self.lifespan,
+            },
+            MailKind::LinkAccount { provider } => Notice::LinkAccount {
+                provider,
                 link: &self.link,
                 lifespan: self.lifespan,
             },
@@ -113,6 +124,17 @@ impl LoginService {
                 MailKind::ResetCredentials,
                 links.link(user, ResetCredentialsLink { eml: address })?,
                 EventKind::SendResetPassword,
+            ),
+            Notification::LinkAccount {
+                user,
+                address,
+                provider,
+            } => (
+                user,
+                address.clone(),
+                MailKind::LinkAccount { provider },
+                links.link(user, VerifyAccountLink { eml: address })?,
+                EventKind::SendIdentityProviderLink,
             ),
             other => {
                 tracing::warn!(notification = ?other, "no e-mail for the notification");

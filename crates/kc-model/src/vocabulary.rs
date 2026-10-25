@@ -199,6 +199,8 @@ pub mod flow {
     pub const REGISTRATION: &str = "registration";
     pub const RESET_CREDENTIALS: &str = "reset-credentials";
     pub const CLIENTS: &str = "clients";
+    /// Run for an identity a provider vouches for that is not linked to an account yet.
+    pub const FIRST_BROKER_LOGIN: &str = "first-broker-login";
 }
 
 /// Provider ids of the built-in authenticators and forms.
@@ -233,6 +235,11 @@ pub mod authenticator {
     pub const RESET_OTP: &str = "reset-otp";
     pub const CLIENT_SECRET: &str = "client-secret";
     pub const CLIENT_JWT: &str = "client-jwt";
+    pub const IDP_REVIEW_PROFILE: &str = "idp-review-profile";
+    pub const IDP_CREATE_USER_IF_UNIQUE: &str = "idp-create-user-if-unique";
+    pub const IDP_AUTO_LINK: &str = "idp-auto-link";
+    pub const IDP_CONFIRM_LINK: &str = "idp-confirm-link";
+    pub const IDP_EMAIL_VERIFICATION: &str = "idp-email-verification";
 
     /// Configuration keys of authenticators.
     pub mod config {
@@ -268,6 +275,18 @@ pub mod authenticator {
         /// `conditional-level-of-authentication`: seconds the level stays valid for later
         /// logins; `0` counts it for the current login only.
         pub const MAX_AGE: &str = "max_age";
+        /// `idp-review-profile`: one of the [`update_profile`](super::update_profile) values.
+        pub const UPDATE_PROFILE: &str = "update_profile";
+    }
+
+    /// Values of [`config::UPDATE_PROFILE`].
+    pub mod update_profile {
+        /// The profile is shown every time.
+        pub const ALWAYS: &str = "always";
+        /// The profile is shown when the user profile finds something missing or invalid.
+        pub const MISSING: &str = "missing";
+        /// The profile is shown only when the user asks to review it.
+        pub const NEVER: &str = "never";
     }
 
     /// Values of [`config::CHECK_RESULT`].

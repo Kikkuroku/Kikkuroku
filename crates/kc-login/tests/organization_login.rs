@@ -5,7 +5,7 @@ use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, Page};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
-use kc_broker::{Broker, Connectors, OidcConnector};
+use kc_broker::{Broker, Connectors, OidcConnector, with_first_login_steps};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Outcome};
@@ -108,7 +108,7 @@ impl Fixture {
             acme: acme.id,
             idp,
             service: LoginService::new(
-                kc_authn::FlowEngine::new(kc_authn::builtin::built_in()),
+                kc_authn::FlowEngine::new(with_first_login_steps(kc_authn::builtin::built_in())),
                 kc_authn::RequiredActions::built_in(),
             )
             .with_broker(broker),
@@ -243,6 +243,7 @@ fn upstream() -> FakeIdp {
         "preferred_username": "max",
         "email": "max@acme.example",
         "email_verified": true,
+        "name": "Max Mustermann",
     }))
 }
 

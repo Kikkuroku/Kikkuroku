@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use futures::{StreamExt, stream};
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client, CredentialKind,
-    FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus, StringMap, SubFlow,
-    Timestamp, User,
+    Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
+    CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus,
+    StringMap, SubFlow, Timestamp, User,
 };
 use kc_storage::TenantTransaction;
 
@@ -120,6 +120,21 @@ impl State {
         }
     }
 
+    /// Starting the flow over: no progress, no user, nothing proved, no answer.
+    fn restarted(self) -> Self {
+        Self {
+            session: AuthenticationSession {
+                progress: FlowProgress::default(),
+                assurance: Assurance::default(),
+                user_id: None,
+                ..self.session
+            },
+            user: None,
+            answer: None,
+            ..self
+        }
+    }
+
     fn with_note(self, key: &str, value: String) -> Self {
         self.with_notes(StringMap::from([(key.to_owned(), value)]))
     }
@@ -215,6 +230,8 @@ enum Level {
     Unsuccessful,
     Paused(Pause),
     Failed(Failure),
+    /// A step started the flow over.
+    Restart,
 }
 
 /// How a single step ended.
@@ -222,6 +239,7 @@ enum Next {
     Continue,
     Paused(Pause),
     Failed(Failure),
+    Restart,
 }
 
 impl FlowEngine {
@@ -255,7 +273,10 @@ impl FlowEngine {
             notifications: Vec::new(),
         };
         let scope = Scope { outer: ctx, flow };
-        let (state, level) = self.level(scope, &flow.steps, state).await?;
+        let (state, level) = match self.level(scope, &flow.steps, state).await? {
+            (state, Level::Restart) => self.level(scope, &flow.steps, state.restarted()).await?,
+            ran => ran,
+        };
         let result = match level {
             Level::Succeeded => state.user.clone().map_or(
                 FlowResult::Failed(Failure::UnknownUser),
@@ -265,6 +286,9 @@ impl FlowEngine {
             Level::Paused(Pause::Page(page)) => FlowResult::Challenge(page),
             Level::Paused(Pause::Redirect(redirect)) => FlowResult::Redirect(redirect),
             Level::Failed(failure) => FlowResult::Failed(failure),
+            Level::Restart => {
+                return Err(AuthError::new(AuthErrorKind::Internal, RESTARTED_TWICE));
+            }
         };
         Ok(Run {
             session: state.session,
@@ -327,6 +351,7 @@ impl FlowEngine {
             match self.step(ctx, siblings, step, state).await? {
                 (state, Next::Paused(pause)) => Ok((state, Level::Paused(pause))),
                 (state, Next::Failed(failure)) => Ok((state, Level::Failed(failure))),
+                (state, Next::Restart) => Ok((state, Level::Restart)),
                 (state, Next::Continue) if !state.satisfied(step) => {
                     Ok((state, Level::Unsuccessful))
                 }
@@ -350,6 +375,7 @@ impl FlowEngine {
             let rest = &remaining[index + 1..];
             match self.step(ctx, siblings, step, state).await? {
                 (state, Next::Paused(pause)) => Ok((state, Level::Paused(pause))),
+                (state, Next::Restart) => Ok((state, Level::Restart)),
                 (state, Next::Continue) if state.satisfied(step) => Ok((state, Level::Succeeded)),
                 (state, Next::Failed(_)) => {
                     let state = state.with_status(step, StepStatus::Attempted);
@@ -405,6 +431,7 @@ impl FlowEngine {
                         state.with_status(step, StepStatus::Failed),
                         Next::Failed(failure),
                     ),
+                    Level::Restart => (state, Next::Restart),
                 })
             }
             StepAction::Authenticator { provider, config } => match self.registry.get(provider) {
@@ -667,6 +694,8 @@ impl FlowEngine {
     }
 }
 
+const RESTARTED_TWICE: &str = "the flow started over twice in one run";
+
 fn unknown(provider: &ProviderId) -> AuthError {
     AuthError::new(AuthErrorKind::UnknownProvider, provider.to_string())
 }
@@ -734,6 +763,14 @@ fn after_outcome(state: State, step: &FlowStep, outcome: Outcome) -> (State, Nex
                 .with_status(step, StepStatus::Attempted),
             Next::Continue,
         ),
+        Outcome::Recorded { notes } => (
+            state
+                .with_notes(notes)
+                .with_status(step, StepStatus::Success)
+                .waiting_at(None),
+            Next::Continue,
+        ),
+        Outcome::Restart { notes } => (state.with_notes(notes), Next::Restart),
     }
 }
 

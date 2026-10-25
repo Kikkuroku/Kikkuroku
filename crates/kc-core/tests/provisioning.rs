@@ -58,7 +58,7 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
         .filter(|b| **b == ScopeBinding::Default)
         .count();
     assert_eq!(default_scopes, 6);
-    assert_eq!(realm.flows.iter().count(), 4);
+    assert_eq!(realm.flows.iter().count(), 5);
     let default_role = tx
         .roles()
         .get(ctx, realm.defaults.role_id.unwrap())

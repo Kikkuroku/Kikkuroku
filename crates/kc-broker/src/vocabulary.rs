@@ -15,8 +15,8 @@ pub mod path {
 pub mod note {
     /// The login sent to a provider, until the browser comes back.
     pub const PENDING_LOGIN: &str = "broker-login";
-    /// An identity waiting for its existing account's owner to sign in.
-    pub const PENDING_LINK: &str = "broker-link";
+    /// The first broker login of an identity no account is linked to yet.
+    pub const FIRST_LOGIN: &str = "broker-first-login";
     /// The provider session the user session will come from.
     pub const BROKER_SESSION: &str = "broker-session";
 }
@@ -52,10 +52,18 @@ pub const SUCCESS_STATUSES: std::ops::RangeInclusive<u16> = 200..=299;
 /// Lowest status of server errors.
 pub const SERVER_ERROR_STATUS: u16 = 500;
 
-/// The built-in flow existing users sign in with to link a brokered identity.
-pub mod reauthentication {
-    pub const FLOW: &str = "broker-reauthentication";
-    pub const CONDITIONAL_OTP: &str = "conditional-otp";
-    /// Between the flow and its step names in derived step ids.
-    pub const STEP_PATH: &str = "/";
+/// Name the id of the account a first broker login creates is derived under from its
+/// authentication session.
+pub(crate) const BROKERED_USER: &str = "brokered-user";
+
+/// Pages of first broker logins.
+pub mod first_login {
+    /// Form fields.
+    pub mod field {
+        /// [`LINK_ACCOUNT`] links the identity to the existing account; [`REVIEW_PROFILE`]
+        /// goes back to reviewing the profile.
+        pub const SUBMIT_ACTION: &str = "submitAction";
+        pub const LINK_ACCOUNT: &str = "linkAccount";
+        pub const REVIEW_PROFILE: &str = "updateProfile";
+    }
 }

@@ -1,12 +1,14 @@
 mod common;
 
-use common::{ALIAS, CLIENT_ID, Fixture, IDP, signed_in};
+use common::{ALIAS, CLIENT_ID, Fixture, IDP, LoggedIn, signed_in};
+use kc_authn::{Duplicate, Failure, FormField, Page};
 use kc_broker::testkit::FakeClientCheck;
-use kc_broker::{Arrival, BrokerErrorKind, Refusal};
+use kc_broker::{BrokerErrorKind, FirstLogin, MappedUser, Refusal};
 use kc_model::realm::SignatureAlgorithm;
+use kc_model::vocabulary::attribute;
 use kc_model::{
     IdentityProvider, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedRole, IdpMapping,
-    OidcProviderConfig, ProviderClientAuthentication, Role, RoleId, SyncMode, User, UserId,
+    OidcProviderConfig, ProviderClientAuthentication, Realm, Role, RoleId, SyncMode, User, UserId,
 };
 use kc_oidc::Params;
 use kc_oidc::vocabulary::param;
@@ -22,6 +24,34 @@ fn jane() -> Value {
         "family_name": "Doe",
         "groups": ["admins"],
         "department": "it",
+    })
+}
+
+const SUBJECT: &str = "u-1";
+const JANE: &str = "jane";
+const JANE_EMAIL: &str = "jane@corp.example";
+const OTHER_EMAIL: &str = "other@corp.example";
+const EXISTING_USERNAME: &str = "jdoe";
+const NAMELESS_SUBJECT: &str = "u-3";
+const NAMELESS_EMAIL: &str = "nameless@corp.example";
+
+fn local(realm: &Realm, username: &str, email: &str, verified: bool) -> User {
+    User::new(
+        UserId::generate(),
+        realm.context(),
+        username.parse().unwrap(),
+        chrono::Utc::now(),
+    )
+    .with_email(email.parse().unwrap(), verified)
+}
+
+fn confirm_link(attribute: &'static str, value: &str) -> LoggedIn {
+    LoggedIn::Page(Page::ConfirmLink {
+        provider: ALIAS.to_owned(),
+        duplicate: Duplicate {
+            attribute,
+            value: value.to_owned(),
+        },
     })
 }
 
@@ -125,55 +155,59 @@ async fn trusted_verified_emails_link_existing_accounts() {
 }
 
 #[tokio::test]
-async fn untrusted_or_unverified_matches_need_the_owner_to_sign_in() {
+async fn untrusted_or_unverified_matches_ask_to_confirm_the_link() {
     let untrusted = Fixture::new([jane()], |provider| provider).await;
-    let existing = untrusted
-        .create_user(|realm| {
-            User::new(
-                UserId::generate(),
-                realm.context(),
-                "jdoe".parse().unwrap(),
-                chrono::Utc::now(),
-            )
-            .with_email("jane@corp.example".parse().unwrap(), true)
-        })
+    untrusted
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, true))
         .await;
     assert_eq!(
-        untrusted.log_in("u-1").await,
-        Arrival::Reauthenticate(existing)
+        untrusted.log_in(SUBJECT).await,
+        confirm_link(attribute::EMAIL, JANE_EMAIL)
     );
 
     let unverified = Fixture::new([jane()], trusted).await;
     let namesake = unverified
-        .create_user(|realm| {
-            User::new(
-                UserId::generate(),
-                realm.context(),
-                "jane".parse().unwrap(),
-                chrono::Utc::now(),
-            )
-            .with_email("other@corp.example".parse().unwrap(), false)
-        })
+        .create_user(|realm| local(realm, JANE, OTHER_EMAIL, false))
         .await;
-    let arrival = unverified.log_in("u-1").await;
-    assert_eq!(arrival, Arrival::Reauthenticate(namesake.clone()));
+    assert_eq!(
+        unverified.log_in(SUBJECT).await,
+        confirm_link(attribute::USERNAME, JANE)
+    );
 
-    let (session, params) = unverified.answer("u-1").await;
+    let (session, params) = unverified.answer(SUBJECT).await;
     let identity = unverified.identify(session, &params).await.unwrap();
     let tx = unverified.tx().await;
+    let first = FirstLogin::new(identity, MappedUser::default());
     let linked = unverified
-        .broker
-        .link(
-            unverified.context(tx.as_ref()),
-            &unverified.provider,
-            &identity,
-            namesake.clone(),
-        )
-        .await
-        .unwrap();
+        .complete(tx.as_ref(), &first, namesake.clone())
+        .await;
     tx.commit().await.unwrap();
-    assert_eq!(linked.id, namesake.id);
-    assert_eq!(signed_in(unverified.log_in("u-1").await).id, namesake.id);
+    assert_eq!(signed_in(linked).id, namesake.id);
+    assert_eq!(signed_in(unverified.log_in(SUBJECT).await).id, namesake.id);
+}
+
+#[tokio::test]
+async fn missing_profile_attributes_are_reviewed_first() {
+    let f = Fixture::new(
+        [json!({ "sub": NAMELESS_SUBJECT, "email": NAMELESS_EMAIL })],
+        |provider| provider,
+    )
+    .await;
+    let LoggedIn::Page(Page::ReviewProfile { attributes, errors }) =
+        f.log_in(NAMELESS_SUBJECT).await
+    else {
+        panic!("the profile is reviewed");
+    };
+    assert_eq!(errors, []);
+    let value = |name: &str| {
+        attributes
+            .iter()
+            .find(|field| field.name == name)
+            .and_then(|field: &FormField| field.value.clone())
+    };
+    assert_eq!(value(attribute::EMAIL).as_deref(), Some(NAMELESS_EMAIL));
+    assert_eq!(value(attribute::USERNAME).as_deref(), Some(NAMELESS_EMAIL));
+    assert_eq!(value(attribute::FIRST_NAME), None);
 }
 
 #[tokio::test]
@@ -191,14 +225,20 @@ async fn disabled_accounts_are_refused() {
     tx.commit().await.unwrap();
     assert_eq!(
         f.log_in("u-1").await,
-        Arrival::Refused(Refusal::UserDisabled)
+        LoggedIn::Refused(Refusal::UserDisabled)
     );
 }
 
 #[tokio::test]
 async fn private_key_jwt_and_userinfo_reach_the_provider() {
     let f = Fixture::with_check(
-        [json!({ "sub": "u-2", "email": "max@corp.example", "nickname": "max" })],
+        [json!({
+            "sub": "u-2",
+            "email": "max@corp.example",
+            "nickname": "max",
+            "given_name": "Max",
+            "family_name": "Mustermann",
+        })],
         |provider| IdentityProvider {
             config: OidcProviderConfig {
                 userinfo: true,
@@ -291,7 +331,13 @@ async fn accounts_linked_to_another_identity_of_the_provider_are_refused() {
     let f = Fixture::new(
         [
             jane(),
-            json!({ "sub": "u-9", "preferred_username": "jane", "email": "j@corp.example" }),
+            json!({
+                "sub": "u-9",
+                "preferred_username": "jane",
+                "email": "j@corp.example",
+                "given_name": "Jane",
+                "family_name": "Doe",
+            }),
         ],
         |provider| provider,
     )
@@ -299,6 +345,6 @@ async fn accounts_linked_to_another_identity_of_the_provider_are_refused() {
     signed_in(f.log_in("u-1").await);
     assert_eq!(
         f.log_in("u-9").await,
-        Arrival::Refused(Refusal::AlreadyLinked)
+        LoggedIn::Failed(Failure::NotAuthenticated)
     );
 }

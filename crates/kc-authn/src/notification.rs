@@ -9,4 +9,11 @@ pub enum Notification {
     VerifyEmail { user: UserId, address: Email },
     /// A link that lets `user` choose new credentials.
     ResetCredentials { user: UserId, address: Email },
+    /// A link that confirms that `user` wants the identity at `provider` (its display name)
+    /// linked to their account.
+    LinkAccount {
+        user: UserId,
+        address: Email,
+        provider: String,
+    },
 }

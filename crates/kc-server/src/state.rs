@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_authn::{FlowEngine, RequiredActions, builtin};
-use kc_broker::{Broker, Connectors, OAuth2Connector, OidcConnector};
+use kc_broker::{Broker, Connectors, OAuth2Connector, OidcConnector, with_first_login_steps};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
 use kc_model::{Realm, Tenant, TenantAddress};
@@ -54,7 +54,7 @@ impl Default for OidcServices {
             keys: Arc::new(CachedKeys::new(KEY_RING_CAPACITY)),
             jwks: Arc::new(NoRemoteJwks),
             login: LoginService::new(
-                FlowEngine::new(builtin::built_in()),
+                FlowEngine::new(with_first_login_steps(builtin::built_in())),
                 RequiredActions::built_in(),
             ),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),

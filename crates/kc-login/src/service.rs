@@ -8,7 +8,7 @@ use kc_authn::{
     ActionsResult, AuthError, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
     Message, Notification, Page, Redirect, RequiredActions, Run,
 };
-use kc_broker::{Broker, broker_session, pending_link, reauthentication_flow};
+use kc_broker::{Broker, broker_session, first_login};
 use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
@@ -714,9 +714,12 @@ impl LoginService {
             });
         }
         let login_flow = LoginFlow::of(&session);
-        let linking = pending_link(&session);
-        let flow = match &linking {
-            Some(_) => reauthentication_flow(context),
+        let brokered = first_login(&session);
+        let flow = match &brokered {
+            Some(first) => {
+                self.first_broker_login_flow(browser, &first.identity.provider)
+                    .await?
+            }
             None => self.flow(browser, ctx.client, login_flow).await?,
         };
         let Run {
@@ -724,9 +727,14 @@ impl LoginService {
             result,
             notifications,
         } = self.engine.run(ctx, &flow, session, answer).await?;
-        match (result, linking) {
-            (FlowResult::Authenticated(user), Some(identity)) => {
-                match Box::pin(self.link(browser, session, &identity, &user)).await? {
+        match (result, brokered) {
+            (FlowResult::Authenticated(user), Some(started)) => {
+                let first = first_login(&session).unwrap_or(started);
+                match Box::pin(
+                    self.complete_first_login(browser, ctx.client, session, &first, user),
+                )
+                .await?
+                {
                     Ok((session, user)) => Ok(Ok(Identified {
                         session,
                         user,

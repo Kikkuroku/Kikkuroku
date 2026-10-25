@@ -4,7 +4,6 @@ use std::sync::Arc;
 use kc_crypto::{random_token, s256_challenge};
 use kc_model::{
     Alias, AuthenticationSession, IdentityProvider, IdentityProviderMapper, Realm, SyncMode, User,
-    UserId,
 };
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::{Issuer, Params};
@@ -16,11 +15,12 @@ use crate::connector::{
     Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OidcConnector,
 };
 use crate::error::{BrokerError, BrokerResult};
-use crate::first_login::{Decision, Refusal, decide, new_user, updated_user, username};
+use crate::first_login::FirstLogin;
 use crate::http::NoHttp;
 use crate::identity::BrokeredIdentity;
 use crate::login::{LoginState, PendingLogin, with_pending_login};
 use crate::mapper::{IdpMappers, MappedUser, MapperPhase};
+use crate::profile::updated_user;
 use crate::vocabulary::{CODE_VERIFIER_BYTES, NONCE_BYTES, STATE_BYTES, path};
 
 /// What brokering works with in a request.
@@ -50,15 +50,26 @@ pub struct Started {
     pub location: Url,
 }
 
-/// How a brokered login ends.
+/// How a brokered login goes on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arrival {
     /// Signed in as this user, whose account is linked to the identity.
     SignedIn(User),
-    /// This user has to sign in before the identity is linked to their account; then
-    /// [`Broker::link`] it.
-    Reauthenticate(User),
+    /// No account is linked to the identity yet: the first broker login flow creates or finds
+    /// one, and [`Broker::complete`] ends it.
+    FirstLogin(FirstLogin),
     Refused(Refusal),
+}
+
+/// Why a brokered login cannot complete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Refusal {
+    /// The account is disabled.
+    UserDisabled,
+    /// The account is linked to another identity of the same provider, or the identity to
+    /// another account.
+    AlreadyLinked,
 }
 
 /// Signs users in through identity providers: the connectors talk to the providers, the
@@ -157,8 +168,8 @@ impl Broker {
             .await
     }
 
-    /// Finds, links or creates the account of `identity` (first broker login) and keeps linked
-    /// accounts in sync.
+    /// Signs in the account linked to `identity`, kept in sync; without one, the first
+    /// broker login starts with the profile the import mappers make of the identity.
     pub async fn sign_in(
         &self,
         ctx: BrokerContext<'_>,
@@ -166,48 +177,60 @@ impl Broker {
         identity: &BrokeredIdentity,
     ) -> BrokerResult<Arrival> {
         let mappers = self.mappers_of(ctx, provider).await?;
-        let imported = self.mappers.map(
-            provider,
-            &mappers,
-            MapperPhase::Import,
-            MappedUser::from_identity(identity, provider.trust_email),
-            identity,
-        );
-        let username = username(&imported, identity);
-        let candidates =
-            accounts::candidates(ctx.tx, ctx.realm, identity, &imported, username.as_ref()).await?;
-        let new_user = username.map(|username| {
-            new_user(
-                UserId::generate(),
-                ctx.realm.context(),
-                username,
-                &imported,
-                ctx.issuer.now,
-            )
-        });
-        match decide(candidates, &imported, new_user) {
-            Decision::SignIn(user) => {
+        match accounts::linked(ctx.tx, ctx.realm, identity).await? {
+            Some(user) if !user.enabled => Ok(Arrival::Refused(Refusal::UserDisabled)),
+            Some(user) => {
                 accounts::refresh_link(ctx.tx, ctx.realm, identity, &user).await?;
                 self.synchronize(ctx, provider, &mappers, identity, user)
                     .await
                     .map(Arrival::SignedIn)
             }
-            Decision::Create(user) => {
-                accounts::create(ctx.tx, ctx.realm, identity, user, &imported)
-                    .await
-                    .map(Arrival::SignedIn)
+            None => {
+                let profile = self.mappers.map(
+                    provider,
+                    &mappers,
+                    MapperPhase::Import,
+                    MappedUser::from_identity(identity, provider.trust_email),
+                    identity,
+                );
+                Ok(Arrival::FirstLogin(FirstLogin::new(
+                    identity.clone(),
+                    profile,
+                )))
             }
-            Decision::Link(user) => self
-                .link(ctx, provider, identity, user)
-                .await
-                .map(Arrival::SignedIn),
-            Decision::Reauthenticate(user) => Ok(Arrival::Reauthenticate(user)),
-            Decision::Refused(refusal) => Ok(Arrival::Refused(refusal)),
         }
     }
 
-    /// Links `identity` to the account of `user`, who signed in to confirm it.
-    pub async fn link(
+    /// Ends the first broker login of `first` as `user`, whom its flow identified: an account
+    /// the flow created is linked already; an existing one is linked now and kept in sync,
+    /// unless it is disabled or either side is linked elsewhere meanwhile.
+    pub async fn complete(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        first: &FirstLogin,
+        user: User,
+    ) -> BrokerResult<Result<User, Refusal>> {
+        let identity = &first.identity;
+        match accounts::linked(ctx.tx, ctx.realm, identity).await? {
+            Some(linked) if linked.id == user.id => return Ok(Ok(user)),
+            Some(_) => return Ok(Err(Refusal::AlreadyLinked)),
+            None => {}
+        }
+        if !user.enabled {
+            return Ok(Err(Refusal::UserDisabled));
+        }
+        if accounts::link_of(ctx.tx, ctx.realm, identity, &user)
+            .await?
+            .is_some()
+        {
+            return Ok(Err(Refusal::AlreadyLinked));
+        }
+        self.link(ctx, provider, identity, user).await.map(Ok)
+    }
+
+    /// Links `identity` to the account of `user` and keeps it in sync.
+    async fn link(
         &self,
         ctx: BrokerContext<'_>,
         provider: &IdentityProvider,

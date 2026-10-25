@@ -10,7 +10,6 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{BrokerError, BrokerResult};
-use crate::identity::BrokeredIdentity;
 use crate::vocabulary::{STATE_SEPARATOR, note};
 
 /// The secrets of a login sent to a provider. The authentication session keeps them until the
@@ -110,23 +109,6 @@ pub fn take_pending_login(
     Ok((without(session, note::PENDING_LOGIN), pending))
 }
 
-/// `session` with `identity` waiting for its account's owner to sign in.
-pub fn with_pending_link(
-    session: AuthenticationSession,
-    identity: &BrokeredIdentity,
-) -> BrokerResult<AuthenticationSession> {
-    with_record(session, note::PENDING_LINK, identity)
-}
-
-/// The identity waiting to be linked once the user signed in.
-pub fn pending_link(session: &AuthenticationSession) -> Option<BrokeredIdentity> {
-    record(session, note::PENDING_LINK)
-}
-
-pub fn without_pending_link(session: AuthenticationSession) -> AuthenticationSession {
-    without(session, note::PENDING_LINK)
-}
-
 /// `session` signing the user in from `broker`.
 pub fn with_broker_session(
     session: AuthenticationSession,
@@ -140,7 +122,7 @@ pub fn broker_session(session: &AuthenticationSession) -> Option<BrokerSession> 
     record(session, note::BROKER_SESSION)
 }
 
-fn with_record<T: Serialize>(
+pub(crate) fn with_record<T: Serialize>(
     session: AuthenticationSession,
     key: &str,
     value: &T,
@@ -156,14 +138,14 @@ fn with_record<T: Serialize>(
     })
 }
 
-fn record<T: DeserializeOwned>(session: &AuthenticationSession, key: &str) -> Option<T> {
+pub(crate) fn record<T: DeserializeOwned>(session: &AuthenticationSession, key: &str) -> Option<T> {
     session
         .notes
         .get(key)
         .and_then(|json| serde_json::from_str(json).ok())
 }
 
-fn without(session: AuthenticationSession, key: &str) -> AuthenticationSession {
+pub(crate) fn without(session: AuthenticationSession, key: &str) -> AuthenticationSession {
     AuthenticationSession {
         notes: session
             .notes

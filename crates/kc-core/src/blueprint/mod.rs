@@ -12,6 +12,7 @@ use kc_model::{
     AuthenticationFlow, Client, ClientScope, Realm, RealmId, RequiredAction, Role, RoleId, RoleName,
 };
 
+pub use self::flows::first_broker_login_flow;
 pub use self::management::{built_in_client, built_in_client_role};
 pub use self::scopes::built_in_scope;
 use crate::vocabulary::{id_namespace, separator};
@@ -84,10 +85,7 @@ impl RealmBlueprint {
         let flows = flows::built_in_flows(context);
         let management = management::management(context, administration);
         let realm = Realm {
-            flows: FlowBindings {
-                first_broker_login: realm.flows.first_broker_login,
-                ..flows.bindings
-            },
+            flows: flows.bindings,
             defaults: RealmDefaults {
                 role_id: Some(default_roles.id),
                 client_scopes: scopes
