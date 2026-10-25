@@ -48,6 +48,12 @@ pub mod segment {
     pub const ADMINISTRATION: &str = "administration";
     pub const INVITATIONS: &str = "invitations";
     pub const RESENDS: &str = "resends";
+    /// Below a user: e-mails asking them to complete required actions.
+    pub const EXECUTE_ACTIONS_EMAILS: &str = "execute-actions-emails";
+    /// Below a user: e-mails asking them to verify their address.
+    pub const VERIFICATION_EMAILS: &str = "verification-emails";
+    /// Test e-mails through the realm's mail settings.
+    pub const EMAIL_TESTS: &str = "email-tests";
     pub const PROFILE: &str = "profile";
     pub const SERVICE_ACCOUNT_USER: &str = "service-account-user";
     pub const GROUP_BY_PATH: &str = "group-by-path";
@@ -126,6 +132,7 @@ pub mod capture {
 /// JSON members named in field errors.
 pub mod field {
     pub const TEXTS: &str = "texts";
+    pub const ACTIONS: &str = "actions";
     pub const TEXT: &str = "text";
     pub const CONFIG: &str = "config";
     pub const ISSUER: &str = "issuer";
@@ -379,7 +386,7 @@ pub mod violation {
         pub const SERVICE_ACCOUNT: &str = "service accounts cannot do this";
         pub const ORGANIZATIONS_DISABLED: &str = "organizations are disabled in this realm";
         pub const ORGANIZATION_DISABLED: &str = "the organization is disabled";
-        pub const UNDELIVERABLE: &str = "invitations cannot be delivered in this realm";
+        pub const UNDELIVERABLE: &str = "e-mails cannot be sent in this realm";
         pub const ALREADY_MEMBER: &str = "the address belongs to a member already";
         pub const PENDING_INVITATION: &str =
             "the address has a pending invitation; resend it instead";

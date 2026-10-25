@@ -25,6 +25,13 @@ pub enum Notice<'a> {
         link: &'a Url,
         lifespan: Duration,
     },
+    /// Asks the user to complete `actions` (their names, listed) an administrator chose by
+    /// opening `link`.
+    ExecuteActions {
+        actions: &'a str,
+        link: &'a Url,
+        lifespan: Duration,
+    },
     /// Lets the user choose new credentials by opening `link`.
     PasswordReset { link: &'a Url, lifespan: Duration },
     /// Asks the user to confirm linking the identity at `provider` (its display name) to their
@@ -87,6 +94,12 @@ const UPDATE_EMAIL: Files = Files {
     html: template::update_email::HTML,
 };
 
+const EXECUTE_ACTIONS: Files = Files {
+    subject: template::execute_actions::SUBJECT,
+    text: template::execute_actions::TEXT,
+    html: template::execute_actions::HTML,
+};
+
 const PASSWORD_RESET: Files = Files {
     subject: template::password_reset::SUBJECT,
     text: template::password_reset::TEXT,
@@ -111,7 +124,7 @@ const TEST_CONNECTION: Files = Files {
     html: template::test_connection::HTML,
 };
 
-const TEMPLATES: [(&str, &str); 19] = [
+const TEMPLATES: [(&str, &str); 22] = [
     (template::BASE, include_str!("../../templates/base.html")),
     (
         template::verify_email::SUBJECT,
@@ -136,6 +149,18 @@ const TEMPLATES: [(&str, &str); 19] = [
     (
         template::update_email::HTML,
         include_str!("../../templates/update-email/body.html"),
+    ),
+    (
+        template::execute_actions::SUBJECT,
+        include_str!("../../templates/execute-actions/subject.txt"),
+    ),
+    (
+        template::execute_actions::TEXT,
+        include_str!("../../templates/execute-actions/body.txt"),
+    ),
+    (
+        template::execute_actions::HTML,
+        include_str!("../../templates/execute-actions/body.html"),
     ),
     (
         template::password_reset::SUBJECT,
@@ -197,6 +222,7 @@ impl Notice<'_> {
         match self {
             Self::VerifyEmail { .. } => &VERIFY_EMAIL,
             Self::UpdateEmail { .. } => &UPDATE_EMAIL,
+            Self::ExecuteActions { .. } => &EXECUTE_ACTIONS,
             Self::PasswordReset { .. } => &PASSWORD_RESET,
             Self::LinkAccount { .. } => &LINK_ACCOUNT,
             Self::OrganizationInvitation { .. } => &ORGANIZATION_INVITATION,
@@ -208,6 +234,7 @@ impl Notice<'_> {
         match self {
             Self::VerifyEmail { link, .. }
             | Self::UpdateEmail { link, .. }
+            | Self::ExecuteActions { link, .. }
             | Self::PasswordReset { link, .. }
             | Self::LinkAccount { link, .. }
             | Self::OrganizationInvitation { link, .. } => Some(link),
@@ -219,6 +246,7 @@ impl Notice<'_> {
         match self {
             Self::VerifyEmail { lifespan, .. }
             | Self::UpdateEmail { lifespan, .. }
+            | Self::ExecuteActions { lifespan, .. }
             | Self::PasswordReset { lifespan, .. }
             | Self::LinkAccount { lifespan, .. }
             | Self::OrganizationInvitation { lifespan, .. } => Some(*lifespan),
@@ -226,10 +254,23 @@ impl Notice<'_> {
         }
     }
 
+    fn actions(&self) -> Option<&str> {
+        match self {
+            Self::ExecuteActions { actions, .. } => Some(actions),
+            Self::UpdateEmail { .. }
+            | Self::VerifyEmail { .. }
+            | Self::PasswordReset { .. }
+            | Self::LinkAccount { .. }
+            | Self::OrganizationInvitation { .. }
+            | Self::TestConnection => None,
+        }
+    }
+
     fn address(&self) -> Option<&str> {
         match self {
             Self::UpdateEmail { address, .. } => Some(address),
-            Self::VerifyEmail { .. }
+            Self::ExecuteActions { .. }
+            | Self::VerifyEmail { .. }
             | Self::PasswordReset { .. }
             | Self::LinkAccount { .. }
             | Self::OrganizationInvitation { .. }
@@ -240,7 +281,8 @@ impl Notice<'_> {
     fn organization(&self) -> Option<&str> {
         match self {
             Self::OrganizationInvitation { organization, .. } => Some(organization),
-            Self::UpdateEmail { .. }
+            Self::ExecuteActions { .. }
+            | Self::UpdateEmail { .. }
             | Self::VerifyEmail { .. }
             | Self::PasswordReset { .. }
             | Self::LinkAccount { .. }
@@ -251,7 +293,8 @@ impl Notice<'_> {
     fn provider(&self) -> Option<&str> {
         match self {
             Self::LinkAccount { provider, .. } => Some(provider),
-            Self::UpdateEmail { .. }
+            Self::ExecuteActions { .. }
+            | Self::UpdateEmail { .. }
             | Self::VerifyEmail { .. }
             | Self::PasswordReset { .. }
             | Self::OrganizationInvitation { .. }
@@ -320,6 +363,7 @@ impl EmailRenderer for EmailTemplates {
             organization => notice.organization(),
             provider => notice.provider(),
             address => notice.address(),
+            actions => notice.actions(),
         };
         let files = notice.files();
         let subject = HeaderText::new(&self.render_template(files.subject, &base)?);

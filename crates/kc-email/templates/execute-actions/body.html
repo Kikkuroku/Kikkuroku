@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p>{{ msg.executeActionsBody | fill(realm.title, actions) }}</p>
+<p><a href="{{ link }}" rel="nofollow">{{ msg.executeActionsAction }}</a></p>
+<p>{{ msg.linkExpiration | fill(expiration) }}</p>
+<p>{{ msg.executeActionsIgnore }}</p>
+{% endblock %}

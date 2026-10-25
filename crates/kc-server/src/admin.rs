@@ -18,6 +18,7 @@ use crate::invitations::MailedInvitations;
 use crate::paths::{self, param};
 use crate::state::AppState;
 use crate::tenancy::{TenantResolution, UrlTemplate};
+use crate::user_mails::MailedUserNotices;
 
 /// The server's tenant resolution and issuers, as the admin API sees them; every tenant's
 /// `master` realm administers the tenant, the system tenant's administers all of them.
@@ -79,7 +80,8 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     .with_authenticators(state.oidc().login.engine().registry().clone())
     .with_presets(state.extensions().presets())
     .with_events(state.extensions().events())
-    .with_invitations(Arc::new(MailedInvitations::new(state.clone())));
+    .with_invitations(Arc::new(MailedInvitations::new(state.clone())))
+    .with_user_mails(Arc::new(MailedUserNotices::new(state.clone())));
     kc_admin_api::router(match state.extensions().authorizer() {
         Some(authorizer) => admin.with_authorizer(authorizer),
         None => admin,

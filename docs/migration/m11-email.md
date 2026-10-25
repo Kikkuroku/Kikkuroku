@@ -156,6 +156,10 @@ the offered flows (`View::Flow::links`), registration and reset pages back to th
 Texts in English and Polish, using Keycloak's message keys where they exist; profile errors
 render their key with the attribute's label as `{0}` (`fill` filter, single pass).
 
+Administrators send execute-actions and verification e-mails and test the mail settings through
+the admin API (`kc_admin_api::user_mail::UserMailDelivery`, mailed by the server like
+invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
+actions by their names.
+
 Not done yet: outbox, event notifications, templates shared with the login theme, XOAUTH2,
-custom trust anchors, tests against a real SMTP server with TLS (Mailpit), the admin endpoints
-that send execute-actions and verification e-mails (M8), bot protection.
+custom trust anchors, tests against a real SMTP server with TLS (Mailpit), bot protection.

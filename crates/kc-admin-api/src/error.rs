@@ -76,6 +76,8 @@ pub enum AdminErrorKind {
     /// The resource changed since the version a change was made against (412).
     PreconditionFailed,
     UnsupportedMediaType,
+    /// A system the operation relies on refused it, e.g. the realm's mail server (502).
+    BadGateway,
     Unavailable,
     Internal,
 }
@@ -91,6 +93,7 @@ impl AdminErrorKind {
             Self::Conflict => "conflict",
             Self::PreconditionFailed => "precondition_failed",
             Self::UnsupportedMediaType => "unsupported_media_type",
+            Self::BadGateway => "bad_gateway",
             Self::Unavailable => "unavailable",
             Self::Internal => "internal",
         }
@@ -105,6 +108,7 @@ impl AdminErrorKind {
             Self::Conflict => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::BadGateway => StatusCode::BAD_GATEWAY,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -209,6 +213,10 @@ impl AdminError {
 
     pub(crate) fn unsupported_media_type() -> Self {
         Self::new(AdminErrorKind::UnsupportedMediaType, detail::MEDIA_TYPE)
+    }
+
+    pub(crate) fn bad_gateway(detail: impl Into<Cow<'static, str>>) -> Self {
+        Self::new(AdminErrorKind::BadGateway, detail)
     }
 
     pub(crate) fn internal() -> Self {

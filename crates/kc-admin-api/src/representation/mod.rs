@@ -26,6 +26,7 @@ mod session;
 pub mod settings;
 mod tenant;
 mod user;
+mod user_mail;
 mod user_query;
 
 use std::time::Duration;
@@ -97,6 +98,7 @@ pub use self::user::{
     PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,
     UserOriginRepresentation, UserRepresentation,
 };
+pub use self::user_mail::{EmailTest, ExecuteActionsEmail, VerificationEmail};
 pub use self::user_query::{
     GroupCriterion, GroupMembersRepresentation, RoleCriterion, RoleHoldingRepresentation,
     UserCriteria,

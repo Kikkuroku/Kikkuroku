@@ -77,7 +77,7 @@ impl ApiError {
         )
     }
 
-    const fn internal() -> Self {
+    pub(crate) const fn internal() -> Self {
         Self::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             code::SERVER_ERROR,
