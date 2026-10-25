@@ -56,6 +56,9 @@ mod defaults {
     pub(super) const BACKCHANNEL_ATTEMPTS: NonZeroU32 =
         NonZeroU32::new(3).expect("three attempts are not zero");
     pub(super) const BACKCHANNEL_BACKOFF_MILLIS: u64 = 500;
+    pub(super) const SMTP_TOKENS_TIMEOUT_SECS: u64 = 10;
+    pub(super) const SMTP_TOKENS_MAX_BYTES: usize = 64 * 1024;
+    pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
     pub(super) const BROKERING_TIMEOUT_SECS: u64 = 10;
     pub(super) const BROKERING_MAX_BYTES: usize = 256 * 1024;
 }
@@ -80,6 +83,8 @@ pub struct ServerConfig {
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
     /// Talking to identity providers; `None` turns brokering off.
     pub brokering: Option<BrokeringConfig>,
+    /// Obtaining access tokens for SMTP's `XOAUTH2`; `None` leaves such mail settings unusable.
+    pub smtp_tokens: Option<SmtpTokensConfig>,
     pub admin: AdminConfig,
     pub import: ImportConfig,
     /// The sections of compiled-in extensions, by extension name.
@@ -123,6 +128,7 @@ impl Default for ServerConfig {
             client_jwks: Some(ClientJwksConfig::default()),
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
             brokering: Some(BrokeringConfig::default()),
+            smtp_tokens: Some(SmtpTokensConfig::default()),
             admin: AdminConfig::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),
@@ -330,6 +336,30 @@ impl Default for BackchannelLogoutConfig {
             timeout_secs: defaults::BACKCHANNEL_TIMEOUT_SECS,
             attempts: defaults::BACKCHANNEL_ATTEMPTS,
             backoff_millis: defaults::BACKCHANNEL_BACKOFF_MILLIS,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SmtpTokensConfig {
+    /// Allows `http` token URLs besides `https` (for development).
+    pub allow_http: bool,
+    /// Per request to a token endpoint.
+    pub timeout_secs: u64,
+    /// Largest answer read from a token endpoint.
+    pub max_bytes: usize,
+    /// Grants whose tokens are kept until shortly before they expire.
+    pub cache_entries: u64,
+}
+
+impl Default for SmtpTokensConfig {
+    fn default() -> Self {
+        Self {
+            allow_http: false,
+            timeout_secs: defaults::SMTP_TOKENS_TIMEOUT_SECS,
+            max_bytes: defaults::SMTP_TOKENS_MAX_BYTES,
+            cache_entries: defaults::SMTP_TOKENS_CACHE_ENTRIES,
         }
     }
 }

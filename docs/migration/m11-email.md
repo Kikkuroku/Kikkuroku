@@ -8,7 +8,9 @@
 | Password authentication over a plaintext connection allowed | refused: credentials need `Tls` or `StartTls` (`EmailErrorKind::Configuration`) |
 | Java truststore (`TruststoreProvider`) | Mozilla root store (`webpki-roots`, no file I/O); custom trust anchors not yet |
 | `connectionTimeout`, `timeout`, `writeTimeout` (10 s each) | `Timeouts`: TCP connect 10 s, deadline for the whole exchange 30 s |
-| `EmailException` | opaque `EmailError` with `kind()` and `is_transient()` (4xx, network and timeouts) for retries |
+| `EmailException` | opaque `EmailError` with `kind()` and `is_transient()` (4xx, network and timeouts) for retries; `Unauthenticated` for `53x` replies and refused token requests |
+| `auth`, `user`, `password` | `SmtpAuth::Password { username, password }` (`{"mechanism": "password", ...}`) |
+| `authType=token`, `authTokenUrl`, `authTokenClientId`, `authTokenClientSecret`, `authTokenScope` | `SmtpAuth::OAuth2 { username, grant: SmtpTokenGrant { token_url, client_id, client_secret, scope } }` (`{"mechanism": "oauth2", ...}`): `XOAUTH2` with tokens from the client credentials grant |
 | "Test connection" sends a test e-mail | `SmtpSender::test_connection` (connect, TLS, AUTH, `NOOP`) without a message; `Notice::TestConnection` renders the test e-mail |
 | `EmailTemplateProvider` / `FreeMarkerEmailTemplateProvider`, `email` theme (`html/*.ftl`, `text/*.ftl`, `messages_*.properties`) | `EmailRenderer` port; `EmailTemplates` with embedded minijinja templates per notice (`subject.txt`, `body.txt`, `body.html`) and JSON bundles `en`, `pl` |
 | `email-verification.ftl`, `password-reset.ftl`, `email-test.ftl` | `Notice::VerifyEmail`, `Notice::PasswordReset`, `Notice::TestConnection` |
@@ -28,7 +30,26 @@ Decisions:
 - Bundles overlay as fallback (`en`) → language (`pl` for `pl-PL`) → full locale → realm texts.
   Missing keys fail rendering (strict undefined) instead of producing empty text.
 - `RecordingSender` (feature `testkit`) records e-mails for tests of code that sends them; it is
-  also a `SenderSource`, so a server can send every realm's e-mails to it.
+  also a `SenderSource`, so a server can send every realm's e-mails to it. `FailingSender`
+  fails every e-mail with one error kind.
+- **XOAUTH2:**
+  - Tokens come from the `SmtpTokens` port. `SmtpSenders::tokens` holds it; the default
+    `NoSmtpTokens` makes `XOAUTH2` settings a `Configuration` error before any connection.
+  - The server's `HttpSmtpTokens` (setting `smtp_tokens`, on by default) posts the client
+    credentials grant: `grant_type`, `client_id`, `client_secret` and `scope` in the form, the
+    same as Keycloak.
+    - It accepts HTTPS only, unless `allow_http`. It follows no redirects and enforces a timeout
+      (10 s) and a size limit (64 KiB).
+    - It keeps each grant's token until 30 s before it expires; without `expires_in`, for
+      60 s. Keycloak keeps tokens until 30 s *after* they expire.
+    - A refused token request (4xx) is `Unauthenticated`; network and 5xx failures are
+      transient.
+  - Like Keycloak, a login the server refuses (`53x`) is tried once more with a fresh token.
+  - Credentials, including tokens, still require `Tls` or `StartTls`.
+  - Not handled: a server that answers `AUTH XOAUTH2` with an error challenge (`334`) before
+    `535` fails as `Unsupported`, because `lettre` does not answer such challenges. The
+    `XOAUTH2` exchange itself is not tested on the wire yet: that needs a TLS server (Mailpit,
+    #100).
 
 ## Action tokens (`kc_login::action`)
 
@@ -202,7 +223,7 @@ the admin API (`kc_admin_api::user_mail::UserMailDelivery`, mailed by the server
 invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
 actions by their names.
 
-Not done yet: event notifications, templates shared with the login theme, XOAUTH2, custom
-trust anchors, tests against a real SMTP server with TLS (Mailpit), bot protection, a single
+Not done yet: event notifications, templates shared with the login theme, custom trust
+anchors, tests against a real SMTP server with TLS (Mailpit), bot protection, a single
 runner for the outbox job across instances (claims keep e-mails from going out twice, but every
 instance polls).

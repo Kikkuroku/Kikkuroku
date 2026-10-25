@@ -452,7 +452,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] Action tokens: typed claims per kind (verify e-mail, reset credentials, execute actions,
       update e-mail, organization invite, IdP e-mail verification), realm HS512 signature,
       single use via `SingleUseEntry`, lifespans per kind in realm settings
-- [ ] `SmtpAuth` gains OAuth 2.0 (XOAUTH2) next to password
+- [x] `SmtpAuth` gains OAuth 2.0 (XOAUTH2) next to password
 
 **Core**
 - [x] `EmailSender` port; SMTP adapter on `lettre` (tokio, rustls): TLS modes from

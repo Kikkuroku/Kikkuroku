@@ -26,7 +26,9 @@ pub enum EmailErrorKind {
     /// The server lacks something the settings require, e.g. STARTTLS or a common
     /// authentication mechanism.
     Unsupported,
-    /// The server permanently refused the credentials, the sender, a recipient or the message.
+    /// The server or the token endpoint refused the credentials.
+    Unauthenticated,
+    /// The server permanently refused the sender, a recipient or the message.
     Rejected,
     /// The server's answer is not valid SMTP.
     Protocol,
@@ -45,10 +47,8 @@ impl EmailError {
         )
     }
 
-    pub(crate) fn new(
-        kind: EmailErrorKind,
-        source: impl Into<Box<dyn Error + Send + Sync>>,
-    ) -> Self {
+    /// An error of `kind`; `source` must not contain credentials.
+    pub fn new(kind: EmailErrorKind, source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         Self {
             kind,
             source: source.into(),

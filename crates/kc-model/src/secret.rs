@@ -14,7 +14,7 @@ pub const MIN_PROVIDED_SECRET_CHARS: usize = 32;
 
 /// `Debug` output is redacted.
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Secret(String);
 

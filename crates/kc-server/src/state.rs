@@ -24,6 +24,7 @@ use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
 use crate::provider_http::ProviderHttp;
+use crate::smtp_tokens::HttpSmtpTokens;
 
 /// Realms whose parsed keys are kept in memory.
 const KEY_RING_CAPACITY: u64 = 10_000;
@@ -75,8 +76,8 @@ impl Default for OidcServices {
 }
 
 impl OidcServices {
-    /// The defaults, with remote client JWK Sets fetched, logout tokens sent and identity
-    /// providers reached over HTTP when configured.
+    /// The defaults, with remote client JWK Sets fetched, logout tokens sent, identity
+    /// providers reached and SMTP access tokens obtained over HTTP when configured.
     pub fn for_config(config: &ServerConfig) -> reqwest::Result<Self> {
         Self::extended(config, &Extensions::default())
     }
@@ -95,6 +96,11 @@ impl OidcServices {
             .as_ref()
             .map(|brokering| broker(brokering, extensions))
             .transpose()?;
+        let smtp_tokens = config
+            .smtp_tokens
+            .clone()
+            .map(HttpSmtpTokens::new)
+            .transpose()?;
         let defaults = Self::default();
         let login = LoginService::new(
             FlowEngine::new(extensions.registry(with_first_login_steps(builtin::built_in()))),
@@ -106,6 +112,12 @@ impl OidcServices {
             jwks: jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote)),
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
             login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
+            senders: smtp_tokens.map_or(defaults.senders.clone(), |tokens| {
+                Arc::new(SmtpSenders {
+                    tokens: Arc::new(tokens),
+                    ..SmtpSenders::default()
+                })
+            }),
             ..defaults
         })
     }
