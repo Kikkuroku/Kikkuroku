@@ -1,25 +1,35 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
 use std::sync::Arc;
+
+use async_trait::async_trait;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
+use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
+use kc_authn::{AuthResult, ConfigError, HumanCheck, Widget};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
 use kc_email::Email;
 use kc_email::testkit::RecordingSender;
 use kc_model::realm::{EventSettings, LoginSettings, SmtpEncryption, SmtpSettings};
+use kc_model::vocabulary::authenticator::{self, config};
+use kc_model::vocabulary::flow;
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Realm,
-    RealmId, Tenant, TenantId, User, UserId,
+    AuthenticationFlow, Client, ClientId, Credential, CredentialData, CredentialId, FlowStep,
+    GrantType, OidcSettings, Realm, RealmId, Requirement, StepAction, StringMap, SubFlow, Tenant,
+    TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::jobs::OutboxJob;
-use kc_server::{AppState, EMAIL_LISTENER, OidcServices, ServerConfig, app, open_store};
+use kc_server::{
+    AppState, EMAIL_LISTENER, Extensions, OidcServices, ServerConfig, app, open_store,
+};
+use kc_storage::{Store, TenantTransaction};
 use tower::ServiceExt;
 use url::Url;
 
@@ -66,6 +76,112 @@ struct Setup {
     mails_events: bool,
     /// Jane's address is verified.
     verified: bool,
+    /// Registration and credential reset run the fake human check.
+    checks_humans: bool,
+}
+
+const HUMAN_CHECK: &str = "fake-check";
+const SITE_KEY: &str = "sitekey";
+const SITE: &str = "site-key-of-acme";
+const CHECK_SCRIPT: &str = "https://check.example/api.js";
+const CHECK_ORIGIN: &str = "https://check.example";
+const CHECK_CLASS: &str = "fake-check";
+const ANSWER_FIELD: &str = "fake-check-response";
+const HUMAN: &str = "human";
+const STRICT_DYNAMIC: &str = "'strict-dynamic'";
+const NOT_A_PERSON: &str = "Please confirm that you are a person.";
+
+/// Passes the answer [`HUMAN`] only; the realm configures its site key.
+struct FakeCheck;
+
+#[async_trait]
+impl HumanCheck for FakeCheck {
+    fn check_config(&self, config: &StringMap) -> Result<(), ConfigError> {
+        config
+            .get(SITE_KEY)
+            .map(|_| ())
+            .ok_or(ConfigError::missing(SITE_KEY))
+    }
+
+    fn widget(&self, config: &StringMap) -> Widget {
+        Widget {
+            script: Url::parse(CHECK_SCRIPT).unwrap(),
+            class: CHECK_CLASS.to_owned(),
+            data: config
+                .get(SITE_KEY)
+                .map(|site| (SITE_KEY.to_owned(), site.clone()))
+                .into_iter()
+                .collect(),
+            field: ANSWER_FIELD.to_owned(),
+            frames: [CHECK_ORIGIN.to_owned()].into(),
+        }
+    }
+
+    async fn verify(&self, _: &StringMap, answer: &str, _: Option<IpAddr>) -> AuthResult<bool> {
+        Ok(answer == HUMAN)
+    }
+}
+
+/// The server's state over `store`, sending e-mails to `outbox`, with the fake check.
+fn app_state(store: Arc<dyn Store>, outbox: &RecordingSender) -> AppState {
+    let config = ServerConfig::default();
+    let extensions =
+        Extensions::default().with_human_check(HUMAN_CHECK.parse().unwrap(), Arc::new(FakeCheck));
+    let oidc = OidcServices {
+        senders: Arc::new(outbox.clone()),
+        ..OidcServices::extended(&config, &extensions).unwrap()
+    };
+    AppState::new(store, config)
+        .with_oidc(oidc)
+        .with_extensions(extensions)
+}
+
+/// `steps` with the steps of `provider` required and running the fake check.
+fn checking(steps: Vec<FlowStep>, provider: &str) -> Vec<FlowStep> {
+    steps
+        .into_iter()
+        .map(|step| match step.action {
+            StepAction::Authenticator {
+                provider: id,
+                config: _,
+            } if id.as_str() == provider => FlowStep {
+                requirement: Requirement::Required,
+                action: StepAction::Authenticator {
+                    provider: id,
+                    config: Some(StringMap::from([
+                        (config::HUMAN_CHECK.to_owned(), HUMAN_CHECK.to_owned()),
+                        (SITE_KEY.to_owned(), SITE.to_owned()),
+                    ])),
+                },
+                ..step
+            },
+            StepAction::SubFlow(sub_flow) => FlowStep {
+                action: StepAction::SubFlow(SubFlow {
+                    steps: checking(sub_flow.steps, provider),
+                    ..sub_flow
+                }),
+                ..step
+            },
+            action @ StepAction::Authenticator { .. } => FlowStep { action, ..step },
+        })
+        .collect()
+}
+
+/// Makes the realm's flow `alias` run the fake check in its `provider` steps.
+async fn check_humans(tx: &dyn TenantTransaction, realm: &Realm, alias: &str, provider: &str) {
+    let flow = tx
+        .authentication_flows()
+        .get_by_alias(realm.context(), &alias.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    tx.authentication_flows()
+        .update(AuthenticationFlow {
+            steps: checking(flow.steps.clone(), provider),
+            ..flow
+        })
+        .await
+        .unwrap();
 }
 
 async fn server() -> Server {
@@ -142,12 +258,25 @@ async fn server_with(setup: Setup) -> Server {
         ))
         .await
         .unwrap();
+    if setup.checks_humans {
+        check_humans(
+            tx.as_ref(),
+            &realm,
+            flow::REGISTRATION,
+            authenticator::REGISTRATION_HUMAN_CHECK,
+        )
+        .await;
+        check_humans(
+            tx.as_ref(),
+            &realm,
+            flow::RESET_CREDENTIALS,
+            authenticator::HUMAN_CHECK,
+        )
+        .await;
+    }
     tx.commit().await.unwrap();
     let outbox = RecordingSender::new();
-    let state = AppState::new(store, ServerConfig::default()).with_oidc(OidcServices {
-        senders: Arc::new(outbox.clone()),
-        ..OidcServices::default()
-    });
+    let state = app_state(store, &outbox);
     Server {
         job: OutboxJob::for_state(&state),
         app: app(state),
@@ -159,6 +288,8 @@ struct Response {
     status: StatusCode,
     location: Option<String>,
     cookies: Vec<String>,
+    /// Every Content Security Policy the response carries.
+    policies: Vec<String>,
     body: String,
 }
 
@@ -206,11 +337,19 @@ impl Server {
             .filter_map(|value| value.split(';').next())
             .map(str::to_owned)
             .collect();
+        let policies = response
+            .headers()
+            .get_all(CONTENT_SECURITY_POLICY)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .collect();
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
         Response {
             status,
             location,
             cookies,
+            policies,
             body: String::from_utf8_lossy(&bytes).into_owned(),
         }
     }
@@ -538,6 +677,7 @@ async fn users_hear_of_failed_logins_when_the_realm_mails_events() {
             Setup {
                 mails_events: true,
                 verified: true,
+                ..Setup::default()
             },
             true,
         ),
@@ -545,6 +685,7 @@ async fn users_hear_of_failed_logins_when_the_realm_mails_events() {
             Setup {
                 mails_events: true,
                 verified: false,
+                ..Setup::default()
             },
             false,
         ),
@@ -552,6 +693,7 @@ async fn users_hear_of_failed_logins_when_the_realm_mails_events() {
             Setup {
                 mails_events: false,
                 verified: true,
+                ..Setup::default()
             },
             false,
         ),
@@ -576,4 +718,96 @@ async fn users_hear_of_failed_logins_when_the_realm_mails_events() {
             assert!(email.content.text.contains("UTC from an unknown address."));
         }
     }
+}
+
+/// Whether `page` shows the fake check's widget and lets it load and frame its vendor.
+fn shows_the_check(page: &Response) -> bool {
+    let widget = format!(r#"<div class="{CHECK_CLASS}" data-{SITE_KEY}="{SITE}"></div>"#);
+    page.body.contains(&widget)
+        && page
+            .body
+            .contains(r#"src="https:&#x2f;&#x2f;check.example&#x2f;api.js""#)
+        && page
+            .policies
+            .iter()
+            .any(|policy| policy.contains(STRICT_DYNAMIC))
+        && page
+            .policies
+            .iter()
+            .any(|policy| policy.contains(CHECK_ORIGIN))
+}
+
+#[tokio::test]
+async fn registrations_need_a_person_when_the_form_checks_humans() {
+    let server = server_with(Setup {
+        checks_humans: true,
+        ..Setup::default()
+    })
+    .await;
+    let (jar, login) = server.authorize().await;
+    assert!(
+        !login
+            .policies
+            .iter()
+            .any(|policy| policy.contains(STRICT_DYNAMIC))
+    );
+    let form = server.get(&jar, &link_to(&login.body, "Register")).await;
+    assert!(shows_the_check(&form), "{:?} {}", form.policies, form.body);
+    let fields = [
+        ("username", "john"),
+        ("email", "john@example.com"),
+        ("firstName", "John"),
+        ("lastName", "Doe"),
+        ("password", NEW_PASSWORD),
+        ("password-confirm", NEW_PASSWORD),
+    ];
+
+    let bot = server.submit(&jar, &form.body, &fields).await;
+    assert!(bot.body.contains(NOT_A_PERSON), "{}", bot.body);
+    assert!(shows_the_check(&bot));
+    let answered: Vec<_> = fields
+        .iter()
+        .copied()
+        .chain([(ANSWER_FIELD, HUMAN)])
+        .collect();
+    let person = server.submit(&jar, &bot.body, &answered).await;
+
+    assert!(
+        person.body.contains("Verify your email address"),
+        "{}",
+        person.body
+    );
+}
+
+#[tokio::test]
+async fn credential_resets_start_with_a_human_check_when_the_flow_has_one() {
+    let server = server_with(Setup {
+        checks_humans: true,
+        ..Setup::default()
+    })
+    .await;
+    let (jar, login) = server.authorize().await;
+    let check = server
+        .get(&jar, &link_to(&login.body, "Forgot password?"))
+        .await;
+    assert!(
+        check.body.contains("Confirm you are a person"),
+        "{}",
+        check.body
+    );
+    assert!(shows_the_check(&check));
+
+    let bot = server
+        .submit(&jar, &check.body, &[(ANSWER_FIELD, "robot")])
+        .await;
+    assert!(bot.body.contains(NOT_A_PERSON), "{}", bot.body);
+    let person = server
+        .submit(&jar, &bot.body, &[(ANSWER_FIELD, HUMAN)])
+        .await;
+
+    assert!(
+        person.body.contains("Forgot your password?"),
+        "{}",
+        person.body
+    );
 }

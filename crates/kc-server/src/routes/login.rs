@@ -11,7 +11,7 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
-use kc_authn::{Form, Message};
+use kc_authn::{Form, Message, Page as FlowPage, Widget};
 use kc_broker::endpoint_url;
 use kc_broker::vocabulary::path as broker_path;
 use kc_core::Dispatch;
@@ -827,7 +827,7 @@ pub(super) fn html(
         Ok(html) => with_headers(
             (status, [(CONTENT_TYPE, content::HTML)], html).into_response(),
             framed_page_headers(&site.realm, &frame_sources(view))
-                .chain(csp::page_policy(nonce.expose())),
+                .chain(csp::page_policy(nonce.expose(), scripts(view))),
         ),
         Err(err) => {
             tracing::error!(error = %err, "rendering failed");
@@ -836,16 +836,42 @@ pub(super) fn html(
     }
 }
 
-/// The origins the page of `view` frames: the clients' front-channel logout URLs.
+/// The origins the page of `view` frames: the clients' front-channel logout URLs, or those of
+/// a human check's challenge.
 fn frame_sources(view: View<'_>) -> BTreeSet<String> {
-    match view {
-        View::FrontchannelLogout { urls, .. } => urls
+    match (view, widget(view)) {
+        (View::FrontchannelLogout { urls, .. }, _) => urls
             .iter()
             .map(Url::origin)
             .filter(url::Origin::is_tuple)
             .map(|origin| origin.ascii_serialization())
             .collect(),
-        _ => BTreeSet::new(),
+        (_, Some(widget)) => widget.frames.clone(),
+        (_, None) => BTreeSet::new(),
+    }
+}
+
+/// The scripts the page of `view` runs: a human check's widget loads its vendor's.
+fn scripts(view: View<'_>) -> csp::Scripts {
+    match widget(view) {
+        Some(_) => csp::Scripts::Loaded,
+        None => csp::Scripts::Own,
+    }
+}
+
+/// The human check the page of `view` shows.
+fn widget(view: View<'_>) -> Option<&Widget> {
+    match view {
+        View::Flow {
+            page:
+                FlowPage::Register {
+                    human_check: Some(widget),
+                    ..
+                }
+                | FlowPage::HumanCheck { widget, .. },
+            ..
+        } => Some(widget),
+        _ => None,
     }
 }
 

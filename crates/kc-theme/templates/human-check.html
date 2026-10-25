@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert, back_to_login, form_token, human_check %}
+{% block content %}
+<h2>{{ msg.humanCheckTitle }}</h2>
+{{ alert(page.message) }}
+<form method="post" action="{{ action }}">{{ form_token() }}
+{{ human_check(page.widget) }}
+<button type="submit">{{ msg.doContinue }}</button>
+</form>
+{{ back_to_login(links) }}
+{% endblock %}

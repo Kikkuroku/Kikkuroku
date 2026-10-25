@@ -111,7 +111,11 @@ impl Registry {
             (Some(Provider::Condition(_)), false) if !parent.conditional => {
                 Some(StepProblem::ConditionOutsideConditional)
             }
-            (Some(Provider::FormAction(_)), true) => None,
+            (Some(Provider::FormAction(action)), true) => action
+                .check_config(config)
+                .err()
+                .filter(|_| requirement != Requirement::Disabled)
+                .map(StepProblem::InvalidConfig),
             (Some(Provider::Authenticator(authenticator)), false) => authenticator
                 .check_config(config)
                 .err()
@@ -130,8 +134,8 @@ impl Registry {
 mod tests {
     use kc_core::RealmBlueprint;
     use kc_model::vocabulary::authenticator::{
-        CONDITIONAL_CREDENTIAL, CONDITIONAL_USER_CONFIGURED, DENY_ACCESS, OTP_FORM,
-        REGISTRATION_PAGE_FORM, REGISTRATION_PASSWORD, config,
+        CONDITIONAL_CREDENTIAL, CONDITIONAL_USER_CONFIGURED, DENY_ACCESS, HUMAN_CHECK, OTP_FORM,
+        REGISTRATION_HUMAN_CHECK, REGISTRATION_PAGE_FORM, REGISTRATION_PASSWORD, config,
     };
     use kc_model::vocabulary::flow;
     use kc_model::{
@@ -140,6 +144,7 @@ mod tests {
 
     use super::*;
     use crate::builtin;
+    use crate::human::HumanChecks;
 
     fn step(provider: &str) -> FlowStep {
         FlowStep::authenticator(
@@ -263,6 +268,45 @@ mod tests {
                 ),
             ],
             "disabled steps and optional entries pass"
+        );
+    }
+
+    const UNKNOWN_CHECK: &str = "captcha";
+
+    #[test]
+    fn human_check_steps_need_a_registered_check() {
+        let registry = builtin::with_human_checks(builtin::built_in(), HumanChecks::default());
+        let unknown = [(config::HUMAN_CHECK, UNKNOWN_CHECK)];
+        let steps = [
+            configured(HUMAN_CHECK, Requirement::Required, &unknown),
+            configured(HUMAN_CHECK, Requirement::Required, &[]),
+            configured(HUMAN_CHECK, Requirement::Disabled, &unknown),
+            sub(
+                Requirement::Required,
+                Some(REGISTRATION_PAGE_FORM),
+                vec![configured(
+                    REGISTRATION_HUMAN_CHECK,
+                    Requirement::Required,
+                    &unknown,
+                )],
+            ),
+        ];
+        let problems: Vec<(StepPath, StepProblem)> = registry
+            .check(&steps)
+            .into_iter()
+            .map(|found| (found.path, found.problem))
+            .collect();
+        let unknown = StepProblem::InvalidConfig(ConfigError::invalid(config::HUMAN_CHECK));
+        assert_eq!(
+            problems,
+            [
+                (vec![0], unknown.clone()),
+                (
+                    vec![1],
+                    StepProblem::InvalidConfig(ConfigError::missing(config::HUMAN_CHECK))
+                ),
+                (vec![3, 0], unknown),
+            ]
         );
     }
 }

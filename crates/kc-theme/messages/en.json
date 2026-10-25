@@ -180,5 +180,7 @@
   "languages": "Languages",
   "locale_en": "English",
   "locale_pl": "Polski",
-  "sessionLimitExceeded": "You have too many sessions. Sign out somewhere else and try again."
+  "sessionLimitExceeded": "You have too many sessions. Sign out somewhere else and try again.",
+  "humanCheckTitle": "Confirm you are a person",
+  "humanCheckFailed": "Please confirm that you are a person."
 }

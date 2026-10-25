@@ -71,8 +71,11 @@
   `script-src` and `style-src` allow only the response's nonce, which the theme's inline
   scripts and styles carry, plus `object-src 'none'` and `base-uri 'none'`. Browsers enforce
   both policies, so the realm's cannot loosen the page's. The front-channel logout page's realm
-  policy also lets it frame the clients' logout URLs. Keycloak sends only the realm's headers
-  and serves its scripts and styles as files.
+  policy also lets it frame the clients' logout URLs. Pages showing a human check add
+  `'strict-dynamic'` to their `script-src`, so the vendor's script (loaded with the nonce) can
+  load its own, and the realm policy lets them frame the check's origins (see
+  [m11-email.md](m11-email.md)). Keycloak sends only the realm's headers and serves its
+  scripts and styles as files.
 - The default `Referrer-Policy` is `same-origin` (Keycloak: `no-referrer`): with `no-referrer`
   browsers send `Origin: null` on the login forms, and the realm's pages never leak a referrer to
   other sites either way.

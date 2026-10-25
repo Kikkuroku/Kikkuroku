@@ -250,7 +250,8 @@ pub mod authenticator {
     pub const REGISTRATION_PAGE_FORM: &str = "registration-page-form";
     pub const REGISTRATION_USER_CREATION: &str = "registration-user-creation";
     pub const REGISTRATION_PASSWORD: &str = "registration-password-action";
-    pub const REGISTRATION_RECAPTCHA: &str = "registration-recaptcha-action";
+    pub const REGISTRATION_HUMAN_CHECK: &str = "registration-human-check";
+    pub const HUMAN_CHECK: &str = "human-check";
     pub const REGISTRATION_TERMS_AND_CONDITIONS: &str = "registration-terms-and-conditions";
     pub const RESET_CREDENTIALS_CHOOSE_USER: &str = "reset-credentials-choose-user";
     pub const RESET_CREDENTIAL_EMAIL: &str = "reset-credential-email";
@@ -293,6 +294,9 @@ pub mod authenticator {
         pub const ERROR_MESSAGE: &str = "error_message";
         /// `identity-provider-redirector`: the alias of the provider to use without a hint.
         pub const DEFAULT_PROVIDER: &str = "default_provider";
+        /// `human-check`, `registration-human-check`: the id of the human check to run; its
+        /// own keys (site key, secret, …) sit next to it.
+        pub const HUMAN_CHECK: &str = "human_check";
         /// `conditional-level-of-authentication`: the level its sub-flow authenticates at.
         pub const LEVEL: &str = "level";
         /// `conditional-level-of-authentication`: seconds the level stays valid for later

@@ -5,6 +5,7 @@ use kc_model::{
     UserId, UserSessionId,
 };
 
+use crate::human::Widget;
 use crate::notification::Notification;
 use crate::required_action::ActionEvent;
 
@@ -238,7 +239,14 @@ pub enum Page {
         attributes: Vec<FormField>,
         /// The form asks the user to accept the terms and conditions.
         terms: bool,
+        /// The form asks the user to prove they are a person.
+        human_check: Option<Box<Widget>>,
         errors: Vec<FormError>,
+    },
+    /// Asks the user to prove they are a person.
+    HumanCheck {
+        widget: Box<Widget>,
+        message: Option<Message>,
     },
     /// Asks for the username or e-mail address of the account whose credentials to reset.
     ResetCredentials {
@@ -401,6 +409,8 @@ pub enum Message {
     TermsRequired,
     /// The realm does not let users register (`prompt=create`).
     RegistrationNotAllowed,
+    /// The answer to a human check was missing or did not come from a person.
+    HumanCheckFailed,
 }
 
 impl Message {
@@ -416,6 +426,7 @@ impl Message {
             Self::PasswordMismatch => message::PASSWORD_MISMATCH,
             Self::TermsRequired => message::TERMS_REQUIRED,
             Self::RegistrationNotAllowed => message::REGISTRATION_NOT_ALLOWED,
+            Self::HumanCheckFailed => message::HUMAN_CHECK_FAILED,
             Self::PasswordPolicy => message::PASSWORD_POLICY,
             Self::SessionExpired => message::SESSION_EXPIRED,
             Self::AuthenticationFailed => message::AUTHENTICATION_FAILED,

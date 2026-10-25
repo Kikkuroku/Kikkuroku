@@ -468,7 +468,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] `update-email` required action with verification of the new address
 - [x] Registration flow: user creation with profile validation, password policy, terms,
       e-mail as username, duplicate checks, `prompt=create`; `Register` event
-- [ ] Bot protection port (`HumanCheck` trait) on registration and reset; no vendor built in
+- [x] Bot protection port (`HumanCheck` trait) on registration and reset; no vendor built in
 - [x] E-mail event listener: notify users of failed logins and credential changes (opt-in)
 
 **HTTP / UI**

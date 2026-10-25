@@ -103,6 +103,7 @@ fn registration_shows_errors_next_to_their_fields() {
             field(attribute::FIRST_NAME, None),
         ],
         terms: true,
+        human_check: None,
         errors: vec![
             FormError::Attribute(FieldError::new(
                 attribute::USERNAME,

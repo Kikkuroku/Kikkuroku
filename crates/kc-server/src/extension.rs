@@ -8,7 +8,10 @@ use std::sync::Arc;
 use axum::Router;
 use axum::routing::MethodRouter;
 use kc_admin_api::AdminAuthorizer;
-use kc_authn::{Provider, Registry, RequiredActionProvider, RequiredActions};
+use kc_authn::builtin::with_human_checks;
+use kc_authn::{
+    HumanCheck, HumanChecks, Provider, Registry, RequiredActionProvider, RequiredActions,
+};
 use kc_broker::{
     Connectors, CustomIdpMapper, IdentityProviderConnector, IdpMappers, Presets, ProviderPreset,
 };
@@ -97,6 +100,7 @@ pub struct Extensions {
     connectors: Vec<(ProviderId, Arc<dyn IdentityProviderConnector>)>,
     presets: Vec<(ProviderId, Arc<dyn ProviderPreset>)>,
     listeners: Vec<(ProviderId, Arc<dyn EventListener>)>,
+    human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
     authorizer: Option<Arc<dyn AdminAuthorizer>>,
     routes: Vec<(String, MethodRouter<AppState>)>,
 }
@@ -172,6 +176,16 @@ impl Extensions {
         }
     }
 
+    /// A human check, e.g. a vendor's CAPTCHA, that the `human-check` and
+    /// `registration-human-check` steps run when their configuration names `id`.
+    #[must_use]
+    pub fn with_human_check(self, id: ProviderId, check: Arc<dyn HumanCheck>) -> Self {
+        Self {
+            human_checks: with(self.human_checks, id, check),
+            ..self
+        }
+    }
+
     /// Decides admin requests instead of the role-based authorization.
     #[must_use]
     pub fn with_admin_authorizer(self, authorizer: Arc<dyn AdminAuthorizer>) -> Self {
@@ -196,11 +210,19 @@ impl Extensions {
         }
     }
 
+    /// `base` with the steps running the human checks and the extensions' steps.
     pub(crate) fn registry(&self, base: Registry) -> Registry {
-        self.authenticators
+        let checks = self
+            .human_checks
             .iter()
             .cloned()
-            .fold(base, |registry, (id, provider)| registry.with(id, provider))
+            .fold(HumanChecks::default(), |checks, (id, check)| {
+                checks.with(id, check)
+            });
+        self.authenticators.iter().cloned().fold(
+            with_human_checks(base, checks),
+            |registry, (id, provider)| registry.with(id, provider),
+        )
     }
 
     pub(crate) fn required_actions(&self, base: RequiredActions) -> RequiredActions {
@@ -277,6 +299,7 @@ impl fmt::Debug for Extensions {
             .field("authenticators", &ids(&self.authenticators))
             .field("presets", &ids(&self.presets))
             .field("listeners", &ids(&self.listeners))
+            .field("human_checks", &ids(&self.human_checks))
             .field(
                 "routes",
                 &self.routes.iter().map(|(path, _)| path).collect::<Vec<_>>(),
