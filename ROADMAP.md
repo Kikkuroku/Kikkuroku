@@ -467,10 +467,8 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] Reset-credentials flow: choose user by username or e-mail without enumeration, e-mail
       link, reset password and reset OTP authenticators; `SendResetPassword`, `ResetPassword`
 - [ ] `update-email` required action with verification of the new address
-- [ ] Registration flow: user creation with profile validation, password policy, terms,
-      e-mail as username, duplicate checks, `prompt=create`; `Register` event *(form
-      sub-flows, user creation, password, duplicates and `Register` done; terms and
-      `prompt=create` open)*
+- [x] Registration flow: user creation with profile validation, password policy, terms,
+      e-mail as username, duplicate checks, `prompt=create`; `Register` event
 - [ ] Bot protection port (`HumanCheck` trait) on registration and reset; no vendor built in
 - [ ] E-mail event listener: notify users of failed logins and credential changes (opt-in)
 

@@ -523,37 +523,37 @@ impl LoginService {
         )
         .await?;
         let now = browser.issuer.now;
-        if request.prompt.contains(&Prompt::None) {
-            let session = AuthenticationSession::new(
+        let silent = request.prompt.contains(&Prompt::None);
+        let registering = request.prompt.contains(&Prompt::Create);
+        let expires_at = if silent { now } else { browser.login_expiry() };
+        let session = hinted(
+            AuthenticationSession::new(
                 AuthenticationSessionId::generate(),
                 context,
                 binding,
                 client.id,
                 request,
                 now,
-                now,
+                expires_at,
             )
-            .with_requested_level(requested_level);
-            let session = hinted(session, hint);
+            .with_requested_level(requested_level),
+            hint,
+        );
+        if silent {
             let login = Box::pin(self.silently(browser, &client, session, sso)).await?;
             return Ok(login.with_binding(new_binding));
+        }
+        if registering && !LoginFlow::Registration.allowed(browser.realm) {
+            return Ok(Login::error(Message::RegistrationNotAllowed).with_binding(new_binding));
         }
         let session = browser
             .tx
             .authentication_sessions()
-            .create(hinted(
-                AuthenticationSession::new(
-                    AuthenticationSessionId::generate(),
-                    context,
-                    binding,
-                    client.id,
-                    request,
-                    now,
-                    browser.login_expiry(),
-                )
-                .with_requested_level(requested_level),
-                hint,
-            ))
+            .create(if registering {
+                LoginFlow::Registration.restart(session)
+            } else {
+                session
+            })
             .await?;
         let login = self.proceed(browser, &client, session, sso, None).await?;
         let restart = restart_cookie(

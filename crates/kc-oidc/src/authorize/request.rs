@@ -189,6 +189,7 @@ fn prompts(raw: Option<&str>) -> Result<BTreeSet<Prompt>, Reason> {
             prompt::LOGIN => Ok(Prompt::Login),
             prompt::CONSENT => Ok(Prompt::Consent),
             prompt::SELECT_ACCOUNT => Ok(Prompt::SelectAccount),
+            prompt::CREATE => Ok(Prompt::Create),
             _ => Err(Reason::InvalidPrompt),
         })
         .collect::<Result<BTreeSet<_>, _>>()?;

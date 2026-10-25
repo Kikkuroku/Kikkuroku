@@ -37,7 +37,9 @@ pub use self::organization::OrganizationIdentityFirst;
 pub use self::otp::OtpForm;
 pub use self::password::UsernamePasswordForm;
 pub use self::recovery_code::RecoveryCodeForm;
-pub use self::registration::{RegistrationPage, RegistrationPassword, RegistrationUserCreation};
+pub use self::registration::{
+    RegistrationPage, RegistrationPassword, RegistrationTerms, RegistrationUserCreation,
+};
 pub use self::reset::{ResetCredentialEmail, ResetCredentialsChooseUser, ResetOtp, ResetPassword};
 pub use self::role::UserRole;
 pub use self::session_limits::UserSessionLimits;
@@ -175,6 +177,10 @@ fn registration_and_reset() -> Vec<(&'static str, Provider)> {
         (
             authenticator::REGISTRATION_PASSWORD,
             Provider::FormAction(Arc::new(RegistrationPassword)),
+        ),
+        (
+            authenticator::REGISTRATION_TERMS_AND_CONDITIONS,
+            Provider::FormAction(Arc::new(RegistrationTerms)),
         ),
         (
             authenticator::RESET_CREDENTIALS_CHOOSE_USER,

@@ -5,8 +5,8 @@ use kc_core::{
     AttributeChanges, FieldError, ProfileContext, ProfileTarget, ProfileUpdate, UserProfile,
     password_violations,
 };
-use kc_model::vocabulary::attribute;
-use kc_model::{User, UserId};
+use kc_model::vocabulary::{attribute, authenticator};
+use kc_model::{FlowStep, Requirement, StepAction, User, UserId};
 
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
@@ -36,8 +36,44 @@ impl FormPage for RegistrationPage {
         };
         Page::Register {
             attributes: profile_form::fields(&profile, target, &values),
+            terms: asks_for_terms(ctx.step),
             errors,
         }
+    }
+}
+
+/// Whether the form sub-flow `form` has a required terms and conditions step; form sub-flows
+/// run their required steps only.
+fn asks_for_terms(form: &FlowStep) -> bool {
+    match &form.action {
+        StepAction::SubFlow(sub_flow) => sub_flow.steps.iter().any(|step| {
+            step.requirement == Requirement::Required
+                && matches!(&step.action, StepAction::Authenticator { provider, .. }
+                    if provider.as_str() == authenticator::REGISTRATION_TERMS_AND_CONDITIONS)
+        }),
+        StepAction::Authenticator { .. } => false,
+    }
+}
+
+/// Asks the user to accept the terms and conditions before the account is created.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RegistrationTerms;
+
+#[async_trait]
+impl FormAction for RegistrationTerms {
+    async fn validate(&self, _: &StepContext<'_>, form: &Form) -> AuthResult<Vec<FormError>> {
+        Ok(if form.get(field::TERMS_ACCEPTED).is_some() {
+            Vec::new()
+        } else {
+            vec![FormError::Field {
+                field: field::TERMS_ACCEPTED,
+                message: Message::TermsRequired,
+            }]
+        })
+    }
+
+    async fn success(&self, _: &StepContext<'_>, _: &Form) -> AuthResult<Option<User>> {
+        Ok(None)
     }
 }
 

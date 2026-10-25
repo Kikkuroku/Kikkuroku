@@ -71,6 +71,7 @@ pub mod prompt {
     pub const LOGIN: &str = "login";
     pub const CONSENT: &str = "consent";
     pub const SELECT_ACCOUNT: &str = "select_account";
+    pub const CREATE: &str = "create";
 }
 
 /// `client_assertion_type` of `private_key_jwt` (RFC 7523).

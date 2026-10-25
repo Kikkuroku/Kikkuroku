@@ -125,7 +125,7 @@ impl ProviderMetadata {
                 response_mode::FRAGMENT,
                 response_mode::FORM_POST,
             ],
-            prompt_values_supported: vec![prompt::NONE, prompt::LOGIN],
+            prompt_values_supported: vec![prompt::NONE, prompt::LOGIN, prompt::CREATE],
             acr_values_supported: Vec::new(),
             claims_parameter_supported: true,
             authorization_response_iss_parameter_supported: true,

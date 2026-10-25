@@ -532,3 +532,40 @@ async fn lockouts_are_recorded_as_events() {
         Some(ClientIdentifier::parse(SPA).unwrap())
     );
 }
+
+#[tokio::test]
+async fn prompt_create_opens_the_registration_form_when_the_realm_allows_it() {
+    let f = Fixture::new().await;
+    let create = [(param::PROMPT, prompt::CREATE)];
+    let refused = f.authorize(&Jar::default(), SPA, &create).await;
+    assert_eq!(
+        refused.outcome,
+        Outcome::Error(Message::RegistrationNotAllowed)
+    );
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = tx.realms().get(f.realm.context()).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            login: kc_model::realm::LoginSettings {
+                user_registration: true,
+                ..realm.login.clone()
+            },
+            ..realm
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let shown = f.authorize(&Jar::default(), SPA, &create).await;
+    assert!(
+        matches!(
+            shown.outcome,
+            Outcome::Page {
+                page: Page::Register { .. },
+                ..
+            }
+        ),
+        "{:?}",
+        shown.outcome
+    );
+}

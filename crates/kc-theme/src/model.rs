@@ -83,6 +83,8 @@ pub(crate) enum PageModel<'a> {
     },
     Register {
         attributes: Vec<FieldModel<'a>>,
+        /// The form asks the user to accept the terms and conditions.
+        terms: bool,
         errors: Vec<ErrorModel<'a>>,
     },
     VerifyEmail {
@@ -240,6 +242,19 @@ impl<'a> PageModel<'a> {
                 Self::webauthn(false, json(options), *message)
             }
             Page::Passkey { options, message } => Self::webauthn(true, json(options), *message),
+            Page::SelectAuthenticator { options } => Self::SelectAuthenticator {
+                options: options.iter().map(AuthenticatorModel::of).collect(),
+            },
+            Page::Error { message } => Self::Message {
+                message: Some(message.key()),
+            },
+            other => Self::of_action(other, messages),
+        }
+    }
+
+    /// The model of a page that sets something up, asks a question or reports on the login.
+    fn of_action(page: &'a Page, messages: &StringMap) -> Self {
+        match page {
             Page::RegisterSecurityKey { options, message } => {
                 Self::webauthn(false, json(options), *message)
             }
@@ -269,9 +284,6 @@ impl<'a> PageModel<'a> {
             },
             Page::Consent { client, scopes } => Self::Consent { client, scopes },
             Page::JoinOrganization { organization } => Self::JoinOrganization { organization },
-            Page::SelectAuthenticator { options } => Self::SelectAuthenticator {
-                options: options.iter().map(AuthenticatorModel::of).collect(),
-            },
             Page::SelectOrganization { organizations } => Self::SelectOrganization {
                 organizations: organizations.iter().map(OrganizationModel::of).collect(),
             },
@@ -283,10 +295,14 @@ impl<'a> PageModel<'a> {
                 address: address.as_str(),
                 message: key(*message),
             },
-            Page::Register { attributes, errors }
-            | Page::ReviewProfile { attributes, errors }
+            Page::Register {
+                attributes,
+                terms,
+                errors,
+            } => Self::form(attributes, *terms, errors, messages),
+            Page::ReviewProfile { attributes, errors }
             | Page::UpdateProfile { attributes, errors } => {
-                Self::form(attributes, errors, messages)
+                Self::form(attributes, false, errors, messages)
             }
             Page::ConfirmLink {
                 provider,
@@ -295,9 +311,6 @@ impl<'a> PageModel<'a> {
             Page::LinkEmailSent { provider, address } => Self::LinkEmailSent {
                 provider,
                 address: address.as_str(),
-            },
-            Page::Error { message } => Self::Message {
-                message: Some(message.key()),
             },
             _ => Self::Message {
                 message: Some(Message::AuthenticationFailed.key()),
@@ -335,12 +348,18 @@ impl<'a> PageModel<'a> {
     }
 
     /// A form of profile attributes and what is wrong with them.
-    fn form(attributes: &'a [FormField], errors: &'a [FormError], messages: &StringMap) -> Self {
+    fn form(
+        attributes: &'a [FormField],
+        terms: bool,
+        errors: &'a [FormError],
+        messages: &StringMap,
+    ) -> Self {
         Self::Register {
             attributes: attributes
                 .iter()
                 .map(|field| FieldModel::of(field, attributes, messages))
                 .collect(),
+            terms,
             errors: errors
                 .iter()
                 .map(|error| ErrorModel::of(error, attributes, messages))

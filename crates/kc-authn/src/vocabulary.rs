@@ -9,6 +9,8 @@ pub mod field {
     pub const OTP: &str = "otp";
     /// The OTP credential whose code the form carries; the first one when absent.
     pub const SELECTED_CREDENTIAL: &str = "selected_credential";
+    /// Checked when the user accepts the terms and conditions on the registration form.
+    pub const TERMS_ACCEPTED: &str = "terms_accepted";
     /// Present when the user asks for the other ways to authenticate.
     pub const TRY_ANOTHER_WAY: &str = "try_another_way";
     /// The step of the way to authenticate the user chose.
@@ -69,6 +71,8 @@ pub mod message {
     pub const MISSING_USERNAME: &str = "missingUsernameMessage";
     pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
     pub const PASSWORD_MISMATCH: &str = "notMatchPasswordMessage";
+    pub const TERMS_REQUIRED: &str = "termsAcceptanceRequired";
+    pub const REGISTRATION_NOT_ALLOWED: &str = "registrationNotAllowed";
     pub const PASSWORD_POLICY: &str = "invalidPasswordGenericMessage";
     pub const SESSION_EXPIRED: &str = "expiredActionMessage";
     pub const AUTHENTICATION_FAILED: &str = "authenticationFailedMessage";
