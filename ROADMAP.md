@@ -585,7 +585,7 @@ logout and linking from applications are in; stored tokens and the remaining tes
 - [x] Login page: IdP buttons by `LoginVisibility`
 
 **Tests / docs**
-- [ ] End to end with a second tenant of our own server as upstream OP: first login, link,
+- [x] End to end with a second tenant of our own server as upstream OP: first login, link,
       logout
 - [x] `docs/migration/m14-brokering.md`
 - [x] Brokering hardening: extra token request parameters per provider (reserved OAuth names
