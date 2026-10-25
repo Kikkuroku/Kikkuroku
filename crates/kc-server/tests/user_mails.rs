@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -21,6 +20,7 @@ use kc_model::{
     RealmContext, RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
 };
 use kc_server::config::StorageConfig;
+use kc_server::jobs::OutboxJob;
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -38,8 +38,6 @@ const JANE: &str = "jane";
 const JANE_EMAIL: &str = "jane@example.com";
 const MAX: &str = "max";
 const ADMIN_EMAIL: &str = "admin@example.com";
-const DELIVERY_ROUNDS: usize = 200;
-const DELIVERY_PAUSE: Duration = Duration::from_millis(10);
 const EXECUTE_ACTIONS_SUBJECT: &str = "Update your main account";
 const UPDATE_PASSWORD_NAME: &str = "Update Password";
 const VERIFY_EMAIL_SUBJECT: &str = "Verify your email";
@@ -51,6 +49,7 @@ const KEY: &str = "key";
 struct Server {
     app: Router,
     outbox: RecordingSender,
+    job: OutboxJob,
     jane: UserId,
     max: UserId,
 }
@@ -175,6 +174,7 @@ async fn server(mail: bool) -> Server {
         ..OidcServices::default()
     });
     Server {
+        job: OutboxJob::for_state(&state),
         app: app(state),
         outbox,
         jane: jane.id,
@@ -212,13 +212,9 @@ impl Server {
         self.send(request).await
     }
 
-    async fn delivered(&self, count: usize) -> Vec<Email> {
-        for _ in 0..DELIVERY_ROUNDS {
-            if self.outbox.sent().len() >= count {
-                break;
-            }
-            tokio::time::sleep(DELIVERY_PAUSE).await;
-        }
+    /// The e-mails sent so far, once the outbox job sent what is queued.
+    async fn delivered(&self) -> Vec<Email> {
+        self.job.round().await.unwrap();
         self.outbox.sent()
     }
 }
@@ -261,7 +257,7 @@ async fn execute_actions_emails_link_to_the_chosen_actions() {
         )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let mails = server.delivered(1).await;
+    let mails = server.delivered().await;
     let [mail] = mails.as_slice() else {
         panic!("one e-mail expected, got {mails:?}")
     };
@@ -309,7 +305,7 @@ async fn execute_actions_emails_are_checked_before_anything_is_sent() {
         StatusCode::CONFLICT,
         "a user without an address: {body}"
     );
-    assert_eq!(server.outbox.sent(), Vec::new());
+    assert_eq!(server.delivered().await, Vec::new());
 }
 
 #[tokio::test]
@@ -322,7 +318,7 @@ async fn verification_emails_link_to_the_address() {
         )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let mails = server.delivered(1).await;
+    let mails = server.delivered().await;
     let [mail] = mails.as_slice() else {
         panic!("one e-mail expected, got {mails:?}")
     };

@@ -100,8 +100,9 @@ registered redirect URIs are trusted.
 - Invitations last as long as action links an administrator sends
   (`tokens.actionTokens.adminIssuedSeconds`); resending renews pending and expired ones alike.
   Revoking deletes the invitation, which makes its links useless.
-- The admin API hands invitations to an `InvitationDelivery` port after the commit. The server
-  mails them through the realm's mail settings, in the invitee's language when they have an
+- The admin API queues invitations through the `InvitationDelivery` port in the request's
+  transaction and flushes it after the commit. The server renders them into the e-mail outbox
+  (see [m11-email.md](m11-email.md)), sent through the realm's mail settings, in the invitee's language when they have an
   account, with the template `organization-invitation`; a realm without mail settings refuses
   invitations (409), as does an admin API without a delivery.
 - The mailed link carries an `org-invite+jwt` token (HS512, like action tokens): the issuer,

@@ -10,6 +10,7 @@ pub(crate) mod metric {
     pub(crate) const PURGE_RUNS: &str = "kc_purge_runs_total";
     pub(crate) const PURGE_REMOVED: &str = "kc_purge_removed_entries_total";
     pub(crate) const PURGE_DURATION: &str = "kc_purge_duration_seconds";
+    pub(crate) const OUTBOX_EMAILS: &str = "kc_outbox_emails_total";
     pub(crate) const CACHE_HITS: &str = "kc_cache_hits_total";
     pub(crate) const CACHE_MISSES: &str = "kc_cache_misses_total";
 
@@ -38,6 +39,13 @@ pub(crate) mod value {
     pub(crate) const SUCCESS: &str = "success";
     pub(crate) const FAILURE: &str = "failure";
 
+    /// Outcomes of outbox attempts.
+    pub(crate) mod outbox {
+        pub(crate) const SENT: &str = "sent";
+        pub(crate) const RETRIED: &str = "retried";
+        pub(crate) const GIVEN_UP: &str = "given_up";
+    }
+
     pub(crate) mod status {
         pub(crate) const INFORMATIONAL: &str = "1xx";
         pub(crate) const SUCCESS: &str = "2xx";
@@ -54,7 +62,7 @@ pub(crate) const DURATION_BUCKETS: [f64; 14] = [
     0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0,
 ];
 
-pub(crate) const COUNTERS: [(&str, &str); 7] = [
+pub(crate) const COUNTERS: [(&str, &str); 8] = [
     (
         metric::HTTP_REQUESTS,
         "HTTP requests by method, route template and status class",
@@ -71,6 +79,10 @@ pub(crate) const COUNTERS: [(&str, &str); 7] = [
     (
         metric::PURGE_REMOVED,
         "Expired entries removed by the purge job",
+    ),
+    (
+        metric::OUTBOX_EMAILS,
+        "Attempts of the outbox job by outcome: sent, retried or given up",
     ),
     (
         metric::CACHE_HITS,

@@ -5,7 +5,10 @@ use std::fmt;
 
 use async_trait::async_trait;
 use kc_model::{Client, Email, Realm, RequiredAction, TenantName, User};
+use kc_storage::TenantTransaction;
 use url::Url;
+
+use crate::error::AdminError;
 
 /// An e-mail to `user`, with what sending it takes.
 #[derive(Debug, Clone)]
@@ -48,8 +51,16 @@ pub trait UserMailDelivery: Send + Sync + fmt::Debug {
     /// Whether e-mails of `realm` can be sent; checked before anything is changed.
     fn reaches(&self, realm: &Realm) -> bool;
 
-    /// Sends the e-mail once the request committed; failures are the delivery's to report.
-    async fn deliver(&self, notice: UserMailNotice);
+    /// Queues the e-mail within `tx`, the request's transaction, so that it goes out only once
+    /// the request committed.
+    async fn queue(
+        &self,
+        tx: &dyn TenantTransaction,
+        notice: UserMailNotice,
+    ) -> Result<(), AdminError>;
+
+    /// Starts sending what a request queued, once it committed.
+    fn flush(&self);
 
     /// Sends `realm`'s test e-mail to `to` right away, through the realm's mail settings.
     async fn test(&self, realm: &Realm, to: &Email) -> Result<(), MailTestFailure>;
@@ -65,7 +76,11 @@ impl UserMailDelivery for NoUserMail {
         false
     }
 
-    async fn deliver(&self, _: UserMailNotice) {}
+    async fn queue(&self, _: &dyn TenantTransaction, _: UserMailNotice) -> Result<(), AdminError> {
+        Ok(())
+    }
+
+    fn flush(&self) {}
 
     async fn test(&self, _: &Realm, _: &Email) -> Result<(), MailTestFailure> {
         Err(MailTestFailure(NO_DELIVERY.to_owned()))

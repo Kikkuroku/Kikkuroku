@@ -219,7 +219,7 @@ impl AdminError {
         Self::new(AdminErrorKind::BadGateway, detail)
     }
 
-    pub(crate) fn internal() -> Self {
+    pub fn internal() -> Self {
         Self::new(AdminErrorKind::Internal, detail::INTERNAL)
     }
 

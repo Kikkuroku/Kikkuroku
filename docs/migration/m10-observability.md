@@ -21,7 +21,7 @@
   (`/metrics` never). Neither listener has its own TLS: put the management port on a private
   network (Keycloak can inherit the main interface's HTTPS settings).
 - Both listeners share one `CancellationToken`: SIGINT/SIGTERM cancels it, either listener
-  stopping on its own cancels it too, and the purge and metrics upkeep jobs end with it.
+  stopping on its own cancels it too, and the purge, outbox and metrics upkeep jobs end with it.
 - Readiness checks that storage accepts a transaction, as in M4. It does not yet flip to
   "down" when shutdown starts, and there is no drain delay.
 - Requests to the management listener are neither traced nor counted, so scrapes and probes do
@@ -43,6 +43,7 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `kc_purge_runs_total` | `outcome` = `success`/`failure` | — (scheduled tasks are not measured) |
 | `kc_purge_removed_entries_total` | — | — |
 | `kc_purge_duration_seconds` (histogram) | — | — |
+| `kc_outbox_emails_total` | `outcome` = `sent`/`retried`/`given_up` | — (e-mails are sent inside requests) |
 | `kc_cache_hits_total`, `kc_cache_misses_total` | — | `vendor_statistics_hit_times_seconds_count`, `vendor_statistics_miss_times_seconds_count` (per Infinispan cache) |
 
 Label rules — bounded cardinality, no identifiers:

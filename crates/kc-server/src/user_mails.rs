@@ -3,16 +3,18 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::Utc;
+use kc_admin_api::AdminError;
 use kc_admin_api::user_mail::{MailTestFailure, UserMail, UserMailDelivery, UserMailNotice};
-use kc_email::Notice;
+use kc_email::{Mailbox, Notice};
 use kc_login::action::{ActionKind, ActionToken, VerifyEmailLink, execute_actions_link};
 use kc_model::vocabulary::attribute;
 use kc_model::{Email, Locale, Realm, User};
 use kc_oidc::Issuer;
+use kc_storage::TenantTransaction;
 use url::Url;
 
 use crate::error::ApiError;
-use crate::routes::mail::{self, Letter};
+use crate::routes::mail::{self, Letter, Rendered};
 use crate::state::AppState;
 
 /// Separates the names of the actions an e-mail lists.
@@ -30,7 +32,11 @@ impl MailedUserNotices {
         Self { state }
     }
 
-    async fn emails(&self, notice: &UserMailNotice) -> Result<Vec<kc_email::Email>, ApiError> {
+    async fn emails(
+        &self,
+        tx: &dyn TenantTransaction,
+        notice: &UserMailNotice,
+    ) -> Result<Vec<Rendered>, ApiError> {
         let realm = &notice.realm;
         let Some(to) = notice
             .user
@@ -40,13 +46,7 @@ impl MailedUserNotices {
         else {
             return Ok(Vec::new());
         };
-        let tx = self.state.store().begin(realm.context().tenant()).await?;
-        let keys = self
-            .state
-            .oidc()
-            .keys
-            .key_ring(tx.as_ref(), realm.context())
-            .await?;
+        let keys = self.state.oidc().keys.key_ring(tx, realm.context()).await?;
         let issuer = Issuer {
             url: &notice.issuer,
             keys: &keys,
@@ -94,16 +94,14 @@ impl MailedUserNotices {
                 actions: None,
             },
         };
-        let emails = mail::compose(
+        mail::compose(
             &self.state,
-            tx.as_ref(),
+            tx,
             realm,
             &[letter],
             &mail::realm_locale(realm),
         )
-        .await?;
-        tx.rollback().await?;
-        Ok(emails)
+        .await
     }
 }
 
@@ -119,11 +117,20 @@ impl UserMailDelivery for MailedUserNotices {
         realm.email.is_some()
     }
 
-    async fn deliver(&self, notice: UserMailNotice) {
-        match self.emails(&notice).await {
-            Ok(emails) => mail::deliver(&self.state, notice.realm.email.as_ref(), emails),
-            Err(err) => tracing::error!(error = ?err, "an e-mail to a user could not be sent"),
-        }
+    async fn queue(
+        &self,
+        tx: &dyn TenantTransaction,
+        notice: UserMailNotice,
+    ) -> Result<(), AdminError> {
+        let emails = self.emails(tx, &notice).await.map_err(|err| {
+            tracing::error!(error = ?err, "an e-mail to a user could not be composed");
+            AdminError::internal()
+        })?;
+        Ok(mail::queue(tx, &notice.realm, emails, Utc::now()).await?)
+    }
+
+    fn flush(&self) {
+        self.state.outbox().wake();
     }
 
     async fn test(&self, realm: &Realm, to: &Email) -> Result<(), MailTestFailure> {
@@ -152,7 +159,8 @@ impl UserMailDelivery for MailedUserNotices {
             .senders
             .sender(settings)
             .map_err(|err| failure(&err))?;
-        for email in emails? {
+        for Rendered { to, content } in emails? {
+            let email = kc_email::Email::from_realm(settings, Mailbox::new(to), content);
             sender.send(&email).await.map_err(|err| failure(&err))?;
         }
         Ok(())

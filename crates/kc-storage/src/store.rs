@@ -10,9 +10,10 @@ use crate::repository::{
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
     FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
     IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
-    OrganizationInvitationRepository, OrganizationRepository, PolicyRepository, RealmRepository,
-    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
-    TenantRepository, UserConsentRepository, UserRepository, UserSessionRepository,
+    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
+    PolicyRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
+    RoleRepository, SingleUseRepository, TenantRepository, UserConsentRepository, UserRepository,
+    UserSessionRepository,
 };
 
 #[async_trait]
@@ -57,6 +58,7 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository;
     fn policies(&self) -> &dyn PolicyRepository;
     fn admin_permissions(&self) -> &dyn AdminPermissionRepository;
+    fn outgoing_emails(&self) -> &dyn OutgoingEmailRepository;
 
     /// Fails with `Conflict` when a concurrent transaction committed conflicting changes.
     async fn commit(self: Box<Self>) -> StorageResult<()>;

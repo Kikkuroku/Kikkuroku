@@ -140,6 +140,8 @@ pub enum EventKind {
     RestartAuthentication,
     /// A client pushed an authorization request (RFC 9126).
     PushedAuthorizationRequest,
+    /// The outbox gave up on an e-mail; recorded only as a failure.
+    SendEmail,
 }
 
 /// A change made through the admin API.

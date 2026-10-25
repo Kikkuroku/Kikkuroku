@@ -20,6 +20,7 @@ mod flows;
 mod groups;
 mod keys;
 mod organizations;
+mod outbox;
 mod realms;
 mod roles;
 mod sessions;
@@ -50,6 +51,7 @@ pub use self::flows::*;
 pub use self::groups::*;
 pub use self::keys::*;
 pub use self::organizations::*;
+pub use self::outbox::*;
 pub use self::realms::*;
 pub use self::roles::*;
 pub use self::sessions::*;
@@ -111,6 +113,7 @@ macro_rules! conformance_tests {
             authentication_sessions,
             policies,
             admin_permissions,
+            outgoing_emails,
         );
     };
     (@each (async $store:expr); $($test:ident),* $(,)?) => {$(

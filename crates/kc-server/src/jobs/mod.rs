@@ -14,6 +14,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::telemetry::{self, Metrics};
 
+mod outbox;
+
+pub use self::outbox::{OutboxJob, OutboxRound, OutboxWaker};
+
 /// Periodically removes expired sessions, authentication sessions, single-use entries, revocations, initial access
 /// tokens and events past their realm's retention, in every tenant, until `shutdown` is
 /// cancelled.

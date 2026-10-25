@@ -12,9 +12,10 @@ use kc_storage::{
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
     FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
     IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
-    OrganizationInvitationRepository, OrganizationRepository, PolicyRepository, RealmRepository,
-    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
-    StorageResult, TenantTransaction, UserConsentRepository, UserRepository, UserSessionRepository,
+    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
+    PolicyRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
+    RoleRepository, SingleUseRepository, StorageResult, TenantTransaction, UserConsentRepository,
+    UserRepository, UserSessionRepository,
 };
 
 use crate::epochs::{EpochScope, Epochs};
@@ -304,6 +305,10 @@ impl TenantTransaction for CachedTenantTransaction {
 
     fn admin_permissions(&self) -> &dyn AdminPermissionRepository {
         self.inner.admin_permissions()
+    }
+
+    fn outgoing_emails(&self) -> &dyn OutgoingEmailRepository {
+        self.inner.outgoing_emails()
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

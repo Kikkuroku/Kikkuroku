@@ -53,6 +53,25 @@ pub(crate) fn purge_failed(took: Duration) {
     metrics::histogram!(metric::PURGE_DURATION).record(took);
 }
 
+/// What the outbox job did with an e-mail it took.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OutboxOutcome {
+    Sent,
+    /// It failed and waits for its next attempt.
+    Retried,
+    /// It failed for good or too often and was removed.
+    GivenUp,
+}
+
+pub(crate) fn outbox_email(outcome: OutboxOutcome) {
+    let outcome = match outcome {
+        OutboxOutcome::Sent => value::outbox::SENT,
+        OutboxOutcome::Retried => value::outbox::RETRIED,
+        OutboxOutcome::GivenUp => value::outbox::GIVEN_UP,
+    };
+    metrics::counter!(metric::OUTBOX_EMAILS, label::OUTCOME => outcome).increment(1);
+}
+
 /// The event Keycloak emits for a token request with `grant`.
 const fn grant_event(grant: GrantType) -> Option<EventKind> {
     match grant {

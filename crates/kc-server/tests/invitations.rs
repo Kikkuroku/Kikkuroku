@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -19,6 +18,7 @@ use kc_model::{
     RealmContext, RealmId, ScopeBinding, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
 };
 use kc_server::config::StorageConfig;
+use kc_server::jobs::OutboxJob;
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -29,12 +29,10 @@ const ADMIN: &str = "/t/acme/admin/v1/realms/main";
 const CALLBACK: &str = "https://app.example/callback";
 const AUTOMATION: &str = "automation";
 const SECRET: &str = "automation-secret-at-least-32-chars";
-const DELIVERY_ROUNDS: usize = 200;
-const DELIVERY_PAUSE: Duration = Duration::from_millis(10);
-
 struct Server {
     app: Router,
     outbox: RecordingSender,
+    job: OutboxJob,
 }
 
 /// `acme/main` with mail settings, organizations, the client `app` and the confidential client
@@ -137,6 +135,7 @@ async fn server() -> Server {
         ..OidcServices::default()
     });
     Server {
+        job: OutboxJob::for_state(&state),
         app: app(state),
         outbox,
     }
@@ -171,13 +170,9 @@ impl Server {
         self.send(request).await
     }
 
-    async fn delivered(&self, count: usize) -> Vec<Email> {
-        for _ in 0..DELIVERY_ROUNDS {
-            if self.outbox.sent().len() >= count {
-                break;
-            }
-            tokio::time::sleep(DELIVERY_PAUSE).await;
-        }
+    /// The e-mails sent so far, once the outbox job sent what is queued.
+    async fn delivered(&self) -> Vec<Email> {
+        self.job.round().await.unwrap();
         self.outbox.sent()
     }
 }
@@ -215,7 +210,7 @@ async fn invitations_are_mailed_with_a_link_into_the_organization() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{invitation}");
 
-    let mails = server.delivered(1).await;
+    let mails = server.delivered().await;
     assert_eq!(mails.len(), 1);
     let mail = &mails[0];
     assert_eq!(mail.to.address.as_str(), "newcomer@example.com");
@@ -263,5 +258,5 @@ async fn invitations_are_mailed_with_a_link_into_the_organization() {
         )
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(server.delivered(2).await.len(), 2);
+    assert_eq!(server.delivered().await.len(), 2);
 }
