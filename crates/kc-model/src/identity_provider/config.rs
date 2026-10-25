@@ -9,7 +9,7 @@ use crate::protocol_mapper::ClaimPath;
 use crate::realm::SignatureAlgorithm;
 use crate::secret::Secret;
 use crate::vocabulary::scope;
-use crate::{StringMap, serde_util};
+use crate::{Prompt, StringMap, serde_util};
 
 /// How the realm talks to an identity provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +68,23 @@ pub struct OAuth2ProviderConfig {
     pub pkce: bool,
     /// Where the user endpoint's answer names who signed in.
     pub claims: UserClaims,
+    #[serde(default)]
+    pub prompt: ProviderPrompt,
+}
+
+/// What logins through a provider ask it for in `prompt`.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ProviderPrompt {
+    /// Nothing: the provider decides.
+    #[default]
+    Unspecified,
+    /// What the client's authorization request asked the realm for (never `none`: a login
+    /// that reaches the provider shows pages).
+    Requested,
+    /// Always these values, e.g. `select_account` so users choose among their accounts there.
+    Always { values: BTreeSet<Prompt> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +144,8 @@ pub struct OidcProviderConfig {
     pub logout: ProviderLogout,
     #[serde(default)]
     pub response_mode: ProviderResponseMode,
+    #[serde(default)]
+    pub prompt: ProviderPrompt,
 }
 
 /// How the provider answers the browser's login (OAuth 2.0 Multiple Response Type Encoding
@@ -178,6 +197,7 @@ impl OidcProviderConfig {
             clock_skew: Duration::ZERO,
             logout: ProviderLogout::Kept,
             response_mode: ProviderResponseMode::Query,
+            prompt: ProviderPrompt::Unspecified,
         }
     }
 }

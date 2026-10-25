@@ -12,7 +12,7 @@ use url::Url;
 
 use super::token::{self, CodeExchange, RealmClient};
 use super::user::about_user;
-use super::{IdentityProviderConnector, LoginCallback, LoginStart, refusal};
+use super::{IdentityProviderConnector, LoginCallback, LoginStart, prompt, refusal};
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::HttpClient;
 use crate::identity::BrokeredIdentity;
@@ -76,6 +76,9 @@ impl IdentityProviderConnector for OAuth2Connector {
         ]
         .into_iter()
         .chain(scope.map(|scope| (param::SCOPE, Cow::Owned(scope))))
+        .chain(
+            prompt(&config.prompt, start.prompt).map(|prompt| (param::PROMPT, Cow::Owned(prompt))),
+        )
         .chain(challenge.into_iter().flatten());
         Ok(with_params(config.endpoints.authorization.clone(), params))
     }

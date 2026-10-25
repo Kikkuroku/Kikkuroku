@@ -595,3 +595,25 @@ async fn apple_signs_its_client_secrets_with_a_key_it_issued() {
         Some(key.as_str())
     );
 }
+
+const PROMPTING: &str = "prompting";
+const SELECT_ACCOUNT: &str = "select_account";
+
+#[tokio::test]
+async fn providers_can_always_ask_users_to_choose_an_account() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let mut provider = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    provider["alias"] = json!(PROMPTING);
+    provider["config"]["prompt"] = json!({"mode": "always", "values": [SELECT_ACCOUNT]});
+    let created = harness.post(&providers(""), &admin, provider).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["config"]["prompt"],
+        json!({"mode": "always", "values": [SELECT_ACCOUNT]})
+    );
+    let mut unknown = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    unknown["config"]["prompt"] = json!({"mode": "sometimes"});
+    let refused = harness.post(&providers(""), &admin, unknown).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+}

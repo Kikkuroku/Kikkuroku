@@ -12,7 +12,8 @@ use kc_crypto::s256_challenge;
 use kc_model::{
     Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, LoginVisibility,
     OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
-    ProviderClientAuthentication, RealmContext, RealmId, Secret, Tenant, TenantId, UserClaims,
+    ProviderClientAuthentication, ProviderPrompt, RealmContext, RealmId, Secret, Tenant, TenantId,
+    UserClaims,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
@@ -106,6 +107,7 @@ fn providers(idp: &FakeIdp, realm: RealmContext) -> [IdentityProvider; 3] {
             given_name: None,
             family_name: None,
         },
+        prompt: ProviderPrompt::default(),
     };
     [
         oidc("corp"),
