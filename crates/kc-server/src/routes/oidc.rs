@@ -118,7 +118,7 @@ fn form(body: Result<RawForm, RawFormRejection>) -> OAuthResult<Params> {
     Params::parse(url::form_urlencoded::parse(&bytes).into_owned())
 }
 
-fn bearer(headers: &HeaderMap) -> OAuthResult<&str> {
+pub(crate) fn bearer(headers: &HeaderMap) -> OAuthResult<&str> {
     headers
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())

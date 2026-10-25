@@ -70,16 +70,20 @@ pub(crate) fn tenancy(config: &ServerConfig) -> impl Tenancy + 'static {
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     let config = state.config();
     let tenancy = tenancy(config);
-    kc_admin_api::router(
-        AdminState::new(
-            state.shared_store(),
-            Arc::new(tenancy),
-            Arc::clone(&state.oidc().keys),
-        )
-        .with_backchannel(Arc::clone(&state.oidc().backchannel))
-        .with_authenticators(state.oidc().login.engine().registry().clone())
-        .with_invitations(Arc::new(MailedInvitations::new(state.clone()))),
+    let admin = AdminState::new(
+        state.shared_store(),
+        Arc::new(tenancy),
+        Arc::clone(&state.oidc().keys),
     )
+    .with_backchannel(Arc::clone(&state.oidc().backchannel))
+    .with_authenticators(state.oidc().login.engine().registry().clone())
+    .with_presets(state.extensions().presets())
+    .with_events(state.extensions().events())
+    .with_invitations(Arc::new(MailedInvitations::new(state.clone())));
+    kc_admin_api::router(match state.extensions().authorizer() {
+        Some(authorizer) => admin.with_authorizer(authorizer),
+        None => admin,
+    })
 }
 
 /// Where an OpenAPI document's operations are served.

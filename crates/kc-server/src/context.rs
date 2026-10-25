@@ -4,17 +4,21 @@ use std::fmt;
 use axum::extract::{FromRequestParts, Path};
 use axum::http::header::HOST;
 use axum::http::request::Parts;
+use chrono::Utc;
 use kc_model::{Realm, RealmName, Tenant};
-use kc_storage::TenantTransaction;
+use kc_oidc::Issuer;
+use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
+use kc_storage::{StorageResult, TenantTransaction};
 
 use crate::error::ApiError;
 use crate::paths::param;
+use crate::routes::oidc::bearer;
 use crate::state::AppState;
 use crate::telemetry;
 
 /// A request addressed to an enabled realm of an enabled tenant, with a transaction bound to
 /// that tenant — the per-request context (Keycloak's `KeycloakSession`).
-pub(crate) struct RealmRequest {
+pub struct RealmRequest {
     pub(crate) tenant: Tenant,
     pub(crate) realm: Realm,
     pub(crate) tx: Box<dyn TenantTransaction>,
@@ -51,6 +55,68 @@ impl FromRequestParts<AppState> for RealmRequest {
             .ok_or_else(ApiError::not_found)?;
         telemetry::record_realm(&tenant.name, &realm.name);
         Ok(Self { tenant, realm, tx })
+    }
+}
+
+impl RealmRequest {
+    pub fn tenant(&self) -> &Tenant {
+        &self.tenant
+    }
+
+    pub fn realm(&self) -> &Realm {
+        &self.realm
+    }
+
+    /// The transaction of the request; [`RealmRequest::commit`] keeps what it wrote.
+    pub fn tx(&self) -> &dyn TenantTransaction {
+        self.tx.as_ref()
+    }
+
+    pub async fn commit(self) -> StorageResult<()> {
+        self.tx.commit().await
+    }
+
+    pub async fn rollback(self) -> StorageResult<()> {
+        self.tx.rollback().await
+    }
+}
+
+/// A request to a realm carrying an active access token the realm issued
+/// (`Authorization: Bearer`); refused with 401 otherwise.
+#[derive(Debug)]
+pub struct RealmBearer {
+    pub request: RealmRequest,
+    /// The token, its client, its user and session.
+    pub token: ActiveToken,
+}
+
+impl FromRequestParts<AppState> for RealmBearer {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let request = RealmRequest::from_request_parts(parts, state).await?;
+        let token = bearer(&parts.headers)?;
+        let keys = state
+            .oidc()
+            .keys
+            .key_ring(request.tx(), request.realm.context())
+            .await?;
+        let issuer = state.issuer(&request.tenant, &request.realm);
+        let ctx = EndpointContext {
+            tx: request.tx(),
+            realm: &request.realm,
+            issuer: Issuer {
+                url: &issuer,
+                keys: &keys,
+                now: Utc::now(),
+            },
+            registry: &state.oidc().mappers,
+        };
+        let token = active_access_token(&ctx, token).await?;
+        Ok(Self { request, token })
     }
 }
 

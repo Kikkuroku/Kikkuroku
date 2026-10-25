@@ -96,7 +96,7 @@ server-rendered pages in M7.
 - [x] Purge job over all tenants, graceful shutdown; smoke-tested against PostgreSQL with RLS
 - [x] Metrics (Prometheus), OpenTelemetry, management port (M10)
 - [ ] Provider registry — together with the first pluggable providers (M6/M7)
-- [ ] Extension wiring: an `Extensions` bundle passed into `kc_server::app` (event listeners,
+- [x] Extension wiring: an `Extensions` bundle passed into `kc_server::app` (event listeners,
       protocol and IdP mappers, authenticators, admin authorizer), extra realm routes with public
       tenant/realm and bearer extractors, one namespaced config section per extension
 

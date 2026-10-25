@@ -1,0 +1,396 @@
+//! Compiled-in extensions: what they add to the server's registries, their routes under each
+//! realm, and their configuration sections.
+
+use std::error::Error;
+use std::fmt;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::routing::MethodRouter;
+use kc_admin_api::AdminAuthorizer;
+use kc_authn::{Provider, Registry, RequiredActionProvider, RequiredActions};
+use kc_broker::{
+    Connectors, CustomIdpMapper, IdentityProviderConnector, IdpMappers, Presets, ProviderPreset,
+};
+use kc_core::{EventListener, EventPublisher};
+use kc_model::ProviderId;
+use kc_oidc::{CustomMapper, MapperRegistry};
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+
+use crate::config::ServerConfig;
+use crate::paths::{EXTENSIONS, realm_route};
+use crate::state::AppState;
+
+/// A compiled-in extension of the server.
+pub trait Extension: Send + Sync {
+    /// Names the extension and its configuration section: `[extensions.<name>]` in the file,
+    /// `KC_EXTENSIONS__<NAME>__<KEY>` in the environment.
+    fn name(&self) -> &str;
+
+    /// `extensions` with what this extension provides, as its configuration section says.
+    fn register(
+        &self,
+        extensions: Extensions,
+        config: &ExtensionConfig,
+    ) -> Result<Extensions, ExtensionError>;
+}
+
+/// An extension's configuration section; empty when the configuration has none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtensionConfig(Value);
+
+impl ExtensionConfig {
+    /// The section read as `T`.
+    pub fn parse<T: DeserializeOwned>(&self) -> Result<T, ExtensionError> {
+        serde_json::from_value(self.0.clone()).map_err(ExtensionError::new)
+    }
+}
+
+/// An extension could not be set up.
+#[derive(Debug)]
+pub struct ExtensionError {
+    /// The extension, once known.
+    extension: Option<String>,
+    source: Box<dyn Error + Send + Sync>,
+}
+
+impl ExtensionError {
+    pub fn new(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+        Self {
+            extension: None,
+            source: source.into(),
+        }
+    }
+
+    fn of(self, extension: &str) -> Self {
+        Self {
+            extension: Some(extension.to_owned()),
+            ..self
+        }
+    }
+}
+
+impl fmt::Display for ExtensionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.extension {
+            Some(extension) => write!(f, "extension {extension}: {}", self.source),
+            None => self.source.fmt(f),
+        }
+    }
+}
+
+impl Error for ExtensionError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(self.source.as_ref())
+    }
+}
+
+/// What extensions add to the server. A provider registered under the id of a built-in one
+/// replaces it.
+#[derive(Clone, Default)]
+pub struct Extensions {
+    authenticators: Vec<(ProviderId, Provider)>,
+    required_actions: Vec<(ProviderId, Arc<dyn RequiredActionProvider>)>,
+    protocol_mappers: Vec<(ProviderId, Arc<dyn CustomMapper>)>,
+    idp_mappers: Vec<(ProviderId, Arc<dyn CustomIdpMapper>)>,
+    connectors: Vec<(ProviderId, Arc<dyn IdentityProviderConnector>)>,
+    presets: Vec<(ProviderId, Arc<dyn ProviderPreset>)>,
+    listeners: Vec<(ProviderId, Arc<dyn EventListener>)>,
+    authorizer: Option<Arc<dyn AdminAuthorizer>>,
+    routes: Vec<(String, MethodRouter<AppState>)>,
+}
+
+impl Extensions {
+    /// A flow step: an authenticator, condition, form or form action.
+    #[must_use]
+    pub fn with_authenticator(self, id: ProviderId, provider: Provider) -> Self {
+        Self {
+            authenticators: with(self.authenticators, id, provider),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_required_action(
+        self,
+        id: ProviderId,
+        action: Arc<dyn RequiredActionProvider>,
+    ) -> Self {
+        Self {
+            required_actions: with(self.required_actions, id, action),
+            ..self
+        }
+    }
+
+    /// A protocol mapper for `Mapping::Custom` mappings naming `id`.
+    #[must_use]
+    pub fn with_protocol_mapper(self, id: ProviderId, mapper: Arc<dyn CustomMapper>) -> Self {
+        Self {
+            protocol_mappers: with(self.protocol_mappers, id, mapper),
+            ..self
+        }
+    }
+
+    /// An identity provider mapper for custom mappings naming `id`.
+    #[must_use]
+    pub fn with_idp_mapper(self, id: ProviderId, mapper: Arc<dyn CustomIdpMapper>) -> Self {
+        Self {
+            idp_mappers: with(self.idp_mappers, id, mapper),
+            ..self
+        }
+    }
+
+    /// The connector of identity providers configured as `{"type": "custom", "provider": id}`.
+    #[must_use]
+    pub fn with_connector(
+        self,
+        id: ProviderId,
+        connector: Arc<dyn IdentityProviderConnector>,
+    ) -> Self {
+        Self {
+            connectors: with(self.connectors, id, connector),
+            ..self
+        }
+    }
+
+    /// A preset identity providers may be configured from.
+    #[must_use]
+    pub fn with_preset(self, name: ProviderId, preset: Arc<dyn ProviderPreset>) -> Self {
+        Self {
+            presets: with(self.presets, name, preset),
+            ..self
+        }
+    }
+
+    /// A listener realms send their events to when they name `id` among their listeners.
+    #[must_use]
+    pub fn with_event_listener(self, id: ProviderId, listener: Arc<dyn EventListener>) -> Self {
+        Self {
+            listeners: with(self.listeners, id, listener),
+            ..self
+        }
+    }
+
+    /// Decides admin requests instead of the role-based authorization.
+    #[must_use]
+    pub fn with_admin_authorizer(self, authorizer: Arc<dyn AdminAuthorizer>) -> Self {
+        Self {
+            authorizer: Some(authorizer),
+            ..self
+        }
+    }
+
+    /// `route` at `…/realms/{realm}/ext/{path}` of every realm; handlers take the realm with
+    /// [`RealmRequest`](crate::RealmRequest), a bearer with
+    /// [`RealmBearer`](crate::RealmBearer).
+    #[must_use]
+    pub fn with_realm_route(self, path: &str, route: MethodRouter<AppState>) -> Self {
+        Self {
+            routes: self
+                .routes
+                .into_iter()
+                .chain([(path.to_owned(), route)])
+                .collect(),
+            ..self
+        }
+    }
+
+    pub(crate) fn registry(&self, base: Registry) -> Registry {
+        self.authenticators
+            .iter()
+            .cloned()
+            .fold(base, |registry, (id, provider)| registry.with(id, provider))
+    }
+
+    pub(crate) fn required_actions(&self, base: RequiredActions) -> RequiredActions {
+        self.required_actions
+            .iter()
+            .cloned()
+            .fold(base, |actions, (id, action)| actions.with(id, action))
+    }
+
+    pub(crate) fn protocol_mappers(&self, base: MapperRegistry) -> MapperRegistry {
+        self.protocol_mappers
+            .iter()
+            .cloned()
+            .fold(base, |mappers, (id, mapper)| {
+                mappers.with_custom(id, mapper)
+            })
+    }
+
+    pub(crate) fn idp_mappers(&self, base: IdpMappers) -> IdpMappers {
+        self.idp_mappers
+            .iter()
+            .cloned()
+            .fold(base, |mappers, (id, mapper)| {
+                mappers.with_custom(id, mapper)
+            })
+    }
+
+    pub(crate) fn connectors(&self, base: Connectors) -> Connectors {
+        self.connectors
+            .iter()
+            .cloned()
+            .fold(base, |connectors, (id, connector)| {
+                connectors.with_custom(id, connector)
+            })
+    }
+
+    /// The built-in presets and the extensions'.
+    pub fn presets(&self) -> Presets {
+        self.presets
+            .iter()
+            .cloned()
+            .fold(Presets::built_in(), |presets, (name, preset)| {
+                presets.with(name, preset)
+            })
+    }
+
+    pub(crate) fn events(&self) -> EventPublisher {
+        self.listeners
+            .iter()
+            .cloned()
+            .fold(EventPublisher::default(), |events, (id, listener)| {
+                events.with_listener(id, listener)
+            })
+    }
+
+    pub(crate) fn authorizer(&self) -> Option<Arc<dyn AdminAuthorizer>> {
+        self.authorizer.clone()
+    }
+
+    pub(crate) fn realm_routes(&self) -> Router<AppState> {
+        self.routes
+            .iter()
+            .cloned()
+            .fold(Router::new(), |router, (path, route)| {
+                router.route(&realm_route(&[EXTENSIONS, &path]), route)
+            })
+    }
+}
+
+impl fmt::Debug for Extensions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Extensions")
+            .field("authenticators", &ids(&self.authenticators))
+            .field("presets", &ids(&self.presets))
+            .field("listeners", &ids(&self.listeners))
+            .field(
+                "routes",
+                &self.routes.iter().map(|(path, _)| path).collect::<Vec<_>>(),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+fn ids<T>(entries: &[(ProviderId, T)]) -> Vec<String> {
+    entries.iter().map(|(id, _)| id.to_string()).collect()
+}
+
+fn with<T>(entries: Vec<(ProviderId, T)>, id: ProviderId, entry: T) -> Vec<(ProviderId, T)> {
+    entries.into_iter().chain([(id, entry)]).collect()
+}
+
+/// What `extensions` add, each set up from its section of `config`; a section naming no
+/// extension is refused, so that misspelt names do not go unnoticed.
+pub fn configure(
+    config: &ServerConfig,
+    extensions: &[Box<dyn Extension>],
+) -> Result<Extensions, ExtensionError> {
+    if let Some(unknown) = config
+        .extensions
+        .keys()
+        .find(|name| !extensions.iter().any(|extension| extension.name() == *name))
+    {
+        return Err(ExtensionError::new(format!(
+            "the configuration has a section for the unknown extension {unknown}"
+        )));
+    }
+    extensions
+        .iter()
+        .try_fold(Extensions::default(), |configured, extension| {
+            let section = config
+                .extensions
+                .get(extension.name())
+                .cloned()
+                .unwrap_or_else(|| Value::Object(Map::new()));
+            extension
+                .register(configured, &ExtensionConfig(section))
+                .map_err(|err| err.of(extension.name()))
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use async_trait::async_trait;
+    use chrono::Utc;
+    use kc_model::{AdminEvent, EventId, EventKind, LoginEvent, Realm, RealmId, Tenant, TenantId};
+    use kc_storage::Store;
+    use kc_storage_memory::MemoryStore;
+
+    use super::*;
+
+    const LISTENER: &str = "counting";
+    const TENANT: &str = "acme";
+    const REALM: &str = "main";
+
+    #[derive(Default)]
+    struct Counting(AtomicUsize);
+
+    #[async_trait]
+    impl EventListener for Counting {
+        async fn on_login_event(&self, _: &LoginEvent) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+
+        async fn on_admin_event(&self, _: &AdminEvent) {}
+    }
+
+    #[tokio::test]
+    async fn realms_send_their_events_to_the_listeners_they_name() {
+        let counting = Arc::new(Counting::default());
+        let id = ProviderId::parse(LISTENER).unwrap();
+        let extensions = Extensions::default().with_event_listener(id.clone(), counting.clone());
+        let store = MemoryStore::new();
+        let system = store.begin_system().await.unwrap();
+        let tenant = system
+            .tenants()
+            .create(Tenant::new(
+                TenantId::generate(),
+                TENANT.parse().unwrap(),
+                Utc::now(),
+            ))
+            .await
+            .unwrap()
+            .context();
+        system.commit().await.unwrap();
+        let tx = store.begin(tenant).await.unwrap();
+        let realm = Realm::new(RealmId::generate(), tenant, REALM.parse().unwrap());
+        let listening = Realm {
+            events: kc_model::realm::EventSettings {
+                listeners: [id].into(),
+                ..realm.events.clone()
+            },
+            ..realm.clone()
+        };
+        for realm in [&listening, &realm] {
+            let event = LoginEvent::new(
+                EventId::generate(),
+                realm.context(),
+                EventKind::Login,
+                Utc::now(),
+            );
+            extensions
+                .events()
+                .record_login(tx.as_ref(), realm, event)
+                .await
+                .unwrap()
+                .send()
+                .await;
+        }
+        assert_eq!(counting.0.load(Ordering::SeqCst), 1);
+    }
+}

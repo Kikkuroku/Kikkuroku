@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::net::SocketAddr;
@@ -72,6 +73,8 @@ pub struct ServerConfig {
     pub brokering: Option<BrokeringConfig>,
     pub admin: AdminConfig,
     pub import: ImportConfig,
+    /// The sections of compiled-in extensions, by extension name.
+    pub extensions: BTreeMap<String, serde_json::Value>,
 }
 
 impl ServerConfig {
@@ -113,6 +116,7 @@ impl Default for ServerConfig {
             brokering: Some(BrokeringConfig::default()),
             admin: AdminConfig::default(),
             import: ImportConfig::default(),
+            extensions: BTreeMap::new(),
         }
     }
 }
@@ -406,6 +410,33 @@ mod tests {
     use figment::Jail;
 
     use super::*;
+
+    const CONFIG_FILE: &str = "kc.toml";
+    const AUDIT: &str = "audit";
+    const AUDIT_SECTION: &str = "[extensions.audit]\nurl = \"https://audit.example\"\n";
+    const AUDIT_URL: &str = "https://audit.example";
+    const AUDIT_MODE_VARIABLE: &str = "KC_EXTENSIONS__AUDIT__MODE";
+    const AUDIT_MODE: &str = "nightly";
+    const URL_KEY: &str = "url";
+    const MODE_KEY: &str = "mode";
+
+    #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "figment::Jail returns figment errors"
+    )]
+    fn extension_sections_come_from_the_file_and_the_environment() {
+        Jail::expect_with(|jail| {
+            jail.create_file(CONFIG_FILE, AUDIT_SECTION)?;
+            jail.set_env(AUDIT_MODE_VARIABLE, AUDIT_MODE);
+            let config: ServerConfig =
+                ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+            let section = &config.extensions[AUDIT];
+            assert_eq!(section[URL_KEY], serde_json::json!(AUDIT_URL));
+            assert_eq!(section[MODE_KEY], serde_json::json!(AUDIT_MODE));
+            Ok(())
+        });
+    }
 
     #[test]
     #[expect(
