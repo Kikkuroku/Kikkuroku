@@ -215,7 +215,19 @@ impl Broker {
         first: &FirstLogin,
         user: User,
     ) -> BrokerResult<Result<User, Refusal>> {
-        let identity = &first.identity;
+        self.link_identity(ctx, provider, &first.identity, user)
+            .await
+    }
+
+    /// Links `identity` to the account of `user` and keeps it in sync, unless it is disabled
+    /// or either side is linked elsewhere; an identity linked to `user` already stays as it is.
+    pub async fn link_identity(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        identity: &BrokeredIdentity,
+        user: User,
+    ) -> BrokerResult<Result<User, Refusal>> {
         match accounts::linked(ctx.tx, ctx.realm, identity).await? {
             Some(linked) if linked.id == user.id => return Ok(Ok(user)),
             Some(_) => return Ok(Err(Refusal::AlreadyLinked)),

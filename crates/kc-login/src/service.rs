@@ -681,6 +681,19 @@ impl LoginService {
                         .await?
                         .with_event(event));
                 }
+                ActionsResult::Redirect {
+                    session,
+                    redirect: Redirect::IdentityProvider(alias),
+                } => {
+                    return Ok(Box::pin(
+                        self.redirect_to_provider(browser, client, session, &alias),
+                    )
+                    .await?
+                    .with_event(event));
+                }
+                ActionsResult::Redirect { .. } => {
+                    return Ok(Login::shown(Outcome::Error(Message::AuthenticationFailed)));
+                }
             }
         };
         let ready = Ready {
@@ -1252,7 +1265,11 @@ fn falls_short(session: &AuthenticationSession, achieved: &Achievement) -> bool 
         .is_some_and(|requested| requested.unmet_by(achieved.level))
 }
 
-fn with_value(session: AuthenticationSession, key: &str, value: &str) -> AuthenticationSession {
+pub(crate) fn with_value(
+    session: AuthenticationSession,
+    key: &str,
+    value: &str,
+) -> AuthenticationSession {
     AuthenticationSession {
         notes: session
             .notes

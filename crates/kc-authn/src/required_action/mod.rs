@@ -30,7 +30,7 @@ use crate::engine::FlowContext;
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::notification::Notification;
-use crate::outcome::{Failure, Page};
+use crate::outcome::{Failure, Page, Redirect};
 use crate::vocabulary::{field, note};
 use crate::webauthn::{Verifier, native_verifier};
 
@@ -69,6 +69,8 @@ pub enum ActionOutcome {
     },
     /// The user declined; the login cannot complete.
     Refused(Failure),
+    /// Send the browser elsewhere; the action runs again once it is back.
+    Redirect(Redirect),
 }
 
 impl ActionOutcome {
@@ -117,6 +119,11 @@ pub enum ActionsResult {
     Failed {
         session: AuthenticationSession,
         failure: Failure,
+    },
+    /// Waiting for the browser to come back from where it was sent.
+    Redirect {
+        session: AuthenticationSession,
+        redirect: Redirect,
     },
 }
 
@@ -305,6 +312,10 @@ impl RequiredActions {
                     notifications,
                 }),
                 ActionOutcome::Refused(failure) => Ok(ActionsResult::Failed { session, failure }),
+                ActionOutcome::Redirect(redirect) => Ok(ActionsResult::Redirect {
+                    session: showing(session, &action.alias, StringMap::new()),
+                    redirect,
+                }),
             }
         })
     }

@@ -23,6 +23,10 @@ pub mod note {
     pub const FIRST_LOGIN: &str = "broker-first-login";
     /// The provider whose post broker login flow the signed-in user goes through.
     pub const POST_LOGIN: &str = "broker-post-login";
+    /// How linking an identity at the client's request (`idp-link`) ended: the provider's
+    /// alias once linked, refused otherwise.
+    pub const LINKED: &str = "broker-linked";
+    pub const LINK_REFUSED: &str = "broker-link-refused";
     /// The provider session the user session will come from.
     pub const BROKER_SESSION: &str = "broker-session";
 }

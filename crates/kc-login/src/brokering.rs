@@ -1,20 +1,23 @@
 use kc_authn::vocabulary::note as authn_note;
 use kc_authn::{Failure, Message};
+use kc_broker::vocabulary::note as broker_note;
 use kc_broker::{
     Arrival, BrokerContext, BrokerError, BrokeredIdentity, FirstLogin, LoginState, Refusal,
     first_login, post_login, take_pending_login, with_broker_session, with_first_login,
     with_post_login, without_first_login, without_post_login,
 };
+use kc_model::vocabulary::required_action;
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
-    AuthenticationSessionId, Client, FlowProgress, IdentityProvider, Timestamp, User,
+    AuthenticationSessionId, Client, EventKind, FlowProgress, IdentityProvider, Timestamp, User,
+    UserId, UserSession,
 };
 use kc_oidc::Params;
 
 use crate::error::{LoginError, LoginResult};
 use crate::identity::sso_session;
 use crate::membership;
-use crate::service::{Browser, Login, LoginService, Outcome, failure_code, with_note};
+use crate::service::{Browser, Login, LoginService, Outcome, failure_code, with_note, with_value};
 use crate::vocabulary::{event_error, note};
 
 impl LoginService {
@@ -98,6 +101,12 @@ impl LoginService {
             Err(err) => return self.broker_failed(browser, &client, &session, err).await,
         };
         let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        if let Some(user) = linking(&session, alias) {
+            return Box::pin(
+                self.link_requested(browser, &client, session, &provider, &identity, user, sso),
+            )
+            .await;
+        }
         match self
             .broker
             .sign_in(context(browser), &provider, &identity)
@@ -114,6 +123,56 @@ impl LoginService {
             }
             Arrival::Refused(refusal) => self.refused(browser, &client, &session, refusal).await,
         }
+    }
+
+    /// Links `identity` to the account of `user`, who asked for it through their client
+    /// (`kc_action=idp-link:alias`), and goes on with the login's actions, which end the request
+    /// as the link did.
+    #[expect(clippy::too_many_arguments, reason = "the parts of a brokered answer")]
+    async fn link_requested(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        provider: &IdentityProvider,
+        identity: &BrokeredIdentity,
+        user: UserId,
+        sso: Option<(UserSession, User)>,
+    ) -> LoginResult<Login> {
+        let Some(user) = browser
+            .tx
+            .users()
+            .get(browser.realm.context(), user)
+            .await?
+            .filter(|user| user.enabled)
+        else {
+            return Ok(Login::shown(Outcome::Error(Message::SessionExpired)));
+        };
+        let linked = self
+            .broker
+            .link_identity(context(browser), provider, identity, user)
+            .await?;
+        let (key, event) = match &linked {
+            Ok(user) => (
+                broker_note::LINKED,
+                Some(
+                    self.event(
+                        browser,
+                        &client.client_id,
+                        EventKind::FederatedIdentityLink,
+                        Some(user.id),
+                        None,
+                        None,
+                    )
+                    .await?,
+                ),
+            ),
+            Err(_) => (broker_note::LINK_REFUSED, None),
+        };
+        let session = with_value(session, key, provider.alias.as_str());
+        Ok(Box::pin(self.proceed(browser, client, session, sso, None))
+            .await?
+            .with_event(event))
     }
 
     /// The post broker login flow of the provider `alias`.
@@ -281,6 +340,17 @@ fn context(browser: Browser<'_>) -> BrokerContext<'_> {
         realm: browser.realm,
         issuer: browser.issuer,
     }
+}
+
+/// The user whose account the client asked to link to the identity `provider` vouches for
+/// (`kc_action=idp-link:provider`), once they signed in and the login runs its actions.
+fn linking(session: &AuthenticationSession, provider: &Alias) -> Option<UserId> {
+    let requested = session.request.action.as_ref()?;
+    let asked = requested.alias.as_str() == required_action::IDP_LINK
+        && requested.parameter.as_deref() == Some(provider.as_str());
+    session
+        .user_id
+        .filter(|_| asked && session.notes.contains_key(note::ACTIONS_PHASE))
 }
 
 /// The brokering flow a session runs.

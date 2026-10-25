@@ -5,6 +5,7 @@ mod error;
 pub mod first_login;
 mod http;
 mod identity;
+mod link_action;
 mod login;
 mod mapper;
 pub mod preset;
@@ -28,6 +29,7 @@ pub use first_login::{
 };
 pub use http::{HttpClient, HttpRequest, HttpResponse, NoHttp};
 pub use identity::BrokeredIdentity;
+pub use link_action::{LinkIdentityProvider, with_link_action};
 pub use login::{
     LoginState, PendingLogin, broker_session, post_login, take_pending_login, with_broker_session,
     with_post_login, without_post_login,
