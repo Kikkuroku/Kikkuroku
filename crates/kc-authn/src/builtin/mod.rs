@@ -14,6 +14,7 @@ mod recovery_code;
 mod registration;
 mod reset;
 mod role;
+mod session_limits;
 mod sub_flow;
 mod unavailable;
 mod webauthn;
@@ -39,6 +40,7 @@ pub use self::recovery_code::RecoveryCodeForm;
 pub use self::registration::{RegistrationPage, RegistrationPassword, RegistrationUserCreation};
 pub use self::reset::{ResetCredentialEmail, ResetCredentialsChooseUser, ResetOtp, ResetPassword};
 pub use self::role::UserRole;
+pub use self::session_limits::UserSessionLimits;
 pub use self::sub_flow::SubFlowExecuted;
 pub use self::unavailable::Unavailable;
 pub use self::webauthn::{PasskeyForm, SecurityKeyForm};
@@ -109,6 +111,10 @@ fn login_steps(verifier: &Verifier) -> Vec<(&'static str, Provider)> {
         (
             authenticator::DENY_ACCESS,
             Provider::Authenticator(Arc::new(DenyAccess)),
+        ),
+        (
+            authenticator::USER_SESSION_LIMITS,
+            Provider::Authenticator(Arc::new(UserSessionLimits)),
         ),
         (
             authenticator::IDENTITY_PROVIDER_REDIRECTOR,

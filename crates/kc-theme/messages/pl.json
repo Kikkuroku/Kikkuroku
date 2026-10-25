@@ -163,5 +163,6 @@
   "updateProfileInstruction": "Sprawdź swoje dane i uzupełnij brakujące.",
   "languages": "Języki",
   "locale_en": "English",
-  "locale_pl": "Polski"
+  "locale_pl": "Polski",
+  "sessionLimitExceeded": "Masz zbyt wiele sesji. Wyloguj się w innym miejscu i spróbuj ponownie."
 }

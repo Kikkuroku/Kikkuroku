@@ -163,5 +163,6 @@
   "updateProfileInstruction": "Check your details and complete what is missing.",
   "languages": "Languages",
   "locale_en": "English",
-  "locale_pl": "Polski"
+  "locale_pl": "Polski",
+  "sessionLimitExceeded": "You have too many sessions. Sign out somewhere else and try again."
 }

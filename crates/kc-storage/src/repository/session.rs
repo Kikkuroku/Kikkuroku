@@ -35,6 +35,14 @@ pub trait UserSessionRepository: Send + Sync {
         page: Page,
         now: Timestamp,
     ) -> StorageResult<Vec<UserSession>>;
+    /// How many live sessions of the realm `query` matches, e.g. a user's sessions or those a
+    /// client takes part in; `query.after` is ignored.
+    async fn count(
+        &self,
+        realm: RealmContext,
+        query: &SessionQuery,
+        now: Timestamp,
+    ) -> StorageResult<u64>;
     /// The user of a session cannot change.
     async fn update(&self, session: UserSession) -> StorageResult<UserSession>;
     /// Also deletes the session's client sessions.

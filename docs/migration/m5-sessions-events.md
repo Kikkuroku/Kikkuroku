@@ -61,4 +61,4 @@ with absurdly long waits locks until the latest representable instant instead of
 
 - Authentication sessions (root + tabs) move to M7: their shape follows the flow engine.
 - Limits on the number of sessions per user (Keycloak's user session limits authenticator)
-  come with the authenticators in M7.
+  came with the authenticators in M7 (m7-authenticators.md).

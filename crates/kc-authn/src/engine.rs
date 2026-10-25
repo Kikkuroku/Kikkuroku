@@ -7,7 +7,7 @@ use futures::{StreamExt, stream};
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
     CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus,
-    StringMap, SubFlow, Timestamp, User,
+    StringMap, SubFlow, Timestamp, User, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -58,6 +58,9 @@ pub struct Run {
     pub notifications: Vec<Notification>,
     /// What the steps recorded, e.g. lockouts.
     pub events: Vec<ActionEvent>,
+    /// The sessions the steps end, e.g. to keep within a session limit; the login ends them
+    /// and tells their clients.
+    pub ending: Vec<UserSessionId>,
 }
 
 /// Interprets flows the way Keycloak does: required and conditional steps all have to succeed;
@@ -79,6 +82,7 @@ struct State {
     answer: Option<Form>,
     notifications: Vec<Notification>,
     events: Vec<ActionEvent>,
+    ending: Vec<UserSessionId>,
 }
 
 impl State {
@@ -190,6 +194,13 @@ impl State {
                     .collect(),
                 ..self.session
             },
+            ..self
+        }
+    }
+
+    fn ending(self, sessions: Vec<UserSessionId>) -> Self {
+        Self {
+            ending: self.ending.into_iter().chain(sessions).collect(),
             ..self
         }
     }
@@ -311,6 +322,7 @@ impl FlowEngine {
             answer,
             notifications: Vec::new(),
             events: Vec::new(),
+            ending: Vec::new(),
         };
         let scope = Scope { outer: ctx, flow };
         let (state, level) = match self.level(scope, &flow.steps, state).await? {
@@ -339,6 +351,7 @@ impl FlowEngine {
             result,
             notifications: state.notifications,
             events: state.events,
+            ending: state.ending,
         })
     }
 
@@ -784,6 +797,7 @@ fn after_outcome(state: State, step: &FlowStep, outcome: Outcome) -> (State, Nex
             challenged(state.with_notification(notification), step, page)
         }
         Outcome::Recording { event, then } => after_outcome(state.with_event(event), step, *then),
+        Outcome::Ending { sessions, then } => after_outcome(state.ending(sessions), step, *then),
         Outcome::Require(action) => (
             state
                 .with_required_action(action)

@@ -319,6 +319,29 @@ impl UserSessionRepository for PgTenantTransaction {
         .await
     }
 
+    async fn count(
+        &self,
+        realm: RealmContext,
+        query: &SessionQuery,
+        now: Timestamp,
+    ) -> StorageResult<u64> {
+        let scope = self.scope(realm, USER_SESSION)?;
+        let query = SessionQuery {
+            after: None,
+            ..query.clone()
+        };
+        self.read(USER_SESSION, async |conn| {
+            let condition =
+                session_filter(scope, &query, now)?.add(col(UserSessions::ExpiresAt).gt(now));
+            crate::rows::count(
+                &crate::sql::count::<UserSessions>(condition)
+                    .fetch_one(conn)
+                    .await?,
+            )
+        })
+        .await
+    }
+
     async fn list(
         &self,
         realm: RealmContext,
