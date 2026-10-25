@@ -81,6 +81,7 @@ pub mod message {
     pub const EMAIL_SENT: &str = "emailSentMessage";
     pub const RESEND_TOO_SOON: &str = "emailSendCooldownMessage";
     pub const EMAIL_VERIFIED: &str = "emailVerifiedMessage";
+    pub const EMAIL_UPDATED: &str = "emailUpdatedMessage";
     pub const ACCOUNT_UPDATED: &str = "accountUpdatedMessage";
     pub const EXPIRED_LINK: &str = "expiredActionTokenMessage";
     pub const IDENTITY_PROVIDER_FAILED: &str = "identityProviderAuthenticationFailedMessage";
@@ -105,6 +106,8 @@ pub mod event_detail {
     /// The profile attributes an update changed, separated by
     /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
     pub const UPDATED_ATTRIBUTES: &str = "updated_attributes";
+    pub const PREVIOUS_EMAIL: &str = "previous_email";
+    pub const UPDATED_EMAIL: &str = "updated_email";
     /// The failures counted when a lockout began.
     pub const NUM_FAILURES: &str = "num_failures";
     /// When a temporary lockout ends.
@@ -141,6 +144,11 @@ pub mod note {
     pub const ACTION_STATUS: &str = "action-status";
     /// The locale the user picked on the login's pages (`kc_locale`).
     pub const LOCALE: &str = "locale";
+    /// The new e-mail address a link was sent to, to confirm the change.
+    pub const UPDATE_EMAIL_PENDING: &str = "update-email-pending";
+    /// When the login last sent a link to a new e-mail address, in seconds since the Unix
+    /// epoch.
+    pub const UPDATE_EMAIL_SENT_AT: &str = "update-email-sent-at";
     /// Set while the user sees the other ways to authenticate, to the step whose page they
     /// left.
     pub const CHOOSING_ALTERNATIVE: &str = "choosing-alternative";

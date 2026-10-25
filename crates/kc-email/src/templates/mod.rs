@@ -18,6 +18,13 @@ use crate::vocabulary::{filter, locale, separator, template};
 pub enum Notice<'a> {
     /// Asks the user to confirm their address by opening `link`.
     VerifyEmail { link: &'a Url, lifespan: Duration },
+    /// Asks the user to confirm `address`, where it is sent, as their new e-mail address by
+    /// opening `link`.
+    UpdateEmail {
+        address: &'a str,
+        link: &'a Url,
+        lifespan: Duration,
+    },
     /// Lets the user choose new credentials by opening `link`.
     PasswordReset { link: &'a Url, lifespan: Duration },
     /// Asks the user to confirm linking the identity at `provider` (its display name) to their
@@ -74,6 +81,12 @@ const VERIFY_EMAIL: Files = Files {
     html: template::verify_email::HTML,
 };
 
+const UPDATE_EMAIL: Files = Files {
+    subject: template::update_email::SUBJECT,
+    text: template::update_email::TEXT,
+    html: template::update_email::HTML,
+};
+
 const PASSWORD_RESET: Files = Files {
     subject: template::password_reset::SUBJECT,
     text: template::password_reset::TEXT,
@@ -98,7 +111,7 @@ const TEST_CONNECTION: Files = Files {
     html: template::test_connection::HTML,
 };
 
-const TEMPLATES: [(&str, &str); 16] = [
+const TEMPLATES: [(&str, &str); 19] = [
     (template::BASE, include_str!("../../templates/base.html")),
     (
         template::verify_email::SUBJECT,
@@ -111,6 +124,18 @@ const TEMPLATES: [(&str, &str); 16] = [
     (
         template::verify_email::HTML,
         include_str!("../../templates/verify-email/body.html"),
+    ),
+    (
+        template::update_email::SUBJECT,
+        include_str!("../../templates/update-email/subject.txt"),
+    ),
+    (
+        template::update_email::TEXT,
+        include_str!("../../templates/update-email/body.txt"),
+    ),
+    (
+        template::update_email::HTML,
+        include_str!("../../templates/update-email/body.html"),
     ),
     (
         template::password_reset::SUBJECT,
@@ -171,6 +196,7 @@ impl Notice<'_> {
     fn files(&self) -> &'static Files {
         match self {
             Self::VerifyEmail { .. } => &VERIFY_EMAIL,
+            Self::UpdateEmail { .. } => &UPDATE_EMAIL,
             Self::PasswordReset { .. } => &PASSWORD_RESET,
             Self::LinkAccount { .. } => &LINK_ACCOUNT,
             Self::OrganizationInvitation { .. } => &ORGANIZATION_INVITATION,
@@ -181,6 +207,7 @@ impl Notice<'_> {
     fn link(&self) -> Option<&Url> {
         match self {
             Self::VerifyEmail { link, .. }
+            | Self::UpdateEmail { link, .. }
             | Self::PasswordReset { link, .. }
             | Self::LinkAccount { link, .. }
             | Self::OrganizationInvitation { link, .. } => Some(link),
@@ -191,6 +218,7 @@ impl Notice<'_> {
     fn lifespan(&self) -> Option<Duration> {
         match self {
             Self::VerifyEmail { lifespan, .. }
+            | Self::UpdateEmail { lifespan, .. }
             | Self::PasswordReset { lifespan, .. }
             | Self::LinkAccount { lifespan, .. }
             | Self::OrganizationInvitation { lifespan, .. } => Some(*lifespan),
@@ -198,10 +226,22 @@ impl Notice<'_> {
         }
     }
 
+    fn address(&self) -> Option<&str> {
+        match self {
+            Self::UpdateEmail { address, .. } => Some(address),
+            Self::VerifyEmail { .. }
+            | Self::PasswordReset { .. }
+            | Self::LinkAccount { .. }
+            | Self::OrganizationInvitation { .. }
+            | Self::TestConnection => None,
+        }
+    }
+
     fn organization(&self) -> Option<&str> {
         match self {
             Self::OrganizationInvitation { organization, .. } => Some(organization),
-            Self::VerifyEmail { .. }
+            Self::UpdateEmail { .. }
+            | Self::VerifyEmail { .. }
             | Self::PasswordReset { .. }
             | Self::LinkAccount { .. }
             | Self::TestConnection => None,
@@ -211,7 +251,8 @@ impl Notice<'_> {
     fn provider(&self) -> Option<&str> {
         match self {
             Self::LinkAccount { provider, .. } => Some(provider),
-            Self::VerifyEmail { .. }
+            Self::UpdateEmail { .. }
+            | Self::VerifyEmail { .. }
             | Self::PasswordReset { .. }
             | Self::OrganizationInvitation { .. }
             | Self::TestConnection => None,
@@ -278,6 +319,7 @@ impl EmailRenderer for EmailTemplates {
             expiration => expiration,
             organization => notice.organization(),
             provider => notice.provider(),
+            address => notice.address(),
         };
         let files = notice.files();
         let subject = HeaderText::new(&self.render_template(files.subject, &base)?);

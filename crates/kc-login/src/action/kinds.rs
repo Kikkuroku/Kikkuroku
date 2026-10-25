@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use kc_authn::Message;
+use kc_authn::required_action::changed_email;
 use kc_authn::vocabulary::note;
 use kc_model::vocabulary::required_action;
 use kc_model::{Alias, Email, EventKind, Realm, StringMap, User, UserEmail};
@@ -106,6 +107,64 @@ impl ActionKind for VerifyAccountLink {
                 notes: StringMap::from([(note::LINK_USER.to_owned(), ctx.user.id.to_string())]),
             },
             event: None,
+        })
+    }
+}
+
+/// Changes the user's e-mail address from `old` to `eml`, the address the link was sent to,
+/// which is verified then. The link no longer works once the address changed otherwise.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateEmailLink {
+    pub old: Option<Email>,
+    pub eml: Email,
+}
+
+#[async_trait]
+impl ActionKind for UpdateEmailLink {
+    const TYPE: &'static str = action_token::UPDATE_EMAIL_TYPE;
+
+    fn lifespan(realm: &Realm) -> Duration {
+        lifespan(realm, action_token::UPDATE_EMAIL)
+    }
+
+    /// The login goes on when it runs in this browser; otherwise the user is told that the
+    /// address changed.
+    async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {
+        let current = ctx.user.email.as_ref().map(|email| &email.address);
+        if current != self.old.as_ref() {
+            return Ok(stale());
+        }
+        let Ok(user) = changed_email(ctx.tx, ctx.realm, ctx.user, self.eml.as_str()).await? else {
+            return Ok(stale());
+        };
+        ctx.tx
+            .users()
+            .update(User {
+                email: Some(UserEmail {
+                    address: self.eml.clone(),
+                    verified: true,
+                }),
+                required_actions: user
+                    .required_actions
+                    .iter()
+                    .filter(|action| {
+                        ![required_action::UPDATE_EMAIL, required_action::VERIFY_EMAIL]
+                            .contains(&action.as_str())
+                    })
+                    .cloned()
+                    .collect(),
+                ..user
+            })
+            .await?;
+        Ok(Applied {
+            then: if ctx.resumable {
+                Continuation::Resume {
+                    notes: StringMap::new(),
+                }
+            } else {
+                Continuation::Done(Message::EmailUpdated)
+            },
+            event: Some(EventKind::UpdateEmail),
         })
     }
 }

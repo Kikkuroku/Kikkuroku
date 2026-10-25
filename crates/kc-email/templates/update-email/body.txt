@@ -1,0 +1,7 @@
+{{ msg.updateEmailBody | fill(realm.title, address) }}
+
+{{ link }}
+
+{{ msg.linkExpiration | fill(expiration) }}
+
+{{ msg.updateEmailIgnore }}

@@ -274,3 +274,37 @@ fn lifespans_use_the_largest_exact_unit_and_plural_forms() {
 fn bundles_cover_english_and_polish() {
     assert_eq!(EmailTemplates::built_in().unwrap().locales(), ["en", "pl"]);
 }
+
+const NEW_ADDRESS: &str = "jane@new.example";
+const UPDATE_EMAIL_SUBJECT: &str = "Confirm your new email for main";
+const UPDATE_EMAIL_BODY: &str =
+    "To change the email address of your main account to jane@new.example, open the link below.";
+const POLISH_UPDATE_EMAIL_SUBJECT: &str = "Potwierdź nowy adres e-mail w main";
+
+#[test]
+fn update_email_confirmations_name_the_new_address() {
+    let link = Url::parse(LINK).unwrap();
+    let render_in = |locale| {
+        render(
+            Notice::UpdateEmail {
+                address: NEW_ADDRESS,
+                link: &link,
+                lifespan: minutes(5),
+            },
+            locale,
+        )
+    };
+    let english = render_in(ENGLISH);
+    assert_eq!(english.subject.as_str(), UPDATE_EMAIL_SUBJECT);
+    assert!(english.text.contains(UPDATE_EMAIL_BODY), "{}", english.text);
+    assert!(english.text.contains(LINK));
+    assert!(
+        english
+            .html
+            .contains(&format!(r#"<a href="{ESCAPED_LINK}""#))
+    );
+    assert_eq!(
+        render_in(POLISH).subject.as_str(),
+        POLISH_UPDATE_EMAIL_SUBJECT
+    );
+}

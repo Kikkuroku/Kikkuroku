@@ -7,6 +7,13 @@ use kc_model::{Email, UserId};
 pub enum Notification {
     /// A link that confirms `address` belongs to `user`.
     VerifyEmail { user: UserId, address: Email },
+    /// A link that changes the e-mail address of `user` from `previous` to `address`, the
+    /// address it is sent to.
+    UpdateEmail {
+        user: UserId,
+        previous: Option<Email>,
+        address: Email,
+    },
     /// A link that lets `user` choose new credentials.
     ResetCredentials { user: UserId, address: Email },
     /// A link that confirms that `user` wants the identity at `provider` (its display name)

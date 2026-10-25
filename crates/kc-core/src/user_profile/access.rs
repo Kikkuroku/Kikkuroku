@@ -65,6 +65,9 @@ impl Situation<'_> {
     pub(crate) fn access(&self, definition: &AttributeDefinition) -> Option<Access> {
         self.is_selected(definition).then(|| {
             let name = definition.name.as_str();
+            if self.context == ProfileContext::UpdateEmail && name != attribute::EMAIL {
+                return Access::Hidden;
+            }
             let identity = self.is_identity_of_new_user(name);
             let configured = configured_rights(name, &definition.permissions, self.context.role());
             let built_in = self.built_in_rights(name);
@@ -124,7 +127,7 @@ impl Situation<'_> {
     fn email_rights(&self) -> Rights {
         let always = matches!(
             self.context,
-            ProfileContext::Registration | ProfileContext::Admin
+            ProfileContext::Registration | ProfileContext::Admin | ProfileContext::UpdateEmail
         );
         let fixed_username = self.email_is_username() && !self.login.edit_username;
         Rights {
@@ -139,7 +142,9 @@ impl Situation<'_> {
             attribute::USERNAME => !self.email_is_username(),
             attribute::EMAIL => {
                 !self.target.is_service_account()
-                    && (self.email_is_username() || self.is_configured_required(definition))
+                    && (self.email_is_username()
+                        || self.context == ProfileContext::UpdateEmail
+                        || self.is_configured_required(definition))
             }
             _ => !self.target.is_service_account() && self.is_configured_required(definition),
         }

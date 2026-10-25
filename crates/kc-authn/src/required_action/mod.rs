@@ -6,6 +6,7 @@ mod profile;
 mod recovery_codes;
 mod terms;
 mod totp;
+mod update_email;
 mod verify_email;
 mod webauthn;
 
@@ -33,6 +34,7 @@ pub use self::profile::UpdateProfile;
 pub use self::recovery_codes::ConfigureRecoveryCodes;
 pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;
+pub use self::update_email::{UpdateEmail, changed_email};
 pub use self::verify_email::{RESEND_COOLDOWN, VerifyEmail};
 pub use self::webauthn::RegisterWebAuthn;
 use crate::engine::FlowContext;
@@ -297,6 +299,7 @@ impl RequiredActions {
             )
             .with(id(required_action::DELETE_ACCOUNT), Arc::new(DeleteAccount))
             .with(id(required_action::UPDATE_PROFILE), Arc::new(UpdateProfile))
+            .with(id(required_action::UPDATE_EMAIL), Arc::new(UpdateEmail))
             .with(id(required_action::UPDATE_LOCALE), Arc::new(UpdateLocale))
     }
 

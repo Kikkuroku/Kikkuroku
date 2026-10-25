@@ -6,7 +6,7 @@ use kc_authn::{
     OrganizationChoice, Page,
 };
 use kc_core::PolicyViolation;
-use kc_model::{CredentialKind, Secret, StringMap, Violation};
+use kc_model::{CredentialKind, Email, Secret, StringMap, Violation};
 use serde::Serialize;
 
 use crate::vocabulary::autocomplete;
@@ -89,6 +89,13 @@ pub(crate) enum PageModel<'a> {
     },
     VerifyEmail {
         address: &'a str,
+        message: Option<&'static str>,
+    },
+    /// The form for a new e-mail address; `pending` is the address a link was sent to.
+    UpdateEmail {
+        attributes: Vec<FieldModel<'a>>,
+        errors: Vec<ErrorModel<'a>>,
+        pending: Option<&'a str>,
         message: Option<&'static str>,
     },
     /// An account has the same `attribute` (its label) with `value`.
@@ -291,6 +298,23 @@ impl<'a> PageModel<'a> {
             Page::DeleteCredential { kind, label } => {
                 Self::delete_credential(*kind, label.as_deref(), messages)
             }
+            Page::UpdateEmail {
+                attributes,
+                pending,
+                message,
+                errors,
+            } => Self::UpdateEmail {
+                attributes: attributes
+                    .iter()
+                    .map(|field| FieldModel::of(field, attributes, messages))
+                    .collect(),
+                errors: errors
+                    .iter()
+                    .map(|error| ErrorModel::of(error, attributes, messages))
+                    .collect(),
+                pending: pending.as_ref().map(Email::as_str),
+                message: key(*message),
+            },
             Page::VerifyEmail { address, message } => Self::VerifyEmail {
                 address: address.as_str(),
                 message: key(*message),

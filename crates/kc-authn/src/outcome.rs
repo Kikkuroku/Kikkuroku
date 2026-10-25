@@ -232,6 +232,15 @@ pub enum Page {
     },
     /// Tells the user that an e-mail with further instructions is on its way.
     EmailSent,
+    /// Asks for a new e-mail address in `attributes`, the update e-mail context's only field;
+    /// with `pending`, a link to confirm that address was sent and the page waits for it to be
+    /// opened.
+    UpdateEmail {
+        attributes: Vec<FormField>,
+        pending: Option<Email>,
+        message: Option<Message>,
+        errors: Vec<FormError>,
+    },
     /// Asks the user to open the link sent to `address`; answering the page asks for another
     /// e-mail.
     VerifyEmail {
@@ -353,6 +362,8 @@ pub enum Message {
     /// Another e-mail was asked for too soon after the last one.
     ResendTooSoon,
     EmailVerified,
+    /// The e-mail address changed to the one a link was opened from.
+    EmailUpdated,
     AccountUpdated,
     /// An e-mail link expired, was used already or is not valid.
     ExpiredLink,
@@ -398,6 +409,7 @@ impl Message {
             Self::EmailSent => message::EMAIL_SENT,
             Self::ResendTooSoon => message::RESEND_TOO_SOON,
             Self::EmailVerified => message::EMAIL_VERIFIED,
+            Self::EmailUpdated => message::EMAIL_UPDATED,
             Self::AccountUpdated => message::ACCOUNT_UPDATED,
             Self::ExpiredLink => message::EXPIRED_LINK,
             Self::IdentityProviderFailed => message::IDENTITY_PROVIDER_FAILED,
