@@ -267,7 +267,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       `current-password`, `one-time-code`, `new-password`)
 
 **Tests**
-- [ ] End-to-end browser tests (cookie-jar client): code + PKCE, SSO across clients, `prompt`,
+- [x] End-to-end browser tests (cookie-jar client): code + PKCE, SSO across clients, `prompt`,
       `max_age`, step-up, consent, required actions, CSRF rejection, restart, logout variants
 - [x] Property tests: request validation, redirect URI matching, locale resolution
 - [x] Fuzz targets (`cargo-fuzz`): authorization requests, form bodies, cookies
@@ -528,7 +528,7 @@ Needs: M7; M12 for credential management.
 - [ ] Recovery codes: `configure-recovery-codes` required action (shown once), authenticator,
       low-count warning, regeneration *(all but the low-count warning; running the action
       again regenerates)*
-- [ ] Credential selection ("try another way") across OTP, WebAuthn and recovery codes
+- [x] Credential selection ("try another way") across OTP, WebAuthn and recovery codes
 - [ ] Account API: list, rename, delete passkeys and security keys
 - [x] Tests with a software authenticator (register + login); fuzz CBOR/COSE parsing
 - [x] `docs/migration/m13-webauthn.md`

@@ -4,6 +4,20 @@ Besides unit tests next to the code, the storage conformance suite (`kc-storage/
 and the integration tests in `crates/*/tests/`, parsers and pure core logic are covered by
 property tests and fuzz targets.
 
+## Login journeys
+
+`crates/kc-server/tests/journeys.rs` drives the login over HTTP with a browser that keeps the
+cookies the server sets and answers pages through their forms, form tokens included:
+
+- single sign-on across clients, `prompt=none`, `prompt=login` and `max_age`;
+- step-up from `silver` (password) to `gold` (OTP code only), with `acr` in the ID tokens;
+- consent asked once and remembered;
+- required actions before the code;
+- back navigation showing the current page, and restart.
+
+`browser.rs` covers the code exchange with PKCE, origin and form token checks, locales and
+devices; `logout.rs` the logout variants.
+
 ## Property tests
 
 [`proptest`](https://docs.rs/proptest) is a workspace dev-dependency. Each crate keeps its
