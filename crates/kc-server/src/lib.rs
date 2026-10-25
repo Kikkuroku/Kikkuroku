@@ -19,6 +19,7 @@ mod state;
 pub mod telemetry;
 pub mod tenancy;
 pub mod transfer;
+mod user_mails;
 
 use std::fmt;
 use std::sync::Arc;

@@ -74,6 +74,9 @@ tenant routes.
 | `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |
 | `/users/{id}/groups/{group}` | same |
 | `PUT /users/{id}/reset-password` (`CredentialRepresentation`) | `PUT /users/{id}/password` (`{"password", "temporary"}`) |
+| `PUT /users/{id}/execute-actions-email?client_id&redirect_uri&lifespan` (body: actions) | `POST /users/{id}/execute-actions-emails` (`{"actions", "clientId", "redirectUri"}`): the actions must be enabled required actions of the realm (field errors on `actions[i]`), the client's redirect URIs must contain `redirectUri`, and both are required; the link lives as long as `admin_issued` action tokens. 204 once the request is done, the e-mail goes out afterwards. Keycloak's `lifespan` override is not ported |
+| `PUT /users/{id}/send-verify-email?client_id&redirect_uri` | `POST /users/{id}/verification-emails` (`{"clientId"}`): the link verifies the address and ends on an info page; Keycloak's redirect after verification is not ported |
+| `POST /testSMTPConnection` (settings as a map, sent to the admin's address) | `POST /email-tests` (`{"to"}`): the realm's stored mail settings, sent at once; 204, or 502 (`bad_gateway`) with what the mail server said. A user without an address, or a realm without mail settings, is a 409 conflict (`error-no-email`, `error-undeliverable`) |
 | — | `POST /users/{id}/password/validate` (`{"password"}`): `{"violations": [...]}` with the same field errors, nothing stored; needs `manage-users` |
 | `credentials` with `secretData`/`credentialData` on user import | `PUT /users/{id}/password-hash` (`{"hash", "temporary"}`): a PHC hash a built-in verifier takes (Argon2 with any parameters, PBKDF2-SHA-256/512), else `unsupportedPasswordHashMessage` on `hash` |
 

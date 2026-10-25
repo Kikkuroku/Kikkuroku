@@ -475,7 +475,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] Action token endpoint `…/login-actions/action-token` (confirmation in other browsers)
 - [x] Registration and credential reset entry points `…/login-actions/{registration,
       reset-credentials}`; e-mails sent after commit
-- [ ] Admin: execute-actions e-mail for a user, SMTP test, resend verification
+- [x] Admin: execute-actions e-mail for a user, SMTP test, resend verification
 - [x] Pages: registration, choose user, "check your e-mail", verify-email, update-email, expired
       link
 

@@ -1,0 +1,7 @@
+{{ msg.executeActionsBody | fill(realm.title, actions) }}
+
+{{ link }}
+
+{{ msg.linkExpiration | fill(expiration) }}
+
+{{ msg.executeActionsIgnore }}

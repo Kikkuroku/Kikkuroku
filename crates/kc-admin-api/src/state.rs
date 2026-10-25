@@ -14,6 +14,7 @@ use kc_storage::Store;
 use crate::auth::{AdminAuthorizer, PermissionAuthorizer};
 use crate::error::AdminError;
 use crate::invitation::{InvitationDelivery, NoDelivery};
+use crate::user_mail::{NoUserMail, UserMailDelivery};
 
 /// How the server addresses tenants and realms. Implemented by the server, which owns tenant
 /// resolution and issuer URLs.
@@ -60,11 +61,12 @@ pub struct AdminState {
     authenticators: Arc<Registry>,
     presets: Arc<Presets>,
     invitations: Arc<dyn InvitationDelivery>,
+    user_mails: Arc<dyn UserMailDelivery>,
 }
 
 impl AdminState {
     /// Role-based authorization, no event listeners, the default password hashing, no
-    /// back-channel logout and no delivery of invitations.
+    /// back-channel logout and no delivery of invitations or e-mails to users.
     pub fn new(store: Arc<dyn Store>, tenancy: Arc<dyn Tenancy>, keys: Arc<dyn KeySource>) -> Self {
         Self {
             store,
@@ -77,6 +79,7 @@ impl AdminState {
             authenticators: Arc::new(builtin::built_in()),
             presets: Arc::new(Presets::built_in()),
             invitations: Arc::new(NoDelivery),
+            user_mails: Arc::new(NoUserMail),
         }
     }
 
@@ -87,6 +90,12 @@ impl AdminState {
             invitations,
             ..self
         }
+    }
+
+    /// How e-mails administrators send users get to them.
+    #[must_use]
+    pub fn with_user_mails(self, user_mails: Arc<dyn UserMailDelivery>) -> Self {
+        Self { user_mails, ..self }
     }
 
     /// The flow step providers flows are checked against: the built-in ones by default, the
@@ -172,6 +181,10 @@ impl AdminState {
 
     pub(crate) fn invitations(&self) -> Arc<dyn InvitationDelivery> {
         Arc::clone(&self.invitations)
+    }
+
+    pub(crate) fn user_mails(&self) -> Arc<dyn UserMailDelivery> {
+        Arc::clone(&self.user_mails)
     }
 
     /// The enabled tenant called `name`.

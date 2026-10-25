@@ -17,6 +17,7 @@ mod routes;
 mod state;
 mod supervision;
 pub mod transfer;
+pub mod user_mail;
 mod version;
 pub mod violation;
 mod visibility;
