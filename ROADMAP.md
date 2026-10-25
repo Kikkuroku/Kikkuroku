@@ -550,7 +550,7 @@ logout follow.
 **Model / storage**
 - [x] Typed IdP configuration replacing the config map (M1 deferred): OIDC kind, client
       authentication to the IdP, PKCE, scopes
-- [ ] … OAuth 2.0 kind, prompt pass-through
+- [ ] … OAuth 2.0 kind, prompt pass-through — the OAuth 2.0 kind is done
 - [x] Typed IdP mappers replacing their config map: hardcoded role/attribute,
       claim → attribute/role; sync modes
 - [ ] … hardcoded group/session note, claim → group (+ JSON matching), username template
@@ -562,7 +562,8 @@ logout follow.
 - [x] OIDC connector: discovery import, state/nonce/PKCE bound to the authentication session,
       code exchange, ID token validation (reusing `JwksResolver`), userinfo, RFC 9207 `iss` check
 - [ ] OAuth 2.0 connector: userinfo with typed claim paths; presets as data (GitHub, GitLab,
-      Google, Microsoft, Apple, Facebook, LinkedIn)
+      Google, Microsoft, Apple, Facebook, LinkedIn) — the connector and the GitHub, GitLab,
+      Google and LinkedIn presets are done; Microsoft, Apple and Facebook are not
 - [x] `IdpMapper` trait; mappers applied on first login and per sync mode on later logins
 - [x] First broker login decisions: create if unique, detect existing user, link after
       re-authentication (password + conditional OTP)

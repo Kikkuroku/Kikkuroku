@@ -1,4 +1,7 @@
+mod oauth2;
 mod oidc;
+mod token;
+mod user;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -6,11 +9,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::{IdentityProvider, IdentityProviderConfig, ProviderId, Secret};
+use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
 use url::Url;
 
+pub use self::oauth2::OAuth2Connector;
 pub use self::oidc::OidcConnector;
-use crate::error::BrokerResult;
+use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
 
 /// What sending the browser to a provider needs.
@@ -50,10 +55,24 @@ pub trait IdentityProviderConnector: Send + Sync {
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity>;
 }
 
-/// The connector of each kind of provider: OpenID Connect and registered custom ones.
+/// The provider's refusal of the login, when its answer carries one.
+fn refusal(callback: &LoginCallback<'_>) -> Option<BrokerError> {
+    let params = callback.params;
+    params.get(param::ERROR).map(|error| {
+        BrokerError::denied(format!(
+            "{} refused the login: {error} {}",
+            callback.provider.alias,
+            params.get(param::ERROR_DESCRIPTION).unwrap_or_default()
+        ))
+    })
+}
+
+/// The connector of each kind of provider: OpenID Connect, OAuth 2.0 and registered custom
+/// ones.
 #[derive(Clone)]
 pub struct Connectors {
     oidc: Arc<dyn IdentityProviderConnector>,
+    oauth2: Option<Arc<dyn IdentityProviderConnector>>,
     custom: BTreeMap<ProviderId, Arc<dyn IdentityProviderConnector>>,
 }
 
@@ -61,7 +80,17 @@ impl Connectors {
     pub fn new(oidc: Arc<dyn IdentityProviderConnector>) -> Self {
         Self {
             oidc,
+            oauth2: None,
             custom: BTreeMap::new(),
+        }
+    }
+
+    /// Signs users in through OAuth 2.0 providers with `connector`.
+    #[must_use]
+    pub fn with_oauth2(self, connector: Arc<dyn IdentityProviderConnector>) -> Self {
+        Self {
+            oauth2: Some(connector),
+            ..self
         }
     }
 
@@ -81,10 +110,11 @@ impl Connectors {
         }
     }
 
-    /// The connector for `provider`, `None` for an unregistered custom kind.
+    /// The connector for `provider`, `None` for an unregistered kind.
     pub fn connector(&self, provider: &IdentityProvider) -> Option<&dyn IdentityProviderConnector> {
         match &provider.config {
             IdentityProviderConfig::Oidc(_) => Some(self.oidc.as_ref()),
+            IdentityProviderConfig::OAuth2(_) => self.oauth2.as_deref(),
             IdentityProviderConfig::Custom(custom) => {
                 self.custom.get(&custom.provider).map(AsRef::as_ref)
             }

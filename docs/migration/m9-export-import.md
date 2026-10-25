@@ -118,7 +118,9 @@ Rules:
   realm holds keeps its secret and a new one is refused. Overwriting a provider converges its
   mappers to the document's: mappers of the same name are overwritten keeping their ids, the
   others are deleted, and the document's new ones created. Organizations' links to providers
-  are not part of documents and stay.
+  are not part of documents and stay. A provider's `config` is that of the admin API: OpenID
+  Connect, OAuth 2.0, custom, or a `preset` (exports always show the configuration a preset
+  stood for).
 - `prune=true` deletes client scopes, realm roles, clients (with their roles and service
   account), roles of overwritten clients, groups, identity providers, policies and permissions
   that the document leaves out, but only those an import created: an entity whose id is the one

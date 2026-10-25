@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_authn::{FlowEngine, RequiredActions, builtin};
-use kc_broker::{Broker, Connectors, OidcConnector};
+use kc_broker::{Broker, Connectors, OAuth2Connector, OidcConnector};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
 use kc_model::{Realm, Tenant, TenantAddress};
@@ -92,11 +92,11 @@ impl OidcServices {
 
 /// Identity providers over HTTP, their keys cached like clients' keys.
 fn broker(config: &BrokeringConfig) -> reqwest::Result<Broker> {
-    let connector = OidcConnector::new(
-        Arc::new(ProviderHttp::new(config.clone())?),
-        Arc::new(HttpJwks::new(config.jwks())?),
-    );
-    Ok(Broker::new(Connectors::new(Arc::new(connector))))
+    let http = Arc::new(ProviderHttp::new(config.clone())?);
+    let oidc = OidcConnector::new(http.clone(), Arc::new(HttpJwks::new(config.jwks())?));
+    let connectors =
+        Connectors::new(Arc::new(oidc)).with_oauth2(Arc::new(OAuth2Connector::new(http)));
+    Ok(Broker::new(connectors))
 }
 
 impl AppState {

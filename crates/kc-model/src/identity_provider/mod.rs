@@ -1,16 +1,18 @@
 mod config;
 mod mapper;
+mod preset;
 
 use serde::{Deserialize, Serialize};
 
 pub use self::config::{
-    CustomProvider, IdentityProviderConfig, OidcEndpoints, OidcProviderConfig,
-    ProviderClientAuthentication, ProviderEndpoints,
+    CustomProvider, IdentityProviderConfig, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints,
+    OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints, UserClaims,
 };
 pub use self::mapper::{
     IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
     IdpHardcodedRole, IdpMapping,
 };
+pub use self::preset::ProviderPreset;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{AuthenticationFlowId, IdentityProviderId, RealmId, TenantId};
 use crate::names::Alias;

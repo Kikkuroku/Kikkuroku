@@ -16,7 +16,8 @@ pub mod testkit;
 
 pub use broker::{Arrival, Broker, BrokerContext, Started, endpoint_url};
 pub use connector::{
-    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OidcConnector,
+    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OAuth2Connector,
+    OidcConnector,
 };
 pub use error::{BrokerError, BrokerErrorKind, BrokerResult};
 pub use first_login::{Candidates, Decision, Refusal, decide, new_user, updated_user, username};

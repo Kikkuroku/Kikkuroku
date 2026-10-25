@@ -1,7 +1,7 @@
 use chrono::TimeDelta;
 use kc_crypto::{JwsHeader, base64url, random_bytes};
 use kc_model::vocabulary::grant_type;
-use kc_model::{KeyAlgorithm, OidcProviderConfig, ProviderClientAuthentication, Secret};
+use kc_model::{ClientIdentifier, KeyAlgorithm, ProviderClientAuthentication, Secret};
 use kc_oidc::Issuer;
 use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, param};
 use serde::{Deserialize, Serialize};
@@ -15,8 +15,18 @@ use crate::vocabulary::{SERVER_ERROR_STATUS, assertion};
 #[derive(Deserialize)]
 pub(super) struct TokenResponse {
     pub(super) access_token: Secret,
+    /// Only from OpenID Providers.
     #[serde(default)]
     pub(super) id_token: Option<String>,
+}
+
+/// Who the realm is at the provider's token endpoint.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RealmClient<'a> {
+    pub(super) client_id: &'a ClientIdentifier,
+    pub(super) authentication: &'a ProviderClientAuthentication,
+    /// Whether the login sent a PKCE challenge, so the verifier goes along.
+    pub(super) pkce: bool,
 }
 
 #[derive(Deserialize)]
@@ -29,7 +39,7 @@ struct ErrorResponse {
 /// What redeeming an authorization code needs.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct CodeExchange<'a> {
-    pub(super) config: &'a OidcProviderConfig,
+    pub(super) client: RealmClient<'a>,
     pub(super) token_endpoint: &'a Url,
     pub(super) code: &'a str,
     pub(super) redirect_uri: &'a Url,
@@ -48,7 +58,7 @@ pub(super) async fn exchange(
         (param::REDIRECT_URI, exchange.redirect_uri.to_string()),
     ]
     .into_iter()
-    .chain(exchange.config.pkce.then(|| {
+    .chain(exchange.client.pkce.then(|| {
         (
             param::CODE_VERIFIER,
             exchange.code_verifier.expose().to_owned(),
@@ -93,7 +103,7 @@ type Form = Vec<(String, String)>;
 
 /// The `Authorization` header and form that authenticate the realm as the provider's client.
 fn authenticated(exchange: CodeExchange<'_>, form: Form) -> BrokerResult<(Option<Secret>, Form)> {
-    let client_id = &exchange.config.client_id;
+    let client_id = exchange.client.client_id;
     let with = |extra: Vec<(&str, String)>| -> Form {
         form.iter()
             .cloned()
@@ -104,7 +114,7 @@ fn authenticated(exchange: CodeExchange<'_>, form: Form) -> BrokerResult<(Option
             )
             .collect()
     };
-    match &exchange.config.client_authentication {
+    match exchange.client.authentication {
         ProviderClientAuthentication::ClientSecretBasic { secret } => {
             Ok((Some(basic(client_id, secret)), form))
         }
@@ -150,7 +160,7 @@ fn client_assertion(exchange: CodeExchange<'_>, algorithm: KeyAlgorithm) -> Brok
         ))
     })?;
     let now = exchange.realm.now;
-    let client_id = exchange.config.client_id.as_str();
+    let client_id = exchange.client.client_id.as_str();
     let claims = ClientAssertion {
         iss: client_id,
         sub: client_id,

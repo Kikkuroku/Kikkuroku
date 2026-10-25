@@ -67,8 +67,8 @@ pub use group::Group;
 pub use identity_provider::{
     CustomProvider, IdentityProvider, IdentityProviderConfig, IdentityProviderMapper,
     IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute, IdpHardcodedRole, IdpMapping,
-    LoginVisibility, OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication,
-    ProviderEndpoints, SyncMode,
+    LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
+    ProviderClientAuthentication, ProviderEndpoints, ProviderPreset, SyncMode, UserClaims,
 };
 pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
