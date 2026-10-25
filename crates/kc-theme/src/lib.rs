@@ -148,7 +148,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 32] = [
+const TEMPLATES: [(&str, &str); 34] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -204,6 +204,14 @@ const TEMPLATES: [(&str, &str); 32] = [
     ),
     (template::CONSENT, include_str!("../templates/consent.html")),
     (template::TERMS, include_str!("../templates/terms.html")),
+    (
+        template::DELETE_CREDENTIAL,
+        include_str!("../templates/delete-credential.html"),
+    ),
+    (
+        template::DELETE_ACCOUNT,
+        include_str!("../templates/delete-account.html"),
+    ),
     (
         template::JOIN_ORGANIZATION,
         include_str!("../templates/join-organization.html"),
@@ -463,6 +471,8 @@ fn template_of(page: &Page) -> &'static str {
         Page::ConfigureTotp { .. } => template::CONFIGURE_TOTP,
         Page::Consent { .. } => template::CONSENT,
         Page::Terms => template::TERMS,
+        Page::DeleteCredential { .. } => template::DELETE_CREDENTIAL,
+        Page::DeleteAccount => template::DELETE_ACCOUNT,
         Page::JoinOrganization { .. } => template::JOIN_ORGANIZATION,
         Page::SelectOrganization { .. } => template::SELECT_ORGANIZATION,
         Page::Register { .. } => template::REGISTER,

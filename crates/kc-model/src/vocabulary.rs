@@ -149,6 +149,16 @@ pub mod admin_cli {
     pub const CLIENT_ID: &str = "admin-cli";
 }
 
+/// The client whose roles let users manage their own account, and those roles.
+pub mod account {
+    pub const CLIENT_ID: &str = "account";
+
+    pub mod role {
+        /// Lets users delete their own account.
+        pub const DELETE_ACCOUNT: &str = "delete-account";
+    }
+}
+
 /// Usernames of service accounts: this prefix and the client's `client_id`.
 pub const SERVICE_ACCOUNT_PREFIX: &str = "service-account-";
 
@@ -328,6 +338,16 @@ pub mod required_action {
     pub const IDP_LINK: &str = "idp-link";
     pub const CONFIGURE_RECOVERY_CODES: &str = "configure-recovery-codes";
     pub const UPDATE_LOCALE: &str = "update-locale";
+}
+
+/// Names of credential kinds, e.g. in event details.
+pub mod credential_kind {
+    pub const PASSKEY: &str = "passkey";
+    pub const PASSWORD: &str = "password";
+    pub const WEB_AUTHN: &str = "web_authn";
+    pub const OTP: &str = "otp";
+    pub const RECOVERY_CODES: &str = "recovery_codes";
+    pub const PASSWORD_HISTORY: &str = "password_history";
 }
 
 /// Credential type names in configuration values.

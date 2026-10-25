@@ -7,7 +7,8 @@ use std::time::Duration;
 use chrono::TimeDelta;
 use kc_model::{
     AuthenticationFlow, AuthenticationLevel, AuthenticationLevels, AuthenticationSession,
-    AuthorizationRequest, Prompt, RequestedLevel, SignIn, StepAction, Timestamp, UserSession,
+    AuthorizationRequest, CredentialKind, FlowStep, Prompt, RequestedLevel, SignIn, StepAction,
+    Timestamp, UserSession,
 };
 
 use crate::config::ConfigError;
@@ -105,6 +106,96 @@ impl FlowLevels {
             })
             .last()
             .map_or(AuthenticationLevel::SINGLE_SIGN_ON, |(level, _)| *level)
+    }
+}
+
+/// The level of authentication a flow checks each kind of credential at: the highest guarded
+/// level whose sub-flow has a step checking credentials of that kind.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CredentialLevels(BTreeMap<CredentialKind, AuthenticationLevel>);
+
+impl CredentialLevels {
+    pub fn of(flow: &AuthenticationFlow, registry: &Registry) -> Result<Self, ConfigError> {
+        let checked = checked_kinds(&flow.steps, None, registry)?;
+        Ok(Self(checked.into_iter().fold(
+            BTreeMap::new(),
+            |levels, (kind, level)| {
+                let level = levels.get(&kind).map_or(level, |known| level.max(*known));
+                levels.into_iter().chain([(kind, level)]).collect()
+            },
+        )))
+    }
+
+    /// The level credentials of `kind` are checked at; `None` when no guarded sub-flow checks
+    /// them.
+    pub fn level(&self, kind: CredentialKind) -> Option<AuthenticationLevel> {
+        self.0.get(&kind).copied()
+    }
+}
+
+/// The credential kinds `steps` check, each with its guard: the level of the last condition
+/// before it among its siblings or, without one, `guard`.
+fn checked_kinds(
+    steps: &[FlowStep],
+    guard: Option<AuthenticationLevel>,
+    registry: &Registry,
+) -> Result<Vec<(CredentialKind, AuthenticationLevel)>, ConfigError> {
+    steps
+        .iter()
+        .try_fold((guard, Vec::new()), |(guard, found), step| {
+            let (guard, more) = match &step.action {
+                StepAction::Authenticator { provider, config } => match registry.get(provider) {
+                    Some(Provider::Condition(condition)) => (
+                        condition
+                            .level(config.as_ref())?
+                            .map(|condition| condition.level)
+                            .or(guard),
+                        Vec::new(),
+                    ),
+                    Some(Provider::Authenticator(authenticator)) => (
+                        guard,
+                        authenticator
+                            .credential_kind()
+                            .zip(guard)
+                            .into_iter()
+                            .collect(),
+                    ),
+                    _ => (guard, Vec::new()),
+                },
+                StepAction::SubFlow(sub_flow) => {
+                    (guard, checked_kinds(&sub_flow.steps, guard, registry)?)
+                }
+            };
+            Ok((guard, found.into_iter().chain(more).collect()))
+        })
+        .map(|(_, found)| found)
+}
+
+/// What a login proved, for required actions that weigh it, e.g. removing a credential.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Standing {
+    /// The level the login reached.
+    pub reached: AuthenticationLevel,
+    /// The levels the client's browser flow checks credentials at.
+    pub credentials: CredentialLevels,
+}
+
+impl Standing {
+    /// Whether the login reached the level credentials of `kind` are checked at.
+    pub fn covers(&self, kind: CredentialKind) -> bool {
+        self.credentials
+            .level(kind)
+            .is_none_or(|needed| self.reached >= needed)
+    }
+}
+
+impl Default for Standing {
+    /// Authenticated through a flow that guards no levels.
+    fn default() -> Self {
+        Self {
+            reached: AuthenticationLevel::AUTHENTICATED,
+            credentials: CredentialLevels::default(),
+        }
     }
 }
 

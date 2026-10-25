@@ -3,7 +3,7 @@ use std::iter;
 
 use kc_authn::{Duplicate, FormError, FormField, Message, OrganizationChoice, Page};
 use kc_core::PolicyViolation;
-use kc_model::{Secret, StringMap, Violation};
+use kc_model::{CredentialKind, Secret, StringMap, Violation};
 use serde::Serialize;
 
 use crate::vocabulary::autocomplete;
@@ -49,6 +49,10 @@ pub(crate) enum PageModel<'a> {
     Consent {
         client: &'a str,
         scopes: &'a [String],
+    },
+    /// The credential to delete, as the user named it or by its kind.
+    DeleteCredential {
+        label: String,
     },
     JoinOrganization {
         organization: &'a str,
@@ -214,7 +218,10 @@ impl<'a> PageModel<'a> {
             Page::SelectOrganization { organizations } => Self::SelectOrganization {
                 organizations: organizations.iter().map(OrganizationModel::of).collect(),
             },
-            Page::EmailSent | Page::Terms => Self::Message { message: None },
+            Page::EmailSent | Page::Terms | Page::DeleteAccount => Self::Message { message: None },
+            Page::DeleteCredential { kind, label } => {
+                Self::delete_credential(*kind, label.as_deref(), messages)
+            }
             Page::VerifyEmail { address, message } => Self::VerifyEmail {
                 address: address.as_str(),
                 message: key(*message),
@@ -241,6 +248,16 @@ impl<'a> PageModel<'a> {
 }
 
 impl<'a> PageModel<'a> {
+    /// The credential as the user named it, else its kind's text.
+    fn delete_credential(kind: CredentialKind, label: Option<&str>, messages: &StringMap) -> Self {
+        Self::DeleteCredential {
+            label: label
+                .or_else(|| messages.get(kind.as_str()).map(String::as_str))
+                .unwrap_or(kind.as_str())
+                .to_owned(),
+        }
+    }
+
     fn confirm_link(provider: &'a str, duplicate: &'a Duplicate, messages: &StringMap) -> Self {
         Self::ConfirmLink {
             provider,

@@ -88,6 +88,15 @@ How Keycloak's level-of-authentication (LoA) model maps to typed values.
 - `auth_time` is `authenticated_at`, so reusing the session does not move it.
 - Offline sessions take `authenticated_at` and the assurance of their online session.
 
+## Removing credentials
+
+`delete-credential` (m7-browser-login.md) needs the level the client's browser flow checks the
+credential's kind at (`CredentialLevels`: the highest guarded level whose sub-flow has a step
+checking that kind; kinds no guarded sub-flow checks need none) and compares it with the level
+the login reached (`Standing`). Keycloak (`AcrStore`) raises the requested level to it from
+`kc_action`; here the client asks for it with `acr_values` or the `acr` claim, and a login
+below it ends the action with `error`.
+
 ## Discovery
 
 `acr_values_supported` lists the realm's mapped values, then `0` and the levels the browser

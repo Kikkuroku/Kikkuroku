@@ -11,10 +11,11 @@ use kc_crypto::otp::{hotp, totp_step};
 use kc_login::{Login, Outcome};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::authenticator::{self as auth, config};
+use kc_model::vocabulary::{action_status, required_action, separator};
 use kc_model::{
     AcrLevels, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationLevel, Credential,
-    CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId, OtpCredential, OtpMode,
-    ProviderId, Realm, Requirement, Secret, StepAction, StringMap, SubFlow,
+    CredentialData, CredentialId, CredentialKind, FlowKind, FlowStep, FlowStepId, OtpCredential,
+    OtpMode, ProviderId, Realm, Requirement, Secret, StepAction, StringMap, SubFlow,
 };
 use kc_oidc::vocabulary::{param, prompt};
 use kc_storage::Store;
@@ -286,4 +287,48 @@ async fn essential_levels_the_flow_cannot_reach_fail_after_the_flow() {
         Some("unmet_authentication_requirements")
     );
     assert!(done.cookies.identity.is_none());
+}
+
+#[tokio::test]
+async fn credentials_are_deleted_only_at_the_level_they_are_checked_at() {
+    let f = step_up_realm(&SILVER_GOLD).await;
+    let jar = signed_in(&f).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let otp = tx
+        .credentials()
+        .list_for_user(f.realm.context(), f.user.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|credential| credential.kind() == CredentialKind::Otp)
+        .unwrap();
+    tx.rollback().await.unwrap();
+    let action = format!(
+        "{}{}{}",
+        required_action::DELETE_CREDENTIAL,
+        separator::ACTION_PARAMETER,
+        otp.id
+    );
+
+    let silver = f.authorize(&jar, "spa", &[(param::ACTION, &action)]).await;
+    assert_eq!(
+        query_value(&silver, param::ACTION_STATUS).as_deref(),
+        Some(action_status::ERROR),
+        "a password does not let users delete their OTP credential"
+    );
+
+    let gold = f
+        .authorize(
+            &jar,
+            "spa",
+            &[(param::ACTION, &action), (param::ACR_VALUES, "gold")],
+        )
+        .await;
+    assert!(matches!(shows(&gold), Page::Otp { .. }));
+    let asked = f.submit(&jar, &gold, otp_code()).await;
+    assert!(
+        matches!(shows(&asked), Page::DeleteCredential { .. }),
+        "{:?}",
+        asked.outcome
+    );
 }

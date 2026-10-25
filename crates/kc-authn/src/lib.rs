@@ -25,7 +25,7 @@ pub use provider::{
     Authenticator, Condition, FormAction, FormPage, LoginRequest, Provider, Registry, StepContext,
 };
 pub use required_action::{
-    ActionContext, ActionOutcome, ActionsResult, RequiredActionProvider, RequiredActions,
-    requested_action_shown, requested_action_status,
+    ActionContext, ActionEvent, ActionOutcome, ActionsResult, ActionsRun, RequiredActionProvider,
+    RequiredActions, requested_action_shown, requested_action_status,
 };
 pub use webauthn::{Verifier, native_verifier};

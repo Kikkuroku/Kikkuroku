@@ -137,6 +137,43 @@ impl Fixture {
         }
     }
 
+    /// Lets the realm store login events.
+    pub(crate) async fn store_login_events(&self) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.realms()
+            .update(Realm {
+                events: kc_model::realm::EventSettings {
+                    login_events: Some(kc_model::realm::LoginEventStorage::default()),
+                    ..realm.events.clone()
+                },
+                ..realm
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    pub(crate) async fn login_events(&self) -> Vec<kc_model::LoginEvent> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let events = tx
+            .events()
+            .login_events(
+                self.realm.context(),
+                &kc_storage::LoginEventQuery::default(),
+                kc_storage::Page::ALL,
+            )
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        events
+    }
+
     pub(crate) async fn keys(&self) -> std::sync::Arc<KeyRing> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let keys = StoredKeys

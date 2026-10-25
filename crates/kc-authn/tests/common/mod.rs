@@ -3,10 +3,11 @@
 use std::time::Duration;
 
 use chrono::{TimeDelta, Utc};
+use kc_authn::level::Standing;
 use kc_authn::vocabulary::field;
 use kc_authn::{
-    ActionsResult, AuthResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest, Message,
-    Page, RequiredActions, Run, builtin,
+    ActionsResult, ActionsRun, AuthResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
+    Message, Page, RequiredActions, Run, builtin,
 };
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::otp::{hotp, totp_step};
@@ -236,6 +237,20 @@ impl Fixture {
         answer: Option<Form>,
         now: Timestamp,
     ) -> ActionsResult {
+        self.actions_run(session, user, answer, now, &Standing::default())
+            .await
+            .result
+    }
+
+    /// Runs the pending required actions as of `now` for a login that proved `standing`.
+    pub(crate) async fn actions_run(
+        &self,
+        session: AuthenticationSession,
+        user: User,
+        answer: Option<Form>,
+        now: Timestamp,
+        standing: &Standing,
+    ) -> ActionsRun {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = tx
             .realms()
@@ -256,7 +271,7 @@ impl Fixture {
             request: &request,
         };
         let result = RequiredActions::built_in()
-            .run(ctx, session, user, answer)
+            .run(ctx, standing, session, user, answer)
             .await
             .unwrap();
         tx.commit().await.unwrap();

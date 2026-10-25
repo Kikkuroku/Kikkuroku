@@ -7,7 +7,9 @@
 | `Authenticator` / `ConditionalAuthenticator` SPI | `Authenticator` and `Condition` traits; `Registry` of providers by id; unknown ids are an error |
 | `AuthenticationExecutionModel` statuses | `FlowProgress { statuses, current }` with `StepStatus` |
 | `RequiredActionProvider` | `RequiredActionProvider` trait + `RequiredActions` registry, run between flow success and code issuance |
-| Application-initiated actions: `kc_action=ALIAS[:param]`, `initiatedActionSupport()`, `maxAuthAge` (5 minutes), `cancel-aia`, `kc_action_status` | `kc_action=alias[:parameter]` with our kebab-case aliases (`update-password`, `configure-totp`, …) in `AuthorizationRequest::action`; refused (`invalid_request`) when malformed or with `prompt=none`. The signed-in user goes through the action among the pending ones, if its provider says `initiated_by_applications` (every built-in one does) and the realm enables it, else the status is `error`. A single sign-on session authenticated more than five minutes ago (`ACTION_MAX_AUTH_AGE`) signs in again first. The action's pages offer to cancel (`cancel-aia`); a user who has the same action pending goes through it anyway. The code response carries `kc_action` and `kc_action_status` (`success`, `cancelled`, `error`), and the provider gets the parameter (`ActionContext::parameter`). Per-action `maxAuthAge` configuration is not ported |
+| Application-initiated actions: `kc_action=ALIAS[:param]`, `initiatedActionSupport()`, `maxAuthAge` (5 minutes), `cancel-aia`, `kc_action_status` | `kc_action=alias[:parameter]` with our kebab-case aliases (`update-password`, `configure-totp`, …) in `AuthorizationRequest::action`; refused (`invalid_request`) when malformed or with `prompt=none`. The signed-in user goes through the action among the pending ones, if its provider says `initiated_by_applications` (every built-in one does) and the realm enables it, else the status is `error`. A single sign-on session authenticated more than five minutes ago (`ACTION_MAX_AUTH_AGE`) signs in again first. The action's pages offer to cancel (`cancel-aia`); a user who has the same action pending goes through it anyway. The code response carries `kc_action` and `kc_action_status` (`success`, `cancelled`, `error`), and the provider gets the request (`ActionContext::requested`, `parameter()`). Per-action `maxAuthAge` configuration is not ported |
+| `delete_credential` (`DeleteCredentialAction`, `CredentialDeleteHelper`) | `delete-credential` (`DeleteCredential`), only at a client's request: `kc_action=delete-credential:{credential id}`. The credential must be the user's and of a kind users may remove (`CredentialKind::removable`: not a password), and the login must have reached the level the client's browser flow checks that kind at (`CredentialLevels`, `Standing`); otherwise the status is `error` instead of Keycloak's error page. The user confirms on a page naming the credential (its label, else its kind); deleting records a `remove_credential` event with `credential_type`, `credential_id` and `credential_user_label`. Keycloak raises the requested level to the credential's on its own; here the client asks for it (`acr_values`), see [m7-step-up.md](m7-step-up.md). Federated credentials and the `{type}-id` placeholder ids are not ported |
+| `delete_account` (`DeleteAccount`) | `delete-account` (`DeleteAccount`), disabled by default, only at a client's request and for users holding the `account` client's `delete-account` role; otherwise the status is `error` (Keycloak shows an error page). Once the user confirms, the user is deleted with their sessions and authentication session, a `delete_account` event is recorded, and the login ends on an info page linking to the client's root URL; the client gets no response. Until the account client of M12 is part of the blueprint, realms create it with that role themselves |
 | `PasswordPolicy` providers | `kc_core::password_violations`: one pure check returning every violation |
 | FreeMarker login theme | `PageRenderer` port; built-in minijinja theme with HTML auto-escaping and JSON message bundles (en, pl), overridden by the realm's `LocalizedTexts` |
 | `KEYCLOAK_IDENTITY` cookie | `KC_IDENTITY`: an HS512 token (`typ` `identity+jwt`) naming the user session |
@@ -44,6 +46,14 @@
   with wildcards.
 - Login events (`Login`, failed logins with typed error codes) are stored with the request's
   transaction and sent to listeners after commit.
+- Required actions report what they changed as `ActionEvent`s
+  (`ActionOutcome::CompletedWith`); the login stores them as events of the user and the client
+  with the request's transaction. An action may end the login instead
+  (`ActionOutcome::Ended`): no response goes to the client, the authentication session and the
+  user's sessions are deleted, and the page shows the action's message.
+- Credential levels: a kind of credential is checked at the highest level whose guarded
+  sub-flow has a step checking it (`Authenticator::credential_kind`); Keycloak takes the last
+  such level in flow order.
 
 ## Headless login (not in Keycloak)
 

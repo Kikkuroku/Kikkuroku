@@ -32,6 +32,10 @@ impl Authenticator for RecoveryCodeForm {
         Some(required_action::CONFIGURE_RECOVERY_CODES)
     }
 
+    fn credential_kind(&self) -> Option<CredentialKind> {
+        Some(CredentialKind::RecoveryCodes)
+    }
+
     async fn authenticate(&self, _: &StepContext<'_>) -> AuthResult<Outcome> {
         Ok(Outcome::page(Page::RecoveryCode { message: None }))
     }

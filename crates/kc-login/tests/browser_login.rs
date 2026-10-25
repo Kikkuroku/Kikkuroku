@@ -113,42 +113,6 @@ async fn untrusted_redirects_are_never_followed() {
 }
 
 impl Fixture {
-    async fn store_login_events(&self) {
-        let tx = self.store.begin(self.tenant.context()).await.unwrap();
-        let realm = tx
-            .realms()
-            .get(self.realm.context())
-            .await
-            .unwrap()
-            .unwrap();
-        tx.realms()
-            .update(Realm {
-                events: kc_model::realm::EventSettings {
-                    login_events: Some(kc_model::realm::LoginEventStorage::default()),
-                    ..realm.events.clone()
-                },
-                ..realm
-            })
-            .await
-            .unwrap();
-        tx.commit().await.unwrap();
-    }
-
-    async fn login_events(&self) -> Vec<kc_model::LoginEvent> {
-        let tx = self.store.begin(self.tenant.context()).await.unwrap();
-        let events = tx
-            .events()
-            .login_events(
-                self.realm.context(),
-                &kc_storage::LoginEventQuery::default(),
-                kc_storage::Page::ALL,
-            )
-            .await
-            .unwrap();
-        tx.rollback().await.unwrap();
-        events
-    }
-
     /// A browser signed in to `spa`.
     async fn signed_in(&self) -> Jar {
         let started = self.authorize(&Jar::default(), "spa", &[]).await;
