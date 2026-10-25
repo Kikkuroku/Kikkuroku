@@ -350,9 +350,13 @@ async fn the_login_form_offers_passkeys_that_skip_the_second_factor() {
     let password = f
         .run(login.session, Some(credentials(PASSWORD)), None)
         .await;
-    assert_eq!(
-        password.result,
-        FlowResult::Challenge(Page::Otp { message: None })
+    assert!(
+        matches!(
+            password.result,
+            FlowResult::Challenge(Page::Otp { message: None, .. })
+        ),
+        "{:?}",
+        password.result
     );
 }
 

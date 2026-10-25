@@ -256,7 +256,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 **UI templates** (`kc-theme`)
 - [ ] `PageRenderer` port + built-in renderer (decision 4): typed view model per `Page`, base
       layout, autoescape, embedded hashed static assets
-- [ ] Pages: login, identity-first username and password, OTP with credential choice, configure
+- [x] Pages: login, identity-first username and password, OTP with credential choice, configure
       TOTP (server-side QR code as SVG)
 - [ ] Pages: update password, update profile, terms, consent, logout confirmation, error/info,
       "try another way" *(logout confirmation and the front-channel logout page done)*

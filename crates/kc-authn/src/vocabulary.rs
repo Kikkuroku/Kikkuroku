@@ -7,6 +7,8 @@ pub mod field {
     pub const PASSWORD_NEW: &str = "password-new";
     pub const PASSWORD_CONFIRM: &str = "password-confirm";
     pub const OTP: &str = "otp";
+    /// The OTP credential whose code the form carries; the first one when absent.
+    pub const SELECTED_CREDENTIAL: &str = "selected_credential";
     /// Checked ([`CHECKED`]) when the user wants a long-lived single sign-on session.
     pub const REMEMBER_ME: &str = "rememberMe";
     pub const CHECKED: &str = "on";

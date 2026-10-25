@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 use std::iter;
 
-use kc_authn::{Duplicate, FormError, FormField, Message, OrganizationChoice, Page};
+use kc_authn::{
+    CredentialChoice, Duplicate, FormError, FormField, Message, OrganizationChoice, Page,
+};
 use kc_core::PolicyViolation;
 use kc_model::{CredentialKind, Secret, StringMap, Violation};
 use serde::Serialize;
@@ -29,6 +31,11 @@ pub(crate) enum PageModel<'a> {
         message: Option<&'static str>,
     },
     Message {
+        message: Option<&'static str>,
+    },
+    /// Asks for a one-time code, offering the user's OTP credentials when they have several.
+    Otp {
+        credentials: Vec<CredentialModel<'a>>,
         message: Option<&'static str>,
     },
     UpdatePassword {
@@ -97,6 +104,24 @@ pub(crate) enum PageModel<'a> {
     },
 }
 
+/// A credential the user may choose.
+#[derive(Debug, Serialize)]
+pub(crate) struct CredentialModel<'a> {
+    id: String,
+    label: Option<&'a str>,
+    selected: bool,
+}
+
+impl<'a> CredentialModel<'a> {
+    fn of(choice: &'a CredentialChoice, selected: Option<&kc_model::CredentialId>) -> Self {
+        Self {
+            id: choice.id.to_string(),
+            label: choice.label.as_deref(),
+            selected: selected == Some(&choice.id),
+        }
+    }
+}
+
 /// An organization the user may choose.
 #[derive(Debug, Serialize)]
 pub(crate) struct OrganizationModel<'a> {
@@ -143,6 +168,20 @@ fn key(message: Option<Message>) -> Option<&'static str> {
 
 impl<'a> PageModel<'a> {
     /// `messages` name the fields of form pages.
+    fn otp(
+        credentials: &'a [CredentialChoice],
+        selected: Option<&kc_model::CredentialId>,
+        message: Option<Message>,
+    ) -> Self {
+        Self::Otp {
+            credentials: credentials
+                .iter()
+                .map(|choice| CredentialModel::of(choice, selected))
+                .collect(),
+            message: key(message),
+        }
+    }
+
     pub(crate) fn of(page: &'a Page, messages: &StringMap) -> Self {
         match page {
             Page::Login {
@@ -169,7 +208,12 @@ impl<'a> PageModel<'a> {
                 message: key(*message),
                 passkey: None,
             },
-            Page::Otp { message } | Page::RecoveryCode { message } => Self::Message {
+            Page::Otp {
+                credentials,
+                selected,
+                message,
+            } => Self::otp(credentials, selected.as_ref(), *message),
+            Page::RecoveryCode { message } => Self::Message {
                 message: key(*message),
             },
             Page::SecurityKey { options, message } => {

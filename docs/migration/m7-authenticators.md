@@ -17,6 +17,15 @@ How the built-in flow step providers relate to Keycloak's authenticators.
 - Validating configurations when a flow is saved is left to the admin API (M8), which can call
   the same `parse` functions.
 
+## OTP form
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `auth-otp-form` (`OTPFormAuthenticator`): with several OTP credentials the page lists them by label, `selectedCredentialId` picks one, the default credential otherwise; only that credential is checked | `OtpForm`: `Page::Otp { credentials, selected, .. }` lists the user's OTP credentials (oldest first) when they have several; `selected_credential` names the one whose code is checked, else the oldest. A credential the user does not have is a wrong code. Credentials without a label are numbered by the theme. The headless `otp` challenge lists them too and adds `selected_credential` to its fields |
+
+The code is checked against one credential only, never against each of them, so several
+authenticators do not multiply the chance of a guessed code.
+
 ## Identity-first login
 
 | Keycloak | keycloak-rs |

@@ -4,6 +4,9 @@
 <h2>{{ msg.loginOtpTitle }}</h2>
 {{ alert(page.message) }}
 <form method="post" action="{{ action }}">{{ form_token() }}
+{% if page.credentials %}<fieldset class="choices"><legend>{{ msg.loginOtpCredential }}</legend>
+{% for credential in page.credentials %}<label><input type="radio" name="selected_credential" value="{{ credential.id }}"{% if credential.selected %} checked{% endif %}>{{ credential.label or msg.otpCredentialNumbered | replace("{0}", loop.index | string) }}</label>
+{% endfor %}</fieldset>{% endif %}
 <label for="otp">{{ msg.loginOtpOneTime }}</label>
 <input id="otp" name="otp" inputmode="numeric" autocomplete="one-time-code" autofocus required>
 <button type="submit">{{ msg.doSubmit }}</button>

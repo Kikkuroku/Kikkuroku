@@ -7,6 +7,8 @@
   "doContinue": "Continue",
   "doCancel": "Cancel",
   "doRestartLogin": "Restart login",
+  "loginOtpCredential": "Authenticator",
+  "otpCredentialNumbered": "Authenticator {0}",
   "loginOtpTitle": "Two-factor authentication",
   "loginOtpOneTime": "One-time code",
   "updatePasswordTitle": "Update password",
