@@ -16,10 +16,13 @@ pub struct SmtpSettings {
     pub envelope_from: Option<Email>,
 }
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SmtpEncryption {
+    /// Implicit TLS from the first byte.
     Tls,
+    /// STARTTLS, required: never a plaintext fallback.
     StartTls,
     None,
 }
