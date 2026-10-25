@@ -1,0 +1,1 @@
+client_id=spa&response_type=code&redirect_uri=https%3A%2F%2Fapp.example%2Fother&response_mode=form_post&code_challenge=abc&code_challenge_method=plain

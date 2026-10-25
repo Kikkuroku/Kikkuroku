@@ -269,9 +269,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 **Tests**
 - [ ] End-to-end browser tests (cookie-jar client): code + PKCE, SSO across clients, `prompt`,
       `max_age`, step-up, consent, required actions, CSRF rejection, restart, logout variants
-- [ ] Property tests: request validation, redirect URI matching, locale resolution
-- [ ] Fuzz targets (`cargo-fuzz`): authorization requests, form bodies, cookies *(form bodies
-      and client credentials done in `fuzz/`)*
+- [x] Property tests: request validation, redirect URI matching, locale resolution
+- [x] Fuzz targets (`cargo-fuzz`): authorization requests, form bodies, cookies
 - [ ] OpenID conformance suite in CI: Basic OP, Config OP, Form Post OP, RP-Initiated Logout,
       Back-Channel Logout
 
