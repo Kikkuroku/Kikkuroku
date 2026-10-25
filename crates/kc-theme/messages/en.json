@@ -160,5 +160,8 @@
   "otp": "Authenticator app",
   "recovery_codes": "Recovery codes",
   "updateProfileTitle": "Update your profile",
-  "updateProfileInstruction": "Check your details and complete what is missing."
+  "updateProfileInstruction": "Check your details and complete what is missing.",
+  "languages": "Languages",
+  "locale_en": "English",
+  "locale_pl": "Polski"
 }

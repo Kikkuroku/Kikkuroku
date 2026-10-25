@@ -27,7 +27,7 @@ use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
 use kc_storage::{Page, TenantTransaction};
-use kc_theme::{Audience, Links, ProviderLink, View};
+use kc_theme::{Audience, Links, LocaleLink, ProviderLink, View};
 use url::Url;
 use url::form_urlencoded;
 
@@ -47,6 +47,8 @@ mod cookie_name {
     pub(super) const IDENTITY: &str = "KC_IDENTITY";
     /// The signed authorization request a login restarts from.
     pub(super) const RESTART: &str = "KC_RESTART";
+    /// The locale the user picked on the realm's pages.
+    pub(super) const LOCALE: &str = "KC_LOCALE";
 }
 
 mod content {
@@ -68,6 +70,7 @@ pub(super) struct BrowserCookies {
     binding: Option<Secret>,
     identity: Option<String>,
     restart: Option<String>,
+    locale: Option<Locale>,
 }
 
 impl BrowserCookies {
@@ -89,6 +92,7 @@ impl BrowserCookies {
             binding: value(cookie_name::BINDING).map(Secret::new),
             identity: value(cookie_name::IDENTITY),
             restart: value(cookie_name::RESTART),
+            locale: value(cookie_name::LOCALE).and_then(|tag| Locale::parse(&tag).ok()),
         }
     }
 }
@@ -99,6 +103,8 @@ pub(super) struct Site {
     keys: Arc<KeyRing>,
     now: Timestamp,
     realm: Realm,
+    /// The locale the user picked on this request (`kc_locale`), one the realm supports.
+    picked: Option<Locale>,
 }
 
 impl Site {
@@ -113,7 +119,22 @@ impl Site {
             keys,
             now: Utc::now(),
             realm: request.realm.clone(),
+            picked: None,
         })
+    }
+
+    /// The site for a request that picks `tag` as its locale (`kc_locale`), when the realm
+    /// supports it.
+    pub(super) fn picking(self, tag: Option<&str>) -> Self {
+        let picked = tag
+            .and_then(|tag| Locale::parse(tag).ok())
+            .filter(|locale| {
+                self.realm
+                    .localization
+                    .as_ref()
+                    .is_some_and(|localization| localization.supports(locale))
+            });
+        Self { picked, ..self }
     }
 
     pub(super) fn browser<'a>(
@@ -129,6 +150,7 @@ impl Site {
             binding: cookies.binding.as_ref(),
             identity: cookies.identity.as_deref(),
             restart: cookies.restart.as_deref(),
+            locale: self.picked.as_ref(),
         }
     }
 
@@ -189,6 +211,42 @@ impl Site {
         self.login_action(login_actions::AUTHENTICATE, session)
     }
 
+    /// The page of `session`, which runs `flow`, in each locale the realm offers; none unless
+    /// it offers several.
+    fn locale_choices(
+        &self,
+        session: AuthenticationSessionId,
+        flow: Option<LoginFlow>,
+        current: &Locale,
+    ) -> Vec<LocaleChoice> {
+        let path = match flow {
+            Some(LoginFlow::Registration) => login_actions::REGISTRATION,
+            Some(LoginFlow::ResetCredentials) => login_actions::RESET_CREDENTIALS,
+            Some(LoginFlow::Browser) | None => login_actions::AUTHENTICATE,
+        };
+        self.realm
+            .localization
+            .iter()
+            .filter(|localization| localization.supported_locales.len() > 1)
+            .flat_map(|localization| &localization.supported_locales)
+            .map(|locale| {
+                let picking = form_urlencoded::Serializer::new(String::new())
+                    .append_pair(param::LOCALE, locale.as_str())
+                    .finish();
+                LocaleChoice {
+                    tag: locale.to_string(),
+                    url: [
+                        self.login_action(path, session).as_str(),
+                        separator::QUERY_PAIRS,
+                        &picking,
+                    ]
+                    .concat(),
+                    current: locale == current,
+                }
+            })
+            .collect()
+    }
+
     /// The links of `session`'s pages: back to the login form, to the flows the realm offers,
     /// and to `providers`.
     fn links(&self, session: AuthenticationSessionId, providers: &[IdentityProvider]) -> FlowLinks {
@@ -213,6 +271,7 @@ impl Site {
                     url: self.broker_login(&provider.alias, session),
                 })
                 .collect(),
+            locales: Vec::new(),
         }
     }
 
@@ -256,6 +315,19 @@ impl Site {
             .http_only(true)
             .secure(self.secure())
             .same_site(SameSite::Lax)
+    }
+
+    /// Remembers the locale picked on this request for the browser's session.
+    fn picked_locale_cookie(&self) -> Option<HeaderValue> {
+        self.picked.as_ref().and_then(|locale| {
+            HeaderValue::from_str(
+                &self
+                    .cookie(cookie_name::LOCALE, locale.to_string())
+                    .build()
+                    .to_string(),
+            )
+            .ok()
+        })
     }
 
     /// Removes the browser's identity cookie.
@@ -335,7 +407,11 @@ async fn authorize(
     headers: HeaderMap,
     pairs: Vec<(String, String)>,
 ) -> Result<Response, ApiError> {
-    let site = Site::load(&state, &request).await?;
+    let picked = pairs
+        .iter()
+        .find(|(name, _)| name == param::LOCALE)
+        .map(|(_, value)| value.as_str());
+    let site = Site::load(&state, &request).await?.picking(picked);
     let cookies = BrowserCookies::of(&headers);
     let login = match Params::parse(pairs) {
         Ok(params) => {
@@ -410,8 +486,15 @@ pub(crate) async fn authenticate(
     RawQuery(query): RawQuery,
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
-    let site = Site::load(&state, &request).await?;
-    let login = match (session_of(query), body, site.same_origin(&headers)) {
+    let picked = query_value(query.as_deref(), param::LOCALE);
+    let site = Site::load(&state, &request)
+        .await?
+        .picking(picked.as_deref());
+    let login = match (
+        session_of(query.as_deref()),
+        body,
+        site.same_origin(&headers),
+    ) {
         (Some(session), Ok(RawForm(bytes)), true) => {
             let form = Form::new(form_urlencoded::parse(&bytes).into_owned());
             let cookies = BrowserCookies::of(&headers);
@@ -475,8 +558,11 @@ async fn switch(
     query: Option<String>,
     flow: LoginFlow,
 ) -> Result<Response, ApiError> {
-    let site = Site::load(&state, &request).await?;
-    let login = match session_of(query) {
+    let picked = query_value(query.as_deref(), param::LOCALE);
+    let site = Site::load(&state, &request)
+        .await?
+        .picking(picked.as_deref());
+    let login = match session_of(query.as_deref()) {
         Some(session) => {
             let cookies = BrowserCookies::of(&headers);
             state
@@ -615,7 +701,7 @@ pub(crate) async fn broker_login(
     let alias = path
         .get(path_param::ALIAS)
         .and_then(|alias| Alias::parse(alias).ok());
-    let login = match (alias, session_of(query)) {
+    let login = match (alias, session_of(query.as_deref())) {
         (Some(alias), Some(session)) => {
             let cookies = BrowserCookies::of(&headers);
             Box::pin(state.oidc().login.broker_login(
@@ -631,10 +717,15 @@ pub(crate) async fn broker_login(
 }
 
 /// The session a login action names in its query.
-fn session_of(query: Option<String>) -> Option<AuthenticationSessionId> {
+fn session_of(query: Option<&str>) -> Option<AuthenticationSessionId> {
+    query_value(query, login_actions::SESSION)
+        .and_then(|value| AuthenticationSessionId::from_str(&value).ok())
+}
+
+fn query_value(query: Option<&str>, name: &str) -> Option<String> {
     form_urlencoded::parse(query.unwrap_or_default().as_bytes())
-        .find(|(name, _)| name == login_actions::SESSION)
-        .and_then(|(_, value)| AuthenticationSessionId::from_str(&value).ok())
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
 }
 
 /// Commits the request, renders `login`, then hands its events to listeners and its e-mails to
@@ -646,7 +737,14 @@ async fn respond(
     site: &Site,
     login: Login,
 ) -> Result<Response, ApiError> {
-    let texts = texts(state, &request, headers, &[]).await?;
+    let preferred: Vec<Locale> = site
+        .picked
+        .iter()
+        .chain(&login.locales)
+        .cloned()
+        .chain(BrowserCookies::of(headers).locale)
+        .collect();
+    let texts = texts(state, &request, headers, &preferred).await?;
     let emails = mail::compose(
         state,
         request.tx.as_ref(),
@@ -690,6 +788,14 @@ struct FlowLinks {
     registration: Option<String>,
     reset_credentials: Option<String>,
     identity_providers: Vec<ProviderButton>,
+    locales: Vec<LocaleChoice>,
+}
+
+/// The page in a locale the realm offers.
+struct LocaleChoice {
+    tag: String,
+    url: String,
+    current: bool,
 }
 
 /// A button of the login page for an identity provider.
@@ -709,8 +815,25 @@ impl FlowLinks {
             .collect()
     }
 
-    fn view<'a>(&'a self, buttons: &'a [ProviderLink<'a>], cancellable: bool) -> Links<'a> {
+    fn locale_links(&self) -> Vec<LocaleLink<'_>> {
+        self.locales
+            .iter()
+            .map(|choice| LocaleLink {
+                tag: &choice.tag,
+                url: &choice.url,
+                current: choice.current,
+            })
+            .collect()
+    }
+
+    fn view<'a>(
+        &'a self,
+        buttons: &'a [ProviderLink<'a>],
+        locales: &'a [LocaleLink<'a>],
+        cancellable: bool,
+    ) -> Links<'a> {
         Links {
+            locales,
             login: Some(&self.login),
             registration: self.registration.as_deref(),
             reset_credentials: self.reset_credentials.as_deref(),
@@ -826,14 +949,18 @@ fn render(
             session,
         } => {
             let action = site.action(*session);
-            let links = site.links(*session, providers);
+            let links = FlowLinks {
+                locales: site.locale_choices(*session, login.flow, &texts.locale),
+                ..site.links(*session, providers)
+            };
             let buttons = links.buttons();
+            let locales = links.locale_links();
             page(
                 StatusCode::OK,
                 View::Flow {
                     page: shown,
                     action: &action,
-                    links: links.view(&buttons, login.cancellable),
+                    links: links.view(&buttons, &locales, login.cancellable),
                 },
             )
         }
@@ -872,6 +999,7 @@ fn render(
     let headers = site
         .set_cookies(&login.cookies)
         .into_iter()
+        .chain(site.picked_locale_cookie())
         .map(|value| (SET_COOKIE, value))
         .chain(page_headers(&site.realm));
     with_headers(response, headers)
@@ -985,6 +1113,7 @@ pub(crate) async fn headless_start(
         binding: Some(token.clone()),
         identity: None,
         restart: None,
+        locale: None,
     };
     let login = Box::pin(
         state
@@ -1019,6 +1148,7 @@ pub(crate) async fn headless_continue(
         binding: Some(Secret::new(answer.session_token)),
         identity: None,
         restart: None,
+        locale: None,
     };
     let login = Box::pin(state.oidc().login.answer(
         site.browser(request.tx.as_ref(), &cookies),

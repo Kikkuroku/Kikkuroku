@@ -160,5 +160,8 @@
   "otp": "Aplikacja uwierzytelniająca",
   "recovery_codes": "Kody odzyskiwania",
   "updateProfileTitle": "Zaktualizuj profil",
-  "updateProfileInstruction": "Sprawdź swoje dane i uzupełnij brakujące."
+  "updateProfileInstruction": "Sprawdź swoje dane i uzupełnij brakujące.",
+  "languages": "Języki",
+  "locale_en": "English",
+  "locale_pl": "Polski"
 }

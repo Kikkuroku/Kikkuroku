@@ -49,6 +49,8 @@ pub mod param {
     /// response, how it ended.
     pub const ACTION: &str = "kc_action";
     pub const ACTION_STATUS: &str = "kc_action_status";
+    /// The locale the user picks on the login pages.
+    pub const LOCALE: &str = "kc_locale";
 }
 
 /// `response_type` values; only the authorization code flow is supported.

@@ -115,6 +115,8 @@ pub mod note {
     pub const ACTION_REQUESTED: &str = "action-requested";
     /// How the action the client asked for ended (`ActionStatus`).
     pub const ACTION_STATUS: &str = "action-status";
+    /// The locale the user picked on the login's pages (`kc_locale`).
+    pub const LOCALE: &str = "locale";
 }
 
 /// Name the id of the user a registration creates is derived under from its authentication
