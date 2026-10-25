@@ -8,6 +8,10 @@ pub mod path {
     pub const ENDPOINT: &str = "/endpoint";
     /// After the alias: where the login page's button for the provider leads.
     pub const LOGIN: &str = "/login";
+    /// After the alias: where the provider sends the browser back to after logging it out.
+    pub const LOGOUT_RESPONSE: &str = "/logout-response";
+    /// After the alias: where the provider posts back-channel logout requests.
+    pub const BACKCHANNEL_LOGOUT: &str = "/backchannel-logout";
     pub const SEPARATOR: &str = "/";
 }
 
@@ -45,6 +49,9 @@ pub mod assertion {
     pub const JWT_ID_BYTES: usize = 16;
     pub const LIFESPAN_SECS: i64 = 60;
 }
+
+/// How long after it was issued a logout token from a provider is accepted.
+pub const LOGOUT_TOKEN_MAX_AGE_SECS: i64 = 300;
 
 /// `use` of JWKs that only encrypt; they never verify ID tokens.
 pub const KEY_USE_ENCRYPTION: &str = "enc";

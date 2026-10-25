@@ -65,6 +65,9 @@ pub const IDENTITY_TOKEN_TYPE: &str = "identity+jwt";
 /// `typ` of the logout confirmation form's token.
 pub const LOGOUT_CONFIRMATION_TOKEN_TYPE: &str = "logout-confirmation+jwt";
 
+/// `typ` of the `state` of logouts at identity providers.
+pub const BROKER_LOGOUT_STATE_TYPE: &str = "broker-logout+jwt";
+
 /// Form fields of the pages this crate answers itself.
 pub mod field {
     /// The logout confirmation form's token.

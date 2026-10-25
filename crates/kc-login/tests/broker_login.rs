@@ -12,19 +12,22 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{KeyRing, PasswordHashing, from_base32, s256_challenge};
 use kc_login::vocabulary::link;
-use kc_login::{Browser, Login, LoginService, MailKind, Outcome};
+use kc_login::{
+    BackchannelLogout, Browser, Login, LoginService, Logout, LogoutOutcome, MailKind, Outcome,
+};
 use kc_model::realm::{OtpAlgorithm, OtpDigits, SmtpEncryption, SmtpSettings};
 use kc_model::vocabulary::{attribute, authenticator};
 use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationSessionId, BrokerSession,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId,
     GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig, OidcSettings,
-    OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, Realm, RealmId, Requirement,
-    Secret, SubFlow, Tenant, TenantId, User, UserId,
+    OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, ProviderLogout, Realm,
+    RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
+use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::vocabulary::{param, pkce, response_type};
-use kc_oidc::{Issuer, KeySource, Params, StoredKeys};
+use kc_oidc::{Issuer, KeySource, MapperRegistry, Params, StoredKeys};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
 use serde_json::{Value, json};
@@ -276,6 +279,76 @@ impl Fixture {
             .await
             .unwrap();
         tx.commit().await.unwrap();
+    }
+
+    /// The fixture whose provider logs browsers out too.
+    async fn logging_out_at_the_provider(self) -> Self {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let provider = tx
+            .identity_providers()
+            .get_by_alias(self.realm.context(), &ALIAS.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let config = OidcProviderConfig {
+            logout: ProviderLogout::Browser,
+            ..provider.config.oidc().unwrap().clone()
+        };
+        tx.identity_providers()
+            .update(IdentityProvider {
+                config: config.into(),
+                ..provider
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        self
+    }
+
+    /// The browser's logout, confirmed.
+    async fn log_out(&self, jar: &Jar) -> Logout {
+        let registry = MapperRegistry::default();
+        let asked = self
+            .with_browser(jar, async |browser| {
+                self.service
+                    .log_out(browser, &registry, &Params::default())
+                    .await
+                    .unwrap()
+            })
+            .await;
+        let LogoutOutcome::Confirm { confirmation } = asked.outcome else {
+            panic!("a confirmation expected, got {:?}", asked.outcome)
+        };
+        self.with_browser(jar, async |browser| {
+            self.service
+                .confirm_log_out(browser, &registry, &confirmation)
+                .await
+                .unwrap()
+        })
+        .await
+    }
+
+    async fn backchannel_logout(&self, token: &str) -> BackchannelLogout {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let keys = self.keys().await;
+        let registry = MapperRegistry::default();
+        let ctx = EndpointContext {
+            tx: tx.as_ref(),
+            realm: &self.realm,
+            issuer: Issuer {
+                url: ISSUER,
+                keys: &keys,
+                now: Utc::now(),
+            },
+            registry: &registry,
+        };
+        let outcome = self
+            .service
+            .backchannel_logout(&ctx, &ALIAS.parse().unwrap(), token)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        outcome
     }
 
     async fn answer(&self, jar: &Jar, session: AuthenticationSessionId, form: Form) -> Login {
@@ -787,4 +860,85 @@ async fn post_broker_login_flows_check_users_the_provider_signed_in() {
         done.outcome
     );
     assert!(f.sessions_of(user).await.iter().all(Option::is_some));
+}
+
+#[tokio::test]
+async fn logging_out_of_the_realm_logs_out_at_the_provider_too() {
+    let f = Fixture::new(upstream_user(complete("u-9", JANE, JANE_EMAIL)))
+        .await
+        .logging_out_at_the_provider()
+        .await;
+    let (jar, answer) = f.at_provider("u-9").await;
+    let done = f.callback(&jar, &answer).await;
+    let jar = jar.absorb(&done);
+    let user = f.linked_user("u-9").await.unwrap();
+
+    let logout = f.log_out(&jar).await;
+    let LogoutOutcome::LoggedOut {
+        logged_out,
+        redirect: Some(upstream),
+    } = &logout.outcome
+    else {
+        panic!(
+            "a redirect to the provider expected, got {:?}",
+            logout.outcome
+        )
+    };
+    assert_eq!(logged_out.sessions.len(), 1);
+    assert!(upstream.as_str().starts_with(UPSTREAM), "{upstream}");
+    assert_eq!(f.sessions_of(user).await, []);
+
+    let back = f.idp.log_out(upstream).await;
+    let alias: Alias = ALIAS.parse().unwrap();
+    assert_eq!(
+        back.path(),
+        endpoint_url(ISSUER, &alias).unwrap().path().replace(
+            kc_broker::vocabulary::path::ENDPOINT,
+            kc_broker::vocabulary::path::LOGOUT_RESPONSE
+        )
+    );
+    let params = Params::parse(back.query_pairs().into_owned()).unwrap();
+    let finished = f
+        .with_browser(&jar, async |browser| {
+            f.service.broker_logged_out(browser, &alias, &params)
+        })
+        .await;
+    assert!(matches!(
+        finished.outcome,
+        LogoutOutcome::LoggedOut { redirect: None, .. }
+    ));
+    let forged = Params::parse([(param::STATE.to_owned(), JANE.to_owned())]).unwrap();
+    let refused = f
+        .with_browser(&jar, async |browser| {
+            f.service.broker_logged_out(browser, &alias, &forged)
+        })
+        .await;
+    assert_eq!(
+        refused.outcome,
+        LogoutOutcome::Error(Message::InvalidRequest)
+    );
+}
+
+#[tokio::test]
+async fn providers_end_the_sessions_they_signed_in() {
+    let f = Fixture::new(upstream_user(complete("u-10", JANE, JANE_EMAIL))).await;
+    for _ in 0..2 {
+        let (jar, answer) = f.at_provider("u-10").await;
+        assert!(code(&f.callback(&jar, &answer).await).is_some());
+    }
+    let user = f.linked_user("u-10").await.unwrap();
+    assert_eq!(f.sessions_of(user).await.len(), 2);
+
+    assert!(matches!(
+        f.backchannel_logout(JANE).await,
+        BackchannelLogout::Refused
+    ));
+    let BackchannelLogout::Done { logged_out, .. } = f
+        .backchannel_logout(&f.idp.logout_token("u-10", false))
+        .await
+    else {
+        panic!("the provider's logout ends the user's sessions")
+    };
+    assert_eq!(logged_out.sessions.len(), 2);
+    assert_eq!(f.sessions_of(user).await, []);
 }

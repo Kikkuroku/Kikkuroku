@@ -3,16 +3,19 @@ use std::sync::Arc;
 
 use kc_crypto::{random_token, s256_challenge};
 use kc_model::{
-    Alias, AuthenticationSession, IdentityProvider, IdentityProviderMapper, Realm, SyncMode, User,
+    Alias, AuthenticationSession, BrokerSession, IdentityProvider, IdentityProviderMapper, Realm,
+    SyncMode, User,
 };
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::{Issuer, Params};
+use kc_storage::BrokerSessions;
 use kc_storage::TenantTransaction;
 use url::Url;
 
 use crate::accounts;
 use crate::connector::{
-    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OidcConnector,
+    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart,
+    OidcConnector,
 };
 use crate::error::{BrokerError, BrokerResult};
 use crate::first_login::FirstLogin;
@@ -243,6 +246,48 @@ impl Broker {
             .await
     }
 
+    /// Where the browser logs out of `session` at `provider` before it comes back to the
+    /// realm (`…/broker/{alias}/logout-response`) with `state`; `None` when the provider is
+    /// not to be told.
+    pub async fn logout_url(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        session: &BrokerSession,
+        state: &str,
+    ) -> BrokerResult<Option<Url>> {
+        let redirect_uri = logout_response_url(ctx.issuer.url, &provider.alias)?;
+        self.connector(provider)?
+            .logout_url(&LogoutStart {
+                provider,
+                session,
+                redirect_uri: &redirect_uri,
+                state,
+            })
+            .await
+    }
+
+    /// The sessions the back-channel logout request `token` of `provider` ends.
+    pub async fn logged_out(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        token: &str,
+    ) -> BrokerResult<BrokerSessions> {
+        let of = self
+            .connector(provider)?
+            .logged_out(&LogoutNotice {
+                provider,
+                token,
+                now: ctx.issuer.now,
+            })
+            .await?;
+        Ok(BrokerSessions {
+            provider: provider.alias.clone(),
+            of,
+        })
+    }
+
     async fn mappers_of(
         &self,
         ctx: BrokerContext<'_>,
@@ -280,12 +325,21 @@ impl Broker {
 /// The broker endpoint of `provider` under the realm's `issuer`, where providers send the
 /// browser back to.
 pub fn endpoint_url(issuer: &str, provider: &Alias) -> BrokerResult<Url> {
+    broker_url(issuer, provider, path::ENDPOINT)
+}
+
+/// Where `provider` sends the browser back to after logging it out.
+pub fn logout_response_url(issuer: &str, provider: &Alias) -> BrokerResult<Url> {
+    broker_url(issuer, provider, path::LOGOUT_RESPONSE)
+}
+
+fn broker_url(issuer: &str, provider: &Alias, suffix: &str) -> BrokerResult<Url> {
     let url = [
         issuer.trim_end_matches(path::SEPARATOR),
         path::BROKER,
         path::SEPARATOR,
         provider.as_str(),
-        path::ENDPOINT,
+        suffix,
     ]
     .concat();
     Url::parse(&url).map_err(|err| BrokerError::internal(format!("invalid issuer URL: {err}")))

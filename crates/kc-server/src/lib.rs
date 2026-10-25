@@ -125,6 +125,14 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             ]),
             get(login::broker_login),
         )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::LOGOUT_RESPONSE,
+            ]),
+            get(logout::broker_logged_out),
+        )
         .route_layer(from_fn_with_state(
             state.clone(),
             routes::domains::canonical_host,
@@ -163,6 +171,14 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         .route(
             &protocol(paths::oidc::HEADLESS_CONTINUE),
             post(login::headless_continue),
+        )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::BACKCHANNEL_LOGOUT,
+            ]),
+            post(oidc::broker_backchannel_logout),
         )
         .route(
             &protocol(paths::oidc::USERINFO),

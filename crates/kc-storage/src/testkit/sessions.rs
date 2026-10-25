@@ -1,11 +1,12 @@
 use chrono::Duration;
 use kc_model::{
-    Assurance, AuthenticationLevel, AuthenticationMethod, ClientId, ClientSession, Impersonation,
-    PresentedToken, RefreshTokenState, SessionKind, SignIn, UserId, UserSession, UserSessionId,
+    Alias, Assurance, AuthenticationLevel, AuthenticationMethod, BrokerSession, ClientId,
+    ClientSession, Impersonation, PresentedToken, RefreshTokenState, SessionKind, SignIn, UserId,
+    UserSession, UserSessionId,
 };
 
 use super::{Fixture, assert_kind, at, pages};
-use crate::{ErrorKind, Page, Position, SessionQuery, Store};
+use crate::{BrokerMatch, BrokerSessions, ErrorKind, Page, Position, SessionQuery, Store};
 
 fn session(
     f: &Fixture,
@@ -273,12 +274,17 @@ mod listing_names {
     pub(super) const ALICE: &str = "alice";
     pub(super) const BOB: &str = "bob";
     pub(super) const WEB: &str = "web";
+    pub(super) const CORP: &str = "corp";
+    pub(super) const PARTNER: &str = "partner";
+    pub(super) const SID: &str = "sid-1";
+    pub(super) const OTHER_SID: &str = "sid-2";
+    pub(super) const SUBJECT: &str = "u-1";
 }
 
 const SESSION_PAGE: u32 = 2;
 
 pub async fn session_listings(store: &dyn Store) {
-    use listing_names::{ALICE, BOB, TENANT, WEB};
+    use listing_names::{ALICE, BOB, CORP, OTHER_SID, PARTNER, SID, SUBJECT, TENANT, WEB};
 
     let f = Fixture::new(store, TENANT).await;
     let tx = f.tx(store).await;
@@ -370,4 +376,51 @@ pub async fn session_listings(store: &dyn Store) {
         [in_web.id],
         "only live client sessions count"
     );
+
+    let corp: Alias = CORP.parse().unwrap();
+    let brokered = |user: UserId, provider: &str, sid: Option<&str>| UserSession {
+        broker: Some(BrokerSession {
+            identity_provider: provider.parse().unwrap(),
+            session_id: sid.map(str::to_owned),
+            subject: SUBJECT.to_owned(),
+        }),
+        ..session(&f, user, SessionKind::Online, 1, 60)
+    };
+    let from_corp = [
+        brokered(alice.id, CORP, Some(SID)),
+        brokered(alice.id, CORP, Some(OTHER_SID)),
+        brokered(alice.id, CORP, None),
+    ];
+    let from_partner = brokered(bob.id, PARTNER, Some(SID));
+    for created in from_corp.iter().chain([&from_partner]) {
+        sessions.create(created.clone()).await.unwrap();
+    }
+    assert_eq!(
+        sessions.get(f.realm, from_corp[0].id, now).await.unwrap(),
+        Some(from_corp[0].clone()),
+        "the provider session is kept"
+    );
+    let of = |of: BrokerMatch| SessionQuery {
+        broker: Some(BrokerSessions {
+            provider: corp.clone(),
+            of,
+        }),
+        ..SessionQuery::default()
+    };
+    assert_eq!(
+        ids(&list(&of(BrokerMatch::Session(SID.to_owned())), Page::ALL)
+            .await
+            .unwrap()),
+        [from_corp[0].id],
+        "a provider session matches only the provider's"
+    );
+    let mut of_subject = from_corp.iter().map(|s| s.id).collect::<Vec<_>>();
+    of_subject.sort_unstable();
+    let mut found = ids(
+        &list(&of(BrokerMatch::Subject(SUBJECT.to_owned())), Page::ALL)
+            .await
+            .unwrap(),
+    );
+    found.sort_unstable();
+    assert_eq!(found, of_subject, "a subject matches each of its sessions");
 }

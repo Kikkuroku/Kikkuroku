@@ -25,6 +25,8 @@ pub enum BrokerErrorKind {
     InvalidResponse,
     /// The answer does not belong to a login this browser started.
     InvalidState,
+    /// The provider sent something the realm does not take from it.
+    InvalidRequest,
     /// The provider's configuration cannot be used.
     Misconfigured,
     Storage,
@@ -69,6 +71,10 @@ impl BrokerError {
 
     pub(crate) fn invalid_state(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         Self::new(BrokerErrorKind::InvalidState, source)
+    }
+
+    pub(crate) fn invalid_request(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+        Self::new(BrokerErrorKind::InvalidRequest, source)
     }
 
     pub(crate) fn misconfigured(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {

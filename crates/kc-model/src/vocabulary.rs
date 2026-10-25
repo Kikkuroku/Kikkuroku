@@ -13,6 +13,8 @@ pub mod claim {
     pub const AUTHORIZED_PARTY: &str = "azp";
     pub const CLIENT_ID: &str = "client_id";
     pub const SESSION_ID: &str = "sid";
+    /// The security events a token reports, e.g. a logout (RFC 8417).
+    pub const EVENTS: &str = "events";
     /// The party acting for the subject (RFC 8693 section 4.1).
     pub const ACTOR: &str = "act";
     pub const SCOPE: &str = "scope";

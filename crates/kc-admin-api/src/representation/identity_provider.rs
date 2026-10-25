@@ -8,8 +8,8 @@ use kc_model::{
     Alias, AuthenticationFlowId, ClaimPath, ClientIdentifier, CustomProvider, IdentityProvider,
     IdentityProviderConfig, IdentityProviderId, Invalid, LoginVisibility, OAuth2Endpoints,
     OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication,
-    ProviderEndpoints, ProviderId, RealmContext, ScopeName, Secret, StringMap, SyncMode,
-    UserClaims,
+    ProviderEndpoints, ProviderId, ProviderLogout, RealmContext, ScopeName, Secret, StringMap,
+    SyncMode, UserClaims,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -187,6 +187,10 @@ pub struct OidcProviderRepresentation<A = ProviderAuthenticationRepresentation> 
     pub userinfo: bool,
     #[serde(default)]
     pub clock_skew_seconds: u64,
+    /// Whether logging out of the realm also logs the browser out at the provider; upstream
+    /// back-channel logouts are accepted either way.
+    #[serde(default)]
+    pub logout: ProviderLogout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -197,6 +201,9 @@ pub struct EndpointsRepresentation {
     pub jwks: Url,
     #[serde(default)]
     pub userinfo: Option<Url>,
+    /// Where browsers log out at the provider.
+    #[serde(default)]
+    pub end_session: Option<Url>,
 }
 
 /// How the realm authenticates to the provider's token endpoint.
@@ -274,6 +281,7 @@ impl<A> ProviderConfigRepresentation<A> {
                             token: endpoints.token.clone(),
                             jwks: endpoints.jwks.clone(),
                             userinfo: endpoints.userinfo.clone(),
+                            end_session: endpoints.end_session.clone(),
                         }),
                     },
                     client_id: oidc.client_id.clone(),
@@ -282,6 +290,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     pkce: oidc.pkce,
                     userinfo: oidc.userinfo,
                     clock_skew_seconds: oidc.clock_skew.as_secs(),
+                    logout: oidc.logout,
                 }))
             }
             IdentityProviderConfig::OAuth2(oauth2) => {
@@ -321,6 +330,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     pkce,
                     userinfo,
                     clock_skew_seconds,
+                    logout,
                 } = *oidc;
                 ProviderConfigRepresentation::Oidc(Box::new(OidcProviderRepresentation {
                     issuer,
@@ -331,6 +341,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     pkce,
                     userinfo,
                     clock_skew_seconds,
+                    logout,
                 }))
             }
             Self::OAuth2(oauth2) => {
@@ -554,6 +565,7 @@ impl OidcProviderRepresentation {
                         token: endpoints.token,
                         jwks: endpoints.jwks,
                         userinfo: endpoints.userinfo,
+                        end_session: endpoints.end_session,
                     }))
                 }),
             client_id: self.client_id,
@@ -562,6 +574,7 @@ impl OidcProviderRepresentation {
             pkce: self.pkce,
             userinfo: self.userinfo,
             clock_skew: Duration::from_secs(self.clock_skew_seconds),
+            logout: self.logout,
         });
         match config {
             Ok(config) => validated(config, refusals),

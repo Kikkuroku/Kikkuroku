@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
+use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
@@ -39,6 +39,10 @@ const ATTRIBUTE_END: char = '"';
 /// The names the fake provider's users have, so that their profiles are complete.
 const FULL_NAME: &str = "Max Mustermann";
 const NAME_MEMBER: &str = "name";
+/// Where the provider `corp` posts its back-channel logouts.
+const CORP_BACKCHANNEL_LOGOUT: &str = "/t/acme/realms/main/broker/corp/backchannel-logout";
+const FORM: &str = "application/x-www-form-urlencoded";
+const NOT_A_TOKEN: &str = "not-a-token";
 
 /// A fake provider listening on a local port.
 async fn upstream() -> FakeIdp {
@@ -337,4 +341,51 @@ async fn browsers_sign_in_through_an_oauth2_provider() {
         cookies(&headers),
     )
     .await;
+}
+
+/// Posts `token` to the back-channel logout endpoint of `corp`.
+async fn backchannel_logout(app: &Router, token: &str) -> StatusCode {
+    let form = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair(param::LOGOUT_TOKEN, token)
+        .finish();
+    send(
+        app,
+        Request::post(CORP_BACKCHANNEL_LOGOUT)
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(form))
+            .unwrap(),
+    )
+    .await
+    .0
+}
+
+#[tokio::test]
+async fn providers_log_users_out_over_the_back_channel() {
+    let idp = upstream().await;
+    let app = server(&idp).await;
+    let query = authorization(&[(param::IDP_HINT, "corp")]);
+    let (_, headers, _) = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    returned_from(
+        &app,
+        &idp,
+        ("corp", "u-1"),
+        &location(&headers),
+        cookies(&headers),
+    )
+    .await;
+
+    assert_eq!(
+        backchannel_logout(&app, NOT_A_TOKEN).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        backchannel_logout(&app, &idp.logout_token("u-1", true)).await,
+        StatusCode::OK
+    );
 }

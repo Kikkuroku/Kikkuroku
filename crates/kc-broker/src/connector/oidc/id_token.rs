@@ -2,16 +2,16 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta};
-use kc_crypto::{Jwk, JwkSet, UnverifiedJws, token_hash};
+use kc_crypto::token_hash;
 use kc_model::{KeyAlgorithm, Secret, Timestamp};
 use kc_oidc::Claims;
 use kc_oidc::client_auth::JwksResolver;
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
 
+use super::signed;
 use crate::error::{BrokerError, BrokerResult};
-use crate::vocabulary::KEY_USE_ENCRYPTION;
 
 /// What the ID token of a login must say.
 #[derive(Debug, Clone, Copy)]
@@ -28,7 +28,7 @@ pub(super) struct Expected<'a> {
 struct IdTokenClaims {
     iss: String,
     sub: String,
-    #[serde(deserialize_with = "audiences")]
+    #[serde(deserialize_with = "signed::audiences")]
     aud: BTreeSet<String>,
     exp: i64,
     #[serde(default)]
@@ -41,19 +41,6 @@ struct IdTokenClaims {
     at_hash: Option<String>,
 }
 
-fn audiences<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeSet<String>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Audience {
-        One(String),
-        Many(BTreeSet<String>),
-    }
-    Audience::deserialize(deserializer).map(|audience| match audience {
-        Audience::One(single) => BTreeSet::from([single]),
-        Audience::Many(all) => all,
-    })
-}
-
 /// The claims of `token` once it verifies with one of the provider's keys and says what
 /// `expected` says (OpenID Connect Core 3.1.3.7). Symmetric signatures are refused.
 pub(super) async fn verify(
@@ -62,46 +49,14 @@ pub(super) async fn verify(
     token: &str,
     expected: Expected<'_>,
 ) -> BrokerResult<Claims> {
-    let jws = UnverifiedJws::parse(token)
-        .map_err(|err| BrokerError::invalid_response(format!("malformed ID token: {err}")))?;
-    let algorithm = jws.header().alg;
-    if algorithm.is_symmetric() {
-        return Err(BrokerError::invalid_response(
-            "ID tokens must be signed with an asymmetric key",
-        ));
-    }
-    let kid = jws.header().kid.clone();
-    let key = match select(&keys.resolve(jwks_url).await?, kid.as_deref()) {
-        Some(key) => key,
-        None => select(&keys.refresh(jwks_url).await?, kid.as_deref())
-            .ok_or_else(|| BrokerError::invalid_response("no provider key matches the ID token"))?,
-    };
-    let payload = jws
-        .verify(&key)
-        .map_err(|err| BrokerError::invalid_response(format!("ID token signature: {err}")))?;
-    let claims: Claims = serde_json::from_slice(&payload)
-        .map_err(|err| BrokerError::invalid_response(format!("ID token claims: {err}")))?;
+    let (claims, algorithm) = signed::verified(keys, jwks_url, token, ID_TOKEN).await?;
     let checked: IdTokenClaims = serde_json::from_value(Value::Object(claims.clone()))
         .map_err(|err| BrokerError::invalid_response(format!("ID token claims: {err}")))?;
     check(&checked, &expected, algorithm).map(|()| claims)
 }
 
-/// The signing key named by `kid`, or the only one when the token names none.
-fn select(keys: &JwkSet, kid: Option<&str>) -> Option<Jwk> {
-    let signing: Vec<&Jwk> = keys
-        .keys
-        .iter()
-        .filter(|key| key.usage.as_deref() != Some(KEY_USE_ENCRYPTION))
-        .collect();
-    match (kid, signing.as_slice()) {
-        (Some(kid), _) => signing
-            .into_iter()
-            .find(|key| key.kid.as_deref() == Some(kid))
-            .cloned(),
-        (None, [only]) => Some((*only).clone()),
-        (None, _) => None,
-    }
-}
+/// What error messages call the token.
+const ID_TOKEN: &str = "ID token";
 
 fn check(
     claims: &IdTokenClaims,

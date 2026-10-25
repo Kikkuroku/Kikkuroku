@@ -1,12 +1,16 @@
 use axum::Json;
 use axum::extract::rejection::RawFormRejection;
-use axum::extract::{RawForm, State};
+use std::collections::BTreeMap;
+
+use axum::extract::{Path, RawForm, State};
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, PRAGMA};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
+use kc_core::Dispatch;
 use kc_crypto::KeyRing;
-use kc_model::{Client, EventKind, GrantType, Timestamp};
+use kc_login::BackchannelLogout;
+use kc_model::{Alias, Client, EventKind, GrantType, Timestamp};
 use kc_oidc::authorize::push;
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
 use kc_oidc::endpoint::{
@@ -14,14 +18,15 @@ use kc_oidc::endpoint::{
 };
 use kc_oidc::grant::{GrantContext, authorize_device};
 use kc_oidc::vocabulary::{param, scheme, separator};
-use kc_oidc::{Issuer, OAuthResult, Params, Reason, allowed_origins};
+use kc_oidc::{Issuer, OAuthError, OAuthResult, Params, Reason, allowed_origins};
 use kc_storage::TenantTransaction;
 use serde_json::Value;
 
 use super::cors::{self, with_headers};
+use super::logout;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths::{DEVICE, OIDC, oidc};
+use crate::paths::{DEVICE, OIDC, oidc, param as path_param};
 use crate::state::AppState;
 use crate::telemetry;
 
@@ -372,6 +377,50 @@ pub(crate) async fn revocation(
     let response =
         counted(EventKind::RevokeToken, settle(request.tx, result).await).map(|()| StatusCode::OK);
     Ok(with_cors(&headers, client.as_ref(), response))
+}
+
+/// A back-channel logout request from the identity provider `alias` (OpenID Connect
+/// Back-Channel Logout 1.0 section 2.5): 200 once the sessions it names ended and their clients
+/// are being told, 400 for a request the realm does not take.
+pub(crate) async fn broker_backchannel_logout(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+    body: Result<RawForm, RawFormRejection>,
+) -> Result<Response, ApiError> {
+    let protocol = Protocol::load(&state, &request).await?;
+    let alias = path
+        .get(path_param::ALIAS)
+        .and_then(|alias| Alias::parse(alias).ok());
+    let token = form(body)
+        .ok()
+        .and_then(|params| params.get(param::LOGOUT_TOKEN).map(str::to_owned));
+    let outcome = match (alias, token) {
+        (Some(alias), Some(token)) => {
+            state
+                .oidc()
+                .login
+                .backchannel_logout(&protocol.context(&state, &request), &alias, &token)
+                .await?
+        }
+        _ => BackchannelLogout::Refused,
+    };
+    match outcome {
+        BackchannelLogout::Done { logged_out, events } => {
+            request.tx.commit().await?;
+            logout::notify_clients(&state, &protocol.issuer(), &request.realm, &logged_out);
+            futures::future::join_all(events.into_iter().map(Dispatch::send)).await;
+            Ok((
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static(cache::NO_STORE))],
+            )
+                .into_response())
+        }
+        BackchannelLogout::Refused => {
+            request.tx.rollback().await?;
+            Err(OAuthError::from(Reason::InvalidLogoutToken).into())
+        }
+    }
 }
 
 pub(crate) async fn user_info(

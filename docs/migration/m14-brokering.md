@@ -24,7 +24,9 @@
 | `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
 | `kc_idp_hint` client note | `AuthorizationRequest::idp_hint` |
 | Login page social buttons (`social.providers`, `hideOnLogin`) and `GET …/broker/{alias}/login?client_id&tab_id&session_code` | The login and username pages list the enabled providers whose visibility is `shown` (display name, else alias) under "Or sign in with", each linking to `GET …/broker/{alias}/login?session=<authentication session>`; `LoginService::broker_login` resumes the browser's own login (another browser's link answers the expiry page) while nobody is identified yet and sends it to the provider. `hidden` providers are reached only with `kc_idp_hint`, `link_only` ones never for login. No buttons while brokering is off |
-| broker session id `alias.sid` on the user session | `UserSession::broker: Option<BrokerSession>` with an optional `session_id` |
+| broker session id `alias.sid` on the user session | `UserSession::broker: Option<BrokerSession>` with an optional `session_id`; stored in the columns `broker_provider`, `broker_session_id`, `broker_subject` (migration 0019), which `SessionQuery::broker` (`BrokerSessions`, `BrokerMatch::{Session, Subject}`) filters on |
+| OIDC IdP `logoutUrl`, `backchannelSupported`, `sendIdTokenOnLogout`, `sendClientIdOnLogout`; `…/broker/{alias}/endpoint/logout_response` | `OidcProviderConfig::logout`: `kept` (default) or `browser`, and `OidcEndpoints::end_session` (else the discovery document's `end_session_endpoint`). With `browser`, a logout of the realm (RP-initiated, once the session ended and the front-channel clients were told) sends the browser to the provider's end-session endpoint with `client_id`, `post_logout_redirect_uri` = `…/broker/{alias}/logout-response` and a `state` (HS512, `broker-logout+jwt`: the provider and where the logout goes on to), and goes on from there to the client or the logged-out page. No `id_token_hint`: provider tokens are not stored. A provider that cannot be reached leaves the logout at the realm. Keycloak's own server-to-server "back-channel" call to the logout URL is not ported |
+| upstream back-channel logout at `…/protocol/openid-connect/logout/backchannel-logout`, the provider found by the token's issuer | `POST …/broker/{alias}/backchannel-logout` per provider (`logout_token`, OpenID Connect Back-Channel Logout 1.0): the token verifies with the provider's keys (asymmetric only), says `iss`, `aud` containing the client id, an `iat` of the last five minutes, an unexpired `exp` if any, a `jti`, the back-channel logout event, no `nonce`, and `typ` `logout+jwt` when typed. It ends the provider session its `sid` names, else every session of its `sub`, with logout events, and the realm's own clients are told over the back channel; 200, or 400 `invalid_request`. Only OpenID Connect providers send them |
 | `GET/POST /identity-provider/instances`, `GET/PUT/DELETE /identity-provider/instances/{alias}` (config as a string map, secrets masked as `**********`) | `GET/POST /identity-providers` (search, paged by alias), `GET/PUT/DELETE /identity-providers/{id}` (versioned), with `view-identity-providers`/`manage-identity-providers`; the typed config as `{"type": "oidc", "issuer", "endpoints"?, "clientId", "clientAuthentication": {"method": "client_secret_basic"\|"client_secret_post", "secret"?} \| {"method": "private_key_jwt", "algorithm"}, "scopes", "pkce", "userinfo", "clockSkewSeconds"}`, `{"type": "oauth2", "endpoints": {"authorization", "token", "user"}, "clientId", "clientAuthentication", "scopes", "pkce", "claims": {"subject", "username"?, "email"?, "emailVerified"?, "name"?, "givenName"?, "familyName"?}}`, `{"type": "preset", "preset", "clientId", "clientAuthentication", "parameters"?}` (written only: it answers the configuration the preset stands for; unknown presets and parameters are refused on `config.preset` and `config.parameters.<name>`, as are missing required and malformed parameters) or `{"type": "custom", "provider", "config"}`. The client secret is write-only: never answered, kept when an update keeps a secret method without one, required otherwise. The issuer must be a URL, the clock skew at most 300 seconds, the flows must exist; aliases are unique (409) |
 | `GET/POST /identity-provider/instances/{alias}/mappers`, `GET/PUT/DELETE …/mappers/{id}` (config map) | `GET/POST /identity-providers/{id}/mappers`, `GET/PUT/DELETE …/mappers/{mapper}` (versioned): `{"name", "mapping": {"type": "hardcoded_role" \| "hardcoded_attribute" \| "claim_to_attribute" \| "claim_to_role" \| "custom", …}, "syncMode"?}`; names are unique within a provider (409), so realm documents key mappers by name; the role a mapping grants must exist (`mapping.role`), and admin roles only their holders map (403 `error-admin-role-not-held`, as for every other way roles reach users) |
 | `GET /users/{id}/federated-identity`, `POST/DELETE /users/{id}/federated-identity/{alias}` | `GET /users/{user}/federated-identities`, `PUT/DELETE /users/{user}/federated-identities/{alias}` (`{"userId", "userName"?}`), with the user's view and manage permissions; `PUT` links or replaces the linked account, an account linked to another user is a conflict (409), an unknown provider 404; `FederatedIdentity` admin events |
@@ -79,8 +81,9 @@
   run; with `Force` on the provider the profile (e-mail, first and last name, never the
   username) is also taken from the identity. A `Force` claim-to-role mapper takes the role away
   when the claim no longer matches. There is no `LEGACY` mode.
-- The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject) for
-  brokered logout later on.
+- The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject):
+  logouts of the realm reach the provider when it logs browsers out, and the provider's
+  back-channel logouts end the sessions it signed in.
 - Failures the provider or the browser caused (refused login, invalid answer, expired or
   foreign state) show `identityProviderAuthenticationFailedMessage` and record a failed login
   event `identity_provider_error`; storage failures fail the request.
@@ -93,10 +96,11 @@
 
 A preset for Apple (it answers by `form_post`, and its client secret is a JWT signed with a key
 from Apple); Microsoft's `mail` is the only e-mail read (Keycloak falls back to
-`userPrincipalName`); private e-mail addresses of GitHub users (`/user/emails`); SAML (M19); provider icons and
-organization-aware buttons (M15); `idp-detect-existing-broker-user`
-and `idp-confirm-override-link`; stored brokered tokens; brokered logout in
-both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
-claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;
-signed or encrypted userinfo; `client_secret_jwt`. Providers and their mappers are part of
-realm documents (m9-export-import.md), and so are users' linked accounts.
+`userPrincipalName`); private e-mail addresses of GitHub users (`/user/emails`); SAML (M19);
+provider icons and organization-aware buttons (M15); `idp-detect-existing-broker-user` and
+`idp-confirm-override-link`; stored brokered tokens; `id_token_hint` and `ui_locales` on logouts
+at providers; replay checks of logout tokens' `jti`; the `idp-link` action and unlinking;
+hardcoded group and session note mappers, claim-to-group, JSON claim matching and the username
+template mapper; `prompt` pass-through; signed or encrypted userinfo; `client_secret_jwt`.
+Providers and their mappers are part of realm documents (m9-export-import.md), and so are users'
+linked accounts.

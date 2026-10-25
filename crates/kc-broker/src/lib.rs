@@ -15,10 +15,12 @@ pub mod vocabulary;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
-pub use broker::{Arrival, Broker, BrokerContext, Refusal, Started, endpoint_url};
+pub use broker::{
+    Arrival, Broker, BrokerContext, Refusal, Started, endpoint_url, logout_response_url,
+};
 pub use connector::{
-    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OAuth2Connector,
-    OidcConnector,
+    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart,
+    OAuth2Connector, OidcConnector,
 };
 pub use error::{BrokerError, BrokerErrorKind, BrokerResult};
 pub use first_login::{
