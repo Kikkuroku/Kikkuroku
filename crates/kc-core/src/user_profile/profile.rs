@@ -14,6 +14,7 @@ use super::context::{ProfileContext, ProfileTarget};
 use super::error::FieldError;
 use super::resolve::Run;
 use super::rules::ValidatorRegistry;
+use super::values::current_values;
 use super::vocabulary::LOCALE_DISPLAY_NAME;
 
 static DEFAULT_PROFILE: LazyLock<UserProfileConfig> = LazyLock::new(UserProfileConfig::default);
@@ -132,6 +133,18 @@ impl<'a> UserProfile<'a> {
                     .map(|access| ProfileAttribute { definition, access })
             })
             .collect()
+    }
+
+    /// The current values of the attributes of the profile; a new user has none.
+    pub fn current_values(&self, target: ProfileTarget<'_>) -> AttributeChanges {
+        match target {
+            ProfileTarget::Existing(user) => self
+                .attributes(target)
+                .into_iter()
+                .map(|found| (found.name().to_owned(), current_values(user, found.name())))
+                .collect(),
+            ProfileTarget::New(_) => AttributeChanges::new(),
+        }
     }
 
     /// Validates `changes` and applies them to `target`. Every attribute the context may edit

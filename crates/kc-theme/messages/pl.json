@@ -158,5 +158,7 @@
   "passkey": "Klucz dostępu",
   "web_authn": "Klucz bezpieczeństwa",
   "otp": "Aplikacja uwierzytelniająca",
-  "recovery_codes": "Kody odzyskiwania"
+  "recovery_codes": "Kody odzyskiwania",
+  "updateProfileTitle": "Zaktualizuj profil",
+  "updateProfileInstruction": "Sprawdź swoje dane i uzupełnij brakujące."
 }

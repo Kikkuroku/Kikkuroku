@@ -207,6 +207,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       enablement from the realm's `RequiredAction`s; runs between flow success and code issuance
 - [x] Required actions: `update-password`, `configure-totp`
 - [ ] Required actions: `terms-and-conditions`, `update-profile`, `update-locale`
+      *(`terms-and-conditions` and `update-profile` done)*
 - [x] Required actions: `delete-credential`, `delete-account` (application-initiated only,
       role-gated)
 - [x] Application-initiated actions: own request parameter runs one required action for a
@@ -217,7 +218,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       session, authorization code in M6's format; the authentication session is deleted
 - [ ] Events: `Login`/`LoginError` with typed errors, `Logout`, `UpdatePassword`,
       `UpdateCredential`, `UpdateProfile`, `GrantConsent`, `RestartAuthentication`,
-      `PushedAuthorizationRequest`, dispatched after commit *(`Logout` done)*
+      `PushedAuthorizationRequest`, dispatched after commit *(`Logout` and `UpdateProfile` done)*
 - [x] Provider registry: authenticators, conditions, required actions, mappers, grants and
       listeners assembled once at startup (closes the M4 open item)
 

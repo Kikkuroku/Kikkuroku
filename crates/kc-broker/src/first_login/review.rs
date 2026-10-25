@@ -1,9 +1,10 @@
 use async_trait::async_trait;
+use kc_authn::profile_form;
 use kc_authn::{
-    AuthResult, Authenticator, ConfigEntries, ConfigError, Form, FormError, FormField, Outcome,
-    Page, StepConfig, StepContext,
+    AuthResult, Authenticator, ConfigEntries, ConfigError, Form, FormError, Outcome, Page,
+    StepConfig, StepContext,
 };
-use kc_core::user_profile::{Access, NewUser};
+use kc_core::user_profile::NewUser;
 use kc_core::{AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::vocabulary::attribute;
 use kc_model::vocabulary::authenticator::{config, update_profile};
@@ -74,7 +75,7 @@ impl Authenticator for ReviewProfile {
         };
         let profile = user_profile(ctx);
         let target = new_user(ctx);
-        let submitted = submitted(&profile, target, form);
+        let submitted = profile_form::submitted(&profile, target, form);
         Ok(match profile.validate(target, &submitted) {
             Ok(_) => Outcome::Recorded {
                 notes: noted(&reviewed(&profile, target, first, &submitted))?,
@@ -126,23 +127,6 @@ fn current(
         .collect()
 }
 
-/// The values the user submitted for the attributes they may fill in.
-fn submitted(
-    profile: &UserProfile<'_>,
-    target: ProfileTarget<'_>,
-    form: &Form,
-) -> AttributeChanges {
-    profile
-        .attributes(target)
-        .into_iter()
-        .filter(|found| found.access.is_editable())
-        .filter_map(|found| {
-            form.get(found.name())
-                .map(|value| (found.name().to_owned(), vec![value.to_owned()]))
-        })
-        .collect()
-}
-
 /// `first` with the reviewed values; a changed e-mail is no longer verified.
 fn reviewed(
     profile: &UserProfile<'_>,
@@ -171,21 +155,10 @@ fn page(
     values: &AttributeChanges,
     errors: Vec<FormError>,
 ) -> Page {
-    let attributes = profile
-        .attributes(target)
-        .into_iter()
-        .filter(|found| found.access.is_editable())
-        .map(|found| FormField {
-            name: found.name().to_owned(),
-            label: found.definition.display_name.clone(),
-            required: found.access == Access::Required,
-            value: values
-                .get(found.name())
-                .and_then(<[String]>::first)
-                .cloned(),
-        })
-        .collect();
-    Page::ReviewProfile { attributes, errors }
+    Page::ReviewProfile {
+        attributes: profile_form::fields(profile, target, values),
+        errors,
+    }
 }
 
 #[cfg(test)]

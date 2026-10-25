@@ -82,7 +82,13 @@ pub mod event_detail {
     pub const CREDENTIAL_ID: &str = "credential_id";
     pub const CREDENTIAL_LABEL: &str = "credential_user_label";
     pub const USERNAME: &str = "username";
+    /// The profile attributes an update changed, separated by
+    /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
+    pub const UPDATED_ATTRIBUTES: &str = "updated_attributes";
 }
+
+/// Between the values of a list in an event detail.
+pub const EVENT_DETAIL_LIST_SEPARATOR: &str = ",";
 
 /// Authentication session notes.
 pub mod note {

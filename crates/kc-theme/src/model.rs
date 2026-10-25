@@ -172,26 +172,16 @@ impl<'a> PageModel<'a> {
             Page::Otp { message } | Page::RecoveryCode { message } => Self::Message {
                 message: key(*message),
             },
-            Page::SecurityKey { options, message } => Self::WebAuthn {
-                passkey: false,
-                options: json(options),
-                message: key(*message),
-            },
-            Page::Passkey { options, message } => Self::WebAuthn {
-                passkey: true,
-                options: json(options),
-                message: key(*message),
-            },
-            Page::RegisterSecurityKey { options, message } => Self::WebAuthn {
-                passkey: false,
-                options: json(options),
-                message: key(*message),
-            },
-            Page::RegisterPasskey { options, message } => Self::WebAuthn {
-                passkey: true,
-                options: json(options),
-                message: key(*message),
-            },
+            Page::SecurityKey { options, message } => {
+                Self::webauthn(false, json(options), *message)
+            }
+            Page::Passkey { options, message } => Self::webauthn(true, json(options), *message),
+            Page::RegisterSecurityKey { options, message } => {
+                Self::webauthn(false, json(options), *message)
+            }
+            Page::RegisterPasskey { options, message } => {
+                Self::webauthn(true, json(options), *message)
+            }
             Page::ConfigureRecoveryCodes { codes, message } => Self::RecoveryCodes {
                 codes: codes.iter().map(Secret::expose).collect(),
                 message: key(*message),
@@ -226,7 +216,9 @@ impl<'a> PageModel<'a> {
                 address: address.as_str(),
                 message: key(*message),
             },
-            Page::Register { attributes, errors } | Page::ReviewProfile { attributes, errors } => {
+            Page::Register { attributes, errors }
+            | Page::ReviewProfile { attributes, errors }
+            | Page::UpdateProfile { attributes, errors } => {
                 Self::form(attributes, errors, messages)
             }
             Page::ConfirmLink {
@@ -248,6 +240,15 @@ impl<'a> PageModel<'a> {
 }
 
 impl<'a> PageModel<'a> {
+    /// A WebAuthn ceremony with its options as JSON.
+    fn webauthn(passkey: bool, options: String, message: Option<Message>) -> Self {
+        Self::WebAuthn {
+            passkey,
+            options,
+            message: key(message),
+        }
+    }
+
     /// The credential as the user named it, else its kind's text.
     fn delete_credential(kind: CredentialKind, label: Option<&str>, messages: &StringMap) -> Self {
         Self::DeleteCredential {
