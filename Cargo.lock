@@ -1813,6 +1813,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "data-encoding",
  "futures",
  "http-body-util",
  "kc-authn",

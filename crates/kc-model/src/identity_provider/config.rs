@@ -125,6 +125,21 @@ pub struct OidcProviderConfig {
     pub clock_skew: Duration,
     #[serde(default)]
     pub logout: ProviderLogout,
+    #[serde(default)]
+    pub response_mode: ProviderResponseMode,
+}
+
+/// How the provider answers the browser's login (OAuth 2.0 Multiple Response Type Encoding
+/// Practices, Form Post Response Mode).
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderResponseMode {
+    /// In the query of the redirect back.
+    #[default]
+    Query,
+    /// In a form the browser posts back; the realm sends the browser on to its query form.
+    FormPost,
 }
 
 /// What logging out of the realm does to the session at the provider the user signed in with.
@@ -162,6 +177,7 @@ impl OidcProviderConfig {
             userinfo: false,
             clock_skew: Duration::ZERO,
             logout: ProviderLogout::Kept,
+            response_mode: ProviderResponseMode::Query,
         }
     }
 }
@@ -200,4 +216,24 @@ pub enum ProviderClientAuthentication {
     PrivateKeyJwt {
         algorithm: SignatureAlgorithm,
     },
+    /// A client secret the realm signs for each request, as Sign in with Apple wants it: an
+    /// ES256 JWT issued by `issuer` (e.g. a team id) about the realm's client, for the
+    /// provider's issuer, signed with the key `key_id` the provider issued (`private_key`, a
+    /// PKCS #8 PEM).
+    SignedClientSecret {
+        issuer: String,
+        key_id: String,
+        private_key: Secret,
+    },
+}
+
+impl ProviderClientAuthentication {
+    /// What the realm keeps secret for the method: the client secret or the private key.
+    pub fn secret(&self) -> Option<&Secret> {
+        match self {
+            Self::ClientSecretBasic { secret } | Self::ClientSecretPost { secret } => Some(secret),
+            Self::SignedClientSecret { private_key, .. } => Some(private_key),
+            Self::PrivateKeyJwt { .. } => None,
+        }
+    }
 }

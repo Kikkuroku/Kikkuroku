@@ -561,9 +561,8 @@ and brokered logout are in; linking from applications follows.
       see brokered logout)
 - [x] OIDC connector: discovery import, state/nonce/PKCE bound to the authentication session,
       code exchange, ID token validation (reusing `JwksResolver`), userinfo, RFC 9207 `iss` check
-- [ ] OAuth 2.0 connector: userinfo with typed claim paths; presets as data (GitHub, GitLab,
-      Google, Microsoft, Apple, Facebook, LinkedIn) — the connector and a preset registry
-      extensions add to are done, with every preset but Apple's
+- [x] OAuth 2.0 connector: userinfo with typed claim paths; presets as data (GitHub, GitLab,
+      Google, Microsoft, Apple, Facebook, LinkedIn), in a registry extensions add to
 - [x] `IdpMapper` trait; mappers applied on first login and per sync mode on later logins
 - [x] First broker login decisions: create if unique, detect existing user, link after
       re-authentication (password + conditional OTP)

@@ -1,5 +1,5 @@
 use chrono::TimeDelta;
-use kc_crypto::{JwsHeader, base64url, random_bytes};
+use kc_crypto::{JwsHeader, SigningKey, base64url, pkcs8_from_pem, random_bytes};
 use kc_model::vocabulary::grant_type;
 use kc_model::{ClientIdentifier, KeyAlgorithm, ProviderClientAuthentication, Secret};
 use kc_oidc::Issuer;
@@ -45,6 +45,9 @@ pub(super) struct CodeExchange<'a> {
     pub(super) redirect_uri: &'a Url,
     pub(super) code_verifier: &'a Secret,
     pub(super) realm: Issuer<'a>,
+    /// The provider's issuer, the audience of signed client secrets; OAuth 2.0 providers
+    /// have none.
+    pub(super) provider_issuer: Option<&'a str>,
 }
 
 /// Redeems the code at the token endpoint, authenticated as configured.
@@ -125,6 +128,20 @@ fn authenticated(exchange: CodeExchange<'_>, form: Form) -> BrokerResult<(Option
                 (param::CLIENT_SECRET, secret.expose().to_owned()),
             ]),
         )),
+        ProviderClientAuthentication::SignedClientSecret {
+            issuer,
+            key_id,
+            private_key,
+        } => Ok((
+            None,
+            with(vec![
+                (param::CLIENT_ID, client_id.to_string()),
+                (
+                    param::CLIENT_SECRET,
+                    signed_client_secret(exchange, issuer, key_id, private_key)?,
+                ),
+            ]),
+        )),
         ProviderClientAuthentication::PrivateKeyJwt { algorithm } => {
             let assertion = client_assertion(exchange, KeyAlgorithm::from(*algorithm))?;
             Ok((
@@ -151,6 +168,40 @@ struct ClientAssertion<'a> {
     jti: String,
     iat: i64,
     exp: i64,
+}
+
+/// A client secret signed as Sign in with Apple wants it.
+#[derive(Serialize)]
+struct SignedSecret<'a> {
+    iss: &'a str,
+    sub: &'a str,
+    aud: &'a str,
+    iat: i64,
+    exp: i64,
+}
+
+fn signed_client_secret(
+    exchange: CodeExchange<'_>,
+    issuer: &str,
+    key_id: &str,
+    private_key: &Secret,
+) -> BrokerResult<String> {
+    let audience = exchange.provider_issuer.ok_or_else(|| {
+        BrokerError::misconfigured("signed client secrets are for providers with an issuer")
+    })?;
+    let key = pkcs8_from_pem(private_key.expose())
+        .and_then(|der| SigningKey::imported(key_id, KeyAlgorithm::Es256, &der))
+        .map_err(|err| BrokerError::misconfigured(format!("the client secret key: {err}")))?;
+    let now = exchange.realm.now;
+    let claims = SignedSecret {
+        iss: issuer,
+        sub: exchange.client.client_id.as_str(),
+        aud: audience,
+        iat: now.timestamp(),
+        exp: (now + TimeDelta::seconds(assertion::LIFESPAN_SECS)).timestamp(),
+    };
+    let payload = serde_json::to_vec(&claims).map_err(BrokerError::internal)?;
+    Ok(kc_crypto::sign(&JwsHeader::for_key(&key), &payload, &key)?)
 }
 
 fn client_assertion(exchange: CodeExchange<'_>, algorithm: KeyAlgorithm) -> BrokerResult<String> {

@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::vocabulary::{scope, separator};
-use kc_model::{IdentityProvider, OidcProviderConfig, ProviderLogout};
+use kc_model::{IdentityProvider, OidcProviderConfig, ProviderLogout, ProviderResponseMode};
 use kc_oidc::client_auth::JwksResolver;
-use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_oidc::vocabulary::{param, pkce, response_mode, response_type};
 use kc_storage::BrokerMatch;
 use url::Url;
 
@@ -92,6 +92,12 @@ impl IdentityProviderConnector for OidcConnector {
             (param::NONCE, Cow::Borrowed(start.nonce)),
         ]
         .into_iter()
+        .chain(
+            (config.response_mode == ProviderResponseMode::FormPost).then_some((
+                param::RESPONSE_MODE,
+                Cow::Borrowed(response_mode::FORM_POST),
+            )),
+        )
         .chain(challenge.into_iter().flatten())
         .chain(
             start
@@ -138,6 +144,7 @@ impl IdentityProviderConnector for OidcConnector {
                 redirect_uri: callback.redirect_uri,
                 code_verifier: callback.code_verifier,
                 realm: callback.realm,
+                provider_issuer: Some(&config.issuer),
             },
         )
         .await?;

@@ -174,9 +174,8 @@ impl Fixture {
         user
     }
 
-    /// Starts a login, lets `subject` sign in at the provider and returns the answer's
-    /// parameters with the session they belong to.
-    pub(crate) async fn answer(&self, subject: &str) -> (AuthenticationSession, Params) {
+    /// Starts a login: the session remembering it, and where the browser signs in.
+    pub(crate) async fn start(&self) -> (AuthenticationSession, Url) {
         let tx = self.tx().await;
         let now = Utc::now();
         let session = tx
@@ -203,7 +202,14 @@ impl Fixture {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        let callback = self.idp.sign_in(&started.location, subject).await;
+        (session, started.location)
+    }
+
+    /// Starts a login, lets `subject` sign in at the provider and returns the answer's
+    /// parameters with the session they belong to.
+    pub(crate) async fn answer(&self, subject: &str) -> (AuthenticationSession, Params) {
+        let (session, location) = self.start().await;
+        let callback = self.idp.sign_in(&location, subject).await;
         assert!(callback.as_str().starts_with(ISSUER));
         (session, params(&callback))
     }

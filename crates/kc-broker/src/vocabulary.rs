@@ -85,6 +85,7 @@ pub mod preset {
     pub const LINKEDIN: &str = "linkedin";
     pub const MICROSOFT: &str = "microsoft";
     pub const FACEBOOK: &str = "facebook";
+    pub const APPLE: &str = "apple";
 
     pub mod github {
         pub const AUTHORIZATION: &str = "https://github.com/login/oauth/authorize";
@@ -124,6 +125,13 @@ pub mod preset {
         pub const DISPLAY_NAME: &str = "displayName";
         pub const GIVEN_NAME: &str = "givenName";
         pub const SURNAME: &str = "surname";
+    }
+
+    /// Sign in with Apple.
+    pub mod apple {
+        pub const ISSUER: &str = "https://appleid.apple.com";
+        /// Names and e-mail addresses are only sent with `response_mode=form_post`.
+        pub const SCOPES: [&str; 2] = ["name", "email"];
     }
 
     /// Facebook Login and the Graph API.

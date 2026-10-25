@@ -389,3 +389,43 @@ async fn providers_log_users_out_over_the_back_channel() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn answers_posted_by_the_browser_continue_as_queries() {
+    let idp = upstream().await;
+    let app = server(&idp).await;
+    let query = authorization(&[(param::IDP_HINT, "corp")]);
+    let (_, headers, _) = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    let jar = cookies(&headers);
+    let back = idp.sign_in(&location(&headers), "u-1").await;
+    let (status, posted, _) = send(
+        &app,
+        Request::post(back.path())
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(back.query().unwrap().to_owned()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let next = location(&posted);
+    assert_eq!(next.path(), back.path());
+    let resent: BTreeSet<(String, String)> = next.query_pairs().into_owned().collect();
+    let answered: BTreeSet<(String, String)> = back.query_pairs().into_owned().collect();
+    assert_eq!(resent, answered);
+    let (status, headers, body) = send(
+        &app,
+        Request::get(format!("{}?{}", next.path(), next.query().unwrap()))
+            .header(COOKIE, jar)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FOUND, "{body}");
+    assert!(location(&headers).as_str().starts_with(REDIRECT_URI));
+}

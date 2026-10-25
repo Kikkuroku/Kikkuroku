@@ -60,6 +60,26 @@ impl SigningKey {
         })
     }
 
+    /// A key the realm got from elsewhere, e.g. one an identity provider issued it to sign
+    /// client secrets with: `pkcs8` holds the private key for `algorithm`, `kid` names it.
+    pub fn imported(
+        kid: impl Into<String>,
+        algorithm: KeyAlgorithm,
+        pkcs8: &[u8],
+    ) -> CryptoResult<Self> {
+        if algorithm.is_symmetric() {
+            return Err(CryptoError::invalid_key(
+                "imported keys are asymmetric private keys",
+            ));
+        }
+        Ok(Self {
+            kid: kid.into(),
+            algorithm,
+            status: KeyStatus::Active,
+            private: load_pkcs8(algorithm, pkcs8)?,
+        })
+    }
+
     pub fn kid(&self) -> &str {
         &self.kid
     }

@@ -421,6 +421,13 @@ pub enum ProviderAuthenticationDocument {
     PrivateKeyJwt {
         algorithm: SignatureAlgorithm,
     },
+    #[serde(rename_all = "camelCase")]
+    SignedClientSecret {
+        issuer: String,
+        key_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        private_key: Option<Secret>,
+    },
 }
 
 impl From<ProviderAuthenticationDocument> for ProviderAuthenticationRepresentation {
@@ -438,6 +445,15 @@ impl From<ProviderAuthenticationDocument> for ProviderAuthenticationRepresentati
             ProviderAuthenticationDocument::PrivateKeyJwt { algorithm } => {
                 Self::PrivateKeyJwt { algorithm }
             }
+            ProviderAuthenticationDocument::SignedClientSecret {
+                issuer,
+                key_id,
+                private_key,
+            } => Self::SignedClientSecret {
+                issuer,
+                key_id,
+                private_key: plain(private_key),
+            },
         }
     }
 }

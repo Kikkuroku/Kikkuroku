@@ -115,7 +115,7 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
                 paths::ALIAS_SEGMENT,
                 broker_path::ENDPOINT,
             ]),
-            get(login::broker_endpoint),
+            get(login::broker_endpoint).post(login::broker_endpoint_post),
         )
         .route(
             &realm_route(&[

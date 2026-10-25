@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub use self::config::{
     CustomProvider, IdentityProviderConfig, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints,
     OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints, ProviderLogout,
-    UserClaims,
+    ProviderResponseMode, UserClaims,
 };
 pub use self::mapper::{
     IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
