@@ -28,10 +28,11 @@ pub trait IdentityProviderRepository: Send + Sync {
         page: Page,
     ) -> StorageResult<Vec<IdentityProvider>>;
     async fn count(&self, realm: RealmContext) -> StorageResult<u64>;
-    /// Renaming the alias while mappers or federated identities use it is a `Constraint`
-    /// violation.
+    /// Renaming the alias while mappers, federated identities, role grants or group memberships
+    /// use it is a `Constraint` violation.
     async fn update(&self, provider: IdentityProvider) -> StorageResult<IdentityProvider>;
-    /// Also deletes its mappers and federated identities and unlinks it from organizations.
+    /// Also deletes its mappers and federated identities and unlinks it from organizations; the
+    /// role grants and group memberships it owned stay, owned by nobody.
     async fn delete(&self, realm: RealmContext, id: IdentityProviderId) -> StorageResult<bool>;
 }
 

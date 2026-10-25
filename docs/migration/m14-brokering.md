@@ -85,7 +85,12 @@
   account is linked) only mappers whose sync mode — their own, else the provider's — is `Force`
   run; with `Force` on the provider the profile (e-mail, first and last name, never the
   username) is also taken from the identity. A `Force` claim-to-role mapper takes the role away
-  when the claim no longer matches. There is no `LEGACY` mode.
+  when the claim no longer matches, but only a grant the provider owns: the role grants and group
+  memberships mappers make are owned by their provider (`grant_role_through`,
+  `join_group_through`), an explicit grant (admin API, import, another provider's earlier
+  grant) is not and stays. Keycloak removes the role whoever granted it. An explicit grant of a
+  role the provider owns takes it over; deleting the provider leaves its grants without an
+  owner, and its alias cannot change while it owns any. There is no `LEGACY` mode.
 - Admin roles (not in Keycloak): unless the provider's `admin_roles` is `Allowed`
   (`"adminRoles": "allowed"`; default `refused`), mappers do not grant the realm's admin roles,
   the roles of `realm-management` and composites that include one, so a provider's claims

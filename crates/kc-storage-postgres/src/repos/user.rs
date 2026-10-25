@@ -2,13 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
-    ClientId, Email, EntityKind, GroupId, RealmContext, RoleId, User, UserEmail, UserId,
+    Alias, ClientId, Email, EntityKind, GroupId, RealmContext, RoleId, User, UserEmail, UserId,
     UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
 use sea_query::extension::postgres::PgExpr;
-use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
+use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order, SelectStatement};
 use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
@@ -25,7 +25,7 @@ use crate::schema::{
 };
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete,
-    equals_ignoring_case, has_rows, insert, json as to_json, link, matching, scope_fields, scoped,
+    equals_ignoring_case, has_rows, insert, json as to_json, matching, scope_fields, scoped,
     select, update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
@@ -291,7 +291,88 @@ async fn require_user(conn: &mut PgConnection, scope: Scope, user: UserId) -> Op
     )
 }
 
+/// A table relating users to what an identity provider may own for them: role grants or group
+/// memberships.
+trait OwnedLink: RealmTable + Copy + Send + Sync + 'static {
+    const OWNER: Self;
+}
+
+impl OwnedLink for UserRoleMappings {
+    const OWNER: Self = Self::Owner;
+}
+
+impl OwnedLink for UserGroupMemberships {
+    const OWNER: Self = Self::Owner;
+}
+
+fn role_keys(user: UserId, role: RoleId) -> [(UserRoleMappings, Uuid); 2] {
+    [
+        (UserRoleMappings::UserId, uuid(user)),
+        (UserRoleMappings::RoleId, uuid(role)),
+    ]
+}
+
+fn membership_keys(user: UserId, group: GroupId) -> [(UserGroupMemberships, Uuid); 2] {
+    [
+        (UserGroupMemberships::UserId, uuid(user)),
+        (UserGroupMemberships::GroupId, uuid(group)),
+    ]
+}
+
 impl PgTenantTransaction {
+    /// Inserts the row `keys`, owned by `owner`; an existing row loses its owner without one and
+    /// stays as it is with one.
+    async fn link_owned<T: OwnedLink>(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        keys: [(T, Uuid); 2],
+        owner: Option<&Alias>,
+    ) -> StorageResult<()> {
+        let scope = self.scope(realm, KIND)?;
+        let columns = [T::TENANT_ID, T::REALM_ID, keys[0].0, keys[1].0];
+        let conflict = match owner {
+            Some(_) => OnConflict::columns(columns).do_nothing().to_owned(),
+            None => OnConflict::columns(columns)
+                .update_column(T::OWNER)
+                .to_owned(),
+        };
+        let owner = owner.map(|alias| alias.as_str().to_owned());
+        self.write(KIND, async |conn| {
+            require_user(&mut *conn, scope, user).await?;
+            insert(
+                scope_fields::<T>(scope)
+                    .into_iter()
+                    .chain(keys.map(|(column, id)| (column, Expr::val(id))))
+                    .chain([(T::OWNER, Expr::val(owner))]),
+            )?
+            .on_conflict(conflict)
+            .run(conn)
+            .await?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Deletes the row `keys`; with `owner`, only when it owns the row.
+    async fn unlink_owned<T: OwnedLink>(
+        &self,
+        realm: RealmContext,
+        keys: [(T, Uuid); 2],
+        owner: Option<&Alias>,
+    ) -> StorageResult<bool> {
+        let scope = self.scope(realm, KIND)?;
+        let target = matching(scope, keys);
+        let target = match owner {
+            Some(alias) => target.add(col(T::OWNER).eq(alias.as_str())),
+            None => target,
+        };
+        self.write(KIND, async |conn| {
+            Ok(affected(&delete::<T>(target).run(conn).await?))
+        })
+        .await
+    }
+
     async fn user_page(&self, condition: Condition, page: Page) -> StorageResult<Vec<User>> {
         self.find_all(
             KIND,
@@ -419,21 +500,19 @@ impl UserRepository for PgTenantTransaction {
         user: UserId,
         role: RoleId,
     ) -> StorageResult<()> {
-        let scope = self.scope(realm, KIND)?;
-        self.write(KIND, async |conn| {
-            require_user(&mut *conn, scope, user).await?;
-            link(
-                scope,
-                [
-                    (UserRoleMappings::UserId, uuid(user)),
-                    (UserRoleMappings::RoleId, uuid(role)),
-                ],
-            )?
-            .run(conn)
-            .await?;
-            Ok(())
-        })
-        .await
+        self.link_owned(realm, user, role_keys(user, role), None)
+            .await
+    }
+
+    async fn grant_role_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        role: RoleId,
+        provider: &Alias,
+    ) -> StorageResult<()> {
+        self.link_owned(realm, user, role_keys(user, role), Some(provider))
+            .await
     }
 
     async fn revoke_role(
@@ -442,20 +521,18 @@ impl UserRepository for PgTenantTransaction {
         user: UserId,
         role: RoleId,
     ) -> StorageResult<bool> {
-        let scope = self.scope(realm, KIND)?;
-        self.write(KIND, async |conn| {
-            let target = matching(
-                scope,
-                [
-                    (UserRoleMappings::UserId, uuid(user)),
-                    (UserRoleMappings::RoleId, uuid(role)),
-                ],
-            );
-            Ok(affected(
-                &delete::<UserRoleMappings>(target).run(conn).await?,
-            ))
-        })
-        .await
+        self.unlink_owned(realm, role_keys(user, role), None).await
+    }
+
+    async fn revoke_role_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        role: RoleId,
+        provider: &Alias,
+    ) -> StorageResult<bool> {
+        self.unlink_owned(realm, role_keys(user, role), Some(provider))
+            .await
     }
 
     async fn role_mappings(
@@ -518,21 +595,19 @@ impl UserRepository for PgTenantTransaction {
         user: UserId,
         group: GroupId,
     ) -> StorageResult<()> {
-        let scope = self.scope(realm, KIND)?;
-        self.write(KIND, async |conn| {
-            require_user(&mut *conn, scope, user).await?;
-            link(
-                scope,
-                [
-                    (UserGroupMemberships::UserId, uuid(user)),
-                    (UserGroupMemberships::GroupId, uuid(group)),
-                ],
-            )?
-            .run(conn)
-            .await?;
-            Ok(())
-        })
-        .await
+        self.link_owned(realm, user, membership_keys(user, group), None)
+            .await
+    }
+
+    async fn join_group_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        group: GroupId,
+        provider: &Alias,
+    ) -> StorageResult<()> {
+        self.link_owned(realm, user, membership_keys(user, group), Some(provider))
+            .await
     }
 
     async fn leave_group(
@@ -541,20 +616,19 @@ impl UserRepository for PgTenantTransaction {
         user: UserId,
         group: GroupId,
     ) -> StorageResult<bool> {
-        let scope = self.scope(realm, KIND)?;
-        self.write(KIND, async |conn| {
-            let target = matching(
-                scope,
-                [
-                    (UserGroupMemberships::UserId, uuid(user)),
-                    (UserGroupMemberships::GroupId, uuid(group)),
-                ],
-            );
-            Ok(affected(
-                &delete::<UserGroupMemberships>(target).run(conn).await?,
-            ))
-        })
-        .await
+        self.unlink_owned(realm, membership_keys(user, group), None)
+            .await
+    }
+
+    async fn leave_group_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        group: GroupId,
+        provider: &Alias,
+    ) -> StorageResult<bool> {
+        self.unlink_owned(realm, membership_keys(user, group), Some(provider))
+            .await
     }
 
     async fn memberships_of(

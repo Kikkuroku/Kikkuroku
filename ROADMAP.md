@@ -588,11 +588,10 @@ logout and linking from applications are in; stored tokens and the remaining tes
 - [ ] End to end with a second tenant of our own server as upstream OP: first login, link,
       logout
 - [x] `docs/migration/m14-brokering.md`
-- [ ] Brokering hardening: extra token request parameters per provider (reserved OAuth names
+- [x] Brokering hardening: extra token request parameters per provider (reserved OAuth names
       rejected), IdP mappers may not grant `realm-management` roles unless the provider allows it,
       ownership-scoped revocation (implies sync mode Force), `GroupName` rejects Unicode format
-      characters and NBSP, `MappedUser` carries groups, async custom IdP mappers *(all
-      but ownership-scoped revocation done)*
+      characters and NBSP, `MappedUser` carries groups, async custom IdP mappers
 
 ### M15 — Organizations
 
