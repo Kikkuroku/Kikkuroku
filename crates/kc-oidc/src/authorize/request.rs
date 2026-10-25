@@ -12,6 +12,8 @@ use url::Url;
 use super::acr::requested_acr;
 use super::response::ResponseTarget;
 use crate::error::{OAuthError, Reason};
+use crate::issue::Issuer;
+use crate::logout::IdTokenHint;
 use crate::params::Params;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::{param, pkce, prompt, response_mode, response_type};
@@ -117,6 +119,30 @@ pub fn validate(
         action,
         ..AuthorizationRequest::new(redirect_uri)
     })
+}
+
+/// `request` with the subject of the request's `id_token_hint`, an ID token the realm issued to
+/// `client`; expired tokens count. An invalid hint goes back to the client as
+/// `invalid_request`.
+pub fn with_id_token_hint(
+    request: AuthorizationRequest,
+    client: &Client,
+    params: &Params,
+    issuer: &Issuer<'_>,
+) -> Result<AuthorizationRequest, AuthorizeError> {
+    let Some(token) = params.get(param::ID_TOKEN_HINT) else {
+        return Ok(request);
+    };
+    match IdTokenHint::verify(token, issuer) {
+        Ok(hint) if hint.client == client.client_id => Ok(AuthorizationRequest {
+            id_token_subject: Some(hint.subject),
+            ..request
+        }),
+        _ => Err(AuthorizeError::Redirect {
+            target: Box::new(ResponseTarget::of(&request)),
+            error: Reason::InvalidIdTokenHint.into(),
+        }),
+    }
 }
 
 /// The given redirect URI if registered, or the only registered one when none is given.

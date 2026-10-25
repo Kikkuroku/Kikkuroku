@@ -23,7 +23,7 @@ use kc_model::{
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
-    resolve, validate,
+    resolve, validate, with_id_token_hint,
 };
 use kc_oidc::grant::{decide_device, pending_device};
 use kc_oidc::logout::{LoggedOut, log_out_session};
@@ -477,6 +477,10 @@ impl LoginService {
         };
         let Some(client) = client else {
             return Ok(Login::shown(Outcome::Error(Message::InvalidRequest)));
+        };
+        let request = match with_id_token_hint(request, &client, &params, &browser.issuer) {
+            Ok(request) => request,
+            Err(err) => return Ok(refused(browser, err)),
         };
         let acr = request.acr.clone().or_defaults(client.default_acr_values());
         let requested_level = match acr.level(client.acr_levels(browser.realm)) {
