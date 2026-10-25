@@ -18,6 +18,7 @@ kc-core.workspace = true
 kc-crypto.workspace = true
 kc-model = { workspace = true, features = ["openapi"] }
 kc-oidc.workspace = true
+kc-openapi.workspace = true
 kc-storage.workspace = true
 regex.workspace = true
 schemars.workspace = true

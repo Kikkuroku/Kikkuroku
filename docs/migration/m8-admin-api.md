@@ -550,13 +550,15 @@ configuration asks for them (`[admin]` in `KC_CONFIG`, or the environment):
 Both are outside every tenant and need no token; the operations themselves still need a bearer
 token (Swagger UI's "Authorize").
 
-- The document is built from the same table as the router (`kc_admin_api::api`): every route is
-  registered with its summary, query types, body type and responses, so routes and document
-  cannot drift apart. Paths keep the router's captures (`{*path}` becomes `{path}`); captures
-  holding ids are UUIDs.
+- The document is built from the same table as the router: every route is registered with its
+  summary, query types, body type and responses, so routes and document cannot drift apart.
+  Paths keep the router's captures (`{*path}` becomes `{path}`); captures holding ids are
+  UUIDs. The table, the document assembly and the shaping below live in `kc-openapi`, shared
+  with the other JSON APIs. Each API states what its operations require through
+  `kc_openapi::Requirement`; for the admin API that is `x-required-roles` and `x-addressing`.
 - Schemas are JSON Schema 2020-12, OpenAPI 3.1's own dialect, derived with `schemars` from the
   serde types themselves (renames, tags, defaults and `deny_unknown_fields` included), then
-  shaped for client generators (`openapi/shape.rs`):
+  shaped for client generators (`kc-openapi`'s `shape.rs`):
   - enums of strings are closed `enum`s, their values' descriptions listed in the schema's;
   - unions tagged by a member (`type`, `method`, `kind`, …) are `oneOf` of named schemas, one per
     variant (`IdpMappingRoleIdHardcodedRole`), with a `discriminator` mapping the tag's values to

@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use super::realms::realm_path;
 use super::{realm_route, tenant_route};
-use crate::api::{Api, Doc, get, post};
+use crate::api::{Api, DOCUMENTS, Doc, get, post};
 use crate::error::AdminError;
 use crate::extract::{Document, Params};
 use crate::negotiation::{Accepted, Formatted};
@@ -98,7 +98,7 @@ pub(super) fn routes() -> Api {
                      nothing",
                 )
                 .query::<NewRealmOptions>()
-                .document_body::<RealmDocument>()
+                .body_in::<RealmDocument>(DOCUMENTS)
                 .created::<ImportReport>()
                 .ok::<ImportReport>(),
             ),
@@ -112,7 +112,7 @@ pub(super) fn routes() -> Api {
                      nothing",
                 )
                 .query::<ImportOptions>()
-                .document_body::<RealmDocument>()
+                .body_in::<RealmDocument>(DOCUMENTS)
                 .ok::<ImportReport>(),
             ),
         )
@@ -124,7 +124,7 @@ pub(super) fn routes() -> Api {
                     "The realm as a realm document; the blueprint's entities only once changed",
                 )
                 .query::<ExportParams>()
-                .document_ok::<RealmDocument>(),
+                .ok_in::<RealmDocument>(DOCUMENTS),
             ),
         )
         .route(
@@ -137,7 +137,7 @@ pub(super) fn routes() -> Api {
                 )
                 .query::<UserExportParams>()
                 .query::<CursorParams>()
-                .document_ok::<CursorPage<UserDocument>>(),
+                .ok_in::<CursorPage<UserDocument>>(DOCUMENTS),
             ),
         )
 }
