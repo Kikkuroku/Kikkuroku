@@ -1,6 +1,8 @@
 use kc_core::{FieldError, PolicyViolation};
 use kc_crypto::webauthn::{CreationOptions, RequestOptions};
-use kc_model::{Alias, CredentialKind, Email, MessageKey, Secret, StringMap, User, UserSessionId};
+use kc_model::{
+    Alias, CredentialId, CredentialKind, Email, MessageKey, Secret, StringMap, User, UserSessionId,
+};
 
 use crate::notification::Notification;
 use crate::required_action::ActionEvent;
@@ -139,7 +141,11 @@ pub enum Page {
         username: String,
         message: Option<Message>,
     },
+    /// Asks for a one-time code of the OTP credential `selected`; `credentials` lists the
+    /// user's OTP credentials to choose from when they have several.
     Otp {
+        credentials: Vec<CredentialChoice>,
+        selected: Option<CredentialId>,
         message: Option<Message>,
     },
     /// Asks for a security key of the user (second factor).
@@ -254,6 +260,14 @@ pub struct Duplicate {
     /// The user profile attribute, `email` or `username`.
     pub attribute: &'static str,
     pub value: String,
+}
+
+/// A credential of the user a page lets them choose: answering with its `id` chooses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CredentialChoice {
+    pub id: CredentialId,
+    /// The name the user gave it.
+    pub label: Option<String>,
 }
 
 /// An organization the user may choose: answering with its `alias` chooses it.

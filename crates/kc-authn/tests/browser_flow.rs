@@ -151,9 +151,13 @@ async fn otp_users_need_a_second_factor() {
     let otp = f
         .run(login.session, Some(credentials(PASSWORD)), None)
         .await;
-    assert_eq!(
-        otp.result,
-        FlowResult::Challenge(Page::Otp { message: None })
+    assert!(
+        matches!(
+            otp.result,
+            FlowResult::Challenge(Page::Otp { message: None, .. })
+        ),
+        "{:?}",
+        otp.result
     );
     let wrong = f
         .run(
@@ -162,11 +166,16 @@ async fn otp_users_need_a_second_factor() {
             None,
         )
         .await;
-    assert_eq!(
-        wrong.result,
-        FlowResult::Challenge(Page::Otp {
-            message: Some(Message::InvalidOtp)
-        })
+    assert!(
+        matches!(
+            wrong.result,
+            FlowResult::Challenge(Page::Otp {
+                message: Some(Message::InvalidOtp),
+                ..
+            })
+        ),
+        "{:?}",
+        wrong.result
     );
     let done = f.run(wrong.session, Some(otp_code(Utc::now())), None).await;
     assert_eq!(done.result, FlowResult::Authenticated(user));

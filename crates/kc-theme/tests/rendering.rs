@@ -1,7 +1,7 @@
-use kc_authn::{Message, Page};
+use kc_authn::{CredentialChoice, Message, Page};
 use kc_crypto::webauthn::{Challenge, CreationOptions, RelyingParty, RequestOptions, UserEntity};
 use kc_model::realm::WebAuthnPolicy;
-use kc_model::{Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId};
+use kc_model::{CredentialId, Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId};
 use kc_theme::{Audience, Links, PageRenderer, Theme, View, WEBAUTHN_SCRIPT};
 use url::Url;
 
@@ -390,4 +390,40 @@ fn flow_forms_carry_the_page_token_and_known_users_may_restart() {
     let plain = render(view(Links::default()), "en", &StringMap::new());
     assert_eq!(plain.matches(TOKEN_FIELD).count(), 1);
     assert!(!plain.contains(RESTART_BUTTON));
+}
+
+const PHONE: &str = "Phone";
+const RADIO: &str = "name=\"selected_credential\"";
+
+#[test]
+fn otp_pages_offer_the_user_s_authenticators() {
+    let first = CredentialId::generate();
+    let phone = CredentialId::generate();
+    let page = Page::Otp {
+        credentials: vec![
+            CredentialChoice {
+                id: first,
+                label: None,
+            },
+            CredentialChoice {
+                id: phone,
+                label: Some(PHONE.to_owned()),
+            },
+        ],
+        selected: Some(phone),
+        message: None,
+    };
+    let html = flow(&page);
+    assert!(
+        html.contains(&format!(r#"value="{phone}" checked>{PHONE}"#)),
+        "{html}"
+    );
+    assert!(html.contains(&format!(r#"value="{first}">Authenticator 1"#)));
+
+    let single = flow(&Page::Otp {
+        credentials: Vec::new(),
+        selected: Some(first),
+        message: None,
+    });
+    assert!(!single.contains(RADIO));
 }

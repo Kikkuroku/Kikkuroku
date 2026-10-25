@@ -1,6 +1,6 @@
 use kc_authn::vocabulary::field;
 use kc_authn::{Message, Page};
-use kc_model::AuthenticationSessionId;
+use kc_model::{AuthenticationSessionId, CredentialId};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use serde::Serialize;
@@ -40,7 +40,11 @@ pub enum Challenge {
         username: String,
         fields: Vec<&'static str>,
     },
+    /// `credentials` lists the user's OTP credentials when they have several; the code is
+    /// checked against the one `selected_credential` names, else the first.
     Otp {
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        credentials: Vec<OtpCredential>,
         fields: Vec<&'static str>,
     },
     UpdatePassword {
@@ -61,6 +65,13 @@ pub enum Challenge {
     },
     /// The step needs a browser (e.g. registration or a link sent by e-mail).
     BrowserRequired,
+}
+
+/// An OTP credential of the user a headless client may choose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OtpCredential {
+    pub id: CredentialId,
+    pub label: Option<String>,
 }
 
 /// Error keys of headless failures that are not flow messages.
@@ -153,9 +164,24 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
             },
             *message,
         ),
-        Page::Otp { message } => (
+        Page::Otp {
+            credentials,
+            message,
+            ..
+        } => (
             Challenge::Otp {
-                fields: vec![field::OTP],
+                credentials: credentials
+                    .iter()
+                    .map(|choice| OtpCredential {
+                        id: choice.id,
+                        label: choice.label.clone(),
+                    })
+                    .collect(),
+                fields: if credentials.is_empty() {
+                    vec![field::OTP]
+                } else {
+                    vec![field::OTP, field::SELECTED_CREDENTIAL]
+                },
             },
             *message,
         ),

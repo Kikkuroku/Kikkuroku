@@ -127,8 +127,12 @@ async fn allow_access_satisfies_a_level_of_alternatives() {
     let allowed = run_signed_in(&f, &user, second_factor(Alternative)).await;
     assert_eq!(allowed.result, FlowResult::Authenticated(user.clone()));
     let otp = run_signed_in(&f, &user, second_factor(Disabled)).await;
-    assert_eq!(
-        otp.result,
-        FlowResult::Challenge(Page::Otp { message: None })
+    assert!(
+        matches!(
+            otp.result,
+            FlowResult::Challenge(Page::Otp { message: None, .. })
+        ),
+        "{:?}",
+        otp.result
     );
 }

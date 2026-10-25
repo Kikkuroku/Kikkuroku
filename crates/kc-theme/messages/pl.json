@@ -7,6 +7,8 @@
   "doContinue": "Dalej",
   "doCancel": "Anuluj",
   "doRestartLogin": "Zacznij logowanie od nowa",
+  "loginOtpCredential": "Aplikacja uwierzytelniająca",
+  "otpCredentialNumbered": "Aplikacja uwierzytelniająca {0}",
   "loginOtpTitle": "Uwierzytelnianie dwuskładnikowe",
   "loginOtpOneTime": "Kod jednorazowy",
   "updatePasswordTitle": "Zmień hasło",

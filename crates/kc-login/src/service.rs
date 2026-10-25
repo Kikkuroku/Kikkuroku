@@ -1568,6 +1568,7 @@ fn rejection(page: &Page) -> Option<&'static str> {
         }
         | Page::Otp {
             message: Some(Message::InvalidOtp),
+            ..
         }
         | Page::RecoveryCode {
             message: Some(Message::InvalidRecoveryCode),

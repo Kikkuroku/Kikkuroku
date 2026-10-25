@@ -8,7 +8,7 @@ use kc_model::{Credential, CredentialData, CredentialKind, User};
 use super::password::{record, succeeded};
 use crate::error::AuthResult;
 use crate::form::Form;
-use crate::outcome::{Message, Outcome, Page};
+use crate::outcome::{CredentialChoice, Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
 use crate::vocabulary::field;
 
@@ -34,15 +34,26 @@ impl Authenticator for OtpForm {
         Some(CredentialKind::Otp)
     }
 
-    async fn authenticate(&self, _: &StepContext<'_>) -> AuthResult<Outcome> {
-        Ok(Outcome::page(Page::Otp { message: None }))
+    async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
+        let credentials = match ctx.user {
+            Some(user) => otp_credentials(ctx, user).await?,
+            None => Vec::new(),
+        };
+        Ok(Outcome::page(otp_page(&credentials, None, None)))
     }
 
     async fn action(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Outcome> {
-        let invalid = Outcome::page(Page::Otp {
-            message: Some(Message::InvalidOtp),
-        });
-        let (Some(user), Some(code)) = (ctx.user, form.get(field::OTP)) else {
+        let Some(user) = ctx.user else {
+            return Ok(Outcome::page(otp_page(
+                &[],
+                None,
+                Some(Message::InvalidOtp),
+            )));
+        };
+        let credentials = otp_credentials(ctx, user).await?;
+        let selected = chosen(&credentials, form.get(field::SELECTED_CREDENTIAL));
+        let invalid = Outcome::page(otp_page(&credentials, selected, Some(Message::InvalidOtp)));
+        let Some(code) = form.get(field::OTP) else {
             return Ok(invalid);
         };
         let policy = &ctx.realm.credentials.otp;
@@ -53,27 +64,24 @@ impl Authenticator for OtpForm {
                 ..
             }
         );
-        let accepted = otp_credentials(ctx, user)
-            .await?
-            .into_iter()
-            .find_map(|credential| {
-                let CredentialData::Otp(data) = &credential.data else {
-                    return None;
-                };
-                otp::verify(
-                    data,
-                    code,
-                    ctx.request.now,
-                    policy.look_ahead_window,
-                    reusable,
-                )
-                .ok()
-                .flatten()
-                .map(|updated| Credential {
-                    data: CredentialData::Otp(updated),
-                    ..credential
-                })
-            });
+        let accepted = selected.and_then(|credential| {
+            let CredentialData::Otp(data) = &credential.data else {
+                return None;
+            };
+            otp::verify(
+                data,
+                code,
+                ctx.request.now,
+                policy.look_ahead_window,
+                reusable,
+            )
+            .ok()
+            .flatten()
+            .map(|updated| Credential {
+                data: CredentialData::Otp(updated),
+                ..credential.clone()
+            })
+        });
         let failures = ctx
             .tx
             .login_failures()
@@ -90,6 +98,44 @@ impl Authenticator for OtpForm {
             let lockout = record(ctx, user, failures, Factor::Second).await?;
             Ok(invalid.recording(lockout))
         }
+    }
+}
+
+/// The credential the form names, else the user's first; none when the form names one the user
+/// does not have.
+fn chosen<'a>(credentials: &'a [Credential], id: Option<&str>) -> Option<&'a Credential> {
+    match id.filter(|id| !id.is_empty()) {
+        Some(id) => credentials
+            .iter()
+            .find(|credential| credential.id.to_string() == id),
+        None => credentials.first(),
+    }
+}
+
+/// The page asking for a code of `selected` (else of the first of `credentials`), offering the
+/// others when there are several.
+fn otp_page(
+    credentials: &[Credential],
+    selected: Option<&Credential>,
+    message: Option<Message>,
+) -> Page {
+    let choices = if credentials.len() > 1 {
+        credentials
+            .iter()
+            .map(|credential| CredentialChoice {
+                id: credential.id,
+                label: credential.label.clone(),
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Page::Otp {
+        credentials: choices,
+        selected: selected
+            .or(credentials.first())
+            .map(|credential| credential.id),
+        message,
     }
 }
 
