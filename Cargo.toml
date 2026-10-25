@@ -20,6 +20,7 @@ kc-i18n = { path = "crates/kc-i18n" }
 kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
+kc-openapi = { path = "crates/kc-openapi" }
 kc-theme = { path = "crates/kc-theme" }
 kc-authn = { path = "crates/kc-authn" }
 kc-authz = { path = "crates/kc-authz" }

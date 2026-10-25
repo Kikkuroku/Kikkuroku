@@ -1885,6 +1885,7 @@ dependencies = [
  "kc-crypto",
  "kc-model",
  "kc-oidc",
+ "kc-openapi",
  "kc-storage",
  "kc-storage-memory",
  "regex",
@@ -2115,6 +2116,16 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "kc-openapi"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

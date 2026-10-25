@@ -28,7 +28,7 @@ pub use crate::auth::{
     AuthorizationContext, Denied, PermissionAuthorizer, Reach, RoleAuthorizer,
 };
 pub use crate::error::{AdminError, AdminErrorKind};
-pub use crate::openapi::swagger_ui;
 pub use crate::paging::{CursorPage, Paged};
 pub use crate::routes::{openapi, router};
 pub use crate::state::{AdminState, Tenancy};
+pub use kc_openapi::swagger_ui;

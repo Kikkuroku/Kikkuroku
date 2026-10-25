@@ -40,6 +40,7 @@ server-rendered pages in M7.
 | `kc-theme` | Login page templates and their message bundles | M7 |
 | `kc-i18n` | Message catalogs and the template engine pages and e-mails share | M11 ✅ |
 | `kc-admin-api` | Admin REST API (own JSON), tenant admin API, OpenAPI | M8 |
+| `kc-openapi` | Routes registered with their OpenAPI 3.1 description, shared by the JSON APIs | M8, M12 |
 | `kc-authz` | Policy core: admin permissions, later Authorization Services | M8, M20 |
 | `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 ✅ |
 | `kc-account-api` | Account self-service API | M12 |

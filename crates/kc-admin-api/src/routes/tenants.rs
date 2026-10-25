@@ -15,7 +15,7 @@ use serde::Deserialize;
 
 use super::tenant_route;
 use super::transfers::ExportParams;
-use crate::api::{Api, Doc, get, post};
+use crate::api::{Api, DOCUMENTS, Doc, get, post};
 use crate::error::AdminError;
 use crate::extract::{Body, Document, Ids, Params};
 use crate::negotiation::{Accepted, Formatted};
@@ -75,7 +75,7 @@ pub(super) fn routes() -> Api {
                      deleted again when a realm cannot be imported",
                 )
                 .query::<TenantImportOptions>()
-                .document_body::<TenantDocument>()
+                .body_in::<TenantDocument>(DOCUMENTS)
                 .created::<TenantImportReport>(),
             ),
         )
@@ -85,7 +85,7 @@ pub(super) fn routes() -> Api {
                 export_document,
                 Doc::new("The tenant with every realm as a tenant document")
                     .query::<ExportParams>()
-                    .document_ok::<TenantDocument>(),
+                    .ok_in::<TenantDocument>(DOCUMENTS),
             ),
         )
         .route(

@@ -14,9 +14,11 @@ use kc_model::{
     AdminEvent, AdminOperation, AdminResource, EventId, FieldPath, Realm, RealmContext, RealmName,
     Tenant, Timestamp,
 };
+use kc_openapi::Guard;
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
+use crate::api::Requirement;
 use crate::auth::bearer::{Addressed, authenticate, bearer_token};
 use crate::auth::{
     AdminAction, AdminActor, AdminArea, AdminTarget, AuthorizationContext, RoleAuthorizer,
@@ -48,29 +50,31 @@ pub(crate) enum Addressing {
     Installation,
 }
 
-/// An extractor that authorizes its request before the handler runs.
-pub(crate) trait Guard {
-    /// Each one is authorized.
-    const ACTIONS: &'static [AdminAction];
-    const ADDRESSING: Addressing;
-}
-
 impl<P: Permission> Guard for AdminRequest<P> {
-    const ACTIONS: &'static [AdminAction] = P::ACTIONS;
-    const ADDRESSING: Addressing = match P::TARGETS {
-        [Target::Organization, ..] => Addressing::Organization,
-        _ => Addressing::Realm,
+    type Requirement = Requirement;
+    const REQUIREMENT: Requirement = Requirement {
+        actions: P::ACTIONS,
+        addressing: match P::TARGETS {
+            [Target::Organization, ..] => Addressing::Organization,
+            _ => Addressing::Realm,
+        },
     };
 }
 
 impl<P: Permission> Guard for TenantRequest<P, Tenant> {
-    const ACTIONS: &'static [AdminAction] = P::ACTIONS;
-    const ADDRESSING: Addressing = Addressing::Tenant;
+    type Requirement = Requirement;
+    const REQUIREMENT: Requirement = Requirement {
+        actions: P::ACTIONS,
+        addressing: Addressing::Tenant,
+    };
 }
 
 impl<P: Permission> Guard for TenantRequest<P, Installation> {
-    const ACTIONS: &'static [AdminAction] = P::ACTIONS;
-    const ADDRESSING: Addressing = Addressing::Installation;
+    type Requirement = Requirement;
+    const REQUIREMENT: Requirement = Requirement {
+        actions: P::ACTIONS,
+        addressing: Addressing::Installation,
+    };
 }
 
 /// What a permission's actions are authorized on.
