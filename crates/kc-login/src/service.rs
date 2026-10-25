@@ -39,7 +39,7 @@ use crate::consent;
 use crate::ending::{self, Ready};
 use crate::error::{LoginError, LoginResult};
 use crate::flows::LoginFlow;
-use crate::identity::{identity_cookie, sso_session};
+use crate::identity::{SsoSecret, sso_session};
 use crate::logout;
 use crate::mail::{Mail, Outgoing};
 use crate::restart::{restart_cookie, restart_params};
@@ -496,7 +496,13 @@ impl LoginService {
         };
         let request = AuthorizationRequest { acr, ..request };
         let (binding, new_binding) = browser.binding_hash()?;
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         let now = browser.issuer.now;
         if request.prompt.contains(&Prompt::None) {
             let session = AuthenticationSession::new(
@@ -579,7 +585,13 @@ impl LoginService {
             .authentication_sessions()
             .create(with_value(session, note::DEVICE_USER_CODE, user_code))
             .await?;
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         let login = self.proceed(browser, &client, session, sso, None).await?;
         Ok(login.with_binding(new_binding))
     }
@@ -588,11 +600,11 @@ impl LoginService {
         &self,
         browser: Browser<'_>,
         client: &Client,
-        session: &AuthenticationSession,
-        user: &User,
         completion: &Completion<'_>,
         user_code: &str,
+        secret: &SsoSecret,
     ) -> LoginResult<Login> {
+        let Completion { session, user, .. } = *completion;
         let user_session = establish_session(completion).await?;
         let decided = decide_device(
             browser.tx,
@@ -624,11 +636,7 @@ impl LoginService {
             outcome: Outcome::DeviceApproved,
             cookies: Cookies {
                 binding: None,
-                identity: Some(Identity {
-                    value: identity_cookie(&browser.issuer, &user_session)?,
-                    expires_at: user_session.expires_at,
-                    persistent: user_session.remember_me,
-                }),
+                identity: identity_of(browser, &user_session, secret),
                 restart: None,
             },
             events: vec![event],
@@ -651,7 +659,13 @@ impl LoginService {
             Ok(resumed) => resumed,
             Err(login) => return Ok(login),
         };
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         let remember = matches!(browser.realm.sessions.remember_me, RememberMe::Enabled(_))
             && form.get(field::REMEMBER_ME) == Some(field::CHECKED);
         let session = if remember {
@@ -683,7 +697,13 @@ impl LoginService {
         } else {
             flow.restart(session)
         };
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         self.proceed(browser, &client, session, sso, None).await
     }
 
@@ -1218,14 +1238,15 @@ impl LoginService {
         sso: Option<&UserSession>,
     ) -> LoginResult<Login> {
         let signing = self.signing(browser, client, session, sso).await?;
-        let completion = signing.completion(browser, client, session, user, sso);
+        let secret = SsoSecret::generate()?;
+        let completion = signing.completion(browser, client, session, user, sso, secret.hash());
         if let Some(user_code) = session.notes.get(note::DEVICE_USER_CODE) {
             return self
-                .approve_device(browser, client, session, user, &completion, user_code)
+                .approve_device(browser, client, &completion, user_code, &secret)
                 .await;
         }
         let completed = complete(completion).await?;
-        let identity = identity_of(browser, &completed.user_session)?;
+        let identity = identity_of(browser, &completed.user_session, &secret);
         let event = self
             .event(
                 browser,
@@ -1255,7 +1276,7 @@ impl LoginService {
             )),
             cookies: Cookies {
                 binding: None,
-                identity: Some(identity),
+                identity,
                 restart: None,
             },
             events: vec![event],
@@ -1286,6 +1307,7 @@ impl Signing {
         session: &'a AuthenticationSession,
         user: &'a User,
         sso: Option<&'a UserSession>,
+        cookie: &'a SecretHash,
     ) -> Completion<'a> {
         Completion {
             tx: browser.tx,
@@ -1300,6 +1322,7 @@ impl Signing {
             acr: Some(self.acr.as_str()),
             broker: self.broker.as_ref(),
             notes: &self.notes,
+            browser: cookie,
             now: browser.issuer.now,
         }
     }
@@ -1340,16 +1363,24 @@ impl LoginService {
         session: &AuthenticationSession,
         user: &User,
         sso: Option<&UserSession>,
-    ) -> LoginResult<(UserSession, Identity)> {
+    ) -> LoginResult<(UserSession, Option<Identity>)> {
         let signing = self.signing(browser, client, session, sso).await?;
-        let user_session =
-            establish_session(&signing.completion(browser, client, session, user, sso)).await?;
+        let secret = SsoSecret::generate()?;
+        let user_session = establish_session(&signing.completion(
+            browser,
+            client,
+            session,
+            user,
+            sso,
+            secret.hash(),
+        ))
+        .await?;
         browser
             .tx
             .authentication_sessions()
             .delete(browser.realm.context(), session.id)
             .await?;
-        let identity = identity_of(browser, &user_session)?;
+        let identity = identity_of(browser, &user_session, &secret);
         Ok((user_session, identity))
     }
 }
@@ -1375,13 +1406,20 @@ fn hinted(session: AuthenticationSession, hint: Option<String>) -> Authenticatio
     }
 }
 
-/// The identity cookie naming `user_session`.
-fn identity_of(browser: Browser<'_>, user_session: &UserSession) -> LoginResult<Identity> {
-    Ok(Identity {
-        value: identity_cookie(&browser.issuer, user_session)?,
-        expires_at: user_session.expires_at,
-        persistent: user_session.remember_me,
-    })
+/// The single sign-on cookie of the browser signed in with `user_session`: carrying `secret`
+/// for a new session, else the browser's own.
+fn identity_of(
+    browser: Browser<'_>,
+    user_session: &UserSession,
+    secret: &SsoSecret,
+) -> Option<Identity> {
+    secret
+        .cookie(user_session, browser.identity)
+        .map(|cookie| Identity {
+            value: cookie.value(),
+            expires_at: user_session.expires_at,
+            persistent: user_session.remember_me,
+        })
 }
 
 /// A session whose user is known, the answer still to process, and the event of identifying

@@ -15,8 +15,9 @@
 | `delete_account` (`DeleteAccount`) | `delete-account` (`DeleteAccount`), disabled by default, only at a client's request and for users holding the `account` client's `delete-account` role; otherwise the status is `error` (Keycloak shows an error page). Once the user confirms, the user is deleted with their sessions and authentication session, a `delete_account` event is recorded, and the login ends on an info page linking to the client's root URL; the client gets no response. Until the account client of M12 is part of the blueprint, realms create it with that role themselves |
 | `PasswordPolicy` providers | `kc_core::password_violations`: one pure check returning every violation |
 | FreeMarker login theme | `PageRenderer` port; built-in minijinja theme with HTML auto-escaping and JSON message bundles (en, pl), overridden by the realm's `LocalizedTexts` |
-| `KEYCLOAK_IDENTITY` cookie | `KC_IDENTITY`: an HS512 token (`typ` `identity+jwt`) naming the user session |
+| `KEYCLOAK_IDENTITY` cookie (a signed token) | `KC_IDENTITY`: opaque, `{user session id}.{secret}`; the user session stores the secret's hash (`UserSession::browser`). No key signs it, so key rotation keeps browsers signed in, and ending the session revokes it. A login reusing the session keeps the browser's cookie; a new session gets a new secret |
 | `AUTH_SESSION_ID` cookie | `KC_BINDING`: a random secret; only its hash is stored |
+| `KEYCLOAK_SESSION`, `AUTH_SESSION_ID_LEGACY`, `KC_STATE_CHECKER` cookies | not ported |
 | `LoginActionsService` | `POST …/login-actions/authenticate?session=…` |
 | `AuthorizationEndpoint` | `GET/POST …/protocol/openid-connect/auth`, validated by a pure `kc_oidc::authorize::validate` |
 | PAR endpoint | `POST …/protocol/openid-connect/ext/par/request`; `request_uri` is single-use and stored hashed |
@@ -48,6 +49,13 @@
 - Consent: clients with `consent_required` ask for every granted scope that is shown on consent
   screens and not consented to before (all of them with `prompt=consent`); denial answers
   `access_denied`, `prompt=none` answers `consent_required`.
+- Cookies are `HttpOnly`, `SameSite=Lax` and, over HTTPS, `Secure`. When the tenant has the
+  host to itself (host mode, or its canonical domain) and the server runs over HTTPS, they are
+  `__Host-` cookies on `/`, named after the realm (`__Host-KC_IDENTITY-{realm}`) so that the
+  tenant's realms keep theirs apart; on a host shared by tenants they live on the realm's path,
+  with the `__Secure-` prefix over HTTPS. Keycloak scopes its cookies to the realm path without
+  prefixes. The identity cookie of a remembered session (remember me) lasts as long as the
+  session; otherwise it ends with the browser session.
 - CSRF: cookies are `SameSite=Lax`, answers must come from the realm's origin, and answers are
   accepted only from the browser whose binding secret the session stores. An opaque `Origin`
   (`null`) is accepted only with `Sec-Fetch-Site: same-origin`.

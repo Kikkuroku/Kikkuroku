@@ -18,7 +18,7 @@ pub mod vocabulary;
 
 pub use error::{LoginError, LoginErrorKind, LoginResult};
 pub use flows::LoginFlow;
-pub use identity::{IdentityToken, identity_cookie, sso_session};
+pub use identity::{SsoCookie, sso_session};
 pub use logout::{Logout, LogoutConfirmation, LogoutOutcome};
 pub use mail::{Mail, MailKind};
 pub use restart::RestartToken;

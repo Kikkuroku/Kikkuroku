@@ -10,7 +10,7 @@ use kc_crypto::webauthn::{
     Ceremony, Challenge, CreationOptions, RelyingParty, UserEntity, register, user_handle,
 };
 use kc_login::vocabulary::event_detail;
-use kc_login::{Logout, LogoutOutcome, Outcome};
+use kc_login::{Logout, LogoutOutcome, Outcome, SsoCookie};
 use kc_model::{
     ClientIdentifier, Credential, CredentialData, CredentialId, EventKind, Realm, Secret,
 };
@@ -64,6 +64,37 @@ async fn passwords_lead_to_codes_and_single_sign_on() {
         .authorize(&jar, "other", &[(param::PROMPT, prompt::LOGIN)])
         .await;
     assert!(matches!(relogin.outcome, Outcome::Page { .. }));
+}
+
+const LOGIN_REQUIRED: &str = "login_required";
+const FORGED_SECRET: &str = "forged";
+
+#[tokio::test]
+async fn single_sign_on_cookies_open_only_the_session_holding_their_secret() {
+    let f = Fixture::new().await;
+    let jar = Box::pin(f.signed_in()).await;
+    let cookie = SsoCookie::parse(jar.identity.as_deref().unwrap()).unwrap();
+    let forged = Jar {
+        identity: Some(SsoCookie::new(cookie.session, Secret::new(FORGED_SECRET)).value()),
+        ..jar.clone()
+    };
+    let forged_login = f
+        .authorize(&forged, SPA, &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert_eq!(
+        query_value(&forged_login, param::ERROR).as_deref(),
+        Some(LOGIN_REQUIRED)
+    );
+
+    let reused = f
+        .authorize(&jar, SPA, &[(param::PROMPT, prompt::NONE)])
+        .await;
+    assert!(query_value(&reused, param::CODE).is_some());
+    assert_eq!(
+        reused.cookies.identity.map(|identity| identity.value),
+        jar.identity,
+        "the browser keeps its cookie"
+    );
 }
 
 #[tokio::test]

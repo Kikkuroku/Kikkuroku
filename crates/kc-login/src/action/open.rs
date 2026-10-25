@@ -145,7 +145,13 @@ impl LoginService {
         else {
             return Ok(Login::shown(Outcome::Error(Message::SessionExpired)));
         };
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         Ok(self
             .proceed(browser, &client, session, sso, None)
             .await?

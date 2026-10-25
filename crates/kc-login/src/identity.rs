@@ -1,65 +1,65 @@
-use chrono::DateTime;
-use kc_model::{KeyAlgorithm, Realm, User, UserId, UserSession, UserSessionId};
-use kc_oidc::{Issuer, OAuthResult, Reason, TokenClaims, sign, verify};
-use kc_storage::TenantTransaction;
-use serde::{Deserialize, Serialize};
+use kc_crypto::{CryptoResult, hash_secret, random_token, verify_secret};
+use kc_model::{Realm, Secret, SecretHash, Timestamp, User, UserSession, UserSessionId};
+use kc_storage::{StorageResult, TenantTransaction};
 
-use crate::vocabulary::IDENTITY_TOKEN_TYPE;
+use crate::vocabulary::{SSO_COOKIE_SEPARATOR, SSO_SECRET_BYTES};
 
-/// The single sign-on cookie: a token naming the user session, signed with the realm's HS512
-/// key and valid as long as the session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IdentityToken {
-    pub iss: String,
-    pub sub: UserId,
-    pub sid: UserSessionId,
-    pub iat: i64,
-    pub exp: i64,
+/// The single sign-on cookie: names a user session and carries the secret whose hash the
+/// session stores. No key signs it; ending the session or dropping its hash revokes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SsoCookie {
+    pub session: UserSessionId,
+    secret: Secret,
 }
 
-impl TokenClaims for IdentityToken {
-    const TYPE: &'static str = IDENTITY_TOKEN_TYPE;
+impl SsoCookie {
+    pub fn new(session: UserSessionId, secret: Secret) -> Self {
+        Self { session, secret }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        let (session, secret) = value.split_once(SSO_COOKIE_SEPARATOR)?;
+        Some(Self {
+            session: session.parse().ok()?,
+            secret: Secret::new(secret),
+        })
+    }
+
+    pub fn value(&self) -> String {
+        [
+            self.session.to_string().as_str(),
+            SSO_COOKIE_SEPARATOR,
+            self.secret.expose(),
+        ]
+        .concat()
+    }
+
+    /// Whether the cookie signs the browser in with `session`.
+    pub fn opens(&self, session: &UserSession) -> bool {
+        session.id == self.session
+            && session
+                .browser
+                .as_ref()
+                .is_some_and(|hash| verify_secret(hash, self.secret.expose()))
+    }
 }
 
-/// The cookie value for `session`.
-pub fn identity_cookie(issuer: &Issuer<'_>, session: &UserSession) -> OAuthResult<String> {
-    let key = issuer
-        .keys
-        .signer(KeyAlgorithm::Hs512)
-        .ok_or(Reason::NoSigningKey)?;
-    sign(
-        &IdentityToken {
-            iss: issuer.url.to_owned(),
-            sub: session.user_id,
-            sid: session.id,
-            iat: issuer.now.timestamp(),
-            exp: session.expires_at.timestamp(),
-        },
-        key,
-    )
-}
-
-/// The live session and enabled user the cookie names; `None` for anything else.
+/// The live session and enabled user the cookie opens; `None` for anything else.
 pub async fn sso_session(
     tx: &dyn TenantTransaction,
     realm: &Realm,
-    issuer: &Issuer<'_>,
+    now: Timestamp,
     cookie: Option<&str>,
-) -> OAuthResult<Option<(UserSession, User)>> {
-    let Some(token) = cookie.and_then(|cookie| verify::<IdentityToken>(cookie, issuer.keys).ok())
-    else {
+) -> StorageResult<Option<(UserSession, User)>> {
+    let Some(cookie) = cookie.and_then(SsoCookie::parse) else {
         return Ok(None);
     };
-    let unexpired = DateTime::from_timestamp(token.exp, 0).is_some_and(|exp| exp > issuer.now);
-    if token.iss != issuer.url || !unexpired {
-        return Ok(None);
-    }
     let context = realm.context();
     let Some(session) = tx
         .user_sessions()
-        .get(context, token.sid, issuer.now)
+        .get(context, cookie.session, now)
         .await?
-        .filter(|session| session.user_id == token.sub)
+        .filter(|session| cookie.opens(session))
     else {
         return Ok(None);
     };
@@ -69,4 +69,34 @@ pub async fn sso_session(
         .await?
         .filter(|user| user.enabled)
         .map(|user| (session, user)))
+}
+
+/// A new single sign-on secret and its hash, for the user session a login may start.
+pub(crate) struct SsoSecret {
+    secret: Secret,
+    hash: SecretHash,
+}
+
+impl SsoSecret {
+    pub(crate) fn generate() -> CryptoResult<Self> {
+        let secret = random_token(SSO_SECRET_BYTES)?;
+        let hash = hash_secret(secret.expose());
+        Ok(Self { secret, hash })
+    }
+
+    pub(crate) fn hash(&self) -> &SecretHash {
+        &self.hash
+    }
+
+    /// The cookie that signs the browser in with `session`: carrying this secret when the
+    /// session is new, else the browser's `current` one.
+    pub(crate) fn cookie(&self, session: &UserSession, current: Option<&str>) -> Option<SsoCookie> {
+        [
+            Some(SsoCookie::new(session.id, self.secret.clone())),
+            current.and_then(SsoCookie::parse),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|cookie| cookie.opens(session))
+    }
 }

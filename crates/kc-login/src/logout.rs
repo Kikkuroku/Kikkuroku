@@ -107,7 +107,13 @@ impl LoginService {
             Ok(request) => request,
             Err(err) => return refused(err),
         };
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         match request.decide(sso.map(|(session, _)| session.id)) {
             LogoutDecision::LogOut(session) => self.end(browser, &ctx, request, session).await,
             LogoutDecision::Confirm(session) => Ok(Logout {
@@ -139,7 +145,13 @@ impl LoginService {
             Ok(request) => request,
             Err(err) => return refused(err),
         };
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         match sso.map(|(session, _)| session.id) {
             Some(session) if session == confirmed.sid => {
                 self.end(browser, &ctx, request, session).await

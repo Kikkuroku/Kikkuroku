@@ -61,6 +61,12 @@ impl TenantResolution {
         [base, realm_path].concat()
     }
 
+    /// Whether `tenant`'s realms are served on a host no other tenant shares: in host mode, or
+    /// on the tenant's canonical domain.
+    pub fn own_host(&self, tenant: &Tenant) -> bool {
+        matches!(self, Self::Host { .. }) || tenant.domains.canonical().is_some()
+    }
+
     /// Whether the server answers `domain` itself: its public host and, in host mode, its
     /// domain and every name below it.
     pub fn reserves(&self, public_url: &Url, domain: &DomainName) -> bool {

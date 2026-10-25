@@ -160,9 +160,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 **Model**
 - [x] `AuthenticationSession`: validated request, flow progress, identified user, pending
       required actions, version
-- [ ] `UserSession`: SSO cookie binding (`SecretHash`), `authenticated_at`, achieved levels of
-      authentication with times (for `max_age`, `auth_time`, step-up) *(`authenticated_at`,
-      levels with times and authentication methods done; cookie binding open)*
+- [x] `UserSession`: SSO cookie binding (`SecretHash`), `authenticated_at`, achieved levels of
+      authentication with times (for `max_age`, `auth_time`, step-up)
 - [x] ACR ↔ level-of-authentication mapping on realm and client, client default ACR values
 - [ ] Typed step configuration: providers parse their config once when a flow is loaded or
       saved; unknown provider ids are rejected
@@ -232,7 +231,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       navigation; a stale step re-renders the current page
 - [ ] CSRF: form token bound to session, step and version + `Origin`/`Sec-Fetch-Site` checks on
       every POST
-- [ ] Cookies: authentication-session and SSO cookies (decision 7; `__Host-` in host mode,
+- [x] Cookies: authentication-session and SSO cookies (decision 7; `__Host-` in host mode,
       `Secure`, `HttpOnly`, `SameSite=Lax`, realm path in path mode), remember-me persistence
 - [x] Expired or unknown session: restart from a short-lived signed restart cookie while the
       client request is valid, else an expiry page; parallel tabs finish via SSO
@@ -885,7 +884,7 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
 6. Branding (M7): typed branding settings per realm (name, logo, colours) vs uploadable
    templates and CSS. Proposal: typed settings for 1.0, template overrides later.
 7. SSO cookie (M7): opaque secret hashed on the user session (revocable, no key involved) vs a
-   signed identity token as in Keycloak. Proposal: opaque.
+   signed identity token as in Keycloak. Decided: opaque.
 8. Admin authorization (M8): typed admin roles on a built-in `realm-management` client plus
    FGAP v2-style permissions evaluated by `kc-authz`, shared with M20. Proposal: yes.
 9. Admin API conventions (M8): URL versioning (`/v1`); PUT vs JSON Merge Patch; `ETag`/

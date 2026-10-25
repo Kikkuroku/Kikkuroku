@@ -1,3 +1,4 @@
+mod cookies;
 pub(crate) mod cors;
 mod csp;
 pub(crate) mod domains;

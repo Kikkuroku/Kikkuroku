@@ -8,6 +8,7 @@ use crate::assurance::Assurance;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{ClientId, ClientScopeId, RealmId, TenantId, UserId, UserSessionId};
 use crate::names::Alias;
+use crate::secret::SecretHash;
 use crate::{StringMap, Timestamp};
 
 /// A user's login session. Storage drops it once `expires_at` has passed; refreshing a session
@@ -34,6 +35,9 @@ pub struct UserSession {
     pub impersonated_by: Option<Impersonation>,
     /// Set on an actor's session while it impersonates: the session it acts in.
     pub impersonating: Option<UserSessionId>,
+    /// Hash of the secret in the browser's single sign-on cookie; without it no browser signs
+    /// in with the session.
+    pub browser: Option<SecretHash>,
 }
 
 /// The user acting in a session that belongs to someone else, and the session they act from.
@@ -70,6 +74,16 @@ impl UserSession {
             notes: StringMap::new(),
             impersonated_by: None,
             impersonating: None,
+            browser: None,
+        }
+    }
+
+    /// The session, bound to the browser holding the secret hashed as `hash`.
+    #[must_use]
+    pub fn with_browser(self, hash: SecretHash) -> Self {
+        Self {
+            browser: Some(hash),
+            ..self
         }
     }
 

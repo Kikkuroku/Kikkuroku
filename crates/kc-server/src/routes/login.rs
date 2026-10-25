@@ -5,12 +5,11 @@ use std::sync::Arc;
 use axum::extract::rejection::RawFormRejection;
 use axum::extract::{Path, RawForm, RawQuery, State};
 use axum::http::header::{
-    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE,
+    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, LOCATION, ORIGIN, SET_COOKIE,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
-use cookie::{Cookie, CookieBuilder, SameSite};
 use kc_authn::{Form, Message};
 use kc_broker::endpoint_url;
 use kc_broker::vocabulary::path as broker_path;
@@ -18,7 +17,7 @@ use kc_core::Dispatch;
 use kc_crypto::KeyRing;
 use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::link;
-use kc_login::{Browser, Cookies, Identity, Login, LoginFlow, Outcome};
+use kc_login::{Browser, Cookies, Login, LoginFlow, Outcome};
 use kc_model::{
     Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Realm, Secret,
     StringMap, Timestamp,
@@ -31,6 +30,7 @@ use kc_theme::{Audience, Links, LocaleLink, ProviderLink, View};
 use url::Url;
 use url::form_urlencoded;
 
+use super::cookies::{BrowserCookies, CookieScope};
 use super::cors::with_headers;
 use super::{csp, mail};
 use crate::context::RealmRequest;
@@ -39,17 +39,6 @@ use crate::paths::{
     DEVICE, LOGIN_ACTIONS, fetch_metadata, login_actions, param as path_param, separator,
 };
 use crate::state::AppState;
-
-mod cookie_name {
-    /// The secret binding authentication sessions to the browser.
-    pub(super) const BINDING: &str = "KC_BINDING";
-    /// The signed single sign-on identity.
-    pub(super) const IDENTITY: &str = "KC_IDENTITY";
-    /// The signed authorization request a login restarts from.
-    pub(super) const RESTART: &str = "KC_RESTART";
-    /// The locale the user picked on the realm's pages.
-    pub(super) const LOCALE: &str = "KC_LOCALE";
-}
 
 mod content {
     pub(super) const HTML: &str = "text/html; charset=utf-8";
@@ -63,40 +52,6 @@ mod accept_language {
     pub(super) const SUBTAG: char = '-';
 }
 
-const HTTPS: &str = "https";
-
-/// The browser's cookies relevant to logins.
-pub(super) struct BrowserCookies {
-    binding: Option<Secret>,
-    identity: Option<String>,
-    restart: Option<String>,
-    locale: Option<Locale>,
-}
-
-impl BrowserCookies {
-    pub(super) fn of(headers: &HeaderMap) -> Self {
-        let cookies: Vec<Cookie<'_>> = headers
-            .get_all(COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(Cookie::split_parse)
-            .filter_map(Result::ok)
-            .collect();
-        let value = |name: &str| {
-            cookies
-                .iter()
-                .find(|cookie| cookie.name() == name)
-                .map(|cookie| cookie.value().to_owned())
-        };
-        Self {
-            binding: value(cookie_name::BINDING).map(Secret::new),
-            identity: value(cookie_name::IDENTITY),
-            restart: value(cookie_name::RESTART),
-            locale: value(cookie_name::LOCALE).and_then(|tag| Locale::parse(&tag).ok()),
-        }
-    }
-}
-
 /// What rendering and cookies need about the realm.
 pub(super) struct Site {
     issuer: String,
@@ -105,6 +60,7 @@ pub(super) struct Site {
     realm: Realm,
     /// The locale the user picked on this request (`kc_locale`), one the realm supports.
     picked: Option<Locale>,
+    cookies: CookieScope,
 }
 
 impl Site {
@@ -114,8 +70,11 @@ impl Site {
             .keys
             .key_ring(request.tx.as_ref(), request.realm.context())
             .await?;
+        let issuer = state.issuer(&request.tenant, &request.realm);
+        let own_host = state.config().tenancy.resolution.own_host(&request.tenant);
         Ok(Self {
-            issuer: state.issuer(&request.tenant, &request.realm),
+            cookies: CookieScope::of(&issuer, own_host, &request.realm.name),
+            issuer,
             keys,
             now: Utc::now(),
             realm: request.realm.clone(),
@@ -297,80 +256,25 @@ impl Site {
         [self.issuer.as_str(), link::PATH].concat()
     }
 
-    /// Cookies are scoped to the realm's path.
-    fn cookie_path(&self) -> String {
-        self.url().map_or_else(
-            || separator::PATH.to_owned(),
-            |url| [url.path(), separator::PATH].concat(),
-        )
-    }
-
-    fn secure(&self) -> bool {
-        self.url().is_some_and(|url| url.scheme() == HTTPS)
-    }
-
-    fn cookie(&self, name: &'static str, value: String) -> CookieBuilder<'static> {
-        Cookie::build((name, value))
-            .path(self.cookie_path())
-            .http_only(true)
-            .secure(self.secure())
-            .same_site(SameSite::Lax)
-    }
-
-    /// Remembers the locale picked on this request for the browser's session.
-    fn picked_locale_cookie(&self) -> Option<HeaderValue> {
-        self.picked.as_ref().and_then(|locale| {
-            HeaderValue::from_str(
-                &self
-                    .cookie(cookie_name::LOCALE, locale.to_string())
-                    .build()
-                    .to_string(),
-            )
-            .ok()
-        })
+    /// The realm's cookies the browser sent.
+    pub(super) fn cookies(&self, headers: &HeaderMap) -> BrowserCookies {
+        self.cookies.read(headers)
     }
 
     /// Removes the browser's identity cookie.
     pub(super) fn cleared_identity(&self) -> Option<HeaderValue> {
-        HeaderValue::from_str(
-            &self
-                .cookie(cookie_name::IDENTITY, String::new())
-                .max_age(cookie::time::Duration::ZERO)
-                .build()
-                .to_string(),
-        )
-        .ok()
+        self.cookies.cleared_identity()
     }
 
     fn set_cookies(&self, cookies: &Cookies) -> Vec<HeaderValue> {
-        let base = |name: &'static str, value: String| self.cookie(name, value);
-        let binding = cookies
-            .binding
-            .as_ref()
-            .map(|secret| base(cookie_name::BINDING, secret.expose().to_owned()).build());
-        let expiring = |name: &'static str, identity: &Identity| {
-            let max_age = (identity.expires_at - self.now).num_seconds().max(0);
-            let cookie = base(name, identity.value.clone());
-            if identity.persistent {
-                cookie
-                    .max_age(cookie::time::Duration::seconds(max_age))
-                    .build()
-            } else {
-                cookie.build()
-            }
-        };
-        let identity = cookies
-            .identity
-            .as_ref()
-            .map(|identity| expiring(cookie_name::IDENTITY, identity));
-        let restart = cookies
-            .restart
-            .as_ref()
-            .map(|restart| expiring(cookie_name::RESTART, restart));
-        [binding, identity, restart]
+        self.cookies
+            .set(cookies, self.now)
             .into_iter()
-            .flatten()
-            .filter_map(|cookie| HeaderValue::from_str(&cookie.to_string()).ok())
+            .chain(
+                self.picked
+                    .as_ref()
+                    .and_then(|locale| self.cookies.locale(locale)),
+            )
             .collect()
     }
 }
@@ -412,7 +316,7 @@ async fn authorize(
         .find(|(name, _)| name == param::LOCALE)
         .map(|(_, value)| value.as_str());
     let site = Site::load(&state, &request).await?.picking(picked);
-    let cookies = BrowserCookies::of(&headers);
+    let cookies = site.cookies(&headers);
     let login = match Params::parse(pairs) {
         Ok(params) => {
             state
@@ -464,7 +368,7 @@ pub(crate) async fn device(
             },
         );
     };
-    let cookies = BrowserCookies::of(&headers);
+    let cookies = site.cookies(&headers);
     let login = Box::pin(
         state
             .oidc()
@@ -497,7 +401,7 @@ pub(crate) async fn authenticate(
     ) {
         (Some(session), Ok(RawForm(bytes)), true) => {
             let form = Form::new(form_urlencoded::parse(&bytes).into_owned());
-            let cookies = BrowserCookies::of(&headers);
+            let cookies = site.cookies(&headers);
             state
                 .oidc()
                 .login
@@ -564,7 +468,7 @@ async fn switch(
         .picking(picked.as_deref());
     let login = match session_of(query.as_deref()) {
         Some(session) => {
-            let cookies = BrowserCookies::of(&headers);
+            let cookies = site.cookies(&headers);
             state
                 .oidc()
                 .login
@@ -615,7 +519,7 @@ async fn open_link(
     let allowed = !confirmed || site.same_origin(&headers);
     let login = match key.filter(|_| allowed) {
         Some(key) => {
-            let cookies = BrowserCookies::of(&headers);
+            let cookies = site.cookies(&headers);
             state
                 .oidc()
                 .login
@@ -643,7 +547,7 @@ pub(crate) async fn broker_endpoint(
         Params::parse(form_urlencoded::parse(query.unwrap_or_default().as_bytes()).into_owned());
     let login = match (alias, params) {
         (Some(alias), Ok(params)) => {
-            let cookies = BrowserCookies::of(&headers);
+            let cookies = site.cookies(&headers);
             Box::pin(state.oidc().login.broker_endpoint(
                 site.browser(request.tx.as_ref(), &cookies),
                 &alias,
@@ -703,7 +607,7 @@ pub(crate) async fn broker_login(
         .and_then(|alias| Alias::parse(alias).ok());
     let login = match (alias, session_of(query.as_deref())) {
         (Some(alias), Some(session)) => {
-            let cookies = BrowserCookies::of(&headers);
+            let cookies = site.cookies(&headers);
             Box::pin(state.oidc().login.broker_login(
                 site.browser(request.tx.as_ref(), &cookies),
                 session,
@@ -742,7 +646,7 @@ async fn respond(
         .iter()
         .chain(&login.locales)
         .cloned()
-        .chain(BrowserCookies::of(headers).locale)
+        .chain(site.cookies(headers).locale)
         .collect();
     let texts = texts(state, &request, headers, &preferred).await?;
     let emails = mail::compose(
@@ -1000,7 +904,6 @@ fn render(
     let headers = site
         .set_cookies(&login.cookies)
         .into_iter()
-        .chain(site.picked_locale_cookie())
         .map(|value| (SET_COOKIE, value))
         .chain(page_headers(&site.realm));
     with_headers(response, headers)
@@ -1112,9 +1015,7 @@ pub(crate) async fn headless_start(
     let token = kc_crypto::random_token(HEADLESS_TOKEN_BYTES).map_err(ApiError::from)?;
     let cookies = BrowserCookies {
         binding: Some(token.clone()),
-        identity: None,
-        restart: None,
-        locale: None,
+        ..BrowserCookies::default()
     };
     let login = Box::pin(
         state
@@ -1147,9 +1048,7 @@ pub(crate) async fn headless_continue(
     let site = Site::load(&state, &request).await?;
     let cookies = BrowserCookies {
         binding: Some(Secret::new(answer.session_token)),
-        identity: None,
-        restart: None,
-        locale: None,
+        ..BrowserCookies::default()
     };
     let login = Box::pin(state.oidc().login.answer(
         site.browser(request.tx.as_ref(), &cookies),
