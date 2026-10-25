@@ -136,6 +136,7 @@ impl Broker {
                 nonce: nonce.expose(),
                 code_challenge: &s256_challenge(verifier.expose()),
                 login_hint: session.request.login_hint.as_deref(),
+                prompt: &session.request.prompt,
             })
             .await?;
         let login = PendingLogin::new(provider.alias.clone(), state.secret(), nonce, verifier);

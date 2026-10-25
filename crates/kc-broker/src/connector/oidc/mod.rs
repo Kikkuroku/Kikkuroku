@@ -20,7 +20,8 @@ use self::endpoints::Discovered;
 use self::id_token::Expected;
 use super::token::{self, CodeExchange, RealmClient};
 use super::{
-    IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart, refusal,
+    IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart, prompt,
+    refusal,
 };
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::HttpClient;
@@ -99,6 +100,9 @@ impl IdentityProviderConnector for OidcConnector {
             )),
         )
         .chain(challenge.into_iter().flatten())
+        .chain(
+            prompt(&config.prompt, start.prompt).map(|prompt| (param::PROMPT, Cow::Owned(prompt))),
+        )
         .chain(
             start
                 .login_hint

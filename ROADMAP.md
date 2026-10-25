@@ -550,7 +550,7 @@ and brokered logout are in; linking from applications follows.
 **Model / storage**
 - [x] Typed IdP configuration replacing the config map (M1 deferred): OIDC kind, client
       authentication to the IdP, PKCE, scopes
-- [ ] … OAuth 2.0 kind, prompt pass-through — the OAuth 2.0 kind is done
+- [x] … OAuth 2.0 kind, prompt pass-through
 - [x] Typed IdP mappers replacing their config map: hardcoded role/attribute,
       claim → attribute/role; sync modes
 - [ ] … hardcoded group/session note, claim → group (+ JSON matching), username template

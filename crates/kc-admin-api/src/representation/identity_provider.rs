@@ -9,7 +9,7 @@ use kc_model::{
     Alias, AuthenticationFlowId, ClaimPath, ClientIdentifier, CustomProvider, IdentityProvider,
     IdentityProviderConfig, IdentityProviderId, Invalid, KeyAlgorithm, LoginVisibility,
     OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
-    ProviderClientAuthentication, ProviderEndpoints, ProviderId, ProviderLogout,
+    ProviderClientAuthentication, ProviderEndpoints, ProviderId, ProviderLogout, ProviderPrompt,
     ProviderResponseMode, RealmContext, ScopeName, Secret, StringMap, SyncMode, UserClaims,
 };
 use schemars::JsonSchema;
@@ -103,6 +103,9 @@ pub struct OAuth2ProviderRepresentation<A = ProviderAuthenticationRepresentation
     pub pkce: bool,
     /// Where the user endpoint's answer names who signed in.
     pub claims: UserClaimsRepresentation,
+    /// What logins ask the provider for in `prompt`.
+    #[serde(default)]
+    pub prompt: ProviderPrompt,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -196,6 +199,9 @@ pub struct OidcProviderRepresentation<A = ProviderAuthenticationRepresentation> 
     /// and e-mail addresses).
     #[serde(default)]
     pub response_mode: ProviderResponseMode,
+    /// What logins ask the provider for in `prompt`.
+    #[serde(default)]
+    pub prompt: ProviderPrompt,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -317,6 +323,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     clock_skew_seconds: oidc.clock_skew.as_secs(),
                     logout: oidc.logout,
                     response_mode: oidc.response_mode,
+                    prompt: oidc.prompt.clone(),
                 }))
             }
             IdentityProviderConfig::OAuth2(oauth2) => {
@@ -331,6 +338,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     scopes: oauth2.scopes.clone(),
                     pkce: oauth2.pkce,
                     claims: UserClaimsRepresentation::from(&oauth2.claims),
+                    prompt: oauth2.prompt.clone(),
                 }))
             }
             IdentityProviderConfig::Custom(custom) => Self::Custom {
@@ -358,6 +366,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     clock_skew_seconds,
                     logout,
                     response_mode,
+                    prompt,
                 } = *oidc;
                 ProviderConfigRepresentation::Oidc(Box::new(OidcProviderRepresentation {
                     issuer,
@@ -370,6 +379,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     clock_skew_seconds,
                     logout,
                     response_mode,
+                    prompt,
                 }))
             }
             Self::OAuth2(oauth2) => {
@@ -380,6 +390,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     scopes,
                     pkce,
                     claims,
+                    prompt,
                 } = *oauth2;
                 ProviderConfigRepresentation::OAuth2(Box::new(OAuth2ProviderRepresentation {
                     endpoints,
@@ -388,6 +399,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     scopes,
                     pkce,
                     claims,
+                    prompt,
                 }))
             }
             Self::Preset {
@@ -427,6 +439,7 @@ impl OAuth2ProviderRepresentation {
             scopes: self.scopes,
             pkce: self.pkce,
             claims: self.claims.into(),
+            prompt: self.prompt,
         })
     }
 }
@@ -624,6 +637,7 @@ impl OidcProviderRepresentation {
             clock_skew: Duration::from_secs(self.clock_skew_seconds),
             logout: self.logout,
             response_mode: self.response_mode,
+            prompt: self.prompt,
         });
         match config {
             Ok(config) => validated(config, refusals),
