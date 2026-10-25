@@ -480,8 +480,7 @@ Needs: M7; M8 for admin-triggered e-mails.
       link
 
 **Tests / docs**
-- [ ] Tests with a capturing `EmailSender`; SMTP adapter against a Mailpit container
-      *(verification, reset and registration journeys over HTTP done)*
+- [x] Tests with a capturing `EmailSender`; SMTP adapter against a Mailpit container
 - [ ] `docs/migration/m11-email.md` *(e-mail, action tokens, verification, reset and
       registration so far)*
 

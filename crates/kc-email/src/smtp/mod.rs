@@ -1,5 +1,6 @@
 mod failure;
 mod mime;
+mod trust;
 
 use std::fmt;
 use std::sync::Arc;
@@ -19,6 +20,8 @@ use crate::message::Email;
 use crate::sender::{EmailSender, SenderSource};
 use crate::token::{NoSmtpTokens, Renewal, SmtpTokens};
 
+pub use self::trust::TrustAnchors;
+
 const CONNECT_TIMEOUT: Duration = seconds(10);
 
 /// Sends every realm's e-mails through the SMTP server of its mail settings.
@@ -27,6 +30,7 @@ pub struct SmtpSenders {
     pub timeouts: Timeouts,
     /// Where `XOAUTH2` access tokens come from.
     pub tokens: Arc<dyn SmtpTokens>,
+    pub trust: TrustAnchors,
 }
 
 impl Default for SmtpSenders {
@@ -34,6 +38,7 @@ impl Default for SmtpSenders {
         Self {
             timeouts: Timeouts::default(),
             tokens: Arc::new(NoSmtpTokens),
+            trust: TrustAnchors::default(),
         }
     }
 }
@@ -42,6 +47,7 @@ impl fmt::Debug for SmtpSenders {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SmtpSenders")
             .field("timeouts", &self.timeouts)
+            .field("trust", &self.trust)
             .finish_non_exhaustive()
     }
 }
@@ -74,7 +80,8 @@ impl Default for Timeouts {
 
 /// Sends through the SMTP server of one realm's mail settings, one connection per e-mail.
 ///
-/// Server certificates are verified against the Mozilla root store. Credentials are only
+/// Server certificates are verified against the Mozilla root store and the senders' trust
+/// anchors. Credentials are only
 /// accepted together with an encrypted connection; `Debug` output never contains them. An
 /// `XOAUTH2` login the server refuses is tried once more with a fresh token.
 pub struct SmtpSender {
@@ -130,7 +137,7 @@ impl SmtpSender {
             host: settings.host.clone(),
             port: settings.port,
             encryption: settings.encryption,
-            tls: tls(settings)?,
+            tls: tls(settings, &senders.trust)?,
             login: login(settings, senders)?,
             envelope_from,
             timeouts: senders.timeouts,
@@ -242,10 +249,13 @@ impl fmt::Debug for SmtpSender {
     }
 }
 
-fn tls(settings: &SmtpSettings) -> EmailResult<Tls> {
+fn tls(settings: &SmtpSettings, trust: &TrustAnchors) -> EmailResult<Tls> {
     let parameters = || {
-        TlsParameters::builder(settings.host.clone())
-            .certificate_store(CertificateStore::WebpkiRoots)
+        trust
+            .apply(
+                TlsParameters::builder(settings.host.clone())
+                    .certificate_store(CertificateStore::WebpkiRoots),
+            )
             .build_rustls()
             .map_err(|err| EmailError::new(EmailErrorKind::Configuration, err))
     };
