@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::http::StatusCode;
-use kc_authn::{FlowProblem, StepProblem};
+use kc_authn::{ConfigErrorKind, FlowProblem, StepProblem};
 use kc_model::validation::{Refusals, Refused};
 use kc_model::{
     AdminResource, Alias, AuthenticationFlow, AuthenticationFlowId, EntityKind, FieldPath,
@@ -268,7 +268,19 @@ fn problem_error(found: &FlowProblem) -> Refused {
     let step = found.path.iter().fold(FieldPath::root(), |path, index| {
         path.at(field::STEPS).index(*index)
     });
-    let (member, refusal) = match found.problem {
+    let (member, refusal) = match &found.problem {
+        StepProblem::InvalidConfig(error) => {
+            let at = step.at(field::CONFIG).at(error.key());
+            return match error.kind() {
+                ConfigErrorKind::Missing => Refused::new(at, Invalid::Required),
+                _ => Refused::new(
+                    at,
+                    Invalid::Malformed {
+                        reason: error.to_string(),
+                    },
+                ),
+            };
+        }
         StepProblem::UnknownProvider => (field::PROVIDER, Refusal::UnknownProvider),
         StepProblem::FormAsStep => (field::PROVIDER, Refusal::FormAsStep),
         StepProblem::ConditionOutsideConditional => (field::PROVIDER, Refusal::ConditionOutside),

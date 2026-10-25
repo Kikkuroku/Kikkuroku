@@ -14,7 +14,7 @@ pub mod vocabulary;
 mod webauthn;
 
 pub use check::{FlowProblem, StepPath, StepProblem};
-pub use config::{ConfigEntries, ConfigError, ConfigErrorKind, StepConfig};
+pub use config::{ConfigEntries, ConfigError, ConfigErrorKind, StepConfig, check_config};
 pub use engine::{FlowContext, FlowEngine, FlowResult, Run};
 pub use error::{AuthError, AuthErrorKind, AuthResult};
 pub use form::Form;

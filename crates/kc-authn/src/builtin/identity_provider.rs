@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use kc_model::vocabulary::authenticator::config;
 use kc_model::{Alias, StringMap};
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Outcome, Redirect};
@@ -29,6 +29,10 @@ impl StepConfig for RedirectorConfig {
 
 #[async_trait]
 impl Authenticator for IdentityProviderRedirector {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<RedirectorConfig>(config)
+    }
+
     fn requires_user(&self) -> bool {
         false
     }

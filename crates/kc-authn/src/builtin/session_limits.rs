@@ -5,7 +5,7 @@ use kc_model::vocabulary::authenticator::{config, session_limit};
 use kc_model::{ClientId, MessageKey, SessionKind, StringMap};
 use kc_storage::{Page, SessionQuery};
 
-use crate::config::{ConfigEntries, ConfigError, StepConfig};
+use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Outcome};
@@ -58,6 +58,10 @@ impl StepConfig for SessionLimits {
 
 #[async_trait]
 impl Authenticator for UserSessionLimits {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<SessionLimits>(config)
+    }
+
     fn requires_user(&self) -> bool {
         true
     }

@@ -87,6 +87,35 @@ async fn flows_are_created_checked_and_replaced_keeping_step_ids() {
 }
 
 #[tokio::test]
+async fn step_configurations_are_checked_before_flows_are_stored() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let refused = harness
+        .post(
+            &flows(""),
+            &admin,
+            json!({"alias": "misconfigured", "steps": [
+                {"type": "authenticator", "requirement": "required", "provider": "deny-access-authenticator",
+                 "config": {"error_message": "not a message key"}},
+                {"type": "sub_flow", "requirement": "conditional", "name": "credential", "steps": [
+                    {"type": "authenticator", "requirement": "required", "provider": "conditional-credential"},
+                ]},
+                {"type": "authenticator", "requirement": "disabled", "provider": "deny-access-authenticator",
+                 "config": {"error_message": "not a message key"}},
+            ]}),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(
+        refused.fields(),
+        [
+            "steps[0].config.error_message",
+            "steps[1].steps[0].config.credentials"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn built_in_flows_are_copied_bound_and_kept() {
     let harness = Harness::new().await;
     let admin = harness.admin().await;
