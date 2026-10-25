@@ -11,9 +11,9 @@ use std::fmt;
 use kc_core::{Administration, RealmBlueprint};
 use kc_model::{Client, ClientScope, Realm, Role, RoleContainer, Violation};
 
-pub use self::contents::{Contents, UserContents};
+pub use self::contents::{Contents, UserContents, users_after};
 use self::keys::Keys;
-use super::document::{FormatVersion, RealmDocument, RoleDocument};
+use super::document::{FormatVersion, RealmDocument, RoleDocument, UserDocument};
 use crate::representation::RealmRepresentation;
 use crate::vocabulary::violation::{key, template};
 
@@ -161,6 +161,25 @@ pub fn export(
             |permission| permission.name.clone(),
         ),
     })
+}
+
+/// Writes users as documents, naming what they refer to by natural key as a realm's contents
+/// hold it; exports users page by page next to the realm's document.
+#[derive(Debug)]
+pub struct UserExporter {
+    keys: Keys,
+}
+
+impl UserExporter {
+    pub fn of(contents: &Contents) -> Self {
+        Self {
+            keys: Keys::of(contents),
+        }
+    }
+
+    pub fn document(&self, user: &UserContents) -> UserDocument {
+        self.keys.user(user)
+    }
 }
 
 /// The roles of `client` a document shows: all of them, or only the changed ones of a

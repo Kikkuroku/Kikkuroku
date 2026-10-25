@@ -27,6 +27,7 @@ use crate::transfer::snapshot::{display_path, group_paths};
 use crate::vocabulary::{document as member, separator};
 
 /// The natural keys of a realm's entities by id, and the documents built with them.
+#[derive(Debug)]
 pub(super) struct Keys {
     scopes: BTreeMap<ClientScopeId, ScopeName>,
     clients: BTreeMap<ClientId, ClientIdentifier>,

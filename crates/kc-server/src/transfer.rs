@@ -13,8 +13,8 @@ use kc_admin_api::AdminError;
 use kc_admin_api::Tenancy;
 use kc_admin_api::transfer::{
     DocumentError, DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportRun,
-    ImportStrategy, Pruning, RealmDocument, Run, TenantDocument, TenantImport, export_realm,
-    export_tenant, import_into, import_new, import_tenant,
+    ImportStrategy, Pruning, RealmDocument, Run, TenantDocument, TenantImport, USERS_PER_IMPORT,
+    export_realm, export_tenant, import_into, import_new, import_tenant,
 };
 use kc_broker::Presets;
 use kc_crypto::PasswordHashing;
@@ -50,6 +50,24 @@ pub struct ImportMode {
 }
 
 impl ImportMode {
+    /// How the user batches of a document are imported once its configuration is: into the
+    /// realm, never pruning, and skipping users the realm holds where the document's own
+    /// entities are overwritten (users are never overwritten).
+    fn for_users(self) -> Self {
+        let strategy = match self.strategy {
+            ImportStrategy::Overwrite => ImportStrategy::Skip,
+            kept => kept,
+        };
+        Self {
+            existing: Existing::Import(ImportPolicy {
+                strategy,
+                pruning: Pruning::Keep,
+            }),
+            strategy,
+            ..self
+        }
+    }
+
     /// What a startup import does: new realms take the document's entities over the blueprint's.
     fn at_startup(existing: ExistingRealms) -> Self {
         Self {
@@ -174,7 +192,10 @@ async fn tenant(store: &dyn Store, name: &str) -> Result<Tenant, TransferError> 
     found.ok_or_else(unknown)
 }
 
-/// Imports `document` into the tenant `tenant_name` in one transaction, as `mode` says.
+/// Imports `document` into the tenant `tenant_name` as `mode` says: in one transaction, or, with
+/// more than [`USERS_PER_IMPORT`] users, its configuration in one and then its users in batches
+/// of that size, each in its own; a failing batch stops the import and keeps the batches before
+/// it. A dry run plans everything in one transaction.
 pub async fn import_document(
     store: &dyn Store,
     tenant_name: &str,
@@ -184,8 +205,37 @@ pub async fn import_document(
     now: Timestamp,
 ) -> Result<Outcome, TransferError> {
     let tenant = tenant(store, tenant_name).await?;
+    if mode.run == Run::DryRun || document.users.len() <= USERS_PER_IMPORT {
+        return import_once(store, &tenant, document, mode, presets, now).await;
+    }
+    let (configuration, batches) = document.in_batches(USERS_PER_IMPORT);
+    let report = match import_once(store, &tenant, &configuration, mode, presets, now).await? {
+        Outcome::Imported(report) => report,
+        skipped @ Outcome::Skipped(_) => return Ok(skipped),
+    };
+    let tenant = &tenant;
+    stream::iter(batches.iter().map(Ok))
+        .try_fold(report, |report, batch| async move {
+            match import_once(store, tenant, batch, mode.for_users(), presets, now).await? {
+                Outcome::Imported(next) => Ok(report.followed_by(next)),
+                Outcome::Skipped(_) => Ok(report),
+            }
+        })
+        .await
+        .map(Outcome::Imported)
+}
+
+/// Imports `document` into `tenant` in one transaction, as `mode` says.
+async fn import_once(
+    store: &dyn Store,
+    tenant: &Tenant,
+    document: &RealmDocument,
+    mode: ImportMode,
+    presets: &Presets,
+    now: Timestamp,
+) -> Result<Outcome, TransferError> {
     let tx = store.begin(tenant.context()).await?;
-    let outcome = imported(tx.as_ref(), &tenant, document, mode, presets, now).await;
+    let outcome = imported(tx.as_ref(), tenant, document, mode, presets, now).await;
     match outcome {
         Ok((outcome, true)) => {
             tx.commit().await?;
@@ -202,8 +252,9 @@ pub async fn import_document(
     }
 }
 
-/// Imports the realms of `document`: into its tenant in one transaction, as `mode` says, when
-/// the tenant exists; otherwise creates the tenant with them.
+/// Imports the realms of `document`: into its tenant realm by realm, as `mode` says, when the
+/// tenant exists; otherwise creates the tenant with their configuration, then imports their
+/// users in batches.
 pub async fn import_tenant_document(
     store: &dyn Store,
     config: &ServerConfig,
@@ -216,41 +267,47 @@ pub async fn import_tenant_document(
     let system = store.begin_system().await?;
     let existing = system.tenants().get_by_name(&document.tenant.name).await?;
     system.rollback().await?;
-    let Some(tenant) = existing else {
-        if mode.run == Run::DryRun {
-            return Err(TransferError::DryRunOfNewTenant(name.to_owned()));
-        }
-        let import = TenantImport {
-            strategy: mode.strategy,
-            hashing: PasswordHashing::default(),
-            presets,
-            now,
-        };
-        let tenancy = crate::admin::tenancy(config);
-        let (_, report) = Box::pin(import_tenant(store, &tenancy, document, import)).await?;
-        return Ok(report.realms.into_iter().map(Outcome::Imported).collect());
-    };
-    let tx = store.begin(tenant.context()).await?;
-    let open = tx.as_ref();
-    let tenant = &tenant;
-    let outcomes = stream::iter(&document.realms)
-        .then(|realm| async move { imported(open, tenant, realm, mode, presets, now).await })
-        .try_collect::<Vec<_>>()
-        .await;
-    match outcomes {
-        Ok(outcomes) if outcomes.iter().any(|(_, changed)| *changed) => {
-            tx.commit().await?;
-            Ok(outcomes.into_iter().map(|(outcome, _)| outcome).collect())
-        }
-        Ok(outcomes) => {
-            tx.rollback().await?;
-            Ok(outcomes.into_iter().map(|(outcome, _)| outcome).collect())
-        }
-        Err(error) => {
-            tx.rollback().await?;
-            Err(error)
-        }
+    if existing.is_some() {
+        return stream::iter(document.realms.iter().map(Ok))
+            .and_then(|realm| import_document(store, name, realm, mode, presets, now))
+            .try_collect()
+            .await;
     }
+    if mode.run == Run::DryRun {
+        return Err(TransferError::DryRunOfNewTenant(name.to_owned()));
+    }
+    let (configurations, batches): (Vec<RealmDocument>, Vec<Vec<RealmDocument>>) = document
+        .realms
+        .iter()
+        .map(|realm| realm.in_batches(USERS_PER_IMPORT))
+        .unzip();
+    let configured = TenantDocument {
+        realms: configurations,
+        ..document.clone()
+    };
+    let import = TenantImport {
+        strategy: mode.strategy,
+        hashing: PasswordHashing::default(),
+        presets,
+        now,
+    };
+    let tenancy = crate::admin::tenancy(config);
+    let (tenant, report) = Box::pin(import_tenant(store, &tenancy, &configured, import)).await?;
+    let tenant = &tenant;
+    stream::iter(report.realms.into_iter().zip(batches).map(Ok))
+        .and_then(|(report, batches)| async move {
+            stream::iter(batches.iter().map(Ok))
+                .try_fold(report, |report, batch| async move {
+                    match import_once(store, tenant, batch, mode.for_users(), presets, now).await? {
+                        Outcome::Imported(next) => Ok(report.followed_by(next)),
+                        Outcome::Skipped(_) => Ok(report),
+                    }
+                })
+                .await
+                .map(Outcome::Imported)
+        })
+        .try_collect()
+        .await
 }
 
 /// What importing `document` does within `tx`, and whether it wrote anything.

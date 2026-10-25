@@ -3,6 +3,7 @@
 //! performs them with [`apply`] in the caller's transaction.
 
 mod apply;
+mod batch;
 mod document;
 mod export;
 mod format;
@@ -16,6 +17,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 pub use self::apply::{Target, apply};
+pub use self::batch::USERS_PER_IMPORT;
+pub(crate) use self::batch::{tenant_within_one_import, within_one_import};
 pub use self::document::{
     ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FederatedIdentityDocument,
     FormatVersion, GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword,
@@ -25,7 +28,8 @@ pub use self::document::{
     UserDocument,
 };
 pub use self::export::{
-    Contents, DanglingReference, ExportOptions, Secrets, UserContents, Users, export,
+    Contents, DanglingReference, ExportOptions, Secrets, UserContents, UserExporter, Users, export,
+    users_after,
 };
 pub use self::format::{DocumentError, DocumentFormat};
 pub use self::plan::{Entries, Entry, ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};

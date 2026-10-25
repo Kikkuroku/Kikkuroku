@@ -607,3 +607,33 @@ async fn documents_travel_in_yaml_too() {
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
     assert_eq!(refused.fields(), ["clients[0].enabled"]);
 }
+
+#[tokio::test]
+async fn users_export_in_pages_and_import_in_bounded_documents() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let created = harness.post(&imports(""), &admin, document()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+
+    let whole = harness.get(&shop("/document?users=true"), &admin).await;
+    let first = harness.get(&shop("/document/users?max=1"), &admin).await;
+    assert_eq!(first.status, StatusCode::OK, "{}", first.body);
+    assert_eq!(first.body["items"], json!([whole.body["users"][0]]));
+    let cursor = first.body["cursor"].as_str().unwrap();
+    let rest = harness
+        .get(
+            &shop(&format!("/document/users?max=5&cursor={cursor}")),
+            &admin,
+        )
+        .await;
+    assert_eq!(rest.body["items"], json!([whole.body["users"][1]]));
+    assert_eq!(rest.body.get("cursor"), None);
+
+    let many: Vec<Value> = (0..=kc_admin_api::transfer::USERS_PER_IMPORT)
+        .map(|index| json!({"username": format!("user{index}")}))
+        .collect();
+    let too_many = json!({"version": 1, "realm": {"name": "shop"}, "users": many});
+    let refused = harness.post(&shop("/imports"), &admin, too_many).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.fields(), ["users"]);
+}

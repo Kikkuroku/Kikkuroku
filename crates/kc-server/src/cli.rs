@@ -226,8 +226,8 @@ async fn run_command(
     extensions: Extensions,
 ) -> Result<(), BoxError> {
     match command {
-        Command::Serve => serve(config, extensions).await,
-        Command::Import(args) => import(config, args, &extensions.presets()).await,
+        Command::Serve => Box::pin(serve(config, extensions)).await,
+        Command::Import(args) => Box::pin(import(config, args, &extensions.presets())).await,
         Command::Export(args) => export(config, args).await,
         Command::Schema => print(&document_schema()).await,
     }

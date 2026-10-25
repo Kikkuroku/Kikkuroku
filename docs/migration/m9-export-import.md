@@ -46,6 +46,13 @@ hashes of client secrets (`{"secret": {"hash"}}`) and, with users, of passwords,
 the realm authenticates to identity providers with, in plain text, as the server needs them to
 call the provider. Every list is sorted by natural key, so documents diff well in git.
 
+Users are read from storage in pages of 500. For realms too large for one answer,
+`GET /admin/v1/realms/{realm}/document/users?max=&cursor=` (`?secrets=true` for password hashes)
+answers one page of the local users as the realm's document would show them, by username, with
+a cursor continuing after the last user read; a page may hold fewer users than `max`, as users
+of user storage are left out. Together with `GET …/document` (without `users`) it yields the
+whole document page by page.
+
 The blueprint's entities appear only once they differ from what a new realm gets: a changed
 `profile` scope, the default role with more composites, `realm-management` with a role added
 (and then only its changed or added roles). Such a document imports into a new realm with
@@ -187,10 +194,10 @@ name when exported).
 - Provisioning commits the tenant before its realms are filled; when filling fails, the tenant
   is deleted again, so a failed import leaves no tenant behind. Tenant imports have no dry run.
 - `kc-server export --tenant T` without `--realm` writes the tenant document;
-  `kc-server import --file F` without `--tenant` reads one: it creates the tenant as above, or,
-  when the tenant exists, imports each realm into it in one transaction as a realm document
-  import does (`--strategy`, `--prune`, `--dry-run`; existing realms are imported into, others
-  created).
+  `kc-server import --file F` without `--tenant` reads one: it creates the tenant as above with
+  the realms' configuration, then imports their users in batches (below); when the tenant
+  exists, it imports each realm into it as a realm document import does (`--strategy`,
+  `--prune`, `--dry-run`; existing realms are imported into, others created).
 
 ## Command line and startup import
 
@@ -203,7 +210,7 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
 - `kc-server import --tenant T --file F [--strategy fail|skip|overwrite] [--prune] [--dry-run]`
   creates the realm the document names from the blueprint, or imports into it when it exists,
   as the admin endpoints do, and prints the report. Both run against the configured storage,
-  next to running servers, in one transaction per document.
+  next to running servers, in one transaction per document, except for many users (below).
 - At startup, before serving, `import.directory` is read as one directory per tenant, named like
   the tenant, holding documents (`*.json`, `*.yaml` and `*.yml`, by name; entries starting with
   `.`, such as those of mounted volumes, are ignored; links are followed). New realms take the
@@ -214,9 +221,21 @@ and `start --import-realm` for the files in `data/import`, skipping realms that 
   imports and exports for the endpoints and the command line alike. Command line and startup
   imports record no admin events, as no admin acts.
 
+## Many users
+
+One import takes at most 500 users (`USERS_PER_IMPORT`): plain passwords are hashed while
+applying, and one transaction should stay short. The admin endpoints refuse larger documents at
+`users` (`realms[i].users` for tenant documents); clients import the document without users, then
+its users in documents of their own, `{"version": 1, "realm": {"name"}, "users": […]}`, with
+`fail` or `skip`. The command line and the startup import directory do that themselves: a
+document with more users is imported as its configuration in one transaction, then its users in
+batches of 500, each in its own transaction (users the realm holds are skipped where the import
+overwrites, as always). A failing batch stops the import and keeps the configuration and the
+batches before it; importing the document again with `skip` (or at the next start) goes on where
+it stopped. A dry run plans the whole document in one transaction.
+
 ## Not done yet
 
-Users exported and imported in pages, users' second factors, realm settings
-beyond `RealmRepresentation` (and the realm's default client scopes), flows, organizations (with
-their links to identity providers), and the compatibility profile's `partialImport` and
-`partial-export` on top of `imports` and `document`.
+Users' second factors, realm settings beyond `RealmRepresentation` (and the realm's default
+client scopes), flows, organizations (with their links to identity providers), and the
+compatibility profile's `partialImport` and `partial-export` on top of `imports` and `document`.

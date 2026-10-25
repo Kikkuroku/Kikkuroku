@@ -399,15 +399,12 @@ Needs: M8 (representations).
 - [x] Format: versioned YAML/JSON document per realm on M8's representations; references by
       natural keys (client id, role name, group path, scope name), never internal ids
 - [x] JSON Schema generated from the types (`schemars`), published with the docs
-- [ ] Export: configuration, optionally users (credential hashes, consents, links, memberships)
-      streamed in pages; secrets excluded unless explicitly requested — configuration, users
-      with password hashes, roles, memberships, linked accounts and consents, and secrets on
-      request are done; paging is not
+- [x] Export: configuration, optionally users (credential hashes, consents, links, memberships)
+      streamed in pages; secrets excluded unless explicitly requested
 - [x] Import planning (pure): parse → resolve references → plan of creates/updates/deletes;
       dry run prints the plan
-- [ ] Import apply: configuration in one transaction, users in batches; strategies fail / skip /
-      overwrite, optional prune (converge to the document) — one transaction with every
-      strategy and pruning of imported entities is done; users in batches are not
+- [x] Import apply: configuration in one transaction, users in batches; strategies fail / skip /
+      overwrite, optional prune (converge to the document)
 - [x] Startup import directory (idempotent) and `kc-server export|import` subcommands
 - [x] Admin endpoints: realm export, partial import with strategy
 - [x] Tenant export/import (all realms) for moving tenants between clusters
