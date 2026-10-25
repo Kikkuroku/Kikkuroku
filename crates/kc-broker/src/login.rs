@@ -109,6 +109,23 @@ pub fn take_pending_login(
     Ok((without(session, note::PENDING_LOGIN), pending))
 }
 
+/// `session` running the post broker login flow of `provider`.
+pub fn with_post_login(
+    session: AuthenticationSession,
+    provider: &Alias,
+) -> BrokerResult<AuthenticationSession> {
+    with_record(session, note::POST_LOGIN, provider)
+}
+
+/// The provider whose post broker login flow `session` runs.
+pub fn post_login(session: &AuthenticationSession) -> Option<Alias> {
+    record(session, note::POST_LOGIN)
+}
+
+pub fn without_post_login(session: AuthenticationSession) -> AuthenticationSession {
+    without(session, note::POST_LOGIN)
+}
+
 /// `session` signing the user in from `broker`.
 pub fn with_broker_session(
     session: AuthenticationSession,

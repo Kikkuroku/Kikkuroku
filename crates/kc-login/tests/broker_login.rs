@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::Utc;
 use kc_authn::vocabulary::field;
@@ -8,16 +9,18 @@ use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_broker::vocabulary::first_login::field as broker_field;
 use kc_broker::{Broker, Connectors, OidcConnector, endpoint_url, with_first_login_steps};
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
+use kc_crypto::otp::{hotp, totp_step};
+use kc_crypto::{KeyRing, PasswordHashing, from_base32, s256_challenge};
 use kc_login::vocabulary::link;
 use kc_login::{Browser, Login, LoginService, MailKind, Outcome};
-use kc_model::realm::{SmtpEncryption, SmtpSettings};
-use kc_model::vocabulary::attribute;
+use kc_model::realm::{OtpAlgorithm, OtpDigits, SmtpEncryption, SmtpSettings};
+use kc_model::vocabulary::{attribute, authenticator};
 use kc_model::{
-    Alias, AuthenticationSessionId, BrokerSession, Client, ClientId, Credential, CredentialData,
-    CredentialId, GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig,
-    OidcSettings, ProviderClientAuthentication, Realm, RealmId, Secret, Tenant, TenantId, User,
-    UserId,
+    Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationSessionId, BrokerSession,
+    Client, ClientId, Credential, CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId,
+    GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig, OidcSettings,
+    OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, Realm, RealmId, Requirement,
+    Secret, SubFlow, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -44,6 +47,20 @@ const OTHER_EMAIL: &str = "jane.doe@corp.example";
 const SMTP_HOST: &str = "smtp.example";
 const SMTP_PORT: u16 = 587;
 const SENDER: &str = "noreply@auth.example";
+const POST_LOGIN_FLOW: &str = "after-corp";
+const SECOND_FACTOR: &str = "second factor";
+const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
+const OTP_PERIOD: Duration = Duration::from_secs(30);
+
+fn otp_code() -> Form {
+    let code = hotp(
+        &from_base32(OTP_SECRET).unwrap(),
+        totp_step(Utc::now(), OTP_PERIOD),
+        OtpDigits::Six,
+        OtpAlgorithm::Sha1,
+    );
+    Form::new([(field::OTP.to_owned(), code)])
+}
 
 /// The claims of a user with a complete profile at the provider.
 fn complete(subject: &str, username: &str, email: &str) -> Value {
@@ -182,6 +199,83 @@ impl Fixture {
             .unwrap();
         tx.commit().await.unwrap();
         Self { realm, ..self }
+    }
+
+    /// The fixture whose provider has a post broker login flow asking for an OTP code from
+    /// users who have one.
+    async fn with_post_login_otp(self) -> Self {
+        let step = |requirement, provider: &str| {
+            FlowStep::authenticator(
+                FlowStepId::generate(),
+                requirement,
+                ProviderId::parse(provider).unwrap(),
+            )
+        };
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let flow = tx
+            .authentication_flows()
+            .create(
+                AuthenticationFlow::new(
+                    AuthenticationFlowId::generate(),
+                    self.realm.context(),
+                    Alias::parse(POST_LOGIN_FLOW).unwrap(),
+                    FlowKind::User,
+                )
+                .with_steps([FlowStep::sub_flow(
+                    FlowStepId::generate(),
+                    Requirement::Conditional,
+                    SubFlow::new(
+                        SECOND_FACTOR,
+                        [
+                            step(
+                                Requirement::Required,
+                                authenticator::CONDITIONAL_USER_CONFIGURED,
+                            ),
+                            step(Requirement::Required, authenticator::OTP_FORM),
+                        ],
+                    ),
+                )]),
+            )
+            .await
+            .unwrap();
+        let provider = tx
+            .identity_providers()
+            .get_by_alias(self.realm.context(), &ALIAS.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        tx.identity_providers()
+            .update(IdentityProvider {
+                post_broker_login_flow: Some(flow.id),
+                ..provider
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        self
+    }
+
+    async fn add_otp(&self, user: UserId) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        tx.credentials()
+            .create(Credential::new(
+                CredentialId::generate(),
+                self.realm.context(),
+                user,
+                CredentialData::Otp(OtpCredential {
+                    secret: Secret::new(OTP_SECRET),
+                    algorithm: OtpAlgorithm::Sha1,
+                    digits: OtpDigits::Six,
+                    mode: OtpMode::Totp {
+                        period: OTP_PERIOD,
+                        last_used_step: None,
+                    },
+                }),
+                Utc::now(),
+            ))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn answer(&self, jar: &Jar, session: AuthenticationSessionId, form: Form) -> Login {
@@ -659,4 +753,38 @@ async fn provider_errors_show_a_page() {
         shown.outcome,
         Outcome::Error(Message::IdentityProviderFailed)
     );
+}
+
+#[tokio::test]
+async fn post_broker_login_flows_check_users_the_provider_signed_in() {
+    let f = Fixture::new(upstream_user(complete("u-8", JANE, JANE_EMAIL)))
+        .await
+        .with_post_login_otp()
+        .await;
+    let (jar, answer) = f.at_provider("u-8").await;
+    let first = f.callback(&jar, &answer).await;
+    assert!(
+        code(&first).is_some(),
+        "users without a code generator pass, got {:?}",
+        first.outcome
+    );
+    let user = f.linked_user("u-8").await.unwrap();
+    f.add_otp(user).await;
+
+    let (jar, answer) = f.at_provider("u-8").await;
+    let asked = f.callback(&jar, &answer).await;
+    let Outcome::Page {
+        page: Page::Otp { .. },
+        session,
+    } = &asked.outcome
+    else {
+        panic!("the OTP page expected, got {:?}", asked.outcome)
+    };
+    let done = f.answer(&jar, *session, otp_code()).await;
+    assert!(
+        code(&done).is_some(),
+        "a code expected, got {:?}",
+        done.outcome
+    );
+    assert!(f.sessions_of(user).await.iter().all(Option::is_some));
 }

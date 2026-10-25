@@ -8,7 +8,7 @@ use kc_authn::{
     ActionsResult, AuthError, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
     Message, Notification, Page, Redirect, RequiredActions, Run,
 };
-use kc_broker::{Broker, broker_session, first_login};
+use kc_broker::{Broker, broker_session, first_login, post_login};
 use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
@@ -30,6 +30,7 @@ use kc_storage::TenantTransaction;
 use url::Url;
 
 use crate::action::ActionTokens;
+use crate::brokering::Brokering;
 use crate::consent;
 use crate::ending::{self, Ready};
 use crate::error::{LoginError, LoginResult};
@@ -714,11 +715,14 @@ impl LoginService {
             });
         }
         let login_flow = LoginFlow::of(&session);
-        let brokered = first_login(&session);
-        let flow = match &brokered {
-            Some(first) => {
+        let brokering = Brokering::of(&session);
+        let flow = match &brokering {
+            Some(Brokering::FirstLogin(first)) => {
                 self.first_broker_login_flow(browser, &first.identity.provider)
                     .await?
+            }
+            Some(Brokering::PostLogin(provider)) => {
+                self.post_broker_login_flow(browser, provider).await?
             }
             None => self.flow(browser, ctx.client, login_flow).await?,
         };
@@ -726,23 +730,15 @@ impl LoginService {
             session,
             result,
             notifications,
-        } = self.engine.run(ctx, &flow, session, answer).await?;
-        match (result, brokered) {
-            (FlowResult::Authenticated(user), Some(started)) => {
-                let first = first_login(&session).unwrap_or(started);
-                match Box::pin(
-                    self.complete_first_login(browser, ctx.client, session, &first, user),
-                )
-                .await?
-                {
-                    Ok((session, user)) => Ok(Ok(Identified {
-                        session,
-                        user,
-                        answer: None,
-                        event: None,
-                    })),
-                    Err(login) => Ok(Err(login)),
-                }
+        } = match brokering {
+            Some(Brokering::PostLogin(_)) => {
+                self.engine.confirm(ctx, &flow, session, answer).await?
+            }
+            _ => self.engine.run(ctx, &flow, session, answer).await?,
+        };
+        match (result, brokering) {
+            (FlowResult::Authenticated(user), Some(brokering)) => {
+                Box::pin(self.brokered(browser, ctx, session, brokering, user)).await
             }
             (FlowResult::Authenticated(user), None) => {
                 let levels = self.levels(&flow)?;
@@ -788,6 +784,41 @@ impl LoginService {
                 .fail(browser, ctx.client, session, failure)
                 .await
                 .map(Err),
+        }
+    }
+
+    /// The user a brokering flow identified, once the flow's work is completed; a post broker
+    /// login flow may follow the first broker login.
+    async fn brokered(
+        &self,
+        browser: Browser<'_>,
+        ctx: FlowContext<'_>,
+        session: AuthenticationSession,
+        brokering: Brokering,
+        user: User,
+    ) -> LoginResult<Result<Identified, Login>> {
+        let completed = match brokering {
+            Brokering::FirstLogin(started) => {
+                let first = first_login(&session).unwrap_or(*started);
+                self.complete_first_login(browser, ctx.client, session, &first, user)
+                    .await?
+            }
+            Brokering::PostLogin(_) => {
+                self.complete_post_login(browser, ctx.client, session, user)
+                    .await?
+            }
+        };
+        match completed {
+            Ok((session, _)) if post_login(&session).is_some() => {
+                Box::pin(self.identify(browser, ctx, session, None)).await
+            }
+            Ok((session, user)) => Ok(Ok(Identified {
+                session,
+                user,
+                answer: None,
+                event: None,
+            })),
+            Err(login) => Ok(Err(login)),
         }
     }
 
@@ -898,7 +929,7 @@ impl LoginService {
     }
 
     /// Ends the login with `failure`, recorded as a failed login.
-    async fn fail(
+    pub(crate) async fn fail(
         &self,
         browser: Browser<'_>,
         client: &Client,

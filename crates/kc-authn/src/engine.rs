@@ -228,6 +228,8 @@ enum Pause {
 enum Level {
     Succeeded,
     Unsuccessful,
+    /// No step applied: every required one was skipped, and there are no alternatives.
+    Skipped,
     Paused(Pause),
     Failed(Failure),
     /// A step started the flow over.
@@ -262,6 +264,32 @@ impl FlowEngine {
         session: AuthenticationSession,
         answer: Option<Form>,
     ) -> AuthResult<Run> {
+        self.execute(ctx, flow, session, answer, Purpose::Authenticate)
+            .await
+    }
+
+    /// Runs `flow` for the user `session` names, who signed in already (e.g. through an
+    /// identity provider), as [`FlowEngine::run`] does; a flow none of whose steps applied lets
+    /// the user through.
+    pub async fn confirm(
+        &self,
+        ctx: FlowContext<'_>,
+        flow: &AuthenticationFlow,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+    ) -> AuthResult<Run> {
+        self.execute(ctx, flow, session, answer, Purpose::Confirm)
+            .await
+    }
+
+    async fn execute(
+        &self,
+        ctx: FlowContext<'_>,
+        flow: &AuthenticationFlow,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+        purpose: Purpose,
+    ) -> AuthResult<Run> {
         let user = match session.user_id {
             Some(id) => ctx.tx.users().get(ctx.realm.context(), id).await?,
             None => None,
@@ -277,16 +305,20 @@ impl FlowEngine {
             (state, Level::Restart) => self.level(scope, &flow.steps, state.restarted()).await?,
             ran => ran,
         };
-        let result = match level {
-            Level::Succeeded => state.user.clone().map_or(
-                FlowResult::Failed(Failure::UnknownUser),
-                FlowResult::Authenticated,
-            ),
-            Level::Unsuccessful => FlowResult::Failed(Failure::NotAuthenticated),
-            Level::Paused(Pause::Page(page)) => FlowResult::Challenge(page),
-            Level::Paused(Pause::Redirect(redirect)) => FlowResult::Redirect(redirect),
-            Level::Failed(failure) => FlowResult::Failed(failure),
-            Level::Restart => {
+        let result = match (level, purpose) {
+            (Level::Succeeded, _) | (Level::Skipped, Purpose::Confirm) => {
+                state.user.clone().map_or(
+                    FlowResult::Failed(Failure::UnknownUser),
+                    FlowResult::Authenticated,
+                )
+            }
+            (Level::Unsuccessful | Level::Skipped, _) => {
+                FlowResult::Failed(Failure::NotAuthenticated)
+            }
+            (Level::Paused(Pause::Page(page)), _) => FlowResult::Challenge(page),
+            (Level::Paused(Pause::Redirect(redirect)), _) => FlowResult::Redirect(redirect),
+            (Level::Failed(failure), _) => FlowResult::Failed(failure),
+            (Level::Restart, _) => {
                 return Err(AuthError::new(AuthErrorKind::Internal, RESTARTED_TWICE));
             }
         };
@@ -311,13 +343,15 @@ impl FlowEngine {
                 .any(|step| self.is_alternative(step) && state.satisfied(step))
             {
                 Ok((state, Level::Succeeded))
+            } else if !steps.iter().any(|step| self.is_alternative(step)) {
+                Ok((state, Level::Skipped))
             } else {
                 self.alternatives(ctx, steps, steps, state).await
             }
         })
     }
 
-    /// A level whose required steps were all skipped is not successful.
+    /// A level whose required steps were all skipped is skipped as a whole.
     fn required<'a>(
         &'a self,
         ctx: Scope<'a>,
@@ -331,7 +365,7 @@ impl FlowEngine {
                 let level = if ran_any {
                     Level::Succeeded
                 } else {
-                    Level::Unsuccessful
+                    Level::Skipped
                 };
                 return Ok((state, level));
             };
@@ -420,7 +454,7 @@ impl FlowEngine {
                             .with_status(step, StepStatus::Success),
                         Next::Continue,
                     ),
-                    Level::Unsuccessful => {
+                    Level::Unsuccessful | Level::Skipped => {
                         (state.with_status(step, StepStatus::Failed), Next::Continue)
                     }
                     Level::Paused(pause) => (
@@ -782,6 +816,15 @@ fn challenged(state: State, step: &FlowStep, page: Page) -> (State, Next) {
             .waiting_at(Some(step)),
         Next::Paused(Pause::Page(page)),
     )
+}
+
+/// Why a flow runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// To find out who the user is.
+    Authenticate,
+    /// To check more about a user who signed in already.
+    Confirm,
 }
 
 /// What a run works with: the caller's context and the flow it runs.

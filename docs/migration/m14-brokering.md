@@ -19,6 +19,7 @@
 | `idp-email-verification`, `IdpVerifyAccountLinkActionToken`, `login-idp-link-email.ftl`, e-mail `identity-provider-link` | `EmailVerification`: `Page::LinkEmailSent` and `Notification::LinkAccount`, once per login; the `idp-verify-account+jwt` action link (lifespan `idp-verify-account-via-email`) works only for the login it was sent from, verifies the address and resumes the login; e-mail `link-account`, event `send_identity_provider_link`. Passes when the account has no address or the realm no mail settings |
 | `idp-username-password-form` | the `auth-password-form` (with conditional OTP) for the user `idp-confirm-link` identified |
 | `idp-detect-existing-broker-user`, `idp-confirm-override-link` | not ported |
+| post broker login flow (`postBrokerLoginFlowAlias`), run after every login through the provider | `post_broker_login_flow`: after the provider signed a user in (an existing link, or once the first broker login ended), the flow runs for that user (`FlowEngine::confirm`): a flow none of whose steps applied lets them through, e.g. a conditional OTP sub-flow for users without a code generator; a step that fails ends the login, and a flow that identifies another user fails. Session note `broker-post-login` |
 | `IdentityBrokerState` (`random.tabId.clientId` in `state`) | `LoginState`: `{authentication session id}.{random secret}`; the session keeps only the secret's hash, with `nonce` and PKCE verifier |
 | `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
 | `kc_idp_hint` client note | `AuthorizationRequest::idp_hint` |
@@ -93,7 +94,7 @@
 A preset for Apple (it answers by `form_post`, and its client secret is a JWT signed with a key
 from Apple); Microsoft's `mail` is the only e-mail read (Keycloak falls back to
 `userPrincipalName`); private e-mail addresses of GitHub users (`/user/emails`); SAML (M19); provider icons and
-organization-aware buttons (M15); the post broker login flow; `idp-detect-existing-broker-user`
+organization-aware buttons (M15); `idp-detect-existing-broker-user`
 and `idp-confirm-override-link`; stored brokered tokens; brokered logout in
 both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
 claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;
