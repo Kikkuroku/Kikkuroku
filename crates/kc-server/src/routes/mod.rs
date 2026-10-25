@@ -2,6 +2,7 @@ mod cookies;
 pub(crate) mod cors;
 mod csp;
 pub(crate) mod domains;
+mod locale;
 pub(crate) mod login;
 pub(crate) mod logout;
 pub(crate) mod mail;

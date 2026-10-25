@@ -33,6 +33,7 @@ use url::form_urlencoded;
 
 use super::cookies::{BrowserCookies, CookieScope};
 use super::cors::with_headers;
+use super::locale::negotiate_locale;
 use super::{csp, mail};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
@@ -44,13 +45,6 @@ use crate::state::AppState;
 mod content {
     pub(super) const HTML: &str = "text/html; charset=utf-8";
     pub(super) const NO_STORE: &str = "no-store";
-}
-
-/// `Accept-Language` syntax.
-mod accept_language {
-    pub(super) const ENTRY: char = ',';
-    pub(super) const PARAMETERS: char = ';';
-    pub(super) const SUBTAG: char = '-';
 }
 
 /// What rendering and cookies need about the realm.
@@ -804,33 +798,6 @@ pub(super) async fn texts(
         .map(|texts| texts.texts)
         .unwrap_or_default();
     Ok(Texts { locale, texts })
-}
-
-/// The language of the first `preferred` locale, else of the first `Accept-Language` entry,
-/// that the realm supports (or, without realm localization, the theme has texts for); else the
-/// realm's default.
-fn negotiate_locale(
-    preferred: &[Locale],
-    accept: Option<&str>,
-    realm: &Realm,
-    theme: &[&str],
-) -> Locale {
-    let supported = |locale: &Locale| match &realm.localization {
-        Some(localization) => localization.supports(locale),
-        None => theme.contains(&locale.as_str()),
-    };
-    let accepted = accept
-        .into_iter()
-        .flat_map(|value| value.split(accept_language::ENTRY))
-        .filter_map(|entry| entry.split(accept_language::PARAMETERS).next());
-    preferred
-        .iter()
-        .map(Locale::as_str)
-        .chain(accepted)
-        .filter_map(|tag| tag.trim().split(accept_language::SUBTAG).next())
-        .filter_map(|language| Locale::parse(&language.to_ascii_lowercase()).ok())
-        .find(supported)
-        .unwrap_or_else(|| mail::realm_locale(realm))
 }
 
 /// `view` as an HTML response with `status` and the page headers: only the page's own inline
