@@ -9,7 +9,7 @@ use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
-use crate::vocabulary::field;
+use crate::vocabulary::{field, label};
 
 /// One of the user's unused recovery codes; each code works once. Using the last one removes
 /// the credential and asks the user to set up new codes.
@@ -34,6 +34,10 @@ impl Authenticator for RecoveryCodeForm {
 
     fn credential_kind(&self) -> Option<CredentialKind> {
         Some(CredentialKind::RecoveryCodes)
+    }
+
+    fn label(&self) -> Option<&'static str> {
+        Some(label::RECOVERY_CODE)
     }
 
     async fn authenticate(&self, _: &StepContext<'_>) -> AuthResult<Outcome> {

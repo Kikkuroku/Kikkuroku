@@ -93,6 +93,8 @@ pub struct Links<'a> {
     pub cancellable: bool,
     /// The page knows the user and offers to start the login over.
     pub restart: bool,
+    /// The page shows one of several ways to authenticate and offers the others.
+    pub another_way: bool,
     /// The page in each locale the realm offers; empty unless it offers several.
     pub locales: &'a [LocaleLink<'a>],
 }
@@ -155,7 +157,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 35] = [
+const TEMPLATES: [(&str, &str); 36] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -230,6 +232,10 @@ const TEMPLATES: [(&str, &str); 35] = [
     (
         template::SELECT_ORGANIZATION,
         include_str!("../templates/select-organization.html"),
+    ),
+    (
+        template::SELECT_AUTHENTICATOR,
+        include_str!("../templates/select-authenticator.html"),
     ),
     (template::DEVICE, include_str!("../templates/device.html")),
     (
@@ -467,6 +473,7 @@ fn template_of(page: &Page) -> &'static str {
         Page::UpdateProfile { .. } => template::UPDATE_PROFILE,
         Page::JoinOrganization { .. } => template::JOIN_ORGANIZATION,
         Page::SelectOrganization { .. } => template::SELECT_ORGANIZATION,
+        Page::SelectAuthenticator { .. } => template::SELECT_AUTHENTICATOR,
         Page::Register { .. } => template::REGISTER,
         Page::ResetCredentials { .. } => template::RESET_CREDENTIALS,
         Page::EmailSent => template::EMAIL_SENT,

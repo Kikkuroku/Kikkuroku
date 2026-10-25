@@ -2,7 +2,8 @@ use std::borrow::Cow;
 use std::iter;
 
 use kc_authn::{
-    CredentialChoice, Duplicate, FormError, FormField, Message, OrganizationChoice, Page,
+    AuthenticatorChoice, CredentialChoice, Duplicate, FormError, FormField, Message,
+    OrganizationChoice, Page,
 };
 use kc_core::PolicyViolation;
 use kc_model::{CredentialKind, Secret, StringMap, Violation};
@@ -67,6 +68,9 @@ pub(crate) enum PageModel<'a> {
     SelectOrganization {
         organizations: Vec<OrganizationModel<'a>>,
     },
+    SelectAuthenticator {
+        options: Vec<AuthenticatorModel>,
+    },
     Problem {
         message: &'a str,
     },
@@ -102,6 +106,22 @@ pub(crate) enum PageModel<'a> {
     Confirm {
         key: &'a str,
     },
+}
+
+/// A way to authenticate the user may choose.
+#[derive(Debug, Serialize)]
+pub(crate) struct AuthenticatorModel {
+    step: String,
+    label: &'static str,
+}
+
+impl AuthenticatorModel {
+    fn of(choice: &AuthenticatorChoice) -> Self {
+        Self {
+            step: choice.step.to_string(),
+            label: choice.label,
+        }
+    }
 }
 
 /// A credential the user may choose.
@@ -249,6 +269,9 @@ impl<'a> PageModel<'a> {
             },
             Page::Consent { client, scopes } => Self::Consent { client, scopes },
             Page::JoinOrganization { organization } => Self::JoinOrganization { organization },
+            Page::SelectAuthenticator { options } => Self::SelectAuthenticator {
+                options: options.iter().map(AuthenticatorModel::of).collect(),
+            },
             Page::SelectOrganization { organizations } => Self::SelectOrganization {
                 organizations: organizations.iter().map(OrganizationModel::of).collect(),
             },

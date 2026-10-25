@@ -10,7 +10,7 @@ use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{CredentialChoice, Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
-use crate::vocabulary::field;
+use crate::vocabulary::{field, label};
 
 /// A one-time code from one of the user's OTP credentials.
 #[derive(Debug, Clone, Copy, Default)]
@@ -32,6 +32,10 @@ impl Authenticator for OtpForm {
 
     fn credential_kind(&self) -> Option<CredentialKind> {
         Some(CredentialKind::Otp)
+    }
+
+    fn label(&self) -> Option<&'static str> {
+        Some(label::OTP)
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {

@@ -13,7 +13,7 @@ use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
-use crate::vocabulary::{field, note};
+use crate::vocabulary::{field, label, note};
 use crate::webauthn::{Role, Verifier, answers_ceremony};
 
 /// Asks who is signing in, pre-filled with the client's `login_hint`; skipped when an earlier
@@ -101,6 +101,10 @@ impl Authenticator for PasswordForm {
 
     fn credential_kind(&self) -> Option<CredentialKind> {
         Some(CredentialKind::Password)
+    }
+
+    fn label(&self) -> Option<&'static str> {
+        Some(label::PASSWORD)
     }
 
     async fn configured_for(&self, ctx: &StepContext<'_>, user: &User) -> AuthResult<bool> {

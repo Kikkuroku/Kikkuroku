@@ -161,6 +161,9 @@ pub struct Login {
     pub cancellable: bool,
     /// The page knows the user and offers to start the login over, e.g. as someone else.
     pub restartable: bool,
+    /// The page shows one of several ways to authenticate and offers the others
+    /// (`try_another_way`).
+    pub another_way: bool,
     /// The locales the page prefers, most preferred first: the one the user picked during the
     /// login, their profile's, then those the client asked for (`ui_locales`).
     pub locales: Vec<Locale>,
@@ -185,9 +188,19 @@ impl Login {
             mails: Vec::new(),
             cancellable: false,
             restartable: false,
+            another_way: false,
             locales: Vec::new(),
             flow: None,
             logged_out: LoggedOut::default(),
+        }
+    }
+
+    /// The login whose page offers the other ways to authenticate when `another_way`.
+    #[must_use]
+    fn offering_another_way(self, another_way: bool) -> Self {
+        Self {
+            another_way,
+            ..self
         }
     }
 
@@ -649,6 +662,7 @@ impl LoginService {
             mails: Vec::new(),
             cancellable: false,
             restartable: false,
+            another_way: false,
             locales: Vec::new(),
             flow: None,
             logged_out: LoggedOut::default(),
@@ -1030,6 +1044,7 @@ impl LoginService {
             notifications,
             events,
             ending,
+            another_way,
         } = match brokering {
             Some(Brokering::PostLogin(_)) => {
                 self.engine.confirm(ctx, &flow, session, answer).await?
@@ -1051,6 +1066,7 @@ impl LoginService {
                 (FlowResult::Challenge(page), _) => self
                     .show(browser, ctx.client, session, page, notifications)
                     .await
+                    .map(|login| login.offering_another_way(another_way))
                     .map(Err),
                 (FlowResult::Redirect(Redirect::IdentityProvider(alias)), _) => {
                     Box::pin(self.redirect_to_provider(browser, ctx.client, session, &alias))
@@ -1316,6 +1332,7 @@ impl LoginService {
         Ok(Login {
             cancellable: requested_action_shown(&session),
             restartable: restartable(&session),
+            another_way: false,
             locales: preferred_locales(browser, &session).await?,
             flow: Some(LoginFlow::of(&session)),
             ..Login::shown(Outcome::Page {
@@ -1383,6 +1400,7 @@ impl LoginService {
             mails: Vec::new(),
             cancellable: false,
             restartable: false,
+            another_way: false,
             locales: Vec::new(),
             flow: None,
             logged_out: LoggedOut::default(),

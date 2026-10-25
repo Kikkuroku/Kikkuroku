@@ -78,6 +78,12 @@ pub trait Authenticator: Send + Sync {
         None
     }
 
+    /// The message key naming the step among the ways to authenticate users may choose from
+    /// ("try another way"); steps without one are not offered.
+    fn label(&self) -> Option<&'static str> {
+        None
+    }
+
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome>;
 
     /// Handles the answer to the page `authenticate` showed.

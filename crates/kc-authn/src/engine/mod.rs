@@ -19,6 +19,10 @@ use crate::provider::{Authenticator, FormPage, LoginRequest, Provider, Registry,
 use crate::required_action::ActionEvent;
 use crate::vocabulary::note;
 
+mod another_way;
+
+use another_way::Choice;
+
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// What a flow runs against.
@@ -61,6 +65,9 @@ pub struct Run {
     /// The sessions the steps end, e.g. to keep within a session limit; the login ends them
     /// and tells their clients.
     pub ending: Vec<UserSessionId>,
+    /// The page shows one of several ways to authenticate; answering with `try_another_way`
+    /// lists the others.
+    pub another_way: bool,
 }
 
 /// Interprets flows the way Keycloak does: required and conditional steps all have to succeed;
@@ -325,6 +332,19 @@ impl FlowEngine {
             ending: Vec::new(),
         };
         let scope = Scope { outer: ctx, flow };
+        let state = match self.another_way(scope, state).await? {
+            Choice::Continue(state) => state,
+            Choice::Listed(state, options) => {
+                return Ok(Run {
+                    session: state.session,
+                    result: FlowResult::Challenge(Page::SelectAuthenticator { options }),
+                    notifications: state.notifications,
+                    events: state.events,
+                    ending: state.ending,
+                    another_way: false,
+                });
+            }
+        };
         let (state, level) = match self.level(scope, &flow.steps, state).await? {
             (state, Level::Restart) => self.level(scope, &flow.steps, state.restarted()).await?,
             ran => ran,
@@ -346,12 +366,15 @@ impl FlowEngine {
                 return Err(AuthError::new(AuthErrorKind::Internal, RESTARTED_TWICE));
             }
         };
+        let another_way = matches!(result, FlowResult::Challenge(_))
+            && !self.options(scope, &state).await?.is_empty();
         Ok(Run {
             session: state.session,
             result,
             notifications: state.notifications,
             events: state.events,
             ending: state.ending,
+            another_way,
         })
     }
 
@@ -372,7 +395,11 @@ impl FlowEngine {
             } else if !steps.iter().any(|step| self.is_alternative(step)) {
                 Ok((state, Level::Skipped))
             } else {
-                self.alternatives(ctx, steps, steps, state).await
+                let alternatives = Self::chosen_first(
+                    steps.iter().filter(|step| self.is_alternative(step)),
+                    state.session.progress.chosen,
+                );
+                self.alternatives(ctx, steps, alternatives, state).await
             }
         })
     }
@@ -420,19 +447,20 @@ impl FlowEngine {
         })
     }
 
+    /// Tries `remaining`, alternatives among `siblings`, in turn until one succeeds or shows a
+    /// page.
     fn alternatives<'a>(
         &'a self,
         ctx: Scope<'a>,
         siblings: &'a [FlowStep],
-        remaining: &'a [FlowStep],
+        remaining: Vec<&'a FlowStep>,
         state: State,
     ) -> BoxFuture<'a, AuthResult<(State, Level)>> {
         Box::pin(async move {
-            let Some(index) = remaining.iter().position(|step| self.is_alternative(step)) else {
+            let Some((step, rest)) = remaining.split_first() else {
                 return Ok((state, Level::Unsuccessful));
             };
-            let step = &remaining[index];
-            let rest = &remaining[index + 1..];
+            let (step, rest) = (*step, rest.to_vec());
             match self.step(ctx, siblings, step, state).await? {
                 (state, Next::Paused(pause)) => Ok((state, Level::Paused(pause))),
                 (state, Next::Restart) => Ok((state, Level::Restart)),

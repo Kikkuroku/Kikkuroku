@@ -764,6 +764,7 @@ impl FlowLinks {
             identity_providers: buttons,
             cancellable: login.cancellable,
             restart: login.restartable,
+            another_way: login.another_way,
         }
     }
 }
