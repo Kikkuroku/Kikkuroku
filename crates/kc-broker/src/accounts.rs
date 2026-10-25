@@ -1,80 +1,38 @@
-use std::collections::BTreeSet;
-
-use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{FederatedIdentity, Realm, User, UserId, Username};
-use kc_storage::{ErrorKind, TenantTransaction};
+use kc_model::{FederatedIdentity, Realm, User};
+use kc_storage::TenantTransaction;
 
 use crate::error::BrokerResult;
-use crate::first_login::Candidates;
 use crate::identity::BrokeredIdentity;
 use crate::mapper::MappedUser;
 
-/// The accounts the identity may belong to, read from storage.
-pub(crate) async fn candidates(
+/// The user the identity is linked to.
+pub(crate) async fn linked(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     identity: &BrokeredIdentity,
-    mapped: &MappedUser,
-    username: Option<&Username>,
-) -> BrokerResult<Candidates> {
+) -> BrokerResult<Option<User>> {
     let context = realm.context();
-    let linked = match tx
+    match tx
         .federated_identities()
         .get_by_subject(context, &identity.provider, &identity.subject)
         .await?
     {
-        Some(link) => tx.users().get(context, link.user_id).await?,
-        None => None,
-    };
-    let same_email = match &mapped.email {
-        Some(email) => match tx.users().get_by_email(context, email).await {
-            Ok(user) => user,
-            Err(err) if err.kind() == ErrorKind::Duplicate => None,
-            Err(err) => return Err(err.into()),
-        },
-        None => None,
-    };
-    let same_username = match username {
-        Some(username) => tx.users().get_by_username(context, username).await?,
-        None => None,
-    };
-    let linked_elsewhere = linked_to_provider(
-        tx,
-        realm,
-        identity,
-        [&same_email, &same_username].into_iter().flatten(),
-    )
-    .await?;
-    Ok(Candidates {
-        linked,
-        same_email,
-        same_username,
-        linked_elsewhere,
-    })
+        Some(link) => Ok(tx.users().get(context, link.user_id).await?),
+        None => Ok(None),
+    }
 }
 
-/// Those of `users` linked to another identity of the identity's provider.
-async fn linked_to_provider<'a>(
+/// The identity of the provider `identity` comes from that `user` is linked to.
+pub(crate) async fn link_of(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     identity: &BrokeredIdentity,
-    users: impl IntoIterator<Item = &'a User>,
-) -> BrokerResult<BTreeSet<UserId>> {
-    let ids: BTreeSet<UserId> = users.into_iter().map(|user| user.id).collect();
-    stream::iter(ids)
-        .then(|id| async move {
-            tx.federated_identities()
-                .get(realm.context(), id, &identity.provider)
-                .await
-                .map(|link| {
-                    link.filter(|link| link.subject != identity.subject)
-                        .map(|_| id)
-                })
-        })
-        .try_filter_map(|id| async move { Ok(id) })
-        .try_collect()
-        .await
-        .map_err(Into::into)
+    user: &User,
+) -> BrokerResult<Option<FederatedIdentity>> {
+    Ok(tx
+        .federated_identities()
+        .get(realm.context(), user.id, &identity.provider)
+        .await?)
 }
 
 /// Stores `user` as a member of the realm's default groups, with the mapped roles, linked to

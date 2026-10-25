@@ -138,6 +138,45 @@ fn organization_invitations_name_the_organization() {
     assert!(polish.text.contains("Link wygaśnie za 12 godzin."));
 }
 
+const PROVIDER: &str = "Corp <SSO>";
+const LINK_ACCOUNT_SUBJECT: &str = "Link your Corp <SSO> account";
+const LINK_ACCOUNT_BODY: &str =
+    "Someone wants to link your main account with your Corp <SSO> account.";
+const POLISH_LINK_ACCOUNT_SUBJECT: &str = "Połącz konto Corp <SSO>";
+const ESCAPED_LINK_ACCOUNT_BODY: &str = "your Corp &lt;SSO&gt; account";
+const ENGLISH: &str = "en";
+const POLISH: &str = "pl";
+
+#[test]
+fn account_link_emails_name_the_provider() {
+    let link = Url::parse(LINK).unwrap();
+    let render_in = |locale| {
+        render(
+            Notice::LinkAccount {
+                provider: PROVIDER,
+                link: &link,
+                lifespan: minutes(5),
+            },
+            locale,
+        )
+    };
+
+    let english = render_in(ENGLISH);
+    assert_eq!(english.subject.as_str(), LINK_ACCOUNT_SUBJECT);
+    assert!(english.text.contains(LINK_ACCOUNT_BODY));
+    assert!(english.text.contains(LINK));
+    assert!(english.html.contains(ESCAPED_LINK_ACCOUNT_BODY));
+    assert!(
+        english
+            .html
+            .contains(&format!(r#"<a href="{ESCAPED_LINK}""#))
+    );
+    assert_eq!(
+        render_in(POLISH).subject.as_str(),
+        POLISH_LINK_ACCOUNT_SUBJECT
+    );
+}
+
 #[test]
 fn realm_names_are_escaped_in_html_only() {
     let realm = Realm {

@@ -31,10 +31,7 @@ impl AuthError {
         self.kind
     }
 
-    pub(crate) fn new(
-        kind: AuthErrorKind,
-        source: impl Into<Box<dyn Error + Send + Sync>>,
-    ) -> Self {
+    pub fn new(kind: AuthErrorKind, source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         Self {
             kind,
             source: source.into(),

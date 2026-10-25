@@ -1891,6 +1891,7 @@ dependencies = [
  "data-encoding",
  "futures",
  "http-body-util",
+ "kc-authn",
  "kc-broker",
  "kc-core",
  "kc-crypto",

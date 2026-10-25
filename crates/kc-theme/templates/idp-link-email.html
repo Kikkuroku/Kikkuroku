@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ msg.emailLinkIdpTitle | fill([page.provider]) }}</h2>
+<p>{{ msg.emailLinkIdpInstruction | fill([page.provider, page.address]) }}</p>
+{% endblock %}

@@ -2,11 +2,12 @@ use std::collections::BTreeSet;
 
 use kc_model::vocabulary::attribute;
 use kc_model::{AttributeName, Attributes, Email, RoleId, User};
+use serde::{Deserialize, Serialize};
 
 use crate::identity::BrokeredIdentity;
 
 /// What a brokered user's account gets: profile fields, attributes and roles.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MappedUser {
     pub username: Option<String>,
     pub email: Option<Email>,
@@ -42,6 +43,22 @@ impl MappedUser {
             first_name: user.first_name.clone(),
             last_name: user.last_name.clone(),
             ..Self::default()
+        }
+    }
+
+    /// The values of the attribute `name`, the profile attributes included.
+    pub fn values(&self, name: &str) -> Vec<String> {
+        let field = |value: Option<&String>| value.cloned().into_iter().collect();
+        match name {
+            attribute::USERNAME => field(self.username.as_ref()),
+            attribute::EMAIL => self
+                .email
+                .iter()
+                .map(|email| email.as_str().to_owned())
+                .collect(),
+            attribute::FIRST_NAME => field(self.first_name.as_ref()),
+            attribute::LAST_NAME => field(self.last_name.as_ref()),
+            _ => self.attributes.get(name).cloned().unwrap_or_default(),
         }
     }
 

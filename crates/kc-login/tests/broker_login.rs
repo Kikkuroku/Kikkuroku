@@ -3,16 +3,21 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use kc_authn::vocabulary::field;
-use kc_authn::{Form, Message, Page};
+use kc_authn::{Duplicate, Form, FormError, Message, Page};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
-use kc_broker::{Broker, Connectors, OidcConnector, endpoint_url};
+use kc_broker::vocabulary::first_login::field as broker_field;
+use kc_broker::{Broker, Connectors, OidcConnector, endpoint_url, with_first_login_steps};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
-use kc_login::{Browser, Login, LoginService, Outcome};
+use kc_login::vocabulary::link;
+use kc_login::{Browser, Login, LoginService, MailKind, Outcome};
+use kc_model::realm::{SmtpEncryption, SmtpSettings};
+use kc_model::vocabulary::attribute;
 use kc_model::{
-    Alias, BrokerSession, Client, ClientId, Credential, CredentialData, CredentialId, GrantType,
-    IdentityProvider, IdentityProviderId, OidcProviderConfig, OidcSettings,
-    ProviderClientAuthentication, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
+    Alias, AuthenticationSessionId, BrokerSession, Client, ClientId, Credential, CredentialData,
+    CredentialId, GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig,
+    OidcSettings, ProviderClientAuthentication, Realm, RealmId, Secret, Tenant, TenantId, User,
+    UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -30,6 +35,43 @@ const CLIENT_SECRET: &str = "upstream-secret";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const JANE: &str = "jane";
+const JANE_EMAIL: &str = "jane@corp.example";
+const GIVEN_NAME: &str = "Jane";
+const FAMILY_NAME: &str = "Doe";
+const OTHER_USERNAME: &str = "jane-corp";
+const OTHER_EMAIL: &str = "jane.doe@corp.example";
+const SMTP_HOST: &str = "smtp.example";
+const SMTP_PORT: u16 = 587;
+const SENDER: &str = "noreply@auth.example";
+
+/// The claims of a user with a complete profile at the provider.
+fn complete(subject: &str, username: &str, email: &str) -> Value {
+    json!({
+        "sub": subject,
+        "preferred_username": username,
+        "email": email,
+        "email_verified": true,
+        "given_name": GIVEN_NAME,
+        "family_name": FAMILY_NAME,
+    })
+}
+
+fn sending_mail(realm: Realm) -> Realm {
+    Realm {
+        email: Some(SmtpSettings {
+            host: SMTP_HOST.to_owned(),
+            port: SMTP_PORT,
+            encryption: SmtpEncryption::StartTls,
+            auth: None,
+            from: SENDER.parse().unwrap(),
+            from_display_name: None,
+            reply_to: None,
+            envelope_from: None,
+        }),
+        ..realm
+    }
+}
 
 struct Fixture {
     store: MemoryStore,
@@ -123,11 +165,46 @@ impl Fixture {
             realm,
             idp,
             service: LoginService::new(
-                kc_authn::FlowEngine::new(kc_authn::builtin::built_in()),
+                kc_authn::FlowEngine::new(with_first_login_steps(kc_authn::builtin::built_in())),
                 kc_authn::RequiredActions::built_in(),
             )
             .with_broker(broker),
         }
+    }
+
+    /// The fixture with its realm changed by `change`.
+    async fn with_realm(self, change: impl FnOnce(Realm) -> Realm) -> Self {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .update(change(self.realm.clone()))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        Self { realm, ..self }
+    }
+
+    async fn answer(&self, jar: &Jar, session: AuthenticationSessionId, form: Form) -> Login {
+        self.with_browser(jar, async |browser| {
+            Box::pin(self.service.answer(browser, session, form))
+                .await
+                .unwrap()
+        })
+        .await
+    }
+
+    async fn open(&self, jar: &Jar, link: &Url) -> Login {
+        let key = link
+            .query_pairs()
+            .find(|(name, _)| name == link::KEY)
+            .map(|(_, value)| value.into_owned())
+            .unwrap();
+        self.with_browser(jar, async |browser| {
+            Box::pin(self.service.open_link(browser, &key, false))
+                .await
+                .unwrap()
+        })
+        .await
     }
 
     async fn local_user(&self, username: &str, email: &str) -> User {
@@ -281,6 +358,7 @@ async fn a_new_user_signs_in_through_the_provider() {
         "preferred_username": "max",
         "email": "max@corp.example",
         "email_verified": true,
+        "name": "Max Mustermann",
     })))
     .await;
     let (jar, answer) = f.at_provider("u-1").await;
@@ -304,16 +382,38 @@ async fn a_new_user_signs_in_through_the_provider() {
 
 #[tokio::test]
 async fn existing_accounts_confirm_the_link_with_their_password() {
-    let f = Fixture::new(upstream_user(json!({
-        "sub": "u-2",
-        "preferred_username": "jane",
-        "email": "jane@corp.example",
-        "email_verified": true,
-    })))
-    .await;
-    let jane = f.local_user("jane", "jane@corp.example").await;
+    let f = Fixture::new(upstream_user(complete("u-2", JANE, JANE_EMAIL))).await;
+    let jane = f.local_user(JANE, JANE_EMAIL).await;
     let (jar, answer) = f.at_provider("u-2").await;
-    let confirm = f.callback(&jar, &answer).await;
+    let asked = f.callback(&jar, &answer).await;
+    let Outcome::Page {
+        page: Page::ConfirmLink {
+            provider,
+            duplicate,
+        },
+        session,
+    } = &asked.outcome
+    else {
+        panic!("the confirm-link page expected, got {:?}", asked.outcome)
+    };
+    assert_eq!(provider, ALIAS);
+    assert_eq!(
+        duplicate,
+        &Duplicate {
+            attribute: attribute::EMAIL,
+            value: JANE_EMAIL.to_owned(),
+        }
+    );
+    let confirm = f
+        .answer(
+            &jar,
+            *session,
+            Form::new([(
+                broker_field::SUBMIT_ACTION.to_owned(),
+                broker_field::LINK_ACCOUNT.to_owned(),
+            )]),
+        )
+        .await;
     let Outcome::Page {
         page: Page::Password { username, .. },
         session,
@@ -321,20 +421,15 @@ async fn existing_accounts_confirm_the_link_with_their_password() {
     else {
         panic!("the password page expected, got {:?}", confirm.outcome)
     };
-    assert_eq!(username, "jane");
+    assert_eq!(username, JANE);
     assert_eq!(f.linked_user("u-2").await, None);
 
     let wrong = f
-        .with_browser(&jar, async |browser| {
-            f.service
-                .answer(
-                    browser,
-                    *session,
-                    Form::new([(field::PASSWORD.to_owned(), "nope".to_owned())]),
-                )
-                .await
-                .unwrap()
-        })
+        .answer(
+            &jar,
+            *session,
+            Form::new([(field::PASSWORD.to_owned(), "nope".to_owned())]),
+        )
         .await;
     assert!(matches!(
         wrong.outcome,
@@ -347,16 +442,11 @@ async fn existing_accounts_confirm_the_link_with_their_password() {
         }
     ));
     let done = f
-        .with_browser(&jar, async |browser| {
-            f.service
-                .answer(
-                    browser,
-                    *session,
-                    Form::new([(field::PASSWORD.to_owned(), PASSWORD.to_owned())]),
-                )
-                .await
-                .unwrap()
-        })
+        .answer(
+            &jar,
+            *session,
+            Form::new([(field::PASSWORD.to_owned(), PASSWORD.to_owned())]),
+        )
         .await;
     assert!(
         code(&done).is_some(),
@@ -368,8 +458,172 @@ async fn existing_accounts_confirm_the_link_with_their_password() {
 }
 
 #[tokio::test]
+async fn existing_accounts_confirm_the_link_by_email() {
+    let f = Fixture::new(upstream_user(complete("u-5", JANE, JANE_EMAIL)))
+        .await
+        .with_realm(sending_mail)
+        .await;
+    let jane = f.local_user(JANE, JANE_EMAIL).await;
+    let (jar, answer) = f.at_provider("u-5").await;
+    let asked = f.callback(&jar, &answer).await;
+    let Outcome::Page { session, .. } = &asked.outcome else {
+        panic!("the confirm-link page expected, got {:?}", asked.outcome)
+    };
+    let sent = f
+        .answer(
+            &jar,
+            *session,
+            Form::new([(
+                broker_field::SUBMIT_ACTION.to_owned(),
+                broker_field::LINK_ACCOUNT.to_owned(),
+            )]),
+        )
+        .await;
+    assert!(
+        matches!(
+            &sent.outcome,
+            Outcome::Page {
+                page: Page::LinkEmailSent { provider, address },
+                ..
+            } if provider == ALIAS && address.as_str() == JANE_EMAIL
+        ),
+        "the e-mail page expected, got {:?}",
+        sent.outcome
+    );
+    let [mail] = sent.mails.as_slice() else {
+        panic!("one e-mail expected, got {:?}", sent.mails)
+    };
+    assert_eq!(
+        mail.kind,
+        MailKind::LinkAccount {
+            provider: ALIAS.to_owned()
+        }
+    );
+    assert_eq!(f.linked_user("u-5").await, None);
+
+    let done = f.open(&jar, &mail.link).await;
+    assert!(
+        code(&done).is_some(),
+        "a code expected, got {:?}",
+        done.outcome
+    );
+    assert_eq!(f.linked_user("u-5").await, Some(jane.id));
+}
+
+#[tokio::test]
+async fn incomplete_profiles_are_reviewed_before_the_account_is_created() {
+    let f = Fixture::new(upstream_user(json!({ "sub": "u-6", "email": JANE_EMAIL }))).await;
+    let (jar, answer) = f.at_provider("u-6").await;
+    let asked = f.callback(&jar, &answer).await;
+    let Outcome::Page {
+        page: Page::ReviewProfile { attributes, .. },
+        session,
+    } = &asked.outcome
+    else {
+        panic!("the profile page expected, got {:?}", asked.outcome)
+    };
+    let email = attributes
+        .iter()
+        .find(|found| found.name == attribute::EMAIL)
+        .and_then(|found| found.value.as_deref());
+    assert_eq!(email, Some(JANE_EMAIL));
+
+    let profile = |given: Option<&str>| {
+        Form::new(
+            [
+                (attribute::USERNAME, Some(JANE)),
+                (attribute::EMAIL, Some(JANE_EMAIL)),
+                (attribute::FIRST_NAME, given),
+                (attribute::LAST_NAME, Some(FAMILY_NAME)),
+            ]
+            .into_iter()
+            .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value.to_owned()))),
+        )
+    };
+    let incomplete = f.answer(&jar, *session, profile(None)).await;
+    let Outcome::Page {
+        page: Page::ReviewProfile { errors, .. },
+        ..
+    } = &incomplete.outcome
+    else {
+        panic!("the profile page expected, got {:?}", incomplete.outcome)
+    };
+    assert_eq!(
+        errors.iter().map(FormError::field).collect::<Vec<_>>(),
+        [attribute::FIRST_NAME]
+    );
+    let done = f.answer(&jar, *session, profile(Some(GIVEN_NAME))).await;
+    assert!(
+        code(&done).is_some(),
+        "a code expected, got {:?}",
+        done.outcome
+    );
+    let user = f.linked_user("u-6").await.unwrap();
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let created = tx
+        .users()
+        .get(f.realm.context(), user)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(created.username.as_str(), JANE);
+    assert_eq!(created.first_name.as_deref(), Some(GIVEN_NAME));
+}
+
+#[tokio::test]
+async fn reviewing_the_profile_again_leads_to_a_separate_account() {
+    let f = Fixture::new(upstream_user(complete("u-7", JANE, JANE_EMAIL))).await;
+    let jane = f.local_user(JANE, JANE_EMAIL).await;
+    let (jar, answer) = f.at_provider("u-7").await;
+    let asked = f.callback(&jar, &answer).await;
+    let Outcome::Page { session, .. } = &asked.outcome else {
+        panic!("the confirm-link page expected, got {:?}", asked.outcome)
+    };
+    let review = f
+        .answer(
+            &jar,
+            *session,
+            Form::new([(
+                broker_field::SUBMIT_ACTION.to_owned(),
+                broker_field::REVIEW_PROFILE.to_owned(),
+            )]),
+        )
+        .await;
+    let Outcome::Page {
+        page: Page::ReviewProfile { .. },
+        session,
+    } = &review.outcome
+    else {
+        panic!("the profile page expected, got {:?}", review.outcome)
+    };
+    let done = f
+        .answer(
+            &jar,
+            *session,
+            Form::new(
+                [
+                    (attribute::USERNAME, OTHER_USERNAME),
+                    (attribute::EMAIL, OTHER_EMAIL),
+                    (attribute::FIRST_NAME, GIVEN_NAME),
+                    (attribute::LAST_NAME, FAMILY_NAME),
+                ]
+                .map(|(name, value)| (name.to_owned(), value.to_owned())),
+            ),
+        )
+        .await;
+    assert!(
+        code(&done).is_some(),
+        "a code expected, got {:?}",
+        done.outcome
+    );
+    let linked = f.linked_user("u-7").await.unwrap();
+    assert_ne!(linked, jane.id);
+}
+
+#[tokio::test]
 async fn answers_from_other_browsers_or_refusals_do_not_sign_in() {
-    let f = Fixture::new(upstream_user(json!({ "sub": "u-3" }))).await;
+    let f = Fixture::new(upstream_user(complete("u-3", JANE, JANE_EMAIL))).await;
     let (jar, answer) = f.at_provider("u-3").await;
     let elsewhere = f.callback(&Jar::default(), &answer).await;
     assert_eq!(elsewhere.outcome, Outcome::Error(Message::SessionExpired));

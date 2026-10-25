@@ -36,6 +36,9 @@ const CORP_BUTTON: &str = "/t/acme/realms/main/broker/corp/login?";
 const ESCAPED_SLASH: &str = "&#x2f;";
 const ESCAPED_AMPERSAND: &str = "&amp;";
 const ATTRIBUTE_END: char = '"';
+/// The names the fake provider's users have, so that their profiles are complete.
+const FULL_NAME: &str = "Max Mustermann";
+const NAME_MEMBER: &str = "name";
 
 /// A fake provider listening on a local port.
 async fn upstream() -> FakeIdp {
@@ -50,12 +53,14 @@ async fn upstream() -> FakeIdp {
         "sub": "u-1",
         "preferred_username": "max",
         "email": "max@corp.example",
+        "name": FULL_NAME,
     }))
     .with_user(serde_json::json!({
         "sub": HUB_SUBJECT,
         "id": 4242,
         "login": "hubber",
         "email": "hubber@corp.example",
+        "name": FULL_NAME,
     }));
     let router = idp.router();
     tokio::spawn(async move { axum::serve(listener, router).await });
@@ -93,7 +98,7 @@ fn providers(idp: &FakeIdp, realm: RealmContext) -> [IdentityProvider; 3] {
             username: Some("login".parse().unwrap()),
             email: Some("email".parse().unwrap()),
             email_verified: None,
-            name: None,
+            name: Some(NAME_MEMBER.parse().unwrap()),
             given_name: None,
             family_name: None,
         },

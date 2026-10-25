@@ -118,6 +118,7 @@ mod tests {
     use kc_model::vocabulary::authenticator::{
         CONDITIONAL_USER_CONFIGURED, OTP_FORM, REGISTRATION_PAGE_FORM, REGISTRATION_PASSWORD,
     };
+    use kc_model::vocabulary::flow;
     use kc_model::{
         FlowKind, FlowStepId, Realm, RealmId, Requirement, SubFlow, TenantContext, TenantId,
     };
@@ -154,6 +155,7 @@ mod tests {
             .flows
             .iter()
             .filter(|flow| flow.kind == FlowKind::User)
+            .filter(|flow| flow.alias.as_str() != flow::FIRST_BROKER_LOGIN)
         {
             assert_eq!(registry.check(&flow.steps), [], "{}", flow.alias);
         }

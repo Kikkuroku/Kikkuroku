@@ -45,8 +45,11 @@ pub mod action_token {
     pub const EXECUTE_ACTIONS_TYPE: &str = "execute-actions+jwt";
     /// `typ` of tokens that invite into an organization.
     pub const ORGANIZATION_INVITATION_TYPE: &str = "org-invite+jwt";
+    /// `typ` of tokens that confirm linking a brokered identity to the user's account.
+    pub const VERIFY_ACCOUNT_TYPE: &str = "idp-verify-account+jwt";
     pub const VERIFY_EMAIL: &str = "verify-email";
     pub const RESET_CREDENTIALS: &str = "reset-credentials";
+    pub const VERIFY_ACCOUNT: &str = "idp-verify-account-via-email";
     /// Namespace of the single-use entries that mark tokens as used.
     pub const SINGLE_USE: &str = "action-token";
     /// Random bytes in a token's `jti`.

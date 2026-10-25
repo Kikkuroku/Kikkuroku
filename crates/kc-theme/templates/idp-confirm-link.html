@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ msg.confirmLinkIdpTitle }}</h2>
+<p>{{ msg.confirmLinkIdpMessage | fill([page.attribute, page.value]) }}</p>
+<form method="post" action="{{ action }}">
+<button type="submit" name="submitAction" value="updateProfile">{{ msg.confirmLinkIdpReviewProfile }}</button>
+<button type="submit" name="submitAction" value="linkAccount">{{ msg.confirmLinkIdpContinue | fill([page.provider]) }}</button>
+</form>
+{% endblock %}

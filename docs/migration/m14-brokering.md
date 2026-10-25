@@ -11,7 +11,14 @@
 | `BrokeredIdentityContext` | `BrokeredIdentity` (subject, username, e-mail, `email_verified`, names, `sid`, raw claims); `MappedUser` for what mappers make of it |
 | `IdentityProviderMapper` SPI (`importNewUser`, `updateBrokeredUser`) | `IdpMapper` per built-in mapping, `CustomIdpMapper` + `IdpMappers` registry; `MapperPhase::{Import, Update}` |
 | `IdentityBrokerService` (`…/broker/{alias}/endpoint`, `authenticated`, `afterFirstBrokerLogin`) | `LoginService::broker_endpoint` over `Broker::{start, identity, sign_in, link}` |
-| First broker login authenticators (`idp-create-user-if-unique`, `idp-detect-existing-broker-user`, `idp-auto-link`, `idp-confirm-link`, `idp-username-password-form`) | the pure `decide` → `Decision::{SignIn, Create, Link, Reauthenticate, Refused}`, and `reauthentication_flow` |
+| `first broker login` flow (`DefaultAuthenticationFlows.firstBrokerLoginFlow`), bound on the realm and per provider (`firstBrokerLoginFlowAlias`) | built-in `first-broker-login` flow of the realm blueprint, bound as the realm's `first_broker_login` and overridable per provider (`first_broker_login_flow`); without either binding the built-in flow runs. Runs only for identities no account is linked to; the flow's result is the account to sign in |
+| `idp-review-profile` (`update.profile.on.first.login`: `on`, `missing`, `off`), `login-update-profile.ftl` | `ReviewProfile`, config `update_profile`: `always`, `missing` (default), `never`; `Page::ReviewProfile` with the attributes the realm's user profile lets users fill in on a first broker login (`ProfileContext::IdentityProviderFirstLogin`), filled with the mapped profile (the username a new account would get); a changed e-mail is no longer verified |
+| `idp-create-user-if-unique` | `CreateUserIfUnique`: creates and links the account (default groups, mapped roles); an account with the e-mail (where e-mails are unique) or username passes the step on, remembered for later steps |
+| `idp-auto-link` (links any match once configured) | `AutoLink`: links only when the e-mail is verified on both sides, by the account and by a provider with `trust_email`; passes otherwise |
+| `idp-confirm-link`, `login-idp-link-confirm.ftl` (`submitAction`: `linkAccount`, `updateProfile`) | `ConfirmLink`, `Page::ConfirmLink { provider, duplicate }`, same form values; `updateProfile` starts the flow over (`Outcome::Restart`, Keycloak's `resetFlow`) with the profile shown again and the found account forgotten. Disabled accounts and accounts linked to another identity of the provider fail the step instead of being offered |
+| `idp-email-verification`, `IdpVerifyAccountLinkActionToken`, `login-idp-link-email.ftl`, e-mail `identity-provider-link` | `EmailVerification`: `Page::LinkEmailSent` and `Notification::LinkAccount`, once per login; the `idp-verify-account+jwt` action link (lifespan `idp-verify-account-via-email`) works only for the login it was sent from, verifies the address and resumes the login; e-mail `link-account`, event `send_identity_provider_link`. Passes when the account has no address or the realm no mail settings |
+| `idp-username-password-form` | the `auth-password-form` (with conditional OTP) for the user `idp-confirm-link` identified |
+| `idp-detect-existing-broker-user`, `idp-confirm-override-link` | not ported |
 | `IdentityBrokerState` (`random.tabId.clientId` in `state`) | `LoginState`: `{authentication session id}.{random secret}`; the session keeps only the secret's hash, with `nonce` and PKCE verifier |
 | `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
 | `kc_idp_hint` client note | `AuthorizationRequest::idp_hint` |
@@ -45,19 +52,27 @@
   the realm's JWKS).
 - Usernames of new accounts: the mapped username, else `preferred_username`, else the e-mail,
   else the subject — the first that is a valid username.
-- First broker login:
-  - an existing link signs in;
+- First broker login (the built-in flow; realms may bind their own):
+  - an existing link signs in without the flow (a disabled account is refused);
+  - the user reviews the profile when the user profile finds something missing or invalid
+    (e.g. no first name from the provider);
+  - otherwise a user is created: realm default groups, the mapped roles that still exist, the
+    e-mail verified only when trusted and verified by the provider;
   - an account with the same e-mail is linked without asking only when the provider has
     `trust_email`, the provider marked the e-mail verified, **and** the local account's e-mail
     is verified (Keycloak's `idp-auto-link` links on any match once configured; the extra
     condition prevents pre-registration account takeover);
-  - any other account with the same e-mail or username has to sign in first: the login service
-    runs `reauthentication_flow` (password, then OTP when the user has one) for that account and
-    links the identity afterwards;
-  - otherwise a user is created: realm default groups, the mapped roles that still exist, the
-    e-mail verified only when trusted and verified by the provider.
-  - Refused: disabled accounts, accounts already linked to another identity of the same
-    provider, identities without any valid username.
+  - any other account with the same e-mail or username is offered on the confirm-link page;
+    its owner proves it theirs by the e-mailed link when the realm sends e-mail and the account
+    has an address, else by signing in (password, then OTP when they have one). Reviewing the
+    profile instead may lead to a separate account;
+  - the identity is linked once the flow succeeded. Refused: disabled accounts, accounts
+    already linked to another identity of the same provider, identities without any valid
+    username (fail the flow).
+- The flow engine's `Outcome::Recorded { notes }` lets a step succeed with notes (the reviewed
+  profile), and `Outcome::Restart { notes }` starts the flow over once per run. The first
+  broker login lives in the authentication session note `broker-first-login`: the identity,
+  the reviewed profile, the account found and whether the user asked to review the profile.
 - Synchronization: on first login every mapper runs. On later logins (and when an existing
   account is linked) only mappers whose sync mode — their own, else the provider's — is `Force`
   run; with `Force` on the provider the profile (e-mail, first and last name, never the
@@ -78,8 +93,8 @@
 Presets for Microsoft (its issuer names the directory tenant), Apple (its client secret is a JWT
 the realm would sign) and Facebook (its Graph API versions); private e-mail addresses of GitHub
 users (`/user/emails`); SAML (M19); provider icons and
-organization-aware buttons (M15); configurable first and post broker login flows (review
-profile, confirm-link page, verification by e-mail); stored brokered tokens; brokered logout in
+organization-aware buttons (M15); the post broker login flow; `idp-detect-existing-broker-user`
+and `idp-confirm-override-link`; stored brokered tokens; brokered logout in
 both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
 claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;
 signed or encrypted userinfo; `client_secret_jwt`. Providers and their mappers are part of

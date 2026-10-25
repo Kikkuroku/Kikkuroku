@@ -44,6 +44,11 @@ pub enum Outcome {
     /// Did not apply; the flow goes on without it, keeping `notes` for later steps (e.g. the
     /// name the user gave).
     Passed { notes: StringMap },
+    /// Succeeded, keeping `notes` for later steps (e.g. a profile the user reviewed).
+    Recorded { notes: StringMap },
+    /// Starts the flow over with `notes` added: no progress, no user, nothing proved (e.g. to
+    /// review a profile again). A run starts over at most once.
+    Restart { notes: StringMap },
 }
 
 /// Where a step sends the browser instead of showing a page.
@@ -184,9 +189,35 @@ pub enum Page {
         address: Email,
         message: Option<Message>,
     },
+    /// Shows the profile an identity provider brought for a new account, to complete or
+    /// correct it.
+    ReviewProfile {
+        attributes: Vec<FormField>,
+        errors: Vec<FormError>,
+    },
+    /// Tells the user signing in through `provider` that an account with the same `duplicate`
+    /// exists, and asks whether to link to it or to review the profile.
+    ConfirmLink {
+        provider: String,
+        duplicate: Duplicate,
+    },
+    /// Tells the user that the link to confirm their account's link to `provider` was sent to
+    /// `address`.
+    LinkEmailSent {
+        provider: String,
+        address: Email,
+    },
     Error {
         message: Message,
     },
+}
+
+/// The attribute and value of a new account that an existing account has already.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Duplicate {
+    /// The user profile attribute, `email` or `username`.
+    pub attribute: &'static str,
+    pub value: String,
 }
 
 /// An organization the user may choose: answering with its `alias` chooses it.

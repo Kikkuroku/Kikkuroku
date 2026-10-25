@@ -146,7 +146,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 29] = [
+const TEMPLATES: [(&str, &str); 32] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -162,6 +162,18 @@ const TEMPLATES: [(&str, &str); 29] = [
     (
         template::VERIFY_EMAIL,
         include_str!("../templates/verify-email.html"),
+    ),
+    (
+        template::REVIEW_PROFILE,
+        include_str!("../templates/review-profile.html"),
+    ),
+    (
+        template::CONFIRM_LINK_IDP,
+        include_str!("../templates/idp-confirm-link.html"),
+    ),
+    (
+        template::LINK_EMAIL_IDP,
+        include_str!("../templates/idp-link-email.html"),
     ),
     (template::INFO, include_str!("../templates/info.html")),
     (
@@ -455,6 +467,9 @@ fn template_of(page: &Page) -> &'static str {
         Page::ResetCredentials { .. } => template::RESET_CREDENTIALS,
         Page::EmailSent => template::EMAIL_SENT,
         Page::VerifyEmail { .. } => template::VERIFY_EMAIL,
+        Page::ReviewProfile { .. } => template::REVIEW_PROFILE,
+        Page::ConfirmLink { .. } => template::CONFIRM_LINK_IDP,
+        Page::LinkEmailSent { .. } => template::LINK_EMAIL_IDP,
         Page::SecurityKey { .. } | Page::Passkey { .. } => template::WEBAUTHN_AUTHENTICATE,
         Page::RegisterSecurityKey { .. } | Page::RegisterPasskey { .. } => {
             template::WEBAUTHN_REGISTER
