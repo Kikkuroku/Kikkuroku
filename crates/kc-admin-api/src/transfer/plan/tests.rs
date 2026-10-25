@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Utc;
+use kc_broker::Presets;
 use kc_crypto::PasswordHashing;
 use kc_model::authz::{DecisionStrategy, PolicyRule};
 use kc_model::validation::{Refusals, Validated};
@@ -63,7 +64,13 @@ fn planned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Va
         strategy,
         pruning: Pruning::Keep,
     };
-    plan(&document(content), snapshot, policy, Utc::now())
+    plan(
+        &document(content),
+        snapshot,
+        policy,
+        &Presets::built_in(),
+        Utc::now(),
+    )
 }
 
 fn pruned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Plan {
@@ -71,7 +78,14 @@ fn pruned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Pla
         strategy,
         pruning: Pruning::DeleteImported,
     };
-    plan(&document(content), snapshot, policy, Utc::now()).unwrap()
+    plan(
+        &document(content),
+        snapshot,
+        policy,
+        &Presets::built_in(),
+        Utc::now(),
+    )
+    .unwrap()
 }
 
 /// A realm holding what `content` imports.
@@ -533,8 +547,8 @@ fn the_same_document_yields_the_same_plan() {
     let document = document(&shop());
     let policy = ImportPolicy::default();
     assert_eq!(
-        plan(&document, &snapshot, policy, now),
-        plan(&document, &snapshot, policy, now)
+        plan(&document, &snapshot, policy, &Presets::built_in(), now),
+        plan(&document, &snapshot, policy, &Presets::built_in(), now)
     );
 }
 
@@ -902,6 +916,7 @@ fn references_to_deleted_entities_are_refused() {
         &document(&json!({"roles": [{"name": "reader", "composites": {"realm": ["admin"]}}]})),
         &imported,
         policy,
+        &Presets::built_in(),
         Utc::now(),
     )
     .unwrap_err();

@@ -1,14 +1,15 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use kc_broker::{PresetClient, PresetError, Presets};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::validation::{FieldPath, Refused, Rule, Validated, validated};
 use kc_model::{
     Alias, AuthenticationFlowId, ClaimPath, ClientIdentifier, CustomProvider, IdentityProvider,
     IdentityProviderConfig, IdentityProviderId, Invalid, LoginVisibility, OAuth2Endpoints,
     OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication,
-    ProviderEndpoints, ProviderId, ProviderPreset, RealmContext, ScopeName, Secret, StringMap,
-    SyncMode, UserClaims,
+    ProviderEndpoints, ProviderId, RealmContext, ScopeName, Secret, StringMap, SyncMode,
+    UserClaims,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -62,14 +63,20 @@ pub enum ProviderConfigRepresentation<A = ProviderAuthenticationRepresentation> 
     /// A provider speaking OAuth 2.0 alone; who signed in comes from its user endpoint.
     #[serde(rename = "oauth2")]
     OAuth2(Box<OAuth2ProviderRepresentation<A>>),
-    /// A well-known provider, configured from its preset: written only, read back as the
-    /// OpenID Connect or OAuth 2.0 configuration it stands for.
+    /// A well-known provider, configured from the preset of that name: written only, read
+    /// back as the OpenID Connect or OAuth 2.0 configuration it stands for.
     #[serde(rename_all = "camelCase")]
     Preset {
-        preset: ProviderPreset,
+        /// `github`, `gitlab`, `google`, `linkedin`, `microsoft`, `facebook`, or a preset the
+        /// server's extensions add.
+        preset: ProviderId,
         /// The realm's client id at the provider.
         client_id: ClientIdentifier,
         client_authentication: A,
+        /// What the preset reads besides the client: `tenant` for `microsoft` (the directory,
+        /// `common` by default), `version` for `facebook` (the Graph API version).
+        #[serde(default, skip_serializing_if = "StringMap::is_empty")]
+        parameters: StringMap,
     },
     /// Handled by the connector registered as `provider`.
     Custom {
@@ -348,10 +355,12 @@ impl<A> ProviderConfigRepresentation<A> {
                 preset,
                 client_id,
                 client_authentication,
+                parameters,
             } => ProviderConfigRepresentation::Preset {
                 preset,
                 client_id,
                 client_authentication: authentication(client_authentication),
+                parameters,
             },
             Self::Custom { provider, config } => {
                 ProviderConfigRepresentation::Custom { provider, config }
@@ -424,28 +433,30 @@ fn client_authentication(
 }
 
 impl IdentityProviderRepresentation {
-    /// A new provider `id` of `realm`.
+    /// A new provider `id` of `realm`; a preset configuration is made by `presets`.
     pub fn create(
         self,
         id: IdentityProviderId,
         realm: RealmContext,
+        presets: &Presets,
     ) -> Validated<IdentityProvider> {
         let alias = self.alias.clone();
-        self.built(None, |config| {
+        self.built(None, presets, |config| {
             IdentityProvider::new(id, realm, alias, config)
         })
     }
 
     /// `base` with this representation applied; a secret method without a secret keeps the
     /// secret `base` holds. Whether the flows exist is left to the caller.
-    pub fn apply(self, base: IdentityProvider) -> Validated<IdentityProvider> {
+    pub fn apply(self, base: IdentityProvider, presets: &Presets) -> Validated<IdentityProvider> {
         let secret = secret_of(&base.config);
-        self.built(secret.as_ref(), |_| base)
+        self.built(secret.as_ref(), presets, |_| base)
     }
 
     fn built(
         self,
         current_secret: Option<&Secret>,
+        presets: &Presets,
         base: impl FnOnce(IdentityProviderConfig) -> IdentityProvider,
     ) -> Validated<IdentityProvider> {
         let at = FieldPath::member(field::CONFIG);
@@ -460,10 +471,17 @@ impl IdentityProviderRepresentation {
                 preset,
                 client_id,
                 client_authentication: given,
+                parameters,
             } => {
                 let authentication = client_authentication(given, current_secret, &at)
                     .map_err(|refused| vec![refused])?;
-                preset.config(client_id, authentication)
+                let client = PresetClient {
+                    client_id,
+                    authentication,
+                };
+                presets
+                    .configure(&preset, client, &parameters)
+                    .map_err(|error| vec![preset_refusal(&at, error)])?
             }
             ProviderConfigRepresentation::Custom { provider, config } => {
                 IdentityProviderConfig::Custom(CustomProvider { provider, config })
@@ -482,6 +500,19 @@ impl IdentityProviderRepresentation {
             config: config.clone(),
             ..base(config)
         })
+    }
+}
+
+/// Where and why a preset refused to configure the provider at `at`.
+fn preset_refusal(at: &FieldPath, error: PresetError) -> Refused {
+    let parameter = |name: &str| at.at(field::PARAMETERS).at(name);
+    match error {
+        PresetError::UnknownParameter(name) => Refused::new(parameter(&name), Invalid::Unsupported),
+        PresetError::MissingParameter(name) => Refused::new(parameter(name), Invalid::Required),
+        PresetError::InvalidParameter { name, allowed } => {
+            Refused::new(parameter(name), Invalid::Characters { allowed })
+        }
+        _ => Refused::new(at.at(field::PRESET), Invalid::Unsupported),
     }
 }
 

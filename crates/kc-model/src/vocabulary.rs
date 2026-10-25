@@ -113,23 +113,6 @@ pub mod scope {
     pub const ADMIN_API: &str = "admin-api";
 }
 
-/// Audiences the server itself checks.
-/// Where well-known identity providers live, for their presets.
-pub mod preset {
-    pub const GITHUB_AUTHORIZATION: &str = "https://github.com/login/oauth/authorize";
-    pub const GITHUB_TOKEN: &str = "https://github.com/login/oauth/access_token";
-    pub const GITHUB_USER: &str = "https://api.github.com/user";
-    pub const GITHUB_SCOPES: [&str; 2] = ["read:user", "user:email"];
-    /// Members of GitHub's user answer.
-    pub const GITHUB_ID: &str = "id";
-    pub const GITHUB_LOGIN: &str = "login";
-    pub const GITHUB_EMAIL: &str = "email";
-    pub const GITHUB_NAME: &str = "name";
-    pub const GITLAB_ISSUER: &str = "https://gitlab.com";
-    pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
-    pub const LINKEDIN_ISSUER: &str = "https://www.linkedin.com/oauth";
-}
-
 pub mod audience {
     /// The admin API accepts only access tokens for it.
     pub const ADMIN_API: &str = "admin-api";

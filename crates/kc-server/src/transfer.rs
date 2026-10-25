@@ -16,6 +16,7 @@ use kc_admin_api::transfer::{
     ImportStrategy, Pruning, RealmDocument, Run, TenantDocument, TenantImport, export_realm,
     export_tenant, import_into, import_new, import_tenant,
 };
+use kc_broker::Presets;
 use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName, Timestamp};
 use kc_storage::{StorageError, Store, TenantTransaction};
@@ -179,11 +180,12 @@ pub async fn import_document(
     tenant_name: &str,
     document: &RealmDocument,
     mode: ImportMode,
+    presets: &Presets,
     now: Timestamp,
 ) -> Result<Outcome, TransferError> {
     let tenant = tenant(store, tenant_name).await?;
     let tx = store.begin(tenant.context()).await?;
-    let outcome = imported(tx.as_ref(), &tenant, document, mode, now).await;
+    let outcome = imported(tx.as_ref(), &tenant, document, mode, presets, now).await;
     match outcome {
         Ok((outcome, true)) => {
             tx.commit().await?;
@@ -207,6 +209,7 @@ pub async fn import_tenant_document(
     config: &ServerConfig,
     document: &TenantDocument,
     mode: ImportMode,
+    presets: &Presets,
     now: Timestamp,
 ) -> Result<Vec<Outcome>, TransferError> {
     let name = document.tenant.name.as_str();
@@ -220,6 +223,7 @@ pub async fn import_tenant_document(
         let import = TenantImport {
             strategy: mode.strategy,
             hashing: PasswordHashing::default(),
+            presets,
             now,
         };
         let tenancy = crate::admin::tenancy(config);
@@ -230,7 +234,7 @@ pub async fn import_tenant_document(
     let open = tx.as_ref();
     let tenant = &tenant;
     let outcomes = stream::iter(&document.realms)
-        .then(|realm| async move { imported(open, tenant, realm, mode, now).await })
+        .then(|realm| async move { imported(open, tenant, realm, mode, presets, now).await })
         .try_collect::<Vec<_>>()
         .await;
     match outcomes {
@@ -255,11 +259,13 @@ async fn imported(
     tenant: &Tenant,
     document: &RealmDocument,
     mode: ImportMode,
+    presets: &Presets,
     now: Timestamp,
 ) -> Result<(Outcome, bool), TransferError> {
     let run = ImportRun {
         run: mode.run,
         hashing: PasswordHashing::default(),
+        presets,
         now,
     };
     let existing = match &document.realm.name {
@@ -281,6 +287,7 @@ async fn imported(
 pub async fn import_directory(
     store: &dyn Store,
     config: &ImportConfig,
+    presets: &Presets,
     now: Timestamp,
 ) -> Result<Vec<(String, Outcome)>, TransferError> {
     let Some(directory) = &config.directory else {
@@ -304,7 +311,8 @@ pub async fn import_directory(
                             return Err(TransferError::Unnamed(path));
                         }
                         let outcome =
-                            import_document(store, &tenant_name, &document, mode, now).await?;
+                            import_document(store, &tenant_name, &document, mode, presets, now)
+                                .await?;
                         outcome.log(&tenant_name);
                         Ok((tenant_name, outcome))
                     }

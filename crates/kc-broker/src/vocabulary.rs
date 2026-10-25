@@ -67,3 +67,80 @@ pub mod first_login {
         pub const REVIEW_PROFILE: &str = "updateProfile";
     }
 }
+
+/// Built-in presets: their names, parameters and what they configure.
+pub mod preset {
+    pub const GITHUB: &str = "github";
+    pub const GITLAB: &str = "gitlab";
+    pub const GOOGLE: &str = "google";
+    pub const LINKEDIN: &str = "linkedin";
+    pub const MICROSOFT: &str = "microsoft";
+    pub const FACEBOOK: &str = "facebook";
+
+    pub mod github {
+        pub const AUTHORIZATION: &str = "https://github.com/login/oauth/authorize";
+        pub const TOKEN: &str = "https://github.com/login/oauth/access_token";
+        pub const USER: &str = "https://api.github.com/user";
+        pub const SCOPES: [&str; 2] = ["read:user", "user:email"];
+        /// Members of the user endpoint's answer.
+        pub const ID: &str = "id";
+        pub const LOGIN: &str = "login";
+        pub const EMAIL: &str = "email";
+        pub const NAME: &str = "name";
+    }
+
+    pub const GITLAB_ISSUER: &str = "https://gitlab.com";
+    pub const GOOGLE_ISSUER: &str = "https://accounts.google.com";
+    pub const LINKEDIN_ISSUER: &str = "https://www.linkedin.com/oauth";
+
+    /// Microsoft Entra ID through the Microsoft identity platform and Microsoft Graph.
+    pub mod microsoft {
+        /// The directory: a tenant id or domain, or `common`, `organizations`, `consumers`.
+        pub const TENANT: &str = "tenant";
+        pub const DEFAULT_TENANT: &str = "common";
+        /// Characters of tenant ids and domains.
+        pub const TENANT_CHARACTERS: &str = "letters, digits, '.' and '-'";
+        pub const TENANT_PUNCTUATION: [char; 2] = ['.', '-'];
+        /// Followed by the tenant.
+        pub const LOGIN: &str = "https://login.microsoftonline.com/";
+        /// After the tenant.
+        pub const AUTHORIZATION_PATH: &str = "/oauth2/v2.0/authorize";
+        pub const TOKEN_PATH: &str = "/oauth2/v2.0/token";
+        pub const USER: &str = "https://graph.microsoft.com/v1.0/me";
+        pub const SCOPES: [&str; 1] = ["User.Read"];
+        /// Members of the user endpoint's answer.
+        pub const ID: &str = "id";
+        pub const USER_PRINCIPAL_NAME: &str = "userPrincipalName";
+        pub const MAIL: &str = "mail";
+        pub const DISPLAY_NAME: &str = "displayName";
+        pub const GIVEN_NAME: &str = "givenName";
+        pub const SURNAME: &str = "surname";
+    }
+
+    /// Facebook Login and the Graph API.
+    pub mod facebook {
+        /// The Graph API version, e.g. `v21.0`; without it the app's default version answers.
+        pub const VERSION: &str = "version";
+        pub const VERSION_FORMAT: &str = "v<major>.<minor>";
+        pub const VERSION_PREFIX: char = 'v';
+        pub const VERSION_SEPARATOR: char = '.';
+        pub const DIALOG: &str = "https://www.facebook.com";
+        pub const GRAPH: &str = "https://graph.facebook.com";
+        /// Before the paths, when a version is given.
+        pub const PATH_SEPARATOR: &str = "/";
+        pub const AUTHORIZATION_PATH: &str = "/dialog/oauth";
+        pub const TOKEN_PATH: &str = "/oauth/access_token";
+        pub const USER_PATH: &str = "/me";
+        /// The user endpoint answers only the fields asked for.
+        pub const FIELDS: &str = "fields";
+        pub const FIELD_SEPARATOR: &str = ",";
+        pub const SCOPES: [&str; 2] = ["email", "public_profile"];
+        /// Members of the user endpoint's answer, all of them asked for.
+        pub const ID: &str = "id";
+        pub const EMAIL: &str = "email";
+        pub const NAME: &str = "name";
+        pub const FIRST_NAME: &str = "first_name";
+        pub const LAST_NAME: &str = "last_name";
+        pub const USER_FIELDS: [&str; 5] = [ID, NAME, EMAIL, FIRST_NAME, LAST_NAME];
+    }
+}
