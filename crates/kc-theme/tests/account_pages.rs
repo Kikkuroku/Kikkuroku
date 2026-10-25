@@ -78,6 +78,7 @@ fn login_pages_link_to_the_flows_the_realm_offers() {
             }],
             cancellable: false,
             restart: false,
+            another_way: false,
             locales: &[],
         },
         "en",

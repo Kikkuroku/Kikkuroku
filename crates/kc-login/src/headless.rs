@@ -1,6 +1,6 @@
 use kc_authn::vocabulary::field;
 use kc_authn::{Message, Page};
-use kc_model::{AuthenticationSessionId, CredentialId};
+use kc_model::{AuthenticationSessionId, CredentialId, FlowStepId};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use serde::Serialize;
@@ -63,8 +63,20 @@ pub enum Challenge {
     Terms {
         fields: Vec<&'static str>,
     },
+    /// Choose one of `options`, another way to authenticate, by its `step`.
+    SelectAuthenticator {
+        options: Vec<AuthenticatorOption>,
+        fields: Vec<&'static str>,
+    },
     /// The step needs a browser (e.g. registration or a link sent by e-mail).
     BrowserRequired,
+}
+
+/// A way to authenticate a headless client may choose; `label` is a message key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AuthenticatorOption {
+    pub step: FlowStepId,
+    pub label: &'static str,
 }
 
 /// An OTP credential of the user a headless client may choose.
@@ -163,6 +175,19 @@ fn challenge(page: &Page) -> (Challenge, Option<Message>) {
                 fields: vec![field::USERNAME, field::PASSWORD],
             },
             *message,
+        ),
+        Page::SelectAuthenticator { options } => (
+            Challenge::SelectAuthenticator {
+                options: options
+                    .iter()
+                    .map(|option| AuthenticatorOption {
+                        step: option.step,
+                        label: option.label,
+                    })
+                    .collect(),
+                fields: vec![field::AUTHENTICATOR],
+            },
+            None,
         ),
         Page::Otp {
             credentials,

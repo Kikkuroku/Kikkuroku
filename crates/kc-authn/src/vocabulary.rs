@@ -9,6 +9,10 @@ pub mod field {
     pub const OTP: &str = "otp";
     /// The OTP credential whose code the form carries; the first one when absent.
     pub const SELECTED_CREDENTIAL: &str = "selected_credential";
+    /// Present when the user asks for the other ways to authenticate.
+    pub const TRY_ANOTHER_WAY: &str = "try_another_way";
+    /// The step of the way to authenticate the user chose.
+    pub const AUTHENTICATOR: &str = "authenticator";
     /// Checked ([`CHECKED`]) when the user wants a long-lived single sign-on session.
     pub const REMEMBER_ME: &str = "rememberMe";
     pub const CHECKED: &str = "on";
@@ -48,6 +52,15 @@ pub mod field {
 }
 
 /// Message keys, as in Keycloak's message bundles.
+/// Message keys naming the ways to authenticate users may choose from.
+pub mod label {
+    pub const PASSWORD: &str = "authenticatorPassword";
+    pub const OTP: &str = "authenticatorOtp";
+    pub const RECOVERY_CODE: &str = "authenticatorRecoveryCode";
+    pub const SECURITY_KEY: &str = "authenticatorSecurityKey";
+    pub const PASSKEY: &str = "authenticatorPasskey";
+}
+
 pub mod message {
     pub const INVALID_CREDENTIALS: &str = "invalidUserMessage";
     pub const ACCOUNT_DISABLED: &str = "accountDisabledMessage";
@@ -124,6 +137,9 @@ pub mod note {
     pub const ACTION_STATUS: &str = "action-status";
     /// The locale the user picked on the login's pages (`kc_locale`).
     pub const LOCALE: &str = "locale";
+    /// Set while the user sees the other ways to authenticate, to the step whose page they
+    /// left.
+    pub const CHOOSING_ALTERNATIVE: &str = "choosing-alternative";
 }
 
 /// Name the id of the user a registration creates is derived under from its authentication

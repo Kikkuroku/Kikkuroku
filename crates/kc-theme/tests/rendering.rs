@@ -1,7 +1,9 @@
-use kc_authn::{CredentialChoice, Message, Page};
+use kc_authn::{AuthenticatorChoice, CredentialChoice, Message, Page};
 use kc_crypto::webauthn::{Challenge, CreationOptions, RelyingParty, RequestOptions, UserEntity};
 use kc_model::realm::WebAuthnPolicy;
-use kc_model::{CredentialId, Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId};
+use kc_model::{
+    CredentialId, FlowStepId, Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId,
+};
 use kc_theme::{Audience, Links, PageRenderer, Theme, View, WEBAUTHN_SCRIPT};
 use url::Url;
 
@@ -426,4 +428,43 @@ fn otp_pages_offer_the_user_s_authenticators() {
         message: None,
     });
     assert!(!single.contains(RADIO));
+}
+
+const TRY_ANOTHER_WAY: &str = r#"name="try_another_way""#;
+
+#[test]
+fn pages_offer_other_ways_and_list_them() {
+    let otp = Page::Otp {
+        credentials: Vec::new(),
+        selected: None,
+        message: None,
+    };
+    let offering = render(
+        View::Flow {
+            page: &otp,
+            action: ACTION,
+            token: TOKEN,
+            links: Links {
+                another_way: true,
+                ..Links::default()
+            },
+        },
+        "en",
+        &StringMap::new(),
+    );
+    assert!(offering.contains(TRY_ANOTHER_WAY));
+    assert!(offering.contains("Try another way"));
+    assert!(!flow(&otp).contains(TRY_ANOTHER_WAY));
+
+    let step = FlowStepId::generate();
+    let listed = flow(&Page::SelectAuthenticator {
+        options: vec![AuthenticatorChoice {
+            step,
+            label: kc_authn::vocabulary::label::RECOVERY_CODE,
+        }],
+    });
+    assert!(listed.contains(&format!(
+        r#"name="authenticator" value="{step}">Recovery code</button>"#
+    )));
+    assert!(listed.contains(TOKEN_FIELD));
 }

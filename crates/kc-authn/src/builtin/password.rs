@@ -18,7 +18,7 @@ use crate::form::Form;
 use crate::outcome::{Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
 use crate::required_action::{ActionEvent, hash_password};
-use crate::vocabulary::{event_detail, field, note};
+use crate::vocabulary::{event_detail, field, label, note};
 use crate::webauthn::{Role, Verifier, answers_ceremony};
 
 /// Verified for unknown users so that the response time does not reveal which usernames
@@ -46,6 +46,10 @@ impl Authenticator for UsernamePasswordForm {
 
     fn credential_kind(&self) -> Option<CredentialKind> {
         Some(CredentialKind::Password)
+    }
+
+    fn label(&self) -> Option<&'static str> {
+        Some(label::PASSWORD)
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {

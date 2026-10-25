@@ -15,7 +15,7 @@ use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Failure, Message, Outcome, Page};
 use crate::provider::{Authenticator, StepContext};
-use crate::vocabulary::note;
+use crate::vocabulary::{label, note};
 use crate::webauthn::{Answer, Role, Verifier, assertion, new_challenge, stored_challenge};
 
 /// A security key of the user an earlier step identified: WebAuthn as a second factor.
@@ -49,6 +49,10 @@ impl Authenticator for SecurityKeyForm {
 
     fn credential_kind(&self) -> Option<CredentialKind> {
         Some(CredentialKind::WebAuthn)
+    }
+
+    fn label(&self) -> Option<&'static str> {
+        Some(label::SECURITY_KEY)
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
@@ -123,6 +127,10 @@ impl Authenticator for PasskeyForm {
 
     fn credential_kind(&self) -> Option<CredentialKind> {
         Some(CredentialKind::Passkey)
+    }
+
+    fn label(&self) -> Option<&'static str> {
+        Some(label::PASSKEY)
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {

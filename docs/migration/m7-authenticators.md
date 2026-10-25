@@ -26,6 +26,14 @@ How the built-in flow step providers relate to Keycloak's authenticators.
 The code is checked against one credential only, never against each of them, so several
 authenticators do not multiply the chance of a guessed code.
 
+## Try another way
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `tryAnotherWay` form parameter, `AUTHENTICATION_SELECTOR_SCREEN_DISPLAYED`, `select-authenticator.ftl`, `authenticationExecution` | a page whose step is an alternative, or lies in an alternative sub-flow, offers the other alternatives of the outermost such level (`Run::another_way`, a "Try another way" button posting `try_another_way`). The answer lists them (`Page::SelectAuthenticator`, session note `choosing-alternative`); answering with `authenticator={step}` records the choice in `FlowProgress::chosen`, and the chosen alternative runs first, from the start, before the others of its level |
+| `AuthenticationSelectionResolver`: credential-backed executions and the rest, per highest useful flow | an alternative is offered by its own step, or by the first labelled step of its sub-flow, when the step's authenticator has a label (`Authenticator::label`: password, OTP, recovery code, security key, passkey) and the user can use it (`configured_for`). Steps without a label (cookie, identity provider redirector, access checks) are never offered |
+| Choosing an execution that is not on the list → `AuthenticationFlowException` | the list shows again |
+
 ## Identity-first login
 
 | Keycloak | keycloak-rs |

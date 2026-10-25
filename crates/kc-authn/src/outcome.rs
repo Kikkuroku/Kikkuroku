@@ -1,7 +1,8 @@
 use kc_core::{FieldError, PolicyViolation};
 use kc_crypto::webauthn::{CreationOptions, RequestOptions};
 use kc_model::{
-    Alias, CredentialId, CredentialKind, Email, MessageKey, Secret, StringMap, User, UserSessionId,
+    Alias, CredentialId, CredentialKind, Email, FlowStepId, MessageKey, Secret, StringMap, User,
+    UserSessionId,
 };
 
 use crate::notification::Notification;
@@ -141,6 +142,10 @@ pub enum Page {
         username: String,
         message: Option<Message>,
     },
+    /// Lists the other ways to authenticate the user may choose from.
+    SelectAuthenticator {
+        options: Vec<AuthenticatorChoice>,
+    },
     /// Asks for a one-time code of the OTP credential `selected`; `credentials` lists the
     /// user's OTP credentials to choose from when they have several.
     Otp {
@@ -260,6 +265,14 @@ pub struct Duplicate {
     /// The user profile attribute, `email` or `username`.
     pub attribute: &'static str,
     pub value: String,
+}
+
+/// A way to authenticate the user may choose: answering with its `step` chooses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthenticatorChoice {
+    pub step: FlowStepId,
+    /// The message key naming it.
+    pub label: &'static str,
 }
 
 /// A credential of the user a page lets them choose: answering with its `id` chooses it.

@@ -7,6 +7,7 @@ pub mod template {
     pub const USERNAME: &str = "username.html";
     pub const PASSWORD: &str = "password.html";
     pub const OTP: &str = "otp.html";
+    pub const SELECT_AUTHENTICATOR: &str = "select-authenticator.html";
     pub const UPDATE_PASSWORD: &str = "update-password.html";
     pub const CONFIGURE_TOTP: &str = "configure-totp.html";
     pub const CONSENT: &str = "consent.html";

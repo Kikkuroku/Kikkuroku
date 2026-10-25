@@ -217,6 +217,10 @@ pub struct FlowProgress {
     /// The kinds of credentials the user proved to have in this session.
     #[serde(default)]
     pub verified: BTreeSet<CredentialKind>,
+    /// The alternative the user chose to authenticate with instead ("try another way"); the
+    /// flow tries it before the other alternatives of its level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen: Option<FlowStepId>,
 }
 
 impl FlowProgress {
@@ -237,6 +241,21 @@ impl FlowProgress {
     pub fn waiting_at(self, step: Option<FlowStepId>) -> Self {
         Self {
             current: step,
+            ..self
+        }
+    }
+
+    /// The progress once the user chose the alternative `step`; `within`, the step and the
+    /// steps of its sub-flow, run again from the start.
+    #[must_use]
+    pub fn choosing(self, step: FlowStepId, within: &BTreeSet<FlowStepId>) -> Self {
+        Self {
+            statuses: self
+                .statuses
+                .into_iter()
+                .filter(|(id, _)| !within.contains(id))
+                .collect(),
+            chosen: Some(step),
             ..self
         }
     }

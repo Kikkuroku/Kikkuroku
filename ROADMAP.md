@@ -258,8 +258,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       layout, autoescape, embedded hashed static assets
 - [x] Pages: login, identity-first username and password, OTP with credential choice, configure
       TOTP (server-side QR code as SVG)
-- [ ] Pages: update password, update profile, terms, consent, logout confirmation, error/info,
-      "try another way" *(logout confirmation and the front-channel logout page done)*
+- [x] Pages: update password, update profile, terms, consent, logout confirmation, error/info,
+      "try another way"
 - [x] i18n: catalogs (English + one more locale), pure locale resolution (picked locale → user
       locale → `ui_locales` → cookie → `Accept-Language` → realm default, as in Keycloak),
       `LocalizedTexts` overrides, locale switcher

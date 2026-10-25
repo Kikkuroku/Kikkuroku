@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import form_token %}
+{% block content %}
+<h2>{{ msg.selectAuthenticatorTitle }}</h2>
+<form method="post" action="{{ action }}">{{ form_token() }}
+{% for option in page.options %}
+<button type="submit" name="authenticator" value="{{ option.step }}">{{ msg[option.label] }}</button>
+{% endfor %}
+</form>
+{% endblock %}
