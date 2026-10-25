@@ -13,7 +13,7 @@
 | `IdentityProvider` SPI, `AbstractOAuth2IdentityProvider`, `OIDCIdentityProvider` | `IdentityProviderConnector` trait (`authorization_url`, `identity`), `Connectors` registry, `OidcConnector` |
 | `SimpleHttp` | `HttpClient` port (`HttpRequest::{Get, PostForm}`); `ProviderHttp` (reqwest) in `kc-server`; `NoHttp` without outbound HTTP |
 | `BrokeredIdentityContext` | `BrokeredIdentity` (subject, username, e-mail, `email_verified`, names, `sid`, raw claims); `MappedUser` for what mappers make of it |
-| `IdentityProviderMapper` SPI (`importNewUser`, `updateBrokeredUser`) | `IdpMapper` per built-in mapping, `CustomIdpMapper` + `IdpMappers` registry; `MapperPhase::{Import, Update}` |
+| `IdentityProviderMapper` SPI (`importNewUser`, `updateBrokeredUser`) | `IdpMapper` per built-in mapping, `CustomIdpMapper` + `IdpMappers` registry; `MapperPhase::{Import, Update}`. Custom mappers are async and may fail (`BrokerResult`; `BrokerError::misconfigured` for unusable configuration), which fails the login. `MappedUser` carries roles (`granted`, `revoked`) and groups (`joined`, `left`); the account joins mapped groups that exist on creation and on synchronizing logins, and leaves the left ones |
 | `IdentityBrokerService` (`…/broker/{alias}/endpoint`, `authenticated`, `afterFirstBrokerLogin`) | `LoginService::broker_endpoint` over `Broker::{start, identity, sign_in, link}` |
 | `first broker login` flow (`DefaultAuthenticationFlows.firstBrokerLoginFlow`), bound on the realm and per provider (`firstBrokerLoginFlowAlias`) | built-in `first-broker-login` flow of the realm blueprint, bound as the realm's `first_broker_login` and overridable per provider (`first_broker_login_flow`); without either binding the built-in flow runs. Runs only for identities no account is linked to; the flow's result is the account to sign in |
 | `idp-review-profile` (`update.profile.on.first.login`: `on`, `missing`, `off`), `login-update-profile.ftl` | `ReviewProfile`, config `update_profile`: `always`, `missing` (default), `never`; `Page::ReviewProfile` with the attributes the realm's user profile lets users fill in on a first broker login (`ProfileContext::IdentityProviderFirstLogin`), filled with the mapped profile (the username a new account would get); a changed e-mail is no longer verified |
@@ -86,6 +86,11 @@
   run; with `Force` on the provider the profile (e-mail, first and last name, never the
   username) is also taken from the identity. A `Force` claim-to-role mapper takes the role away
   when the claim no longer matches. There is no `LEGACY` mode.
+- Admin roles (not in Keycloak): unless the provider's `admin_roles` is `Allowed`
+  (`"adminRoles": "allowed"`; default `refused`), mappers do not grant the realm's admin roles,
+  the roles of `realm-management` and composites that include one, so a provider's claims
+  cannot make anyone an administrator by accident. Such grants are dropped silently on first
+  and later logins; the rest of the mapping applies.
 - The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject):
   logouts of the realm reach the provider when it logs browsers out, and the provider's
   back-channel logouts end the sessions it signed in.

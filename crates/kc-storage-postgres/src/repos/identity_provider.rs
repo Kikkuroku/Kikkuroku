@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use kc_model::{
-    Alias, EntityKind, IdentityProvider, IdentityProviderConfig, IdentityProviderId,
-    IdentityProviderMapper, IdentityProviderMapperId, IdpMapping, LoginVisibility, RealmContext,
-    SyncMode,
+    AdminRoleMapping, Alias, EntityKind, IdentityProvider, IdentityProviderConfig,
+    IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, IdpMapping,
+    LoginVisibility, RealmContext, SyncMode,
 };
 use kc_storage::{
     IdentityProviderMapperRepository, IdentityProviderRepository, Page, StorageError, StorageResult,
@@ -51,6 +51,8 @@ struct ProviderSettings {
     store_token: bool,
     visibility: LoginVisibility,
     sync_mode: SyncMode,
+    #[serde(default)]
+    admin_roles: AdminRoleMapping,
     config: IdentityProviderConfig,
 }
 
@@ -62,6 +64,7 @@ impl From<&IdentityProvider> for ProviderSettings {
             store_token: provider.store_token,
             visibility: provider.visibility,
             sync_mode: provider.sync_mode,
+            admin_roles: provider.admin_roles,
             config: provider.config.clone(),
         }
     }
@@ -95,6 +98,7 @@ fn provider(row: &PgRow) -> OpResult<IdentityProvider> {
         store_token: settings.store_token,
         visibility: settings.visibility,
         sync_mode: settings.sync_mode,
+        admin_roles: settings.admin_roles,
         first_broker_login_flow: optional_id(row, IdentityProviders::FirstBrokerLoginFlow)?,
         post_broker_login_flow: optional_id(row, IdentityProviders::PostBrokerLoginFlow)?,
         config: settings.config,

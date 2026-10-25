@@ -107,6 +107,7 @@ impl Context<'_> {
                 store_token: document.store_token,
                 visibility: document.visibility,
                 sync_mode: document.sync_mode,
+                admin_roles: document.admin_roles,
                 first_broker_login_flow: first,
                 post_broker_login_flow: post,
                 config: document.config.clone().map_authentication(Into::into),

@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kc_crypto::{random_token, s256_challenge};
 use kc_model::{
-    Alias, AuthenticationSession, BrokerSession, IdentityProvider, IdentityProviderMapper, Realm,
-    SyncMode, User,
+    AdminRoleMapping, Alias, AuthenticationSession, BrokerSession, IdentityProvider,
+    IdentityProviderMapper, Realm, SyncMode, User,
 };
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::{Issuer, Params};
@@ -22,7 +22,7 @@ use crate::first_login::FirstLogin;
 use crate::http::NoHttp;
 use crate::identity::BrokeredIdentity;
 use crate::login::{LoginState, PendingLogin, with_pending_login};
-use crate::mapper::{IdpMappers, MappedUser, MapperPhase};
+use crate::mapper::{IdpMappers, MappedUser, MapperPhase, without_admin_roles};
 use crate::profile::updated_user;
 use crate::vocabulary::{CODE_VERIFIER_BYTES, NONCE_BYTES, STATE_BYTES, path};
 
@@ -190,13 +190,16 @@ impl Broker {
                     .map(Arrival::SignedIn)
             }
             None => {
-                let profile = self.mappers.map(
-                    provider,
-                    &mappers,
-                    MapperPhase::Import,
-                    MappedUser::from_identity(identity, provider.trust_email),
-                    identity,
-                );
+                let profile = self
+                    .mapped(
+                        ctx,
+                        provider,
+                        &mappers,
+                        MapperPhase::Import,
+                        MappedUser::from_identity(identity, provider.trust_email),
+                        identity,
+                    )
+                    .await?;
                 Ok(Arrival::FirstLogin(FirstLogin::new(
                     identity.clone(),
                     profile,
@@ -301,6 +304,29 @@ impl Broker {
         })
     }
 
+    /// What `provider`'s mappers make of `base` in `phase`, without the realm's admin roles
+    /// unless the provider may grant them.
+    async fn mapped(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        mappers: &[IdentityProviderMapper],
+        phase: MapperPhase,
+        base: MappedUser,
+        identity: &BrokeredIdentity,
+    ) -> BrokerResult<MappedUser> {
+        let mapped = self
+            .mappers
+            .map(provider, mappers, phase, base, identity)
+            .await?;
+        match provider.admin_roles {
+            AdminRoleMapping::Allowed => Ok(mapped),
+            AdminRoleMapping::Refused => {
+                without_admin_roles(ctx.tx, ctx.realm.context(), mapped).await
+            }
+        }
+    }
+
     async fn mappers_of(
         &self,
         ctx: BrokerContext<'_>,
@@ -328,8 +354,8 @@ impl Broker {
             SyncMode::Import => MappedUser::from_user(&user),
         };
         let mapped = self
-            .mappers
-            .map(provider, mappers, MapperPhase::Update, base, identity);
+            .mapped(ctx, provider, mappers, MapperPhase::Update, base, identity)
+            .await?;
         let updated = updated_user(user.clone(), &mapped);
         accounts::update(ctx.tx, ctx.realm, user, updated, &mapped).await
     }

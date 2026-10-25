@@ -1,3 +1,4 @@
+mod admin;
 mod builtin;
 mod mapped;
 
@@ -5,11 +6,15 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
+use async_trait::async_trait;
+use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
     IdentityProvider, IdentityProviderMapper, IdpMapping, ProviderId, StringMap, SyncMode,
 };
 
+pub(crate) use self::admin::without_admin_roles;
 pub use self::mapped::MappedUser;
+use crate::error::BrokerResult;
 use crate::identity::BrokeredIdentity;
 
 /// Changes what a brokered user's account gets.
@@ -17,9 +22,16 @@ pub trait IdpMapper {
     fn map(&self, user: MappedUser, identity: &BrokeredIdentity) -> MappedUser;
 }
 
-/// A mapper provided outside this crate, configured per mapper instance.
+/// A mapper provided outside this crate, configured per mapper instance; it may look things
+/// up elsewhere, and its errors fail the login.
+#[async_trait]
 pub trait CustomIdpMapper: Send + Sync {
-    fn map(&self, config: &StringMap, user: MappedUser, identity: &BrokeredIdentity) -> MappedUser;
+    async fn map(
+        &self,
+        config: &StringMap,
+        user: MappedUser,
+        identity: &BrokeredIdentity,
+    ) -> BrokerResult<MappedUser>;
 }
 
 /// When mappers run.
@@ -51,27 +63,40 @@ impl IdpMappers {
 
     /// `user` changed by those of `mappers` that run in `phase`, in order. Custom mappings
     /// without a registered implementation are skipped.
-    pub fn map<'a>(
+    pub async fn map<'a>(
         &self,
         provider: &IdentityProvider,
         mappers: impl IntoIterator<Item = &'a IdentityProviderMapper>,
         phase: MapperPhase,
         user: MappedUser,
         identity: &BrokeredIdentity,
-    ) -> MappedUser {
-        mappers
-            .into_iter()
-            .filter(|mapper| runs_in(provider, mapper, phase))
-            .fold(user, |user, mapper| match &mapper.mapping {
-                IdpMapping::Custom(custom) => match self.custom.get(&custom.provider) {
-                    Some(implementation) => implementation.map(&custom.config, user, identity),
-                    None => user,
-                },
-                mapping => match builtin(mapping) {
-                    Some(implementation) => implementation.map(user, identity),
-                    None => user,
-                },
-            })
+    ) -> BrokerResult<MappedUser> {
+        stream::iter(
+            mappers
+                .into_iter()
+                .filter(|mapper| runs_in(provider, mapper, phase)),
+        )
+        .map(Ok)
+        .try_fold(user, |user, mapper| self.apply(mapper, user, identity))
+        .await
+    }
+
+    async fn apply(
+        &self,
+        mapper: &IdentityProviderMapper,
+        user: MappedUser,
+        identity: &BrokeredIdentity,
+    ) -> BrokerResult<MappedUser> {
+        match &mapper.mapping {
+            IdpMapping::Custom(custom) => match self.custom.get(&custom.provider) {
+                Some(implementation) => implementation.map(&custom.config, user, identity).await,
+                None => Ok(user),
+            },
+            mapping => Ok(match builtin(mapping) {
+                Some(implementation) => implementation.map(user, identity),
+                None => user,
+            }),
+        }
     }
 }
 

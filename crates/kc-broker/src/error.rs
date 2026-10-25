@@ -77,7 +77,8 @@ impl BrokerError {
         Self::new(BrokerErrorKind::InvalidRequest, source)
     }
 
-    pub(crate) fn misconfigured(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+    /// Also for custom mappers and connectors whose configuration cannot be used.
+    pub fn misconfigured(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         Self::new(BrokerErrorKind::Misconfigured, source)
     }
 

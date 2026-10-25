@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
 use kc_model::vocabulary::attribute;
-use kc_model::{AttributeName, Attributes, Email, RoleId, User};
+use kc_model::{AttributeName, Attributes, Email, GroupId, RoleId, User};
 use serde::{Deserialize, Serialize};
 
 use crate::identity::BrokeredIdentity;
 
-/// What a brokered user's account gets: profile fields, attributes and roles.
+/// What a brokered user's account gets: profile fields, attributes, roles and groups.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MappedUser {
     pub username: Option<String>,
@@ -19,6 +19,11 @@ pub struct MappedUser {
     pub granted: BTreeSet<RoleId>,
     /// Roles whose mapper no longer applies; synchronizing logins take them away.
     pub revoked: BTreeSet<RoleId>,
+    #[serde(default)]
+    pub joined: BTreeSet<GroupId>,
+    /// Groups whose mapper no longer applies; synchronizing logins leave them.
+    #[serde(default)]
+    pub left: BTreeSet<GroupId>,
 }
 
 impl MappedUser {
@@ -116,6 +121,28 @@ impl MappedUser {
         } else {
             Self {
                 revoked: self.revoked.into_iter().chain([role]).collect(),
+                ..self
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn with_group(self, group: GroupId) -> Self {
+        Self {
+            joined: self.joined.into_iter().chain([group]).collect(),
+            left: self.left.into_iter().filter(|g| *g != group).collect(),
+            ..self
+        }
+    }
+
+    /// Leaves `group` unless another mapper joins it.
+    #[must_use]
+    pub fn without_group(self, group: GroupId) -> Self {
+        if self.joined.contains(&group) {
+            self
+        } else {
+            Self {
+                left: self.left.into_iter().chain([group]).collect(),
                 ..self
             }
         }
