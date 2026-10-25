@@ -1,6 +1,6 @@
 use kc_core::{FieldError, PolicyViolation};
 use kc_crypto::webauthn::{CreationOptions, RequestOptions};
-use kc_model::{Alias, CredentialKind, Email, MessageKey, Secret, StringMap, User};
+use kc_model::{Alias, CredentialKind, Email, MessageKey, Secret, StringMap, User, UserSessionId};
 
 use crate::notification::Notification;
 use crate::required_action::ActionEvent;
@@ -53,6 +53,11 @@ pub enum Outcome {
     /// `then`, recording `event`, e.g. the lockout a failed attempt caused.
     Recording {
         event: ActionEvent,
+        then: Box<Outcome>,
+    },
+    /// `then`, ending the user's `sessions`, e.g. to keep within a session limit.
+    Ending {
+        sessions: Vec<UserSessionId>,
         then: Box<Outcome>,
     },
 }

@@ -178,7 +178,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] Authentication sessions: `tx.authentication_sessions()`, memory backend, cache
       pass-through, purge job
 - [x] Authentication sessions on PostgreSQL: migration, RLS policy, repository, conformance
-- [ ] Session counts per user and per (user, client) for session limits (contract, testkit,
+- [x] Session counts per user and per (user, client) for session limits (contract, testkit,
       backends)
 
 **Core** (`kc-authn`, `kc-core`)
@@ -189,8 +189,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       enumeration (same page and timing for unknown users)
 - [x] Conditions: user role, user attribute, client scope, credential, sub-flow executed, level
       of authentication
-- [ ] Allow/deny access authenticators; user session limits authenticator (deny new or end
-      oldest; deferred from M5) *(allow/deny done)*
+- [x] Allow/deny access authenticators; user session limits authenticator (deny new or end
+      oldest; deferred from M5)
 - [x] Brute force applied: lockout messages, permanent lockout disables the user and emits
       `UserDisabledBy*Lockout`, success resets failures, second-factor failure limit
 - [x] Password policy as a pure check (length, character classes, not username/e-mail, pattern,

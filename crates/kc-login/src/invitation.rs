@@ -12,6 +12,8 @@ use kc_model::{
     OrganizationInvitationId, SecretHash, User, UserSession,
 };
 
+use kc_oidc::logout::LoggedOut;
+
 use crate::action::{InvitationToken, OpenedLink};
 use crate::ending::{Ending, Ready};
 use crate::error::LoginResult;
@@ -250,6 +252,7 @@ async fn join(service: &LoginService, ready: Ready<'_>, invited: &Invited) -> Lo
         cancellable: false,
         locales: Vec::new(),
         flow: None,
+        logged_out: LoggedOut::default(),
     })
 }
 

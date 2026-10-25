@@ -755,6 +755,7 @@ async fn respond(
     .await?;
     let providers = offered_providers(state, &request, &login).await?;
     request.tx.commit().await?;
+    super::logout::notify_clients(state, &site.issuer(), site.realm(), &login.logged_out);
     let response = render(state, site, &texts, &login, &providers);
     mail::deliver(state, request.realm.email.as_ref(), emails);
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;

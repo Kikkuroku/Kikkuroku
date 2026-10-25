@@ -214,6 +214,24 @@ impl UserSessionRepository for MemoryTenantTransaction {
         }))
     }
 
+    async fn count(
+        &self,
+        realm: RealmContext,
+        query: &SessionQuery,
+        now: Timestamp,
+    ) -> StorageResult<u64> {
+        let query = SessionQuery {
+            after: None,
+            ..query.clone()
+        };
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            count(state.user_sessions.values().filter(|s| {
+                s.realm_id == realm && !s.is_expired(now) && state.session_matches(s, &query, now)
+            }))
+        }))
+    }
+
     async fn update(&self, session: UserSession) -> StorageResult<UserSession> {
         let session = self.owned(session)?;
         self.write(|state| state.updated_user_session(session.clone()))

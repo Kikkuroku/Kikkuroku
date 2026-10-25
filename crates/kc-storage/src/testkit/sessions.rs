@@ -376,6 +376,35 @@ pub async fn session_listings(store: &dyn Store) {
         [in_web.id],
         "only live client sessions count"
     );
+    let count = async |query: &SessionQuery| sessions.count(f.realm, query, now).await.unwrap();
+    for query in [
+        &SessionQuery::default(),
+        &of_alice,
+        &offline,
+        &with_web,
+        &SessionQuery {
+            user: Some(bob.id),
+            client: Some(web.id),
+            kind: Some(SessionKind::Online),
+            ..SessionQuery::default()
+        },
+    ] {
+        let listed = list(query, Page::ALL).await.unwrap().len();
+        assert_eq!(
+            count(query).await,
+            u64::try_from(listed).unwrap(),
+            "{query:?}"
+        );
+    }
+    let skipping = SessionQuery {
+        after: Some(Position::from((all[0].started_at, all[0].id))),
+        ..SessionQuery::default()
+    };
+    assert_eq!(
+        count(&skipping).await,
+        u64::try_from(all.len()).unwrap(),
+        "counts ignore the position"
+    );
 
     let corp: Alias = CORP.parse().unwrap();
     let brokered = |user: UserId, provider: &str, sid: Option<&str>| UserSession {

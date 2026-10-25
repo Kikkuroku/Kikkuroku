@@ -209,7 +209,10 @@ impl LoginService {
     }
 }
 
-fn endpoint<'a>(browser: Browser<'a>, registry: &'a MapperRegistry) -> EndpointContext<'a> {
+pub(crate) fn endpoint<'a>(
+    browser: Browser<'a>,
+    registry: &'a MapperRegistry,
+) -> EndpointContext<'a> {
     EndpointContext {
         tx: browser.tx,
         realm: browser.realm,

@@ -239,6 +239,7 @@ pub mod authenticator {
     pub const CONDITIONAL_LEVEL_OF_AUTHENTICATION: &str = "conditional-level-of-authentication";
     pub const ALLOW_ACCESS: &str = "allow-access-authenticator";
     pub const DENY_ACCESS: &str = "deny-access-authenticator";
+    pub const USER_SESSION_LIMITS: &str = "user-session-limits";
     pub const USERNAME_PASSWORD_FORM: &str = "auth-username-password-form";
     pub const USERNAME_FORM: &str = "auth-username-form";
     pub const PASSWORD_FORM: &str = "auth-password-form";
@@ -299,6 +300,22 @@ pub mod authenticator {
         pub const MAX_AGE: &str = "max_age";
         /// `idp-review-profile`: one of the [`update_profile`](super::update_profile) values.
         pub const UPDATE_PROFILE: &str = "update_profile";
+        /// `user-session-limits`: the most sessions a user may have in the realm; none or `0`
+        /// for no limit.
+        pub const USER_REALM_LIMIT: &str = "user_realm_limit";
+        /// `user-session-limits`: the most sessions of a user the login's client may take part
+        /// in; none or `0` for no limit.
+        pub const USER_CLIENT_LIMIT: &str = "user_client_limit";
+        /// `user-session-limits`: one of the [`session_limit`](super::session_limit) values.
+        pub const BEHAVIOR: &str = "behavior";
+    }
+
+    /// Values of [`config::BEHAVIOR`].
+    pub mod session_limit {
+        /// A login that would exceed a limit is denied (the default).
+        pub const DENY_NEW_SESSION: &str = "deny-new-session";
+        /// The oldest sessions end to make room.
+        pub const TERMINATE_OLDEST_SESSION: &str = "terminate-oldest-session";
     }
 
     /// Values of [`config::UPDATE_PROFILE`].

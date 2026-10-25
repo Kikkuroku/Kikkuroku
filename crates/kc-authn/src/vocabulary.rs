@@ -74,6 +74,7 @@ pub mod message {
     pub const RECOVERY_CODES_NOT_SAVED: &str = "recovery-codes-error-not-saved";
     pub const INVITATION_FOR_ANOTHER_ADDRESS: &str = "invitationForAnotherAddressMessage";
     pub const ACCOUNT_DELETED: &str = "userDeletedSuccessfully";
+    pub const SESSION_LIMIT_EXCEEDED: &str = "sessionLimitExceeded";
 }
 
 /// Details of the events required actions record.

@@ -26,9 +26,10 @@ use kc_oidc::authorize::{
     resolve, validate,
 };
 use kc_oidc::grant::{decide_device, pending_device};
+use kc_oidc::logout::{LoggedOut, log_out_session};
 use kc_oidc::organization::OrganizationScope;
 use kc_oidc::vocabulary::param;
-use kc_oidc::{GrantedScopes, Issuer, Params, Reason, ScopeRequest};
+use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, Params, Reason, ScopeRequest};
 use kc_storage::TenantTransaction;
 use url::Url;
 
@@ -39,6 +40,7 @@ use crate::ending::{self, Ready};
 use crate::error::{LoginError, LoginResult};
 use crate::flows::LoginFlow;
 use crate::identity::{identity_cookie, sso_session};
+use crate::logout;
 use crate::mail::{Mail, Outgoing};
 use crate::restart::{restart_cookie, restart_params};
 use crate::vocabulary::{BINDING_BYTES, event_error, note};
@@ -159,6 +161,9 @@ pub struct Login {
     pub locales: Vec<Locale>,
     /// The flow the page belongs to.
     pub flow: Option<LoginFlow>,
+    /// Sessions the login ended, e.g. to keep within a session limit; tell their clients once
+    /// the transaction committed.
+    pub logged_out: LoggedOut,
 }
 
 impl Login {
@@ -176,6 +181,15 @@ impl Login {
             cancellable: false,
             locales: Vec::new(),
             flow: None,
+            logged_out: LoggedOut::default(),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn with_logged_out(self, logged_out: LoggedOut) -> Self {
+        Self {
+            logged_out: self.logged_out.and(logged_out),
+            ..self
         }
     }
 
@@ -618,6 +632,7 @@ impl LoginService {
             cancellable: false,
             locales: Vec::new(),
             flow: None,
+            logged_out: LoggedOut::default(),
         })
     }
 
@@ -733,6 +748,7 @@ impl LoginService {
             user,
             answer,
             events: identified,
+            logged_out,
         } = match Box::pin(self.identify(browser, flow_context, session, answer)).await? {
             Ok(identified) => identified,
             Err(login) => return Ok(login),
@@ -781,7 +797,12 @@ impl LoginService {
             };
             match continued {
                 Ok((session, user)) => (session, user, None, recorded),
-                Err(login) => return Ok(login.with_events(identified).with_events(recorded)),
+                Err(login) => {
+                    return Ok(login
+                        .with_events(identified)
+                        .with_events(recorded)
+                        .with_logged_out(logged_out));
+                }
             }
         };
         let ready = Ready {
@@ -793,7 +814,10 @@ impl LoginService {
             answer,
         };
         let login = Box::pin(ending.end(self, ready)).await?;
-        Ok(login.with_events(identified).with_events(recorded))
+        Ok(login
+            .with_events(identified)
+            .with_events(recorded)
+            .with_logged_out(logged_out))
     }
 
     /// What the login proved: the level it reached in the client's browser flow, and the
@@ -863,6 +887,7 @@ impl LoginService {
                     user,
                     answer,
                     events: Vec::new(),
+                    logged_out: LoggedOut::default(),
                 }),
                 None => Err(Login::shown(Outcome::Error(Message::SessionExpired))),
             });
@@ -884,6 +909,7 @@ impl LoginService {
             result,
             notifications,
             events,
+            ending,
         } = match brokering {
             Some(Brokering::PostLogin(_)) => {
                 self.engine.confirm(ctx, &flow, session, answer).await?
@@ -893,6 +919,7 @@ impl LoginService {
         let recorded = self
             .record_events(browser, ctx.client, session.user_id, events)
             .await?;
+        let ended = end_sessions(browser, ending).await?;
         let identified = async {
             match (result, brokering) {
                 (FlowResult::Authenticated(user), Some(brokering)) => {
@@ -923,9 +950,10 @@ impl LoginService {
         Ok(match identified {
             Ok(identified) => Ok(Identified {
                 events: recorded.into_iter().chain(identified.events).collect(),
+                logged_out: ended.and(identified.logged_out),
                 ..identified
             }),
-            Err(login) => Err(login.with_events(recorded)),
+            Err(login) => Err(login.with_events(recorded).with_logged_out(ended)),
         })
     }
 
@@ -964,6 +992,7 @@ impl LoginService {
             user,
             answer: None,
             events: event.into_iter().collect(),
+            logged_out: LoggedOut::default(),
         }))
     }
 
@@ -997,6 +1026,7 @@ impl LoginService {
                 user,
                 answer: None,
                 events: Vec::new(),
+                logged_out: LoggedOut::default(),
             })),
             Err(login) => Ok(Err(login)),
         }
@@ -1229,6 +1259,7 @@ impl LoginService {
             cancellable: false,
             locales: Vec::new(),
             flow: None,
+            logged_out: LoggedOut::default(),
         })
     }
 }
@@ -1356,6 +1387,8 @@ struct Identified {
     user: User,
     answer: Option<Form>,
     events: Vec<Dispatch>,
+    /// Sessions the flow ended.
+    logged_out: LoggedOut,
 }
 
 /// The response to a refused authorization request.
@@ -1451,6 +1484,22 @@ pub(crate) fn with_value(
 
 pub(crate) fn with_note(session: AuthenticationSession, key: &str) -> AuthenticationSession {
     with_value(session, key, note::SET)
+}
+
+/// Ends the sessions the flow's steps asked to end, e.g. to keep within a session limit.
+async fn end_sessions(
+    browser: Browser<'_>,
+    sessions: Vec<UserSessionId>,
+) -> LoginResult<LoggedOut> {
+    let registry = MapperRegistry::default();
+    let ctx = logout::endpoint(browser, &registry);
+    let ctx = &ctx;
+    Ok(stream::iter(sessions)
+        .then(|session| log_out_session(ctx, session))
+        .try_fold(LoggedOut::default(), |all, ended| async move {
+            Ok(all.and(ended))
+        })
+        .await?)
 }
 
 /// The locales the pages of `session` prefer, most preferred first: the one the user picked

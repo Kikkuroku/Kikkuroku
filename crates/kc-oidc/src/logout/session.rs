@@ -107,8 +107,9 @@ impl LoggedOut {
         }
     }
 
+    /// Both logouts.
     #[must_use]
-    fn and(self, other: Self) -> Self {
+    pub fn and(self, other: Self) -> Self {
         Self {
             sessions: self.sessions.into_iter().chain(other.sessions).collect(),
             backchannel: self

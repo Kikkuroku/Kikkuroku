@@ -59,3 +59,13 @@ Not ported yet: `include_group_attributes` (attributes inherited from groups).
 
 Keycloak limits both to `REQUIRED`/`DISABLED`; the engine does not restrict requirements (flow
 validation belongs to the admin API, M8).
+
+## User session limits
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `user-session-limits` (`userRealmLimit`, `userClientLimit`, `behavior`: `Deny new session` / `Terminate oldest session`, `errorMessage`) | `UserSessionLimits` (`user-session-limits`): `user_realm_limit`, `user_client_limit` (none or `0`: no limit), `behavior` `deny-new-session` (default) or `terminate-oldest-session`, `error_message` (a message key, default `sessionLimitExceeded`) |
+| Counts the user's sessions, and those the client takes part in, from the session cache | `UserSessionRepository::count` with a `SessionQuery` (user, client, online); live online sessions only |
+| A login that reuses the browser's session opens none; one already in the client's session opens no client session | The same: the realm limit applies when the browser has no session of the user, the client limit when that session lacks the client |
+| Denied logins fail with the message | `Failure::AccessDenied(Some(key))`, the error page shows its text |
+| Terminating logs out the oldest sessions with back-channel logouts; for the realm limit it ends the client's oldest sessions first | `Outcome::Ending`: the oldest sessions the exceeded limit counts end (for the realm limit, whichever client they had), so that the new one fits; the login ends them with `log_out_session` and the server sends their clients' logout tokens after the commit (`Login::logged_out`) |
