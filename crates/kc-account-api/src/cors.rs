@@ -10,9 +10,9 @@ use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
     ACCESS_CONTROL_MAX_AGE, ORIGIN, VARY,
 };
-use axum::http::{HeaderValue, Method, StatusCode};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use axum::response::{AppendHeaders, IntoResponse, Response};
 use kc_model::Client;
 use kc_oidc::allowed_origins;
 
@@ -43,33 +43,39 @@ pub(crate) async fn cors(mut request: Request, next: Next) -> Response {
     }
     let allowed = AllowedOrigins::default();
     request.extensions_mut().insert(allowed.clone());
-    let mut response = next.run(request).await;
-    if let Some(origin) = origin.filter(|origin| allowed.allows(origin)) {
-        let headers = response.headers_mut();
-        headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
-        headers.insert(VARY, HeaderValue::from_name(ORIGIN));
-    }
-    response
+    let response = next.run(request).await;
+    let granted = origin
+        .filter(|origin| allowed.allows(origin))
+        .into_iter()
+        .flat_map(granting);
+    (AppendHeaders(granted), response).into_response()
 }
 
+/// Any origin may ask what the API allows; the answer to the actual request decides.
 fn preflight(origin: Option<HeaderValue>) -> Response {
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    if let Some(origin) = origin {
-        let headers = response.headers_mut();
-        headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
-        headers.insert(
-            ACCESS_CONTROL_ALLOW_METHODS,
-            HeaderValue::from_static(cors::ALLOWED_METHODS),
-        );
-        headers.insert(
-            ACCESS_CONTROL_ALLOW_HEADERS,
-            HeaderValue::from_static(cors::ALLOWED_HEADERS),
-        );
-        headers.insert(
-            ACCESS_CONTROL_MAX_AGE,
-            HeaderValue::from_static(cors::MAX_AGE),
-        );
-        headers.insert(VARY, HeaderValue::from_name(ORIGIN));
-    }
-    response
+    let allowed = origin.into_iter().flat_map(|origin| {
+        granting(origin).into_iter().chain([
+            (
+                ACCESS_CONTROL_ALLOW_METHODS,
+                HeaderValue::from_static(cors::ALLOWED_METHODS),
+            ),
+            (
+                ACCESS_CONTROL_ALLOW_HEADERS,
+                HeaderValue::from_static(cors::ALLOWED_HEADERS),
+            ),
+            (
+                ACCESS_CONTROL_MAX_AGE,
+                HeaderValue::from_static(cors::MAX_AGE),
+            ),
+        ])
+    });
+    (StatusCode::NO_CONTENT, AppendHeaders(allowed)).into_response()
+}
+
+/// The headers letting `origin` read the answer.
+fn granting(origin: HeaderValue) -> [(HeaderName, HeaderValue); 2] {
+    [
+        (ACCESS_CONTROL_ALLOW_ORIGIN, origin),
+        (VARY, HeaderValue::from_name(ORIGIN)),
+    ]
 }

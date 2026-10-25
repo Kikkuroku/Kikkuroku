@@ -66,5 +66,7 @@ kc_model::violations! {
         CredentialLabelTooLong { max: usize } = CREDENTIAL_LABEL_TOO_LONG,
         /// SMTP credentials over a connection without TLS.
         PlaintextCredentials = PLAINTEXT_CREDENTIALS,
+        /// An `acr` value the realm maps to no level and that names none.
+        UnmappedAcr = UNMAPPED_ACR,
     }
 }

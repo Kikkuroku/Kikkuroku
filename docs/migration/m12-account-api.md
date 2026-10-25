@@ -32,9 +32,26 @@ build their own pages on the API.
 | `UPDATE_PROFILE` event with `context=ACCOUNT` and `updated_*`/`previous_*` details | `update_profile` with the client, session and address, and `updated_attributes` listing the changed attributes |
 | `GET /supportedLocales` | the realm's locales are the `locale` attribute's options in the metadata, when the realm is localized |
 
+## Step-up for sensitive operations (RFC 9470)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| Application-initiated actions with a maximum authentication age (`delete_account`, `delete_credential`: 5 minutes) | operations marked sensitive (`StepUp::Required`) need the token's session to have authenticated the user within `reauthentication` (5 minutes by default), and to have reached the level of the realm's `level` within that time when set. Otherwise the answer is 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"` and, with a level, `acr_values="gold"`; the client logs the user in again with those parameters and retries with the new token |
+| — | per realm through the admin API's `/settings/account`: `{"reauthenticationSeconds", "level"?}`. The level must be an `acr` value the realm maps, or a level as a number (`error-unmapped-acr` otherwise) |
+
+- The check reads the session the token belongs to (`authenticated_at`, the levels reached),
+  not claims in the token, so a token whose session stepped up later counts.
+- The OpenAPI document marks sensitive operations with `x-step-up: true`.
+
+## Account deletion
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `delete_account` application-initiated action (with the `delete-account` role of the `account` client, re-authentication, a confirmation page) | `DELETE /realms/{realm}/account/v1` with the `delete-account` role, sensitive: answered 204 once the user, their credentials and sessions are gone. `delete_account` is recorded with the `username`. The required action stays for browser flows |
+
 ## Not done yet
 
-Step-up challenges, credentials, sessions and devices, applications and consents, account
-deletion, linked accounts and groups (planned); `manage-account-links`, `view-applications`,
+Credentials, sessions and devices, applications and consents, linked accounts and groups
+(planned); `manage-account-links`, `view-applications`,
 `view-consent`, `manage-consent` and `view-groups` as separate roles (`manage-account` and
 `view-profile` cover them); UMA resources and verifiable credentials (not planned).

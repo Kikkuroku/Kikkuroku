@@ -1,3 +1,4 @@
+mod account;
 mod brute_force;
 mod email;
 mod events;
@@ -18,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use self::account::AccountSettings;
 pub use self::brute_force::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
 pub use self::email::{SmtpAuth, SmtpEncryption, SmtpSettings, SmtpTokenGrant};
 pub use self::events::{AdminEventStorage, EventSettings, LoginEventStorage};
@@ -74,6 +76,7 @@ pub struct Realm {
     pub acr_levels: AcrLevels,
     pub organizations_enabled: bool,
     pub subgroup_attributes: SubgroupAttributes,
+    pub account: AccountSettings,
 }
 
 impl Realm {
@@ -104,6 +107,7 @@ impl Realm {
             acr_levels: AcrLevels::default(),
             organizations_enabled: false,
             subgroup_attributes: SubgroupAttributes::default(),
+            account: AccountSettings::default(),
         }
     }
 

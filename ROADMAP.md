@@ -495,13 +495,13 @@ account endpoints.
 - [x] Blueprint: `account` client, audience and typed roles (`manage-account`, `view-profile`,
       `delete-account`)
 - [x] Router under `…/account/v1`: bearer tokens with the `account` audience, CORS, OpenAPI
-- [ ] Step-up challenges (RFC 9470) for sensitive operations: recent authentication or minimum
+- [x] Step-up challenges (RFC 9470) for sensitive operations: recent authentication or minimum
       level → `insufficient_user_authentication`
 - [x] Profile: read with attribute metadata visible to the user, update with field errors
 - [ ] Credentials: list by kind, delete, set-up links via application-initiated actions
 - [ ] Sessions and devices: list (IP, parsed user agent, clients), end one or all others
 - [ ] Applications: clients with granted scopes, consents and offline access; revoke
-- [ ] Account deletion (role-gated, step-up)
+- [x] Account deletion (role-gated, step-up)
 - [ ] Tests and `docs/migration/m12-account-api.md`
 
 ### M13 — WebAuthn, passkeys & recovery codes

@@ -24,6 +24,9 @@ pub mod openapi {
     pub const API_VERSION: &str = "v1";
     /// The `account` roles any one of which allows an operation.
     pub const REQUIRED_ROLES: &str = "x-required-roles";
+    /// Present on sensitive operations: they answer `insufficient_user_authentication` unless
+    /// the user authenticated recently and strongly enough (RFC 9470).
+    pub const STEP_UP: &str = "x-step-up";
 }
 
 pub mod media_type {
@@ -49,6 +52,7 @@ pub mod event_detail {
     /// The profile attributes an update changed, separated by
     /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
     pub const UPDATED_ATTRIBUTES: &str = "updated_attributes";
+    pub const USERNAME: &str = "username";
 }
 
 /// Between the values of a list in an event detail.
