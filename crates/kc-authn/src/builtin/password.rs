@@ -7,7 +7,7 @@ use kc_model::realm::BruteForceProtection;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     Alias, Credential, CredentialData, CredentialKind, Email, EventKind, LoginFailures, SecretHash,
-    User, Username,
+    User, UserId, Username,
 };
 
 use super::webauthn::{
@@ -65,9 +65,10 @@ impl Authenticator for UsernamePasswordForm {
                 .await?
             {
                 Ok(user) => Ok(passkey_verified(user)),
-                Err(refusal) => Ok(login_page(ctx, None, Some(refusal.message))
-                    .await?
-                    .recording(refusal.lockout)),
+                Err(refusal) => {
+                    let page = login_page(ctx, None, Some(refusal.message)).await?;
+                    Ok(refusal.then(page))
+                }
             };
         }
         let Some(username) = form.get(field::USERNAME) else {
@@ -84,11 +85,11 @@ impl Authenticator for UsernamePasswordForm {
         let user = find_user(ctx, username).await?;
         match check_password(ctx, user, password).await? {
             Ok(user) => Ok(password_verified(user)),
-            Err(refusal) => Ok(
-                login_page(ctx, Some(username.to_owned()), Some(refusal.message))
-                    .await?
-                    .recording(refusal.lockout),
-            ),
+            Err(refusal) => {
+                let page =
+                    login_page(ctx, Some(username.to_owned()), Some(refusal.message)).await?;
+                Ok(refusal.then(page))
+            }
         }
     }
 }
@@ -194,7 +195,9 @@ pub(super) async fn check_password(
         .is_some_and(|failures| failures.is_locked(ctx.request.now))
     {
         verify(decoy()?, password.to_owned()).await?;
-        return Ok(Err(Message::InvalidCredentials.into()));
+        return Ok(Err(
+            Refusal::from(Message::InvalidCredentials).for_user(&user)
+        ));
     }
     let credential = password_credential(ctx, &user).await?;
     let hash = match credential.as_ref().and_then(password_of) {
@@ -206,6 +209,7 @@ pub(super) async fn check_password(
         return Ok(Err(Refusal {
             message: Message::InvalidCredentials,
             lockout,
+            user: Some(user.id),
         }));
     }
     if !user.enabled {
@@ -282,6 +286,22 @@ async fn verify(hash: SecretHash, password: String) -> AuthResult<bool> {
 pub(super) struct Refusal {
     pub(super) message: Message,
     pub(super) lockout: Option<ActionEvent>,
+    /// The user the refused answer was given for, when the name was theirs.
+    pub(super) user: Option<UserId>,
+}
+
+impl Refusal {
+    /// The outcome showing `page`, recording the lockout and naming the user.
+    pub(super) fn then(self, page: Outcome) -> Outcome {
+        page.recording(self.lockout).rejecting(self.user)
+    }
+
+    fn for_user(self, user: &User) -> Self {
+        Self {
+            user: Some(user.id),
+            ..self
+        }
+    }
 }
 
 impl From<Message> for Refusal {
@@ -289,6 +309,7 @@ impl From<Message> for Refusal {
         Self {
             message,
             lockout: None,
+            user: None,
         }
     }
 }

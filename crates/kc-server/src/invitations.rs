@@ -7,7 +7,6 @@ use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
 use kc_email::Notice;
 use kc_login::action::InvitationToken;
-use kc_model::vocabulary::attribute;
 use kc_model::{Email, Locale, Realm};
 use kc_oidc::Issuer;
 use kc_storage::TenantTransaction;
@@ -50,14 +49,14 @@ impl MailedInvitations {
             link: InvitationToken::new(&issuer, invitation, notice.client.clone()).url(&issuer)?,
             lifespan: (invitation.expires_at - now).to_std().unwrap_or_default(),
         };
-        mail::compose(
-            &self.state,
+        Ok(mail::compose(
+            self.state.oidc().emails.as_ref(),
             tx,
             realm,
             &[letter],
             &mail::realm_locale(realm),
         )
-        .await
+        .await?)
     }
 }
 
@@ -127,8 +126,5 @@ async fn invitee_locale(
         .users()
         .get_by_email(realm.context(), email)
         .await?
-        .and_then(|user| {
-            user.attribute(attribute::LOCALE)
-                .and_then(|locale| Locale::parse(locale).ok())
-        }))
+        .and_then(|user| mail::chosen_locale(&user)))
 }

@@ -34,5 +34,22 @@
   "timePeriodUnit.hours.many": "{0} godzin",
   "timePeriodUnit.days.one": "{0} dzień",
   "timePeriodUnit.days.few": "{0} dni",
-  "timePeriodUnit.days.many": "{0} dni"
+  "timePeriodUnit.days.many": "{0} dni",
+  "eventLoginErrorSubject": "Błąd logowania",
+  "eventLoginErrorBody": "Nieudana próba logowania została wykryta na Twoim koncie {0} z {1}. Jeśli to nie Ty, skontaktuj się z administratorem.",
+  "eventUpdatePasswordSubject": "Aktualizuj hasło",
+  "eventUpdatePasswordBody": "Twoje hasło zostało zmienione {0} z {1}. Jeśli to nie Ty, skontaktuj się z administratorem.",
+  "eventUpdateTotpSubject": "Aktualizuj hasło jednorazowe (OTP)",
+  "eventUpdateTotpBody": "Hasło jednorazowe (OTP) zostało zaktualizowane na Twoim koncie {0} z {1}. Jeśli to nie Ty, skontaktuj się z administratorem.",
+  "eventRemoveTotpSubject": "Usuń hasło jednorazowe (OTP)",
+  "eventRemoveTotpBody": "Hasło jednorazowe (OTP) zostało usunięte z Twojego konta w {0} z {1}. Jeśli to nie Ty, skontaktuj się z administratorem.",
+  "eventUpdateCredentialSubject": "Aktualizacja poświadczenia",
+  "eventUpdateCredentialBody": "Twoje poświadczenie {0} zostało zmienione dnia {1} z {2}. Jeśli to nie byłeś Ty, skontaktuj się z administratorem.",
+  "eventRemoveCredentialSubject": "Usunięcie poświadczenia",
+  "eventRemoveCredentialBody": "Poświadczenie {0} zostało usunięte z Twojego konta dnia {1} z {2}. Jeśli to nie byłeś Ty, skontaktuj się z administratorem.",
+  "eventUserDisabledByTemporaryLockoutSubject": "Użytkownik zablokowany tymczasowo",
+  "eventUserDisabledByTemporaryLockoutBody": "Twoje konto zostało tymczasowo zablokowane z powodu wielokrotnych nieudanych prób logowania dnia {0}. W razie potrzeby skontaktuj się z administratorem.",
+  "eventUserDisabledByPermanentLockoutSubject": "Użytkownik zablokowany na stałe",
+  "eventUserDisabledByPermanentLockoutBody": "Twoje konto zostało trwale zablokowane z powodu wielokrotnych nieudanych prób logowania dnia {0}. Skontaktuj się z administratorem.",
+  "eventUnknownAddress": "nieznanego adresu"
 }

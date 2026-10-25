@@ -218,13 +218,29 @@ the offered flows (`View::Flow::links`), registration and reset pages back to th
 Texts in English and Polish, using Keycloak's message keys where they exist; profile errors
 render their key with the attribute's label as `{0}` (`fill` filter, single pass).
 
+## Event e-mails (`kc-server`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `EmailEventListenerProvider` (`email`), after the transaction, in a transaction of its own; sends inside it | the built-in listener `email` (`EMAIL_LISTENER`), named in a realm's `events.listeners`. It renders the e-mail and queues it in the outbox in the transaction that records the event (`EventListener::within`), so nothing goes out for work that rolled back. After the commit it wakes the outbox job |
+| `include-events` / `exclude-events` (default `LOGIN_ERROR`, `UPDATE_PASSWORD`, `REMOVE_TOTP`, `UPDATE_TOTP`, `UPDATE_CREDENTIAL`, `REMOVE_CREDENTIAL`) | a fixed set: failed `login`s, and successful `update_password`, `update_totp`, `remove_totp`, `update_credential` and `remove_credential`. The lockouts `user_disabled_by_temporary_lockout` and `user_disabled_by_permanent_lockout` are added, for which Keycloak has templates but sends nothing by default. There is no setting to change the set |
+| `event-*.ftl`, `event*Subject` / `event*Body` messages | one template `event`; `EventNotice` picks Keycloak's subject and body keys (`eventLoginErrorSubject`, …, `eventUserDisabledByPermanentLockoutBody`), filled in Keycloak's argument order |
+| `event.date` (Java's date text), `event.ipAddress` | `2026-10-25 14:03 UTC`; the address, or `eventUnknownAddress` ("an unknown address") when the event has none |
+
+- Only events naming a user are mailed, and only to the user's verified address, in the
+  language they chose.
+- Rendering failures are logged and nothing is queued. Storage failures fail the transaction,
+  as for any work done within it.
+- Like Keycloak, every failed login is mailed: someone guessing passwords fills the user's
+  inbox until brute-force protection locks the account.
+
 Administrators set the mail settings through `/settings/email` (secrets write-only and kept
 only for the same destination; see [m8-admin-api.md](m8-admin-api.md)), and send
 execute-actions and verification e-mails and test the mail settings through the admin API (`kc_admin_api::user_mail::UserMailDelivery`, mailed by the server like
 invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
 actions by their names.
 
-Not done yet: event notifications, templates shared with the login theme, custom trust
+Not done yet: templates shared with the login theme, custom trust
 anchors, tests against a real SMTP server with TLS (Mailpit), bot protection, a single
 runner for the outbox job across instances (claims keep e-mails from going out twice, but every
 instance polls).

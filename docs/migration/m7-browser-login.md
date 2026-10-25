@@ -85,6 +85,10 @@
   `update_profile`, `grant_consent` (`granted_scopes`, the scopes the user consented to then),
   `restart_authentication` (a login whose authentication session expired started over from
   its restart cookie) and `pushed_authorization_request` (the client of a pushed request).
+- A failed login names the user a rejected password, security key or passkey was given for,
+  even when the flow has not identified them, as Keycloak's `LOGIN_ERROR` does. Steps report
+  that user with `Outcome::Rejected`, which the run hands on as `Run::rejected`; unknown
+  names stay without a user.
 - A required action may change the user; the actions after it see the stored user, which is
   read again once an action completes.
 - Required actions report what they changed as `ActionEvent`s

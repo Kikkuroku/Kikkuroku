@@ -668,7 +668,7 @@ async fn respond(
         .collect();
     let texts = texts(state, &request, headers, &preferred).await?;
     let emails = mail::compose(
-        state,
+        state.oidc().emails.as_ref(),
         request.tx.as_ref(),
         &request.realm,
         &login.mails,

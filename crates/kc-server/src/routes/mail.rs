@@ -1,11 +1,9 @@
 use futures::{StreamExt, TryStreamExt, future, stream};
-use kc_email::{Audience, Content, Notice};
+use kc_email::{Audience, Content, EmailRenderer, Notice};
 use kc_login::Mail;
-use kc_model::{Locale, OutgoingEmail, OutgoingEmailId, Realm, Timestamp};
-use kc_storage::{StorageResult, TenantTransaction};
-
-use crate::error::ApiError;
-use crate::state::AppState;
+use kc_model::vocabulary::attribute;
+use kc_model::{Locale, OutgoingEmail, OutgoingEmailId, Realm, Timestamp, User};
+use kc_storage::{StorageError, StorageResult, TenantTransaction};
 
 /// The language of pages and e-mails when nothing else decides.
 const DEFAULT_LOCALE: &str = "en";
@@ -34,6 +32,12 @@ impl Letter for Mail {
     }
 }
 
+/// The language `user` chose, if they did.
+pub(crate) fn chosen_locale(user: &User) -> Option<Locale> {
+    user.attribute(attribute::LOCALE)
+        .and_then(|locale| Locale::parse(locale).ok())
+}
+
 /// The realm's default language, else the server's.
 pub(crate) fn realm_locale(realm: &Realm) -> Locale {
     realm.localization.as_ref().map_or_else(
@@ -51,19 +55,18 @@ pub(crate) struct Rendered {
 /// `mails` rendered with the realm's texts, each in its recipient's language when the realm
 /// supports it, else in `fallback`. Empty when the realm has no mail settings.
 pub(crate) async fn compose<L: Letter>(
-    state: &AppState,
+    renderer: &dyn EmailRenderer,
     tx: &dyn TenantTransaction,
     realm: &Realm,
     mails: &[L],
     fallback: &Locale,
-) -> Result<Vec<Rendered>, ApiError> {
+) -> StorageResult<Vec<Rendered>> {
     if realm.email.is_none() {
         if !mails.is_empty() {
             tracing::warn!(realm = %realm.name, "the realm has no mail settings; e-mails dropped");
         }
         return Ok(Vec::new());
     }
-    let renderer = state.oidc().emails.as_ref();
     let supported = &renderer.locales();
     stream::iter(mails)
         .then(|mail| async move {
@@ -86,7 +89,7 @@ pub(crate) async fn compose<L: Letter>(
                 locale: &locale,
                 texts: &texts,
             };
-            Ok::<_, ApiError>(match renderer.render(mail.notice(), audience) {
+            Ok::<_, StorageError>(match renderer.render(mail.notice(), audience) {
                 Ok(content) => Some(Rendered {
                     to: mail.to().clone(),
                     content,

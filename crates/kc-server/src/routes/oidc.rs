@@ -324,7 +324,6 @@ pub(crate) async fn pushed_request(
         )
         .for_client(client.client_id.clone());
         let recorded = state
-            .extensions()
             .events()
             .record_login(request.tx.as_ref(), &request.realm, event)
             .await?;

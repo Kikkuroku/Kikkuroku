@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use kc_email::{Audience, Content, EmailRenderer, EmailTemplates, Notice};
+use kc_email::{Audience, Content, EmailRenderer, EmailTemplates, EventNotice, Notice};
 use kc_model::duration::{days, hours, minutes, seconds};
 use kc_model::{Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
 use url::Url;
@@ -307,4 +307,57 @@ fn update_email_confirmations_name_the_new_address() {
         render_in(POLISH).subject.as_str(),
         POLISH_UPDATE_EMAIL_SUBJECT
     );
+}
+
+const EVENT_AT: &str = "2026-10-25 14:03 UTC";
+const EVENT_FROM: &str = "203.0.113.7";
+const CREDENTIAL_UPDATED: &str = "Your webauthn credential was changed on 2026-10-25 14:03 UTC from 203.0.113.7. If this was not you, please contact an administrator.";
+const POLISH_LOGIN_ERROR: &str = "Nieudana próba logowania została wykryta na Twoim koncie 2026-10-25 14:03 UTC z nieznanego adresu.";
+const LOCKED_OUT: &str = "Your user has been disabled temporarily because of multiple failed attempts on 2026-10-25 14:03 UTC.";
+
+#[test]
+fn event_notices_fill_in_the_credential_time_and_address() {
+    let updated = EventNotice::UpdateCredential {
+        credential: "webauthn".to_owned(),
+    };
+    let content = render(
+        Notice::Event {
+            event: &updated,
+            at: EVENT_AT,
+            from: Some(EVENT_FROM),
+        },
+        ENGLISH,
+    );
+    assert_eq!(content.subject.as_str(), "Update credential");
+    assert_eq!(content.text.trim(), CREDENTIAL_UPDATED);
+    assert!(
+        content
+            .html
+            .contains(&format!("<p>{CREDENTIAL_UPDATED}</p>"))
+    );
+
+    let polish = render(
+        Notice::Event {
+            event: &EventNotice::LoginError,
+            at: EVENT_AT,
+            from: None,
+        },
+        POLISH,
+    );
+    assert_eq!(polish.subject.as_str(), "Błąd logowania");
+    assert!(
+        polish.text.starts_with(POLISH_LOGIN_ERROR),
+        "{}",
+        polish.text
+    );
+
+    let locked = render(
+        Notice::Event {
+            event: &EventNotice::TemporaryLockout,
+            at: EVENT_AT,
+            from: Some(EVENT_FROM),
+        },
+        ENGLISH,
+    );
+    assert!(locked.text.starts_with(LOCKED_OUT), "{}", locked.text);
 }

@@ -6,9 +6,10 @@ use kc_broker::{
     Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, with_first_login_steps,
     with_link_action,
 };
+use kc_core::EventPublisher;
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
-use kc_model::{Realm, Tenant, TenantAddress};
+use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
@@ -18,6 +19,7 @@ use kc_theme::{PageRenderer, Theme};
 
 use crate::backchannel::HttpBackchannelNotifier;
 use crate::config::{BrokeringConfig, ServerConfig};
+use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
 use crate::extension::Extensions;
 use crate::jobs::OutboxWaker;
@@ -36,6 +38,7 @@ pub struct AppState {
     oidc: Arc<OidcServices>,
     extensions: Arc<Extensions>,
     outbox: OutboxWaker,
+    events: EventPublisher,
 }
 
 /// The pluggable parts of the OpenID Connect endpoints.
@@ -83,7 +86,8 @@ impl OidcServices {
     }
 
     /// [`OidcServices::for_config`] with what `extensions` add: flow steps, required actions,
-    /// protocol and identity provider mappers, connectors and event listeners.
+    /// protocol and identity provider mappers and connectors. The state the services go into
+    /// hands the login service its event listeners.
     pub fn extended(config: &ServerConfig, extensions: &Extensions) -> reqwest::Result<Self> {
         let jwks = config.client_jwks.clone().map(HttpJwks::new).transpose()?;
         let backchannel = config
@@ -105,8 +109,7 @@ impl OidcServices {
         let login = LoginService::new(
             FlowEngine::new(extensions.registry(with_first_login_steps(builtin::built_in()))),
             extensions.required_actions(with_link_action(RequiredActions::built_in())),
-        )
-        .with_events(extensions.events());
+        );
         Ok(Self {
             mappers: extensions.protocol_mappers(defaults.mappers.clone()),
             jwks: jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote)),
@@ -142,16 +145,45 @@ impl AppState {
             oidc: Arc::new(OidcServices::default()),
             extensions: Arc::new(Extensions::default()),
             outbox: OutboxWaker::default(),
+            events: EventPublisher::default(),
         }
+        .wired()
     }
 
     /// The state with what `extensions` add that the OpenID Connect services do not hold:
-    /// presets, the admin authorizer and event listeners of the admin API, and realm routes.
-    /// Build the services with [`OidcServices::extended`] from the same extensions.
+    /// presets, the admin authorizer, event listeners and realm routes. Build the services
+    /// with [`OidcServices::extended`] from the same extensions.
     #[must_use]
     pub fn with_extensions(self, extensions: Extensions) -> Self {
         Self {
             extensions: Arc::new(extensions),
+            ..self
+        }
+        .wired()
+    }
+
+    /// Every event listener realms may name: the built-in `email` listener and the
+    /// extensions' listeners.
+    pub(crate) fn events(&self) -> &EventPublisher {
+        &self.events
+    }
+
+    /// The state with its event listeners rebuilt and handed to the login service.
+    fn wired(self) -> Self {
+        let email = EmailEventListener::new(Arc::clone(&self.oidc.emails), self.outbox.clone());
+        let events = self
+            .extensions
+            .events(EventPublisher::default().with_listener(
+                ProviderId::parse(EMAIL_LISTENER).expect("the e-mail listener's id is valid"),
+                Arc::new(email),
+            ));
+        let oidc = OidcServices {
+            login: self.oidc.login.clone().with_events(events.clone()),
+            ..OidcServices::clone(&self.oidc)
+        };
+        Self {
+            oidc: Arc::new(oidc),
+            events,
             ..self
         }
     }
@@ -166,6 +198,7 @@ impl AppState {
             oidc: Arc::new(oidc),
             ..self
         }
+        .wired()
     }
 
     pub fn store(&self) -> &dyn Store {

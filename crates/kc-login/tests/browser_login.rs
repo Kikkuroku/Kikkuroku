@@ -198,6 +198,12 @@ async fn failed_and_successful_logins_are_recorded() {
     let events = f.login_events().await;
     let errors: Vec<_> = events.iter().map(|event| event.error.as_deref()).collect();
     assert_eq!(errors, [None, Some("invalid_user_credentials")]);
+    let users: Vec<_> = events.iter().map(|event| event.user_id).collect();
+    assert!(users[0].is_some());
+    assert_eq!(
+        users[1], users[0],
+        "the failed attempt names the user it was for"
+    );
 }
 
 #[tokio::test]

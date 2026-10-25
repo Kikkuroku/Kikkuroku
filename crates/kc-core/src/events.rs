@@ -3,12 +3,26 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{AdminEvent, LoginEvent, ProviderId, Realm};
 use kc_storage::{StorageResult, TenantTransaction};
 
 /// Receives events after the transaction that produced them committed.
 #[async_trait]
 pub trait EventListener: Send + Sync {
+    /// Runs within the transaction that records `event` of `realm`, before it commits, e.g.
+    /// to queue e-mails that go out only with it; a failure fails that transaction. Does
+    /// nothing unless a listener needs it.
+    async fn within(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        event: &LoginEvent,
+    ) -> StorageResult<()> {
+        let _ = (tx, realm, event);
+        Ok(())
+    }
+
     async fn on_login_event(&self, event: &LoginEvent);
     async fn on_admin_event(&self, event: &AdminEvent);
 }
@@ -55,8 +69,8 @@ impl EventPublisher {
         Self { listeners }
     }
 
-    /// Stores `event` within `tx` when the realm stores login events. Send the returned
-    /// dispatch after `tx` committed.
+    /// Stores `event` within `tx` when the realm stores login events and lets the realm's
+    /// listeners act within `tx`. Send the returned dispatch after `tx` committed.
     pub async fn record_login(
         &self,
         tx: &dyn TenantTransaction,
@@ -66,8 +80,13 @@ impl EventPublisher {
         if realm.events.login_events.is_some() {
             tx.events().store_login(event.clone()).await?;
         }
+        let listeners = self.listeners_of(realm);
+        stream::iter(&listeners)
+            .map(Ok)
+            .try_for_each(|listener| listener.within(tx, realm, &event))
+            .await?;
         Ok(Dispatch {
-            listeners: self.listeners_of(realm),
+            listeners,
             event: Event::Login(event),
         })
     }

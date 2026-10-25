@@ -469,7 +469,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] Registration flow: user creation with profile validation, password policy, terms,
       e-mail as username, duplicate checks, `prompt=create`; `Register` event
 - [ ] Bot protection port (`HumanCheck` trait) on registration and reset; no vendor built in
-- [ ] E-mail event listener: notify users of failed logins and credential changes (opt-in)
+- [x] E-mail event listener: notify users of failed logins and credential changes (opt-in)
 
 **HTTP / UI**
 - [x] Action token endpoint `…/login-actions/action-token` (confirmation in other browsers)

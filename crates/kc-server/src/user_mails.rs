@@ -7,8 +7,7 @@ use kc_admin_api::AdminError;
 use kc_admin_api::user_mail::{MailTestFailure, UserMail, UserMailDelivery, UserMailNotice};
 use kc_email::{Mailbox, Notice};
 use kc_login::action::{ActionKind, ActionToken, VerifyEmailLink, execute_actions_link};
-use kc_model::vocabulary::attribute;
-use kc_model::{Email, Locale, Realm, User};
+use kc_model::{Email, Locale, Realm};
 use kc_oidc::Issuer;
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -67,7 +66,7 @@ impl MailedUserNotices {
                 .ok_or_else(ApiError::internal)?;
                 UserLetter {
                     to,
-                    locale: chosen_locale(user),
+                    locale: mail::chosen_locale(user),
                     link,
                     lifespan: realm.tokens.action_tokens.admin_issued,
                     actions: Some(
@@ -89,19 +88,19 @@ impl MailedUserNotices {
                 )?
                 .url(&issuer)?,
                 to,
-                locale: chosen_locale(user),
+                locale: mail::chosen_locale(user),
                 lifespan: VerifyEmailLink::lifespan(realm),
                 actions: None,
             },
         };
-        mail::compose(
-            &self.state,
+        Ok(mail::compose(
+            self.state.oidc().emails.as_ref(),
             tx,
             realm,
             &[letter],
             &mail::realm_locale(realm),
         )
-        .await
+        .await?)
     }
 }
 
@@ -144,7 +143,7 @@ impl UserMailDelivery for MailedUserNotices {
             .map_err(|err| failure(&err))?;
         let letter = TestLetter { to: to.clone() };
         let emails = mail::compose(
-            &self.state,
+            self.state.oidc().emails.as_ref(),
             tx.as_ref(),
             realm,
             &[letter],
@@ -221,10 +220,4 @@ impl Letter for TestLetter {
     fn notice(&self) -> Notice<'_> {
         Notice::TestConnection
     }
-}
-
-/// The language `user` chose, if they did.
-fn chosen_locale(user: &User) -> Option<Locale> {
-    user.attribute(attribute::LOCALE)
-        .and_then(|locale| Locale::parse(locale).ok())
 }

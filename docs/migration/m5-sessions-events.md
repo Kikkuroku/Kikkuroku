@@ -10,7 +10,7 @@
 | `BruteForceProtector` | `kc_core::record_failure` — pure: (record, policy, factor, ip, now) → (record, `Verdict`) |
 | `Event` / `EventType` | `LoginEvent` / `EventKind` (no `*_ERROR` twins; the error is `LoginEvent::error`) |
 | `AdminEvent` / `OperationType` / `ResourceType` | `AdminEvent` / `AdminOperation` / `AdminResource` |
-| `EventListenerProvider` | `kc_core::EventListener` (async), selected per realm by `EventSettings::listeners` |
+| `EventListenerProvider` | `kc_core::EventListener` (async), selected per realm by `EventSettings::listeners`; `within(tx, realm, event)` runs in the transaction that records a login event (default: nothing), e.g. to queue e-mails that go out only with it |
 | `EventStoreProvider` | `EventRepository` |
 | `ClearExpiredEvents`, `ClearExpiredUserSessions` tasks | `jobs::spawn_purge` |
 
