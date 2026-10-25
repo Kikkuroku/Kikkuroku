@@ -17,6 +17,7 @@ mod invitation;
 mod key;
 mod localization;
 mod organization;
+mod outbox;
 mod realm;
 mod registration;
 mod revocation;

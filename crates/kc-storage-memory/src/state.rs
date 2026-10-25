@@ -12,10 +12,10 @@ use kc_model::{
     Credential, CredentialId, EntityKind, EventId, FederatedIdentity, Group, GroupId,
     IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, Locale,
     LocalizedTexts, LoginEvent, LoginFailures, Organization, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, OrganizationMember, PolicyId, Realm, RealmId,
-    RealmKey, RealmKeyId, RealmScoped, RequiredAction, RequiredActionId, RevokedToken, Role,
-    RoleContainer, RoleId, SingleUseEntry, TenantScoped, User, UserConsent, UserId, UserOrigin,
-    UserSession, UserSessionId,
+    OrganizationInvitation, OrganizationInvitationId, OrganizationMember, OutgoingEmail,
+    OutgoingEmailId, PolicyId, Realm, RealmId, RealmKey, RealmKeyId, RealmScoped, RequiredAction,
+    RequiredActionId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped,
+    User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{StorageError, StorageResult};
@@ -60,6 +60,7 @@ pub(crate) struct TenantState {
     pub(crate) authentication_sessions: OrdMap<AuthenticationSessionId, AuthenticationSession>,
     pub(crate) policies: OrdMap<PolicyId, Policy>,
     pub(crate) admin_permissions: OrdMap<AdminPermissionId, AdminPermission>,
+    pub(crate) outgoing_emails: OrdMap<OutgoingEmailId, OutgoingEmail>,
 }
 
 impl TenantState {
@@ -189,6 +190,7 @@ impl TenantState {
             }),
             policies: keep(&self.policies, |_, p| live(p.realm_id)),
             admin_permissions: keep(&self.admin_permissions, |_, p| live(p.realm_id)),
+            outgoing_emails: keep(&self.outgoing_emails, |_, e| live(e.realm_id)),
             user_sessions,
             identity_providers,
             components,

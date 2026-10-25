@@ -86,6 +86,7 @@ pub enum EntityKind {
     AuthenticationSession,
     Policy,
     AdminPermission,
+    OutgoingEmail,
 }
 
 impl fmt::Display for EntityKind {
@@ -122,6 +123,7 @@ impl fmt::Display for EntityKind {
             Self::AuthenticationSession => "authentication session",
             Self::Policy => "policy",
             Self::AdminPermission => "admin permission",
+            Self::OutgoingEmail => "outgoing e-mail",
         })
     }
 }

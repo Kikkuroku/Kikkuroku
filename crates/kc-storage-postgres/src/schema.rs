@@ -155,6 +155,10 @@ realm_tables! {
     PolicyMembers { AggregateId, MemberId }
     AdminPermissions { Id, Name, Data }
     AdminPermissionPolicies { PermissionId, PolicyId }
+    OutgoingEmails {
+        Id, Recipient, Subject, TextBody, HtmlBody, Attempts, NextAttemptAt, LastError,
+        CreatedAt, Version
+    }
 }
 
 keyed!(
@@ -179,6 +183,7 @@ keyed!(
     AuthenticationSessions,
     Policies,
     AdminPermissions,
+    OutgoingEmails,
 );
 
 impl Keyed for Realms {

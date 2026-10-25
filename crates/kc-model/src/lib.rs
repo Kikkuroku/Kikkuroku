@@ -21,6 +21,7 @@ mod names;
 #[cfg(feature = "openapi")]
 mod openapi;
 mod organization;
+mod outgoing_email;
 mod protocol_mapper;
 pub mod realm;
 mod required_action;
@@ -84,6 +85,7 @@ pub use organization::{
     IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,
     OrganizationAdmin, OrganizationDomain, OrganizationInvitation, OrganizationMember,
 };
+pub use outgoing_email::OutgoingEmail;
 pub use protocol_mapper::{
     Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,
     GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer, Mapping, MappingReference,

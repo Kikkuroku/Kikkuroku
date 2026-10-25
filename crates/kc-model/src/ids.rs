@@ -98,6 +98,7 @@ define_ids! {
     ClientInitialAccessId;
     RealmKeyId;
     UserSessionId;
+    OutgoingEmailId;
     AuthenticationSessionId;
     EventId;
     /// An authorization policy of a realm.
