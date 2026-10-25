@@ -11,6 +11,9 @@ pub mod field {
     pub const SELECTED_CREDENTIAL: &str = "selected_credential";
     /// Checked when the user accepts the terms and conditions on the registration form.
     pub const TERMS_ACCEPTED: &str = "terms_accepted";
+    /// Where errors of a human check on a form are reported; the answer itself comes in the
+    /// field the check's widget names.
+    pub const HUMAN_CHECK: &str = "human_check";
     /// Present when the user asks for the other ways to authenticate.
     pub const TRY_ANOTHER_WAY: &str = "try_another_way";
     /// The step of the way to authenticate the user chose.
@@ -73,6 +76,7 @@ pub mod message {
     pub const PASSWORD_MISMATCH: &str = "notMatchPasswordMessage";
     pub const TERMS_REQUIRED: &str = "termsAcceptanceRequired";
     pub const REGISTRATION_NOT_ALLOWED: &str = "registrationNotAllowed";
+    pub const HUMAN_CHECK_FAILED: &str = "humanCheckFailed";
     pub const PASSWORD_POLICY: &str = "invalidPasswordGenericMessage";
     pub const SESSION_EXPIRED: &str = "expiredActionMessage";
     pub const AUTHENTICATION_FAILED: &str = "authenticationFailedMessage";

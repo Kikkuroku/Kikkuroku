@@ -83,6 +83,7 @@ async fn the_form_shows_the_profile_and_reports_every_problem_at_once() {
     let FlowResult::Challenge(Page::Register {
         attributes,
         terms: false,
+        human_check: None,
         errors,
     }) = &shown.result
     else {

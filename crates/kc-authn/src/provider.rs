@@ -14,6 +14,7 @@ use url::Url;
 use crate::config::ConfigError;
 use crate::error::AuthResult;
 use crate::form::Form;
+use crate::human::Widget;
 use crate::level::LevelGuard;
 use crate::outcome::{FormError, Outcome, Page};
 
@@ -126,6 +127,17 @@ pub trait FormPage: Send + Sync {
 /// of them accepted it do they act on it, in step order.
 #[async_trait]
 pub trait FormAction: Send + Sync {
+    /// Whether `config` is a configuration the action can run with; flows are checked with it
+    /// before they are stored.
+    fn check_config(&self, _config: Option<&StringMap>) -> Result<(), ConfigError> {
+        Ok(())
+    }
+
+    /// The human check the form's page shows for this action, if it runs one.
+    fn human_check(&self, _config: Option<&StringMap>) -> Option<Widget> {
+        None
+    }
+
     /// What is wrong with the parts of `form` this action handles; empty when nothing is.
     async fn validate(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Vec<FormError>>;
 

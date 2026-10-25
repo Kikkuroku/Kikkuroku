@@ -4,6 +4,7 @@ mod config;
 mod engine;
 mod error;
 mod form;
+pub mod human;
 pub mod level;
 mod notification;
 mod outcome;
@@ -18,6 +19,7 @@ pub use config::{ConfigEntries, ConfigError, ConfigErrorKind, StepConfig, check_
 pub use engine::{FlowContext, FlowEngine, FlowResult, Run};
 pub use error::{AuthError, AuthErrorKind, AuthResult};
 pub use form::Form;
+pub use human::{HumanCheck, HumanChecks, Widget};
 pub use notification::Notification;
 pub use outcome::{
     AuthenticatorChoice, CredentialChoice, Duplicate, Failure, FormError, FormField, Message,

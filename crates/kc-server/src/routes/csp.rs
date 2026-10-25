@@ -15,6 +15,8 @@ mod directive {
 
 /// The source expression that allows nothing; it cannot be combined with other sources.
 const NONE: &str = "'none'";
+/// Lets the scripts a nonce allowed load further scripts, as vendors' widgets do.
+const STRICT_DYNAMIC: &str = "'strict-dynamic'";
 /// Starts the source expression allowing the inline scripts and styles carrying a nonce.
 const NONCE_SOURCE: &str = "'nonce-";
 const QUOTE: &str = "'";
@@ -22,12 +24,26 @@ const DIRECTIVE_END: char = ';';
 const DIRECTIVE_SEPARATOR: &str = "; ";
 const SOURCE_SEPARATOR: &str = " ";
 
+/// Which scripts a page runs besides its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scripts {
+    /// Only the page's own.
+    Own,
+    /// Also what the page's own scripts load, e.g. a human check's widget.
+    Loaded,
+}
+
 /// The policy every page gets besides the realm's: only the scripts and styles carrying
-/// `nonce` run, no plugins load, and no `<base>` redirects relative URLs.
-pub(crate) fn page_policy(nonce: &str) -> Option<(HeaderName, HeaderValue)> {
+/// `nonce` run, and with [`Scripts::Loaded`] what they load; no plugins load, and no `<base>`
+/// redirects relative URLs.
+pub(crate) fn page_policy(nonce: &str, scripts: Scripts) -> Option<(HeaderName, HeaderValue)> {
     let allowed = [NONCE_SOURCE, nonce, QUOTE].concat();
+    let script_sources = match scripts {
+        Scripts::Own => allowed.clone(),
+        Scripts::Loaded => [allowed.as_str(), STRICT_DYNAMIC].join(SOURCE_SEPARATOR),
+    };
     let policy = [
-        (directive::SCRIPT_SRC, allowed.as_str()),
+        (directive::SCRIPT_SRC, script_sources.as_str()),
         (directive::STYLE_SRC, allowed.as_str()),
         (directive::OBJECT_SRC, NONE),
         (directive::BASE_URI, NONE),
@@ -84,11 +100,19 @@ mod tests {
     const PAGE_POLICY: &str =
         "script-src 'nonce-n0nce'; style-src 'nonce-n0nce'; object-src 'none'; base-uri 'none'";
 
+    const WIDGET_POLICY: &str = "script-src 'nonce-n0nce' 'strict-dynamic'; style-src 'nonce-n0nce'; object-src 'none'; base-uri 'none'";
+
     #[test]
     fn pages_allow_only_their_own_inline_scripts_and_styles() {
-        let (name, policy) = page_policy(NONCE).unwrap();
+        let (name, policy) = page_policy(NONCE, Scripts::Own).unwrap();
         assert_eq!(name, CONTENT_SECURITY_POLICY);
         assert_eq!(policy, PAGE_POLICY);
+    }
+
+    #[test]
+    fn pages_with_widgets_let_their_scripts_load_more() {
+        let (_, policy) = page_policy(NONCE, Scripts::Loaded).unwrap();
+        assert_eq!(policy, WIDGET_POLICY);
     }
 
     fn sources() -> BTreeSet<String> {

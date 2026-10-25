@@ -1,9 +1,10 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::iter;
 
 use kc_authn::{
     AuthenticatorChoice, CredentialChoice, Duplicate, FormError, FormField, Message,
-    OrganizationChoice, Page,
+    OrganizationChoice, Page, Widget,
 };
 use kc_core::PolicyViolation;
 use kc_model::{CredentialKind, Email, Secret, StringMap, Violation};
@@ -85,7 +86,12 @@ pub(crate) enum PageModel<'a> {
         attributes: Vec<FieldModel<'a>>,
         /// The form asks the user to accept the terms and conditions.
         terms: bool,
+        human_check: Option<WidgetModel<'a>>,
         errors: Vec<ErrorModel<'a>>,
+    },
+    HumanCheck {
+        widget: WidgetModel<'a>,
+        message: Option<&'static str>,
     },
     VerifyEmail {
         address: &'a str,
@@ -322,12 +328,25 @@ impl<'a> PageModel<'a> {
             Page::Register {
                 attributes,
                 terms,
+                human_check,
                 errors,
-            } => Self::form(attributes, *terms, errors, messages),
+            } => Self::form(
+                attributes,
+                Extras {
+                    terms: *terms,
+                    human_check: human_check.as_deref().map(WidgetModel::from),
+                },
+                errors,
+                messages,
+            ),
             Page::ReviewProfile { attributes, errors }
             | Page::UpdateProfile { attributes, errors } => {
-                Self::form(attributes, false, errors, messages)
+                Self::form(attributes, Extras::default(), errors, messages)
             }
+            Page::HumanCheck { widget, message } => Self::HumanCheck {
+                widget: widget.as_ref().into(),
+                message: key(*message),
+            },
             Page::ConfirmLink {
                 provider,
                 duplicate,
@@ -371,10 +390,10 @@ impl<'a> PageModel<'a> {
         }
     }
 
-    /// A form of profile attributes and what is wrong with them.
+    /// A form of profile attributes with `extras`, and what is wrong with them.
     fn form(
         attributes: &'a [FormField],
-        terms: bool,
+        extras: Extras<'a>,
         errors: &'a [FormError],
         messages: &StringMap,
     ) -> Self {
@@ -383,11 +402,38 @@ impl<'a> PageModel<'a> {
                 .iter()
                 .map(|field| FieldModel::of(field, attributes, messages))
                 .collect(),
-            terms,
+            terms: extras.terms,
+            human_check: extras.human_check,
             errors: errors
                 .iter()
                 .map(|error| ErrorModel::of(error, attributes, messages))
                 .collect(),
+        }
+    }
+}
+
+/// What a profile form asks for besides the attributes.
+#[derive(Debug, Default)]
+struct Extras<'a> {
+    terms: bool,
+    human_check: Option<WidgetModel<'a>>,
+}
+
+/// A human check as the page shows it: the element the vendor's script turns into the
+/// challenge, by its class and `data-*` attributes.
+#[derive(Debug, Serialize)]
+pub(crate) struct WidgetModel<'a> {
+    script: &'a str,
+    class: &'a str,
+    data: &'a BTreeMap<String, String>,
+}
+
+impl<'a> From<&'a Widget> for WidgetModel<'a> {
+    fn from(widget: &'a Widget) -> Self {
+        Self {
+            script: widget.script.as_str(),
+            class: &widget.class,
+            data: &widget.data,
         }
     }
 }

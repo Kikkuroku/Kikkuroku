@@ -143,8 +143,25 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 | Generated user id | derived from the authentication session (`UserId::derived(session, "registered-user")`), so validation and creation agree without randomness |
 
 - The registration flow ends like a login; `Register` is recorded when it creates the user.
-- Not ported: `registration-recaptcha-action` (a bot protection port is planned; the step is
-  disabled in the blueprint and not registered).
+
+## Bot protection (`kc_authn::human`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `registration-recaptcha-action`, `registration-recaptcha-enterprise`: Google reCAPTCHA on the registration form, site key and secret in the step's configuration, the answer in `g-recaptcha-response` | `registration-human-check`, a form action of the registration form, and `human-check`, a step with a page of its own; Keycloak has nothing like the latter. Both are disabled in the blueprint: the first in the registration form, the second at the start of the reset-credentials flow, before a name is asked for. They run the `HumanCheck` named by the step's configuration key `human_check` |
+| Vendors built in (reCAPTCHA, reCAPTCHA Enterprise) | none. Extensions register theirs with `Extensions::with_human_check(id, check)` |
+| `recaptchaFailed`, `recaptchaNotConfigured` | `humanCheckFailed`, shown on the form at `human_check` or on the check's page. A required step whose configuration names no registered check, or a configuration the check refuses, is refused when the flow is stored (`StepProblem::InvalidConfig`) |
+
+- A `HumanCheck` has three parts, each taking the step's configuration (the realm's site key,
+  secret, …):
+  - `check_config`;
+  - `widget`, which gives the vendor's script, the class and `data-*` attributes of the
+    element the script turns into the challenge, the form field the answer comes in, and the
+    origins of the challenge's frames;
+  - `verify(answer, ip)`, which asks the vendor through the extension's own client.
+- The theme renders the element and the script, with the page's nonce. Those pages' policies
+  add `'strict-dynamic'` and the frame origins (see [m7-browser-login.md](m7-browser-login.md)).
+- A missing or blank answer fails without asking the vendor.
 
 ## Flows of a login (`kc_login::LoginFlow`)
 
@@ -241,6 +258,6 @@ invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail
 actions by their names.
 
 Not done yet: templates shared with the login theme, custom trust
-anchors, tests against a real SMTP server with TLS (Mailpit), bot protection, a single
+anchors, tests against a real SMTP server with TLS (Mailpit), a single
 runner for the outbox job across instances (claims keep e-mails from going out twice, but every
 instance polls).

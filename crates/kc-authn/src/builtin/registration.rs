@@ -10,9 +10,10 @@ use kc_model::{FlowStep, Requirement, StepAction, User, UserId};
 
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
+use crate::human::Widget;
 use crate::outcome::{FormError, Message, Page};
 use crate::profile_form;
-use crate::provider::{FormAction, FormPage, StepContext};
+use crate::provider::{FormAction, FormPage, Provider, StepContext};
 use crate::required_action::{PasswordProblem, confirmed_password, store_password};
 use crate::vocabulary::{REGISTERED_USER, field};
 
@@ -37,8 +38,29 @@ impl FormPage for RegistrationPage {
         Page::Register {
             attributes: profile_form::fields(&profile, target, &values),
             terms: asks_for_terms(ctx.step),
+            human_check: human_check(ctx, ctx.step).map(Box::new),
             errors,
         }
+    }
+}
+
+/// The human check a required action of the form sub-flow `form` runs, if one does.
+fn human_check(ctx: &StepContext<'_>, form: &FlowStep) -> Option<Widget> {
+    match &form.action {
+        StepAction::SubFlow(sub_flow) => sub_flow
+            .steps
+            .iter()
+            .filter(|step| step.requirement == Requirement::Required)
+            .find_map(|step| match &step.action {
+                StepAction::Authenticator { provider, config } => {
+                    match ctx.registry.get(provider) {
+                        Some(Provider::FormAction(action)) => action.human_check(config.as_ref()),
+                        _ => None,
+                    }
+                }
+                StepAction::SubFlow(_) => None,
+            }),
+        StepAction::Authenticator { .. } => None,
     }
 }
 

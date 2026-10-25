@@ -189,7 +189,7 @@ fn registration() -> Vec<Step> {
         vec![
             Authenticator(auth::REGISTRATION_USER_CREATION, Required),
             Authenticator(auth::REGISTRATION_PASSWORD, Required),
-            Authenticator(auth::REGISTRATION_RECAPTCHA, Disabled),
+            Authenticator(auth::REGISTRATION_HUMAN_CHECK, Disabled),
             Authenticator(auth::REGISTRATION_TERMS_AND_CONDITIONS, Disabled),
         ],
     )]
@@ -197,6 +197,7 @@ fn registration() -> Vec<Step> {
 
 fn reset_credentials() -> Vec<Step> {
     vec![
+        Authenticator(auth::HUMAN_CHECK, Disabled),
         Authenticator(auth::RESET_CREDENTIALS_CHOOSE_USER, Required),
         Authenticator(auth::RESET_CREDENTIAL_EMAIL, Required),
         Authenticator(auth::RESET_PASSWORD, Required),

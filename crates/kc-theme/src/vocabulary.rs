@@ -22,6 +22,7 @@ pub mod template {
     pub const DEVICE_APPROVED: &str = "device-approved.html";
     pub const REGISTER: &str = "register.html";
     pub const RESET_CREDENTIALS: &str = "reset-credentials.html";
+    pub const HUMAN_CHECK: &str = "human-check.html";
     pub const EMAIL_SENT: &str = "email-sent.html";
     pub const VERIFY_EMAIL: &str = "verify-email.html";
     pub const REVIEW_PROFILE: &str = "review-profile.html";

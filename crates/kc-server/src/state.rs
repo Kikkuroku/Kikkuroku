@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use kc_authn::{FlowEngine, RequiredActions, builtin};
+use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
 use kc_broker::{
     Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, with_first_login_steps,
     with_link_action,
@@ -65,7 +65,10 @@ impl Default for OidcServices {
             keys: Arc::new(CachedKeys::new(KEY_RING_CAPACITY)),
             jwks: Arc::new(NoRemoteJwks),
             login: LoginService::new(
-                FlowEngine::new(with_first_login_steps(builtin::built_in())),
+                FlowEngine::new(with_first_login_steps(builtin::with_human_checks(
+                    builtin::built_in(),
+                    HumanChecks::default(),
+                ))),
                 with_link_action(RequiredActions::built_in()),
             ),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),

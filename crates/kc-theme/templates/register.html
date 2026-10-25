@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import field_errors, back_to_login, form_token %}
+{% from "macros.html" import field_errors, back_to_login, form_token, human_check %}
 {% block content %}
 <h2>{{ msg.registerTitle }}</h2>
 <form method="post" action="{{ action }}">{{ form_token() }}
@@ -17,6 +17,8 @@
 {% if page.terms %}<p>{{ msg.termsText }}</p>
 <label class="choice"><input type="checkbox" name="terms_accepted" required>{{ msg.acceptTerms }}</label>
 {{ field_errors(page.errors, "terms_accepted") }}
+{% endif %}{% if page.human_check %}{{ human_check(page.human_check) }}
+{{ field_errors(page.errors, "human_check") }}
 {% endif %}<button type="submit">{{ msg.doRegister }}</button>
 </form>
 {{ back_to_login(links) }}

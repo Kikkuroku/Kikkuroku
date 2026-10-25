@@ -157,7 +157,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 37] = [
+const TEMPLATES: [(&str, &str); 38] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -165,6 +165,10 @@ const TEMPLATES: [(&str, &str); 37] = [
     (
         template::RESET_CREDENTIALS,
         include_str!("../templates/reset-credentials.html"),
+    ),
+    (
+        template::HUMAN_CHECK,
+        include_str!("../templates/human-check.html"),
     ),
     (
         template::EMAIL_SENT,
@@ -481,6 +485,7 @@ fn template_of(page: &Page) -> &'static str {
         Page::UpdateEmail { .. } => template::UPDATE_EMAIL,
         Page::Register { .. } => template::REGISTER,
         Page::ResetCredentials { .. } => template::RESET_CREDENTIALS,
+        Page::HumanCheck { .. } => template::HUMAN_CHECK,
         Page::EmailSent => template::EMAIL_SENT,
         Page::VerifyEmail { .. } => template::VERIFY_EMAIL,
         Page::ReviewProfile { .. } => template::REVIEW_PROFILE,

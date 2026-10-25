@@ -180,5 +180,7 @@
   "languages": "Języki",
   "locale_en": "English",
   "locale_pl": "Polski",
-  "sessionLimitExceeded": "Masz zbyt wiele sesji. Wyloguj się w innym miejscu i spróbuj ponownie."
+  "sessionLimitExceeded": "Masz zbyt wiele sesji. Wyloguj się w innym miejscu i spróbuj ponownie.",
+  "humanCheckTitle": "Potwierdź, że jesteś człowiekiem",
+  "humanCheckFailed": "Potwierdź, że jesteś człowiekiem."
 }
