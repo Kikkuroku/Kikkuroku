@@ -1,0 +1,252 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::marker::PhantomData;
+use std::net::{IpAddr, SocketAddr};
+
+use axum::extract::{ConnectInfo, FromRequestParts, Path};
+use axum::http::HeaderMap;
+use axum::http::header::{AUTHORIZATION, HOST};
+use axum::http::request::Parts;
+use chrono::Utc;
+use futures::{StreamExt, TryStreamExt, future, stream};
+use kc_core::{Dispatch, EventPublisher, effective_roles};
+use kc_model::vocabulary::account;
+use kc_model::{
+    Client, ClientIdentifier, EventId, EventKind, LoginEvent, Realm, RealmName, RoleContainer,
+    Tenant, TenantAddress, Timestamp, User,
+};
+use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
+use kc_oidc::vocabulary::{scheme, separator};
+use kc_oidc::{GrantedScopes, Issuer, ScopeRequest, granted_roles};
+use kc_openapi::Guard;
+use kc_storage::TenantTransaction;
+
+use crate::cors::AllowedOrigins;
+use crate::error::AccountError;
+use crate::openapi::Requirement;
+use crate::role::AccountRole;
+use crate::state::AccountState;
+use crate::vocabulary::param;
+
+/// What an operation needs: one of its roles.
+pub(crate) trait Permission: Send + Sync + 'static {
+    const ROLES: &'static [AccountRole];
+}
+
+/// Reading the account.
+#[derive(Debug)]
+pub(crate) struct ViewProfile;
+
+impl Permission for ViewProfile {
+    const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount, AccountRole::ViewProfile];
+}
+
+/// Changing the account.
+#[derive(Debug)]
+pub(crate) struct ManageAccount;
+
+impl Permission for ManageAccount {
+    const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
+}
+
+/// A request of a user on their own account, carrying an active access token their realm
+/// issued for the account API (audience `account`) with one of `P`'s roles; the transaction
+/// is the request's.
+pub(crate) struct AccountRequest<P> {
+    pub(crate) realm: Realm,
+    pub(crate) tx: Box<dyn TenantTransaction>,
+    pub(crate) user: User,
+    /// The client the token was issued to.
+    pub(crate) client: Client,
+    pub(crate) token: ActiveToken,
+    pub(crate) now: Timestamp,
+    ip_address: Option<IpAddr>,
+    events: EventPublisher,
+    permission: PhantomData<P>,
+}
+
+impl<P: Permission> Guard for AccountRequest<P> {
+    type Requirement = Requirement;
+    const REQUIREMENT: Requirement = Requirement { roles: P::ROLES };
+}
+
+impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
+    type Rejection = AccountError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AccountState,
+    ) -> Result<Self, Self::Rejection> {
+        let Path(path) = Path::<BTreeMap<String, String>>::from_request_parts(parts, state)
+            .await
+            .map_err(|_| AccountError::not_found())?;
+        let token = bearer_token(&parts.headers)?;
+        let tenant = tenant(state, &parts.headers, &path).await?;
+        let tx = state.store().begin(tenant.context()).await?;
+        let realm = path
+            .get(param::REALM)
+            .and_then(|name| RealmName::parse(name).ok())
+            .ok_or_else(AccountError::not_found)?;
+        let realm = tx
+            .realms()
+            .get_by_name(&realm)
+            .await?
+            .filter(|realm| realm.enabled)
+            .ok_or_else(AccountError::not_found)?;
+        let account = tx
+            .clients()
+            .get_by_client_id(realm.context(), &account_client_id())
+            .await?
+            .filter(|client| client.enabled)
+            .ok_or_else(AccountError::not_found)?;
+        let now = Utc::now();
+        let issuer = state.realms().issuer(&tenant, &realm.name);
+        let keys = state.keys().key_ring(tx.as_ref(), realm.context()).await?;
+        let ctx = EndpointContext {
+            tx: tx.as_ref(),
+            realm: &realm,
+            issuer: Issuer {
+                url: &issuer,
+                keys: &keys,
+                now,
+            },
+            registry: state.mappers(),
+        };
+        let token = active_access_token(&ctx, token).await?;
+        if !token.claims.aud.contains(account::CLIENT_ID) || token.user.is_service_account() {
+            return Err(AccountError::invalid_token());
+        }
+        if let Some(origins) = parts.extensions.get::<AllowedOrigins>() {
+            origins.allow(&token.client);
+        }
+        let roles = account_roles(tx.as_ref(), &realm, &account, &token).await?;
+        if !P::ROLES.iter().any(|role| roles.contains(role)) {
+            return Err(AccountError::forbidden());
+        }
+        let ip_address = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|ConnectInfo(address)| address.ip());
+        Ok(Self {
+            user: token.user.clone(),
+            client: token.client.clone(),
+            token,
+            realm,
+            tx,
+            now,
+            ip_address,
+            events: state.events().clone(),
+            permission: PhantomData,
+        })
+    }
+}
+
+impl<P> AccountRequest<P> {
+    /// Ends a request that changed nothing.
+    pub(crate) async fn close(self) -> Result<(), AccountError> {
+        Ok(self.tx.rollback().await?)
+    }
+
+    /// An event of `kind` for the request's user, client, session and address.
+    pub(crate) fn event(&self, kind: EventKind) -> LoginEvent {
+        let event = LoginEvent::new(EventId::generate(), self.realm.context(), kind, self.now)
+            .for_user(self.user.id)
+            .for_client(self.client.client_id.clone());
+        let event = self
+            .token
+            .session
+            .as_ref()
+            .map(|(session, _)| session.id)
+            .into_iter()
+            .fold(event, LoginEvent::in_session);
+        self.ip_address.into_iter().fold(event, LoginEvent::from_ip)
+    }
+
+    /// Records `events` as the realm stores them, commits, then hands them to the realm's
+    /// listeners.
+    pub(crate) async fn commit(
+        self,
+        events: impl IntoIterator<Item = LoginEvent> + Send,
+    ) -> Result<(), AccountError> {
+        let Self {
+            tx,
+            realm,
+            events: publisher,
+            ..
+        } = self;
+        let dispatches: Vec<Dispatch> = stream::iter(events)
+            .then(|event| publisher.record_login(tx.as_ref(), &realm, event))
+            .try_collect()
+            .await?;
+        tx.commit().await?;
+        future::join_all(dispatches.into_iter().map(Dispatch::send)).await;
+        Ok(())
+    }
+}
+
+/// The credentials of the `Authorization: Bearer` header.
+fn bearer_token(headers: &HeaderMap) -> Result<&str, AccountError> {
+    headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split_once(separator::SCHEME))
+        .filter(|(name, _)| name.eq_ignore_ascii_case(scheme::BEARER))
+        .map(|(_, token)| token.trim())
+        .filter(|token| !token.is_empty())
+        .ok_or_else(AccountError::missing_token)
+}
+
+/// The enabled tenant the request names.
+async fn tenant(
+    state: &AccountState,
+    headers: &HeaderMap,
+    path: &BTreeMap<String, String>,
+) -> Result<Tenant, AccountError> {
+    let host = headers.get(HOST).and_then(|value| value.to_str().ok());
+    let address = state
+        .realms()
+        .tenant_address(host, path)
+        .ok_or_else(AccountError::not_found)?;
+    let sys = state.store().begin_system().await?;
+    let tenant = match &address {
+        TenantAddress::Name(name) => sys.tenants().get_by_name(name).await?,
+        TenantAddress::Domain(domain) => sys.tenants().get_by_domain(domain).await?,
+    };
+    sys.rollback().await?;
+    tenant
+        .filter(|tenant| tenant.enabled)
+        .ok_or_else(AccountError::not_found)
+}
+
+/// The `account` roles among the user's effective roles that the token's client may carry (all
+/// of them with full scope, otherwise those within its role scope).
+async fn account_roles(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    account: &Client,
+    token: &ActiveToken,
+) -> Result<BTreeSet<AccountRole>, AccountError> {
+    let ctx = realm.context();
+    let effective = effective_roles(tx, ctx, token.user.id).await?;
+    let granted = if token.client.full_scope_allowed {
+        effective
+    } else {
+        let scopes = GrantedScopes::grant(
+            &token.client,
+            tx.client_scopes().list(ctx).await?,
+            &ScopeRequest::parse(Some(&token.claims.scope)),
+        )?;
+        granted_roles(tx, ctx, &token.client, &scopes, effective).await?
+    };
+    Ok(tx
+        .roles()
+        .get_many(ctx, &granted)
+        .await?
+        .into_iter()
+        .filter(|role| role.container == RoleContainer::Client(account.id))
+        .filter_map(|role| AccountRole::parse(role.name.as_str()))
+        .collect())
+}
+
+fn account_client_id() -> ClientIdentifier {
+    ClientIdentifier::parse(account::CLIENT_ID).expect("the account client id is valid")
+}

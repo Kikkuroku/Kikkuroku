@@ -877,7 +877,9 @@ async fn keycloak_realm_exports_are_imported() {
         .map(|client| client["clientId"].as_str().unwrap())
         .collect();
     assert!(client_ids.contains(&"web"), "{client_ids:?}");
-    assert!(!client_ids.contains(&"account"), "{client_ids:?}");
+    for skipped in ["broker", "security-admin-console"] {
+        assert!(!client_ids.contains(&skipped), "{client_ids:?}");
+    }
     let backend = clients
         .body
         .as_array()

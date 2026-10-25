@@ -9,7 +9,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
 use kc_crypto::hash_secret;
-use kc_model::vocabulary::{admin_cli, management, scope};
+use kc_model::vocabulary::{account, admin_cli, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
     ScopeBinding, Secret, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
@@ -247,7 +247,14 @@ async fn operators_administer_tenants_through_the_server_in_path_mode() {
         .iter()
         .filter_map(|client| client["clientId"].as_str())
         .collect();
-    assert_eq!(client_ids, [admin_cli::CLIENT_ID, management::CLIENT_ID]);
+    assert_eq!(
+        client_ids,
+        [
+            account::CLIENT_ID,
+            admin_cli::CLIENT_ID,
+            management::CLIENT_ID
+        ]
+    );
     let (status, _) = server
         .admin_get("/t/acme/admin/v1/realms/main", None, "invalid")
         .await;

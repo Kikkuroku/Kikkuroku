@@ -22,6 +22,7 @@ Code stays free of these explanations; this is where they live.
 | M8 — admin API | [m8-admin-api.md](m8-admin-api.md) |
 | M10 — observability & operations | [m10-observability.md](m10-observability.md) |
 | M11 — e-mail, action tokens, verification, credential reset, registration | [m11-email.md](m11-email.md) |
+| M12 — account API | [m12-account-api.md](m12-account-api.md) |
 | M13 — WebAuthn, passkeys and recovery codes | [m13-webauthn.md](m13-webauthn.md) |
 | M14 — identity brokering | [m14-brokering.md](m14-brokering.md) |
 | M15 — organizations | [m15-organizations.md](m15-organizations.md) |

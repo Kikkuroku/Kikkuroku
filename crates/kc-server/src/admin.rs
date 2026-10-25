@@ -103,13 +103,9 @@ struct Variable {
     default: String,
 }
 
-/// The admin API's OpenAPI document with the realm documents' JSON Schema, and Swagger UI, as
-/// far as the configuration asks for them.
-pub(crate) fn docs(state: &AppState) -> Router<AppState> {
-    let config = state.config();
-    if !(config.admin.openapi || config.admin.swagger_ui) {
-        return Router::new();
-    }
+/// `document` with every tenant's routes as its server: the tenant a variable defaulting to
+/// the system tenant.
+pub(crate) fn with_servers(document: Value, config: &ServerConfig) -> String {
     let server = Server {
         url: config
             .tenancy
@@ -122,7 +118,7 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
             },
         )]),
     };
-    let document = match kc_admin_api::openapi() {
+    match document {
         Value::Object(members) => Value::Object(
             members
                 .into_iter()
@@ -131,7 +127,17 @@ pub(crate) fn docs(state: &AppState) -> Router<AppState> {
         ),
         other => other,
     }
-    .to_string();
+    .to_string()
+}
+
+/// The admin API's OpenAPI document with the realm documents' JSON Schema, and Swagger UI, as
+/// far as the configuration asks for them.
+pub(crate) fn docs(state: &AppState) -> Router<AppState> {
+    let config = state.config();
+    if !(config.admin.openapi || config.admin.swagger_ui) {
+        return Router::new();
+    }
+    let document = with_servers(kc_admin_api::openapi(), config);
     let schema = kc_admin_api::transfer::document_schema().to_string();
     let openapi = Router::new()
         .route(

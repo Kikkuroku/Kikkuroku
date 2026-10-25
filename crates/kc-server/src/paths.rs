@@ -18,6 +18,7 @@ pub(crate) mod param {
 pub(crate) const OPENAPI: &str = "/admin/v1/openapi.json";
 pub(crate) const SWAGGER_UI: &str = "/admin/v1/swagger-ui";
 pub(crate) const DOCUMENT_SCHEMA: &str = "/admin/v1/realm-document.schema.json";
+pub(crate) const ACCOUNT_OPENAPI: &str = "/account/v1/openapi.json";
 
 /// Prefix of tenant routes in path resolution mode.
 pub(crate) const TENANT_SCOPE: &str = "/t/{tenant}";

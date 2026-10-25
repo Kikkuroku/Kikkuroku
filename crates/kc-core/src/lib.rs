@@ -45,6 +45,6 @@ pub use roles::{
 pub use service_account::service_account;
 pub use sessions::{client_session_expiry, user_session_expiry};
 pub use user_profile::{
-    AttributeChanges, FieldError, FieldErrorKind, ProfileContext, ProfileTarget, ProfileUpdate,
-    UserProfile, validate_profile,
+    Access, AttributeChanges, FieldError, FieldErrorKind, ProfileAttribute, ProfileContext,
+    ProfileTarget, ProfileUpdate, UserProfile, taken_identities, validate_profile,
 };

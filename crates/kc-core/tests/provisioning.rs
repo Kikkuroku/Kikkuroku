@@ -2,12 +2,12 @@ use std::collections::BTreeSet;
 
 use chrono::{TimeZone, Utc};
 use kc_core::{
-    Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, default_keys, effective_roles,
-    expand_roles, provision, provision_tenant, redeem,
+    Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, built_in_client_role,
+    default_keys, effective_roles, expand_roles, provision, provision_tenant, redeem,
 };
 use kc_crypto::KeyRing;
-use kc_model::vocabulary::management;
 use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
+use kc_model::vocabulary::{account, management};
 use kc_model::{
     ClientInitialAccess, ClientInitialAccessId, Credential, CredentialData, CredentialId, Group,
     GroupId, InitialAccessToken, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding,
@@ -74,9 +74,15 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
         .get_by_name(ctx, RoleContainer::Realm, &OFFLINE_ACCESS.parse().unwrap())
         .await
         .unwrap();
+    let account_roles = [account::role::VIEW_PROFILE, account::role::MANAGE_ACCOUNT]
+        .map(|name| built_in_client_role(ctx.realm_id(), account::CLIENT_ID, name));
     assert_eq!(
         default_role.composites,
-        offline.into_iter().map(|r| r.id).collect()
+        offline
+            .into_iter()
+            .map(|r| r.id)
+            .chain(account_roles)
+            .collect()
     );
     assert_eq!(
         tx.required_actions()
@@ -184,7 +190,9 @@ async fn effective_roles_follow_groups_composites_and_defaults() {
         "admin",
         "auditor",
         &format!("{DEFAULT_ROLES_PREFIX}main"),
+        account::role::MANAGE_ACCOUNT,
         OFFLINE_ACCESS,
+        account::role::VIEW_PROFILE,
         "viewer",
     ];
     assert_eq!(names, expected.iter().map(ToString::to_string).collect());

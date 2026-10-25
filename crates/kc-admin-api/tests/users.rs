@@ -227,7 +227,16 @@ async fn roles_are_granted_and_revoked() {
         .iter()
         .map(|r| r["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["auditor", "default-roles-main", "offline_access"]);
+    assert_eq!(
+        names,
+        [
+            "auditor",
+            "default-roles-main",
+            "manage-account",
+            "offline_access",
+            "view-profile"
+        ]
+    );
 
     assert_eq!(
         harness.delete(&mapping, &admin).await.status,

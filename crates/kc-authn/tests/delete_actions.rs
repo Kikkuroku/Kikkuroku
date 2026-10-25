@@ -5,11 +5,11 @@ use common::Fixture;
 use kc_authn::level::{CredentialLevels, Standing};
 use kc_authn::vocabulary::{event_detail, field};
 use kc_authn::{ActionsResult, ActionsRun, Form, Message, Page, requested_action_status};
+use kc_core::built_in_client_role;
 use kc_model::vocabulary::{account, required_action};
 use kc_model::{
-    ActionStatus, AuthenticationLevel, AuthenticationSession, AuthorizationRequest, Client,
-    ClientId, Credential, CredentialKind, EventKind, RequestedAction, Role, RoleContainer, RoleId,
-    RoleName, User,
+    ActionStatus, AuthenticationLevel, AuthenticationSession, AuthorizationRequest, Credential,
+    CredentialKind, EventKind, RequestedAction, User,
 };
 use kc_storage::Store;
 
@@ -211,30 +211,13 @@ async fn allow_deletion(f: &Fixture, user: &User, granted: bool) {
         })
         .await
         .unwrap();
-    let client = tx
-        .clients()
-        .create(Client::new(
-            ClientId::generate(),
-            realm,
-            account::CLIENT_ID.parse().unwrap(),
-        ))
-        .await
-        .unwrap();
-    let role = tx
-        .roles()
-        .create(Role::new(
-            RoleId::generate(),
-            realm,
-            RoleContainer::Client(client.id),
-            RoleName::parse(account::role::DELETE_ACCOUNT).unwrap(),
-        ))
-        .await
-        .unwrap();
+    let role = built_in_client_role(
+        realm.realm_id(),
+        account::CLIENT_ID,
+        account::role::DELETE_ACCOUNT,
+    );
     if granted {
-        tx.users()
-            .grant_role(realm, user.id, role.id)
-            .await
-            .unwrap();
+        tx.users().grant_role(realm, user.id, role).await.unwrap();
     }
     tx.commit().await.unwrap();
 }

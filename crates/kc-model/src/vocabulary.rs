@@ -174,6 +174,10 @@ pub mod account {
     pub const CLIENT_ID: &str = "account";
 
     pub mod role {
+        /// Lets users read their account through the account API.
+        pub const VIEW_PROFILE: &str = "view-profile";
+        /// Lets users change their account through the account API.
+        pub const MANAGE_ACCOUNT: &str = "manage-account";
         /// Lets users delete their own account.
         pub const DELETE_ACCOUNT: &str = "delete-account";
     }

@@ -1,3 +1,4 @@
+mod account;
 mod actions;
 mod flows;
 mod management;
@@ -79,8 +80,13 @@ impl RealmBlueprint {
             "{DEFAULT_ROLES_PREFIX}{}",
             realm.name.as_str().to_lowercase()
         ))
-        .with_description("Roles every user of the realm gets")
-        .with_composites([offline_access.id]);
+        .with_description("Roles every user of the realm gets");
+        let account = account::account(context);
+        let default_roles = default_roles.with_composites(
+            [offline_access.id]
+                .into_iter()
+                .chain(account.defaults.iter().copied()),
+        );
         let scopes = scopes::built_in_scopes(context, offline_access.id);
         let flows = flows::built_in_flows(context);
         let management = management::management(context, administration);
@@ -98,9 +104,15 @@ impl RealmBlueprint {
         };
         Self {
             required_actions: actions::built_in_actions(context),
-            clients: vec![management.client, management::admin_cli(context)],
-            roles: [offline_access, default_roles]
+            clients: vec![
+                management.client,
+                management::admin_cli(context),
+                account.client,
+            ],
+            roles: [offline_access]
                 .into_iter()
+                .chain(account.roles)
+                .chain([default_roles])
                 .chain(management.roles)
                 .collect(),
             client_scopes: scopes.into_iter().map(|s| s.scope).collect(),
@@ -137,6 +149,7 @@ impl RealmBlueprint {
 mod tests {
     use std::collections::BTreeSet;
 
+    use kc_model::vocabulary::account::{CLIENT_ID as ACCOUNT_CLIENT_ID, role as account_role};
     use kc_model::vocabulary::management::{self, role as admin_role};
     use kc_model::vocabulary::{admin_cli, scope};
     use kc_model::{ClientAuthentication, GrantType};
@@ -303,10 +316,52 @@ mod tests {
     }
 
     #[test]
+    fn every_user_gets_the_roles_to_view_and_manage_their_account() {
+        let blueprint = blueprint();
+        let [.., account] = blueprint.clients.as_slice() else {
+            panic!("expected the account client last");
+        };
+        assert_eq!(account.client_id, ACCOUNT_CLIENT_ID);
+        assert!(account.oidc().is_some_and(|o| o.grant_types.is_empty()));
+        let names = |ids: &BTreeSet<RoleId>| -> BTreeSet<&str> {
+            blueprint
+                .roles
+                .iter()
+                .filter(|r| ids.contains(&r.id))
+                .map(|r| r.name.as_str())
+                .collect()
+        };
+        let roles: BTreeSet<RoleId> = blueprint
+            .roles
+            .iter()
+            .filter(|r| r.container == RoleContainer::Client(account.id))
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(
+            names(&roles),
+            BTreeSet::from([
+                account_role::VIEW_PROFILE,
+                account_role::MANAGE_ACCOUNT,
+                account_role::DELETE_ACCOUNT,
+            ])
+        );
+        let defaults = blueprint
+            .roles
+            .iter()
+            .find(|r| Some(r.id) == blueprint.realm.defaults.role_id)
+            .unwrap();
+        let defaults: BTreeSet<RoleId> = defaults.composites.iter().copied().collect();
+        assert_eq!(
+            names(&defaults.intersection(&roles).copied().collect()),
+            BTreeSet::from([account_role::VIEW_PROFILE, account_role::MANAGE_ACCOUNT])
+        );
+    }
+
+    #[test]
     fn realm_management_holds_the_admin_roles() {
         let blueprint = blueprint();
-        let [management, cli] = blueprint.clients.as_slice() else {
-            panic!("expected the management and admin CLI clients");
+        let [management, cli, _] = blueprint.clients.as_slice() else {
+            panic!("expected the management, admin CLI and account clients");
         };
         assert_eq!(cli.client_id, admin_cli::CLIENT_ID);
         assert_eq!(cli.authentication, ClientAuthentication::None);

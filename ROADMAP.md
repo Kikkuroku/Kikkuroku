@@ -43,7 +43,7 @@ server-rendered pages in M7.
 | `kc-openapi` | Routes registered with their OpenAPI 3.1 description, shared by the JSON APIs | M8, M12 |
 | `kc-authz` | Policy core: admin permissions, later Authorization Services | M8, M20 |
 | `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 ✅ |
-| `kc-account-api` | Account self-service API | M12 |
+| `kc-account-api` | Account self-service API (own JSON), OpenAPI | M12 |
 | `kc-broker` | IdP connectors, first broker login, IdP mappers | M14 |
 | `kc-federation-ldap` | LDAP/AD federation | M16 |
 | `kc-xmlsec`, `kc-protocol-saml` | Strict XML security; SAML 2.0 IdP and broker | M19 |
@@ -492,12 +492,12 @@ Goal: users manage their own profile, credentials, sessions and consents through
 Needs: M7 (tokens, application-initiated actions), M11 (e-mail change). M13–M15 add their own
 account endpoints.
 
-- [ ] Blueprint: `account` client, audience and typed roles (`manage-account`, `view-profile`,
+- [x] Blueprint: `account` client, audience and typed roles (`manage-account`, `view-profile`,
       `delete-account`)
-- [ ] Router under `…/account/v1`: bearer tokens with the `account` audience, CORS, OpenAPI
+- [x] Router under `…/account/v1`: bearer tokens with the `account` audience, CORS, OpenAPI
 - [ ] Step-up challenges (RFC 9470) for sensitive operations: recent authentication or minimum
       level → `insufficient_user_authentication`
-- [ ] Profile: read with attribute metadata visible to the user, update with field errors
+- [x] Profile: read with attribute metadata visible to the user, update with field errors
 - [ ] Credentials: list by kind, delete, set-up links via application-initiated actions
 - [ ] Sessions and devices: list (IP, parsed user agent, clients), end one or all others
 - [ ] Applications: clients with granted scopes, consents and offline access; revoke
