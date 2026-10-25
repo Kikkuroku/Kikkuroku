@@ -986,6 +986,7 @@ dependencies = [
  "kc-model",
  "lettre",
  "minijinja",
+ "rustls-pki-types",
  "serde_json",
  "tokio",
  "url",
