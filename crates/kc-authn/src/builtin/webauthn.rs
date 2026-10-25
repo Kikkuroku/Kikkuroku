@@ -76,9 +76,10 @@ impl Authenticator for SecurityKeyForm {
                 user: None,
                 kind: CredentialKind::WebAuthn,
             }),
-            Err(refusal) => Ok(security_key_page(ctx, Some(refusal.message))
-                .await?
-                .recording(refusal.lockout)),
+            Err(refusal) => {
+                let page = security_key_page(ctx, Some(refusal.message)).await?;
+                Ok(refusal.then(page))
+            }
         }
     }
 }
@@ -145,9 +146,10 @@ impl Authenticator for PasskeyForm {
         }
         match verify_assertion(ctx, self.verifier.as_ref(), Role::Passkey, ctx.user, form).await? {
             Ok(user) => Ok(passkey_verified(user)),
-            Err(refusal) => Ok(passkey_page(ctx, Some(refusal.message))
-                .await?
-                .recording(refusal.lockout)),
+            Err(refusal) => {
+                let page = passkey_page(ctx, Some(refusal.message)).await?;
+                Ok(refusal.then(page))
+            }
         }
     }
 }
@@ -285,6 +287,7 @@ pub(super) async fn verify_assertion(
         return Ok(Err(Refusal {
             message: Message::InvalidWebAuthn,
             lockout,
+            user: Some(user.id),
         }));
     };
     if !user.enabled {

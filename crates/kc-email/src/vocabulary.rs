@@ -47,6 +47,35 @@ pub mod template {
         pub const TEXT: &str = "test-connection/body.txt";
         pub const HTML: &str = "test-connection/body.html";
     }
+
+    pub mod event {
+        pub const SUBJECT: &str = "event/subject.txt";
+        pub const TEXT: &str = "event/body.txt";
+        pub const HTML: &str = "event/body.html";
+    }
+}
+
+/// Message keys of the e-mails telling users of events on their account, as Keycloak names
+/// them.
+pub mod event_message {
+    pub const LOGIN_ERROR_SUBJECT: &str = "eventLoginErrorSubject";
+    pub const LOGIN_ERROR_BODY: &str = "eventLoginErrorBody";
+    pub const UPDATE_PASSWORD_SUBJECT: &str = "eventUpdatePasswordSubject";
+    pub const UPDATE_PASSWORD_BODY: &str = "eventUpdatePasswordBody";
+    pub const UPDATE_TOTP_SUBJECT: &str = "eventUpdateTotpSubject";
+    pub const UPDATE_TOTP_BODY: &str = "eventUpdateTotpBody";
+    pub const REMOVE_TOTP_SUBJECT: &str = "eventRemoveTotpSubject";
+    pub const REMOVE_TOTP_BODY: &str = "eventRemoveTotpBody";
+    pub const UPDATE_CREDENTIAL_SUBJECT: &str = "eventUpdateCredentialSubject";
+    pub const UPDATE_CREDENTIAL_BODY: &str = "eventUpdateCredentialBody";
+    pub const REMOVE_CREDENTIAL_SUBJECT: &str = "eventRemoveCredentialSubject";
+    pub const REMOVE_CREDENTIAL_BODY: &str = "eventRemoveCredentialBody";
+    pub const TEMPORARY_LOCKOUT_SUBJECT: &str = "eventUserDisabledByTemporaryLockoutSubject";
+    pub const TEMPORARY_LOCKOUT_BODY: &str = "eventUserDisabledByTemporaryLockoutBody";
+    pub const PERMANENT_LOCKOUT_SUBJECT: &str = "eventUserDisabledByPermanentLockoutSubject";
+    pub const PERMANENT_LOCKOUT_BODY: &str = "eventUserDisabledByPermanentLockoutBody";
+    /// Stands in for the address an event came from when it is not known.
+    pub const UNKNOWN_ADDRESS: &str = "eventUnknownAddress";
 }
 
 /// Message keys of time periods; the full key appends a [`plural`] category, the value

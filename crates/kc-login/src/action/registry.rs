@@ -63,7 +63,7 @@ impl<K: ActionKind> OpenedLink for ActionToken<K> {
         key: &str,
         confirmed: bool,
     ) -> LoginResult<Login> {
-        service.open_user_link(browser, self, key, confirmed).await
+        Box::pin(service.open_user_link(browser, self, key, confirmed)).await
     }
 }
 

@@ -49,9 +49,10 @@ impl Authenticator for UsernameForm {
                 .await?
             {
                 Ok(user) => Ok(passkey_verified(user)),
-                Err(refusal) => Ok(username_page(ctx, None, Some(refusal.message))
-                    .await?
-                    .recording(refusal.lockout)),
+                Err(refusal) => {
+                    let page = username_page(ctx, None, Some(refusal.message)).await?;
+                    Ok(refusal.then(page))
+                }
             };
         }
         let Some(username) = form.get(field::USERNAME) else {
@@ -130,7 +131,10 @@ impl Authenticator for PasswordForm {
         Ok(check_password(ctx, ctx.user.cloned(), password)
             .await?
             .map_or_else(
-                |refusal| retry(refusal.message).recording(refusal.lockout),
+                |refusal| {
+                    let page = retry(refusal.message);
+                    refusal.then(page)
+                },
                 password_verified,
             ))
     }

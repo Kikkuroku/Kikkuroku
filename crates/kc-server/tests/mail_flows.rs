@@ -11,7 +11,7 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
 use kc_email::Email;
 use kc_email::testkit::RecordingSender;
-use kc_model::realm::{LoginSettings, SmtpEncryption, SmtpSettings};
+use kc_model::realm::{EventSettings, LoginSettings, SmtpEncryption, SmtpSettings};
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, GrantType, OidcSettings, Realm,
     RealmId, Tenant, TenantId, User, UserId,
@@ -19,7 +19,7 @@ use kc_model::{
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::jobs::OutboxJob;
-use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
+use kc_server::{AppState, EMAIL_LISTENER, OidcServices, ServerConfig, app, open_store};
 use tower::ServiceExt;
 use url::Url;
 
@@ -59,7 +59,20 @@ fn mail_realm(realm: Realm) -> Realm {
     }
 }
 
+/// How a test's realm and user differ from the defaults.
+#[derive(Debug, Clone, Copy, Default)]
+struct Setup {
+    /// The realm names the e-mail event listener.
+    mails_events: bool,
+    /// Jane's address is verified.
+    verified: bool,
+}
+
 async fn server() -> Server {
+    server_with(Setup::default()).await
+}
+
+async fn server_with(setup: Setup) -> Server {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -79,7 +92,19 @@ async fn server() -> Server {
     .await
     .unwrap();
     let tx = store.begin(tenant.context()).await.unwrap();
-    let realm = tx.realms().update(mail_realm(realm)).await.unwrap();
+    let listeners = setup
+        .mails_events
+        .then(|| EMAIL_LISTENER.parse().unwrap())
+        .into_iter()
+        .collect();
+    let realm = Realm {
+        events: EventSettings {
+            listeners,
+            ..realm.events.clone()
+        },
+        ..mail_realm(realm)
+    };
+    let realm = tx.realms().update(realm).await.unwrap();
     let client = realm.defaults.client_scopes.iter().fold(
         Client::new(
             ClientId::generate(),
@@ -103,7 +128,7 @@ async fn server() -> Server {
                 "jane".parse().unwrap(),
                 now,
             )
-            .with_email(kc_model::Email::parse(JANE).unwrap(), false),
+            .with_email(kc_model::Email::parse(JANE).unwrap(), setup.verified),
         )
         .await
         .unwrap();
@@ -503,4 +528,52 @@ async fn new_users_register_and_verify_their_address() {
     assert_eq!(email.to.address.as_str(), "john@example.com");
     let done = server.get(&jar, &mailed_link(email)).await;
     assert!(code_issued(&done), "{} {}", done.status, done.body);
+}
+
+#[tokio::test]
+async fn users_hear_of_failed_logins_when_the_realm_mails_events() {
+    let wrong = [("username", "jane"), ("password", "not the password")];
+    for (setup, mailed) in [
+        (
+            Setup {
+                mails_events: true,
+                verified: true,
+            },
+            true,
+        ),
+        (
+            Setup {
+                mails_events: true,
+                verified: false,
+            },
+            false,
+        ),
+        (
+            Setup {
+                mails_events: false,
+                verified: true,
+            },
+            false,
+        ),
+    ] {
+        let server = server_with(setup).await;
+        let (jar, login) = server.authorize().await;
+
+        let failed = server.submit(&jar, &login.body, &wrong).await;
+
+        assert!(failed.body.contains("Invalid username or password."));
+        let sent = server.delivered().await;
+        assert_eq!(sent.len(), usize::from(mailed), "{setup:?}");
+        if let [email] = sent.as_slice() {
+            assert_eq!(email.to.address.as_str(), JANE);
+            assert_eq!(email.content.subject.as_str(), "Login error");
+            assert!(
+                email
+                    .content
+                    .text
+                    .contains("A failed login attempt was detected to your account on 2")
+            );
+            assert!(email.content.text.contains("UTC from an unknown address."));
+        }
+    }
 }

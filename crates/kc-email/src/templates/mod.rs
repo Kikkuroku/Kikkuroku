@@ -1,3 +1,4 @@
+mod event;
 mod fill;
 mod lifespan;
 
@@ -12,6 +13,8 @@ use url::Url;
 use crate::error::{EmailError, EmailErrorKind, EmailResult};
 use crate::message::{Content, HeaderText};
 use crate::vocabulary::{filter, locale, separator, template};
+
+pub use self::event::EventNotice;
 
 /// An e-mail the server sends, with what its templates need.
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +52,13 @@ pub enum Notice<'a> {
     },
     /// Shows an administrator that the realm's mail settings work.
     TestConnection,
+    /// Tells the user of `event` on their account at `at`, from the address `from` when it is
+    /// known.
+    Event {
+        event: &'a EventNotice,
+        at: &'a str,
+        from: Option<&'a str>,
+    },
 }
 
 /// Who an e-mail is rendered for.
@@ -124,7 +134,13 @@ const TEST_CONNECTION: Files = Files {
     html: template::test_connection::HTML,
 };
 
-const TEMPLATES: [(&str, &str); 22] = [
+const EVENT: Files = Files {
+    subject: template::event::SUBJECT,
+    text: template::event::TEXT,
+    html: template::event::HTML,
+};
+
+const TEMPLATES: [(&str, &str); 25] = [
     (template::BASE, include_str!("../../templates/base.html")),
     (
         template::verify_email::SUBJECT,
@@ -210,6 +226,18 @@ const TEMPLATES: [(&str, &str); 22] = [
         template::test_connection::HTML,
         include_str!("../../templates/test-connection/body.html"),
     ),
+    (
+        template::event::SUBJECT,
+        include_str!("../../templates/event/subject.txt"),
+    ),
+    (
+        template::event::TEXT,
+        include_str!("../../templates/event/body.txt"),
+    ),
+    (
+        template::event::HTML,
+        include_str!("../../templates/event/body.html"),
+    ),
 ];
 
 const BUNDLES: [(&str, &str); 2] = [
@@ -227,6 +255,7 @@ impl Notice<'_> {
             Self::LinkAccount { .. } => &LINK_ACCOUNT,
             Self::OrganizationInvitation { .. } => &ORGANIZATION_INVITATION,
             Self::TestConnection => &TEST_CONNECTION,
+            Self::Event { .. } => &EVENT,
         }
     }
 
@@ -238,7 +267,7 @@ impl Notice<'_> {
             | Self::PasswordReset { link, .. }
             | Self::LinkAccount { link, .. }
             | Self::OrganizationInvitation { link, .. } => Some(link),
-            Self::TestConnection => None,
+            Self::TestConnection | Self::Event { .. } => None,
         }
     }
 
@@ -250,7 +279,7 @@ impl Notice<'_> {
             | Self::PasswordReset { lifespan, .. }
             | Self::LinkAccount { lifespan, .. }
             | Self::OrganizationInvitation { lifespan, .. } => Some(*lifespan),
-            Self::TestConnection => None,
+            Self::TestConnection | Self::Event { .. } => None,
         }
     }
 
@@ -262,7 +291,8 @@ impl Notice<'_> {
             | Self::PasswordReset { .. }
             | Self::LinkAccount { .. }
             | Self::OrganizationInvitation { .. }
-            | Self::TestConnection => None,
+            | Self::TestConnection
+            | Self::Event { .. } => None,
         }
     }
 
@@ -274,7 +304,8 @@ impl Notice<'_> {
             | Self::PasswordReset { .. }
             | Self::LinkAccount { .. }
             | Self::OrganizationInvitation { .. }
-            | Self::TestConnection => None,
+            | Self::TestConnection
+            | Self::Event { .. } => None,
         }
     }
 
@@ -286,7 +317,15 @@ impl Notice<'_> {
             | Self::VerifyEmail { .. }
             | Self::PasswordReset { .. }
             | Self::LinkAccount { .. }
-            | Self::TestConnection => None,
+            | Self::TestConnection
+            | Self::Event { .. } => None,
+        }
+    }
+
+    fn event(&self) -> Option<(&EventNotice, &str, Option<&str>)> {
+        match self {
+            Self::Event { event, at, from } => Some((event, at, *from)),
+            _ => None,
         }
     }
 
@@ -298,7 +337,8 @@ impl Notice<'_> {
             | Self::VerifyEmail { .. }
             | Self::PasswordReset { .. }
             | Self::OrganizationInvitation { .. }
-            | Self::TestConnection => None,
+            | Self::TestConnection
+            | Self::Event { .. } => None,
         }
     }
 }
@@ -354,6 +394,11 @@ impl EmailRenderer for EmailTemplates {
             .display_name
             .clone()
             .unwrap_or_else(|| realm.name.to_string());
+        let event = notice
+            .event()
+            .map(|(event, at, from)| event.text(at, from, &messages))
+            .transpose()?
+            .map(|text| context! { subject => text.subject, body => text.body });
         let base = context! {
             realm => context! { name => realm.name.as_str(), title => title },
             locale => audience.locale.as_str(),
@@ -364,6 +409,7 @@ impl EmailRenderer for EmailTemplates {
             provider => notice.provider(),
             address => notice.address(),
             actions => notice.actions(),
+            event => event,
         };
         let files = notice.files();
         let subject = HeaderText::new(&self.render_template(files.subject, &base)?);

@@ -1045,6 +1045,7 @@ impl LoginService {
             events,
             ending,
             another_way,
+            rejected,
         } = match brokering {
             Some(Brokering::PostLogin(_)) => {
                 self.engine.confirm(ctx, &flow, session, answer).await?
@@ -1064,7 +1065,7 @@ impl LoginService {
                     self.authenticated(browser, ctx, &flow, session, user).await
                 }
                 (FlowResult::Challenge(page), _) => self
-                    .show(browser, ctx.client, session, page, notifications)
+                    .show_rejecting(browser, ctx.client, session, page, notifications, rejected)
                     .await
                     .map(|login| login.offering_another_way(another_way))
                     .map(Err),
@@ -1316,13 +1317,31 @@ impl LoginService {
         page: Page,
         notifications: Vec<Notification>,
     ) -> LoginResult<Login> {
+        self.show_rejecting(browser, client, session, page, notifications, None)
+            .await
+    }
+
+    /// Like [`LoginService::show`]; a failed login's event names `rejected`, the user a
+    /// rejected answer was given for, when the session has no user.
+    async fn show_rejecting(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        page: Page,
+        notifications: Vec<Notification>,
+        rejected: Option<UserId>,
+    ) -> LoginResult<Login> {
         let session = match browser.locale {
             Some(locale) => with_value(session, authn_note::LOCALE, locale.as_str()),
             None => session,
         };
         let session = browser.tx.authentication_sessions().update(session).await?;
         let event = match rejection(&page) {
-            Some(error) => Some(self.failed(browser, client, session.user_id, error).await?),
+            Some(error) => {
+                let user = session.user_id.or(rejected);
+                Some(self.failed(browser, client, user, error).await?)
+            }
             None => None,
         };
         let outgoing = self

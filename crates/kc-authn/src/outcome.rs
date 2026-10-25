@@ -2,7 +2,7 @@ use kc_core::{FieldError, PolicyViolation};
 use kc_crypto::webauthn::{CreationOptions, RequestOptions};
 use kc_model::{
     Alias, CredentialId, CredentialKind, Email, FlowStepId, MessageKey, Secret, StringMap, User,
-    UserSessionId,
+    UserId, UserSessionId,
 };
 
 use crate::notification::Notification;
@@ -63,6 +63,9 @@ pub enum Outcome {
         sessions: Vec<UserSessionId>,
         then: Box<Outcome>,
     },
+    /// `then`, after rejecting an answer given for `user`, e.g. their wrong password; the
+    /// failed login's event names them although the flow did not identify them.
+    Rejected { user: UserId, then: Box<Outcome> },
 }
 
 /// Where a step sends the browser instead of showing a page.
@@ -79,6 +82,18 @@ impl Outcome {
         Self::Challenge {
             page,
             notes: StringMap::new(),
+        }
+    }
+
+    /// The outcome, after rejecting an answer given for `user` when there is one.
+    #[must_use]
+    pub fn rejecting(self, user: Option<UserId>) -> Self {
+        match user {
+            Some(user) => Self::Rejected {
+                user,
+                then: Box::new(self),
+            },
+            None => self,
         }
     }
 

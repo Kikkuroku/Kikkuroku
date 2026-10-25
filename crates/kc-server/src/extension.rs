@@ -247,11 +247,12 @@ impl Extensions {
             })
     }
 
-    pub(crate) fn events(&self) -> EventPublisher {
+    /// `base` with the extensions' listeners, which replace those of the same id.
+    pub(crate) fn events(&self, base: EventPublisher) -> EventPublisher {
         self.listeners
             .iter()
             .cloned()
-            .fold(EventPublisher::default(), |events, (id, listener)| {
+            .fold(base, |events, (id, listener)| {
                 events.with_listener(id, listener)
             })
     }
@@ -384,7 +385,7 @@ mod tests {
                 Utc::now(),
             );
             extensions
-                .events()
+                .events(EventPublisher::default())
                 .record_login(tx.as_ref(), realm, event)
                 .await
                 .unwrap()

@@ -7,7 +7,7 @@ use futures::{StreamExt, stream};
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
     CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus,
-    StringMap, SubFlow, Timestamp, User, UserSessionId,
+    StringMap, SubFlow, Timestamp, User, UserId, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -68,6 +68,9 @@ pub struct Run {
     /// The page shows one of several ways to authenticate; answering with `try_another_way`
     /// lists the others.
     pub another_way: bool,
+    /// The user a rejected answer was given for, e.g. a wrong password, when the flow has
+    /// not identified them.
+    pub rejected: Option<UserId>,
 }
 
 /// Interprets flows the way Keycloak does: required and conditional steps all have to succeed;
@@ -90,6 +93,7 @@ struct State {
     notifications: Vec<Notification>,
     events: Vec<ActionEvent>,
     ending: Vec<UserSessionId>,
+    rejected: Option<UserId>,
 }
 
 impl State {
@@ -212,6 +216,13 @@ impl State {
         }
     }
 
+    fn rejecting(self, user: UserId) -> Self {
+        Self {
+            rejected: Some(user),
+            ..self
+        }
+    }
+
     fn with_event(self, event: ActionEvent) -> Self {
         Self {
             events: self.events.into_iter().chain([event]).collect(),
@@ -330,6 +341,7 @@ impl FlowEngine {
             notifications: Vec::new(),
             events: Vec::new(),
             ending: Vec::new(),
+            rejected: None,
         };
         let scope = Scope { outer: ctx, flow };
         let state = match self.another_way(scope, state).await? {
@@ -342,6 +354,7 @@ impl FlowEngine {
                     events: state.events,
                     ending: state.ending,
                     another_way: false,
+                    rejected: state.rejected,
                 });
             }
         };
@@ -375,6 +388,7 @@ impl FlowEngine {
             events: state.events,
             ending: state.ending,
             another_way,
+            rejected: state.rejected,
         })
     }
 
@@ -826,6 +840,7 @@ fn after_outcome(state: State, step: &FlowStep, outcome: Outcome) -> (State, Nex
         }
         Outcome::Recording { event, then } => after_outcome(state.with_event(event), step, *then),
         Outcome::Ending { sessions, then } => after_outcome(state.ending(sessions), step, *then),
+        Outcome::Rejected { user, then } => after_outcome(state.rejecting(user), step, *then),
         Outcome::Require(action) => (
             state
                 .with_required_action(action)

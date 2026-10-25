@@ -71,7 +71,7 @@ impl OutboxJob {
         Self {
             store: state.shared_store(),
             senders: Arc::clone(&state.oidc().senders),
-            events: state.extensions().events(),
+            events: state.events().clone(),
             config: state.config().jobs.outbox.clone(),
         }
     }
