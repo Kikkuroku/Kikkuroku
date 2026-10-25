@@ -168,7 +168,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       saved; unknown provider ids are rejected
 
 **Storage**
-- [ ] `sea-query` foundation: `sea-query` + `sea-query-sqlx`, `#[derive(Iden)]` per table,
+- [x] `sea-query` foundation: `sea-query` + `sea-query-sqlx`, `#[derive(Iden)]` per table,
       `clippy.toml` `disallowed-methods` for raw `sqlx::query*` outside migrations
 - [x] Port PostgreSQL repositories to `sea-query`: tenants, realms, keys, localization, components
 - [x] … clients, client scopes, roles, groups, authentication flows, required actions
@@ -197,9 +197,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       history, expiry → `update-password`); hashing stays in `spawn_blocking`
 - [x] User profile validation (pure): attribute changes against `UserProfileConfig` per context
       (registration, update profile, admin, account) → field errors
-- [ ] `SsoDecision` (pure): reuse the SSO session or re-authenticate, from `prompt`, `max_age`,
-      `id_token_hint`, requested ACR and achieved levels *(all but `id_token_hint`, which the
-      authorization request does not parse yet)*
+- [x] `SsoDecision` (pure): reuse the SSO session or re-authenticate, from `prompt`, `max_age`,
+      `id_token_hint`, requested ACR and achieved levels
 - [x] Step-up: `acr_values` / essential `acr` claim → required level; satisfied levels are
       skipped; `acr` claim reflects the achieved level; `unmet_authentication_requirements`
 - [x] `RequiredActionProvider` trait + registry: triggers, challenge, process; order and
@@ -221,10 +220,10 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       listeners assembled once at startup (closes the M4 open item)
 
 **HTTP** (`kc-oidc`, `kc-server`)
-- [ ] Authorization request validation (pure): `response_type=code` only, exact `redirect_uri`,
+- [x] Authorization request validation (pure): `response_type=code` only, exact `redirect_uri`,
       scopes, `state`, `nonce`, PKCE, `response_mode`, `prompt`, `max_age`, `login_hint`,
       `id_token_hint`, `acr_values`, `ui_locales`, `claims` (`acr` only); a bad client or
-      redirect URI shows an error page, never a redirect *(all but `id_token_hint`)*
+      redirect URI shows an error page, never a redirect
 - [x] `GET/POST …/protocol/openid-connect/auth`: authentication session + browser cookie, run
       the flow, render or redirect; `iss` in responses (RFC 9207); `prompt=none` errors
 - [x] PAR (RFC 9126): authenticated `POST …/ext/par/request`, single-use `request_uri` with

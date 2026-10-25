@@ -112,6 +112,9 @@ pub struct AuthorizationRequest {
     /// The required action the client asks the signed-in user to go through (`kc_action`).
     #[serde(default)]
     pub action: Option<RequestedAction>,
+    /// The user the client's `id_token_hint` names: the one it believes is signed in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token_subject: Option<UserId>,
 }
 
 /// A required action a client asks for (an application-initiated action): `kc_action=alias`,
@@ -177,6 +180,7 @@ impl AuthorizationRequest {
             ui_locales: Vec::new(),
             idp_hint: None,
             action: None,
+            id_token_subject: None,
         }
     }
 }

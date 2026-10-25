@@ -78,6 +78,8 @@ impl Jar {
 pub(crate) struct Tokens {
     pub(crate) access: AccessToken,
     pub(crate) id: Option<IdToken>,
+    /// The ID token as issued.
+    pub(crate) id_token: Option<String>,
 }
 
 impl Fixture {
@@ -332,6 +334,7 @@ impl Fixture {
                 .id_token
                 .as_deref()
                 .map(|token| verify(token, &keys).unwrap()),
+            id_token: response.id_token.clone(),
         }
     }
 }

@@ -235,7 +235,8 @@ impl SsoDecision {
     }
 }
 
-/// `prompt=login`, or `sso`'s last authentication is older than the request's `max_age`.
+/// `prompt=login`, `sso`'s last authentication is older than the request's `max_age`, or the
+/// request's `id_token_hint` names another user than `sso`'s.
 pub fn requires_reauthentication(
     request: &AuthorizationRequest,
     sso: &UserSession,
@@ -245,6 +246,9 @@ pub fn requires_reauthentication(
         TimeDelta::from_std(max_age).is_ok_and(|max_age| now - sso.authenticated_at > max_age)
     };
     request.prompt.contains(&Prompt::Login)
+        || request
+            .id_token_subject
+            .is_some_and(|subject| subject != sso.user_id)
         || request.max_age.is_some_and(older_than)
         || (request.action.is_some() && older_than(ACTION_MAX_AUTH_AGE))
 }
@@ -390,6 +394,23 @@ mod tests {
             FlowLevels::default().reached(Some(&previous), &none, now),
             AuthenticationLevel::SINGLE_SIGN_ON
         );
+    }
+
+    #[test]
+    fn hints_naming_another_user_require_authentication() {
+        let user = UserId::generate();
+        let session = sso(user, &[]);
+        let hinted = |subject| AuthorizationRequest {
+            id_token_subject: Some(subject),
+            ..login(Some(user), &[]).request
+        };
+        let now = Utc::now();
+        assert!(!requires_reauthentication(&hinted(user), &session, now));
+        assert!(requires_reauthentication(
+            &hinted(UserId::generate()),
+            &session,
+            now
+        ));
     }
 
     #[test]

@@ -52,7 +52,11 @@ How Keycloak's level-of-authentication (LoA) model maps to typed values.
 
 ## Single sign-on decision
 
-- `prompt=login`, or an `authenticated_at` older than `max_age`: the user authenticates again.
+- `prompt=login`, an `authenticated_at` older than `max_age`, or an `id_token_hint` naming
+  another user than the session's: the user authenticates again (with `prompt=none`:
+  `login_required`). The hint must be an ID token the realm issued to the client (expired ones
+  count); anything else goes back as `invalid_request`. Keycloak ignores `id_token_hint` on
+  authorization requests.
 - Otherwise the session steps up when the requested level, capped at the highest level the flow
   can reach, is above what the session holds; else it is reused. A flow without level
   conditions reaches level 1, so asking such a flow for `acr` `1` means authenticating in the
@@ -118,5 +122,4 @@ restart cookie.
 ## Not ported
 
 `minimum.acr.value`, the ACR-to-URI map, levels derived from `kc_action` credential types,
-configurable `amr` reference values and their max ages, and `id_token_hint` in the single
-sign-on decision.
+and configurable `amr` reference values and their max ages.
