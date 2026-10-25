@@ -1869,6 +1869,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-account-api"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures",
+ "http-body-util",
+ "kc-core",
+ "kc-model",
+ "kc-oidc",
+ "kc-openapi",
+ "kc-storage",
+ "kc-storage-memory",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "kc-admin-api"
 version = "0.1.0"
 dependencies = [
@@ -2140,6 +2163,7 @@ dependencies = [
  "figment",
  "futures",
  "http-body-util",
+ "kc-account-api",
  "kc-admin-api",
  "kc-admin-compat",
  "kc-authn",

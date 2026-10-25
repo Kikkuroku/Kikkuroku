@@ -6,13 +6,13 @@ use chrono::{TimeDelta, Utc};
 use common::{Fixture, Jar, PASSWORD, query_value};
 use kc_authn::vocabulary::{event_detail, field};
 use kc_authn::{Form, Message, Page};
+use kc_core::built_in_client_role;
 use kc_login::{Login, Outcome};
 use kc_model::realm::{OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::{account, action_status, attribute, required_action, separator};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, CredentialKind, EventKind,
-    OtpCredential, OtpMode, RequiredAction, Role, RoleContainer, RoleId, RoleName, Secret,
-    UserSession,
+    Credential, CredentialData, CredentialId, CredentialKind, EventKind, OtpCredential, OtpMode,
+    RequiredAction, Secret, UserSession,
 };
 use kc_oidc::vocabulary::param;
 use kc_storage::Store;
@@ -80,29 +80,12 @@ async fn allow_account_deletion(f: &Fixture) {
         })
         .await
         .unwrap();
-    let client = tx
-        .clients()
-        .create(Client::new(
-            ClientId::generate(),
-            realm,
-            account::CLIENT_ID.parse().unwrap(),
-        ))
-        .await
-        .unwrap();
-    let role = tx
-        .roles()
-        .create(Role::new(
-            RoleId::generate(),
-            realm,
-            RoleContainer::Client(client.id),
-            RoleName::parse(account::role::DELETE_ACCOUNT).unwrap(),
-        ))
-        .await
-        .unwrap();
-    tx.users()
-        .grant_role(realm, f.user.id, role.id)
-        .await
-        .unwrap();
+    let role = built_in_client_role(
+        realm.realm_id(),
+        account::CLIENT_ID,
+        account::role::DELETE_ACCOUNT,
+    );
+    tx.users().grant_role(realm, f.user.id, role).await.unwrap();
     tx.commit().await.unwrap();
 }
 

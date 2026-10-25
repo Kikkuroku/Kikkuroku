@@ -1,0 +1,55 @@
+//! Paths, names and texts of the account API.
+
+/// Path segments and captures.
+pub mod path {
+    /// The realms the API is served for: `/realms/{realm}/account/v1`.
+    pub const BASE: &str = "/realms/{realm}/account/v1";
+    pub const REALM: &str = "{realm}";
+    pub const SEPARATOR: &str = "/";
+}
+
+/// Path parameters read by name.
+pub mod param {
+    pub const REALM: &str = "realm";
+}
+
+/// OpenAPI tags grouping the operations.
+pub mod tag {
+    pub const PROFILE: &str = "profile";
+}
+
+/// What the account API's OpenAPI document says of itself and its operations.
+pub mod openapi {
+    pub const TITLE: &str = "keycloak-rs account API";
+    pub const API_VERSION: &str = "v1";
+    /// The `account` roles any one of which allows an operation.
+    pub const REQUIRED_ROLES: &str = "x-required-roles";
+}
+
+pub mod media_type {
+    /// RFC 9457.
+    pub const PROBLEM_JSON: &str = "application/problem+json";
+}
+
+/// CORS (Fetch standard): browsers call the API from the origins of the token's client.
+pub mod cors {
+    pub const ALLOWED_METHODS: &str = "GET, PUT, POST, DELETE";
+    pub const ALLOWED_HEADERS: &str = "Authorization, Content-Type";
+    /// How long browsers may keep a preflight answer, in seconds.
+    pub const MAX_AGE: &str = "3600";
+}
+
+/// Members of request bodies, for the paths of field errors.
+pub mod field {
+    pub const ATTRIBUTES: &str = "attributes";
+}
+
+/// Details of the events the API records.
+pub mod event_detail {
+    /// The profile attributes an update changed, separated by
+    /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
+    pub const UPDATED_ATTRIBUTES: &str = "updated_attributes";
+}
+
+/// Between the values of a list in an event detail.
+pub const EVENT_DETAIL_LIST_SEPARATOR: &str = ",";

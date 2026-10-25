@@ -111,7 +111,8 @@ fn changed_built_in_entities_are_exported() {
         document["roles"],
         json!([{"name": realm_role.name, "description": realm_role.description,
                 "composites": {"realm": ["offline_access"],
-                               "clients": {"realm-management": ["auditor"]}}}])
+                               "clients": {"account": ["manage-account", "view-profile"],
+                                           "realm-management": ["auditor"]}}}])
     );
     assert_eq!(document["clients"][0]["clientId"], management::CLIENT_ID);
     assert_eq!(

@@ -1,0 +1,89 @@
+use axum::Json;
+use kc_core::{FieldError, ProfileContext, ProfileTarget, UserProfile, taken_identities};
+use kc_model::{EventKind, FieldPath, Realm, Refusals, Refused};
+use kc_openapi::{Doc, get};
+
+use super::route;
+use crate::error::AccountError;
+use crate::extract::Body;
+use crate::openapi::Api;
+use crate::representation::{AccountRepresentation, ProfileRepresentation};
+use crate::request::{AccountRequest, ManageAccount, ViewProfile};
+use crate::vocabulary::{EVENT_DETAIL_LIST_SEPARATOR, event_detail, field, tag};
+
+pub(super) fn routes() -> Api {
+    Api::new(tag::PROFILE).route(
+        &route(&[]),
+        get(
+            read,
+            Doc::new("Read the account: its profile and what may be done with it")
+                .ok::<AccountRepresentation>(),
+        )
+        .put(
+            replace,
+            Doc::new("Replace the profile")
+                .body::<ProfileRepresentation>()
+                .ok::<AccountRepresentation>(),
+        ),
+    )
+}
+
+async fn read(
+    request: AccountRequest<ViewProfile>,
+) -> Result<Json<AccountRepresentation>, AccountError> {
+    let account = AccountRepresentation::of(&profile(&request.realm), &request.user);
+    request.close().await?;
+    Ok(Json(account))
+}
+
+/// Validated by the realm's user profile in the account context; usernames and e-mail
+/// addresses other users have are conflicts. A changed e-mail address is no longer verified.
+async fn replace(
+    request: AccountRequest<ManageAccount>,
+    Body(body): Body<ProfileRepresentation>,
+) -> Result<Json<AccountRepresentation>, AccountError> {
+    let profile = profile(&request.realm);
+    let submitted = body.changes(&profile, &request.user);
+    let update = profile
+        .validate(ProfileTarget::Existing(&request.user), &submitted)
+        .map_err(|errors| AccountError::validation(refusals(errors)))?;
+    let taken = taken_identities(request.tx.as_ref(), &request.realm, update.user()).await?;
+    if !taken.is_empty() {
+        return Err(AccountError::conflict(refusals(taken)));
+    }
+    let changed = update
+        .changed()
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(EVENT_DETAIL_LIST_SEPARATOR);
+    let user = request.tx.users().update(update.into_user()).await?;
+    let event = request
+        .event(EventKind::UpdateProfile)
+        .with_detail(event_detail::UPDATED_ATTRIBUTES, changed);
+    let account = AccountRepresentation::of(&profile, &user);
+    request.commit([event]).await?;
+    Ok(Json(account))
+}
+
+/// The realm's user profile as users see it in the account context.
+fn profile(realm: &Realm) -> UserProfile<'_> {
+    let profile = UserProfile::for_realm(realm, ProfileContext::Account);
+    match &realm.localization {
+        Some(localization) => profile.with_localization(localization),
+        None => profile,
+    }
+}
+
+/// `errors` at the attributes they are about.
+fn refusals(errors: Vec<FieldError>) -> Refusals {
+    errors
+        .into_iter()
+        .map(|error| {
+            let at = FieldPath::root()
+                .at(field::ATTRIBUTES)
+                .at(error.attribute());
+            Refused::new(at, error)
+        })
+        .collect()
+}

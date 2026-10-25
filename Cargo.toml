@@ -10,6 +10,7 @@ rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]
+kc-account-api = { path = "crates/kc-account-api" }
 kc-admin-api = { path = "crates/kc-admin-api" }
 kc-admin-compat = { path = "crates/kc-admin-compat" }
 kc-broker = { path = "crates/kc-broker" }

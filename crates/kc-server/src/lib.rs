@@ -1,3 +1,4 @@
+mod account;
 mod admin;
 mod backchannel;
 pub mod bootstrap;
@@ -65,7 +66,9 @@ pub fn app(state: AppState) -> Router {
             .merge(realm_routes),
         TenantResolution::Host { .. } => realm_routes,
     };
-    let tenant_routes = keycloak_compat(tenant_routes, &state).merge(admin::docs(&state));
+    let tenant_routes = keycloak_compat(tenant_routes, &state)
+        .merge(admin::docs(&state))
+        .merge(account::docs(&state));
     let routes = if state.config().management.health_on_public_port {
         routes::health().merge(tenant_routes)
     } else {
@@ -200,6 +203,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         )
         .merge(state.extensions().realm_routes())
         .merge(admin::routes(state))
+        .merge(account::routes(state))
 }
 
 /// An opened storage backend.

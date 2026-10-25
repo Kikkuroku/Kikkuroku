@@ -89,6 +89,7 @@ pub struct ServerConfig {
     /// Mozilla root store, read at startup.
     pub smtp_trust_anchors: Option<PathBuf>,
     pub admin: AdminConfig,
+    pub account: AccountConfig,
     pub import: ImportConfig,
     /// The sections of compiled-in extensions, by extension name.
     pub extensions: BTreeMap<String, serde_json::Value>,
@@ -134,6 +135,7 @@ impl Default for ServerConfig {
             smtp_tokens: Some(SmtpTokensConfig::default()),
             smtp_trust_anchors: None,
             admin: AdminConfig::default(),
+            account: AccountConfig::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),
         }
@@ -149,6 +151,13 @@ pub struct AdminConfig {
     pub openapi: bool,
     /// Serve Swagger UI for that document at `/admin/v1/swagger-ui`; serves the document too.
     pub swagger_ui: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountConfig {
+    /// Serve the account API's OpenAPI document at `/account/v1/openapi.json`.
+    pub openapi: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
