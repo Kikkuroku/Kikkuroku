@@ -7,7 +7,7 @@ use kc_broker::{
     with_link_action,
 };
 use kc_core::EventPublisher;
-use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
+use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors};
 use kc_login::LoginService;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
@@ -92,6 +92,15 @@ impl OidcServices {
     /// protocol and identity provider mappers and connectors. The state the services go into
     /// hands the login service its event listeners.
     pub fn extended(config: &ServerConfig, extensions: &Extensions) -> reqwest::Result<Self> {
+        Self::trusting(config, extensions, TrustAnchors::default())
+    }
+
+    /// [`OidcServices::extended`], verifying SMTP servers against `trust` as well.
+    pub fn trusting(
+        config: &ServerConfig,
+        extensions: &Extensions,
+        trust: TrustAnchors,
+    ) -> reqwest::Result<Self> {
         let jwks = config.client_jwks.clone().map(HttpJwks::new).transpose()?;
         let backchannel = config
             .backchannel_logout
@@ -118,8 +127,9 @@ impl OidcServices {
             jwks: jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote)),
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
             login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
-            senders: smtp_tokens.map_or(defaults.senders.clone(), |tokens| {
-                Arc::new(SmtpSenders {
+            senders: Arc::new(SmtpSenders {
+                trust,
+                ..smtp_tokens.map_or_else(SmtpSenders::default, |tokens| SmtpSenders {
                     tokens: Arc::new(tokens),
                     ..SmtpSenders::default()
                 })

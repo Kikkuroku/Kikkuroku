@@ -85,6 +85,9 @@ pub struct ServerConfig {
     pub brokering: Option<BrokeringConfig>,
     /// Obtaining access tokens for SMTP's `XOAUTH2`; `None` leaves such mail settings unusable.
     pub smtp_tokens: Option<SmtpTokensConfig>,
+    /// A PEM file of certificate authorities SMTP servers are verified against besides the
+    /// Mozilla root store, read at startup.
+    pub smtp_trust_anchors: Option<PathBuf>,
     pub admin: AdminConfig,
     pub import: ImportConfig,
     /// The sections of compiled-in extensions, by extension name.
@@ -129,6 +132,7 @@ impl Default for ServerConfig {
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
             brokering: Some(BrokeringConfig::default()),
             smtp_tokens: Some(SmtpTokensConfig::default()),
+            smtp_trust_anchors: None,
             admin: AdminConfig::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),

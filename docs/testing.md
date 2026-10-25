@@ -18,6 +18,17 @@ cookies the server sets and answers pages through their forms, form tokens inclu
 `browser.rs` covers the code exchange with PKCE, origin and form token checks, locales and
 devices; `logout.rs` the logout variants.
 
+## SMTP against Mailpit
+
+`crates/kc-email/tests/mailpit.rs` sends through the SMTP adapter to a Mailpit container
+(`axllent/mailpit`, pinned; Docker needed, like the PostgreSQL tests) and reads the messages
+back through Mailpit's API: sender name, recipient, reply-to, envelope sender and both bodies.
+A certificate authority generated per test (`rcgen`) issues the server's certificate:
+
+- plain connections deliver the whole message;
+- STARTTLS and implicit TLS with password authentication fail as `Tls`, not transient,
+  without the authority, and deliver with it as a trust anchor (`test_connection` too).
+
 ## Property tests
 
 [`proptest`](https://docs.rs/proptest) is a workspace dev-dependency. Each crate keeps its

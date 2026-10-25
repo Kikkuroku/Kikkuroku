@@ -16,12 +16,17 @@ imbl = { workspace = true, optional = true }
 kc-model.workspace = true
 lettre.workspace = true
 minijinja.workspace = true
+rustls-pki-types.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 url.workspace = true
 
 [dev-dependencies]
 futures.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+testcontainers-modules = { workspace = true, features = ["ring"] }
 tokio = { workspace = true, features = ["io-util"] }
 tokio-stream = { workspace = true, features = ["io-util"] }
 

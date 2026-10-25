@@ -6,9 +6,9 @@
 | `smtpServer` string map (`host`, `port`, `ssl`, `starttls`, `auth`, `user`, `password`, `from`, `fromDisplayName`, `replyTo`, `envelopeFrom`) | typed `SmtpSettings`: `SmtpEncryption::{Tls, StartTls, None}`, `Option<SmtpAuth>`, validated addresses |
 | `ssl=true` / `starttls=true` | `Tls` = implicit TLS; `StartTls` = STARTTLS required, never a plaintext fallback |
 | Password authentication over a plaintext connection allowed | refused: credentials need `Tls` or `StartTls` (`EmailErrorKind::Configuration`) |
-| Java truststore (`TruststoreProvider`) | Mozilla root store (`webpki-roots`, no file I/O); custom trust anchors not yet |
+| Java truststore (`TruststoreProvider`) | Mozilla root store (`webpki-roots`), plus the certificate authorities of the PEM file `smtp_trust_anchors` (`TrustAnchors`, `SmtpSenders::trust`), read once at startup; a file without certificates stops the start |
 | `connectionTimeout`, `timeout`, `writeTimeout` (10 s each) | `Timeouts`: TCP connect 10 s, deadline for the whole exchange 30 s |
-| `EmailException` | opaque `EmailError` with `kind()` and `is_transient()` (4xx, network and timeouts) for retries; `Unauthenticated` for `53x` replies and refused token requests |
+| `EmailException` | opaque `EmailError` with `kind()` and `is_transient()` (4xx, network and timeouts) for retries; `Unauthenticated` for `53x` replies and refused token requests; `Tls` also for handshakes `rustls` refused (a certificate that does not verify), which `lettre` reports as connection errors, so they are not retried |
 | `auth`, `user`, `password` | `SmtpAuth::Password { username, password }` (`{"mechanism": "password", ...}`) |
 | `authType=token`, `authTokenUrl`, `authTokenClientId`, `authTokenClientSecret`, `authTokenScope` | `SmtpAuth::OAuth2 { username, grant: SmtpTokenGrant { token_url, client_id, client_secret, scope } }` (`{"mechanism": "oauth2", ...}`): `XOAUTH2` with tokens from the client credentials grant |
 | "Test connection" sends a test e-mail | `SmtpSender::test_connection` (connect, TLS, AUTH, `NOOP`) without a message; `Notice::TestConnection` renders the test e-mail |
@@ -48,8 +48,7 @@ Decisions:
   - Credentials, including tokens, still require `Tls` or `StartTls`.
   - Not handled: a server that answers `AUTH XOAUTH2` with an error challenge (`334`) before
     `535` fails as `Unsupported`, because `lettre` does not answer such challenges. The
-    `XOAUTH2` exchange itself is not tested on the wire yet: that needs a TLS server (Mailpit,
-    #100).
+    `XOAUTH2` exchange itself is not tested on the wire: Mailpit has no `XOAUTH2`.
 
 ## Action tokens (`kc_login::action`)
 
@@ -257,7 +256,7 @@ execute-actions and verification e-mails and test the mail settings through the 
 invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
 actions by their names.
 
-Not done yet: templates shared with the login theme, custom trust
-anchors, tests against a real SMTP server with TLS (Mailpit), a single
+Not done yet: templates shared with the login theme, `XOAUTH2` against a real server (Mailpit
+offers `PLAIN`, `LOGIN` and `CRAM-MD5` only), a single
 runner for the outbox job across instances (claims keep e-mails from going out twice, but every
 instance polls).

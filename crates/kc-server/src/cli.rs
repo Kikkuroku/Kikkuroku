@@ -16,6 +16,7 @@ use kc_admin_api::transfer::{
     RealmDocument, Run, Secrets, TenantDocument, Users, document_schema,
 };
 use kc_broker::Presets;
+use kc_email::TrustAnchors;
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
@@ -337,7 +338,8 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
         .clone()
         .into_iter()
         .fold(metrics, Metrics::with_cache);
-    let oidc = OidcServices::extended(&config, &extensions)?;
+    let trust = smtp_trust(&config).await?;
+    let oidc = OidcServices::trusting(&config, &extensions, trust)?;
     let public = TcpListener::bind(config.http.bind).await?;
     let management = TcpListener::bind(config.management.bind).await?;
     tracing::info!(
@@ -375,6 +377,15 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
     public?;
     management?;
     Ok(())
+}
+
+/// The certificate authorities of the configured PEM file, else none besides the Mozilla
+/// root store.
+async fn smtp_trust(config: &ServerConfig) -> Result<TrustAnchors, BoxError> {
+    match &config.smtp_trust_anchors {
+        Some(path) => Ok(TrustAnchors::from_pem(&tokio::fs::read(path).await?)?),
+        None => Ok(TrustAnchors::default()),
+    }
 }
 
 /// Serves until `shutdown` is cancelled, and cancels it when serving stops on its own.
