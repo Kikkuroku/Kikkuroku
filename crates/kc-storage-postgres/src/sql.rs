@@ -251,18 +251,6 @@ pub(crate) fn insert_new<T: Table>(
         .to_owned())
 }
 
-/// Inserts a row of the relation `T` unless it exists.
-pub(crate) fn link<T: RealmTable>(
-    scope: Scope,
-    keys: impl IntoIterator<Item = (T, Uuid)>,
-) -> OpResult<InsertStatement> {
-    insert_new(
-        scope_fields::<T>(scope)
-            .into_iter()
-            .chain(keys.into_iter().map(|(column, id)| (column, Expr::val(id)))),
-    )
-}
-
 /// One-column relation rows holding the given ids.
 pub(crate) fn id_rows<'a, K: Into<Uuid> + Copy + 'a>(
     ids: impl IntoIterator<Item = &'a K>,

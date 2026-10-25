@@ -12,8 +12,8 @@ use kc_broker::{
 use kc_core::built_in_client_role;
 use kc_model::vocabulary::management::{self, role};
 use kc_model::{
-    AdminRoleMapping, CustomMapping, Group, GroupId, IdentityProvider, IdpHardcodedRole,
-    IdpMapping, ProviderId, Role, RoleId, StringMap, User,
+    AdminRoleMapping, CustomMapping, Group, GroupId, IdentityProvider, IdpClaimToRole,
+    IdpHardcodedRole, IdpMapping, ProviderId, Role, RoleId, StringMap, SyncMode, User,
 };
 use serde_json::{Value, json};
 
@@ -208,4 +208,59 @@ async fn failing_custom_mappers_fail_the_login() {
         .await
         .unwrap_err();
     assert_eq!(error.kind(), BrokerErrorKind::Misconfigured);
+}
+
+const AUDITOR: &str = "auditor";
+const REVIEWER: &str = "reviewer";
+const UNCLAIMED: &str = "auditors";
+
+fn synchronizing(provider: IdentityProvider) -> IdentityProvider {
+    IdentityProvider {
+        sync_mode: SyncMode::Force,
+        trust_email: true,
+        ..provider
+    }
+}
+
+#[tokio::test]
+async fn synchronizing_logins_take_away_only_what_the_provider_granted() {
+    let f = Fixture::new([jane()], synchronizing).await;
+    let realm = f.realm.context();
+    let tx = f.tx().await;
+    let [auditor, reviewer] = [AUDITOR, REVIEWER]
+        .map(|name| Role::realm_role(RoleId::generate(), realm, name.parse().unwrap()));
+    let auditor = tx.roles().create(auditor).await.unwrap();
+    let reviewer = tx.roles().create(reviewer).await.unwrap();
+    tx.commit().await.unwrap();
+    let hardcoded = f
+        .mapper(IdpMapping::HardcodedRole(IdpHardcodedRole {
+            role: auditor.id,
+        }))
+        .await;
+    let user = signed_in(f.log_in(SUBJECT).await);
+    assert!(roles_of(&f, &user).await.contains(&auditor.id));
+
+    let tx = f.tx().await;
+    tx.users()
+        .grant_role(realm, user.id, reviewer.id)
+        .await
+        .unwrap();
+    tx.identity_provider_mappers()
+        .delete(realm, hardcoded.id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    for role in [auditor.id, reviewer.id] {
+        f.mapper(IdpMapping::ClaimToRole(IdpClaimToRole {
+            claim: GROUPS_CLAIM.parse().unwrap(),
+            value: UNCLAIMED.to_owned(),
+            role,
+        }))
+        .await;
+    }
+
+    signed_in(f.log_in(SUBJECT).await);
+    let held = roles_of(&f, &user).await;
+    assert!(!held.contains(&auditor.id), "the provider granted it");
+    assert!(held.contains(&reviewer.id), "an administrator granted it");
 }

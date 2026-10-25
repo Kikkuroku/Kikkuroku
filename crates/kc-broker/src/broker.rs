@@ -357,7 +357,7 @@ impl Broker {
             .mapped(ctx, provider, mappers, MapperPhase::Update, base, identity)
             .await?;
         let updated = updated_user(user.clone(), &mapped);
-        accounts::update(ctx.tx, ctx.realm, user, updated, &mapped).await
+        accounts::update(ctx.tx, ctx.realm, &provider.alias, user, updated, &mapped).await
     }
 }
 

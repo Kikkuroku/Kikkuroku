@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use kc_model::{
     AdminRoleMapping, Alias, FederatedIdentity, IdentityProvider, IdentityProviderLink,
     IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping,
@@ -224,4 +226,174 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
             .values()
             .all(|domain| domain.identity_provider.is_none())
     );
+}
+
+const OWNER: &str = "corp";
+const OTHER_PROVIDER: &str = "partner";
+const RENAMED: &str = "corp-renamed";
+const UNKNOWN_PROVIDER: &str = "nobody";
+const OWNED_USER: &str = "jane";
+const MAPPED_ROLE: &str = "mapped";
+const ADMIN_GRANTED_ROLE: &str = "granted";
+const MAPPED_GROUP: &str = "engineers";
+
+/// Role grants and group memberships an identity provider owns: only it takes them away
+/// through its own calls, explicit grants take them over, renaming the provider is refused
+/// while it owns any, and deleting it leaves them without an owner.
+pub async fn grants_owned_by_identity_providers(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let realm = f.realm;
+    let owner: Alias = parse(OWNER);
+    let other: Alias = parse(OTHER_PROVIDER);
+    let corp = tx
+        .identity_providers()
+        .create(f.provider(OWNER))
+        .await
+        .unwrap();
+    tx.identity_providers()
+        .create(f.provider(OTHER_PROVIDER))
+        .await
+        .unwrap();
+    let user = tx.users().create(f.user(OWNED_USER)).await.unwrap();
+    let mapped = tx.roles().create(f.realm_role(MAPPED_ROLE)).await.unwrap();
+    let granted = tx
+        .roles()
+        .create(f.realm_role(ADMIN_GRANTED_ROLE))
+        .await
+        .unwrap();
+    let group = tx.groups().create(f.group(MAPPED_GROUP)).await.unwrap();
+    let users = tx.users();
+
+    users
+        .grant_role_through(realm, user.id, mapped.id, &owner)
+        .await
+        .unwrap();
+    users
+        .join_group_through(realm, user.id, group.id, &owner)
+        .await
+        .unwrap();
+    assert!(
+        !users
+            .revoke_role_through(realm, user.id, mapped.id, &other)
+            .await
+            .unwrap(),
+        "another provider does not own the grant"
+    );
+    assert!(
+        !users
+            .leave_group_through(realm, user.id, group.id, &other)
+            .await
+            .unwrap()
+    );
+    assert!(
+        users
+            .revoke_role_through(realm, user.id, mapped.id, &owner)
+            .await
+            .unwrap()
+    );
+    assert!(
+        users
+            .leave_group_through(realm, user.id, group.id, &owner)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        users.role_mappings(realm, user.id).await.unwrap(),
+        BTreeSet::new()
+    );
+    assert_eq!(
+        users.group_memberships(realm, user.id).await.unwrap(),
+        BTreeSet::new()
+    );
+
+    users.grant_role(realm, user.id, granted.id).await.unwrap();
+    users
+        .grant_role_through(realm, user.id, granted.id, &owner)
+        .await
+        .unwrap();
+    assert!(
+        !users
+            .revoke_role_through(realm, user.id, granted.id, &owner)
+            .await
+            .unwrap(),
+        "a grant held before keeps its owner"
+    );
+    users
+        .grant_role_through(realm, user.id, mapped.id, &owner)
+        .await
+        .unwrap();
+    users.grant_role(realm, user.id, mapped.id).await.unwrap();
+    assert!(
+        !users
+            .revoke_role_through(realm, user.id, mapped.id, &owner)
+            .await
+            .unwrap(),
+        "an explicit grant takes the grant over"
+    );
+    users
+        .join_group_through(realm, user.id, group.id, &owner)
+        .await
+        .unwrap();
+    users.join_group(realm, user.id, group.id).await.unwrap();
+    assert!(
+        !users
+            .leave_group_through(realm, user.id, group.id, &owner)
+            .await
+            .unwrap()
+    );
+    assert!(users.revoke_role(realm, user.id, mapped.id).await.unwrap());
+    assert!(users.leave_group(realm, user.id, group.id).await.unwrap());
+
+    assert_kind(
+        users
+            .grant_role_through(realm, user.id, mapped.id, &parse(UNKNOWN_PROVIDER))
+            .await,
+        ErrorKind::InvalidReference,
+    );
+    assert_kind(
+        users
+            .join_group_through(realm, user.id, group.id, &parse(UNKNOWN_PROVIDER))
+            .await,
+        ErrorKind::InvalidReference,
+    );
+
+    users
+        .grant_role_through(realm, user.id, mapped.id, &owner)
+        .await
+        .unwrap();
+    assert_kind(
+        tx.identity_providers()
+            .update(IdentityProvider {
+                alias: parse(RENAMED),
+                ..corp.clone()
+            })
+            .await,
+        ErrorKind::Constraint,
+    );
+    assert!(
+        tx.identity_providers()
+            .delete(realm, corp.id)
+            .await
+            .unwrap()
+    );
+    tx.identity_providers()
+        .create(f.provider(OWNER))
+        .await
+        .unwrap();
+    assert!(
+        !users
+            .revoke_role_through(realm, user.id, mapped.id, &owner)
+            .await
+            .unwrap(),
+        "a deleted provider's grants have no owner"
+    );
+    assert!(
+        users
+            .role_mappings(realm, user.id)
+            .await
+            .unwrap()
+            .contains(&mapped.id)
+    );
+    tx.commit().await.unwrap();
 }

@@ -161,6 +161,8 @@ Rules:
 - A user's `consents` name the client scopes granted to each client, by `clientId` and scope
   name (`{"web": ["billing"]}`); they are granted at the time of the import. Like roles and
   memberships, links and consents come only with users the import creates.
+- Which identity provider owns a role grant or membership (m14-brokering.md) is not part of
+  documents: imported grants are explicit ones, which synchronizing logins do not take away.
 
 ## Tenants
 

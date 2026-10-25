@@ -1,4 +1,4 @@
-use kc_model::{FederatedIdentity, Realm, User};
+use kc_model::{Alias, FederatedIdentity, Realm, User};
 use kc_storage::TenantTransaction;
 
 use crate::error::BrokerResult;
@@ -35,8 +35,8 @@ pub(crate) async fn link_of(
         .await?)
 }
 
-/// Stores `user` as a member of the realm's default groups, with the mapped roles and groups,
-/// linked to the identity.
+/// Stores `user` as a member of the realm's default groups, with the mapped roles and groups
+/// (owned by the identity's provider), linked to the identity.
 pub(crate) async fn create(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -49,8 +49,8 @@ pub(crate) async fn create(
     for group in &realm.defaults.group_ids {
         tx.users().join_group(context, user.id, *group).await?;
     }
-    grant(tx, realm, &user, mapped).await?;
-    join(tx, realm, &user, mapped).await?;
+    grant(tx, realm, &identity.provider, &user, mapped).await?;
+    join(tx, realm, &identity.provider, &user, mapped).await?;
     link(tx, realm, identity, &user).await?;
     Ok(user)
 }
@@ -98,11 +98,12 @@ pub(crate) async fn refresh_link(
     Ok(())
 }
 
-/// Saves `updated` when it differs from `user`, and applies the mapped roles and groups,
-/// taking revoked roles away and leaving left groups.
+/// Saves `updated` when it differs from `user`, and applies the mapped roles and groups for
+/// `provider`: it takes away only the revoked roles and left groups it owns.
 pub(crate) async fn update(
     tx: &dyn TenantTransaction,
     realm: &Realm,
+    provider: &Alias,
     user: User,
     updated: User,
     mapped: &MappedUser,
@@ -112,45 +113,52 @@ pub(crate) async fn update(
     } else {
         tx.users().update(updated).await?
     };
-    grant(tx, realm, &user, mapped).await?;
+    let context = realm.context();
+    grant(tx, realm, provider, &user, mapped).await?;
     for role in &mapped.revoked {
         tx.users()
-            .revoke_role(realm.context(), user.id, *role)
+            .revoke_role_through(context, user.id, *role, provider)
             .await?;
     }
-    join(tx, realm, &user, mapped).await?;
+    join(tx, realm, provider, &user, mapped).await?;
     for group in &mapped.left {
         tx.users()
-            .leave_group(realm.context(), user.id, *group)
+            .leave_group_through(context, user.id, *group, provider)
             .await?;
     }
     Ok(user)
 }
 
-/// Grants the mapped roles that still exist.
+/// Grants the mapped roles that still exist, owned by `provider` unless held already.
 async fn grant(
     tx: &dyn TenantTransaction,
     realm: &Realm,
+    provider: &Alias,
     user: &User,
     mapped: &MappedUser,
 ) -> BrokerResult<()> {
     let context = realm.context();
     for role in tx.roles().get_many(context, &mapped.granted).await? {
-        tx.users().grant_role(context, user.id, role.id).await?;
+        tx.users()
+            .grant_role_through(context, user.id, role.id, provider)
+            .await?;
     }
     Ok(())
 }
 
-/// Joins the mapped groups that still exist.
+/// Joins the mapped groups that still exist, owned by `provider` unless joined already.
 async fn join(
     tx: &dyn TenantTransaction,
     realm: &Realm,
+    provider: &Alias,
     user: &User,
     mapped: &MappedUser,
 ) -> BrokerResult<()> {
     let context = realm.context();
     for group in tx.groups().get_many(context, &mapped.joined).await? {
-        tx.users().join_group(context, user.id, group.id).await?;
+        tx.users()
+            .join_group_through(context, user.id, group.id, provider)
+            .await?;
     }
     Ok(())
 }

@@ -13,7 +13,10 @@ use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
 use crate::rows::{ensure, id, json, optional_id, parsed, touched, uuid, value};
-use crate::schema::{FederatedIdentities, IdentityProviderMappers, IdentityProviders};
+use crate::schema::{
+    FederatedIdentities, IdentityProviderMappers, IdentityProviders, UserGroupMemberships,
+    UserRoleMappings,
+};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, has_rows, insert,
     json as to_json, scope_fields, scoped, select, update,
@@ -174,12 +177,22 @@ async fn alias_in_use(conn: &mut sqlx::PgConnection, scope: Scope, alias: &str) 
     )
     .await?;
     let federated = has_rows::<FederatedIdentities>(
-        conn,
+        &mut *conn,
         scoped::<FederatedIdentities>(scope)
             .add(col(FederatedIdentities::IdentityProvider).eq(alias)),
     )
     .await?;
-    Ok(mapped || federated)
+    let granted = has_rows::<UserRoleMappings>(
+        &mut *conn,
+        scoped::<UserRoleMappings>(scope).add(col(UserRoleMappings::Owner).eq(alias)),
+    )
+    .await?;
+    let joined = has_rows::<UserGroupMemberships>(
+        conn,
+        scoped::<UserGroupMemberships>(scope).add(col(UserGroupMemberships::Owner).eq(alias)),
+    )
+    .await?;
+    Ok(mapped || federated || granted || joined)
 }
 
 #[async_trait]
