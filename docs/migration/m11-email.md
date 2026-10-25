@@ -105,12 +105,13 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 | `registration-page-form` | `RegistrationPage`: `Page::Register` with the attributes the realm's user profile lets new users edit (`ProfileContext::Registration`), their submitted values and the errors |
 | `registration-user-creation` (`RegistrationUserCreation`) with `DuplicateUsernameValidator` / `DuplicateEmailValidator` | `RegistrationUserCreation`: `kc_core::UserProfile::validate`, then uniqueness checks reported as `FieldErrorKind::AlreadyInUse` on `username` and `email` (on `email` when it is the username); creates the user with the realm's default required actions and groups |
 | `registration-password-action` (`RegistrationPassword`) | `RegistrationPassword`: presence and confirmation, then the password policy once the profile is valid (so `not_username` / `not_email` see the real values); stores the Argon2 hash |
+| `registration-terms-and-conditions` (`RegistrationTermsAndConditions`, `termsAccepted`) | `RegistrationTerms`, disabled in the blueprint like Keycloak's: when required, the registration form shows the terms text and a `terms_accepted` checkbox (`Page::Register::terms`), and a form without it gets `termsAcceptanceRequired` on that field. As in Keycloak, the acceptance is not stored on the user |
+| `prompt=create` (Initiating User Registration via OpenID Connect): the registration form, or an error page when the realm does not allow registration | `Prompt::Create`: the authorization request starts the session in the registration flow; without registration the page says `registrationNotAllowed`. `create` combines with other prompts except `none`, and discovery lists it in `prompt_values_supported` |
 | Generated user id | derived from the authentication session (`UserId::derived(session, "registered-user")`), so validation and creation agree without randomness |
 
 - The registration flow ends like a login; `Register` is recorded when it creates the user.
-- Not ported: `registration-recaptcha-action` (a bot protection port is planned) and
-  `registration-terms-and-conditions` as form actions (both are disabled in the blueprint and
-  not registered), `prompt=create`.
+- Not ported: `registration-recaptcha-action` (a bot protection port is planned; the step is
+  disabled in the blueprint and not registered).
 
 ## Flows of a login (`kc_login::LoginFlow`)
 

@@ -206,6 +206,8 @@ pub enum Prompt {
     Login,
     Consent,
     SelectAccount,
+    /// Show the registration form (Initiating User Registration via OpenID Connect 1.0).
+    Create,
 }
 
 /// Where a session is in its authentication flow.

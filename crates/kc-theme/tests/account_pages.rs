@@ -102,6 +102,7 @@ fn registration_shows_errors_next_to_their_fields() {
             field(attribute::EMAIL, Some("jane@example.com")),
             field(attribute::FIRST_NAME, None),
         ],
+        terms: true,
         errors: vec![
             FormError::Attribute(FieldError::new(
                 attribute::USERNAME,
@@ -133,7 +134,12 @@ fn registration_shows_errors_next_to_their_fields() {
     assert!(html.contains("&lt;b&gt;jane&lt;/b&gt;"));
     assert!(!html.contains("<b>jane</b>"));
     assert!(html.contains(&format!(r#"href="{LOGIN}""#)));
+    assert!(html.contains(TERMS_CHECKBOX), "the form asks for the terms");
+    assert!(html.contains(ACCEPT_TERMS_PL));
 }
+
+const TERMS_CHECKBOX: &str = r#"<input type="checkbox" name="terms_accepted" required>"#;
+const ACCEPT_TERMS_PL: &str = "Akceptuję regulamin";
 
 #[test]
 fn verification_names_the_address_and_offers_a_resend() {

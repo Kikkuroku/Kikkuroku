@@ -3,13 +3,15 @@ mod common;
 use std::num::NonZeroU32;
 
 use common::Fixture;
-use kc_authn::vocabulary::field;
+use kc_authn::vocabulary::{field, message};
 use kc_authn::{FlowResult, Form, FormError, Message, Page, Run};
 use kc_core::{FieldErrorKind, PolicyViolation};
 use kc_crypto::verify_password;
 use kc_model::realm::PasswordPolicy;
-use kc_model::vocabulary::attribute;
-use kc_model::{CredentialData, Realm};
+use kc_model::vocabulary::{attribute, authenticator};
+use kc_model::{
+    AuthenticationFlow, CredentialData, FlowStep, Realm, Requirement, StepAction, SubFlow,
+};
 use kc_storage::Store;
 
 const PASSWORD: &str = "Registered-Secret-7";
@@ -78,7 +80,12 @@ async fn the_form_shows_the_profile_and_reports_every_problem_at_once() {
     let f = registration(|realm| realm).await;
     f.user(false).await;
     let shown = f.run(f.session(&[]), None, None).await;
-    let FlowResult::Challenge(Page::Register { attributes, errors }) = &shown.result else {
+    let FlowResult::Challenge(Page::Register {
+        attributes,
+        terms: false,
+        errors,
+    }) = &shown.result
+    else {
         panic!("the registration form was expected, got {:?}", shown.result)
     };
     assert_eq!(errors.as_slice(), []);
@@ -200,5 +207,79 @@ async fn passwords_follow_the_policy() {
                 &format!("{:?}", PolicyViolation::ContainsUsername)
             ),
         ]
+    );
+}
+
+const JOHN: &str = "john";
+const JOHN_EMAIL: &str = "john@example.com";
+const FIRST_NAME: &str = "John";
+const LAST_NAME: &str = "Doe";
+
+/// The registration flow with its terms and conditions step required.
+fn with_terms(flow: AuthenticationFlow) -> AuthenticationFlow {
+    AuthenticationFlow {
+        steps: flow.steps.into_iter().map(terms_required).collect(),
+        ..flow
+    }
+}
+
+fn terms_required(step: FlowStep) -> FlowStep {
+    match step.action {
+        StepAction::Authenticator { ref provider, .. }
+            if provider.as_str() == authenticator::REGISTRATION_TERMS_AND_CONDITIONS =>
+        {
+            FlowStep {
+                requirement: Requirement::Required,
+                ..step
+            }
+        }
+        StepAction::SubFlow(sub_flow) => FlowStep {
+            action: StepAction::SubFlow(SubFlow {
+                steps: sub_flow.steps.into_iter().map(terms_required).collect(),
+                ..sub_flow
+            }),
+            ..step
+        },
+        StepAction::Authenticator { .. } => step,
+    }
+}
+
+#[tokio::test]
+async fn registrations_need_the_terms_accepted_when_the_flow_asks() {
+    let f = registration(|realm| realm).await;
+    let f = Fixture {
+        flow: with_terms(f.flow.clone()),
+        ..f
+    };
+    let shown = f.run(f.session(&[]), None, None).await;
+    assert!(matches!(
+        shown.result,
+        FlowResult::Challenge(Page::Register { terms: true, .. })
+    ));
+    let declined = f
+        .run(
+            shown.session,
+            Some(john(JOHN, JOHN_EMAIL, PASSWORD, PASSWORD)),
+            None,
+        )
+        .await;
+    assert_eq!(
+        problems(&declined),
+        [pair(field::TERMS_ACCEPTED, message::TERMS_REQUIRED)]
+    );
+    let accepted = form(&[
+        (attribute::USERNAME, JOHN),
+        (attribute::EMAIL, JOHN_EMAIL),
+        (attribute::FIRST_NAME, FIRST_NAME),
+        (attribute::LAST_NAME, LAST_NAME),
+        (field::PASSWORD, PASSWORD),
+        (field::PASSWORD_CONFIRM, PASSWORD),
+        (field::TERMS_ACCEPTED, field::CHECKED),
+    ]);
+    let registered = f.run(declined.session, Some(accepted), None).await;
+    assert!(
+        matches!(&registered.result, FlowResult::Authenticated(user) if user.username.as_str() == JOHN),
+        "{:?}",
+        registered.result
     );
 }

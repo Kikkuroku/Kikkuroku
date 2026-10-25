@@ -45,7 +45,7 @@ fn prompt(setting: &ProviderPrompt, requested: &BTreeSet<Prompt>) -> Option<Stri
         ProviderPrompt::Requested => requested
             .iter()
             .copied()
-            .filter(|value| *value != Prompt::None)
+            .filter(|value| !matches!(value, Prompt::None | Prompt::Create))
             .map(prompt_value)
             .collect(),
         ProviderPrompt::Always { values } => values.iter().copied().map(prompt_value).collect(),
@@ -59,6 +59,7 @@ fn prompt_value(value: Prompt) -> &'static str {
         Prompt::Login => vocabulary::prompt::LOGIN,
         Prompt::Consent => vocabulary::prompt::CONSENT,
         Prompt::SelectAccount => vocabulary::prompt::SELECT_ACCOUNT,
+        Prompt::Create => vocabulary::prompt::CREATE,
     }
 }
 

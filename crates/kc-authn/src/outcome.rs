@@ -221,6 +221,8 @@ pub enum Page {
     /// and what is wrong with the last submission.
     Register {
         attributes: Vec<FormField>,
+        /// The form asks the user to accept the terms and conditions.
+        terms: bool,
         errors: Vec<FormError>,
     },
     /// Asks for the username or e-mail address of the account whose credentials to reset.
@@ -369,6 +371,10 @@ pub enum Message {
     /// An invitation is for an e-mail address the signed-in user does not have.
     InvitationForAnotherAddress,
     AccountDeleted,
+    /// The registration form was sent without accepting the terms and conditions.
+    TermsRequired,
+    /// The realm does not let users register (`prompt=create`).
+    RegistrationNotAllowed,
 }
 
 impl Message {
@@ -382,6 +388,8 @@ impl Message {
             Self::MissingUsername => message::MISSING_USERNAME,
             Self::MissingPassword => message::MISSING_PASSWORD,
             Self::PasswordMismatch => message::PASSWORD_MISMATCH,
+            Self::TermsRequired => message::TERMS_REQUIRED,
+            Self::RegistrationNotAllowed => message::REGISTRATION_NOT_ALLOWED,
             Self::PasswordPolicy => message::PASSWORD_POLICY,
             Self::SessionExpired => message::SESSION_EXPIRED,
             Self::AuthenticationFailed => message::AUTHENTICATION_FAILED,
