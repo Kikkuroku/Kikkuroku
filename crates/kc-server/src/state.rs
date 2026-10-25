@@ -4,6 +4,7 @@ use std::sync::Arc;
 use kc_authn::{FlowEngine, RequiredActions, builtin};
 use kc_broker::{
     Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, with_first_login_steps,
+    with_link_action,
 };
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
@@ -59,7 +60,7 @@ impl Default for OidcServices {
             jwks: Arc::new(NoRemoteJwks),
             login: LoginService::new(
                 FlowEngine::new(with_first_login_steps(builtin::built_in())),
-                RequiredActions::built_in(),
+                with_link_action(RequiredActions::built_in()),
             ),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
             backchannel: Arc::new(NoBackchannel),
@@ -95,7 +96,7 @@ impl OidcServices {
         let defaults = Self::default();
         let login = LoginService::new(
             FlowEngine::new(extensions.registry(with_first_login_steps(builtin::built_in()))),
-            extensions.required_actions(RequiredActions::built_in()),
+            extensions.required_actions(with_link_action(RequiredActions::built_in())),
         )
         .with_events(extensions.events());
         Ok(Self {

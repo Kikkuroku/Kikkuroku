@@ -7,7 +7,9 @@ use kc_authn::vocabulary::field;
 use kc_authn::{Duplicate, Form, FormError, Message, Page};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_broker::vocabulary::first_login::field as broker_field;
-use kc_broker::{Broker, Connectors, OidcConnector, endpoint_url, with_first_login_steps};
+use kc_broker::{
+    Broker, Connectors, OidcConnector, endpoint_url, with_first_login_steps, with_link_action,
+};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{KeyRing, PasswordHashing, from_base32, s256_challenge};
@@ -16,7 +18,7 @@ use kc_login::{
     BackchannelLogout, Browser, Login, LoginService, Logout, LogoutOutcome, MailKind, Outcome,
 };
 use kc_model::realm::{OtpAlgorithm, OtpDigits, SmtpEncryption, SmtpSettings};
-use kc_model::vocabulary::{attribute, authenticator};
+use kc_model::vocabulary::{action_status, attribute, authenticator};
 use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationSessionId, BrokerSession,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId,
@@ -186,7 +188,7 @@ impl Fixture {
             idp,
             service: LoginService::new(
                 kc_authn::FlowEngine::new(with_first_login_steps(kc_authn::builtin::built_in())),
-                kc_authn::RequiredActions::built_in(),
+                with_link_action(kc_authn::RequiredActions::built_in()),
             )
             .with_broker(broker),
         }
@@ -437,6 +439,11 @@ impl Fixture {
 
     /// An authorization request naming the provider with `kc_idp_hint`.
     async fn authorize(&self, jar: &Jar) -> Login {
+        self.authorize_with(jar, &[(param::IDP_HINT, ALIAS)]).await
+    }
+
+    /// An authorization request of the test client with `extra` parameters.
+    async fn authorize_with(&self, jar: &Jar, extra: &[(&str, &str)]) -> Login {
         let challenge = s256_challenge(VERIFIER);
         let params = Params::parse(
             [
@@ -446,8 +453,9 @@ impl Fixture {
                 (param::SCOPE, "openid"),
                 (param::CODE_CHALLENGE, &challenge),
                 (param::CODE_CHALLENGE_METHOD, pkce::S256),
-                (param::IDP_HINT, ALIAS),
             ]
+            .into_iter()
+            .chain(extra.iter().copied())
             .map(|(name, value)| (name.to_owned(), value.to_owned())),
         )
         .unwrap();
@@ -941,4 +949,80 @@ async fn providers_end_the_sessions_they_signed_in() {
     };
     assert_eq!(logged_out.sessions.len(), 2);
     assert_eq!(f.sessions_of(user).await, []);
+}
+
+const LINKING: &str = "idp-link:corp";
+const MAX: &str = "max";
+const MAX_EMAIL: &str = "max@corp.example";
+
+/// A browser of `username`, signed in with their password.
+async fn signed_in_locally(f: &Fixture, username: &str) -> Jar {
+    let started = f.authorize_with(&Jar::default(), &[]).await;
+    let jar = Jar::default().absorb(&started);
+    let Outcome::Page { session, .. } = &started.outcome else {
+        panic!("the login page expected, got {:?}", started.outcome)
+    };
+    let done = f
+        .answer(
+            &jar,
+            *session,
+            Form::new([
+                (field::USERNAME.to_owned(), username.to_owned()),
+                (field::PASSWORD.to_owned(), PASSWORD.to_owned()),
+            ]),
+        )
+        .await;
+    assert!(code(&done).is_some(), "{:?}", done.outcome);
+    jar.absorb(&done)
+}
+
+fn action_status(login: &Login) -> Option<String> {
+    match &login.outcome {
+        Outcome::Respond(AuthorizationResponse::Redirect(url)) => url
+            .query_pairs()
+            .find(|(name, _)| name == param::ACTION_STATUS)
+            .map(|(_, value)| value.into_owned()),
+        _ => None,
+    }
+}
+
+/// The browser `jar` asks to link `subject` at the provider; the provider's answer, followed.
+async fn linking(f: &Fixture, jar: &Jar, subject: &str) -> Login {
+    let asked = f.authorize_with(jar, &[(param::ACTION, LINKING)]).await;
+    let Outcome::Redirect(at_provider) = &asked.outcome else {
+        panic!(
+            "a redirect to the provider expected, got {:?}",
+            asked.outcome
+        )
+    };
+    assert!(at_provider.as_str().starts_with(UPSTREAM));
+    let jar = jar.clone().absorb(&asked);
+    let answer = f.idp.sign_in(at_provider, subject).await;
+    f.callback(&jar, &answer).await
+}
+
+#[tokio::test]
+async fn users_link_their_accounts_at_their_clients_request() {
+    let f = Fixture::new(upstream_user(complete("u-12", JANE, JANE_EMAIL))).await;
+    let jane = f.local_user(JANE, JANE_EMAIL).await;
+    let max = f.local_user(MAX, MAX_EMAIL).await;
+
+    let jar = signed_in_locally(&f, JANE).await;
+    let done = linking(&f, &jar, "u-12").await;
+    assert!(code(&done).is_some(), "{:?}", done.outcome);
+    assert_eq!(
+        action_status(&done).as_deref(),
+        Some(action_status::SUCCESS)
+    );
+    assert_eq!(f.linked_user("u-12").await, Some(jane.id));
+
+    let jar = signed_in_locally(&f, MAX).await;
+    let refused = linking(&f, &jar, "u-12").await;
+    assert!(code(&refused).is_some(), "{:?}", refused.outcome);
+    assert_eq!(
+        action_status(&refused).as_deref(),
+        Some(action_status::ERROR)
+    );
+    assert_eq!(f.linked_user("u-12").await, Some(jane.id));
+    assert_ne!(f.linked_user("u-12").await, Some(max.id));
 }

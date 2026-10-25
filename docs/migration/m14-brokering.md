@@ -22,6 +22,7 @@
 | `idp-email-verification`, `IdpVerifyAccountLinkActionToken`, `login-idp-link-email.ftl`, e-mail `identity-provider-link` | `EmailVerification`: `Page::LinkEmailSent` and `Notification::LinkAccount`, once per login; the `idp-verify-account+jwt` action link (lifespan `idp-verify-account-via-email`) works only for the login it was sent from, verifies the address and resumes the login; e-mail `link-account`, event `send_identity_provider_link`. Passes when the account has no address or the realm no mail settings |
 | `idp-username-password-form` | the `auth-password-form` (with conditional OTP) for the user `idp-confirm-link` identified |
 | `idp-detect-existing-broker-user`, `idp-confirm-override-link` | not ported |
+| `kc_action=idp_link:{alias}` (application-initiated linking; the older client-initiated `…/broker/{alias}/link` is not ported) | `kc_action=idp-link:{alias}` (m7-browser-login.md): the signed-in user's browser signs in at the provider, and the identity is linked to their account on the way back, synchronized as on any link, with a `federated_identity_link` event; `kc_action_status` is `success`, or `error` for an unknown or disabled provider or an identity or account linked elsewhere. An account linked to the provider already is done without leaving. `ActionOutcome::Redirect` lets required actions send the browser away. Unlinking: the admin API, and for users themselves the account API (M12) |
 | post broker login flow (`postBrokerLoginFlowAlias`), run after every login through the provider | `post_broker_login_flow`: after the provider signed a user in (an existing link, or once the first broker login ended), the flow runs for that user (`FlowEngine::confirm`): a flow none of whose steps applied lets them through, e.g. a conditional OTP sub-flow for users without a code generator; a step that fails ends the login, and a flow that identifies another user fails. Session note `broker-post-login` |
 | `IdentityBrokerState` (`random.tabId.clientId` in `state`) | `LoginState`: `{authentication session id}.{random secret}`; the session keeps only the secret's hash, with `nonce` and PKCE verifier |
 | `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
@@ -102,7 +103,7 @@ missing names instead); Microsoft's `mail` is the only e-mail read (Keycloak fal
 `userPrincipalName`); private e-mail addresses of GitHub users (`/user/emails`); SAML (M19);
 provider icons and organization-aware buttons (M15); `idp-detect-existing-broker-user` and
 `idp-confirm-override-link`; stored brokered tokens; `id_token_hint` and `ui_locales` on logouts
-at providers; replay checks of logout tokens' `jti`; the `idp-link` action and unlinking;
+at providers; replay checks of logout tokens' `jti`; unlinking by users themselves (M12);
 hardcoded group and session note mappers, claim-to-group, JSON claim matching and the username
 template mapper; signed or encrypted userinfo; `client_secret_jwt`. Providers and their mappers
 are part of realm documents (m9-export-import.md), and so are users' linked accounts.
