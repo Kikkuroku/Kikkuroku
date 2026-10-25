@@ -1,9 +1,8 @@
-use futures::{StreamExt, TryStreamExt, stream};
-use kc_email::{Audience, Email, Mailbox, Notice};
+use futures::{StreamExt, TryStreamExt, future, stream};
+use kc_email::{Audience, Content, Notice};
 use kc_login::Mail;
-use kc_model::realm::SmtpSettings;
-use kc_model::{Locale, Realm};
-use kc_storage::TenantTransaction;
+use kc_model::{Locale, OutgoingEmail, OutgoingEmailId, Realm, Timestamp};
+use kc_storage::{StorageResult, TenantTransaction};
 
 use crate::error::ApiError;
 use crate::state::AppState;
@@ -43,6 +42,12 @@ pub(crate) fn realm_locale(realm: &Realm) -> Locale {
     )
 }
 
+/// An e-mail rendered for its recipient.
+pub(crate) struct Rendered {
+    pub(crate) to: kc_model::Email,
+    pub(crate) content: Content,
+}
+
 /// `mails` rendered with the realm's texts, each in its recipient's language when the realm
 /// supports it, else in `fallback`. Empty when the realm has no mail settings.
 pub(crate) async fn compose<L: Letter>(
@@ -51,13 +56,13 @@ pub(crate) async fn compose<L: Letter>(
     realm: &Realm,
     mails: &[L],
     fallback: &Locale,
-) -> Result<Vec<Email>, ApiError> {
-    let Some(settings) = realm.email.as_ref().filter(|_| !mails.is_empty()) else {
+) -> Result<Vec<Rendered>, ApiError> {
+    if realm.email.is_none() {
         if !mails.is_empty() {
             tracing::warn!(realm = %realm.name, "the realm has no mail settings; e-mails dropped");
         }
         return Ok(Vec::new());
-    };
+    }
     let renderer = state.oidc().emails.as_ref();
     let supported = &renderer.locales();
     stream::iter(mails)
@@ -82,43 +87,42 @@ pub(crate) async fn compose<L: Letter>(
                 texts: &texts,
             };
             Ok::<_, ApiError>(match renderer.render(mail.notice(), audience) {
-                Ok(content) => Some(Email::from_realm(
-                    settings,
-                    Mailbox::new(mail.to().clone()),
+                Ok(content) => Some(Rendered {
+                    to: mail.to().clone(),
                     content,
-                )),
+                }),
                 Err(err) => {
                     tracing::error!(error = %err, "rendering an e-mail failed");
                     None
                 }
             })
         })
-        .try_filter_map(|email| async move { Ok(email) })
+        .try_filter_map(|rendered| async move { Ok(rendered) })
         .try_collect()
         .await
 }
 
-/// Sends `emails` through the realm's mail settings in the background, so that responses take
-/// as long whether they sent an e-mail or not.
-pub(crate) fn deliver(state: &AppState, settings: Option<&SmtpSettings>, emails: Vec<Email>) {
-    let Some(settings) = settings.filter(|_| !emails.is_empty()) else {
-        return;
-    };
-    match state.oidc().senders.sender(settings) {
-        Ok(sender) => {
-            tokio::spawn(async move {
-                stream::iter(emails)
-                    .for_each(|email| {
-                        let sender = sender.clone();
-                        async move {
-                            sender.send(&email).await.unwrap_or_else(|err| {
-                                tracing::error!(error = %err, kind = ?err.kind(), "sending an e-mail failed");
-                            });
-                        }
-                    })
-                    .await;
-            });
-        }
-        Err(err) => tracing::error!(error = %err, "the realm's mail settings cannot be used"),
-    }
+/// Queues `emails` within `tx`, so that they go out once it committed; wake the outbox job
+/// then.
+pub(crate) async fn queue(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    emails: Vec<Rendered>,
+    now: Timestamp,
+) -> StorageResult<()> {
+    stream::iter(emails)
+        .map(|Rendered { to, content }| {
+            OutgoingEmail::new(
+                OutgoingEmailId::generate(),
+                realm.context(),
+                to,
+                content.subject.as_str(),
+                content.text,
+                content.html,
+                now,
+            )
+        })
+        .then(|email| tx.outgoing_emails().enqueue(email))
+        .try_for_each(|_| future::ready(Ok(())))
+        .await
 }

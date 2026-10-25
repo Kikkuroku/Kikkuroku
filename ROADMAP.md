@@ -447,7 +447,7 @@ single-use e-mail links.
 Needs: M7; M8 for admin-triggered e-mails.
 
 **Model / storage**
-- [ ] E-mail outbox (decision 11): rendered message, attempts, next attempt — model, contract,
+- [x] E-mail outbox (decision 11): rendered message, attempts, next attempt — model, contract,
       testkit, backends
 - [x] Action tokens: typed claims per kind (verify e-mail, reset credentials, execute actions,
       update e-mail, organization invite, IdP e-mail verification), realm HS512 signature,
@@ -457,7 +457,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 **Core**
 - [x] `EmailSender` port; SMTP adapter on `lettre` (tokio, rustls): TLS modes from
       `SmtpEncryption`, timeouts, test-connection operation
-- [ ] Outbox job: back-off, attempt limit, failure event, per-tenant concurrency limit
+- [x] Outbox job: back-off, attempt limit, failure event, per-tenant concurrency limit
 - [ ] E-mail templates (HTML + text) per kind, user locale, shared engine and catalogs with M7
 - [x] `ActionTokenHandler` trait + registry; handlers resume or start an authentication session
       (`ActionKind` + `ActionTokens`)
@@ -474,7 +474,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 **HTTP / UI**
 - [x] Action token endpoint `…/login-actions/action-token` (confirmation in other browsers)
 - [x] Registration and credential reset entry points `…/login-actions/{registration,
-      reset-credentials}`; e-mails sent after commit
+      reset-credentials}`; e-mails queued in the outbox with the request
 - [x] Admin: execute-actions e-mail for a user, SMTP test, resend verification
 - [x] Pages: registration, choose user, "check your e-mail", verify-email, update-email, expired
       link
@@ -894,7 +894,8 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
     stay `oneOf`, tagged ones with a `discriminator` and named variants, rather than being
     flattened into objects of optional members, so generated clients keep their types.
 11. E-mail delivery (M11): send inside the request vs a transactional outbox drained by a job.
-    Proposal: outbox — no mail for rolled-back work, retries, survives restarts.
+    Decided: outbox — no mail for rolled-back work, retries, survives restarts; e-mails are
+    queued rendered in the request's transaction and sent at least once by a job.
 12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Decided: own
     ceremony code in `kc_crypto::webauthn` on aws-lc-rs and rustls-webpki behind the
     `CeremonyVerifier` port (`webauthn-rs-core` links OpenSSL), own types in the model.

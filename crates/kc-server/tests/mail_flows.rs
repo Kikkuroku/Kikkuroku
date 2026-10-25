@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -19,6 +18,7 @@ use kc_model::{
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
+use kc_server::jobs::OutboxJob;
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use tower::ServiceExt;
 use url::Url;
@@ -31,12 +31,10 @@ const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const FORM: &str = "application/x-www-form-urlencoded";
 const JANE: &str = "jane@example.com";
 /// Rounds of waiting for e-mails sent in the background.
-const DELIVERY_ROUNDS: usize = 200;
-const DELIVERY_PAUSE: Duration = Duration::from_millis(10);
-
 struct Server {
     app: Router,
     outbox: RecordingSender,
+    job: OutboxJob,
 }
 
 fn mail_realm(realm: Realm) -> Realm {
@@ -126,6 +124,7 @@ async fn server() -> Server {
         ..OidcServices::default()
     });
     Server {
+        job: OutboxJob::for_state(&state),
         app: app(state),
         outbox,
     }
@@ -253,14 +252,9 @@ impl Server {
         (Jar::default().absorb(&page), page)
     }
 
-    /// The e-mails sent so far, once at least `count` arrived.
-    async fn delivered(&self, count: usize) -> Vec<Email> {
-        for _ in 0..DELIVERY_ROUNDS {
-            if self.outbox.sent().len() >= count {
-                break;
-            }
-            tokio::time::sleep(DELIVERY_PAUSE).await;
-        }
+    /// The e-mails sent so far, once the outbox job sent what is queued.
+    async fn delivered(&self) -> Vec<Email> {
+        self.job.round().await.unwrap();
         self.outbox.sent()
     }
 }
@@ -377,7 +371,7 @@ async fn users_verify_their_address_before_they_get_a_code() {
         .await;
     assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
     assert!(asked.body.contains("Verify your email address"));
-    let sent = server.delivered(1).await;
+    let sent = server.delivered().await;
     let [email] = sent.as_slice() else {
         panic!("one e-mail expected, got {sent:?}")
     };
@@ -386,11 +380,7 @@ async fn users_verify_their_address_before_they_get_a_code() {
 
     let resent = server.submit(&jar, &asked.body, &[]).await;
     assert!(resent.body.contains("Please wait a moment"));
-    assert_eq!(
-        server.delivered(2).await.len(),
-        1,
-        "the resend is throttled"
-    );
+    assert_eq!(server.delivered().await.len(), 1, "the resend is throttled");
 
     let done = server.get(&jar, &mailed_link(email)).await;
     assert!(code_issued(&done), "{} {}", done.status, done.body);
@@ -432,7 +422,7 @@ async fn forgotten_passwords_are_reset_through_the_mailed_link() {
         without_sessions(&unknown.body),
         "known and unknown users see the same page"
     );
-    let emails = server.delivered(1).await;
+    let emails = server.delivered().await;
     let [email] = emails.as_slice() else {
         panic!("one e-mail expected, got {emails:?}")
     };
@@ -506,7 +496,7 @@ async fn new_users_register_and_verify_their_address() {
         "{}",
         registered.body
     );
-    let emails = server.delivered(1).await;
+    let emails = server.delivered().await;
     let [email] = emails.as_slice() else {
         panic!("one e-mail expected, got {emails:?}")
     };

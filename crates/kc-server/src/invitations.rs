@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::Utc;
+use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
 use kc_email::Notice;
 use kc_login::action::InvitationToken;
@@ -13,7 +14,7 @@ use kc_storage::TenantTransaction;
 use url::Url;
 
 use crate::error::ApiError;
-use crate::routes::mail::{self, Letter};
+use crate::routes::mail::{self, Letter, Rendered};
 use crate::state::AppState;
 
 /// Mails invitations through each realm's mail settings, with a link that lets the invitee
@@ -28,15 +29,13 @@ impl MailedInvitations {
         Self { state }
     }
 
-    async fn emails(&self, notice: &InvitationNotice) -> Result<Vec<kc_email::Email>, ApiError> {
+    async fn emails(
+        &self,
+        tx: &dyn TenantTransaction,
+        notice: &InvitationNotice,
+    ) -> Result<Vec<Rendered>, ApiError> {
         let realm = &notice.realm;
-        let tx = self.state.store().begin(realm.context().tenant()).await?;
-        let keys = self
-            .state
-            .oidc()
-            .keys
-            .key_ring(tx.as_ref(), realm.context())
-            .await?;
+        let keys = self.state.oidc().keys.key_ring(tx, realm.context()).await?;
         let now = Utc::now();
         let issuer = Issuer {
             url: &notice.issuer,
@@ -46,21 +45,19 @@ impl MailedInvitations {
         let invitation = &notice.invitation;
         let letter = InvitationLetter {
             to: invitation.email.clone(),
-            locale: invitee_locale(tx.as_ref(), realm, &invitation.email).await?,
+            locale: invitee_locale(tx, realm, &invitation.email).await?,
             organization: notice.organization.name.clone(),
             link: InvitationToken::new(&issuer, invitation, notice.client.clone()).url(&issuer)?,
             lifespan: (invitation.expires_at - now).to_std().unwrap_or_default(),
         };
-        let emails = mail::compose(
+        mail::compose(
             &self.state,
-            tx.as_ref(),
+            tx,
             realm,
             &[letter],
             &mail::realm_locale(realm),
         )
-        .await?;
-        tx.rollback().await?;
-        Ok(emails)
+        .await
     }
 }
 
@@ -76,11 +73,20 @@ impl InvitationDelivery for MailedInvitations {
         realm.email.is_some()
     }
 
-    async fn deliver(&self, notice: InvitationNotice) {
-        match self.emails(&notice).await {
-            Ok(emails) => mail::deliver(&self.state, notice.realm.email.as_ref(), emails),
-            Err(err) => tracing::error!(error = ?err, "an invitation could not be mailed"),
-        }
+    async fn queue(
+        &self,
+        tx: &dyn TenantTransaction,
+        notice: InvitationNotice,
+    ) -> Result<(), AdminError> {
+        let emails = self.emails(tx, &notice).await.map_err(|err| {
+            tracing::error!(error = ?err, "an invitation could not be mailed");
+            AdminError::internal()
+        })?;
+        Ok(mail::queue(tx, &notice.realm, emails, Utc::now()).await?)
+    }
+
+    fn flush(&self) {
+        self.state.outbox().wake();
     }
 }
 

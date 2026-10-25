@@ -274,8 +274,9 @@ async fn invite(
     )
     .with_representation(&representation);
     let notice = notice(&request, organization, invitation, client.client_id);
+    delivery.queue(request.tx.as_ref(), notice).await?;
     request.commit(replaced.into_iter().chain([change])).await?;
-    delivery.deliver(notice).await;
+    delivery.flush();
     Ok((StatusCode::CREATED, Json(representation)))
 }
 
@@ -360,7 +361,7 @@ async fn revoke(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Pending and expired invitations alike last anew from now on; delivered once committed.
+/// Pending and expired invitations alike last anew from now on; delivered again once committed.
 async fn resend(
     request: AdminRequest<ManageOrganization>,
     Ids(path): Ids<OrganizationPath>,
@@ -392,7 +393,8 @@ async fn resend(
     let change = Change::action(AdminResource::OrganizationInvitation, &path)
         .with_representation(&representation);
     let notice = notice(&request, organization, renewed, client.client_id);
+    delivery.queue(request.tx.as_ref(), notice).await?;
     request.commit([change]).await?;
-    delivery.deliver(notice).await;
+    delivery.flush();
     Ok(Json(representation))
 }

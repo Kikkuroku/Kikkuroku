@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::net::SocketAddr;
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -27,7 +27,7 @@ mod source {
 /// Defaults of the settings.
 mod defaults {
     use std::net::Ipv4Addr;
-    use std::num::NonZeroU32;
+    use std::num::{NonZeroU32, NonZeroUsize};
 
     pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
     pub(super) const PORT: u16 = 8080;
@@ -37,6 +37,15 @@ mod defaults {
     pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
     pub(super) const CACHE_TTL_SECS: u64 = 300;
     pub(super) const PURGE_INTERVAL_SECS: u64 = 300;
+    pub(super) const OUTBOX_INTERVAL_SECS: u64 = 30;
+    pub(super) const OUTBOX_BATCH: NonZeroUsize =
+        NonZeroUsize::new(100).expect("a hundred e-mails are not zero");
+    pub(super) const OUTBOX_CONCURRENCY: NonZeroUsize =
+        NonZeroUsize::new(4).expect("four senders are not zero");
+    pub(super) const OUTBOX_ATTEMPTS: NonZeroU32 =
+        NonZeroU32::new(8).expect("eight attempts are not zero");
+    pub(super) const OUTBOX_BACKOFF_SECS: u64 = 60;
+    pub(super) const OUTBOX_MAX_BACKOFF_SECS: u64 = 3600;
     pub(super) const LOG_FILTER: &str = "info";
     pub(super) const JWKS_TIMEOUT_SECS: u64 = 5;
     pub(super) const JWKS_MAX_BYTES: usize = 64 * 1024;
@@ -348,14 +357,48 @@ pub enum ExistingRealms {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct JobsConfig {
     pub purge_interval_secs: u64,
+    pub outbox: OutboxConfig,
 }
 
 impl Default for JobsConfig {
     fn default() -> Self {
         Self {
             purge_interval_secs: defaults::PURGE_INTERVAL_SECS,
+            outbox: OutboxConfig::default(),
+        }
+    }
+}
+
+/// How the outbox job sends queued e-mails.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OutboxConfig {
+    /// Seconds between rounds when no request wakes the job earlier.
+    pub interval_secs: u64,
+    /// E-mails taken per tenant and round.
+    pub batch: NonZeroUsize,
+    /// E-mails of one tenant sent at the same time.
+    pub concurrency: NonZeroUsize,
+    /// Attempts per e-mail, the first included. Only failures that may pass are retried.
+    pub attempts: NonZeroU32,
+    /// Wait before the first retry; every further retry waits twice as long. Longer than a
+    /// send may take, so that no other instance takes an e-mail still being sent.
+    pub backoff_secs: u64,
+    pub max_backoff_secs: u64,
+}
+
+impl Default for OutboxConfig {
+    fn default() -> Self {
+        Self {
+            interval_secs: defaults::OUTBOX_INTERVAL_SECS,
+            batch: defaults::OUTBOX_BATCH,
+            concurrency: defaults::OUTBOX_CONCURRENCY,
+            attempts: defaults::OUTBOX_ATTEMPTS,
+            backoff_secs: defaults::OUTBOX_BACKOFF_SECS,
+            max_backoff_secs: defaults::OUTBOX_MAX_BACKOFF_SECS,
         }
     }
 }

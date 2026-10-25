@@ -138,13 +138,54 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 - The login service returns `Login::mails` (`kc_login::Mail`: recipient, the user's `locale`
   attribute, link, lifespan, kind) next to its events. Before the commit the server renders
   them with `EmailRenderer` in the user's locale when the realm supports it, else in the page's
-  locale, with the realm's texts for that locale; after the commit it hands them to the sender
-  the `SenderSource` port gives for the realm's mail settings (`SmtpSenders` by default) in a
-  background task.
+  locale, with the realm's texts for that locale, and queues them in the outbox within the
+  request's transaction. After the commit it wakes the outbox job.
 - A realm without mail settings drops its e-mails with a warning; the user still sees the
-  "check your e-mail" pages. Keycloak shows an error page when sending fails.
-- Background delivery is not durable: e-mails of a request whose task has not finished are lost
-  when the process stops. The outbox (decision 11) replaces it.
+  "check your e-mail" pages. Keycloak sends inside the request and shows an error page when
+  sending fails; here the page never depends on the mail server.
+
+## Outbox (decision 11)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| Sends inside the request, once; a failure is an error page or an `*_ERROR` event | `OutgoingEmail` queued in the request's transaction, sent by a job with retries |
+| `SEND_VERIFY_EMAIL_ERROR`, `SEND_RESET_PASSWORD_ERROR`, `EXECUTE_ACTIONS_ERROR` (error `email_send_failed`) | one `send_email` login event with the error `email_send_failed` and the details `email`, `attempts` and `reason`, recorded when the job gives an e-mail up |
+
+- **Model and storage:** `OutgoingEmail` holds the recipient and the rendered subject, text and
+  HTML, plus `attempts`, `next_attempt_at`, `last_error` and a `version`.
+  - Sender, reply-to and the SMTP settings are not stored. The job takes them from the realm
+    when it sends, so fixed settings apply to e-mails already queued.
+  - `OutgoingEmailRepository`: `enqueue`, `get`, `due(now, limit)` across the tenant's realms
+    (earliest first), a versioned `update`, and `delete`.
+  - Deleting a realm deletes its queued e-mails.
+  - In PostgreSQL the table `outgoing_emails` is under row-level security, with an index on
+    `(tenant_id, next_attempt_at, id)`.
+- **Queueing:** nothing is queued for work that rolls back. Login pages queue their e-mails;
+  so do the admin API's invitations and user e-mails, through `InvitationDelivery::queue` and
+  `UserMailDelivery::queue`, whose `flush` wakes the job after the commit. The admin test
+  e-mail is not queued: it is sent at once, so that the answer can report the mail server's
+  reply.
+- **Job** (`jobs::OutboxJob`, started by `serve`):
+  - It runs a round every `jobs.outbox.interval_secs` (30 s) and whenever a request that
+    queued e-mails commits (`AppState::outbox().wake()`). It also runs once at startup, which
+    sends what an earlier process left behind.
+  - Per tenant, it takes up to `batch` (100) due e-mails. It claims each one with a versioned
+    update to `attempts + 1` and `next_attempt_at = now + backoff`, and commits the claims
+    before anything is sent. A concurrent instance's claim then fails with `StaleVersion`, and
+    that instance skips the e-mail.
+  - It sends with up to `concurrency` (4) e-mails of a tenant at once, then settles each e-mail
+    in a transaction of its own:
+    - sent: the e-mail is deleted;
+    - a transient failure (`EmailError::is_transient`: unreachable, timeout) with attempts
+      left: `last_error` is kept and the e-mail waits for its claimed retry time;
+    - otherwise: the e-mail is deleted and a `send_email` event is recorded. This covers
+      permanent failures, the last of `attempts` (8), and a realm that lost its mail settings.
+  - **Back-off:** `backoff_secs` (60) doubles with every attempt up to `max_backoff_secs`
+    (3600). The first back-off must be longer than one send can take (connect 10 s + 30 s), or
+    an e-mail still being sent becomes due again.
+  - **Delivery guarantee:** at least once. A process that stops between sending and settling
+    sends that e-mail again after its back-off.
+- **Metric:** `kc_outbox_emails_total{outcome="sent|retried|given_up"}`.
 
 ## Pages (`kc-theme`)
 
@@ -161,5 +202,7 @@ the admin API (`kc_admin_api::user_mail::UserMailDelivery`, mailed by the server
 invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
 actions by their names.
 
-Not done yet: outbox, event notifications, templates shared with the login theme, XOAUTH2,
-custom trust anchors, tests against a real SMTP server with TLS (Mailpit), bot protection.
+Not done yet: event notifications, templates shared with the login theme, XOAUTH2, custom
+trust anchors, tests against a real SMTP server with TLS (Mailpit), bot protection, a single
+runner for the outbox job across instances (claims keep e-mails from going out twice, but every
+instance polls).

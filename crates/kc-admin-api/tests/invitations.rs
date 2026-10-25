@@ -6,14 +6,16 @@ use async_trait::async_trait;
 use axum::http::StatusCode;
 use chrono::{TimeDelta, Utc};
 use common::{Harness, REALM, TENANT, admin_path};
+use kc_admin_api::AdminError;
 use kc_admin_api::invitation::{InvitationDelivery, InvitationNotice};
 use kc_model::{OrganizationInvitation, Realm, UserId};
+use kc_storage::TenantTransaction;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
 const CALLBACK: &str = "https://app.example.com/callback";
 
-/// Records what it is asked to deliver.
+/// Records what it is asked to queue.
 #[derive(Debug, Default)]
 struct Recorded {
     notices: Mutex<Vec<InvitationNotice>>,
@@ -28,9 +30,16 @@ impl InvitationDelivery for RecordingDelivery {
         true
     }
 
-    async fn deliver(&self, notice: InvitationNotice) {
+    async fn queue(
+        &self,
+        _: &dyn TenantTransaction,
+        notice: InvitationNotice,
+    ) -> Result<(), AdminError> {
         self.0.notices.lock().await.push(notice);
+        Ok(())
     }
+
+    fn flush(&self) {}
 }
 
 impl RecordingDelivery {

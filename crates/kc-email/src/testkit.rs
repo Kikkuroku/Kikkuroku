@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use imbl::Vector;
 use kc_model::realm::SmtpSettings;
 
-use crate::error::EmailResult;
+use crate::error::{EmailError, EmailErrorKind, EmailResult};
 use crate::message::Email;
 use crate::sender::{EmailSender, SenderSource};
 
@@ -44,6 +44,35 @@ impl SenderSource for RecordingSender {
         Ok(Arc::new(self.clone()))
     }
 }
+
+/// Fails every e-mail with an error of one kind, e.g. to test retries.
+#[derive(Debug, Clone, Copy)]
+pub struct FailingSender {
+    kind: EmailErrorKind,
+}
+
+impl FailingSender {
+    #[must_use]
+    pub fn new(kind: EmailErrorKind) -> Self {
+        Self { kind }
+    }
+}
+
+#[async_trait]
+impl EmailSender for FailingSender {
+    async fn send(&self, _: &Email) -> EmailResult<()> {
+        Err(EmailError::new(self.kind, FAILURE))
+    }
+}
+
+impl SenderSource for FailingSender {
+    fn sender(&self, _: &SmtpSettings) -> EmailResult<Arc<dyn EmailSender>> {
+        Ok(Arc::new(*self))
+    }
+}
+
+/// What a [`FailingSender`]'s errors say.
+pub const FAILURE: &str = "the test sender fails every e-mail";
 
 #[cfg(test)]
 mod tests {

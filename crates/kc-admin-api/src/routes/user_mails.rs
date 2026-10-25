@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use axum::http::StatusCode;
 use kc_model::validation::{Refusals, Refused};
 use kc_model::{
-    Alias, Client, ClientIdentifier, EntityKind, FieldPath, Invalid, Realm, RequiredAction, User,
+    AdminResource, Alias, Client, ClientIdentifier, EntityKind, FieldPath, Invalid, Realm,
+    RequiredAction, User,
 };
 
 use super::realm_route;
@@ -12,7 +13,7 @@ use crate::api::{Api, Doc, post};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
 use crate::representation::{EmailTest, ExecuteActionsEmail, VerificationEmail};
-use crate::request::{AdminRequest, ManageRealm, ManageUser};
+use crate::request::{AdminRequest, Change, ManageRealm, ManageUser};
 use crate::user_mail::{UserMail, UserMailDelivery, UserMailNotice};
 use crate::violation::Refusal;
 use crate::vocabulary::{field, segment, tag};
@@ -48,7 +49,7 @@ pub(super) fn routes() -> Api {
         )
 }
 
-/// Sent once the request is done; the user needs an e-mail address.
+/// Sent once the request committed; the user needs an e-mail address.
 async fn execute_actions_email(
     request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
@@ -68,6 +69,7 @@ async fn execute_actions_email(
             Refusal::UnregisteredRedirect,
         )]));
     }
+    let change = sent(&user, segment::EXECUTE_ACTIONS_EMAILS);
     let notice = notice(
         &request,
         user,
@@ -77,12 +79,13 @@ async fn execute_actions_email(
             redirect: body.redirect_uri,
         },
     );
-    request.close().await?;
-    delivery.deliver(notice).await;
+    delivery.queue(request.tx.as_ref(), notice).await?;
+    request.commit([change]).await?;
+    delivery.flush();
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Sent once the request is done; the user needs an e-mail address.
+/// Sent once the request committed; the user needs an e-mail address.
 async fn verification_email(
     request: AdminRequest<ManageUser>,
     Ids(path): Ids<UserPath>,
@@ -92,10 +95,18 @@ async fn verification_email(
     let delivery = request.state.user_mails();
     sendable(&request.realm, &user, delivery.as_ref())?;
     let client = client_named(&request, &body.client_id).await?;
+    let change = sent(&user, segment::VERIFICATION_EMAILS);
     let notice = notice(&request, user, client, UserMail::VerifyEmail);
-    request.close().await?;
-    delivery.deliver(notice).await;
+    delivery.queue(request.tx.as_ref(), notice).await?;
+    request.commit([change]).await?;
+    delivery.flush();
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The action of sending `user` an e-mail, below the user's path at `mails`.
+fn sent(user: &User, mails: &str) -> Change {
+    let id = user.id.to_string();
+    Change::action(AdminResource::User, &[segment::USERS, &id, mails])
 }
 
 /// Sends right away and reports what the mail server said.

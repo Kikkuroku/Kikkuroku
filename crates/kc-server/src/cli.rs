@@ -362,12 +362,14 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
     let state = AppState::new(storage.store, config)
         .with_oidc(oidc)
         .with_extensions(extensions);
+    let outbox = jobs::OutboxJob::for_state(&state).spawn(state.outbox().clone(), shutdown.clone());
     let (public, management) = tokio::join!(
         listen(public, app(state.clone()), shutdown.clone()),
         listen(management, management_app(state, metrics), shutdown),
     );
     purge.await?;
     upkeep.await?;
+    outbox.await?;
     OptionFuture::from(invalidations).await.transpose()?;
     signals.await?;
     public?;

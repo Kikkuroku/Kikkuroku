@@ -4,6 +4,9 @@ use std::fmt;
 
 use async_trait::async_trait;
 use kc_model::{ClientIdentifier, Organization, OrganizationInvitation, Realm, TenantName};
+use kc_storage::TenantTransaction;
+
+use crate::error::AdminError;
 
 /// An invitation that was made or renewed, with what delivering it takes.
 #[derive(Debug, Clone)]
@@ -24,8 +27,16 @@ pub trait InvitationDelivery: Send + Sync + fmt::Debug {
     /// Whether invitations of `realm` can be delivered; checked before an invitation is made.
     fn reaches(&self, realm: &Realm) -> bool;
 
-    /// Delivers the invitation once it was committed; failures are the delivery's to report.
-    async fn deliver(&self, notice: InvitationNotice);
+    /// Queues the invitation's delivery within `tx`, the request's transaction, so that it
+    /// happens only once the request committed.
+    async fn queue(
+        &self,
+        tx: &dyn TenantTransaction,
+        notice: InvitationNotice,
+    ) -> Result<(), AdminError>;
+
+    /// Starts delivering what a request queued, once it committed.
+    fn flush(&self);
 }
 
 /// Delivers nothing, so the admin API refuses to make invitations.
@@ -38,5 +49,13 @@ impl InvitationDelivery for NoDelivery {
         false
     }
 
-    async fn deliver(&self, _: InvitationNotice) {}
+    async fn queue(
+        &self,
+        _: &dyn TenantTransaction,
+        _: InvitationNotice,
+    ) -> Result<(), AdminError> {
+        Ok(())
+    }
+
+    fn flush(&self) {}
 }

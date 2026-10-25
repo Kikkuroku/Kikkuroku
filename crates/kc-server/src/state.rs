@@ -20,6 +20,7 @@ use crate::backchannel::HttpBackchannelNotifier;
 use crate::config::{BrokeringConfig, ServerConfig};
 use crate::error::ApiError;
 use crate::extension::Extensions;
+use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
 use crate::provider_http::ProviderHttp;
@@ -33,6 +34,7 @@ pub struct AppState {
     config: Arc<ServerConfig>,
     oidc: Arc<OidcServices>,
     extensions: Arc<Extensions>,
+    outbox: OutboxWaker,
 }
 
 /// The pluggable parts of the OpenID Connect endpoints.
@@ -127,6 +129,7 @@ impl AppState {
             config: Arc::new(config),
             oidc: Arc::new(OidcServices::default()),
             extensions: Arc::new(Extensions::default()),
+            outbox: OutboxWaker::default(),
         }
     }
 
@@ -167,6 +170,11 @@ impl AppState {
 
     pub fn oidc(&self) -> &OidcServices {
         &self.oidc
+    }
+
+    /// Wakes the job that sends queued e-mails.
+    pub fn outbox(&self) -> &OutboxWaker {
+        &self.outbox
     }
 
     /// The issuer identifier of `realm`.

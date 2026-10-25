@@ -16,10 +16,11 @@ use kc_model::{
     IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute,
     IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures,
     MembershipType, OidcProviderConfig, Organization, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, PolicyId, ProviderClientAuthentication,
-    Realm, RealmId, RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role,
-    RoleId, ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains,
-    TenantId, Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
+    OrganizationInvitation, OrganizationInvitationId, OutgoingEmail, OutgoingEmailId, PolicyId,
+    ProviderClientAuthentication, Realm, RealmId, RealmKey, RealmKeyId, RequiredAction,
+    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
+    SingleUseEntry, Tenant, TenantDomains, TenantId, Timestamp, User, UserConsent, UserId,
+    UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -200,6 +201,18 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .unwrap();
     tx.organizations()
         .add_member(context, organization.id, user.id, MembershipType::Managed)
+        .await
+        .unwrap();
+    tx.outgoing_emails()
+        .enqueue(OutgoingEmail::new(
+            OutgoingEmailId::generate(),
+            context,
+            parse(MAIL_TO),
+            MAIL_SUBJECT,
+            MAIL_TEXT,
+            MAIL_HTML,
+            at(),
+        ))
         .await
         .unwrap();
     tx.organization_invitations()
@@ -407,6 +420,10 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
 const AUDITORS: &str = "auditors";
 const COMBINED: &str = "combined";
 const VIEW_USERS: &str = "view users";
+const MAIL_TO: &str = "carol@example.com";
+const MAIL_SUBJECT: &str = "Welcome";
+const MAIL_TEXT: &str = "Welcome, Carol.";
+const MAIL_HTML: &str = "<p>Welcome, Carol.</p>";
 
 const PUBLIC_SCHEMA: &str = "public";
 const MIGRATIONS_TABLE: &str = "_sqlx_migrations";

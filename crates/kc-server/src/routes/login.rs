@@ -650,8 +650,8 @@ fn query_value(query: Option<&str>, name: &str) -> Option<String> {
         .map(|(_, value)| value.into_owned())
 }
 
-/// Commits the request, renders `login`, then hands its events to listeners and its e-mails to
-/// the realm's mail server.
+/// Queues `login`'s e-mails, commits the request, renders `login`, then hands its events to
+/// listeners and wakes the outbox job.
 async fn respond(
     state: &AppState,
     request: RealmRequest,
@@ -675,11 +675,15 @@ async fn respond(
         &texts.locale,
     )
     .await?;
+    let queued = !emails.is_empty();
+    mail::queue(request.tx.as_ref(), &request.realm, emails, Utc::now()).await?;
     let providers = offered_providers(state, &request, &login).await?;
     request.tx.commit().await?;
     super::logout::notify_clients(state, &site.issuer(), site.realm(), &login.logged_out);
     let response = render(state, site, &texts, &login, &providers);
-    mail::deliver(state, request.realm.email.as_ref(), emails);
+    if queued {
+        state.outbox().wake();
+    }
     futures::future::join_all(login.events.into_iter().map(Dispatch::send)).await;
     Ok(response)
 }
