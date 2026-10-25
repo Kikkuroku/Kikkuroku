@@ -115,6 +115,8 @@ pub enum EventKind {
     UpdateEmail,
     UpdateTotp,
     RemoveTotp,
+    /// The user set up a credential other than a password.
+    UpdateCredential,
     /// The user removed one of their credentials.
     RemoveCredential,
     /// The user deleted their own account.
@@ -134,6 +136,10 @@ pub enum EventKind {
     UserDisabledByPermanentLockout,
     /// The user accepted an invitation into an organization.
     JoinOrganization,
+    /// A login whose authentication session expired started over from its restart cookie.
+    RestartAuthentication,
+    /// A client pushed an authorization request (RFC 9126).
+    PushedAuthorizationRequest,
 }
 
 /// A change made through the admin API.

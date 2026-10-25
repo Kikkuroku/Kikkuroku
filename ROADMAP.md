@@ -215,9 +215,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       `UserConsent`), `prompt=consent`, denial → `access_denied`, grant persisted
 - [x] Completion: finished authentication session → user session (or SSO reuse), client
       session, authorization code in M6's format; the authentication session is deleted
-- [ ] Events: `Login`/`LoginError` with typed errors, `Logout`, `UpdatePassword`,
+- [x] Events: `Login`/`LoginError` with typed errors, `Logout`, `UpdatePassword`,
       `UpdateCredential`, `UpdateProfile`, `GrantConsent`, `RestartAuthentication`,
-      `PushedAuthorizationRequest`, dispatched after commit *(`Logout` and `UpdateProfile` done)*
+      `PushedAuthorizationRequest`, dispatched after commit
 - [x] Provider registry: authenticators, conditions, required actions, mappers, grants and
       listeners assembled once at startup (closes the M4 open item)
 

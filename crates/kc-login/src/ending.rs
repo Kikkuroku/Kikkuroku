@@ -67,7 +67,10 @@ impl Ending for Authorization {
             user: &user,
         };
         match question::ask_all(asking, session, answer.as_ref()).await? {
-            Asked::Settled(session) => service.conclude(browser, client, *session, user, sso).await,
+            Asked::Settled { session, events } => Ok(service
+                .conclude(browser, client, *session, user, sso)
+                .await?
+                .with_events(events)),
             Asked::Ended(login) => Ok(*login),
         }
     }

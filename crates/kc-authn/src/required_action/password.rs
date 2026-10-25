@@ -6,11 +6,13 @@ use kc_model::{
 };
 use kc_storage::TenantTransaction;
 
-use super::{ActionContext, ActionOutcome, RequiredActionProvider};
+use kc_model::{CredentialKind, EventKind};
+
+use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Page};
-use crate::vocabulary::field;
+use crate::vocabulary::{event_detail, field};
 
 /// Sets a new password that satisfies the realm's password policy.
 #[derive(Debug, Clone, Copy, Default)]
@@ -116,7 +118,12 @@ impl RequiredActionProvider for UpdatePassword {
             now: ctx.flow.request.now,
         };
         match change_password(ctx.flow.tx, ctx.user, password, change).await {
-            Ok(Ok(())) => Ok(ActionOutcome::Completed),
+            Ok(Ok(())) => Ok(ActionOutcome::CompletedWith(
+                ActionEvent::new(EventKind::UpdatePassword).with_detail(
+                    event_detail::CREDENTIAL_TYPE,
+                    CredentialKind::Password.as_str(),
+                ),
+            )),
             Ok(Err(violations)) => Ok(page(Some(Message::PasswordPolicy), violations)),
             Err(PasswordChangeError::Storage(err)) => Err(err.into()),
             Err(PasswordChangeError::Hashing(err)) => Err(err.into()),

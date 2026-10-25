@@ -6,7 +6,9 @@ use kc_crypto::webauthn::{
 };
 use kc_model::{Credential, CredentialData, CredentialId, User, WebAuthnCredential};
 
-use super::{ActionContext, ActionOutcome, RequiredActionProvider};
+use kc_model::EventKind;
+
+use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Message, Page};
@@ -147,8 +149,11 @@ impl RequiredActionProvider for RegisterWebAuthn {
             Some(label) => stored.with_label(label),
             None => stored,
         };
-        flow.tx.credentials().create(stored).await?;
-        Ok(ActionOutcome::Completed)
+        let stored = flow.tx.credentials().create(stored).await?;
+        Ok(ActionOutcome::CompletedWith(ActionEvent::about_credential(
+            EventKind::UpdateCredential,
+            &stored,
+        )))
     }
 }
 

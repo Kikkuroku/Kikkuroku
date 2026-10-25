@@ -74,9 +74,11 @@ pub mod field {
     pub const LOGOUT_CONFIRMATION: &str = "confirmation";
 }
 
-/// Details of logout events.
+/// Details of login and logout events.
 pub mod event_detail {
     pub const REDIRECT_URI: &str = "redirect_uri";
+    /// The client scopes a consent granted, space-delimited.
+    pub const GRANTED_SCOPES: &str = "granted_scopes";
 }
 
 /// `error` values of failed login events.

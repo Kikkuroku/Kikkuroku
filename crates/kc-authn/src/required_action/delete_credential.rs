@@ -69,9 +69,7 @@ fn confirm(credential: &Credential) -> ActionOutcome {
 }
 
 fn removed(credential: &Credential) -> ActionEvent {
-    let event = ActionEvent::new(EventKind::RemoveCredential)
-        .with_detail(event_detail::CREDENTIAL_TYPE, credential.kind().as_str())
-        .with_detail(event_detail::CREDENTIAL_ID, credential.id.to_string());
+    let event = ActionEvent::about_credential(EventKind::RemoveCredential, credential);
     credential.label.iter().fold(event, |event, label| {
         event.with_detail(event_detail::CREDENTIAL_LABEL, label.as_str())
     })
