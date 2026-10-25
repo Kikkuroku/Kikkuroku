@@ -3,6 +3,7 @@
 mod acr;
 mod brute_force;
 mod defaults;
+mod email;
 mod events;
 mod login;
 mod otp;
@@ -25,6 +26,7 @@ pub use self::brute_force::{
     LockoutRepresentation,
 };
 pub use self::defaults::{DefaultClientScopesRepresentation, DefaultGroupsRepresentation};
+pub use self::email::{EmailSettingsRepresentation, SmtpAuthRepresentation, SmtpRepresentation};
 pub use self::events::{
     AdminEventStorageRepresentation, EventSettingsRepresentation, LoginEventStorageRepresentation,
 };

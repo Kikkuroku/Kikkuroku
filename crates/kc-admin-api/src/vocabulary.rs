@@ -81,6 +81,7 @@ pub mod settings {
     pub const USER_PROFILE: &str = "user-profile";
     pub const DEFAULT_CLIENT_SCOPES: &str = "default-client-scopes";
     pub const DEFAULT_GROUPS: &str = "default-groups";
+    pub const EMAIL: &str = "email";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.
@@ -200,6 +201,11 @@ pub mod field {
     pub const LOGIN_EVENTS: &str = "loginEvents";
     pub const ADMIN_EVENTS: &str = "adminEvents";
     pub const EXPIRATION: &str = "expirationSeconds";
+    pub const SMTP: &str = "smtp";
+    pub const HOST: &str = "host";
+    pub const PORT: &str = "port";
+    pub const AUTH: &str = "auth";
+    pub const CLIENT_SECRET: &str = "clientSecret";
     pub const STEPS: &str = "steps";
     pub const PROVIDER: &str = "provider";
     pub const FORM: &str = "form";
@@ -375,6 +381,7 @@ pub mod violation {
         pub const MISSING_CREDENTIAL_LABEL: &str = "missingCredentialLabel";
         pub const CREDENTIAL_LABEL_TOO_LONG: &str = "credentialLabelTooLongMessage";
         pub const DANGLING_REFERENCE: &str = "error-dangling-reference";
+        pub const PLAINTEXT_CREDENTIALS: &str = "error-plaintext-credentials";
     }
 
     /// English messages; `{0}`, `{1}`, … are the arguments.
@@ -432,6 +439,7 @@ pub mod violation {
         pub const MISSING_CREDENTIAL_LABEL: &str = "a label is required";
         pub const CREDENTIAL_LABEL_TOO_LONG: &str = "the label must be at most {0} characters long";
         pub const DANGLING_REFERENCE: &str = "{0} refers to a role or client that no longer exists";
+        pub const PLAINTEXT_CREDENTIALS: &str = "credentials need an encrypted connection";
     }
 }
 

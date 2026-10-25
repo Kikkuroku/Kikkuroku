@@ -64,5 +64,7 @@ kc_model::violations! {
         UnsupportedPasswordHash = UNSUPPORTED_PASSWORD_HASH,
         MissingCredentialLabel = MISSING_CREDENTIAL_LABEL,
         CredentialLabelTooLong { max: usize } = CREDENTIAL_LABEL_TOO_LONG,
+        /// SMTP credentials over a connection without TLS.
+        PlaintextCredentials = PLAINTEXT_CREDENTIALS,
     }
 }

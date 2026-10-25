@@ -218,8 +218,9 @@ the offered flows (`View::Flow::links`), registration and reset pages back to th
 Texts in English and Polish, using Keycloak's message keys where they exist; profile errors
 render their key with the attribute's label as `{0}` (`fill` filter, single pass).
 
-Administrators send execute-actions and verification e-mails and test the mail settings through
-the admin API (`kc_admin_api::user_mail::UserMailDelivery`, mailed by the server like
+Administrators set the mail settings through `/settings/email` (secrets write-only and kept
+only for the same destination; see [m8-admin-api.md](m8-admin-api.md)), and send
+execute-actions and verification e-mails and test the mail settings through the admin API (`kc_admin_api::user_mail::UserMailDelivery`, mailed by the server like
 invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
 actions by their names.
 
