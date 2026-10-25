@@ -19,7 +19,7 @@ use url::{Url, form_urlencoded};
 
 use super::cors::with_headers;
 use super::csp;
-use super::login::{BrowserCookies, Site, Texts, html, page_headers, redirect, texts};
+use super::login::{Site, Texts, html, page_headers, redirect, texts};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::param as path_param;
@@ -59,7 +59,7 @@ async fn logout(
     pairs: Vec<(String, String)>,
 ) -> Result<Response, ApiError> {
     let site = Site::load(&state, &request).await?;
-    let cookies = BrowserCookies::of(&headers);
+    let cookies = site.cookies(&headers);
     let logout = match Params::parse(pairs) {
         Ok(params) => {
             state
@@ -92,7 +92,7 @@ pub(crate) async fn broker_logged_out(
         .and_then(|alias| Alias::parse(alias).ok());
     let params =
         Params::parse(form_urlencoded::parse(query.unwrap_or_default().as_bytes()).into_owned());
-    let cookies = BrowserCookies::of(&headers);
+    let cookies = site.cookies(&headers);
     let logout = match (alias, params) {
         (Some(alias), Ok(params)) => state.oidc().login.broker_logged_out(
             site.browser(request.tx.as_ref(), &cookies),
@@ -121,7 +121,7 @@ pub(crate) async fn confirm(
                     .find(|(name, _)| name == field::LOGOUT_CONFIRMATION)
                     .map(|(_, value)| value.into_owned())
             });
-    let cookies = BrowserCookies::of(&headers);
+    let cookies = site.cookies(&headers);
     let logout = match confirmation {
         Some(confirmation) => {
             state

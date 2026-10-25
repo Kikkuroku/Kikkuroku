@@ -4,8 +4,8 @@ use std::net::IpAddr;
 use chrono::TimeDelta;
 use kc_core::{client_session_expiry, user_session_expiry};
 use kc_model::{
-    AuthenticationSession, BrokerSession, Client, ClientSession, Realm, Secret, SessionKind,
-    SignIn, StringMap, Timestamp, User, UserSession, UserSessionId,
+    AuthenticationSession, BrokerSession, Client, ClientSession, Realm, Secret, SecretHash,
+    SessionKind, SignIn, StringMap, Timestamp, User, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -34,6 +34,8 @@ pub struct Completion<'a> {
     pub broker: Option<&'a BrokerSession>,
     /// Notes the client session keeps, e.g. the organizations the login chose.
     pub notes: &'a StringMap,
+    /// Hash of the single sign-on cookie's secret, which a new user session stores.
+    pub browser: &'a SecretHash,
     pub now: Timestamp,
 }
 
@@ -88,6 +90,7 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
                     remember_me,
                     ip_address: completion.ip_address,
                     broker: completion.broker.cloned(),
+                    browser: Some(completion.browser.clone()),
                     ..UserSession::new(
                         UserSessionId::generate(),
                         realm.context(),

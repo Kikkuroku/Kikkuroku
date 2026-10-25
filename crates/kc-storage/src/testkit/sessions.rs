@@ -1,12 +1,15 @@
 use chrono::Duration;
 use kc_model::{
     Alias, Assurance, AuthenticationLevel, AuthenticationMethod, BrokerSession, ClientId,
-    ClientSession, Impersonation, PresentedToken, RefreshTokenState, SessionKind, SignIn, UserId,
-    UserSession, UserSessionId,
+    ClientSession, Impersonation, PresentedToken, RefreshTokenState, SecretHash, SessionKind,
+    SignIn, UserId, UserSession, UserSessionId,
 };
 
 use super::{Fixture, assert_kind, at, pages};
 use crate::{BrokerMatch, BrokerSessions, ErrorKind, Page, Position, SessionQuery, Store};
+
+/// The hash of a browser's single sign-on secret; storage keeps it as it is.
+const BROWSER_HASH: &str = "$sha256$browser";
 
 fn session(
     f: &Fixture,
@@ -38,7 +41,8 @@ pub async fn user_sessions(store: &dyn Store) {
     let first = sessions
         .create(
             session(&f, alice.id, SessionKind::Online, 0, 30)
-                .signed_in(SignIn::Fresh(password), at() + Duration::minutes(1)),
+                .signed_in(SignIn::Fresh(password), at() + Duration::minutes(1))
+                .with_browser(SecretHash::from_phc(BROWSER_HASH).unwrap()),
         )
         .await
         .unwrap();

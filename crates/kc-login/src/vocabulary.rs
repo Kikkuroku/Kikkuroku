@@ -59,9 +59,6 @@ pub mod action_token {
 /// `typ` of the restart cookie's token.
 pub const RESTART_TOKEN_TYPE: &str = "restart+jwt";
 
-/// `typ` of the identity cookie's token.
-pub const IDENTITY_TOKEN_TYPE: &str = "identity+jwt";
-
 /// `typ` of the logout confirmation form's token.
 pub const LOGOUT_CONFIRMATION_TOKEN_TYPE: &str = "logout-confirmation+jwt";
 
@@ -97,3 +94,9 @@ pub mod event_error {
 
 /// Random bytes in the browser binding secret.
 pub const BINDING_BYTES: usize = 32;
+
+/// Random bytes in the single sign-on cookie's secret.
+pub const SSO_SECRET_BYTES: usize = 32;
+
+/// Between the session and the secret of the single sign-on cookie.
+pub const SSO_COOKIE_SEPARATOR: &str = ".";

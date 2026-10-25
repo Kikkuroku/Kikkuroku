@@ -100,7 +100,13 @@ impl LoginService {
             Ok(identity) => identity,
             Err(err) => return self.broker_failed(browser, &client, &session, err).await,
         };
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         if let Some(user) = linking(&session, alias) {
             return Box::pin(
                 self.link_requested(browser, &client, session, &provider, &identity, user, sso),

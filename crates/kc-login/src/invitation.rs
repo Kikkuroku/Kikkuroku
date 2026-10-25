@@ -132,7 +132,13 @@ impl OpenedLink for InvitationToken {
             .authentication_sessions()
             .create(invited.login(browser, binding, registered))
             .await?;
-        let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        let sso = sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?;
         Ok(service
             .proceed(browser, &invited.client, session, sso, None)
             .await?
@@ -244,7 +250,7 @@ async fn join(service: &LoginService, ready: Ready<'_>, invited: &Invited) -> Lo
     Ok(Login {
         outcome: Outcome::Redirect(invited.invitation.target.redirect_uri.clone()),
         cookies: Cookies {
-            identity: Some(identity),
+            identity,
             ..Cookies::default()
         },
         events,
