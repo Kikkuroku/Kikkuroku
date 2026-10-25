@@ -12,6 +12,12 @@ pub mod template {
         pub const HTML: &str = "verify-email/body.html";
     }
 
+    pub mod update_email {
+        pub const SUBJECT: &str = "update-email/subject.txt";
+        pub const TEXT: &str = "update-email/body.txt";
+        pub const HTML: &str = "update-email/body.html";
+    }
+
     pub mod password_reset {
         pub const SUBJECT: &str = "password-reset/subject.txt";
         pub const TEXT: &str = "password-reset/body.txt";

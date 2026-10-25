@@ -10,7 +10,8 @@ use kc_oidc::OAuthResult;
 use url::Url;
 
 use crate::action::{
-    ActionKind, ActionToken, ResetCredentialsLink, VerifyAccountLink, VerifyEmailLink,
+    ActionKind, ActionToken, ResetCredentialsLink, UpdateEmailLink, VerifyAccountLink,
+    VerifyEmailLink,
 };
 use crate::error::LoginResult;
 use crate::service::{Browser, LoginService};
@@ -30,6 +31,8 @@ pub struct Mail {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum MailKind {
     VerifyEmail,
+    /// Confirms the address it is sent to as the user's new one.
+    UpdateEmail,
     ResetCredentials,
     /// Confirms linking the identity at `provider` (its display name) to the account.
     LinkAccount {
@@ -42,6 +45,11 @@ impl Mail {
     pub fn notice(&self) -> Notice<'_> {
         match &self.kind {
             MailKind::VerifyEmail => Notice::VerifyEmail {
+                link: &self.link,
+                lifespan: self.lifespan,
+            },
+            MailKind::UpdateEmail => Notice::UpdateEmail {
+                address: self.to.as_str(),
                 link: &self.link,
                 lifespan: self.lifespan,
             },
@@ -124,6 +132,23 @@ impl LoginService {
                 MailKind::ResetCredentials,
                 links.link(user, ResetCredentialsLink { eml: address })?,
                 EventKind::SendResetPassword,
+            ),
+            Notification::UpdateEmail {
+                user,
+                previous,
+                address,
+            } => (
+                user,
+                address.clone(),
+                MailKind::UpdateEmail,
+                links.link(
+                    user,
+                    UpdateEmailLink {
+                        old: previous,
+                        eml: address,
+                    },
+                )?,
+                EventKind::SendVerifyEmail,
             ),
             Notification::LinkAccount {
                 user,

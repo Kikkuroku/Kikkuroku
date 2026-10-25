@@ -38,6 +38,7 @@ Decisions:
 | `typ` claim inside the token | JOSE `typ` header per kind: `verify-email+jwt`, `reset-credentials+jwt`, `execute-actions+jwt`; verified with the realm's HS512 key like every other internal token |
 | `VerifyEmailActionToken` (`eml`) | `VerifyEmailLink { eml }` |
 | `ResetCredentialsActionToken` | `ResetCredentialsLink { eml }`: bound to the address it was sent to as well |
+| `UpdateEmailActionToken` (`oldEmail`, `newEmail`, `logoutSessions`, `reduri`) | `UpdateEmailLink { old, eml }` (`update-email+jwt`): applies only while the user's address is still `old`, instead of Keycloak's `kc.email.pending` attribute check; `logoutSessions` is not ported |
 | `ExecuteActionsActionToken` (`rqac`, `reduri`) | `ExecuteActionsLink { rqac, reduri }`; `execute_actions_link` refuses a `reduri` that is not one of the client's redirect URIs |
 | `ActionTokenHandler` SPI, `ActionTokenHandlerFactory` by token type | `ActionKind` trait (claims, lifespan, `needs_login`, `apply`) + `ActionTokens` registry keyed by `typ`; `apply` returns a typed `Continuation` (`Done`, `Resume`, `RunActions`) that the login service carries out |
 | `SingleUseObjectProvider.putIfAbsent(userId.tokenId.exp)`; `canUseTokenRepeatedly` per handler | every kind is single-use: a `SingleUseEntry` under `action-token:<jti>` lives until `exp`; there is no reusable kind |
@@ -80,6 +81,17 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 - The page re-checks the address on every answer, so a login whose link was opened in another
   browser goes on with the next submit.
 - Events: `SendVerifyEmail` when the e-mail is produced, `VerifyEmail` when the link is applied.
+
+## Update e-mail (`kc_authn::required_action::UpdateEmail`)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `UPDATE_EMAIL` (`UpdateEmail`, preview feature `update-email`), disabled by default | `update-email`, disabled in the blueprint; clients may ask for it (`kc_action=update-email`) |
+| `UserProfileContext.UPDATE_EMAIL` | `ProfileContext::UpdateEmail`: only the e-mail address is shown, editable and required, checked by the realm's user profile; other attributes are left as they are, so their problems do not block the change. Addresses other users have are refused on the field |
+| Without e-mail verification (or the same, verified address): `updateEmailWithoutConfirmation` | the address changes at once and is no longer verified; `update_email` is recorded with `previous_email` and `updated_email` |
+| With verification: `sendEmailUpdateConfirmation` to the new address, cooldown, `emailUpdateConfirmationSent` info page | a link (`Notification::UpdateEmail`, `update-email` e-mail) goes to the new address and `send_verify_email` is recorded. The page waits and names the address (session note `update-email-pending`), and answering it sends to another address, or again after `RESEND_COOLDOWN`. The address stays until the link is opened |
+| `UpdateEmailActionTokenHandler`: sets the address, verified, drops `UPDATE_EMAIL` and `VERIFY_EMAIL`, info page `emailUpdated` | `UpdateEmailLink`: the same; the login it was sent from goes on in its browser (the action sees the confirmed address and completes), elsewhere the page says `emailUpdatedMessage` |
+| `logout-sessions` checkbox | not ported |
 
 ## Credential reset (`kc_authn::builtin::reset`)
 
@@ -137,13 +149,13 @@ Invalid, expired and used links all show the same page (`expiredActionTokenMessa
 ## Pages (`kc-theme`)
 
 `register.html` (errors next to their fields, `autocomplete` tokens), `reset-credentials.html`,
-`email-sent.html`, `verify-email.html` (address and resend form), `info.html` (message and a
+`email-sent.html`, `verify-email.html` (address and resend form), `update-email.html` (the
+address field and, while a link is out, the address it went to), `info.html` (message and a
 link back to the application), `confirm-link.html`; login, username and password pages link to
 the offered flows (`View::Flow::links`), registration and reset pages back to the login form.
 Texts in English and Polish, using Keycloak's message keys where they exist; profile errors
 render their key with the attribute's label as `{0}` (`fill` filter, single pass).
 
-Not done yet: outbox, the remaining notices (update e-mail, organization invite, event
-notifications), templates shared with the login theme, XOAUTH2, custom trust anchors, tests
-against a real SMTP server with TLS (Mailpit), the admin endpoints that send execute-actions
-and verification e-mails (M8), `update-email`, bot protection.
+Not done yet: outbox, event notifications, templates shared with the login theme, XOAUTH2,
+custom trust anchors, tests against a real SMTP server with TLS (Mailpit), the admin endpoints
+that send execute-actions and verification e-mails (M8), bot protection.

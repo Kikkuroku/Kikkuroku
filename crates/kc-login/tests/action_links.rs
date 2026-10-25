@@ -497,3 +497,109 @@ async fn execute_actions_links_run_the_actions_and_link_back() {
     assert!(done.cookies.identity.is_none(), "nobody is signed in");
     assert!(f.password_is(NEW_PASSWORD).await);
 }
+
+const NEW_ADDRESS: &str = "jane@new.example";
+
+/// The fixture's user, verified, with `update-email` enabled and pending.
+async fn changing_address(f: &Fixture) {
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let realm = f.realm.context();
+    let alias: Alias = required_action::UPDATE_EMAIL.parse().unwrap();
+    let action = tx
+        .required_actions()
+        .get_by_alias(realm, &alias)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.required_actions()
+        .update(kc_model::RequiredAction {
+            enabled: true,
+            ..action
+        })
+        .await
+        .unwrap();
+    tx.users()
+        .update(
+            f.user
+                .clone()
+                .with_email(Email::parse(ADDRESS).unwrap(), true)
+                .with_required_action(alias),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn new_addresses_change_once_their_link_is_opened() {
+    let f = Fixture::new(verifying).await;
+    changing_address(&f).await;
+    let (jar, asked) = sign_in(&f).await;
+    assert!(
+        matches!(page_of(&asked), Page::UpdateEmail { pending: None, .. }),
+        "{:?}",
+        asked.outcome
+    );
+    let sent = f
+        .submit(&jar, &asked, &[(attribute::EMAIL, NEW_ADDRESS)])
+        .await;
+    let [mail] = sent.mails.as_slice() else {
+        panic!("one e-mail expected, got {:?}", sent.mails)
+    };
+    assert_eq!(mail.kind, MailKind::UpdateEmail);
+    assert_eq!(mail.to.as_str(), NEW_ADDRESS);
+    assert_eq!(
+        f.stored_user().await.email_address().map(Email::as_str),
+        Some(ADDRESS),
+        "not before the link is opened"
+    );
+
+    let done = f.open(&jar, &mail.link, false).await;
+    assert!(issued_code(&done), "got {:?}", done.outcome);
+    let user = f.stored_user().await;
+    let email = user.email.as_ref().unwrap();
+    assert_eq!(email.address.as_str(), NEW_ADDRESS);
+    assert!(email.verified);
+    assert!(
+        !user
+            .required_actions
+            .contains(required_action::UPDATE_EMAIL)
+    );
+
+    let again = f.open(&jar, &mail.link, false).await;
+    assert_eq!(again.outcome, Outcome::Error(Message::ExpiredLink));
+}
+
+#[tokio::test]
+async fn links_for_an_address_that_changed_meanwhile_no_longer_work() {
+    let f = Fixture::new(verifying).await;
+    changing_address(&f).await;
+    let (jar, asked) = sign_in(&f).await;
+    let sent = f
+        .submit(&jar, &asked, &[(attribute::EMAIL, NEW_ADDRESS)])
+        .await;
+    let link = sent.mails[0].link.clone();
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let user = f.stored_user().await;
+    tx.users()
+        .update(user.with_email(Email::parse(OTHER_ADDRESS).unwrap(), true))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let phone = Jar::default();
+    let stale = f.open(&phone, &link, true).await;
+    assert_eq!(
+        stale.outcome,
+        Outcome::Info {
+            message: Message::ExpiredLink,
+            link: None
+        }
+    );
+    assert_eq!(
+        f.stored_user().await.email_address().map(Email::as_str),
+        Some(OTHER_ADDRESS)
+    );
+}
+
+const OTHER_ADDRESS: &str = "jane@other.example";

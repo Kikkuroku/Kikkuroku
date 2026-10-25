@@ -15,6 +15,9 @@ pub enum ProfileContext {
     /// A user reviews the profile brought by an identity provider before their account is
     /// created.
     IdentityProviderFirstLogin,
+    /// A user changes their e-mail address (`update-email`); no other attribute is shown or
+    /// changes.
+    UpdateEmail,
 }
 
 impl ProfileContext {
@@ -33,7 +36,10 @@ impl ProfileContext {
 
     /// Whether changing the e-mail address marks it unverified.
     pub const fn resets_email_verification(self) -> bool {
-        matches!(self, Self::UpdateProfile | Self::Account)
+        matches!(
+            self,
+            Self::UpdateProfile | Self::Account | Self::UpdateEmail
+        )
     }
 
     /// Whether a localized realm offers the `locale` attribute here.

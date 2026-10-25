@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p>{{ msg.updateEmailBody | fill(realm.title, address) }}</p>
+<p><a href="{{ link }}" rel="nofollow">{{ msg.updateEmailAction }}</a></p>
+<p>{{ msg.linkExpiration | fill(expiration) }}</p>
+<p>{{ msg.updateEmailIgnore }}</p>
+{% endblock %}

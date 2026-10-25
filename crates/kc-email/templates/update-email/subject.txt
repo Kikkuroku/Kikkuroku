@@ -1,0 +1,1 @@
+{{ msg.updateEmailSubject | fill(realm.title) }}

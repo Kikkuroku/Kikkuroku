@@ -449,10 +449,9 @@ Needs: M7; M8 for admin-triggered e-mails.
 **Model / storage**
 - [ ] E-mail outbox (decision 11): rendered message, attempts, next attempt — model, contract,
       testkit, backends
-- [ ] Action tokens: typed claims per kind (verify e-mail, reset credentials, execute actions,
+- [x] Action tokens: typed claims per kind (verify e-mail, reset credentials, execute actions,
       update e-mail, organization invite, IdP e-mail verification), realm HS512 signature,
-      single use via `SingleUseEntry`, lifespans per kind in realm settings *(verify e-mail,
-      reset credentials and execute actions done)*
+      single use via `SingleUseEntry`, lifespans per kind in realm settings
 - [ ] `SmtpAuth` gains OAuth 2.0 (XOAUTH2) next to password
 
 **Core**
@@ -466,7 +465,7 @@ Needs: M7; M8 for admin-triggered e-mails.
       `VerifyEmail` events
 - [x] Reset-credentials flow: choose user by username or e-mail without enumeration, e-mail
       link, reset password and reset OTP authenticators; `SendResetPassword`, `ResetPassword`
-- [ ] `update-email` required action with verification of the new address
+- [x] `update-email` required action with verification of the new address
 - [x] Registration flow: user creation with profile validation, password policy, terms,
       e-mail as username, duplicate checks, `prompt=create`; `Register` event
 - [ ] Bot protection port (`HumanCheck` trait) on registration and reset; no vendor built in
@@ -477,8 +476,8 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] Registration and credential reset entry points `…/login-actions/{registration,
       reset-credentials}`; e-mails sent after commit
 - [ ] Admin: execute-actions e-mail for a user, SMTP test, resend verification
-- [ ] Pages: registration, choose user, "check your e-mail", verify-email, update-email, expired
-      link *(all but update-email done)*
+- [x] Pages: registration, choose user, "check your e-mail", verify-email, update-email, expired
+      link
 
 **Tests / docs**
 - [ ] Tests with a capturing `EmailSender`; SMTP adapter against a Mailpit container

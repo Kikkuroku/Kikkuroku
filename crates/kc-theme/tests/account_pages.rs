@@ -284,3 +284,28 @@ fn profile_updates_show_the_values_and_their_errors() {
     assert!(required.contains("Zaktualizuj profil"));
     assert!(!required.contains(CANCEL_BUTTON));
 }
+
+const NEW_ADDRESS: &str = "jane@new.example";
+const EMAIL_INPUT: &str = r#"type="email" value="jane@new.example""#;
+const PENDING_TEXT: &str = "We sent a link to jane@new.example.";
+
+#[test]
+fn update_email_pages_ask_for_the_address_and_say_where_the_link_went() {
+    let asking = Page::UpdateEmail {
+        attributes: vec![field(attribute::EMAIL, Some(NEW_ADDRESS))],
+        pending: None,
+        message: None,
+        errors: Vec::new(),
+    };
+    let html = flow(&asking, Links::default(), "en");
+    assert!(html.contains(EMAIL_INPUT), "{html}");
+    assert!(!html.contains(PENDING_TEXT));
+
+    let waiting = Page::UpdateEmail {
+        attributes: vec![field(attribute::EMAIL, Some(NEW_ADDRESS))],
+        pending: Some(Email::parse(NEW_ADDRESS).unwrap()),
+        message: Some(Message::EmailSent),
+        errors: Vec::new(),
+    };
+    assert!(flow(&waiting, Links::default(), "en").contains(PENDING_TEXT));
+}

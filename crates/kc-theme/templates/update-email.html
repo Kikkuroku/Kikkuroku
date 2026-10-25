@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros.html" import alert, field_errors, cancel_action, form_token %}
+{% block content %}
+<h2>{{ msg.updateEmailTitle }}</h2>
+{% if page.pending %}<p>{{ msg.updateEmailPending | replace("{0}", page.pending) }}</p>{% endif %}
+{{ alert(page.message) }}
+<form method="post" action="{{ action }}">{{ form_token() }}
+{% for field in page.attributes %}
+<label for="{{ field.name }}">{{ field.label }}</label>
+<input id="{{ field.name }}" name="{{ field.name }}" type="email" value="{{ field.value or "" }}"{% if field.autocomplete %} autocomplete="{{ field.autocomplete }}"{% endif %} required>
+{{ field_errors(page.errors, field.name) }}
+{% endfor %}
+<button type="submit">{{ msg.doSubmit }}</button>
+</form>
+{{ cancel_action(links, action) }}
+{% endblock %}
