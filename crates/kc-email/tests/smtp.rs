@@ -1,12 +1,15 @@
+use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use futures::StreamExt;
 use futures::future::ready;
 use kc_email::{
-    Audience, Content, Email, EmailErrorKind, EmailRenderer, EmailSender, EmailTemplates,
-    HeaderText, Mailbox, Notice, SmtpSender, Timeouts,
+    Audience, Content, Email, EmailErrorKind, EmailRenderer, EmailResult, EmailSender,
+    EmailTemplates, HeaderText, Mailbox, Notice, Renewal, SmtpSender, SmtpSenders, SmtpTokens,
+    Timeouts,
 };
-use kc_model::realm::{SmtpAuth, SmtpEncryption, SmtpSettings};
+use kc_model::realm::{SmtpAuth, SmtpEncryption, SmtpSettings, SmtpTokenGrant};
 use kc_model::{Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -24,12 +27,14 @@ mod fake {
     const EHLO_PLAIN: &str = "250 fake.test\r\n";
     const OK: &str = "250 2.0.0 OK\r\n";
     pub(super) const NO_SUCH_USER: &str = "550 5.1.1 No such user\r\n";
+    pub(super) const AUTHENTICATION_REQUIRED: &str = "530 5.7.0 Authentication required\r\n";
     const START_MAIL_INPUT: &str = "354 End data with <CR><LF>.<CR><LF>\r\n";
     const QUEUED: &str = "250 2.0.0 Queued\r\n";
     const BYE: &str = "221 2.0.0 Bye\r\n";
     const END_OF_DATA: &str = ".";
 
     const EHLO: &str = "EHLO";
+    const MAIL: &str = "MAIL";
     const RCPT: &str = "RCPT";
     const DATA: &str = "DATA";
     const QUIT: &str = "QUIT";
@@ -39,11 +44,13 @@ mod fake {
     #[derive(Debug, Clone, Copy)]
     pub(super) struct Script {
         pub(super) ehlo: &'static str,
+        pub(super) mail: &'static str,
         pub(super) rcpt: &'static str,
     }
 
     pub(super) const ACCEPT_ALL: Script = Script {
         ehlo: EHLO_PLAIN,
+        mail: OK,
         rcpt: OK,
     };
 
@@ -59,6 +66,7 @@ mod fake {
             Phase::Data => (Phase::Data, None),
             Phase::Commands => match line.split(VERB_END).next().unwrap_or_default() {
                 EHLO => (Phase::Commands, Some(script.ehlo)),
+                MAIL => (Phase::Commands, Some(script.mail)),
                 RCPT => (Phase::Commands, Some(script.rcpt)),
                 DATA => (Phase::Data, Some(START_MAIL_INPUT)),
                 QUIT => (Phase::Commands, Some(BYE)),
@@ -236,7 +244,7 @@ async fn required_starttls_is_never_downgraded() {
     let server = tokio::spawn(fake::serve(listener, fake::ACCEPT_ALL));
     let settings = SmtpSettings {
         encryption: SmtpEncryption::StartTls,
-        auth: Some(SmtpAuth {
+        auth: Some(SmtpAuth::Password {
             username: "mailer".to_owned(),
             password: Secret::new("hunter2"),
         }),
@@ -277,6 +285,27 @@ async fn refused_recipients_are_permanent_failures() {
     assert_eq!(err.kind(), EmailErrorKind::Rejected);
     assert!(!err.is_transient());
     assert!(!has_line(&server.await.unwrap(), "DATA"));
+}
+
+#[tokio::test]
+async fn servers_requiring_authentication_refuse_anonymous_senders() {
+    let (listener, port) = listener().await;
+    let script = fake::Script {
+        mail: fake::AUTHENTICATION_REQUIRED,
+        ..fake::ACCEPT_ALL
+    };
+    let server = tokio::spawn(fake::serve(listener, script));
+    let settings = settings(port);
+
+    let err = SmtpSender::new(&settings)
+        .unwrap()
+        .send(&email(&settings))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.kind(), EmailErrorKind::Unauthenticated);
+    assert!(!err.is_transient());
+    assert!(!has_line_starting(&server.await.unwrap(), "RCPT"));
 }
 
 #[tokio::test]
@@ -335,7 +364,7 @@ async fn test_connection_checks_the_server_without_sending() {
 #[test]
 fn credentials_require_an_encrypted_connection() {
     let settings = SmtpSettings {
-        auth: Some(SmtpAuth {
+        auth: Some(SmtpAuth::Password {
             username: "mailer".to_owned(),
             password: Secret::new("hunter2"),
         }),
@@ -352,7 +381,7 @@ fn credentials_require_an_encrypted_connection() {
 fn debug_output_omits_credentials() {
     let settings = SmtpSettings {
         encryption: SmtpEncryption::Tls,
-        auth: Some(SmtpAuth {
+        auth: Some(SmtpAuth::Password {
             username: "mailer".to_owned(),
             password: Secret::new("hunter2"),
         }),
@@ -364,4 +393,82 @@ fn debug_output_omits_credentials() {
     assert!(debug.contains("127.0.0.1"));
     assert!(!debug.contains("hunter2"));
     assert!(!debug.contains("mailer"));
+}
+
+/// Hands out one token and records the renewals it was asked for.
+#[derive(Default)]
+struct CountingTokens {
+    asked: std::sync::Mutex<Vec<Renewal>>,
+}
+
+const TOKEN: &str = "ya29.token";
+
+#[async_trait]
+impl SmtpTokens for CountingTokens {
+    async fn token(&self, _: &SmtpTokenGrant, renewal: Renewal) -> EmailResult<Secret> {
+        self.asked.lock().unwrap().push(renewal);
+        Ok(Secret::new(TOKEN))
+    }
+}
+
+fn oauth2(encryption: SmtpEncryption, port: u16) -> SmtpSettings {
+    SmtpSettings {
+        encryption,
+        auth: Some(SmtpAuth::OAuth2 {
+            username: "mailer@example.com".to_owned(),
+            grant: SmtpTokenGrant {
+                token_url: "https://login.example.com/token".parse().unwrap(),
+                client_id: "mailer".to_owned(),
+                client_secret: Secret::new("client-secret"),
+                scope: Some("https://outlook.office365.com/.default".to_owned()),
+            },
+        }),
+        ..settings(port)
+    }
+}
+
+#[test]
+fn oauth2_requires_an_encrypted_connection() {
+    let err = SmtpSender::new(&oauth2(SmtpEncryption::None, 25)).unwrap_err();
+
+    assert_eq!(err.kind(), EmailErrorKind::Configuration);
+}
+
+#[tokio::test]
+async fn oauth2_needs_a_token_source_before_connecting() {
+    let (listener, port) = listener().await;
+    drop(listener);
+    let settings = oauth2(SmtpEncryption::Tls, port);
+
+    let err = SmtpSender::new(&settings)
+        .unwrap()
+        .send(&email(&settings))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.kind(), EmailErrorKind::Configuration);
+}
+
+#[tokio::test]
+async fn oauth2_tokens_never_reach_a_server_without_starttls() {
+    let (listener, port) = listener().await;
+    let server = tokio::spawn(fake::serve(listener, fake::ACCEPT_ALL));
+    let tokens = Arc::new(CountingTokens::default());
+    let senders = SmtpSenders {
+        tokens: tokens.clone(),
+        ..SmtpSenders::default()
+    };
+    let settings = oauth2(SmtpEncryption::StartTls, port);
+
+    let err = SmtpSender::configured(&settings, &senders)
+        .unwrap()
+        .send(&email(&settings))
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.kind(), EmailErrorKind::Unsupported);
+    let transcript = server.await.unwrap();
+    assert!(!has_line_starting(&transcript, "AUTH"));
+    assert!(transcript.iter().all(|line| !line.contains(TOKEN)));
+    assert_eq!(*tokens.asked.lock().unwrap(), [Renewal::Cached]);
 }

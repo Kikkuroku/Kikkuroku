@@ -7,28 +7,48 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use kc_model::duration::seconds;
-use kc_model::realm::{SmtpEncryption, SmtpSettings};
+use kc_model::realm::{SmtpAuth, SmtpEncryption, SmtpSettings, SmtpTokenGrant};
 use lettre::address::Address;
-use lettre::transport::smtp::Error as SmtpError;
-use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{CertificateStore, Tls, TlsParameters};
-use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
+use lettre::transport::smtp::{AsyncSmtpTransportBuilder, Error as SmtpError};
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 use crate::error::{EmailError, EmailErrorKind, EmailResult};
 use crate::message::Email;
 use crate::sender::{EmailSender, SenderSource};
+use crate::token::{NoSmtpTokens, Renewal, SmtpTokens};
 
 const CONNECT_TIMEOUT: Duration = seconds(10);
 
 /// Sends every realm's e-mails through the SMTP server of its mail settings.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Clone)]
 pub struct SmtpSenders {
     pub timeouts: Timeouts,
+    /// Where `XOAUTH2` access tokens come from.
+    pub tokens: Arc<dyn SmtpTokens>,
+}
+
+impl Default for SmtpSenders {
+    fn default() -> Self {
+        Self {
+            timeouts: Timeouts::default(),
+            tokens: Arc::new(NoSmtpTokens),
+        }
+    }
+}
+
+impl fmt::Debug for SmtpSenders {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SmtpSenders")
+            .field("timeouts", &self.timeouts)
+            .finish_non_exhaustive()
+    }
 }
 
 impl SenderSource for SmtpSenders {
     fn sender(&self, settings: &SmtpSettings) -> EmailResult<Arc<dyn EmailSender>> {
-        SmtpSender::with_timeouts(settings, self.timeouts)
+        SmtpSender::configured(settings, self)
             .map(|sender| Arc::new(sender) as Arc<dyn EmailSender>)
     }
 }
@@ -55,64 +75,159 @@ impl Default for Timeouts {
 /// Sends through the SMTP server of one realm's mail settings, one connection per e-mail.
 ///
 /// Server certificates are verified against the Mozilla root store. Credentials are only
-/// accepted together with an encrypted connection; `Debug` output never contains them.
+/// accepted together with an encrypted connection; `Debug` output never contains them. An
+/// `XOAUTH2` login the server refuses is tried once more with a fresh token.
 pub struct SmtpSender {
-    transport: AsyncSmtpTransport<Tokio1Executor>,
-    envelope_from: Option<Address>,
-    timeouts: Timeouts,
     host: String,
     port: u16,
     encryption: SmtpEncryption,
+    tls: Tls,
+    login: Login,
+    envelope_from: Option<Address>,
+    timeouts: Timeouts,
+}
+
+/// How the sender authenticates.
+enum Login {
+    Anonymous,
+    Password(Credentials),
+    OAuth2 {
+        username: String,
+        grant: SmtpTokenGrant,
+        tokens: Arc<dyn SmtpTokens>,
+    },
+}
+
+/// The credentials of one connection.
+enum Authentication {
+    Password(Credentials),
+    Bearer(Credentials),
 }
 
 impl SmtpSender {
     pub fn new(settings: &SmtpSettings) -> EmailResult<Self> {
-        Self::with_timeouts(settings, Timeouts::default())
+        Self::configured(settings, &SmtpSenders::default())
     }
 
     pub fn with_timeouts(settings: &SmtpSettings, timeouts: Timeouts) -> EmailResult<Self> {
-        let builder =
-            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(settings.host.as_str())
-                .port(settings.port)
-                .tls(tls(settings)?)
-                .timeout(Some(timeouts.connect));
-        let transport = match credentials(settings)? {
-            Some(credentials) => builder.credentials(credentials),
-            None => builder,
-        }
-        .build();
+        Self::configured(
+            settings,
+            &SmtpSenders {
+                timeouts,
+                ..SmtpSenders::default()
+            },
+        )
+    }
+
+    /// The sender for `settings` with the time limits and token source of `senders`.
+    pub fn configured(settings: &SmtpSettings, senders: &SmtpSenders) -> EmailResult<Self> {
         let envelope_from = settings
             .envelope_from
             .as_ref()
             .map(mime::address)
             .transpose()?;
         Ok(Self {
-            transport,
-            envelope_from,
-            timeouts,
             host: settings.host.clone(),
             port: settings.port,
             encryption: settings.encryption,
+            tls: tls(settings)?,
+            login: login(settings, senders)?,
+            envelope_from,
+            timeouts: senders.timeouts,
         })
     }
 
     /// Connects, negotiates TLS, authenticates and checks that the server answers `NOOP`,
     /// without sending an e-mail.
     pub async fn test_connection(&self) -> EmailResult<()> {
-        within(self.timeouts.delivery, self.transport.test_connection())
+        self.exchange(|transport| async move { transport.test_connection().await })
             .await?
             .then_some(())
             .ok_or_else(|| EmailError::new(EmailErrorKind::Protocol, "the server ignored NOOP"))
+    }
+
+    /// Runs `exchange` on a connection authenticated as the settings say, again with a fresh
+    /// token when the server refused an `XOAUTH2` login.
+    async fn exchange<T, F, Fut>(&self, exchange: F) -> EmailResult<T>
+    where
+        F: Fn(AsyncSmtpTransport<Tokio1Executor>) -> Fut,
+        Fut: Future<Output = Result<T, SmtpError>>,
+    {
+        let first = self.login.authentication(Renewal::Cached).await?;
+        match within(self.timeouts.delivery, exchange(self.transport(first))).await {
+            Err(err) if self.login.renews_after(&err) => {
+                let fresh = self.login.authentication(Renewal::Fresh).await?;
+                within(self.timeouts.delivery, exchange(self.transport(fresh))).await
+            }
+            result => result,
+        }
+    }
+
+    fn transport(
+        &self,
+        authentication: Option<Authentication>,
+    ) -> AsyncSmtpTransport<Tokio1Executor> {
+        let builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(self.host.as_str())
+            .port(self.port)
+            .tls(self.tls.clone())
+            .timeout(Some(self.timeouts.connect));
+        match authentication {
+            Some(authentication) => authentication.apply(builder),
+            None => builder,
+        }
+        .build()
     }
 }
 
 #[async_trait]
 impl EmailSender for SmtpSender {
     async fn send(&self, email: &Email) -> EmailResult<()> {
-        let message = mime::message(email, self.envelope_from.as_ref())?;
-        within(self.timeouts.delivery, self.transport.send(message))
+        let message = &mime::message(email, self.envelope_from.as_ref())?;
+        self.exchange(|transport| deliver(transport, message.clone()))
             .await
-            .map(|_| ())
+    }
+}
+
+async fn deliver(
+    transport: AsyncSmtpTransport<Tokio1Executor>,
+    message: Message,
+) -> Result<(), SmtpError> {
+    transport.send(message).await.map(|_| ())
+}
+
+impl Login {
+    async fn authentication(&self, renewal: Renewal) -> EmailResult<Option<Authentication>> {
+        Ok(match self {
+            Self::Anonymous => None,
+            Self::Password(credentials) => Some(Authentication::Password(credentials.clone())),
+            Self::OAuth2 {
+                username,
+                grant,
+                tokens,
+            } => {
+                let token = tokens.token(grant, renewal).await?;
+                Some(Authentication::Bearer(Credentials::new(
+                    username.clone(),
+                    token.expose().to_owned(),
+                )))
+            }
+        })
+    }
+
+    /// Whether `err` may pass with a fresh token: the server refused the `XOAUTH2` login.
+    fn renews_after(&self, err: &EmailError) -> bool {
+        matches!(self, Self::OAuth2 { .. }) && err.kind() == EmailErrorKind::Unauthenticated
+    }
+}
+
+impl Authentication {
+    fn apply(self, builder: AsyncSmtpTransportBuilder) -> AsyncSmtpTransportBuilder {
+        match self {
+            Self::Password(credentials) => builder.credentials(credentials),
+            Self::Bearer(credentials) => builder
+                .credentials(credentials)
+                .authentication(vec![Mechanism::Xoauth2]),
+        }
     }
 }
 
@@ -141,17 +256,21 @@ fn tls(settings: &SmtpSettings) -> EmailResult<Tls> {
     }
 }
 
-fn credentials(settings: &SmtpSettings) -> EmailResult<Option<Credentials>> {
+fn login(settings: &SmtpSettings, senders: &SmtpSenders) -> EmailResult<Login> {
     match (&settings.auth, settings.encryption) {
-        (None, _) => Ok(None),
+        (None, _) => Ok(Login::Anonymous),
         (Some(_), SmtpEncryption::None) => Err(EmailError::new(
             EmailErrorKind::Configuration,
             "credentials are only sent over an encrypted connection",
         )),
-        (Some(auth), SmtpEncryption::Tls | SmtpEncryption::StartTls) => Ok(Some(Credentials::new(
-            auth.username.clone(),
-            auth.password.expose().to_owned(),
-        ))),
+        (Some(SmtpAuth::Password { username, password }), _) => Ok(Login::Password(
+            Credentials::new(username.clone(), password.expose().to_owned()),
+        )),
+        (Some(SmtpAuth::OAuth2 { username, grant }), _) => Ok(Login::OAuth2 {
+            username: username.clone(),
+            grant: grant.clone(),
+            tokens: Arc::clone(&senders.tokens),
+        }),
     }
 }
 
@@ -163,4 +282,67 @@ async fn within<T>(
         .await
         .map_err(|elapsed| EmailError::new(EmailErrorKind::Timeout, elapsed))?
         .map_err(failure::classify)
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::Secret;
+
+    use super::*;
+
+    const TOKEN: &str = "token";
+
+    /// Answers with one token and remembers the last renewal it was asked for.
+    #[derive(Default)]
+    struct LastRenewal(std::sync::Mutex<Option<Renewal>>);
+
+    #[async_trait]
+    impl SmtpTokens for LastRenewal {
+        async fn token(&self, _: &SmtpTokenGrant, renewal: Renewal) -> EmailResult<Secret> {
+            *self.0.lock().unwrap() = Some(renewal);
+            Ok(Secret::new(TOKEN))
+        }
+    }
+
+    fn oauth2(tokens: Arc<dyn SmtpTokens>) -> Login {
+        Login::OAuth2 {
+            username: "mailer".to_owned(),
+            grant: SmtpTokenGrant {
+                token_url: "https://login.example.com/token".parse().unwrap(),
+                client_id: "mailer".to_owned(),
+                client_secret: Secret::new("secret"),
+                scope: None,
+            },
+            tokens,
+        }
+    }
+
+    fn error(kind: EmailErrorKind) -> EmailError {
+        EmailError::new(kind, "refused")
+    }
+
+    #[test]
+    fn only_refused_oauth2_logins_are_retried() {
+        let oauth2 = oauth2(Arc::new(NoSmtpTokens));
+        let password = Login::Password(Credentials::new("mailer".to_owned(), "pw".to_owned()));
+        assert!(oauth2.renews_after(&error(EmailErrorKind::Unauthenticated)));
+        assert!(!oauth2.renews_after(&error(EmailErrorKind::Rejected)));
+        assert!(!oauth2.renews_after(&error(EmailErrorKind::Unsupported)));
+        assert!(!password.renews_after(&error(EmailErrorKind::Unauthenticated)));
+    }
+
+    #[tokio::test]
+    async fn oauth2_logins_authenticate_with_a_bearer_token_of_the_asked_renewal() {
+        let tokens = Arc::new(LastRenewal::default());
+        let login = oauth2(tokens.clone());
+
+        let authentication = login.authentication(Renewal::Fresh).await.unwrap();
+
+        assert!(matches!(
+            authentication,
+            Some(Authentication::Bearer(credentials))
+                if credentials == Credentials::new("mailer".to_owned(), TOKEN.to_owned())
+        ));
+        assert_eq!(*tokens.0.lock().unwrap(), Some(Renewal::Fresh));
+    }
 }

@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 pub use self::brute_force::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
-pub use self::email::{SmtpAuth, SmtpEncryption, SmtpSettings};
+pub use self::email::{SmtpAuth, SmtpEncryption, SmtpSettings, SmtpTokenGrant};
 pub use self::events::{AdminEventStorage, EventSettings, LoginEventStorage};
 pub use self::flows::FlowBindings;
 pub use self::groups::SubgroupAttributes;

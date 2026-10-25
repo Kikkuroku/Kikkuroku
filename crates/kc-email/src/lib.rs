@@ -5,6 +5,7 @@ mod smtp;
 mod templates;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+mod token;
 pub mod vocabulary;
 
 pub use error::{EmailError, EmailErrorKind, EmailResult};
@@ -12,3 +13,4 @@ pub use message::{Content, Email, HeaderText, Mailbox};
 pub use sender::{EmailSender, SenderSource};
 pub use smtp::{SmtpSender, SmtpSenders, Timeouts};
 pub use templates::{Audience, EmailRenderer, EmailTemplates, Notice};
+pub use token::{NoSmtpTokens, Renewal, SmtpTokens};
