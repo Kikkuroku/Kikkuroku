@@ -5,7 +5,9 @@ use kc_model::{
     Credential, CredentialData, CredentialId, OtpCredential, OtpMode, Secret, StringMap,
 };
 
-use super::{ActionContext, ActionOutcome, RequiredActionProvider};
+use kc_model::EventKind;
+
+use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Message, Page};
@@ -49,7 +51,8 @@ impl RequiredActionProvider for ConfigureTotp {
         let Some(verified) = verified else {
             return offer(ctx, &secret, Some(Message::InvalidOtp));
         };
-        ctx.flow
+        let stored = ctx
+            .flow
             .tx
             .credentials()
             .create(Credential::new(
@@ -60,7 +63,10 @@ impl RequiredActionProvider for ConfigureTotp {
                 ctx.flow.request.now,
             ))
             .await?;
-        Ok(ActionOutcome::Completed)
+        Ok(ActionOutcome::CompletedWith(ActionEvent::about_credential(
+            EventKind::UpdateCredential,
+            &stored,
+        )))
     }
 }
 

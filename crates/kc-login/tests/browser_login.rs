@@ -9,6 +9,7 @@ use kc_crypto::webauthn::testkit::SoftwareAuthenticator;
 use kc_crypto::webauthn::{
     Ceremony, Challenge, CreationOptions, RelyingParty, UserEntity, register, user_handle,
 };
+use kc_login::vocabulary::event_detail;
 use kc_login::{Logout, LogoutOutcome, Outcome};
 use kc_model::{
     ClientIdentifier, Credential, CredentialData, CredentialId, EventKind, Realm, Secret,
@@ -251,6 +252,7 @@ fn consent(answer: &str) -> Form {
 #[tokio::test]
 async fn clients_requiring_consent_ask_once() {
     let f = Fixture::new().await;
+    f.store_login_events().await;
     let scope = [(param::SCOPE, "openid profile")];
     let started = f.authorize(&Jar::default(), "consenting", &scope).await;
     let jar = Jar::default().absorb(&started);
@@ -278,11 +280,31 @@ async fn clients_requiring_consent_ask_once() {
 
     let again = f.authorize(&jar, "consenting", &scope).await;
     assert!(query_value(&again, param::CODE).is_some());
+    let consents: Vec<_> = f
+        .login_events()
+        .await
+        .into_iter()
+        .filter(|event| event.kind == EventKind::GrantConsent)
+        .collect();
+    let [consent] = consents.as_slice() else {
+        panic!("one consent expected, got {consents:?}");
+    };
+    assert_eq!(consent.user_id, Some(f.user.id));
+    assert!(
+        consent.details[event_detail::GRANTED_SCOPES]
+            .split(SCOPE_SEPARATOR)
+            .any(|scope| scope == PROFILE_SCOPE)
+    );
 }
+
+const SCOPE_SEPARATOR: char = ' ';
+const SPA: &str = "spa";
+const PROFILE_SCOPE: &str = "profile";
 
 #[tokio::test]
 async fn expired_logins_start_over_from_the_restart_cookie() {
     let f = Fixture::new().await;
+    f.store_login_events().await;
     let started = f.authorize(&Jar::default(), "spa", &[]).await;
     let jar = Jar::default().absorb(&started);
     assert!(jar.restart.is_some());
@@ -301,6 +323,13 @@ async fn expired_logins_start_over_from_the_restart_cookie() {
         panic!("a fresh login page expected, got {:?}", restarted.outcome)
     };
     assert_ne!(fresh, session);
+    assert!(
+        f.login_events()
+            .await
+            .iter()
+            .any(|event| event.kind == EventKind::RestartAuthentication
+                && event.client_id == Some(ClientIdentifier::parse(SPA).unwrap()))
+    );
     let without_cookie = Jar {
         restart: None,
         ..jar.clone()

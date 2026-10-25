@@ -48,7 +48,12 @@
 - CORS on token, userinfo and revocation is granted only to the client's web origins, never
   with wildcards.
 - Login events (`Login`, failed logins with typed error codes) are stored with the request's
-  transaction and sent to listeners after commit.
+  transaction and sent to listeners after commit. So are `update_password` (a new password,
+  `credential_type`), `update_credential` (OTP, security key, passkey or recovery codes, with
+  `credential_type` and `credential_id`; Keycloak's deprecated `UPDATE_TOTP` is not recorded),
+  `update_profile`, `grant_consent` (`granted_scopes`, the scopes the user consented to then),
+  `restart_authentication` (a login whose authentication session expired started over from
+  its restart cookie) and `pushed_authorization_request` (the client of a pushed request).
 - A required action may change the user; the actions after it see the stored user, which is
   read again once an action completes.
 - Required actions report what they changed as `ActionEvent`s

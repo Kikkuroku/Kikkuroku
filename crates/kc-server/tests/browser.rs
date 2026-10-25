@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
@@ -8,14 +9,15 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{PasswordHashing, s256_challenge};
-use kc_model::realm::{CredentialPolicies, Localization};
+use kc_model::realm::{CredentialPolicies, EventSettings, Localization, LoginEventStorage};
 use kc_model::{
-    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, Locale, OidcSettings,
-    Realm, RealmId, Tenant, TenantId, User, UserId,
+    Client, ClientId, ClientIdentifier, Credential, CredentialData, CredentialId, EventKind,
+    GrantType, Locale, OidcSettings, Realm, RealmId, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_storage::{LoginEventQuery, Store};
 use tower::ServiceExt;
 use url::Url;
 
@@ -31,6 +33,18 @@ async fn server() -> Router {
 }
 
 async fn server_with(change: impl FnOnce(Realm) -> Realm) -> Router {
+    setup_with(change).await.app
+}
+
+/// The server with its store, the tenant and the realm (changed by `change`).
+struct Setup {
+    app: Router,
+    store: Arc<dyn Store>,
+    tenant: Tenant,
+    realm: Realm,
+}
+
+async fn setup_with(change: impl FnOnce(Realm) -> Realm) -> Setup {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -111,7 +125,12 @@ async fn server_with(change: impl FnOnce(Realm) -> Realm) -> Router {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    app(AppState::new(store, ServerConfig::default()))
+    Setup {
+        app: app(AppState::new(store.clone(), ServerConfig::default())),
+        store,
+        tenant,
+        realm,
+    }
 }
 
 struct Response {
@@ -681,4 +700,50 @@ async fn users_pick_the_locale_of_the_login_pages() {
         !ignored.body.contains(HREFLANG),
         "no switcher without localization"
     );
+}
+
+fn storing_events(realm: Realm) -> Realm {
+    Realm {
+        events: EventSettings {
+            login_events: Some(LoginEventStorage::default()),
+            ..realm.events.clone()
+        },
+        ..realm
+    }
+}
+
+#[tokio::test]
+async fn pushed_requests_are_recorded() {
+    let setup = setup_with(storing_events).await;
+    let challenge = s256_challenge(VERIFIER);
+    let pushed = send(
+        &setup.app,
+        Request::post(format!("{PROTOCOL}/ext/par/request"))
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(encoded(&[
+                (param::CLIENT_ID, SPA),
+                (param::RESPONSE_TYPE, response_type::CODE),
+                (param::REDIRECT_URI, REDIRECT_URI),
+                (param::CODE_CHALLENGE, &challenge),
+                (param::CODE_CHALLENGE_METHOD, pkce::S256),
+            ])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(pushed.status, StatusCode::CREATED, "{}", pushed.body);
+    let tx = setup.store.begin(setup.tenant.context()).await.unwrap();
+    let events = tx
+        .events()
+        .login_events(
+            setup.realm.context(),
+            &LoginEventQuery::default(),
+            kc_storage::Page::ALL,
+        )
+        .await
+        .unwrap();
+    tx.rollback().await.unwrap();
+    assert!(events.iter().any(|event| {
+        event.kind == EventKind::PushedAuthorizationRequest
+            && event.client_id == Some(ClientIdentifier::parse(SPA).unwrap())
+    }));
 }

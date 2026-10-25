@@ -4,8 +4,10 @@ use async_trait::async_trait;
 use futures::future::BoxFuture;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_authn::vocabulary::field;
-use kc_authn::{Form, OrganizationChoice as Choice, Page};
-use kc_model::{AuthenticationSession, Client, Organization, Prompt, User};
+use kc_authn::{ActionEvent, Form, OrganizationChoice as Choice, Page};
+use kc_core::Dispatch;
+use kc_model::vocabulary::separator;
+use kc_model::{AuthenticationSession, Client, EventKind, Organization, Prompt, User};
 use kc_oidc::authorize::ResponseTarget;
 use kc_oidc::organization::{OrganizationScope, OrganizationSelection, Resolution};
 use kc_oidc::vocabulary::note as client_note;
@@ -14,7 +16,7 @@ use kc_oidc::{GrantedScopes, Reason, ScopeRequest};
 use crate::consent;
 use crate::error::LoginResult;
 use crate::service::{Browser, Login, LoginService, Outcome, with_note};
-use crate::vocabulary::note;
+use crate::vocabulary::{event_detail, note};
 
 /// The login a question is asked in.
 #[derive(Clone, Copy)]
@@ -27,19 +29,36 @@ pub(crate) struct Asking<'a> {
 
 /// How asking a question ended.
 pub(crate) enum Asked {
-    /// The login goes on with the session.
-    Settled(Box<AuthenticationSession>),
+    /// The login goes on with the session; `events` record what the answers did.
+    Settled {
+        session: Box<AuthenticationSession>,
+        events: Vec<Dispatch>,
+    },
     /// The login shows a page or ends.
     Ended(Box<Login>),
 }
 
 impl Asked {
     fn settled(session: AuthenticationSession) -> Self {
-        Self::Settled(Box::new(session))
+        Self::Settled {
+            session: Box::new(session),
+            events: Vec::new(),
+        }
     }
 
     fn ended(login: Login) -> Self {
         Self::Ended(Box::new(login))
+    }
+
+    /// The same end, recording `recorded` too.
+    fn with_events(self, recorded: Vec<Dispatch>) -> Self {
+        match self {
+            Self::Settled { session, events } => Self::Settled {
+                session,
+                events: recorded.into_iter().chain(events).collect(),
+            },
+            Self::Ended(login) => Self::Ended(Box::new(login.with_events(recorded))),
+        }
     }
 }
 
@@ -90,8 +109,9 @@ fn ask_from<'a>(
         let phase = question.phase();
         let answered = answer.filter(|_| session.notes.contains_key(phase));
         match question.ask(asking, session, answered).await? {
-            Asked::Settled(session) => {
-                ask_from(rest, asking, without_note(*session, phase), answer).await
+            Asked::Settled { session, events } => {
+                let rest = ask_from(rest, asking, without_note(*session, phase), answer).await?;
+                Ok(rest.with_events(events))
             }
             ended @ Asked::Ended(_) => Ok(ended),
         }
@@ -298,7 +318,19 @@ impl Question for Consent {
         match answer.map(consent::accepted) {
             Some(true) => {
                 consent::grant(browser, client, user, &missing).await?;
-                Ok(Asked::settled(session))
+                let granted = ActionEvent::new(EventKind::GrantConsent).with_detail(
+                    event_detail::GRANTED_SCOPES,
+                    missing
+                        .iter()
+                        .map(|scope| scope.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(separator::SPACE_DELIMITED),
+                );
+                let events = asking
+                    .service
+                    .record_events(browser, client, user.id, vec![granted])
+                    .await?;
+                Ok(Asked::settled(session).with_events(events))
             }
             Some(false) => refused(browser, &session, Reason::AccessDenied).await,
             None if silent(&session) => Ok(Asked::ended(refusal(

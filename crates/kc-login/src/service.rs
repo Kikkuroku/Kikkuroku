@@ -322,9 +322,9 @@ impl LoginService {
             }))
     }
 
-    /// Stores the events of the required actions `user` completed within the request's
-    /// transaction.
-    async fn action_events(
+    /// Stores `events` of `user` at `client`, e.g. those of the required actions they completed,
+    /// within the request's transaction.
+    pub(crate) async fn record_events(
         &self,
         browser: Browser<'_>,
         client: &Client,
@@ -351,6 +351,31 @@ impl LoginService {
             self.events.record_login(browser.tx, browser.realm, event)
         });
         Ok(recorded.try_collect().await?)
+    }
+
+    /// Records that a login started over from its restart cookie, for the client it is for.
+    async fn restarted(
+        &self,
+        browser: Browser<'_>,
+        params: &Params,
+    ) -> LoginResult<Option<Dispatch>> {
+        let Some(client) = params
+            .get(param::CLIENT_ID)
+            .and_then(|client| client.parse::<ClientIdentifier>().ok())
+        else {
+            return Ok(None);
+        };
+        Ok(Some(
+            self.event(
+                browser,
+                &client,
+                EventKind::RestartAuthentication,
+                None,
+                None,
+                None,
+            )
+            .await?,
+        ))
     }
 
     /// Stores a `kind` event for `client` and `user` within the request's transaction.
@@ -655,7 +680,11 @@ impl LoginService {
             .await?
         else {
             return match restart_params(&browser.issuer, browser.restart) {
-                Some(params) => Box::pin(self.authorize(browser, &params)).await.map(Err),
+                Some(params) => {
+                    let login = Box::pin(self.authorize(browser, &params)).await?;
+                    let event = self.restarted(browser, &params).await?;
+                    Ok(Err(login.with_event(event)))
+                }
                 None => expired(),
             };
         };
@@ -714,7 +743,7 @@ impl LoginService {
                 .actions
                 .run(flow_context, &standing, session, user, answer)
                 .await?;
-            let recorded = self.action_events(browser, client, user_id, events).await?;
+            let recorded = self.record_events(browser, client, user_id, events).await?;
             let continued = match result {
                 ActionsResult::Done { session, user } => Ok((session, user)),
                 ActionsResult::Challenge {

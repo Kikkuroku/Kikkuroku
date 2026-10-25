@@ -2,7 +2,9 @@ use async_trait::async_trait;
 use kc_crypto::{generate_recovery_codes, hash_recovery_code};
 use kc_model::{Credential, CredentialData, CredentialId, SecretHash, StringMap};
 
-use super::{ActionContext, ActionOutcome, RequiredActionProvider};
+use kc_model::EventKind;
+
+use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Message, Page};
@@ -43,7 +45,7 @@ impl RequiredActionProvider for ConfigureRecoveryCodes {
             .into_iter()
             .find(|credential| matches!(credential.data, CredentialData::RecoveryCodes(_)));
         let data = CredentialData::RecoveryCodes(codes);
-        match existing {
+        let stored = match existing {
             Some(credential) => {
                 credentials
                     .update(Credential { data, ..credential })
@@ -61,7 +63,10 @@ impl RequiredActionProvider for ConfigureRecoveryCodes {
                     .await?
             }
         };
-        Ok(ActionOutcome::Completed)
+        Ok(ActionOutcome::CompletedWith(ActionEvent::about_credential(
+            EventKind::UpdateCredential,
+            &stored,
+        )))
     }
 }
 

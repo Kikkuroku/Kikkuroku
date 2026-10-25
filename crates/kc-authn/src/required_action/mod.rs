@@ -18,8 +18,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::vocabulary::{action_status, required_action};
 use kc_model::{
-    ActionStatus, Alias, AuthenticationSession, EventKind, ProviderId, Realm, RequestedAction,
-    RequiredAction, StringMap, User,
+    ActionStatus, Alias, AuthenticationSession, Credential, EventKind, ProviderId, Realm,
+    RequestedAction, RequiredAction, StringMap, User,
 };
 
 pub use self::delete_account::DeleteAccount;
@@ -41,7 +41,7 @@ use crate::form::Form;
 use crate::level::Standing;
 use crate::notification::Notification;
 use crate::outcome::{Failure, Message, Page, Redirect};
-use crate::vocabulary::{field, note};
+use crate::vocabulary::{event_detail, field, note};
 use crate::webauthn::{Verifier, native_verifier};
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -87,6 +87,13 @@ impl ActionEvent {
             kind,
             details: StringMap::new(),
         }
+    }
+
+    /// `kind` about `credential`: its kind and id.
+    pub fn about_credential(kind: EventKind, credential: &Credential) -> Self {
+        Self::new(kind)
+            .with_detail(event_detail::CREDENTIAL_TYPE, credential.kind().as_str())
+            .with_detail(event_detail::CREDENTIAL_ID, credential.id.to_string())
     }
 
     #[must_use]

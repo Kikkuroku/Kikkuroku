@@ -10,7 +10,7 @@ use chrono::Utc;
 use kc_core::Dispatch;
 use kc_crypto::KeyRing;
 use kc_login::BackchannelLogout;
-use kc_model::{Alias, Client, EventKind, GrantType, Timestamp};
+use kc_model::{Alias, Client, EventId, EventKind, GrantType, LoginEvent, Timestamp};
 use kc_oidc::authorize::push;
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
 use kc_oidc::endpoint::{
@@ -308,19 +308,32 @@ pub(crate) async fn pushed_request(
         let client = protocol
             .client(&state, &request, &headers, &params, oidc::PUSHED_REQUEST)
             .await?;
-        push(
+        let pushed = push(
             request.tx.as_ref(),
             &request.realm,
             &client,
             &params,
             protocol.now,
         )
-        .await
+        .await?;
+        let event = LoginEvent::new(
+            EventId::generate(),
+            request.realm.context(),
+            EventKind::PushedAuthorizationRequest,
+            protocol.now,
+        )
+        .for_client(client.client_id.clone());
+        let recorded = state
+            .extensions()
+            .events()
+            .record_login(request.tx.as_ref(), &request.realm, event)
+            .await?;
+        Ok((pushed, recorded))
     }
     .await;
-    settle(request.tx, result)
-        .await
-        .map(|pushed| (StatusCode::CREATED, no_store(Json(pushed))))
+    let (pushed, recorded) = settle(request.tx, result).await?;
+    recorded.send().await;
+    Ok((StatusCode::CREATED, no_store(Json(pushed))))
 }
 
 pub(crate) async fn introspection(
