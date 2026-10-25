@@ -128,10 +128,12 @@ pub struct OidcRepresentation {
     #[serde(default)]
     pub headless_login: bool,
     pub frontchannel_logout_url: Option<Url>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub backchannel_logout: Option<BackchannelLogoutRepresentation>,
     /// `None`: the realm's lifespan.
     pub access_token_lifespan_seconds: Option<u64>,
     /// `None`: the realm's algorithm.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub signature_algorithm: Option<SigningAlgorithm>,
     /// `acr` values and the levels of authentication they stand for; empty: the realm's.
     pub acr_levels: AcrLevels,

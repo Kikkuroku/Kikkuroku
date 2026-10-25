@@ -386,8 +386,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Rich user queries: typed role (effective/direct), credential, federation, group-subtree and
       organization filters; `POST …/users/query` and `/count` with keyset cursors and strict
       limits (over-broad queries answer 400)
-- [ ] OpenAPI shaped for client generation: one error schema per endpoint, no `oneOf`/`anyOf`,
-      closed enums, explicit absent-vs-null, spec per enabled Cargo features
+- [x] OpenAPI shaped for client generation: one error schema per endpoint, no `anyOf` and
+      `oneOf` only for unions (with a `discriminator` when tagged by a member), closed enums,
+      explicit absent-vs-null, spec per enabled Cargo features
 
 ### M9 — Export / import
 
@@ -899,7 +900,9 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
 10. OpenAPI tooling (M8): `utoipa` vs `aide`. Decided: neither — `schemars` schemas (JSON
     Schema 2020-12 is OpenAPI 3.1's dialect) and a document built from the route table the
     router is built from, so the two cannot drift. The spec is not committed: the server serves
-    it, `cargo run -p kc-admin-api --example openapi` prints it, and releases attach it.
+    it, `cargo run -p kc-admin-api --example openapi` prints it, and releases attach it. Unions
+    stay `oneOf`, tagged ones with a `discriminator` and named variants, rather than being
+    flattened into objects of optional members, so generated clients keep their types.
 11. E-mail delivery (M11): send inside the request vs a transactional outbox drained by a job.
     Proposal: outbox — no mail for rolled-back work, retries, survives restarts.
 12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Decided: own

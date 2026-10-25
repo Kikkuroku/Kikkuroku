@@ -238,6 +238,39 @@ pub mod openapi {
         "Apply the change only while the resource is at one of these versions (ETag), else 412";
     /// Replaced by the document's URL in the Swagger UI page.
     pub const DOCUMENT_URL_MARKER: &str = "__DOCUMENT_URL__";
+    /// The responses every operation may answer with a problem on server errors.
+    pub const SERVER_ERRORS: &str = "5XX";
+}
+
+/// JSON Schema and OpenAPI keywords the document is shaped with.
+pub mod schema_keyword {
+    pub const ONE_OF: &str = "oneOf";
+    pub const ANY_OF: &str = "anyOf";
+    pub const ALL_OF: &str = "allOf";
+    pub const REF: &str = "$ref";
+    pub const CONST: &str = "const";
+    pub const ENUM: &str = "enum";
+    pub const TYPE: &str = "type";
+    pub const STRING: &str = "string";
+    pub const NULL: &str = "null";
+    pub const DESCRIPTION: &str = "description";
+    pub const PROPERTIES: &str = "properties";
+    pub const REQUIRED: &str = "required";
+    pub const DISCRIMINATOR: &str = "discriminator";
+    pub const PROPERTY_NAME: &str = "propertyName";
+    pub const MAPPING: &str = "mapping";
+    pub const COMPONENTS: &str = "components";
+    pub const SCHEMAS: &str = "schemas";
+    /// A parameter's location; parameters without `required: true` may be absent.
+    pub const IN: &str = "in";
+    pub const SCHEMA: &str = "schema";
+    pub const REFERENCE_PREFIX: &str = "#/components/schemas/";
+    /// Before each alternative's description in a closed enum's description.
+    pub const VALUE_BULLET: &str = "\n- `";
+    pub const VALUE_SEPARATOR: &str = "`: ";
+    pub const PARAGRAPH: &str = "\n\n";
+    /// Between the words of a tag value, e.g. `hardcoded_role`.
+    pub const WORD_SEPARATOR: char = '_';
 }
 
 /// OpenAPI tags grouping the operations of the admin API.

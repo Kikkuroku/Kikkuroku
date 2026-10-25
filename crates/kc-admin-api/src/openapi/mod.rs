@@ -2,6 +2,7 @@
 //! registered with. Schemas are JSON Schema 2020-12, OpenAPI 3.1's own dialect.
 
 mod model;
+mod shape;
 
 use std::collections::BTreeMap;
 
@@ -75,7 +76,7 @@ pub(crate) fn document(operations: &[api::Operation]) -> Value {
         },
         security: vec![BTreeMap::from([(openapi::BEARER, Vec::new())])],
     };
-    serde_json::to_value(document).expect("OpenAPI documents serialize")
+    shape::for_generators(serde_json::to_value(document).expect("OpenAPI documents serialize"))
 }
 
 fn with_operation(
@@ -151,19 +152,23 @@ fn described(
                 },
             )
         })
-        .chain([(
-            openapi::CLIENT_ERRORS.to_owned(),
-            Response {
-                description: openapi::PROBLEM_DESCRIPTION,
-                headers: BTreeMap::new(),
-                content: BTreeMap::from([(
-                    media_type::PROBLEM_JSON,
-                    MediaType {
-                        schema: problem.clone(),
+        .chain(
+            [openapi::CLIENT_ERRORS, openapi::SERVER_ERRORS].map(|errors| {
+                (
+                    errors.to_owned(),
+                    Response {
+                        description: openapi::PROBLEM_DESCRIPTION,
+                        headers: BTreeMap::new(),
+                        content: BTreeMap::from([(
+                            media_type::PROBLEM_JSON,
+                            MediaType {
+                                schema: problem.clone(),
+                            },
+                        )]),
                     },
-                )]),
-            },
-        )])
+                )
+            }),
+        )
         .collect();
     Operation {
         summary: doc.summary,
