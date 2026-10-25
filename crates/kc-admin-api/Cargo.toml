@@ -30,6 +30,7 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+data-encoding.workspace = true
 http-body-util.workspace = true
 kc-storage-memory.workspace = true
 tower.workspace = true

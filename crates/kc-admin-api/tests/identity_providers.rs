@@ -3,8 +3,8 @@ mod common;
 use axum::http::StatusCode;
 use common::{Harness, REALM, TENANT, admin_path};
 use kc_broker::vocabulary::preset::microsoft;
+use kc_model::IdentityProviderId;
 use kc_model::vocabulary::management::{self, role};
-use kc_model::{IdentityProviderId, ProviderClientAuthentication};
 use serde_json::{Value, json};
 
 const CORP: &str = "corp";
@@ -47,13 +47,11 @@ async fn stored_secret(harness: &Harness, id: &str) -> Option<String> {
         .unwrap()
         .unwrap();
     tx.rollback().await.unwrap();
-    match provider.config.client_authentication()?.clone() {
-        ProviderClientAuthentication::ClientSecretBasic { secret }
-        | ProviderClientAuthentication::ClientSecretPost { secret } => {
-            Some(secret.expose().to_owned())
-        }
-        ProviderClientAuthentication::PrivateKeyJwt { .. } => None,
-    }
+    provider
+        .config
+        .client_authentication()?
+        .secret()
+        .map(|secret| secret.expose().to_owned())
 }
 
 #[tokio::test]
@@ -521,5 +519,79 @@ async fn presets_take_their_parameters_and_refuse_others() {
     assert_eq!(
         created.body["config"]["endpoints"]["authorization"],
         DIRECTORY_AUTHORIZATION
+    );
+}
+
+const APPLE: &str = "apple";
+const SIGNED_CLIENT_SECRET: &str = "signed_client_secret";
+const TEAM: &str = "TEAM123456";
+const KEY_ID: &str = "KEY1234567";
+const PEM_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
+const PEM_END: &str = "-----END PRIVATE KEY-----";
+const LINE_BREAK: &str = "\n";
+const NOT_A_KEY: &str = "not a key";
+const FORM_POST: &str = "form_post";
+
+/// A PKCS #8 PEM of a fresh ES256 key, as Apple issues them.
+fn apple_key() -> String {
+    let realm = kc_model::TenantContext::new(kc_model::TenantId::generate())
+        .realm(kc_model::RealmId::generate());
+    let key = kc_crypto::generate_key(
+        kc_model::RealmKeyId::generate(),
+        realm,
+        kc_model::KeyAlgorithm::Es256,
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {
+        panic!("EC keys are PKCS #8")
+    };
+    let der = kc_crypto::from_base64url(der.expose()).unwrap();
+    [PEM_BEGIN, &data_encoding::BASE64.encode(&der), PEM_END].join(LINE_BREAK)
+}
+
+#[tokio::test]
+async fn apple_signs_its_client_secrets_with_a_key_it_issued() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let apple = |private_key: Option<&str>| {
+        let mut authentication =
+            json!({"method": SIGNED_CLIENT_SECRET, "issuer": TEAM, "keyId": KEY_ID});
+        if let Some(private_key) = private_key {
+            authentication["privateKey"] = json!(private_key);
+        }
+        json!({
+            "alias": APPLE,
+            "config": {"type": "preset", "preset": APPLE, "clientId": CLIENT_ID,
+                       "clientAuthentication": authentication},
+        })
+    };
+
+    let missing = harness.post(&providers(""), &admin, apple(None)).await;
+    assert_eq!(missing.fields(), ["config.clientAuthentication.privateKey"]);
+    let malformed = harness
+        .post(&providers(""), &admin, apple(Some(NOT_A_KEY)))
+        .await;
+    assert_eq!(
+        malformed.fields(),
+        ["config.clientAuthentication.privateKey"]
+    );
+    let key = apple_key();
+    let created = harness
+        .post(&providers(""), &admin, apple(Some(&key)))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["config"]["type"], "oidc");
+    assert_eq!(created.body["config"]["responseMode"], FORM_POST);
+    assert_eq!(created.body["config"]["pkce"], false);
+    assert_eq!(
+        created.body["config"]["clientAuthentication"],
+        json!({"method": SIGNED_CLIENT_SECRET, "issuer": TEAM, "keyId": KEY_ID}),
+        "the key is write-only"
+    );
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        stored_secret(&harness, &id).await.as_deref(),
+        Some(key.as_str())
     );
 }

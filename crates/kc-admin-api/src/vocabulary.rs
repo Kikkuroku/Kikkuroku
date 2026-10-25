@@ -130,6 +130,7 @@ pub mod field {
     pub const CONFIG: &str = "config";
     pub const ISSUER: &str = "issuer";
     pub const PRESET: &str = "preset";
+    pub const PRIVATE_KEY: &str = "privateKey";
     pub const PARAMETERS: &str = "parameters";
     pub const PROVIDER_SECRET: &str = "secret";
     pub const CLOCK_SKEW_SECONDS: &str = "clockSkewSeconds";

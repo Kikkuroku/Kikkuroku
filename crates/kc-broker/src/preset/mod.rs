@@ -10,7 +10,7 @@ use kc_model::{
     ClientIdentifier, IdentityProviderConfig, ProviderClientAuthentication, ProviderId, StringMap,
 };
 
-pub use self::builtin::{Facebook, GitHub, Microsoft, OidcIssuer};
+pub use self::builtin::{Apple, Facebook, GitHub, Microsoft, OidcIssuer};
 use crate::vocabulary::preset;
 
 /// The realm's client at a preset's provider.
@@ -70,7 +70,7 @@ impl Presets {
     /// The presets of the well-known providers this crate knows.
     #[expect(clippy::missing_panics_doc, reason = "built-in preset names are valid")]
     pub fn built_in() -> Self {
-        let presets: [(&str, Arc<dyn ProviderPreset>); 6] = [
+        let presets: [(&str, Arc<dyn ProviderPreset>); 7] = [
             (preset::GITHUB, Arc::new(GitHub)),
             (preset::GITLAB, Arc::new(OidcIssuer(preset::GITLAB_ISSUER))),
             (preset::GOOGLE, Arc::new(OidcIssuer(preset::GOOGLE_ISSUER))),
@@ -80,6 +80,7 @@ impl Presets {
             ),
             (preset::MICROSOFT, Arc::new(Microsoft)),
             (preset::FACEBOOK, Arc::new(Facebook)),
+            (preset::APPLE, Arc::new(Apple)),
         ];
         presets
             .into_iter()

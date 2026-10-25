@@ -72,6 +72,8 @@ pub enum FakeClientCheck {
     Secret(Secret),
     /// `private_key_jwt` with one of these keys.
     Keys(JwkSet),
+    /// A signed client secret issued by `issuer` with the key `key` (`signed_client_secret`).
+    SignedSecret { issuer: String, key: Jwk },
 }
 
 /// The fake provider; clones share it.
@@ -566,6 +568,25 @@ fn client_authenticated(idp: &Inner, headers: &HeaderMap, form: &BTreeMap<String
                         assertion.iss == idp.client_id
                             && assertion.sub == idp.client_id
                             && assertion.aud == token_endpoint
+                    })
+        }
+        FakeClientCheck::SignedSecret { issuer, key } => {
+            #[derive(Deserialize)]
+            struct Secret {
+                iss: String,
+                sub: String,
+                aud: String,
+            }
+            get(param::CLIENT_ID) == Some(idp.client_id.as_str())
+                && get(param::CLIENT_SECRET)
+                    .and_then(|secret| UnverifiedJws::parse(secret).ok())
+                    .filter(|jws| jws.header().kid == key.kid)
+                    .and_then(|jws| jws.verify(key).ok())
+                    .and_then(|payload| serde_json::from_slice::<Secret>(&payload).ok())
+                    .is_some_and(|secret| {
+                        secret.iss == *issuer
+                            && secret.sub == idp.client_id
+                            && secret.aud == idp.issuer
                     })
         }
     }

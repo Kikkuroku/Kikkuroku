@@ -25,6 +25,16 @@ pub(crate) mod jwk {
     pub(crate) const UNCOMPRESSED_POINT: u8 = 0x04;
 }
 
+/// PEM encapsulation boundaries (RFC 7468).
+pub(crate) mod pem {
+    /// Starts every boundary line.
+    pub(crate) const BOUNDARY: &str = "-----";
+    pub(crate) const BEGIN: &str = "BEGIN ";
+    pub(crate) const END: &str = "END ";
+    /// The label of PKCS #8 private keys.
+    pub(crate) const PRIVATE_KEY: &str = "PRIVATE KEY";
+}
+
 /// JWS header parameters and serialization (RFC 7515).
 pub(crate) mod jws {
     pub(crate) const CRITICAL: &str = "crit";

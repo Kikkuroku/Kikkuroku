@@ -2,14 +2,15 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use kc_broker::{PresetClient, PresetError, Presets};
+use kc_crypto::{SigningKey, pkcs8_from_pem};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::validation::{FieldPath, Refused, Rule, Validated, validated};
 use kc_model::{
     Alias, AuthenticationFlowId, ClaimPath, ClientIdentifier, CustomProvider, IdentityProvider,
-    IdentityProviderConfig, IdentityProviderId, Invalid, LoginVisibility, OAuth2Endpoints,
-    OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication,
-    ProviderEndpoints, ProviderId, ProviderLogout, RealmContext, ScopeName, Secret, StringMap,
-    SyncMode, UserClaims,
+    IdentityProviderConfig, IdentityProviderId, Invalid, KeyAlgorithm, LoginVisibility,
+    OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
+    ProviderClientAuthentication, ProviderEndpoints, ProviderId, ProviderLogout,
+    ProviderResponseMode, RealmContext, ScopeName, Secret, StringMap, SyncMode, UserClaims,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -67,8 +68,8 @@ pub enum ProviderConfigRepresentation<A = ProviderAuthenticationRepresentation> 
     /// back as the OpenID Connect or OAuth 2.0 configuration it stands for.
     #[serde(rename_all = "camelCase")]
     Preset {
-        /// `github`, `gitlab`, `google`, `linkedin`, `microsoft`, `facebook`, or a preset the
-        /// server's extensions add.
+        /// `github`, `gitlab`, `google`, `linkedin`, `microsoft`, `facebook`, `apple`, or a
+        /// preset the server's extensions add.
         preset: ProviderId,
         /// The realm's client id at the provider.
         client_id: ClientIdentifier,
@@ -191,6 +192,10 @@ pub struct OidcProviderRepresentation<A = ProviderAuthenticationRepresentation> 
     /// back-channel logouts are accepted either way.
     #[serde(default)]
     pub logout: ProviderLogout,
+    /// How the provider answers logins: `query`, or `form_post` (needed by Apple for names
+    /// and e-mail addresses).
+    #[serde(default)]
+    pub response_mode: ProviderResponseMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -222,6 +227,19 @@ pub enum ProviderAuthenticationRepresentation {
     },
     /// A client assertion signed with the realm's active key for `algorithm`.
     PrivateKeyJwt { algorithm: SignatureAlgorithm },
+    /// A client secret the realm signs (ES256) with a key the provider issued, as Sign in with
+    /// Apple wants it.
+    #[serde(rename_all = "camelCase")]
+    SignedClientSecret {
+        /// Who issues the secret, e.g. the Apple team id.
+        issuer: String,
+        /// The id of the key the provider issued.
+        key_id: String,
+        /// Write-only: the key as a PKCS #8 PEM; a provider keeping this method keeps its key
+        /// without one.
+        #[serde(default, skip_serializing)]
+        private_key: Option<String>,
+    },
 }
 
 impl From<&IdentityProvider> for IdentityProviderRepresentation {
@@ -260,6 +278,13 @@ impl From<&ProviderClientAuthentication> for ProviderAuthenticationRepresentatio
             ProviderClientAuthentication::PrivateKeyJwt { algorithm } => Self::PrivateKeyJwt {
                 algorithm: *algorithm,
             },
+            ProviderClientAuthentication::SignedClientSecret { issuer, key_id, .. } => {
+                Self::SignedClientSecret {
+                    issuer: issuer.clone(),
+                    key_id: key_id.clone(),
+                    private_key: None,
+                }
+            }
         }
     }
 }
@@ -291,6 +316,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     userinfo: oidc.userinfo,
                     clock_skew_seconds: oidc.clock_skew.as_secs(),
                     logout: oidc.logout,
+                    response_mode: oidc.response_mode,
                 }))
             }
             IdentityProviderConfig::OAuth2(oauth2) => {
@@ -331,6 +357,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     userinfo,
                     clock_skew_seconds,
                     logout,
+                    response_mode,
                 } = *oidc;
                 ProviderConfigRepresentation::Oidc(Box::new(OidcProviderRepresentation {
                     issuer,
@@ -342,6 +369,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     userinfo,
                     clock_skew_seconds,
                     logout,
+                    response_mode,
                 }))
             }
             Self::OAuth2(oauth2) => {
@@ -383,12 +411,11 @@ impl<A> ProviderConfigRepresentation<A> {
 impl OAuth2ProviderRepresentation {
     fn settings(
         self,
-        current_secret: Option<&Secret>,
+        current: Option<&ProviderClientAuthentication>,
         at: &FieldPath,
     ) -> Validated<OAuth2ProviderConfig> {
-        let client_authentication =
-            client_authentication(self.client_authentication, current_secret, at)
-                .map_err(|refused| vec![refused])?;
+        let client_authentication = client_authentication(self.client_authentication, current, at)
+            .map_err(|refused| vec![refused])?;
         Ok(OAuth2ProviderConfig {
             endpoints: OAuth2Endpoints {
                 authorization: self.endpoints.authorization,
@@ -404,32 +431,31 @@ impl OAuth2ProviderRepresentation {
     }
 }
 
-/// The secret `config` authenticates to its provider with, if any.
-fn secret_of(config: &IdentityProviderConfig) -> Option<Secret> {
-    match config.client_authentication()? {
-        ProviderClientAuthentication::ClientSecretBasic { secret }
-        | ProviderClientAuthentication::ClientSecretPost { secret } => Some(secret.clone()),
-        ProviderClientAuthentication::PrivateKeyJwt { .. } => None,
-    }
-}
-
-/// How the realm authenticates to its provider as `given` says, at `at`; a secret method without
-/// a secret keeps `current_secret`.
+/// How the realm authenticates to its provider as `given` says, at `at`; a method without its
+/// secret or key keeps the one of the `current` method of its kind.
 fn client_authentication(
     given: ProviderAuthenticationRepresentation,
-    current_secret: Option<&Secret>,
+    current: Option<&ProviderClientAuthentication>,
     at: &FieldPath,
 ) -> Result<ProviderClientAuthentication, Refused> {
-    let secret_at = at
-        .at(field::CLIENT_AUTHENTICATION)
-        .at(field::PROVIDER_SECRET);
-    let secret = |given: Option<String>| {
+    let at = at.at(field::CLIENT_AUTHENTICATION);
+    let kept = |given: Option<String>, current: Option<&Secret>, member: &str| {
         given
             .filter(|secret| !secret.is_empty())
             .map(Secret::new)
-            .or_else(|| current_secret.cloned())
-            .ok_or_else(|| Refused::new(secret_at.clone(), Invalid::Required))
+            .or_else(|| current.cloned())
+            .ok_or_else(|| Refused::new(at.at(member), Invalid::Required))
     };
+    let current_secret = current.and_then(|current| match current {
+        ProviderClientAuthentication::ClientSecretBasic { secret }
+        | ProviderClientAuthentication::ClientSecretPost { secret } => Some(secret),
+        _ => None,
+    });
+    let current_key = current.and_then(|current| match current {
+        ProviderClientAuthentication::SignedClientSecret { private_key, .. } => Some(private_key),
+        _ => None,
+    });
+    let secret = |given| kept(given, current_secret, field::PROVIDER_SECRET);
     match given {
         ProviderAuthenticationRepresentation::ClientSecretBasic { secret: given } => {
             secret(given).map(|secret| ProviderClientAuthentication::ClientSecretBasic { secret })
@@ -439,6 +465,28 @@ fn client_authentication(
         }
         ProviderAuthenticationRepresentation::PrivateKeyJwt { algorithm } => {
             Ok(ProviderClientAuthentication::PrivateKeyJwt { algorithm })
+        }
+        ProviderAuthenticationRepresentation::SignedClientSecret {
+            issuer,
+            key_id,
+            private_key,
+        } => {
+            let private_key = kept(private_key, current_key, field::PRIVATE_KEY)?;
+            pkcs8_from_pem(private_key.expose())
+                .and_then(|der| SigningKey::imported(key_id.as_str(), KeyAlgorithm::Es256, &der))
+                .map_err(|err| {
+                    Refused::new(
+                        at.at(field::PRIVATE_KEY),
+                        Invalid::Malformed {
+                            reason: err.to_string(),
+                        },
+                    )
+                })?;
+            Ok(ProviderClientAuthentication::SignedClientSecret {
+                issuer,
+                key_id,
+                private_key,
+            })
         }
     }
 }
@@ -460,23 +508,23 @@ impl IdentityProviderRepresentation {
     /// `base` with this representation applied; a secret method without a secret keeps the
     /// secret `base` holds. Whether the flows exist is left to the caller.
     pub fn apply(self, base: IdentityProvider, presets: &Presets) -> Validated<IdentityProvider> {
-        let secret = secret_of(&base.config);
-        self.built(secret.as_ref(), presets, |_| base)
+        let current = base.config.client_authentication().cloned();
+        self.built(current.as_ref(), presets, |_| base)
     }
 
     fn built(
         self,
-        current_secret: Option<&Secret>,
+        current: Option<&ProviderClientAuthentication>,
         presets: &Presets,
         base: impl FnOnce(IdentityProviderConfig) -> IdentityProvider,
     ) -> Validated<IdentityProvider> {
         let at = FieldPath::member(field::CONFIG);
         let config = match self.config {
             ProviderConfigRepresentation::Oidc(oidc) => oidc
-                .settings(current_secret, &at)
+                .settings(current, &at)
                 .map(IdentityProviderConfig::from)?,
             ProviderConfigRepresentation::OAuth2(oauth2) => oauth2
-                .settings(current_secret, &at)
+                .settings(current, &at)
                 .map(IdentityProviderConfig::from)?,
             ProviderConfigRepresentation::Preset {
                 preset,
@@ -484,8 +532,8 @@ impl IdentityProviderRepresentation {
                 client_authentication: given,
                 parameters,
             } => {
-                let authentication = client_authentication(given, current_secret, &at)
-                    .map_err(|refused| vec![refused])?;
+                let authentication =
+                    client_authentication(given, current, &at).map_err(|refused| vec![refused])?;
                 let client = PresetClient {
                     client_id,
                     authentication,
@@ -530,7 +578,7 @@ fn preset_refusal(at: &FieldPath, error: PresetError) -> Refused {
 impl OidcProviderRepresentation {
     fn settings(
         self,
-        current_secret: Option<&Secret>,
+        current: Option<&ProviderClientAuthentication>,
         at: &FieldPath,
     ) -> Validated<OidcProviderConfig> {
         let issuer = Url::parse(&self.issuer).err().map(|_| {
@@ -549,7 +597,7 @@ impl OidcProviderRepresentation {
                 max: broken.limit(),
             },
         );
-        let authentication = client_authentication(self.client_authentication, current_secret, at);
+        let authentication = client_authentication(self.client_authentication, current, at);
         let refusals = issuer
             .into_iter()
             .chain(skew)
@@ -575,6 +623,7 @@ impl OidcProviderRepresentation {
             userinfo: self.userinfo,
             clock_skew: Duration::from_secs(self.clock_skew_seconds),
             logout: self.logout,
+            response_mode: self.response_mode,
         });
         match config {
             Ok(config) => validated(config, refusals),

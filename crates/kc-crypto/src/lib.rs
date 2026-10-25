@@ -15,7 +15,7 @@ mod verifier;
 mod vocabulary;
 pub mod webauthn;
 
-pub use encoding::{base32, base64url, from_base32, from_base64, from_base64url};
+pub use encoding::{base32, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem};
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
 pub use jwk::{EcCurve, Jwk, JwkParams, JwkSet, OkpCurve};
 pub use jws::{JwsHeader, UnverifiedJws, VerificationKey, sign};

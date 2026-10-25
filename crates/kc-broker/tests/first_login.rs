@@ -348,3 +348,89 @@ async fn accounts_linked_to_another_identity_of_the_provider_are_refused() {
         LoggedIn::Failed(Failure::NotAuthenticated)
     );
 }
+
+const TEAM: &str = "TEAM123456";
+const KEY_ID: &str = "KEY1234567";
+const PEM_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
+const PEM_END: &str = "-----END PRIVATE KEY-----";
+const LINE_BREAK: &str = "\n";
+
+/// A provider-issued ES256 key: its PKCS #8 PEM, and its public JWK named `KEY_ID`.
+fn issued_key() -> (String, kc_crypto::Jwk) {
+    let realm = kc_model::TenantContext::new(kc_model::TenantId::generate())
+        .realm(kc_model::RealmId::generate());
+    let key = kc_crypto::generate_key(
+        kc_model::RealmKeyId::generate(),
+        realm,
+        kc_model::KeyAlgorithm::Es256,
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {
+        panic!("EC keys are PKCS #8")
+    };
+    let der = kc_crypto::from_base64url(der.expose()).unwrap();
+    let pem = [PEM_BEGIN, &data_encoding::BASE64.encode(&der), PEM_END].join(LINE_BREAK);
+    let jwk = kc_crypto::SigningKey::load(&key)
+        .unwrap()
+        .public_jwk()
+        .unwrap();
+    (
+        pem,
+        kc_crypto::Jwk {
+            kid: Some(KEY_ID.to_owned()),
+            ..jwk
+        },
+    )
+}
+
+#[tokio::test]
+async fn signed_client_secrets_reach_the_provider() {
+    let (pem, public) = issued_key();
+    let f = Fixture::with_check(
+        [jane()],
+        |provider| IdentityProvider {
+            config: OidcProviderConfig::new(
+                IDP,
+                CLIENT_ID.parse().unwrap(),
+                ProviderClientAuthentication::SignedClientSecret {
+                    issuer: TEAM.to_owned(),
+                    key_id: KEY_ID.to_owned(),
+                    private_key: kc_model::Secret::new(pem),
+                },
+            )
+            .into(),
+            ..provider
+        },
+        |_| FakeClientCheck::SignedSecret {
+            issuer: TEAM.to_owned(),
+            key: public,
+        },
+    )
+    .await;
+    assert_eq!(signed_in(f.log_in(SUBJECT).await).username.as_str(), JANE);
+}
+
+#[tokio::test]
+async fn form_post_providers_are_asked_for_it() {
+    let f = Fixture::new([jane()], |provider| IdentityProvider {
+        config: OidcProviderConfig {
+            response_mode: kc_model::ProviderResponseMode::FormPost,
+            ..OidcProviderConfig::new(
+                IDP,
+                CLIENT_ID.parse().unwrap(),
+                ProviderClientAuthentication::ClientSecretBasic {
+                    secret: kc_model::Secret::new(common::CLIENT_SECRET),
+                },
+            )
+        }
+        .into(),
+        ..provider
+    })
+    .await;
+    let (_, location) = f.start().await;
+    assert!(location.query_pairs().any(|(name, value)| {
+        name == kc_oidc::vocabulary::param::RESPONSE_MODE
+            && value == kc_oidc::vocabulary::response_mode::FORM_POST
+    }));
+}

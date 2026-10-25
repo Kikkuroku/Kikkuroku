@@ -165,3 +165,48 @@ fn key_ring_picks_signers_and_publishes_public_keys() {
     let published: Vec<String> = ring.jwks().keys.into_iter().filter_map(|k| k.kid).collect();
     assert_eq!(published, [rotated_out.kid, newest.kid, older.kid]);
 }
+
+const IMPORTED_KID: &str = "APPLEKEY01";
+const PEM_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
+const PEM_END: &str = "-----END PRIVATE KEY-----";
+const PEM_LINE: usize = 64;
+const PAYLOAD: &[u8] = b"{\"sub\":\"realm\"}";
+
+/// `der` as a PEM private key with lines of 64 characters.
+fn pem(der: &[u8]) -> String {
+    let base64 = data_encoding::BASE64.encode(der);
+    let lines = base64
+        .as_bytes()
+        .chunks(PEM_LINE)
+        .map(|line| String::from_utf8_lossy(line).into_owned());
+    [PEM_BEGIN.to_owned()]
+        .into_iter()
+        .chain(lines)
+        .chain([PEM_END.to_owned()])
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn imported_pem_keys_sign_under_their_own_id() {
+    let stored = key(KeyAlgorithm::Es256);
+    let kc_model::KeyMaterial::Pkcs8(der) = &stored.material else {
+        panic!("EC keys are PKCS #8")
+    };
+    let der = kc_crypto::from_base64url(der.expose()).unwrap();
+    let imported = SigningKey::imported(
+        IMPORTED_KID,
+        KeyAlgorithm::Es256,
+        &kc_crypto::pkcs8_from_pem(&pem(&der)).unwrap(),
+    )
+    .unwrap();
+    let token = sign(&JwsHeader::for_key(&imported), PAYLOAD, &imported).unwrap();
+    let parsed = UnverifiedJws::parse(&token).unwrap();
+    assert_eq!(parsed.header().kid.as_deref(), Some(IMPORTED_KID));
+    assert_eq!(
+        parsed.verify(&SigningKey::load(&stored).unwrap()).unwrap(),
+        PAYLOAD
+    );
+    assert!(kc_crypto::pkcs8_from_pem(PEM_BEGIN).is_err());
+    assert!(SigningKey::imported(IMPORTED_KID, KeyAlgorithm::Hs256, &der).is_err());
+}

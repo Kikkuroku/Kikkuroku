@@ -2,12 +2,12 @@ use std::collections::BTreeSet;
 
 use kc_model::{
     ClaimPath, IdentityProviderConfig, OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig,
-    ScopeName, StringMap, UserClaims,
+    ProviderResponseMode, ScopeName, StringMap, UserClaims,
 };
 use url::Url;
 
 use super::{PresetClient, PresetError, PresetParameter, ProviderPreset};
-use crate::vocabulary::preset::{facebook, github, microsoft};
+use crate::vocabulary::preset::{apple, facebook, github, microsoft};
 
 /// A provider speaking OpenID Connect, configured by its issuer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -20,6 +20,27 @@ impl ProviderPreset for OidcIssuer {
         _: &StringMap,
     ) -> Result<IdentityProviderConfig, PresetError> {
         Ok(OidcProviderConfig::new(self.0, client.client_id, client.authentication).into())
+    }
+}
+
+/// Sign in with Apple, over OpenID Connect with the answer posted back (`form_post`) and no
+/// PKCE. Apple wants a client secret signed with a key it issued (`signed_client_secret`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Apple;
+
+impl ProviderPreset for Apple {
+    fn configure(
+        &self,
+        client: PresetClient,
+        _: &StringMap,
+    ) -> Result<IdentityProviderConfig, PresetError> {
+        Ok(OidcProviderConfig {
+            scopes: scopes(&apple::SCOPES),
+            pkce: false,
+            response_mode: ProviderResponseMode::FormPost,
+            ..OidcProviderConfig::new(apple::ISSUER, client.client_id, client.authentication)
+        }
+        .into())
     }
 }
 
@@ -200,14 +221,18 @@ fn oauth2(
         endpoints,
         client_id: client.client_id,
         client_authentication: client.authentication,
-        scopes: scopes
-            .iter()
-            .map(|scope| ScopeName::parse(scope).expect("preset scopes are valid"))
-            .collect::<BTreeSet<_>>(),
+        scopes: self::scopes(scopes),
         pkce,
         claims,
     }
     .into()
+}
+
+fn scopes(scopes: &[&str]) -> BTreeSet<ScopeName> {
+    scopes
+        .iter()
+        .map(|scope| ScopeName::parse(scope).expect("preset scopes are valid"))
+        .collect()
 }
 
 fn url(url: &str) -> Url {
@@ -317,6 +342,16 @@ mod tests {
                 allowed: facebook::VERSION_FORMAT,
             })
         );
+    }
+
+    #[test]
+    fn apple_answers_by_form_post_without_pkce() {
+        let apple = configure(preset::APPLE, &[]).unwrap();
+        let oidc = apple.oidc().unwrap();
+        assert_eq!(oidc.issuer, apple::ISSUER);
+        assert_eq!(oidc.response_mode, ProviderResponseMode::FormPost);
+        assert!(!oidc.pkce);
+        assert_eq!(oidc.scopes, scopes(&apple::SCOPES));
     }
 
     #[test]
