@@ -16,6 +16,7 @@ kc-broker = { path = "crates/kc-broker" }
 kc-cache = { path = "crates/kc-cache" }
 kc-crypto = { path = "crates/kc-crypto" }
 kc-email = { path = "crates/kc-email" }
+kc-i18n = { path = "crates/kc-i18n" }
 kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }

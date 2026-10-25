@@ -1,8 +1,8 @@
 use kc_model::StringMap;
 
-use super::fill::fill;
 use crate::error::{EmailError, EmailErrorKind, EmailResult};
 use crate::vocabulary::event_message as key;
+use kc_i18n::fill;
 
 const MISSING_MESSAGE: &str = "no message ";
 

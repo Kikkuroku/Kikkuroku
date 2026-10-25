@@ -4,9 +4,9 @@ use std::time::Duration;
 use kc_model::StringMap;
 use kc_model::duration::{days, hours, minutes};
 
-use super::fill::fill;
 use crate::vocabulary::separator::PLURAL_CATEGORY;
 use crate::vocabulary::{locale, plural, time_period};
+use kc_i18n::fill;
 
 const MINUTE: Duration = minutes(1);
 /// Largest first.

@@ -2034,6 +2034,7 @@ dependencies = [
  "async-trait",
  "futures",
  "imbl",
+ "kc-i18n",
  "kc-model",
  "lettre",
  "minijinja",
@@ -2045,6 +2046,15 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "url",
+]
+
+[[package]]
+name = "kc-i18n"
+version = "0.1.0"
+dependencies = [
+ "kc-model",
+ "minijinja",
+ "serde_json",
 ]
 
 [[package]]
@@ -2208,6 +2218,7 @@ dependencies = [
  "kc-authn",
  "kc-core",
  "kc-crypto",
+ "kc-i18n",
  "kc-model",
  "minijinja",
  "qrcode",

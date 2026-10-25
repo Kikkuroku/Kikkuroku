@@ -3,7 +3,6 @@
 /// Templates of the built-in e-mails; those ending in [`HTML_EXTENSION`](template::HTML_EXTENSION)
 /// are HTML-escaped.
 pub mod template {
-    pub const HTML_EXTENSION: &str = ".html";
     pub const BASE: &str = "base.html";
 
     pub mod verify_email {
@@ -102,18 +101,9 @@ pub mod locale {
     pub const FALLBACK: &str = ENGLISH;
 }
 
-pub(crate) mod filter {
-    /// Replaces `{0}`, `{1}`, ... of a message with the filter's arguments.
-    pub(crate) const FILL: &str = "fill";
-}
-
 pub(crate) mod separator {
     /// Between the words of a header field.
     pub(crate) const WORD: &str = " ";
-    /// Between the language and the further subtags of a locale.
-    pub(crate) const LOCALE_SUBTAG: char = '-';
     /// Between a message key and its plural category.
     pub(crate) const PLURAL_CATEGORY: char = '.';
-    pub(crate) const PLACEHOLDER_OPEN: char = '{';
-    pub(crate) const PLACEHOLDER_CLOSE: char = '}';
 }

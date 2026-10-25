@@ -53,16 +53,6 @@ pub mod autocomplete {
     ];
 }
 
-pub(crate) mod filter {
-    /// Replaces `{0}`, `{1}`, ... of a message with the items of the filter's list argument.
-    pub(crate) const FILL: &str = "fill";
-}
-
-pub(crate) mod placeholder {
-    pub(crate) const OPEN: char = '{';
-    pub(crate) const CLOSE: char = '}';
-}
-
 /// Locales with a built-in message bundle.
 pub mod locale {
     pub const ENGLISH: &str = "en";
