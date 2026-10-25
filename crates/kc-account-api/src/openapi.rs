@@ -6,6 +6,7 @@ use schemars::{Schema, SchemaGenerator};
 use serde_json::{Map, Value};
 
 use crate::error::Problem;
+use crate::request::StepUp;
 use crate::role::AccountRole;
 use crate::state::AccountState;
 use crate::vocabulary::openapi;
@@ -13,10 +14,12 @@ use crate::vocabulary::openapi;
 /// Account routes and their operations.
 pub(crate) type Api = kc_openapi::Api<AccountState, Requirement>;
 
-/// What an operation requires of its caller: one of the `account` roles.
+/// What an operation requires of its caller: one of the `account` roles, and a step-up when
+/// it is sensitive.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Requirement {
     pub(crate) roles: &'static [AccountRole],
+    pub(crate) step_up: StepUp,
 }
 
 impl kc_openapi::Requirement for Requirement {
@@ -26,7 +29,12 @@ impl kc_openapi::Requirement for Requirement {
             .iter()
             .map(|role| Value::from(role.name()))
             .collect();
-        Map::from_iter([(openapi::REQUIRED_ROLES.to_owned(), Value::Array(roles))])
+        let step_up = (self.step_up == StepUp::Required)
+            .then(|| (openapi::STEP_UP.to_owned(), Value::Bool(true)));
+        [(openapi::REQUIRED_ROLES.to_owned(), Value::Array(roles))]
+            .into_iter()
+            .chain(step_up)
+            .collect()
     }
 }
 

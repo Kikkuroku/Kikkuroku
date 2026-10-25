@@ -1,4 +1,5 @@
 use axum::Json;
+use axum::http::StatusCode;
 use kc_core::{FieldError, ProfileContext, ProfileTarget, UserProfile, taken_identities};
 use kc_model::{EventKind, FieldPath, Realm, Refusals, Refused};
 use kc_openapi::{Doc, get};
@@ -8,7 +9,7 @@ use crate::error::AccountError;
 use crate::extract::Body;
 use crate::openapi::Api;
 use crate::representation::{AccountRepresentation, ProfileRepresentation};
-use crate::request::{AccountRequest, ManageAccount, ViewProfile};
+use crate::request::{AccountRequest, DeleteAccount, ManageAccount, ViewProfile};
 use crate::vocabulary::{EVENT_DETAIL_LIST_SEPARATOR, event_detail, field, tag};
 
 pub(super) fn routes() -> Api {
@@ -24,8 +25,23 @@ pub(super) fn routes() -> Api {
             Doc::new("Replace the profile")
                 .body::<ProfileRepresentation>()
                 .ok::<AccountRepresentation>(),
-        ),
+        )
+        .delete(delete, Doc::new("Delete the account").no_content()),
     )
+}
+
+/// Deletes the user with their credentials and sessions; the event keeps the username.
+async fn delete(request: AccountRequest<DeleteAccount>) -> Result<StatusCode, AccountError> {
+    let event = request
+        .event(EventKind::DeleteAccount)
+        .with_detail(event_detail::USERNAME, request.user.username.as_str());
+    request
+        .tx
+        .users()
+        .delete(request.realm.context(), request.user.id)
+        .await?;
+    request.commit([event]).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn read(

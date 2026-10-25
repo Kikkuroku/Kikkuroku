@@ -6,7 +6,7 @@ use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::HeaderMap;
 use axum::http::header::{AUTHORIZATION, HOST};
 use axum::http::request::Parts;
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, EventPublisher, effective_roles};
 use kc_model::vocabulary::account;
@@ -27,9 +27,18 @@ use crate::role::AccountRole;
 use crate::state::AccountState;
 use crate::vocabulary::param;
 
-/// What an operation needs: one of its roles.
+/// Whether an operation needs a recent and strong enough authentication, as the realm's
+/// account settings say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StepUp {
+    Never,
+    Required,
+}
+
+/// What an operation needs: one of its roles, and a step-up when it is sensitive.
 pub(crate) trait Permission: Send + Sync + 'static {
     const ROLES: &'static [AccountRole];
+    const STEP_UP: StepUp;
 }
 
 /// Reading the account.
@@ -38,6 +47,7 @@ pub(crate) struct ViewProfile;
 
 impl Permission for ViewProfile {
     const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount, AccountRole::ViewProfile];
+    const STEP_UP: StepUp = StepUp::Never;
 }
 
 /// Changing the account.
@@ -46,6 +56,16 @@ pub(crate) struct ManageAccount;
 
 impl Permission for ManageAccount {
     const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
+    const STEP_UP: StepUp = StepUp::Never;
+}
+
+/// Deleting the account.
+#[derive(Debug)]
+pub(crate) struct DeleteAccount;
+
+impl Permission for DeleteAccount {
+    const ROLES: &'static [AccountRole] = &[AccountRole::DeleteAccount];
+    const STEP_UP: StepUp = StepUp::Required;
 }
 
 /// A request of a user on their own account, carrying an active access token their realm
@@ -66,7 +86,10 @@ pub(crate) struct AccountRequest<P> {
 
 impl<P: Permission> Guard for AccountRequest<P> {
     type Requirement = Requirement;
-    const REQUIREMENT: Requirement = Requirement { roles: P::ROLES };
+    const REQUIREMENT: Requirement = Requirement {
+        roles: P::ROLES,
+        step_up: P::STEP_UP,
+    };
 }
 
 impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
@@ -121,6 +144,9 @@ impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
         let roles = account_roles(tx.as_ref(), &realm, &account, &token).await?;
         if !P::ROLES.iter().any(|role| roles.contains(role)) {
             return Err(AccountError::forbidden());
+        }
+        if P::STEP_UP == StepUp::Required {
+            stepped_up(&realm, &token, now)?;
         }
         let ip_address = parts
             .extensions
@@ -180,6 +206,30 @@ impl<P> AccountRequest<P> {
         tx.commit().await?;
         future::join_all(dispatches.into_iter().map(Dispatch::send)).await;
         Ok(())
+    }
+}
+
+/// Fails unless the token's session authenticated the user recently enough and, when the
+/// realm asks for a level, reached it within that time.
+fn stepped_up(realm: &Realm, token: &ActiveToken, now: Timestamp) -> Result<(), AccountError> {
+    let settings = &realm.account;
+    let max_age = settings.reauthentication;
+    let session = token.session.as_ref().map(|(session, _)| session);
+    let recent = session.is_some_and(|session| {
+        TimeDelta::from_std(max_age).is_ok_and(|max_age| now - session.authenticated_at <= max_age)
+    });
+    let leveled = settings.level.as_ref().is_none_or(|acr| {
+        realm.acr_levels.level_of(acr).is_some_and(|level| {
+            session.is_some_and(|session| session.assurance.levels.holds(level, max_age, now))
+        })
+    });
+    if recent && leveled {
+        Ok(())
+    } else {
+        Err(AccountError::insufficient_authentication(
+            max_age,
+            settings.level.as_ref(),
+        ))
     }
 }
 

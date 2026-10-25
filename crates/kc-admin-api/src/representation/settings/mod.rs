@@ -1,5 +1,6 @@
 //! Realm setting groups, each read and replaced as a whole.
 
+mod account;
 mod acr;
 mod brute_force;
 mod defaults;
@@ -20,6 +21,7 @@ use kc_storage::TenantTransaction;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub use self::account::AccountSettingsRepresentation;
 pub use self::acr::AcrLevelsRepresentation;
 pub use self::brute_force::{
     BackoffRepresentation, BruteForcePolicyRepresentation, BruteForceRepresentation,

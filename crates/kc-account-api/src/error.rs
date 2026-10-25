@@ -1,12 +1,13 @@
 use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
+use std::time::Duration;
 
 use axum::Json;
 use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kc_model::{Refusals, Refused};
+use kc_model::{AcrValue, Refusals, Refused};
 use kc_oidc::{OAuthError, OAuthErrorKind};
 use kc_storage::{ErrorKind, StorageError};
 use schemars::JsonSchema;
@@ -25,12 +26,21 @@ mod detail {
     pub(super) const VALIDATION: &str = "the request has invalid fields";
     pub(super) const RETRY: &str = "concurrent modification, retry";
     pub(super) const INTERNAL: &str = "internal error";
+    pub(super) const INSUFFICIENT_AUTHENTICATION: &str =
+        "the operation needs a more recent or stronger authentication";
 }
 
-/// `WWW-Authenticate` challenges (RFC 6750 section 3).
+/// `WWW-Authenticate` challenges (RFC 6750 section 3, RFC 9470 section 3).
 mod challenge {
     pub(super) const BEARER: &str = "Bearer";
     pub(super) const INVALID_TOKEN: &str = r#"Bearer error="invalid_token""#;
+    pub(super) const INSUFFICIENT_AUTHENTICATION: &str =
+        r#"Bearer error="insufficient_user_authentication""#;
+    pub(super) const MAX_AGE: &str = "max_age";
+    pub(super) const ACR_VALUES: &str = "acr_values";
+    pub(super) const PARAMETER_SEPARATOR: &str = ", ";
+    pub(super) const ASSIGNMENT: &str = "=";
+    pub(super) const QUOTE: &str = "\"";
 }
 
 /// A refused field as the problem lists it: its JSON path, the violation's message key, the
@@ -108,7 +118,7 @@ struct Repr {
     kind: AccountErrorKind,
     detail: Cow<'static, str>,
     errors: Refusals,
-    challenge: Option<&'static str>,
+    challenge: Option<Cow<'static, str>>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -163,15 +173,50 @@ impl AccountError {
 
     pub(crate) fn missing_token() -> Self {
         Self(Box::new(Repr {
-            challenge: Some(challenge::BEARER),
+            challenge: Some(challenge::BEARER.into()),
             ..*Self::new(AccountErrorKind::Unauthenticated, detail::MISSING_TOKEN).0
         }))
     }
 
     pub(crate) fn invalid_token() -> Self {
         Self(Box::new(Repr {
-            challenge: Some(challenge::INVALID_TOKEN),
+            challenge: Some(challenge::INVALID_TOKEN.into()),
             ..*Self::new(AccountErrorKind::Unauthenticated, detail::INVALID_TOKEN).0
+        }))
+    }
+
+    /// The token's session lacks an authentication at most `max_age` old reaching `acr`, so
+    /// the client has to obtain a new token after another login (RFC 9470).
+    pub(crate) fn insufficient_authentication(max_age: Duration, acr: Option<&AcrValue>) -> Self {
+        let quoted = |name: &str, value: &str| {
+            [
+                name,
+                challenge::ASSIGNMENT,
+                challenge::QUOTE,
+                value,
+                challenge::QUOTE,
+            ]
+            .concat()
+        };
+        let parameters = [Some(quoted(
+            challenge::MAX_AGE,
+            &max_age.as_secs().to_string(),
+        ))]
+        .into_iter()
+        .chain([acr.map(|acr| quoted(challenge::ACR_VALUES, acr.as_str()))])
+        .flatten();
+        let header = [challenge::INSUFFICIENT_AUTHENTICATION.to_owned()]
+            .into_iter()
+            .chain(parameters)
+            .collect::<Vec<_>>()
+            .join(challenge::PARAMETER_SEPARATOR);
+        Self(Box::new(Repr {
+            challenge: Some(header.into()),
+            ..*Self::new(
+                AccountErrorKind::Unauthenticated,
+                detail::INSUFFICIENT_AUTHENTICATION,
+            )
+            .0
         }))
     }
 
@@ -245,16 +290,15 @@ impl IntoResponse for AccountError {
             CONTENT_TYPE,
             HeaderValue::from_static(media_type::PROBLEM_JSON),
         );
-        match self.0.challenge {
-            Some(challenge) => (
-                status,
-                [
-                    content_type,
-                    (WWW_AUTHENTICATE, HeaderValue::from_static(challenge)),
-                ],
-                body,
-            )
-                .into_response(),
+        match self
+            .0
+            .challenge
+            .as_deref()
+            .and_then(|challenge| HeaderValue::from_str(challenge).ok())
+        {
+            Some(challenge) => {
+                (status, [content_type, (WWW_AUTHENTICATE, challenge)], body).into_response()
+            }
             None => (status, [content_type], body).into_response(),
         }
     }
