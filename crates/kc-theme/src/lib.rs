@@ -1,21 +1,20 @@
-mod fill;
 mod model;
 pub mod vocabulary;
 
-use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
 use kc_authn::{Message, Page};
+use kc_i18n::{Catalog, Escaping, Undefined, environment};
 use kc_model::realm::RememberMe;
 use kc_model::{Locale, Realm, StringMap};
 use minijinja::value::Serde;
-use minijinja::{AutoEscape, Environment, Value, context};
+use minijinja::{Environment, Value, context};
 use serde::Serialize;
 use url::Url;
 
 use crate::model::PageModel;
-use crate::vocabulary::{filter, locale, template};
+use crate::vocabulary::{locale, template};
 
 /// Submits the form post response.
 pub const FORM_POST_SCRIPT: &str = "document.forms[0].submit()";
@@ -143,7 +142,7 @@ pub trait PageRenderer: Send + Sync {
 /// The built-in theme: minijinja templates with HTML auto-escaping and JSON message bundles.
 pub struct Theme {
     env: Environment<'static>,
-    bundles: BTreeMap<&'static str, StringMap>,
+    catalog: Catalog,
 }
 
 #[derive(Debug)]
@@ -293,47 +292,13 @@ const BUNDLES: [(&str, &str); 2] = [
 impl Theme {
     /// The templates and bundles compiled into the binary.
     pub fn built_in() -> Result<Self, ThemeError> {
-        let env = TEMPLATES
-            .iter()
-            .try_fold(html_escaped(Environment::new()), |env, (name, source)| {
-                with_template(env, name, source)
-            })
-            .map_err(|err| ThemeError(Box::new(err)))?;
-        let bundles = BUNDLES
-            .iter()
-            .map(|(locale, json)| {
-                serde_json::from_str(json)
-                    .map(|bundle| (*locale, bundle))
-                    .map_err(|err| ThemeError(Box::new(err)))
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(Self { env, bundles })
+        Ok(Self {
+            env: environment(&TEMPLATES, Escaping::All, Undefined::Lenient)
+                .map_err(|err| ThemeError(Box::new(err)))?,
+            catalog: Catalog::from_json(&BUNDLES, locale::FALLBACK)
+                .map_err(|err| ThemeError(Box::new(err)))?,
+        })
     }
-
-    /// The fallback bundle overlaid with the bundle of `locale` and then the realm's texts.
-    fn messages(&self, requested: &Locale, texts: &StringMap) -> StringMap {
-        let bundle = |name: &str| self.bundles.get(name).into_iter().flatten();
-        bundle(locale::FALLBACK)
-            .chain(bundle(requested.as_str()))
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .chain(texts.clone())
-            .collect()
-    }
-}
-
-/// `env` escaping every template as HTML and knowing the `fill` filter.
-fn html_escaped(mut env: Environment<'static>) -> Environment<'static> {
-    env.set_auto_escape_callback(|_| AutoEscape::Html);
-    env.add_filter(filter::FILL, fill::filter);
-    env
-}
-
-fn with_template(
-    mut env: Environment<'static>,
-    name: &'static str,
-    source: &'static str,
-) -> Result<Environment<'static>, minijinja::Error> {
-    env.add_template(name, source).map(|()| env)
 }
 
 impl PageRenderer for Theme {
@@ -343,7 +308,7 @@ impl PageRenderer for Theme {
         audience: Audience<'_>,
         nonce: &str,
     ) -> Result<String, ThemeError> {
-        let messages = self.messages(audience.locale, audience.texts);
+        let messages = self.catalog.messages(audience.locale, audience.texts);
         let (name, page, action) = layout(view, &messages);
         let (links, token) = match view {
             View::Flow { links, token, .. } => (links, Some(token)),
@@ -378,7 +343,7 @@ impl PageRenderer for Theme {
     }
 
     fn locales(&self) -> Vec<&str> {
-        self.bundles.keys().copied().collect()
+        self.catalog.locales()
     }
 }
 
@@ -504,7 +469,7 @@ fn template_of(page: &Page) -> &'static str {
 impl fmt::Debug for Theme {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Theme")
-            .field("locales", &self.bundles.keys().collect::<Vec<_>>())
+            .field("locales", &self.catalog.locales())
             .finish_non_exhaustive()
     }
 }

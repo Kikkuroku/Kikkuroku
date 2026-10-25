@@ -13,6 +13,7 @@ testkit = ["dep:arc-swap", "dep:imbl"]
 arc-swap = { workspace = true, optional = true }
 async-trait.workspace = true
 imbl = { workspace = true, optional = true }
+kc-i18n.workspace = true
 kc-model.workspace = true
 lettre.workspace = true
 minijinja.workspace = true

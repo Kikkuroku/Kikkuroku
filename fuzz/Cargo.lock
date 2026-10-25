@@ -983,6 +983,7 @@ name = "kc-email"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kc-i18n",
  "kc-model",
  "lettre",
  "minijinja",
@@ -1012,6 +1013,15 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "kc-i18n"
+version = "0.1.0"
+dependencies = [
+ "kc-model",
+ "minijinja",
+ "serde_json",
 ]
 
 [[package]]

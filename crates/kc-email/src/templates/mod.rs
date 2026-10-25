@@ -1,18 +1,17 @@
 mod event;
-mod fill;
 mod lifespan;
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::time::Duration;
 
+use kc_i18n::{Catalog, Escaping, Undefined, environment, language};
 use kc_model::{Locale, Realm, StringMap};
-use minijinja::{AutoEscape, Environment, UndefinedBehavior, Value, context};
+use minijinja::{Environment, Value, context};
 use url::Url;
 
 use crate::error::{EmailError, EmailErrorKind, EmailResult};
 use crate::message::{Content, HeaderText};
-use crate::vocabulary::{filter, locale, separator, template};
+use crate::vocabulary::{locale, template};
 
 pub use self::event::EventNotice;
 
@@ -82,7 +81,7 @@ pub trait EmailRenderer: Send + Sync {
 /// HTML bodies are auto-escaped; subjects and text bodies are plain text.
 pub struct EmailTemplates {
     env: Environment<'static>,
-    bundles: BTreeMap<&'static str, StringMap>,
+    catalog: Catalog,
 }
 
 /// The templates of one notice.
@@ -346,33 +345,11 @@ impl Notice<'_> {
 impl EmailTemplates {
     /// The templates and bundles compiled into the binary.
     pub fn built_in() -> EmailResult<Self> {
-        let env = TEMPLATES
-            .iter()
-            .try_fold(configured(Environment::new()), |env, (name, source)| {
-                with_template(env, name, source)
-            })
-            .map_err(template_error)?;
-        let bundles = BUNDLES
-            .iter()
-            .map(|(locale, json)| {
-                serde_json::from_str(json)
-                    .map(|bundle| (*locale, bundle))
-                    .map_err(template_error)
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(Self { env, bundles })
-    }
-
-    /// The fallback bundle overlaid with the bundles of the language and of the full locale,
-    /// and then the realm's texts.
-    fn messages(&self, requested: &Locale, texts: &StringMap) -> StringMap {
-        let bundle = |name: &str| self.bundles.get(name).into_iter().flatten();
-        bundle(locale::FALLBACK)
-            .chain(bundle(language(requested)))
-            .chain(bundle(requested.as_str()))
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .chain(texts.clone())
-            .collect()
+        Ok(Self {
+            env: environment(&TEMPLATES, Escaping::HtmlFiles, Undefined::Strict)
+                .map_err(template_error)?,
+            catalog: Catalog::from_json(&BUNDLES, locale::FALLBACK).map_err(template_error)?,
+        })
     }
 
     fn render_template(&self, name: &str, context: &Value) -> EmailResult<String> {
@@ -385,7 +362,7 @@ impl EmailTemplates {
 
 impl EmailRenderer for EmailTemplates {
     fn render(&self, notice: Notice<'_>, audience: Audience<'_>) -> EmailResult<Content> {
-        let messages = self.messages(audience.locale, audience.texts);
+        let messages = self.catalog.messages(audience.locale, audience.texts);
         let expiration = notice
             .lifespan()
             .map(|lifespan| lifespan::describe(lifespan, language(audience.locale), &messages));
@@ -422,46 +399,16 @@ impl EmailRenderer for EmailTemplates {
     }
 
     fn locales(&self) -> Vec<&str> {
-        self.bundles.keys().copied().collect()
+        self.catalog.locales()
     }
 }
 
 impl fmt::Debug for EmailTemplates {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EmailTemplates")
-            .field("locales", &self.bundles.keys().collect::<Vec<_>>())
+            .field("locales", &self.catalog.locales())
             .finish_non_exhaustive()
     }
-}
-
-/// `env` escaping HTML templates, failing on undefined values and knowing the `fill` filter.
-fn configured(mut env: Environment<'static>) -> Environment<'static> {
-    env.set_auto_escape_callback(|name| {
-        if name.ends_with(template::HTML_EXTENSION) {
-            AutoEscape::Html
-        } else {
-            AutoEscape::None
-        }
-    });
-    env.set_undefined_behavior(UndefinedBehavior::Strict);
-    env.add_filter(filter::FILL, fill::filter);
-    env
-}
-
-fn with_template(
-    mut env: Environment<'static>,
-    name: &'static str,
-    source: &'static str,
-) -> Result<Environment<'static>, minijinja::Error> {
-    env.add_template(name, source).map(|()| env)
-}
-
-fn language(locale: &Locale) -> &str {
-    locale
-        .as_str()
-        .split(separator::LOCALE_SUBTAG)
-        .next()
-        .unwrap_or_default()
 }
 
 fn template_error(err: impl std::error::Error + Send + Sync + 'static) -> EmailError {

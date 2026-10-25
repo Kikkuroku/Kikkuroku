@@ -29,6 +29,13 @@ Decisions:
   server. The `EHLO` name is the address literal `[127.0.0.1]` (no host name lookup).
 - Bundles overlay as fallback (`en`) → language (`pl` for `pl-PL`) → full locale → realm texts.
   Missing keys fail rendering (strict undefined) instead of producing empty text.
+- The e-mails and the login theme share `kc-i18n`:
+  - `Catalog`: bundles by locale, overlaid as above;
+  - `fill`: `{0}` placeholders in one pass. The template filter takes its arguments one by
+    one or as one list;
+  - `environment`: minijinja with the `fill` filter. E-mails escape `.html` templates only and
+    are strict about undefined values; pages escape every template and are lenient.
+  - Each crate keeps its own templates and bundles, as Keycloak's `email` and `login` themes do.
 - `RecordingSender` (feature `testkit`) records e-mails for tests of code that sends them; it is
   also a `SenderSource`, so a server can send every realm's e-mails to it. `FailingSender`
   fails every e-mail with one error kind.
@@ -256,7 +263,7 @@ execute-actions and verification e-mails and test the mail settings through the 
 invitations; see [m8-admin-api.md](m8-admin-api.md)); the execute-actions e-mail lists the
 actions by their names.
 
-Not done yet: templates shared with the login theme, `XOAUTH2` against a real server (Mailpit
+Not done yet: `XOAUTH2` against a real server (Mailpit
 offers `PLAIN`, `LOGIN` and `CRAM-MD5` only), a single
 runner for the outbox job across instances (claims keep e-mails from going out twice, but every
 instance polls).

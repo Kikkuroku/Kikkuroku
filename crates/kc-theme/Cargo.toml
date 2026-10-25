@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 kc-authn.workspace = true
 kc-core.workspace = true
+kc-i18n.workspace = true
 kc-model.workspace = true
 minijinja.workspace = true
 qrcode.workspace = true

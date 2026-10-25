@@ -37,7 +37,8 @@ server-rendered pages in M7.
 | `kc-model` / `kc-storage` / `kc-core` | Sessions, single-use entries, login failures, brute force, events (no separate crates) | M5 ✅ |
 | `kc-oidc` | OAuth 2.1 / OIDC: scopes, claims, tokens, client authentication, grants, endpoints | M6 ✅ |
 | `kc-authn` | Flow engine, authenticators, required actions | M7 |
-| `kc-theme` | Page and e-mail templates, message catalogs, locale resolution | M7 |
+| `kc-theme` | Login page templates and their message bundles | M7 |
+| `kc-i18n` | Message catalogs and the template engine pages and e-mails share | M11 |
 | `kc-admin-api` | Admin REST API (own JSON), tenant admin API, OpenAPI | M8 |
 | `kc-authz` | Policy core: admin permissions, later Authorization Services | M8, M20 |
 | `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 |
@@ -458,7 +459,7 @@ Needs: M7; M8 for admin-triggered e-mails.
 - [x] `EmailSender` port; SMTP adapter on `lettre` (tokio, rustls): TLS modes from
       `SmtpEncryption`, timeouts, test-connection operation
 - [x] Outbox job: back-off, attempt limit, failure event, per-tenant concurrency limit
-- [ ] E-mail templates (HTML + text) per kind, user locale, shared engine and catalogs with M7
+- [x] E-mail templates (HTML + text) per kind, user locale, shared engine and catalogs with M7
 - [x] `ActionTokenHandler` trait + registry; handlers resume or start an authentication session
       (`ActionKind` + `ActionTokens`)
 - [x] `verify-email` required action: send, throttled resend, verify; `SendVerifyEmail`,

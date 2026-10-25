@@ -1,0 +1,15 @@
+[package]
+name = "kc-i18n"
+description = "Message catalogs and the template engine the login pages and e-mails share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kc-model.workspace = true
+minijinja.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
