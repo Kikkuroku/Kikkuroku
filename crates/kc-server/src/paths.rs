@@ -46,6 +46,9 @@ pub(crate) mod oidc {
     pub(crate) const LOGOUT: &str = "/logout";
 }
 
+/// Relative to a realm: below it, the routes of extensions.
+pub(crate) const EXTENSIONS: &str = "/ext";
+
 /// Relative to a realm: where users enter the code a device shows.
 pub(crate) const DEVICE: &str = "/device";
 

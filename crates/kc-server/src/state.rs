@@ -2,7 +2,9 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_authn::{FlowEngine, RequiredActions, builtin};
-use kc_broker::{Broker, Connectors, OAuth2Connector, OidcConnector, with_first_login_steps};
+use kc_broker::{
+    Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, with_first_login_steps,
+};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders};
 use kc_login::LoginService;
 use kc_model::{Realm, Tenant, TenantAddress};
@@ -16,6 +18,7 @@ use kc_theme::{PageRenderer, Theme};
 use crate::backchannel::HttpBackchannelNotifier;
 use crate::config::{BrokeringConfig, ServerConfig};
 use crate::error::ApiError;
+use crate::extension::Extensions;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
 use crate::provider_http::ProviderHttp;
@@ -28,6 +31,7 @@ pub struct AppState {
     store: Arc<dyn Store>,
     config: Arc<ServerConfig>,
     oidc: Arc<OidcServices>,
+    extensions: Arc<Extensions>,
 }
 
 /// The pluggable parts of the OpenID Connect endpoints.
@@ -71,32 +75,48 @@ impl OidcServices {
     /// The defaults, with remote client JWK Sets fetched, logout tokens sent and identity
     /// providers reached over HTTP when configured.
     pub fn for_config(config: &ServerConfig) -> reqwest::Result<Self> {
+        Self::extended(config, &Extensions::default())
+    }
+
+    /// [`OidcServices::for_config`] with what `extensions` add: flow steps, required actions,
+    /// protocol and identity provider mappers, connectors and event listeners.
+    pub fn extended(config: &ServerConfig, extensions: &Extensions) -> reqwest::Result<Self> {
         let jwks = config.client_jwks.clone().map(HttpJwks::new).transpose()?;
         let backchannel = config
             .backchannel_logout
             .clone()
             .map(HttpBackchannelNotifier::new)
             .transpose()?;
-        let broker = config.brokering.as_ref().map(broker).transpose()?;
+        let broker = config
+            .brokering
+            .as_ref()
+            .map(|brokering| broker(brokering, extensions))
+            .transpose()?;
         let defaults = Self::default();
+        let login = LoginService::new(
+            FlowEngine::new(extensions.registry(with_first_login_steps(builtin::built_in()))),
+            extensions.required_actions(RequiredActions::built_in()),
+        )
+        .with_events(extensions.events());
         Ok(Self {
+            mappers: extensions.protocol_mappers(defaults.mappers.clone()),
             jwks: jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote)),
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
-            login: broker.map_or(defaults.login.clone(), |broker| {
-                defaults.login.clone().with_broker(broker)
-            }),
+            login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
             ..defaults
         })
     }
 }
 
-/// Identity providers over HTTP, their keys cached like clients' keys.
-fn broker(config: &BrokeringConfig) -> reqwest::Result<Broker> {
+/// Identity providers over HTTP, their keys cached like clients' keys, with the extensions'
+/// connectors and mappers.
+fn broker(config: &BrokeringConfig, extensions: &Extensions) -> reqwest::Result<Broker> {
     let http = Arc::new(ProviderHttp::new(config.clone())?);
     let oidc = OidcConnector::new(http.clone(), Arc::new(HttpJwks::new(config.jwks())?));
     let connectors =
         Connectors::new(Arc::new(oidc)).with_oauth2(Arc::new(OAuth2Connector::new(http)));
-    Ok(Broker::new(connectors))
+    Ok(Broker::new(extensions.connectors(connectors))
+        .with_mappers(extensions.idp_mappers(IdpMappers::default())))
 }
 
 impl AppState {
@@ -105,7 +125,23 @@ impl AppState {
             store,
             config: Arc::new(config),
             oidc: Arc::new(OidcServices::default()),
+            extensions: Arc::new(Extensions::default()),
         }
+    }
+
+    /// The state with what `extensions` add that the OpenID Connect services do not hold:
+    /// presets, the admin authorizer and event listeners of the admin API, and realm routes.
+    /// Build the services with [`OidcServices::extended`] from the same extensions.
+    #[must_use]
+    pub fn with_extensions(self, extensions: Extensions) -> Self {
+        Self {
+            extensions: Arc::new(extensions),
+            ..self
+        }
+    }
+
+    pub fn extensions(&self) -> &Extensions {
+        &self.extensions
     }
 
     #[must_use]

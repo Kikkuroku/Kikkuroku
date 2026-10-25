@@ -1,9 +1,11 @@
 mod admin;
 mod backchannel;
 pub mod bootstrap;
+pub mod cli;
 pub mod config;
 mod context;
 mod error;
+pub mod extension;
 mod invitations;
 pub mod jobs;
 mod jwks;
@@ -35,6 +37,9 @@ use tower_http::trace::TraceLayer;
 pub use crate::backchannel::HttpBackchannelNotifier;
 pub use crate::config::ServerConfig;
 use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
+pub use crate::context::{RealmBearer, RealmRequest};
+pub use crate::error::ApiError;
+pub use crate::extension::{Extension, ExtensionConfig, ExtensionError, Extensions};
 use crate::jobs::FollowsInvalidations;
 pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
@@ -186,6 +191,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
                 .post(oidc::user_info)
                 .options(cors::preflight),
         )
+        .merge(state.extensions().realm_routes())
         .merge(admin::routes(state))
 }
 

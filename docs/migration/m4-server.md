@@ -10,6 +10,8 @@
 | `KC_BOOTSTRAP_ADMIN_USERNAME/PASSWORD` | `KC_BOOTSTRAP__ADMIN_USERNAME/PASSWORD`, idempotent |
 | `/health/live`, `/health/ready` on the management port | same paths on the management listener since M10 ([m10-observability.md](m10-observability.md)) |
 | Scheduled tasks (`ClearExpiredEvents`, ...) | `jobs::spawn_purge` over all tenants, stops on shutdown |
+| SPIs, `ProviderFactory` jars in `providers/`, `kc.sh build`, `spi-<spi>-<provider>-<option>` options | compiled-in extensions: a binary of its own calls `kc_server::cli::main(&[Box::new(MyExtension)])` (the stock binary passes none). An `Extension` names itself and its configuration section (`[extensions.<name>]`, `KC_EXTENSIONS__<NAME>__<KEY>`, read with `ExtensionConfig::parse`) and adds to `Extensions`: flow steps, required actions, protocol and IdP mappers, IdP connectors, presets, event listeners, an admin authorizer and realm routes. A section naming no extension, or one its extension cannot read, stops the server. A provider of a built-in one's id replaces it |
+| `RealmResourceProvider` at `/realms/{realm}/{provider-id}` | `Extensions::with_realm_route(path, route)` at `…/realms/{realm}/ext/{path}`, answered at every host of the tenant; handlers take `RealmRequest` (tenant, realm, transaction to commit or roll back) or `RealmBearer` (that and an active access token of the realm, else 401), and answer `ApiError` (storage, crypto and OAuth errors convert into it) |
 
 Notes:
 
