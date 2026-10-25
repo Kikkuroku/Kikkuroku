@@ -31,7 +31,7 @@
   it is redirected to the post-logout redirect URI (with `state`), else shown the logged-out
   page.
 - The front-channel page loads every client's logout URL in a hidden iframe and links to the
-  post-logout redirect URI; a fixed script, allowed by its CSP hash, follows the link once the
+  post-logout redirect URI; a fixed script, allowed by the page's CSP nonce, follows the link once the
   iframes loaded, and without JavaScript the user follows it. Without a redirect URI the page
   says the user is logged out. The realm's Content Security Policy gets the iframes' origins in
   its `frame-src` directive (added when missing, replacing `'none'`), like Keycloak's

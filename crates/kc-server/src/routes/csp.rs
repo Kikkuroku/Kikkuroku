@@ -7,18 +7,34 @@ use axum::http::{HeaderName, HeaderValue};
 
 mod directive {
     pub(super) const SCRIPT_SRC: &str = "script-src";
+    pub(super) const STYLE_SRC: &str = "style-src";
+    pub(super) const OBJECT_SRC: &str = "object-src";
+    pub(super) const BASE_URI: &str = "base-uri";
     pub(super) const FRAME_SRC: &str = "frame-src";
 }
 
 /// The source expression that allows nothing; it cannot be combined with other sources.
 const NONE: &str = "'none'";
+/// Starts the source expression allowing the inline scripts and styles carrying a nonce.
+const NONCE_SOURCE: &str = "'nonce-";
+const QUOTE: &str = "'";
 const DIRECTIVE_END: char = ';';
 const DIRECTIVE_SEPARATOR: &str = "; ";
 const SOURCE_SEPARATOR: &str = " ";
 
-/// A policy allowing only the script whose CSP hash expression is `hash`.
-pub(crate) fn script_policy(hash: &str) -> Option<(HeaderName, HeaderValue)> {
-    HeaderValue::from_str(&[directive::SCRIPT_SRC, hash].join(SOURCE_SEPARATOR))
+/// The policy every page gets besides the realm's: only the scripts and styles carrying
+/// `nonce` run, no plugins load, and no `<base>` redirects relative URLs.
+pub(crate) fn page_policy(nonce: &str) -> Option<(HeaderName, HeaderValue)> {
+    let allowed = [NONCE_SOURCE, nonce, QUOTE].concat();
+    let policy = [
+        (directive::SCRIPT_SRC, allowed.as_str()),
+        (directive::STYLE_SRC, allowed.as_str()),
+        (directive::OBJECT_SRC, NONE),
+        (directive::BASE_URI, NONE),
+    ]
+    .map(|(name, source)| [name, source].join(SOURCE_SEPARATOR))
+    .join(DIRECTIVE_SEPARATOR);
+    HeaderValue::from_str(&policy)
         .ok()
         .map(|policy| (CONTENT_SECURITY_POLICY, policy))
 }
@@ -63,6 +79,17 @@ pub(crate) fn allow_frames(policy: &str, sources: &BTreeSet<String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NONCE: &str = "n0nce";
+    const PAGE_POLICY: &str =
+        "script-src 'nonce-n0nce'; style-src 'nonce-n0nce'; object-src 'none'; base-uri 'none'";
+
+    #[test]
+    fn pages_allow_only_their_own_inline_scripts_and_styles() {
+        let (name, policy) = page_policy(NONCE).unwrap();
+        assert_eq!(name, CONTENT_SECURITY_POLICY);
+        assert_eq!(policy, PAGE_POLICY);
+    }
 
     fn sources() -> BTreeSet<String> {
         BTreeSet::from([

@@ -9,5 +9,5 @@
 <button type="submit" autofocus>{% if page.passkey %}{{ msg.passkeyDoAuthenticate }}{% else %}{{ msg.securityKeyDoAuthenticate }}{% endif %}</button>
 </form>
 <noscript><p class="alert">{{ msg.webauthnNeedsScript }}</p></noscript>
-<script>{{ webauthn_script | safe }}</script>
+<script nonce="{{ nonce }}">{{ webauthn_script | safe }}</script>
 {% endblock %}

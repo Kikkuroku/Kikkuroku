@@ -30,6 +30,7 @@ const CONFIRM: &str = "/t/acme/realms/main/login-actions/logout";
 const ISSUER: &str = "http://localhost:8080/t/acme/realms/main";
 const ORIGIN: &str = "http://localhost:8080";
 const REDIRECT_URI: &str = "https://app.example/cb";
+const SCRIPT_SRC_NONCE: &str = "script-src 'nonce-";
 const LOGGED_OUT: &str = "https://app.example/logged-out";
 const FRONTCHANNEL_URL: &str = "https://web.example/frontchannel-logout";
 const STATE: &str = "af0ifjsldkj";
@@ -400,7 +401,7 @@ async fn frontchannel_clients_are_loaded_in_iframes_before_the_redirect() {
     assert!(
         policies
             .iter()
-            .any(|policy| policy.contains(kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT_HASH))
+            .any(|policy| policy.contains(SCRIPT_SRC_NONCE))
     );
 }
 

@@ -17,28 +17,16 @@ use url::Url;
 use crate::model::PageModel;
 use crate::vocabulary::{filter, locale, template};
 
-/// The only script of the built-in theme: submits the form post response. Pages that embed it
-/// need `script-src` to allow [`FORM_POST_SCRIPT_HASH`].
+/// Submits the form post response.
 pub const FORM_POST_SCRIPT: &str = "document.forms[0].submit()";
 
-/// The CSP source expression of [`FORM_POST_SCRIPT`]'s SHA-256 hash.
-pub const FORM_POST_SCRIPT_HASH: &str = "'sha256-ePniVEkSivX/c7XWBGafqh8tSpiRrKiqYeqbG7N1TOE='";
-
-/// Follows the front-channel logout page's continue link once its iframes loaded. Pages that
-/// embed it need `script-src` to allow [`FRONTCHANNEL_LOGOUT_SCRIPT_HASH`].
+/// Follows the front-channel logout page's continue link once its iframes loaded.
 pub const FRONTCHANNEL_LOGOUT_SCRIPT: &str =
     "onload=function(){location.replace(document.links.next.href)}";
 
-/// The CSP source expression of [`FRONTCHANNEL_LOGOUT_SCRIPT`]'s SHA-256 hash.
-pub const FRONTCHANNEL_LOGOUT_SCRIPT_HASH: &str =
-    "'sha256-UNpsYhwAOl06syYlOScn+8CXkYBKvohokdbMrOs1AUc='";
 /// Runs WebAuthn ceremonies (`navigator.credentials`) for the security key, passkey and
-/// passkey autofill pages; pages that embed it need `script-src` to allow
-/// [`WEBAUTHN_SCRIPT_HASH`].
+/// passkey autofill pages.
 pub const WEBAUTHN_SCRIPT: &str = include_str!("../static/webauthn.js");
-
-/// The CSP source expression of [`WEBAUTHN_SCRIPT`]'s SHA-256 hash.
-pub const WEBAUTHN_SCRIPT_HASH: &str = "'sha256-QDYvev08bhFEPkv1V/XhuzeIQ0GGXYINeEfuoTSvx2E='";
 
 /// A page the server shows in the browser.
 #[derive(Debug, Clone, Copy)]
@@ -133,13 +121,17 @@ pub struct Audience<'a> {
 
 /// Turns views into HTML.
 pub trait PageRenderer: Send + Sync {
-    fn render(&self, view: View<'_>, audience: Audience<'_>) -> Result<String, ThemeError>;
+    /// `view` as a page whose inline scripts and styles carry `nonce`, the response's CSP
+    /// nonce; no other inline script or style may run.
+    fn render(
+        &self,
+        view: View<'_>,
+        audience: Audience<'_>,
+        nonce: &str,
+    ) -> Result<String, ThemeError>;
 
     /// Locales the renderer has texts for.
     fn locales(&self) -> Vec<&str>;
-
-    /// The CSP source expression of the script `view` embeds, if it embeds one.
-    fn script_hash(&self, view: View<'_>) -> Option<&'static str>;
 }
 
 /// The built-in theme: minijinja templates with HTML auto-escaping and JSON message bundles.
@@ -327,7 +319,12 @@ fn with_template(
 }
 
 impl PageRenderer for Theme {
-    fn render(&self, view: View<'_>, audience: Audience<'_>) -> Result<String, ThemeError> {
+    fn render(
+        &self,
+        view: View<'_>,
+        audience: Audience<'_>,
+        nonce: &str,
+    ) -> Result<String, ThemeError> {
         let messages = self.messages(audience.locale, audience.texts);
         let (name, page, action) = layout(view, &messages);
         let links = match view {
@@ -355,6 +352,7 @@ impl PageRenderer for Theme {
                     links => Value::from(Serde(&links)),
                     script => script_of(view),
                     webauthn_script => WEBAUTHN_SCRIPT,
+                    nonce => nonce,
                 })
             })
             .map_err(|err| ThemeError(Box::new(err)))
@@ -363,33 +361,6 @@ impl PageRenderer for Theme {
     fn locales(&self) -> Vec<&str> {
         self.bundles.keys().copied().collect()
     }
-
-    fn script_hash(&self, view: View<'_>) -> Option<&'static str> {
-        match view {
-            View::FormPost { .. } => Some(FORM_POST_SCRIPT_HASH),
-            View::FrontchannelLogout { .. } => Some(FRONTCHANNEL_LOGOUT_SCRIPT_HASH),
-            View::Flow { page, .. } if runs_webauthn(page) => Some(WEBAUTHN_SCRIPT_HASH),
-            _ => None,
-        }
-    }
-}
-
-fn runs_webauthn(page: &Page) -> bool {
-    matches!(
-        page,
-        Page::SecurityKey { .. }
-            | Page::Passkey { .. }
-            | Page::RegisterSecurityKey { .. }
-            | Page::RegisterPasskey { .. }
-            | Page::Login {
-                passkey: Some(_),
-                ..
-            }
-            | Page::Username {
-                passkey: Some(_),
-                ..
-            }
-    )
 }
 
 /// The template of `view`, what it sees as `page`, and where its form posts to.

@@ -537,12 +537,20 @@ async fn passkey_login_pages_allow_only_the_hashed_webauthn_script() {
         (param::CODE_CHALLENGE, &s256_challenge(VERIFIER)),
         (param::CODE_CHALLENGE_METHOD, pkce::S256),
     ]);
+    let nonce = |page: &Response| {
+        page.body
+            .split(NONCE_ATTRIBUTE)
+            .nth(1)
+            .and_then(|rest| rest.split(ATTRIBUTE_END).next())
+            .map(str::to_owned)
+    };
     let script_policy = |page: &Response| {
+        let allowed = format!("{SCRIPT_SRC_NONCE}{}'", nonce(page).unwrap_or_default());
         page.headers
             .get_all(CONTENT_SECURITY_POLICY)
             .iter()
             .filter_map(|value| value.to_str().ok())
-            .any(|value| value == format!("script-src {}", kc_theme::WEBAUTHN_SCRIPT_HASH))
+            .any(|value| value.contains(&allowed))
     };
     let login = |app: Router| {
         let query = query.clone();
@@ -569,10 +577,16 @@ async fn passkey_login_pages_allow_only_the_hashed_webauthn_script() {
     .await;
     assert_eq!(passkeys.status, StatusCode::OK);
     assert!(passkeys.body.contains(kc_theme::WEBAUTHN_SCRIPT));
-    assert!(script_policy(&passkeys));
+    assert!(
+        script_policy(&passkeys),
+        "the script carries the nonce the policy allows"
+    );
     let plain = login(server().await).await;
-    assert!(!plain.body.contains("<script>"));
-    assert!(!script_policy(&plain));
+    assert!(!plain.body.contains(SCRIPT_TAG));
+    assert!(
+        script_policy(&plain),
+        "the page's styles carry the nonce, and no script runs"
+    );
 }
 
 const ENGLISH: &str = "en";
@@ -584,6 +598,9 @@ const ESCAPED_SLASH: &str = "&#x2f;";
 const ESCAPED_AMPERSAND: &str = "&amp;";
 const HREF: &str = "href=\"";
 const ATTRIBUTE_END: char = '"';
+const NONCE_ATTRIBUTE: &str = "nonce=\"";
+const SCRIPT_SRC_NONCE: &str = "script-src 'nonce-";
+const SCRIPT_TAG: &str = "<script";
 const SLASH: &str = "/";
 const AMPERSAND: &str = "&";
 const SPA: &str = "spa";

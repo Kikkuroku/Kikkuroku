@@ -12,6 +12,7 @@ const RESET: &str = "/realms/main/login-actions/reset-credentials?session=1";
 const LOGIN: &str = "/realms/main/login-actions/authenticate?session=2";
 const CORP: &str = "Corp";
 const CORP_LOGIN: &str = "/realms/main/broker/corp/login?session=1";
+const NONCE: &str = "n0nce";
 
 fn render(view: View<'_>, locale: &str) -> String {
     let realm = Realm::new(
@@ -29,6 +30,7 @@ fn render(view: View<'_>, locale: &str) -> String {
                 locale: &locale,
                 texts: &StringMap::new(),
             },
+            NONCE,
         )
         .map(|html| html.replace("&#x2f;", "/"))
         .unwrap()

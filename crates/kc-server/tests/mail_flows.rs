@@ -256,17 +256,29 @@ fn unescaped(value: &str) -> String {
     value.replace("&#x2f;", "/").replace("&amp;", "&")
 }
 
-/// `html` without the session ids of its links.
+/// `html` without the session ids of its links and its CSP nonces.
 fn without_sessions(html: &str) -> String {
-    html.split("session=")
+    [SESSION_MARKER, NONCE_MARKER]
+        .into_iter()
+        .fold(html.to_owned(), |html, marker| {
+            without_values(&html, marker)
+        })
+}
+
+/// `html` without the values that follow `marker`, up to the closing quote.
+fn without_values(html: &str, marker: &str) -> String {
+    html.split(marker)
         .enumerate()
         .map(|(index, part)| match part.split_once('"') {
             Some((_, rest)) if index > 0 => format!("\"{rest}"),
             _ => part.to_owned(),
         })
         .collect::<Vec<_>>()
-        .join("session=")
+        .join(marker)
 }
+
+const SESSION_MARKER: &str = "session=";
+const NONCE_MARKER: &str = "nonce=\"";
 
 /// The request path (with query) of an absolute URL.
 fn path_of(url: &str) -> String {

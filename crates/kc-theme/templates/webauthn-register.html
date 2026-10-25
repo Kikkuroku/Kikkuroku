@@ -11,6 +11,6 @@
 <button type="submit">{{ msg.webauthnDoRegister }}</button>
 </form>
 <noscript><p class="alert">{{ msg.webauthnNeedsScript }}</p></noscript>
-<script>{{ webauthn_script | safe }}</script>
+<script nonce="{{ nonce }}">{{ webauthn_script | safe }}</script>
 {{ cancel_action(links, action) }}
 {% endblock %}
