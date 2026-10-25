@@ -235,7 +235,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       `Secure`, `HttpOnly`, `SameSite=Lax`, realm path in path mode), remember-me persistence
 - [x] Expired or unknown session: restart from a short-lived signed restart cookie while the
       client request is valid, else an expiry page; parallel tabs finish via SSO
-- [x] Response modes: query, fragment, `form_post` (auto-submit page with a CSP hash)
+- [x] Response modes: query, fragment, `form_post` (auto-submit page allowed by the CSP nonce)
 - [x] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
 - [x] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint
@@ -245,7 +245,7 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       then redirect; third-party cookie limits documented
 - [x] CORS for browser clients (token, userinfo, revocation) from `WebOrigins`, preflight, no
       wildcards (moved from M6)
-- [ ] Security headers on HTML from `SecurityHeaders` (CSP with nonces, `frame-ancestors`, HSTS,
+- [x] Security headers on HTML from `SecurityHeaders` (CSP with nonces, `frame-ancestors`, HSTS,
       `Referrer-Policy`), `Cache-Control: no-store`
 - [x] Discovery: authorization, PAR and end-session endpoints, `prompt_values_supported`,
       `acr_values_supported`, `claims_parameter_supported`, logout and `iss` capabilities
@@ -525,7 +525,7 @@ Needs: M7; M12 for credential management.
 - [x] Passkeys conditional UI on the username form; blueprint browser flow updated *(the
       username forms take passkeys when the realm enables them; the browser flow's 2FA
       sub-flow skips second factors after a passkey through `conditional-credential`)*
-- [x] One static, CSP-hashed script for `navigator.credentials`; everything else stays no-JS
+- [x] One static script for `navigator.credentials` (CSP nonce); everything else stays no-JS
 - [ ] Recovery codes: `configure-recovery-codes` required action (shown once), authenticator,
       low-count warning, regeneration *(all but the low-count warning; running the action
       again regenerates)*

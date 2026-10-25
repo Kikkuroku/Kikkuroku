@@ -2,10 +2,13 @@ use kc_authn::{Message, Page};
 use kc_crypto::webauthn::{Challenge, CreationOptions, RelyingParty, RequestOptions, UserEntity};
 use kc_model::realm::WebAuthnPolicy;
 use kc_model::{Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId};
-use kc_theme::{Audience, Links, PageRenderer, Theme, View, WEBAUTHN_SCRIPT, WEBAUTHN_SCRIPT_HASH};
+use kc_theme::{Audience, Links, PageRenderer, Theme, View, WEBAUTHN_SCRIPT};
 use url::Url;
 
 const ACTION: &str = "/t/acme/realms/main/login-actions/authenticate?session=1";
+const NONCE: &str = "n0nce";
+const NONCED_SCRIPT: &str = r#"<script nonce="n0nce">"#;
+const NONCED_STYLE: &str = r#"<style nonce="n0nce">"#;
 
 fn realm() -> Realm {
     Realm::new(
@@ -32,6 +35,7 @@ fn render(view: View<'_>, locale: &str, texts: &StringMap) -> String {
                 locale: &locale,
                 texts,
             },
+            NONCE,
         )
         .map(|html| unescape_slashes(&html))
         .unwrap()
@@ -58,6 +62,10 @@ fn login_pages_are_localized_and_escaped() {
     assert!(!html.contains("<script>alert(1)</script>"));
     assert!(html.contains("&lt;script&gt;"));
     assert!(html.contains(r#"action="/t/acme/realms/main/login-actions/authenticate?session=1""#));
+    assert!(
+        html.contains(NONCED_STYLE),
+        "the theme's styles carry the nonce"
+    );
 }
 
 #[test]
@@ -140,7 +148,7 @@ fn frontchannel_logout_loads_every_client_then_continues() {
     assert!(html.contains(r#"src="https://web.example/logout?iss=x&amp;sid=1""#));
     assert!(html.contains(r#"<a id="next" href="https://web.example/bye?state=s">"#));
     assert!(html.contains(&format!(
-        "<script>{}</script>",
+        "{NONCED_SCRIPT}{}</script>",
         kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT
     )));
 
@@ -154,29 +162,7 @@ fn frontchannel_logout_loads_every_client_then_continues() {
     );
     assert!(done.contains("You have been signed out."));
     assert_eq!(done.matches("<iframe").count(), 2);
-    assert!(!done.contains("<script>"));
-}
-
-/// The CSP source expression of `script`'s SHA-256 hash.
-fn script_hash(script: &str) -> String {
-    let digest = kc_crypto::s256_challenge(script)
-        .replace('-', "+")
-        .replace('_', "/");
-    let padding = "=".repeat((4 - digest.len() % 4) % 4);
-    format!("'sha256-{digest}{padding}'")
-}
-
-#[test]
-fn script_hashes_match_the_scripts() {
-    assert_eq!(
-        kc_theme::FORM_POST_SCRIPT_HASH,
-        script_hash(kc_theme::FORM_POST_SCRIPT)
-    );
-    assert_eq!(
-        kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT_HASH,
-        script_hash(kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT)
-    );
-    assert_eq!(WEBAUTHN_SCRIPT_HASH, script_hash(WEBAUTHN_SCRIPT));
+    assert!(!done.contains("<script"));
 }
 
 fn relying_party() -> RelyingParty {
@@ -222,7 +208,7 @@ fn flow(page: &Page) -> String {
 }
 
 #[test]
-fn webauthn_pages_carry_their_options_and_the_hashed_script() {
+fn webauthn_pages_carry_their_options_and_the_script() {
     let options = request_options();
     let authenticate = Page::SecurityKey {
         options: Box::new(options.clone()),
@@ -233,7 +219,7 @@ fn webauthn_pages_carry_their_options_and_the_hashed_script() {
     assert!(html.contains("could not be verified"));
     assert!(html.contains(r#"data-mode="get""#));
     assert_eq!(data_options(&html), serde_json::to_value(&options).unwrap());
-    assert!(html.contains(WEBAUTHN_SCRIPT));
+    assert!(html.contains(&format!("{NONCED_SCRIPT}{WEBAUTHN_SCRIPT}")));
 
     let creation = CreationOptions::new(
         &WebAuthnPolicy::passwordless(),
@@ -274,19 +260,7 @@ fn login_pages_offer_passkey_autofill_only_when_asked() {
     };
     let html = flow(&without);
     assert!(!html.contains("webauthn"));
-    assert!(!html.contains("<script>"));
-
-    let theme = Theme::built_in().unwrap();
-    let hash = |page: &Page| {
-        theme.script_hash(View::Flow {
-            page,
-            action: ACTION,
-            links: Links::default(),
-        })
-    };
-    assert_eq!(hash(&with), Some(WEBAUTHN_SCRIPT_HASH));
-    assert_eq!(hash(&without), None);
-    assert_eq!(hash(&Page::Otp { message: None }), None);
+    assert!(!html.contains("<script"));
 }
 
 #[test]

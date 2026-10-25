@@ -10,5 +10,5 @@
 {% endif %}
 {% for url in page.urls %}<iframe src="{{ url }}" title="{{ msg.frontchannelLogoutTitle }}" hidden></iframe>
 {% endfor %}
-{% if page.redirect %}<script>{{ script }}</script>{% endif %}
+{% if page.redirect %}<script nonce="{{ nonce }}">{{ script }}</script>{% endif %}
 {% endblock %}

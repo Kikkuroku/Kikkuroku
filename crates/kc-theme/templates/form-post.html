@@ -6,6 +6,6 @@
 {% for field in page.fields %}<input type="hidden" name="{{ field.0 }}" value="{{ field.1 }}">
 {% endfor %}<noscript><button type="submit">{{ msg.doContinue }}</button></noscript>
 </form>
-<script>{{ script }}</script>
+<script nonce="{{ nonce }}">{{ script }}</script>
 </body>
 </html>

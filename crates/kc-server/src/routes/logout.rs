@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::rejection::RawFormRejection;
 use axum::extract::{Path, RawForm, RawQuery, State};
-use axum::http::header::{CONTENT_SECURITY_POLICY, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::http::header::SET_COOKIE;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use kc_authn::Message;
 use kc_core::Dispatch;
@@ -15,10 +15,9 @@ use kc_oidc::logout::{BackchannelOutcome, BackchannelReport, LoggedOut, notify_b
 use kc_oidc::{Issuer, Params};
 use kc_theme::View;
 use tracing::Instrument;
-use url::{Url, form_urlencoded};
+use url::form_urlencoded;
 
 use super::cors::with_headers;
-use super::csp;
 use super::login::{Site, Texts, html, page_headers, redirect, texts};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
@@ -208,12 +207,7 @@ fn log_report(report: &BackchannelReport) {
 }
 
 fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome) -> Response {
-    let page = |status: StatusCode, view: View<'_>| {
-        with_headers(
-            html(state, site, texts, status, view),
-            page_headers(site.realm()),
-        )
-    };
+    let page = |status: StatusCode, view: View<'_>| html(state, site, texts, status, view);
     match outcome {
         LogoutOutcome::Confirm { confirmation } => {
             let action = site.logout_action();
@@ -231,18 +225,12 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
         } => {
             let urls = logged_out.frontchannel_urls(site.issuer().url);
             let response = match (urls.is_empty(), &location) {
-                (false, _) => with_headers(
-                    html(
-                        state,
-                        site,
-                        texts,
-                        StatusCode::OK,
-                        View::FrontchannelLogout {
-                            urls: &urls,
-                            redirect: location.as_ref(),
-                        },
-                    ),
-                    framing_headers(site.realm(), &urls),
+                (false, _) => page(
+                    StatusCode::OK,
+                    View::FrontchannelLogout {
+                        urls: &urls,
+                        redirect: location.as_ref(),
+                    },
                 ),
                 (true, Some(location)) => {
                     with_headers(redirect(location), page_headers(site.realm()))
@@ -258,24 +246,4 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
             page(StatusCode::BAD_REQUEST, View::Error { message: *message })
         }
     }
-}
-
-/// The page headers, with the realm's Content Security Policy letting the page frame `urls`.
-fn framing_headers<'a>(
-    realm: &'a Realm,
-    urls: &[Url],
-) -> impl Iterator<Item = (HeaderName, HeaderValue)> + 'a {
-    let sources: BTreeSet<String> = urls
-        .iter()
-        .map(Url::origin)
-        .filter(url::Origin::is_tuple)
-        .map(|origin| origin.ascii_serialization())
-        .collect();
-    page_headers(realm).map(move |(name, value)| {
-        let framing = (name == CONTENT_SECURITY_POLICY)
-            .then(|| value.to_str().ok())
-            .flatten()
-            .and_then(|policy| HeaderValue::from_str(&csp::allow_frames(policy, &sources)).ok());
-        (name, framing.unwrap_or(value))
-    })
 }

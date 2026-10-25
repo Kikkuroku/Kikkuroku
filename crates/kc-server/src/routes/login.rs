@@ -1,11 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 use std::sync::Arc;
 
 use axum::extract::rejection::RawFormRejection;
 use axum::extract::{Path, RawForm, RawQuery, State};
 use axum::http::header::{
-    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, LOCATION, ORIGIN, SET_COOKIE,
+    ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, LOCATION, ORIGIN,
+    SET_COOKIE,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -14,7 +15,7 @@ use kc_authn::{Form, Message};
 use kc_broker::endpoint_url;
 use kc_broker::vocabulary::path as broker_path;
 use kc_core::Dispatch;
-use kc_crypto::KeyRing;
+use kc_crypto::{KeyRing, random_token};
 use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::link;
 use kc_login::{Browser, Cookies, Login, LoginFlow, Outcome};
@@ -281,6 +282,9 @@ impl Site {
 
 const QUERY_START: &str = "?";
 
+/// Random bytes in a page's CSP nonce.
+const CSP_NONCE_BYTES: usize = 16;
+
 pub(crate) async fn authorize_get(
     State(state): State<AppState>,
     request: RealmRequest,
@@ -346,27 +350,16 @@ pub(crate) async fn device(
     let Some(user_code) = user_code else {
         request.tx.rollback().await?;
         let action = [site.issuer.as_str(), DEVICE].concat();
-        let theme = state.oidc().theme.as_ref();
-        let audience = Audience {
-            realm: &site.realm,
-            locale: &texts.locale,
-            texts: &texts.texts,
-        };
-        return Ok(
-            match theme.render(
-                View::DeviceEntry {
-                    action: &action,
-                    message: None,
-                },
-                audience,
-            ) {
-                Ok(html) => (StatusCode::OK, [(CONTENT_TYPE, content::HTML)], html).into_response(),
-                Err(err) => {
-                    tracing::error!(error = %err, "rendering failed");
-                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
-                }
+        return Ok(html(
+            &state,
+            &site,
+            &texts,
+            StatusCode::OK,
+            View::DeviceEntry {
+                action: &action,
+                message: None,
             },
-        );
+        ));
     };
     let cookies = site.cookies(&headers);
     let login = Box::pin(
@@ -807,7 +800,8 @@ fn negotiate_locale(
         .unwrap_or_else(|| mail::realm_locale(realm))
 }
 
-/// `view` as an HTML response with `status`.
+/// `view` as an HTML response with `status` and the page headers: only the page's own inline
+/// scripts and styles, which carry the response's nonce, may run.
 pub(super) fn html(
     state: &AppState,
     site: &Site,
@@ -820,16 +814,33 @@ pub(super) fn html(
         locale: &texts.locale,
         texts: &texts.texts,
     };
-    let theme = state.oidc().theme.as_ref();
-    match theme.render(view, audience) {
+    let Ok(nonce) = random_token(CSP_NONCE_BYTES) else {
+        tracing::error!("no randomness for the page's nonce");
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    match state.oidc().theme.render(view, audience, nonce.expose()) {
         Ok(html) => with_headers(
             (status, [(CONTENT_TYPE, content::HTML)], html).into_response(),
-            theme.script_hash(view).and_then(csp::script_policy),
+            framed_page_headers(&site.realm, &frame_sources(view))
+                .chain(csp::page_policy(nonce.expose())),
         ),
         Err(err) => {
             tracing::error!(error = %err, "rendering failed");
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
+    }
+}
+
+/// The origins the page of `view` frames: the clients' front-channel logout URLs.
+fn frame_sources(view: View<'_>) -> BTreeSet<String> {
+    match view {
+        View::FrontchannelLogout { urls, .. } => urls
+            .iter()
+            .map(Url::origin)
+            .filter(url::Origin::is_tuple)
+            .map(|origin| origin.ascii_serialization())
+            .collect(),
+        _ => BTreeSet::new(),
     }
 }
 
@@ -870,7 +881,7 @@ fn render(
             )
         }
         Outcome::Respond(AuthorizationResponse::Redirect(url)) | Outcome::Redirect(url) => {
-            redirect(url)
+            with_headers(redirect(url), page_headers(&site.realm))
         }
         Outcome::Respond(AuthorizationResponse::FormPost { action, fields }) => {
             page(StatusCode::OK, View::FormPost { action, fields })
@@ -904,16 +915,34 @@ fn render(
     let headers = site
         .set_cookies(&login.cookies)
         .into_iter()
-        .map(|value| (SET_COOKIE, value))
-        .chain(page_headers(&site.realm));
+        .map(|value| (SET_COOKIE, value));
     with_headers(response, headers)
 }
 
-/// Headers of every page: no caching, and the realm's security headers.
+/// Frames no other origin.
+static NO_FRAMES: BTreeSet<String> = BTreeSet::new();
+
+/// Headers of every page and redirect: no caching, and the realm's security headers.
 pub(super) fn page_headers(realm: &Realm) -> impl Iterator<Item = (HeaderName, HeaderValue)> + '_ {
+    framed_page_headers(realm, &NO_FRAMES)
+}
+
+/// The page headers, with the realm's Content Security Policy letting the page frame
+/// `frames`.
+fn framed_page_headers<'a>(
+    realm: &'a Realm,
+    frames: &'a BTreeSet<String>,
+) -> impl Iterator<Item = (HeaderName, HeaderValue)> + 'a {
+    let framing = move |(name, value): (HeaderName, HeaderValue)| {
+        let allowing = (name == CONTENT_SECURITY_POLICY && !frames.is_empty())
+            .then(|| value.to_str().ok())
+            .flatten()
+            .and_then(|policy| HeaderValue::from_str(&csp::allow_frames(policy, frames)).ok());
+        (name, allowing.unwrap_or(value))
+    };
     [(CACHE_CONTROL, HeaderValue::from_static(content::NO_STORE))]
         .into_iter()
-        .chain(security_headers(realm))
+        .chain(security_headers(realm).map(framing))
 }
 
 fn security_headers(realm: &Realm) -> impl Iterator<Item = (HeaderName, HeaderValue)> + '_ {

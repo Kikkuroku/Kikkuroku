@@ -67,9 +67,9 @@ inline, not in `spawn_blocking`.
 ## Pages
 
 - One static script, `kc-theme/static/webauthn.js`, inlined into the security key, passkey,
-  registration and passkey-autofill pages and allowed by its CSP hash (`WEBAUTHN_SCRIPT_HASH`,
-  like the form post script). `PageRenderer::script_hash` names the hash a view needs; the
-  server sends `script-src` with it. Every other page stays script-free.
+  registration and passkey-autofill pages and allowed, like every inline script of the theme,
+  by the response's CSP nonce (see [m7-browser-login.md](m7-browser-login.md)). Every other
+  page stays script-free.
 - Options travel as JSON in an HTML-escaped `data-options` attribute; the script fills hidden
   fields (`clientDataJSON`, `attestationObject`, `authenticatorData`, `signature`,
   `credentialId`, `userHandle`, `transports`, `error`) with Keycloak's names and posts the

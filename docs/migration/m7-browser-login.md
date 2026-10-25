@@ -59,6 +59,14 @@
 - CSRF: cookies are `SameSite=Lax`, answers must come from the realm's origin, and answers are
   accepted only from the browser whose binding secret the session stores. An opaque `Origin`
   (`null`) is accepted only with `Sec-Fetch-Site: same-origin`.
+- Every page is `Cache-Control: no-store` and carries the realm's security headers
+  (`SecurityHeaders`: Content Security Policy with `frame-ancestors`, HSTS, `X-Frame-Options`,
+  `Referrer-Policy`, …), as do the redirects. Pages also get a second policy of their own:
+  `script-src` and `style-src` allow only the response's nonce, which the theme's inline
+  scripts and styles carry, plus `object-src 'none'` and `base-uri 'none'`. Browsers enforce
+  both policies, so the realm's cannot loosen the page's. The front-channel logout page's realm
+  policy also lets it frame the clients' logout URLs. Keycloak sends only the realm's headers
+  and serves its scripts and styles as files.
 - The default `Referrer-Policy` is `same-origin` (Keycloak: `no-referrer`): with `no-referrer`
   browsers send `Origin: null` on the login forms, and the realm's pages never leak a referrer to
   other sites either way.
