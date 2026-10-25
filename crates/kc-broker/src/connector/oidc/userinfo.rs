@@ -4,8 +4,9 @@ use kc_oidc::{Claims, RESERVED_CLAIMS};
 use serde_json::Value;
 use url::Url;
 
+use crate::connector::user::about_user;
 use crate::error::{BrokerError, BrokerResult};
-use crate::http::{HttpClient, HttpRequest, bearer};
+use crate::http::HttpClient;
 
 /// `claims` overlaid with the provider's userinfo, which must be about the same subject
 /// (OpenID Connect Core 5.3.2). Token claims such as `iss` and `aud` stay those of the ID
@@ -16,20 +17,7 @@ pub(super) async fn with_userinfo(
     access_token: &Secret,
     claims: Claims,
 ) -> BrokerResult<Claims> {
-    let response = http
-        .send(HttpRequest::Get {
-            url: url.clone(),
-            authorization: Some(bearer(access_token)),
-        })
-        .await?;
-    if !response.is_success() {
-        return Err(BrokerError::unavailable(format!(
-            "the userinfo endpoint answered {}",
-            response.status
-        )));
-    }
-    let userinfo: Claims = serde_json::from_slice(&response.body)
-        .map_err(|err| BrokerError::invalid_response(format!("invalid userinfo: {err}")))?;
+    let userinfo = about_user(http, url, access_token).await?;
     if userinfo.get(claim::SUBJECT) != claims.get(claim::SUBJECT) {
         return Err(BrokerError::invalid_response(
             "the userinfo is about another subject",

@@ -115,11 +115,17 @@ pub enum EventKind {
     UpdateEmail,
     UpdateTotp,
     RemoveTotp,
+    /// The user removed one of their credentials.
+    RemoveCredential,
+    /// The user deleted their own account.
+    DeleteAccount,
     VerifyEmail,
     SendVerifyEmail,
     ResetPassword,
     SendResetPassword,
     IdentityProviderLogin,
+    /// A first broker login sent the link confirming that an account is the user's.
+    SendIdentityProviderLink,
     FederatedIdentityLink,
     RemoveFederatedIdentity,
     GrantConsent,

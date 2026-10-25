@@ -107,13 +107,14 @@ impl Context<'_> {
                 store_token: document.store_token,
                 visibility: document.visibility,
                 sync_mode: document.sync_mode,
+                admin_roles: document.admin_roles,
                 first_broker_login_flow: first,
                 post_broker_login_flow: post,
                 config: document.config.clone().map_authentication(Into::into),
             };
             match &current {
-                Some(held) => representation.apply(held.clone()),
-                None => representation.create(id, self.snapshot.realm.context()),
+                Some(held) => representation.apply(held.clone(), self.presets),
+                None => representation.create(id, self.snapshot.realm.context(), self.presets),
             }
             .map_err(|errors| within(field, errors))
         });

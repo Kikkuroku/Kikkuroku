@@ -30,6 +30,10 @@ impl Authenticator for OtpForm {
         Some(required_action::CONFIGURE_TOTP)
     }
 
+    fn credential_kind(&self) -> Option<CredentialKind> {
+        Some(CredentialKind::Otp)
+    }
+
     async fn authenticate(&self, _: &StepContext<'_>) -> AuthResult<Outcome> {
         Ok(Outcome::page(Page::Otp { message: None }))
     }

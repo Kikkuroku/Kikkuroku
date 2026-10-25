@@ -3,12 +3,14 @@
 use std::sync::Arc;
 
 use chrono::{TimeDelta, Utc};
+use kc_authn::{Failure, FlowContext, FlowEngine, FlowResult, LoginRequest, Page, builtin};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_broker::{
-    Arrival, Broker, BrokerContext, BrokerResult, BrokeredIdentity, Connectors, LoginState,
-    OidcConnector, take_pending_login,
+    Arrival, Broker, BrokerContext, BrokerResult, BrokeredIdentity, Connectors, FirstLogin,
+    LoginState, OidcConnector, Refusal, take_pending_login, with_first_login,
+    with_first_login_steps,
 };
-use kc_core::{default_keys, provision_tenant};
+use kc_core::{default_keys, first_broker_login_flow, provision_tenant};
 use kc_crypto::{KeyRing, hash_secret};
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientId,
@@ -27,6 +29,16 @@ pub(crate) const IDP: &str = "https://idp.example";
 pub(crate) const ALIAS: &str = "corp";
 pub(crate) const CLIENT_ID: &str = "realm-client";
 pub(crate) const CLIENT_SECRET: &str = "s3cret";
+
+/// How a brokered login ended, the first broker login flow run without answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LoggedIn {
+    SignedIn(User),
+    /// The flow waits for the answer to the page.
+    Page(Page),
+    Refused(Refusal),
+    Failed(Failure),
+}
 
 pub(crate) struct Fixture {
     pub(crate) store: MemoryStore,
@@ -162,9 +174,8 @@ impl Fixture {
         user
     }
 
-    /// Starts a login, lets `subject` sign in at the provider and returns the answer's
-    /// parameters with the session they belong to.
-    pub(crate) async fn answer(&self, subject: &str) -> (AuthenticationSession, Params) {
+    /// Starts a login: the session remembering it, and where the browser signs in.
+    pub(crate) async fn start(&self) -> (AuthenticationSession, Url) {
         let tx = self.tx().await;
         let now = Utc::now();
         let session = tx
@@ -191,7 +202,14 @@ impl Fixture {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        let callback = self.idp.sign_in(&started.location, subject).await;
+        (session, started.location)
+    }
+
+    /// Starts a login, lets `subject` sign in at the provider and returns the answer's
+    /// parameters with the session they belong to.
+    pub(crate) async fn answer(&self, subject: &str) -> (AuthenticationSession, Params) {
+        let (session, location) = self.start().await;
+        let callback = self.idp.sign_in(&location, subject).await;
         assert!(callback.as_str().starts_with(ISSUER));
         (session, params(&callback))
     }
@@ -210,18 +228,70 @@ impl Fixture {
             .await
     }
 
-    /// A whole brokered login of `subject`.
-    pub(crate) async fn log_in(&self, subject: &str) -> Arrival {
+    /// A whole brokered login of `subject`; a first broker login runs the built-in flow.
+    pub(crate) async fn log_in(&self, subject: &str) -> LoggedIn {
         let (session, params) = self.answer(subject).await;
-        let identity = self.identify(session, &params).await.unwrap();
+        let identity = self.identify(session.clone(), &params).await.unwrap();
         let tx = self.tx().await;
         let arrival = self
             .broker
             .sign_in(self.context(tx.as_ref()), &self.provider, &identity)
             .await
             .unwrap();
+        let logged_in = match arrival {
+            Arrival::SignedIn(user) => LoggedIn::SignedIn(user),
+            Arrival::Refused(refusal) => LoggedIn::Refused(refusal),
+            Arrival::FirstLogin(first) => self.first_login(tx.as_ref(), session, &first).await,
+        };
         tx.commit().await.unwrap();
-        arrival
+        logged_in
+    }
+
+    async fn first_login(
+        &self,
+        tx: &dyn TenantTransaction,
+        session: AuthenticationSession,
+        first: &FirstLogin,
+    ) -> LoggedIn {
+        let engine = FlowEngine::new(with_first_login_steps(builtin::built_in()));
+        let request = LoginRequest {
+            now: Utc::now(),
+            ip_address: None,
+            sso: None,
+            issuer: Url::parse(ISSUER).unwrap(),
+        };
+        let ctx = FlowContext {
+            tx,
+            realm: &self.realm,
+            client: &self.client,
+            request: &request,
+        };
+        let flow = first_broker_login_flow(self.realm.context());
+        let session = with_first_login(session, first).unwrap();
+        match engine.run(ctx, &flow, session, None).await.unwrap().result {
+            FlowResult::Authenticated(user) => self.complete(tx, first, user).await,
+            FlowResult::Challenge(page) => LoggedIn::Page(page),
+            FlowResult::Failed(failure) => LoggedIn::Failed(failure),
+            FlowResult::Redirect(redirect) => panic!("unexpected redirect {redirect:?}"),
+        }
+    }
+
+    /// Ends the first broker login of `first` as `user`.
+    pub(crate) async fn complete(
+        &self,
+        tx: &dyn TenantTransaction,
+        first: &FirstLogin,
+        user: User,
+    ) -> LoggedIn {
+        match self
+            .broker
+            .complete(self.context(tx), &self.provider, first, user)
+            .await
+            .unwrap()
+        {
+            Ok(user) => LoggedIn::SignedIn(user),
+            Err(refusal) => LoggedIn::Refused(refusal),
+        }
     }
 }
 
@@ -229,9 +299,9 @@ pub(crate) fn params(url: &Url) -> Params {
     Params::parse(url.query_pairs().into_owned()).unwrap()
 }
 
-pub(crate) fn signed_in(arrival: Arrival) -> User {
-    match arrival {
-        Arrival::SignedIn(user) => user,
+pub(crate) fn signed_in(logged_in: LoggedIn) -> User {
+    match logged_in {
+        LoggedIn::SignedIn(user) => user,
         other => panic!("signed in expected, got {other:?}"),
     }
 }

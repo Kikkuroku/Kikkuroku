@@ -2,8 +2,10 @@ mod common;
 
 use axum::http::StatusCode;
 use common::{Harness, REALM, TENANT, admin_path};
+use kc_broker::vocabulary::preset::microsoft;
+use kc_model::IdentityProviderId;
 use kc_model::vocabulary::management::{self, role};
-use kc_model::{IdentityProviderId, ProviderClientAuthentication};
+use kc_oidc::vocabulary::param;
 use serde_json::{Value, json};
 
 const CORP: &str = "corp";
@@ -17,6 +19,9 @@ const CLIENT_SECRET_POST: &str = "client_secret_post";
 const PRIVATE_KEY_JWT: &str = "private_key_jwt";
 const RS256: &str = "RS256";
 const TOO_MUCH_SKEW: u64 = 3_600;
+const HUB: &str = "hub";
+const GITHUB: &str = "github";
+const GOOGLE: &str = "google";
 
 fn providers(suffix: &str) -> String {
     admin_path(&format!("/identity-providers{suffix}"))
@@ -43,13 +48,11 @@ async fn stored_secret(harness: &Harness, id: &str) -> Option<String> {
         .unwrap()
         .unwrap();
     tx.rollback().await.unwrap();
-    match provider.config.oidc()?.client_authentication.clone() {
-        ProviderClientAuthentication::ClientSecretBasic { secret }
-        | ProviderClientAuthentication::ClientSecretPost { secret } => {
-            Some(secret.expose().to_owned())
-        }
-        ProviderClientAuthentication::PrivateKeyJwt { .. } => None,
-    }
+    provider
+        .config
+        .client_authentication()?
+        .secret()
+        .map(|secret| secret.expose().to_owned())
 }
 
 #[tokio::test]
@@ -394,4 +397,278 @@ async fn users_are_linked_to_one_account_per_provider() {
         harness.delete(&jane_corp, &admin).await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn oauth2_providers_and_presets_are_configured_like_oidc_ones() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let oauth2 = json!({
+        "alias": HUB,
+        "config": {"type": "oauth2", "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": CLIENT_SECRET_POST, "secret": SECRET},
+                   "endpoints": {"authorization": "https://hub.example/authorize",
+                                 "token": "https://hub.example/token",
+                                 "user": "https://api.hub.example/user"},
+                   "scopes": ["read:user"],
+                   "claims": {"subject": "id", "username": "login"}},
+    });
+    let created = harness.post(&providers(""), &admin, oauth2).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["config"]["clientAuthentication"],
+        json!({"method": CLIENT_SECRET_POST}),
+        "the secret is write-only"
+    );
+    assert_eq!(
+        created.body["config"]["claims"],
+        json!({"subject": "id", "username": "login"})
+    );
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(stored_secret(&harness, &id).await.as_deref(), Some(SECRET));
+
+    let github = json!({
+        "alias": GITHUB,
+        "config": {"type": "preset", "preset": GITHUB, "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": CLIENT_SECRET_BASIC, "secret": SECRET}},
+    });
+    let created = harness.post(&providers(""), &admin, github).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["config"]["type"], "oauth2");
+    assert_eq!(
+        created.body["config"]["endpoints"]["user"],
+        kc_broker::vocabulary::preset::github::USER
+    );
+    let google = json!({
+        "alias": GOOGLE,
+        "config": {"type": "preset", "preset": GOOGLE, "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": CLIENT_SECRET_BASIC}},
+    });
+    let refused = harness.post(&providers(""), &admin, google.clone()).await;
+    assert_eq!(
+        refused.fields(),
+        ["config.clientAuthentication.secret"],
+        "new providers need their secret"
+    );
+    let mut google = google;
+    google["config"]["clientAuthentication"]["secret"] = json!(SECRET);
+    let created = harness.post(&providers(""), &admin, google).await;
+    assert_eq!(created.body["config"]["type"], "oidc");
+    assert_eq!(
+        created.body["config"]["issuer"],
+        kc_broker::vocabulary::preset::GOOGLE_ISSUER
+    );
+}
+
+const MICROSOFT: &str = "microsoft";
+const DIRECTORY: &str = "contoso.onmicrosoft.com";
+const DIRECTORY_AUTHORIZATION: &str =
+    "https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/authorize";
+const MALFORMED_DIRECTORY: &str = "contoso/evil";
+const UNKNOWN_PRESET: &str = "myspace";
+const UNKNOWN_PARAMETER: &str = "region";
+
+#[tokio::test]
+async fn presets_take_their_parameters_and_refuse_others() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let microsoft = |preset: &str, parameters: Value| {
+        json!({
+            "alias": MICROSOFT,
+            "config": {"type": "preset", "preset": preset, "clientId": CLIENT_ID,
+                       "clientAuthentication": {"method": CLIENT_SECRET_POST, "secret": SECRET},
+                       "parameters": parameters},
+        })
+    };
+
+    let unknown = harness
+        .post(&providers(""), &admin, microsoft(UNKNOWN_PRESET, json!({})))
+        .await;
+    assert_eq!(unknown.fields(), ["config.preset"]);
+    let foreign = harness
+        .post(
+            &providers(""),
+            &admin,
+            microsoft(MICROSOFT, json!({UNKNOWN_PARAMETER: DIRECTORY})),
+        )
+        .await;
+    assert_eq!(
+        foreign.fields(),
+        [format!("config.parameters.{UNKNOWN_PARAMETER}")]
+    );
+    let malformed = harness
+        .post(
+            &providers(""),
+            &admin,
+            microsoft(MICROSOFT, json!({ microsoft::TENANT: MALFORMED_DIRECTORY })),
+        )
+        .await;
+    assert_eq!(
+        malformed.fields(),
+        [format!("config.parameters.{}", microsoft::TENANT)]
+    );
+
+    let created = harness
+        .post(
+            &providers(""),
+            &admin,
+            microsoft(MICROSOFT, json!({ microsoft::TENANT: DIRECTORY })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["config"]["type"], "oauth2");
+    assert_eq!(
+        created.body["config"]["endpoints"]["authorization"],
+        DIRECTORY_AUTHORIZATION
+    );
+}
+
+const APPLE: &str = "apple";
+const SIGNED_CLIENT_SECRET: &str = "signed_client_secret";
+const TEAM: &str = "TEAM123456";
+const KEY_ID: &str = "KEY1234567";
+const PEM_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
+const PEM_END: &str = "-----END PRIVATE KEY-----";
+const LINE_BREAK: &str = "\n";
+const NOT_A_KEY: &str = "not a key";
+const FORM_POST: &str = "form_post";
+
+/// A PKCS #8 PEM of a fresh ES256 key, as Apple issues them.
+fn apple_key() -> String {
+    let realm = kc_model::TenantContext::new(kc_model::TenantId::generate())
+        .realm(kc_model::RealmId::generate());
+    let key = kc_crypto::generate_key(
+        kc_model::RealmKeyId::generate(),
+        realm,
+        kc_model::KeyAlgorithm::Es256,
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {
+        panic!("EC keys are PKCS #8")
+    };
+    let der = kc_crypto::from_base64url(der.expose()).unwrap();
+    [PEM_BEGIN, &data_encoding::BASE64.encode(&der), PEM_END].join(LINE_BREAK)
+}
+
+#[tokio::test]
+async fn apple_signs_its_client_secrets_with_a_key_it_issued() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let apple = |private_key: Option<&str>| {
+        let mut authentication =
+            json!({"method": SIGNED_CLIENT_SECRET, "issuer": TEAM, "keyId": KEY_ID});
+        if let Some(private_key) = private_key {
+            authentication["privateKey"] = json!(private_key);
+        }
+        json!({
+            "alias": APPLE,
+            "config": {"type": "preset", "preset": APPLE, "clientId": CLIENT_ID,
+                       "clientAuthentication": authentication},
+        })
+    };
+
+    let missing = harness.post(&providers(""), &admin, apple(None)).await;
+    assert_eq!(missing.fields(), ["config.clientAuthentication.privateKey"]);
+    let malformed = harness
+        .post(&providers(""), &admin, apple(Some(NOT_A_KEY)))
+        .await;
+    assert_eq!(
+        malformed.fields(),
+        ["config.clientAuthentication.privateKey"]
+    );
+    let key = apple_key();
+    let created = harness
+        .post(&providers(""), &admin, apple(Some(&key)))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["config"]["type"], "oidc");
+    assert_eq!(created.body["config"]["responseMode"], FORM_POST);
+    assert_eq!(created.body["config"]["pkce"], false);
+    assert_eq!(
+        created.body["config"]["clientAuthentication"],
+        json!({"method": SIGNED_CLIENT_SECRET, "issuer": TEAM, "keyId": KEY_ID}),
+        "the key is write-only"
+    );
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        stored_secret(&harness, &id).await.as_deref(),
+        Some(key.as_str())
+    );
+}
+
+const PROMPTING: &str = "prompting";
+const SELECT_ACCOUNT: &str = "select_account";
+
+#[tokio::test]
+async fn providers_can_always_ask_users_to_choose_an_account() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let mut provider = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    provider["alias"] = json!(PROMPTING);
+    provider["config"]["prompt"] = json!({"mode": "always", "values": [SELECT_ACCOUNT]});
+    let created = harness.post(&providers(""), &admin, provider).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["config"]["prompt"],
+        json!({"mode": "always", "values": [SELECT_ACCOUNT]})
+    );
+    let mut unknown = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    unknown["config"]["prompt"] = json!({"mode": "sometimes"});
+    let refused = harness.post(&providers(""), &admin, unknown).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+}
+
+const WITH_AUDIENCE: &str = "with-audience";
+const AUDIENCE_PARAMETER: &str = "audience";
+const AUDIENCE: &str = "https://api.example";
+
+#[tokio::test]
+async fn providers_take_extra_token_parameters_except_reserved_ones() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let mut provider = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    provider["alias"] = json!(WITH_AUDIENCE);
+    provider["config"]["tokenParameters"] = json!({ AUDIENCE_PARAMETER: AUDIENCE });
+    let created = harness.post(&providers(""), &admin, provider).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["config"]["tokenParameters"],
+        json!({ AUDIENCE_PARAMETER: AUDIENCE })
+    );
+    for reserved in [
+        param::CLIENT_SECRET,
+        param::CODE_VERIFIER,
+        param::GRANT_TYPE,
+    ] {
+        let mut overriding = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+        overriding["config"]["tokenParameters"] = json!({ reserved: AUDIENCE });
+        let refused = harness.post(&providers(""), &admin, overriding).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{reserved}");
+    }
+}
+
+const GRANTING_ADMIN: &str = "granting-admin";
+const REFUSED: &str = "refused";
+const ALLOWED: &str = "allowed";
+
+#[tokio::test]
+async fn providers_refuse_mapped_admin_roles_unless_they_allow_them() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let plain = harness
+        .post(
+            &providers(""),
+            &admin,
+            oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET})),
+        )
+        .await;
+    assert_eq!(plain.status, StatusCode::CREATED, "{}", plain.body);
+    assert_eq!(plain.body["adminRoles"], json!(REFUSED));
+    let mut allowing = oidc(json!({"method": CLIENT_SECRET_POST, "secret": SECRET}));
+    allowing["alias"] = json!(GRANTING_ADMIN);
+    allowing["adminRoles"] = json!(ALLOWED);
+    let created = harness.post(&providers(""), &admin, allowing).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["adminRoles"], json!(ALLOWED));
 }

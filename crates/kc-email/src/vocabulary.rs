@@ -24,6 +24,12 @@ pub mod template {
         pub const HTML: &str = "organization-invitation/body.html";
     }
 
+    pub mod link_account {
+        pub const SUBJECT: &str = "link-account/subject.txt";
+        pub const TEXT: &str = "link-account/body.txt";
+        pub const HTML: &str = "link-account/body.html";
+    }
+
     pub mod test_connection {
         pub const SUBJECT: &str = "test-connection/subject.txt";
         pub const TEXT: &str = "test-connection/body.txt";

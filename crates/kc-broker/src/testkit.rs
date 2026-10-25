@@ -29,7 +29,9 @@ use kc_crypto::{
 use kc_model::vocabulary::{claim, grant_type};
 use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, Secret, TenantContext, TenantId};
 use kc_oidc::client_auth::JwksResolver;
-use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, param, pkce, response_type, scheme, separator};
+use kc_oidc::vocabulary::{
+    JWT_BEARER_ASSERTION, logout_event, param, pkce, response_type, scheme, separator, token_type,
+};
 use kc_oidc::{Claims, OAuthResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -47,6 +49,7 @@ pub mod path {
     pub const TOKEN: &str = "/token";
     pub const USERINFO: &str = "/userinfo";
     pub const JWKS: &str = "/jwks";
+    pub const END_SESSION: &str = "/logout";
 }
 
 /// The query parameter naming the user who signs in at the fake provider.
@@ -57,9 +60,11 @@ const CODE_TYPE: &str = "code+jwt";
 const ACCESS_TOKEN_PREFIX: &str = "at.";
 const TOKEN_LIFESPAN_SECS: i64 = 300;
 const SESSION_PREFIX: &str = "sid-";
+const LOGOUT_TOKEN_ID_PREFIX: &str = "lt-";
 const ACCESS_DENIED: &str = "access_denied";
 const INVALID_CLIENT: &str = "invalid_client";
 const INVALID_GRANT: &str = "invalid_grant";
+const INVALID_REQUEST: &str = "invalid_request";
 
 /// How the fake provider authenticates the realm at its token endpoint.
 #[derive(Debug, Clone)]
@@ -68,6 +73,8 @@ pub enum FakeClientCheck {
     Secret(Secret),
     /// `private_key_jwt` with one of these keys.
     Keys(JwkSet),
+    /// A signed client secret issued by `issuer` with the key `key` (`signed_client_secret`).
+    SignedSecret { issuer: String, key: Jwk },
 }
 
 /// The fake provider; clones share it.
@@ -82,6 +89,8 @@ struct Inner {
     client_id: String,
     check: FakeClientCheck,
     users: BTreeMap<String, Claims>,
+    /// Parameters token requests must carry.
+    token_parameters: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -118,6 +127,7 @@ impl FakeIdp {
                 client_id: client_id.into(),
                 check,
                 users: BTreeMap::new(),
+                token_parameters: BTreeMap::new(),
             }),
         }
     }
@@ -137,6 +147,22 @@ impl FakeIdp {
         Self {
             inner: Arc::new(Inner {
                 users: inner.users.into_iter().chain([(subject, claims)]).collect(),
+                ..inner
+            }),
+        }
+    }
+
+    /// The provider requiring token requests to carry `name` with `value`.
+    #[must_use]
+    pub fn requiring_token_parameter(self, name: &str, value: &str) -> Self {
+        let inner = Arc::try_unwrap(self.inner).unwrap_or_else(|_| panic!("configure first"));
+        Self {
+            inner: Arc::new(Inner {
+                token_parameters: inner
+                    .token_parameters
+                    .into_iter()
+                    .chain([(name.to_owned(), value.to_owned())])
+                    .collect(),
                 ..inner
             }),
         }
@@ -163,6 +189,7 @@ impl FakeIdp {
             .route(path::TOKEN, post(token))
             .route(path::USERINFO, get(userinfo))
             .route(path::JWKS, get(jwks))
+            .route(path::END_SESSION, get(end_session))
             .with_state(self.inner.clone())
     }
 
@@ -198,6 +225,64 @@ impl FakeIdp {
             .to_str()
             .expect("a text location");
         Url::parse(location).expect("an absolute location")
+    }
+}
+
+impl FakeIdp {
+    /// The browser at the provider's end-session endpoint `location`: the provider ends the
+    /// session and returns where it sends the browser back to.
+    pub async fn log_out(&self, location: &Url) -> Url {
+        let response = self
+            .router()
+            .oneshot(
+                Request::get(path_and_query(location))
+                    .body(Body::empty())
+                    .expect("a valid request"),
+            )
+            .await
+            .expect("the router answers");
+        assert_eq!(
+            response.status(),
+            StatusCode::FOUND,
+            "the provider redirects"
+        );
+        let location = response.headers()[LOCATION]
+            .to_str()
+            .expect("a text location");
+        Url::parse(location).expect("an absolute location")
+    }
+
+    /// A logout token for `subject` and, when `session`, the session ID tokens name for them
+    /// (`sid-{subject}`), as the provider sends it to back-channel logout endpoints.
+    pub fn logout_token(&self, subject: &str, session: bool) -> String {
+        let now = Utc::now();
+        let claims: Claims = [
+            (claim::ISSUER, json!(self.inner.issuer)),
+            (claim::AUDIENCE, json!(self.inner.client_id)),
+            (claim::ISSUED_AT, json!(now.timestamp())),
+            (
+                claim::EXPIRES_AT,
+                json!((now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).timestamp()),
+            ),
+            (
+                claim::JWT_ID,
+                json!([LOGOUT_TOKEN_ID_PREFIX, subject].concat()),
+            ),
+            (claim::SUBJECT, json!(subject)),
+            (
+                claim::EVENTS,
+                Value::Object(
+                    [(logout_event::BACKCHANNEL_LOGOUT.to_owned(), json!({}))]
+                        .into_iter()
+                        .collect(),
+                ),
+            ),
+        ]
+        .into_iter()
+        .chain(session.then(|| (claim::SESSION_ID, json!([SESSION_PREFIX, subject].concat()))))
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect();
+        signed(&self.inner.key, &claims, Some(token_type::LOGOUT))
     }
 }
 
@@ -299,8 +384,33 @@ async fn discovery(State(idp): State<Arc<Inner>>) -> Json<Value> {
         "token_endpoint": url(path::TOKEN),
         "userinfo_endpoint": url(path::USERINFO),
         "jwks_uri": url(path::JWKS),
+        "end_session_endpoint": url(path::END_SESSION),
         "authorization_response_iss_parameter_supported": true,
     }))
+}
+
+/// Ends the session and sends the browser back to `post_logout_redirect_uri` with `state`;
+/// only for the realm's client.
+async fn end_session(
+    State(idp): State<Arc<Inner>>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    let get = |name: &str| query.get(name).cloned();
+    let (Some(client_id), Some(redirect_uri), Some(state)) = (
+        get(param::CLIENT_ID),
+        get(param::POST_LOGOUT_REDIRECT_URI),
+        get(param::STATE),
+    ) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let Ok(redirect_uri) = Url::parse(&redirect_uri) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    if client_id != idp.client_id {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let location = with_params(redirect_uri, [(param::STATE, state.as_str())]);
+    (StatusCode::FOUND, [(LOCATION, location.to_string())]).into_response()
 }
 
 async fn jwks(State(idp): State<Arc<Inner>>) -> Json<JwkSet> {
@@ -379,6 +489,13 @@ async fn token(
     let get = |name: &str| form.get(name).map(String::as_str);
     if !client_authenticated(&idp, &headers, &form) {
         return oauth_error(INVALID_CLIENT);
+    }
+    if idp
+        .token_parameters
+        .iter()
+        .any(|(name, value)| form.get(name) != Some(value))
+    {
+        return oauth_error(INVALID_REQUEST);
     }
     let code = get(param::CODE)
         .and_then(|code| UnverifiedJws::parse(code).ok())
@@ -478,6 +595,25 @@ fn client_authenticated(idp: &Inner, headers: &HeaderMap, form: &BTreeMap<String
                         assertion.iss == idp.client_id
                             && assertion.sub == idp.client_id
                             && assertion.aud == token_endpoint
+                    })
+        }
+        FakeClientCheck::SignedSecret { issuer, key } => {
+            #[derive(Deserialize)]
+            struct Secret {
+                iss: String,
+                sub: String,
+                aud: String,
+            }
+            get(param::CLIENT_ID) == Some(idp.client_id.as_str())
+                && get(param::CLIENT_SECRET)
+                    .and_then(|secret| UnverifiedJws::parse(secret).ok())
+                    .filter(|jws| jws.header().kid == key.kid)
+                    .and_then(|jws| jws.verify(key).ok())
+                    .and_then(|payload| serde_json::from_slice::<Secret>(&payload).ok())
+                    .is_some_and(|secret| {
+                        secret.iss == *issuer
+                            && secret.sub == idp.client_id
+                            && secret.aud == idp.issuer
                     })
         }
     }

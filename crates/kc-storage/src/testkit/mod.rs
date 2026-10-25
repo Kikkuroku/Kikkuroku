@@ -88,6 +88,7 @@ macro_rules! conformance_tests {
             user_relations_and_cascade,
             credentials,
             identity_providers_and_federated_identities,
+            grants_owned_by_identity_providers,
             organizations,
             organization_invitations,
             authentication_flows,

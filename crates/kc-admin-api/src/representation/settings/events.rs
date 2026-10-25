@@ -16,8 +16,10 @@ pub struct EventSettingsRepresentation {
     /// Listeners receive every event, stored or not.
     pub listeners: BTreeSet<ProviderId>,
     /// `None`: login events are not stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub login_events: Option<LoginEventStorageRepresentation>,
     /// `None`: admin events are not stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub admin_events: Option<AdminEventStorageRepresentation>,
 }
 

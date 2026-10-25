@@ -80,14 +80,19 @@ impl<T: PartialOrd> Interval<T> {
 pub struct TimeWindow {
     pub not_before: Option<Timestamp>,
     pub not_on_or_after: Option<Timestamp>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub years: Option<Interval<i32>>,
     /// 1 to 12.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub months: Option<Interval<u32>>,
     /// 1 to 31.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub days_of_month: Option<Interval<u32>>,
     /// 0 to 23.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hours: Option<Interval<u32>>,
     /// 0 to 59.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub minutes: Option<Interval<u32>>,
 }
 
@@ -158,6 +163,7 @@ impl_realm_scoped!(Policy => Policy);
 
 /// Which entities of a type a permission is about.
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "openapi", schemars(rename = "Targets{I}"))]
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Targets<I: Ord> {

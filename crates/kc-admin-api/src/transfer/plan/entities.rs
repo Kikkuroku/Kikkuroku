@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use kc_broker::Presets;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{password_violations, service_account};
 use kc_crypto::{verifiable_password_hash, verifiable_secret_hash};
@@ -33,6 +34,7 @@ use crate::vocabulary::document as member;
 pub(super) struct Context<'a> {
     pub(super) snapshot: &'a Snapshot,
     pub(super) names: Names,
+    pub(super) presets: &'a Presets,
     pub(super) now: Timestamp,
 }
 

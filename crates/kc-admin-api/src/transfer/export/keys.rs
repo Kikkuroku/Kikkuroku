@@ -135,6 +135,7 @@ impl Keys {
             store_token: provider.store_token,
             visibility: provider.visibility,
             sync_mode: provider.sync_mode,
+            admin_roles: provider.admin_roles,
             first_broker_login_flow: flow(
                 provider.first_broker_login_flow,
                 member::FIRST_BROKER_LOGIN_FLOW,
@@ -450,6 +451,15 @@ fn provider_authentication(
                 algorithm: *algorithm,
             }
         }
+        ProviderClientAuthentication::SignedClientSecret {
+            issuer,
+            key_id,
+            private_key,
+        } => ProviderAuthenticationDocument::SignedClientSecret {
+            issuer: issuer.clone(),
+            key_id: key_id.clone(),
+            private_key: shown(private_key),
+        },
     }
 }
 

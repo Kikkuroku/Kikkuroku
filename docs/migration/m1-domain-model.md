@@ -19,7 +19,9 @@ every entity stores `tenant_id` (realm-scoped ones also `realm_id`).
   `clientId`).
 - Validated names (`parse`, `FromStr`, serde): `TenantName` (DNS label), `RealmName`,
   `ClientIdentifier`, `ScopeName` (RFC 6749 scope token), `Alias`, `ProviderId`, `RoleName`,
-  `GroupName` (no `/`), `Username` and `Email` (lower-cased like Keycloak), `DomainName`,
+  `GroupName` (no `/`, no invisible formatting characters of Unicode category `Cf` such as
+  zero-width spaces or direction marks, and no no-break spaces, so that names cannot look
+  alike; Keycloak accepts them), `Username` and `Email` (lower-cased like Keycloak), `DomainName`,
   `Locale`, `WebOrigin`.
 - Constructors are pure: ids and timestamps are passed in.
 

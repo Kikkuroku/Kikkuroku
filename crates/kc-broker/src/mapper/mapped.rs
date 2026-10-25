@@ -1,12 +1,13 @@
 use std::collections::BTreeSet;
 
 use kc_model::vocabulary::attribute;
-use kc_model::{AttributeName, Attributes, Email, RoleId, User};
+use kc_model::{AttributeName, Attributes, Email, GroupId, RoleId, User};
+use serde::{Deserialize, Serialize};
 
 use crate::identity::BrokeredIdentity;
 
-/// What a brokered user's account gets: profile fields, attributes and roles.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What a brokered user's account gets: profile fields, attributes, roles and groups.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MappedUser {
     pub username: Option<String>,
     pub email: Option<Email>,
@@ -18,6 +19,11 @@ pub struct MappedUser {
     pub granted: BTreeSet<RoleId>,
     /// Roles whose mapper no longer applies; synchronizing logins take them away.
     pub revoked: BTreeSet<RoleId>,
+    #[serde(default)]
+    pub joined: BTreeSet<GroupId>,
+    /// Groups whose mapper no longer applies; synchronizing logins leave them.
+    #[serde(default)]
+    pub left: BTreeSet<GroupId>,
 }
 
 impl MappedUser {
@@ -42,6 +48,22 @@ impl MappedUser {
             first_name: user.first_name.clone(),
             last_name: user.last_name.clone(),
             ..Self::default()
+        }
+    }
+
+    /// The values of the attribute `name`, the profile attributes included.
+    pub fn values(&self, name: &str) -> Vec<String> {
+        let field = |value: Option<&String>| value.cloned().into_iter().collect();
+        match name {
+            attribute::USERNAME => field(self.username.as_ref()),
+            attribute::EMAIL => self
+                .email
+                .iter()
+                .map(|email| email.as_str().to_owned())
+                .collect(),
+            attribute::FIRST_NAME => field(self.first_name.as_ref()),
+            attribute::LAST_NAME => field(self.last_name.as_ref()),
+            _ => self.attributes.get(name).cloned().unwrap_or_default(),
         }
     }
 
@@ -99,6 +121,28 @@ impl MappedUser {
         } else {
             Self {
                 revoked: self.revoked.into_iter().chain([role]).collect(),
+                ..self
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn with_group(self, group: GroupId) -> Self {
+        Self {
+            joined: self.joined.into_iter().chain([group]).collect(),
+            left: self.left.into_iter().filter(|g| *g != group).collect(),
+            ..self
+        }
+    }
+
+    /// Leaves `group` unless another mapper joins it.
+    #[must_use]
+    pub fn without_group(self, group: GroupId) -> Self {
+        if self.joined.contains(&group) {
+            self
+        } else {
+            Self {
+                left: self.left.into_iter().chain([group]).collect(),
                 ..self
             }
         }

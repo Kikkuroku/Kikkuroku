@@ -105,8 +105,8 @@ mod tests {
         )
     }
 
-    #[test]
-    fn mappers_set_profile_attributes_and_roles() {
+    #[tokio::test]
+    async fn mappers_set_profile_attributes_and_roles() {
         let provider = provider();
         let (admin, auditor, staff) = (RoleId::generate(), RoleId::generate(), RoleId::generate());
         let mappers = [
@@ -153,13 +153,16 @@ mod tests {
             ),
         ];
         let identity = identity();
-        let mapped = IdpMappers::default().map(
-            &provider,
-            &mappers,
-            MapperPhase::Import,
-            MappedUser::from_identity(&identity, true),
-            &identity,
-        );
+        let mapped = IdpMappers::default()
+            .map(
+                &provider,
+                &mappers,
+                MapperPhase::Import,
+                MappedUser::from_identity(&identity, true),
+                &identity,
+            )
+            .await
+            .unwrap();
         assert_eq!(mapped.username.as_deref(), Some("jd"));
         assert!(mapped.email_verified);
         assert_eq!(mapped.attributes["department"], ["it"]);
@@ -168,8 +171,8 @@ mod tests {
         assert_eq!(mapped.revoked, [auditor].into());
     }
 
-    #[test]
-    fn updates_run_only_synchronizing_mappers() {
+    #[tokio::test]
+    async fn updates_run_only_synchronizing_mappers() {
         let provider = provider();
         let role = RoleId::generate();
         let synced = RoleId::generate();
@@ -185,7 +188,7 @@ mod tests {
             .with_sync_mode(SyncMode::Force),
         ];
         let identity = identity();
-        let update = |provider: &IdentityProvider| {
+        let update = async |provider: &IdentityProvider| {
             IdpMappers::default()
                 .map(
                     provider,
@@ -194,14 +197,16 @@ mod tests {
                     MappedUser::default(),
                     &identity,
                 )
+                .await
+                .unwrap()
                 .granted
         };
-        assert_eq!(update(&provider), [synced].into());
+        assert_eq!(update(&provider).await, [synced].into());
         let forced = IdentityProvider {
             sync_mode: SyncMode::Force,
             ..provider.clone()
         };
-        assert_eq!(update(&forced), [role, synced].into());
+        assert_eq!(update(&forced).await, [role, synced].into());
     }
 
     #[test]

@@ -1,4 +1,5 @@
 use kc_model::realm::FlowBindings;
+use kc_model::vocabulary::authenticator::update_profile;
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::vocabulary::{config_value, credential_type, flow};
 use kc_model::{
@@ -28,35 +29,67 @@ pub(super) struct BuiltInFlows {
 }
 
 pub(super) fn built_in_flows(realm: RealmContext) -> BuiltInFlows {
-    let define = |alias: &str, kind: FlowKind, steps: Vec<Step>| {
-        let id = AuthenticationFlowId::derived(
-            realm.realm_id(),
-            &derivation_name(id_namespace::FLOW, alias),
-        );
-        AuthenticationFlow::new(
-            id,
-            realm,
-            Alias::parse(alias).expect("built-in flow aliases are valid"),
-            kind,
-        )
-        .with_steps(build(id, alias, steps))
-        .built_in()
-    };
-    let browser = define(flow::BROWSER, FlowKind::User, browser());
-    let registration = define(flow::REGISTRATION, FlowKind::User, registration());
-    let reset_credentials = define(flow::RESET_CREDENTIALS, FlowKind::User, reset_credentials());
-    let clients = define(flow::CLIENTS, FlowKind::Client, clients());
+    let browser = define(realm, flow::BROWSER, FlowKind::User, browser());
+    let registration = define(realm, flow::REGISTRATION, FlowKind::User, registration());
+    let reset_credentials = define(
+        realm,
+        flow::RESET_CREDENTIALS,
+        FlowKind::User,
+        reset_credentials(),
+    );
+    let clients = define(realm, flow::CLIENTS, FlowKind::Client, clients());
+    let first_broker_login = first_broker_login_flow(realm);
     let bindings = FlowBindings {
         browser: Some(browser.id),
         registration: Some(registration.id),
         reset_credentials: Some(reset_credentials.id),
         client_authentication: Some(clients.id),
-        first_broker_login: None,
+        first_broker_login: Some(first_broker_login.id),
     };
     BuiltInFlows {
-        flows: vec![browser, registration, reset_credentials, clients],
+        flows: vec![
+            browser,
+            registration,
+            reset_credentials,
+            clients,
+            first_broker_login,
+        ],
         bindings,
     }
+}
+
+/// The built-in flow for identities a provider vouches for that no account is linked to yet:
+/// the user reviews the profile when something is missing; a new account is created unless
+/// one has the same e-mail or username, which is linked without asking only for a trusted,
+/// verified e-mail, else after its owner confirms the link and proves the account theirs by
+/// e-mail or by signing in.
+pub fn first_broker_login_flow(realm: RealmContext) -> AuthenticationFlow {
+    define(
+        realm,
+        flow::FIRST_BROKER_LOGIN,
+        FlowKind::User,
+        first_broker_login(),
+    )
+}
+
+fn define(
+    realm: RealmContext,
+    alias: &str,
+    kind: FlowKind,
+    steps: Vec<Step>,
+) -> AuthenticationFlow {
+    let id = AuthenticationFlowId::derived(
+        realm.realm_id(),
+        &derivation_name(id_namespace::FLOW, alias),
+    );
+    AuthenticationFlow::new(
+        id,
+        realm,
+        Alias::parse(alias).expect("built-in flow aliases are valid"),
+        kind,
+    )
+    .with_steps(build(id, alias, steps))
+    .built_in()
 }
 
 fn build(flow: AuthenticationFlowId, path: &str, steps: Vec<Step>) -> Vec<FlowStep> {
@@ -174,6 +207,61 @@ fn reset_credentials() -> Vec<Step> {
             vec![
                 Authenticator(auth::CONDITIONAL_USER_CONFIGURED, Required),
                 Authenticator(auth::RESET_OTP, Required),
+            ],
+        ),
+    ]
+}
+
+fn first_broker_login() -> Vec<Step> {
+    vec![
+        Configured(
+            auth::IDP_REVIEW_PROFILE,
+            Required,
+            &[(config::UPDATE_PROFILE, update_profile::MISSING)],
+        ),
+        Sub(
+            sub_flow::USER_CREATION_OR_LINKING,
+            None,
+            Required,
+            vec![
+                Authenticator(auth::IDP_CREATE_USER_IF_UNIQUE, Alternative),
+                Authenticator(auth::IDP_AUTO_LINK, Alternative),
+                Sub(
+                    sub_flow::EXISTING_ACCOUNT,
+                    None,
+                    Alternative,
+                    vec![
+                        Authenticator(auth::IDP_CONFIRM_LINK, Required),
+                        Sub(
+                            sub_flow::ACCOUNT_VERIFICATION,
+                            None,
+                            Required,
+                            vec![
+                                Authenticator(auth::IDP_EMAIL_VERIFICATION, Alternative),
+                                Sub(
+                                    sub_flow::REAUTHENTICATION,
+                                    None,
+                                    Alternative,
+                                    vec![
+                                        Authenticator(auth::PASSWORD_FORM, Required),
+                                        Sub(
+                                            sub_flow::CONDITIONAL_OTP,
+                                            None,
+                                            Conditional,
+                                            vec![
+                                                Authenticator(
+                                                    auth::CONDITIONAL_USER_CONFIGURED,
+                                                    Required,
+                                                ),
+                                                Authenticator(auth::OTP_FORM, Required),
+                                            ],
+                                        ),
+                                    ],
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
             ],
         ),
     ]

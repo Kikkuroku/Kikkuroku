@@ -24,6 +24,10 @@ pub struct VerifyEmail;
 
 #[async_trait]
 impl RequiredActionProvider for VerifyEmail {
+    fn initiated_by_applications(&self) -> bool {
+        true
+    }
+
     fn triggered(&self, realm: &Realm, user: &User) -> bool {
         realm.login.verify_email && user.email.as_ref().is_some_and(|email| !email.verified)
     }

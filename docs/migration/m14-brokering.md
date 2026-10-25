@@ -2,21 +2,37 @@
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `IdentityProviderModel` with a string config map | `IdentityProvider` with a typed `IdentityProviderConfig`: `Oidc(OidcProviderConfig)` or `Custom { provider, config }` for registered connectors |
-| `OIDCIdentityProviderConfig` | `OidcProviderConfig`: issuer, `ProviderEndpoints::{Discovered, Configured}`, client id, `ProviderClientAuthentication`, scopes, `pkce`, `userinfo`, `clock_skew` |
+| `IdentityProviderModel` with a string config map | `IdentityProvider` with a typed `IdentityProviderConfig`: `Oidc(OidcProviderConfig)`, `OAuth2(OAuth2ProviderConfig)` or `Custom { provider, config }` for registered connectors |
+| `OAuth2IdentityProviderConfig`, the social providers (`GitHubIdentityProvider`, `GoogleIdentityProvider`, … with their own code each) | `OAuth2ProviderConfig`: authorization, token and user endpoints, client id and authentication, scopes, `pkce`, and `UserClaims`, the claim paths into the user endpoint's answer naming the subject (a number taken as its decimal text), username, e-mail, `email_verified`, name, given and family name. `OAuth2Connector` redeems the code (shared with `OidcConnector`), reads the user endpoint with the access token and keeps its whole answer as the identity's claims, the standard ones read from the configured paths only. Well-known providers are presets (`ProviderPreset` trait, `Presets` registry in `kc-broker`, to which extensions add theirs), turned into one of these configurations when written: `github` (OAuth 2.0; the user's public e-mail, unverified), `gitlab`, `google`, `linkedin` (OpenID Connect by issuer), `microsoft` (OAuth 2.0 at the Microsoft identity platform, the user from Microsoft Graph `me`; parameter `tenant`, `common` by default, as Keycloak's `MicrosoftIdentityProvider` does), `facebook` (OAuth 2.0, the user from the Graph API `me` with the fields asked for; parameter `version` pins the Graph API version, else the app's default answers; no PKCE), `apple` (OpenID Connect at `https://appleid.apple.com`, scopes `name email`, `form_post`, no PKCE; its client authentication is `signed_client_secret`). The OAuth 2.0 presets' e-mail addresses are unverified |
+| `OIDCIdentityProviderConfig` | `OidcProviderConfig`: issuer, `ProviderEndpoints::{Discovered, Configured}`, client id, `ProviderClientAuthentication`, scopes, `pkce`, `userinfo`, `clock_skew`, `logout`, `response_mode` |
+| OIDC/OAuth 2.0 IdP `prompt` (a fixed value) and `passPrompt` (the client's) | `ProviderPrompt` on both kinds: `{"mode": "unspecified"}` (default, nothing sent), `{"mode": "requested"}` (the values the client's authorization request asked the realm for, never `none`, since a login that reaches the provider shows pages), `{"mode": "always", "values": [...]}` (e.g. `select_account`) |
+| Extra token request parameters (Keycloak has none; providers such as Auth0 or Azure AD v1 want `audience` or `resource`) | `TokenParameters` on both kinds (`"tokenParameters": {"audience": "…"}`), added to the code exchange. The names the token request sets itself are reserved and refused (`token_request::RESERVED`: `grant_type`, `code`, `redirect_uri`, `code_verifier`, `client_id`, `client_secret`, `client_assertion`, `client_assertion_type`, and `refresh_token`, `scope`, `username`, `password`, `assertion` of other grants), so a parameter can never replace the realm's credentials or the code |
+| `response_mode=form_post` answers (Keycloak's endpoint takes them as `POST …/broker/{alias}/endpoint`, its cookies `SameSite=None`) | `ProviderResponseMode::{Query, FormPost}`; `FormPost` sends `response_mode=form_post`. `POST …/broker/{alias}/endpoint` answers 303 to the same endpoint with the posted answer as its query: the realm's cookies are `SameSite=Lax`, which a post from the provider's site does not carry and the top-level navigation that follows does |
+| Apple's client secret, a JWT the admin generates every few months (Keycloak's Apple extension signs it) | `ProviderClientAuthentication::SignedClientSecret { issuer, key_id, private_key }`: for every code exchange the realm signs a fresh ES256 secret (`iss` the team id, `sub` the client id, `aud` the provider's issuer, a minute long) with the key the provider issued, imported from its PKCS #8 PEM (`SigningKey::imported`, `pkcs8_from_pem`). Sent as `client_secret` with `client_id`; OpenID Connect providers only |
 | `IdentityProviderMapperModel` with a config map | `IdentityProviderMapper` with a typed `IdpMapping` and an optional per-mapper `SyncMode` |
 | `IdentityProvider` SPI, `AbstractOAuth2IdentityProvider`, `OIDCIdentityProvider` | `IdentityProviderConnector` trait (`authorization_url`, `identity`), `Connectors` registry, `OidcConnector` |
 | `SimpleHttp` | `HttpClient` port (`HttpRequest::{Get, PostForm}`); `ProviderHttp` (reqwest) in `kc-server`; `NoHttp` without outbound HTTP |
 | `BrokeredIdentityContext` | `BrokeredIdentity` (subject, username, e-mail, `email_verified`, names, `sid`, raw claims); `MappedUser` for what mappers make of it |
-| `IdentityProviderMapper` SPI (`importNewUser`, `updateBrokeredUser`) | `IdpMapper` per built-in mapping, `CustomIdpMapper` + `IdpMappers` registry; `MapperPhase::{Import, Update}` |
+| `IdentityProviderMapper` SPI (`importNewUser`, `updateBrokeredUser`) | `IdpMapper` per built-in mapping, `CustomIdpMapper` + `IdpMappers` registry; `MapperPhase::{Import, Update}`. Custom mappers are async and may fail (`BrokerResult`; `BrokerError::misconfigured` for unusable configuration), which fails the login. `MappedUser` carries roles (`granted`, `revoked`) and groups (`joined`, `left`); the account joins mapped groups that exist on creation and on synchronizing logins, and leaves the left ones |
 | `IdentityBrokerService` (`…/broker/{alias}/endpoint`, `authenticated`, `afterFirstBrokerLogin`) | `LoginService::broker_endpoint` over `Broker::{start, identity, sign_in, link}` |
-| First broker login authenticators (`idp-create-user-if-unique`, `idp-detect-existing-broker-user`, `idp-auto-link`, `idp-confirm-link`, `idp-username-password-form`) | the pure `decide` → `Decision::{SignIn, Create, Link, Reauthenticate, Refused}`, and `reauthentication_flow` |
+| `first broker login` flow (`DefaultAuthenticationFlows.firstBrokerLoginFlow`), bound on the realm and per provider (`firstBrokerLoginFlowAlias`) | built-in `first-broker-login` flow of the realm blueprint, bound as the realm's `first_broker_login` and overridable per provider (`first_broker_login_flow`); without either binding the built-in flow runs. Runs only for identities no account is linked to; the flow's result is the account to sign in |
+| `idp-review-profile` (`update.profile.on.first.login`: `on`, `missing`, `off`), `login-update-profile.ftl` | `ReviewProfile`, config `update_profile`: `always`, `missing` (default), `never`; `Page::ReviewProfile` with the attributes the realm's user profile lets users fill in on a first broker login (`ProfileContext::IdentityProviderFirstLogin`), filled with the mapped profile (the username a new account would get); a changed e-mail is no longer verified |
+| `idp-create-user-if-unique` | `CreateUserIfUnique`: creates and links the account (default groups, mapped roles); an account with the e-mail (where e-mails are unique) or username passes the step on, remembered for later steps |
+| `idp-auto-link` (links any match once configured) | `AutoLink`: links only when the e-mail is verified on both sides, by the account and by a provider with `trust_email`; passes otherwise |
+| `idp-confirm-link`, `login-idp-link-confirm.ftl` (`submitAction`: `linkAccount`, `updateProfile`) | `ConfirmLink`, `Page::ConfirmLink { provider, duplicate }`, same form values; `updateProfile` starts the flow over (`Outcome::Restart`, Keycloak's `resetFlow`) with the profile shown again and the found account forgotten. Disabled accounts and accounts linked to another identity of the provider fail the step instead of being offered |
+| `idp-email-verification`, `IdpVerifyAccountLinkActionToken`, `login-idp-link-email.ftl`, e-mail `identity-provider-link` | `EmailVerification`: `Page::LinkEmailSent` and `Notification::LinkAccount`, once per login; the `idp-verify-account+jwt` action link (lifespan `idp-verify-account-via-email`) works only for the login it was sent from, verifies the address and resumes the login; e-mail `link-account`, event `send_identity_provider_link`. Passes when the account has no address or the realm no mail settings |
+| `idp-username-password-form` | the `auth-password-form` (with conditional OTP) for the user `idp-confirm-link` identified |
+| `idp-detect-existing-broker-user`, `idp-confirm-override-link` | not ported |
+| `kc_action=idp_link:{alias}` (application-initiated linking; the older client-initiated `…/broker/{alias}/link` is not ported) | `kc_action=idp-link:{alias}` (m7-browser-login.md): the signed-in user's browser signs in at the provider, and the identity is linked to their account on the way back, synchronized as on any link, with a `federated_identity_link` event; `kc_action_status` is `success`, or `error` for an unknown or disabled provider or an identity or account linked elsewhere. An account linked to the provider already is done without leaving. `ActionOutcome::Redirect` lets required actions send the browser away. Unlinking: the admin API, and for users themselves the account API (M12) |
+| post broker login flow (`postBrokerLoginFlowAlias`), run after every login through the provider | `post_broker_login_flow`: after the provider signed a user in (an existing link, or once the first broker login ended), the flow runs for that user (`FlowEngine::confirm`): a flow none of whose steps applied lets them through, e.g. a conditional OTP sub-flow for users without a code generator; a step that fails ends the login, and a flow that identifies another user fails. Session note `broker-post-login` |
 | `IdentityBrokerState` (`random.tabId.clientId` in `state`) | `LoginState`: `{authentication session id}.{random secret}`; the session keeps only the secret's hash, with `nonce` and PKCE verifier |
 | `IdentityProviderAuthenticator` (`identity-provider-redirector`, `defaultProvider`) | `IdentityProviderRedirector` returning `Outcome::Redirect(Redirect::IdentityProvider(alias))`; config key `default_provider` |
 | `kc_idp_hint` client note | `AuthorizationRequest::idp_hint` |
 | Login page social buttons (`social.providers`, `hideOnLogin`) and `GET …/broker/{alias}/login?client_id&tab_id&session_code` | The login and username pages list the enabled providers whose visibility is `shown` (display name, else alias) under "Or sign in with", each linking to `GET …/broker/{alias}/login?session=<authentication session>`; `LoginService::broker_login` resumes the browser's own login (another browser's link answers the expiry page) while nobody is identified yet and sends it to the provider. `hidden` providers are reached only with `kc_idp_hint`, `link_only` ones never for login. No buttons while brokering is off |
-| broker session id `alias.sid` on the user session | `UserSession::broker: Option<BrokerSession>` with an optional `session_id` |
-| `GET/POST /identity-provider/instances`, `GET/PUT/DELETE /identity-provider/instances/{alias}` (config as a string map, secrets masked as `**********`) | `GET/POST /identity-providers` (search, paged by alias), `GET/PUT/DELETE /identity-providers/{id}` (versioned), with `view-identity-providers`/`manage-identity-providers`; the typed config as `{"type": "oidc", "issuer", "endpoints"?, "clientId", "clientAuthentication": {"method": "client_secret_basic"\|"client_secret_post", "secret"?} \| {"method": "private_key_jwt", "algorithm"}, "scopes", "pkce", "userinfo", "clockSkewSeconds"}` or `{"type": "custom", "provider", "config"}`. The client secret is write-only: never answered, kept when an update keeps a secret method without one, required otherwise. The issuer must be a URL, the clock skew at most 300 seconds, the flows must exist; aliases are unique (409) |
+| broker session id `alias.sid` on the user session | `UserSession::broker: Option<BrokerSession>` with an optional `session_id`; stored in the columns `broker_provider`, `broker_session_id`, `broker_subject` (migration 0019), which `SessionQuery::broker` (`BrokerSessions`, `BrokerMatch::{Session, Subject}`) filters on |
+| OIDC IdP `logoutUrl`, `backchannelSupported`, `sendIdTokenOnLogout`, `sendClientIdOnLogout`; `…/broker/{alias}/endpoint/logout_response` | `OidcProviderConfig::logout`: `kept` (default) or `browser`, and `OidcEndpoints::end_session` (else the discovery document's `end_session_endpoint`). With `browser`, a logout of the realm (RP-initiated, once the session ended and the front-channel clients were told) sends the browser to the provider's end-session endpoint with `client_id`, `post_logout_redirect_uri` = `…/broker/{alias}/logout-response` and a `state` (HS512, `broker-logout+jwt`: the provider and where the logout goes on to), and goes on from there to the client or the logged-out page. No `id_token_hint`: provider tokens are not stored. A provider that cannot be reached leaves the logout at the realm. Keycloak's own server-to-server "back-channel" call to the logout URL is not ported |
+| upstream back-channel logout at `…/protocol/openid-connect/logout/backchannel-logout`, the provider found by the token's issuer | `POST …/broker/{alias}/backchannel-logout` per provider (`logout_token`, OpenID Connect Back-Channel Logout 1.0): the token verifies with the provider's keys (asymmetric only), says `iss`, `aud` containing the client id, an `iat` of the last five minutes, an unexpired `exp` if any, a `jti`, the back-channel logout event, no `nonce`, and `typ` `logout+jwt` when typed. It ends the provider session its `sid` names, else every session of its `sub`, with logout events, and the realm's own clients are told over the back channel; 200, or 400 `invalid_request`. Only OpenID Connect providers send them |
+| `GET/POST /identity-provider/instances`, `GET/PUT/DELETE /identity-provider/instances/{alias}` (config as a string map, secrets masked as `**********`) | `GET/POST /identity-providers` (search, paged by alias), `GET/PUT/DELETE /identity-providers/{id}` (versioned), with `view-identity-providers`/`manage-identity-providers`; the typed config as `{"type": "oidc", "issuer", "endpoints"?, "clientId", "clientAuthentication": {"method": "client_secret_basic"\|"client_secret_post", "secret"?} \| {"method": "private_key_jwt", "algorithm"} \| {"method": "signed_client_secret", "issuer", "keyId", "privateKey"?}, "scopes", "pkce", "userinfo", "clockSkewSeconds", "logout", "responseMode", "prompt", "tokenParameters"}`, `{"type": "oauth2", "endpoints": {"authorization", "token", "user"}, "clientId", "clientAuthentication", "scopes", "pkce", "claims": {"subject", "username"?, "email"?, "emailVerified"?, "name"?, "givenName"?, "familyName"?}, "prompt", "tokenParameters"}`, `{"type": "preset", "preset", "clientId", "clientAuthentication", "parameters"?}` (written only: it answers the configuration the preset stands for; unknown presets and parameters are refused on `config.preset` and `config.parameters.<name>`, as are missing required and malformed parameters) or `{"type": "custom", "provider", "config"}`. The client secret and the signing key are write-only: never answered, kept when an update keeps the method without them, required otherwise; a key that is no ES256 PKCS #8 PEM is refused on `config.clientAuthentication.privateKey`. The issuer must be a URL, the clock skew at most 300 seconds, the flows must exist; aliases are unique (409) |
 | `GET/POST /identity-provider/instances/{alias}/mappers`, `GET/PUT/DELETE …/mappers/{id}` (config map) | `GET/POST /identity-providers/{id}/mappers`, `GET/PUT/DELETE …/mappers/{mapper}` (versioned): `{"name", "mapping": {"type": "hardcoded_role" \| "hardcoded_attribute" \| "claim_to_attribute" \| "claim_to_role" \| "custom", …}, "syncMode"?}`; names are unique within a provider (409), so realm documents key mappers by name; the role a mapping grants must exist (`mapping.role`), and admin roles only their holders map (403 `error-admin-role-not-held`, as for every other way roles reach users) |
 | `GET /users/{id}/federated-identity`, `POST/DELETE /users/{id}/federated-identity/{alias}` | `GET /users/{user}/federated-identities`, `PUT/DELETE /users/{user}/federated-identities/{alias}` (`{"userId", "userName"?}`), with the user's view and manage permissions; `PUT` links or replaces the linked account, an account linked to another user is a conflict (409), an unknown provider 404; `FederatedIdentity` admin events |
 
@@ -44,40 +60,64 @@
   the realm's JWKS).
 - Usernames of new accounts: the mapped username, else `preferred_username`, else the e-mail,
   else the subject — the first that is a valid username.
-- First broker login:
-  - an existing link signs in;
+- First broker login (the built-in flow; realms may bind their own):
+  - an existing link signs in without the flow (a disabled account is refused);
+  - the user reviews the profile when the user profile finds something missing or invalid
+    (e.g. no first name from the provider);
+  - otherwise a user is created: realm default groups, the mapped roles that still exist, the
+    e-mail verified only when trusted and verified by the provider;
   - an account with the same e-mail is linked without asking only when the provider has
     `trust_email`, the provider marked the e-mail verified, **and** the local account's e-mail
     is verified (Keycloak's `idp-auto-link` links on any match once configured; the extra
     condition prevents pre-registration account takeover);
-  - any other account with the same e-mail or username has to sign in first: the login service
-    runs `reauthentication_flow` (password, then OTP when the user has one) for that account and
-    links the identity afterwards;
-  - otherwise a user is created: realm default groups, the mapped roles that still exist, the
-    e-mail verified only when trusted and verified by the provider.
-  - Refused: disabled accounts, accounts already linked to another identity of the same
-    provider, identities without any valid username.
+  - any other account with the same e-mail or username is offered on the confirm-link page;
+    its owner proves it theirs by the e-mailed link when the realm sends e-mail and the account
+    has an address, else by signing in (password, then OTP when they have one). Reviewing the
+    profile instead may lead to a separate account;
+  - the identity is linked once the flow succeeded. Refused: disabled accounts, accounts
+    already linked to another identity of the same provider, identities without any valid
+    username (fail the flow).
+- The flow engine's `Outcome::Recorded { notes }` lets a step succeed with notes (the reviewed
+  profile), and `Outcome::Restart { notes }` starts the flow over once per run. The first
+  broker login lives in the authentication session note `broker-first-login`: the identity,
+  the reviewed profile, the account found and whether the user asked to review the profile.
 - Synchronization: on first login every mapper runs. On later logins (and when an existing
   account is linked) only mappers whose sync mode — their own, else the provider's — is `Force`
   run; with `Force` on the provider the profile (e-mail, first and last name, never the
   username) is also taken from the identity. A `Force` claim-to-role mapper takes the role away
-  when the claim no longer matches. There is no `LEGACY` mode.
-- The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject) for
-  brokered logout later on.
+  when the claim no longer matches, but only a grant the provider owns: the role grants and group
+  memberships mappers make are owned by their provider (`grant_role_through`,
+  `join_group_through`), an explicit grant (admin API, import, another provider's earlier
+  grant) is not and stays. Keycloak removes the role whoever granted it. An explicit grant of a
+  role the provider owns takes it over; deleting the provider leaves its grants without an
+  owner, and its alias cannot change while it owns any. There is no `LEGACY` mode.
+- Admin roles (not in Keycloak): unless the provider's `admin_roles` is `Allowed`
+  (`"adminRoles": "allowed"`; default `refused`), mappers do not grant the realm's admin roles,
+  the roles of `realm-management` and composites that include one, so a provider's claims
+  cannot make anyone an administrator by accident. Such grants are dropped silently on first
+  and later logins; the rest of the mapping applies.
+- The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject):
+  logouts of the realm reach the provider when it logs browsers out, and the provider's
+  back-channel logouts end the sessions it signed in.
 - Failures the provider or the browser caused (refused login, invalid answer, expired or
   foreign state) show `identityProviderAuthenticationFailedMessage` and record a failed login
   event `identity_provider_error`; storage failures fail the request.
 - Server configuration `brokering` (`allow_http`, `timeout_secs`, `max_bytes`); provider calls
   never follow redirects. Without it every provider is unavailable.
 - Tests use `kc_broker::testkit::FakeIdp`: an axum OpenID Provider issuing codes and RS256 ID
-  tokens, reachable in process or on a real port.
+  tokens, reachable in process or on a real port. End to end, a second tenant of the server is
+  the upstream provider of the first (`kc-server/tests/upstream_tenant.rs`): a first broker
+  login, linking an existing account with `kc_action=idp-link:{alias}`, and a logout through
+  the provider, which asks to confirm since logouts at providers carry no `id_token_hint` yet.
 
 ## Not ported yet
 
-OAuth 2.0 (non-OIDC) providers and social presets; SAML (M19); provider icons and
-organization-aware buttons (M15); configurable first and post broker login flows (review
-profile, confirm-link page, verification by e-mail); stored brokered tokens; brokered logout in
-both directions; the `idp-link` action and unlinking; hardcoded group and session note mappers,
-claim-to-group, JSON claim matching and the username template mapper; `prompt` pass-through;
-signed or encrypted userinfo; `client_secret_jwt`. Providers and their mappers are part of
-realm documents (m9-export-import.md), and so are users' linked accounts.
+Apple's `user` member with the names on a first authorization (the profile review asks for
+missing names instead); Microsoft's `mail` is the only e-mail read (Keycloak falls back to
+`userPrincipalName`); private e-mail addresses of GitHub users (`/user/emails`); SAML (M19);
+provider icons and organization-aware buttons (M15); `idp-detect-existing-broker-user` and
+`idp-confirm-override-link`; stored brokered tokens; `id_token_hint` and `ui_locales` on logouts
+at providers; replay checks of logout tokens' `jti`; unlinking by users themselves (M12);
+hardcoded group and session note mappers, claim-to-group, JSON claim matching and the username
+template mapper; signed or encrypted userinfo; `client_secret_jwt`. Providers and their mappers
+are part of realm documents (m9-export-import.md), and so are users' linked accounts.

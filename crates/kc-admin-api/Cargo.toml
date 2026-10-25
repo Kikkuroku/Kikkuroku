@@ -13,6 +13,7 @@ chrono.workspace = true
 futures.workspace = true
 kc-authn.workspace = true
 kc-authz.workspace = true
+kc-broker.workspace = true
 kc-core.workspace = true
 kc-crypto.workspace = true
 kc-model = { workspace = true, features = ["openapi"] }
@@ -29,6 +30,7 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+data-encoding.workspace = true
 http-body-util.workspace = true
 kc-storage-memory.workspace = true
 tower.workspace = true

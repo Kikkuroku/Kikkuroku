@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::extract::rejection::RawFormRejection;
-use axum::extract::{RawForm, RawQuery, State};
+use axum::extract::{Path, RawForm, RawQuery, State};
 use axum::http::header::{CONTENT_SECURITY_POLICY, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::Response;
@@ -10,11 +10,9 @@ use kc_authn::Message;
 use kc_core::Dispatch;
 use kc_login::vocabulary::field;
 use kc_login::{Logout, LogoutOutcome};
-use kc_model::{EventKind, Realm};
-use kc_oidc::Params;
-use kc_oidc::logout::{
-    BackchannelOutcome, BackchannelReport, LoggedOut, PostLogoutRedirect, notify_backchannel,
-};
+use kc_model::{Alias, EventKind, Realm};
+use kc_oidc::logout::{BackchannelOutcome, BackchannelReport, LoggedOut, notify_backchannel};
+use kc_oidc::{Issuer, Params};
 use kc_theme::View;
 use tracing::Instrument;
 use url::{Url, form_urlencoded};
@@ -24,6 +22,7 @@ use super::csp;
 use super::login::{BrowserCookies, Site, Texts, html, page_headers, redirect, texts};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
+use crate::paths::param as path_param;
 use crate::state::AppState;
 use crate::telemetry;
 
@@ -74,6 +73,33 @@ async fn logout(
                 .await?
         }
         Err(_) => Logout::error(Message::InvalidRequest),
+    };
+    finish(state, site, request, headers, logout).await
+}
+
+/// Where an identity provider sends the browser back to after logging it out: the logout goes
+/// on to where it was headed.
+pub(crate) async fn broker_logged_out(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let alias = path
+        .get(path_param::ALIAS)
+        .and_then(|alias| Alias::parse(alias).ok());
+    let params =
+        Params::parse(form_urlencoded::parse(query.unwrap_or_default().as_bytes()).into_owned());
+    let cookies = BrowserCookies::of(&headers);
+    let logout = match (alias, params) {
+        (Some(alias), Ok(params)) => state.oidc().login.broker_logged_out(
+            site.browser(request.tx.as_ref(), &cookies),
+            &alias,
+            &params,
+        ),
+        _ => Logout::error(Message::InvalidRequest),
     };
     finish(state, site, request, headers, logout).await
 }
@@ -137,7 +163,17 @@ async fn finish(
 
 /// Sends the logout tokens in the background: the browser does not wait for the clients.
 fn notify(state: &AppState, site: &Site, logged_out: &LoggedOut) {
-    match logged_out.backchannel_deliveries(&site.issuer(), site.realm()) {
+    notify_clients(state, &site.issuer(), site.realm(), logged_out);
+}
+
+/// Sends the logout tokens of `logged_out` to its clients in the background.
+pub(crate) fn notify_clients(
+    state: &AppState,
+    issuer: &Issuer<'_>,
+    realm: &Realm,
+    logged_out: &LoggedOut,
+) {
+    match logged_out.backchannel_deliveries(issuer, realm) {
         Ok(deliveries) if deliveries.is_empty() => {}
         Ok(deliveries) => {
             let notifier = Arc::clone(&state.oidc().backchannel);
@@ -191,10 +227,9 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
         }
         LogoutOutcome::LoggedOut {
             logged_out,
-            redirect: next,
+            redirect: location,
         } => {
             let urls = logged_out.frontchannel_urls(site.issuer().url);
-            let location = next.as_ref().map(PostLogoutRedirect::location);
             let response = match (urls.is_empty(), &location) {
                 (false, _) => with_headers(
                     html(

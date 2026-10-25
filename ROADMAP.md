@@ -96,7 +96,7 @@ server-rendered pages in M7.
 - [x] Purge job over all tenants, graceful shutdown; smoke-tested against PostgreSQL with RLS
 - [x] Metrics (Prometheus), OpenTelemetry, management port (M10)
 - [ ] Provider registry — together with the first pluggable providers (M6/M7)
-- [ ] Extension wiring: an `Extensions` bundle passed into `kc_server::app` (event listeners,
+- [x] Extension wiring: an `Extensions` bundle passed into `kc_server::app` (event listeners,
       protocol and IdP mappers, authenticators, admin authorizer), extra realm routes with public
       tenant/realm and bearer extractors, one namespaced config section per extension
 
@@ -207,9 +207,9 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
       enablement from the realm's `RequiredAction`s; runs between flow success and code issuance
 - [x] Required actions: `update-password`, `configure-totp`
 - [ ] Required actions: `terms-and-conditions`, `update-profile`, `update-locale`
-- [ ] Required actions: `delete-credential`, `delete-account` (application-initiated only,
+- [x] Required actions: `delete-credential`, `delete-account` (application-initiated only,
       role-gated)
-- [ ] Application-initiated actions: own request parameter runs one required action for a
+- [x] Application-initiated actions: own request parameter runs one required action for a
       signed-in user and reports its status to the client
 - [x] Consent: scopes needing consent (`consent_required`, `ConsentScreen`, stored
       `UserConsent`), `prompt=consent`, denial → `access_denied`, grant persisted
@@ -386,8 +386,9 @@ Needs: M6 (tokens; service accounts work from day one), M7 (human admins sign in
 - [x] Rich user queries: typed role (effective/direct), credential, federation, group-subtree and
       organization filters; `POST …/users/query` and `/count` with keyset cursors and strict
       limits (over-broad queries answer 400)
-- [ ] OpenAPI shaped for client generation: one error schema per endpoint, no `oneOf`/`anyOf`,
-      closed enums, explicit absent-vs-null, spec per enabled Cargo features
+- [x] OpenAPI shaped for client generation: one error schema per endpoint, no `anyOf` and
+      `oneOf` only for unions (with a `discriminator` when tagged by a member), closed enums,
+      explicit absent-vs-null, spec per enabled Cargo features
 
 ### M9 — Export / import
 
@@ -541,13 +542,13 @@ Needs: M7; M12 for credential management.
 Goal: users sign in through external OpenID Providers and OAuth 2.0 social providers, with
 first broker login, account linking and IdP mappers. SAML IdPs follow in M19.
 Needs: M7, M8, M11 (e-mail verification for linking), M12 (linked accounts).
-In progress: OIDC connector, IdP mappers and first broker login are in; OAuth 2.0, flows and
-logout follow.
+In progress: connectors, presets, IdP mappers, the first and post broker login flows, brokered
+logout and linking from applications are in; stored tokens and the remaining tests follow.
 
 **Model / storage**
 - [x] Typed IdP configuration replacing the config map (M1 deferred): OIDC kind, client
       authentication to the IdP, PKCE, scopes
-- [ ] … OAuth 2.0 kind, prompt pass-through
+- [x] … OAuth 2.0 kind, prompt pass-through
 - [x] Typed IdP mappers replacing their config map: hardcoded role/attribute,
       claim → attribute/role; sync modes
 - [ ] … hardcoded group/session note, claim → group (+ JSON matching), username template
@@ -558,21 +559,22 @@ logout follow.
       see brokered logout)
 - [x] OIDC connector: discovery import, state/nonce/PKCE bound to the authentication session,
       code exchange, ID token validation (reusing `JwksResolver`), userinfo, RFC 9207 `iss` check
-- [ ] OAuth 2.0 connector: userinfo with typed claim paths; presets as data (GitHub, GitLab,
-      Google, Microsoft, Apple, Facebook, LinkedIn)
+- [x] OAuth 2.0 connector: userinfo with typed claim paths; presets as data (GitHub, GitLab,
+      Google, Microsoft, Apple, Facebook, LinkedIn), in a registry extensions add to
 - [x] `IdpMapper` trait; mappers applied on first login and per sync mode on later logins
 - [x] First broker login decisions: create if unique, detect existing user, link after
       re-authentication (password + conditional OTP)
-- [ ] First broker login as a configurable flow (blueprint): review profile, confirm-link page,
+- [x] First broker login as a configurable flow (blueprint): review profile, confirm-link page,
       verify by e-mail
 - [x] Trusted e-mail auto-linking (only with the IdP's `email_verified`)
-- [ ] Post-broker-login flow
-- [ ] Linking via the `idp-link` application-initiated action; unlinking
+- [x] Post-broker-login flow
+- [x] Linking via the `idp-link` application-initiated action; unlinking (admin API; users
+      themselves through the account API, M12)
 
 **HTTP / UI**
 - [x] `…/broker/{alias}/endpoint`; IdP hint parameter; IdP redirector authenticator
 - [x] `…/broker/{alias}/login` (login page buttons)
-- [ ] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
+- [x] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
 - [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import —
@@ -581,10 +583,10 @@ logout follow.
 - [x] Login page: IdP buttons by `LoginVisibility`
 
 **Tests / docs**
-- [ ] End to end with a second tenant of our own server as upstream OP: first login, link,
+- [x] End to end with a second tenant of our own server as upstream OP: first login, link,
       logout
 - [x] `docs/migration/m14-brokering.md`
-- [ ] Brokering hardening: extra token request parameters per provider (reserved OAuth names
+- [x] Brokering hardening: extra token request parameters per provider (reserved OAuth names
       rejected), IdP mappers may not grant `realm-management` roles unless the provider allows it,
       ownership-scoped revocation (implies sync mode Force), `GroupName` rejects Unicode format
       characters and NBSP, `MappedUser` carries groups, async custom IdP mappers
@@ -895,7 +897,9 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
 10. OpenAPI tooling (M8): `utoipa` vs `aide`. Decided: neither — `schemars` schemas (JSON
     Schema 2020-12 is OpenAPI 3.1's dialect) and a document built from the route table the
     router is built from, so the two cannot drift. The spec is not committed: the server serves
-    it, `cargo run -p kc-admin-api --example openapi` prints it, and releases attach it.
+    it, `cargo run -p kc-admin-api --example openapi` prints it, and releases attach it. Unions
+    stay `oneOf`, tagged ones with a `discriminator` and named variants, rather than being
+    flattened into objects of optional members, so generated clients keep their types.
 11. E-mail delivery (M11): send inside the request vs a transactional outbox drained by a job.
     Proposal: outbox — no mail for rolled-back work, retries, survives restarts.
 12. WebAuthn (M13): `webauthn-rs-core` vs own ceremony code on `kc-crypto`. Decided: own

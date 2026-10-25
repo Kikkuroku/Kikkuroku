@@ -2,17 +2,18 @@ use std::collections::BTreeSet;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
+use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
-use kc_broker::testkit::{FakeClientCheck, FakeIdp};
+use kc_broker::testkit::{FakeClientCheck, FakeIdp, path as fake_path};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::s256_challenge;
 use kc_model::{
     Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, LoginVisibility,
-    OidcProviderConfig, OidcSettings, ProviderClientAuthentication, RealmId, Secret, Tenant,
-    TenantId,
+    OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
+    ProviderClientAuthentication, ProviderPrompt, RealmContext, RealmId, Secret, Tenant, TenantId,
+    TokenParameters, UserClaims,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
@@ -28,11 +29,21 @@ const CLIENT_ID: &str = "main-realm";
 const CLIENT_SECRET: &str = "upstream-secret";
 /// A provider usable only with an IdP hint.
 const PARTNER: &str = "partner";
+/// A provider speaking OAuth 2.0 alone, and its user at the fake provider.
+const HUB: &str = "hub";
+const HUB_SUBJECT: &str = "u-2";
 /// Where the login page's button for `corp` leads, up to its query.
 const CORP_BUTTON: &str = "/t/acme/realms/main/broker/corp/login?";
 const ESCAPED_SLASH: &str = "&#x2f;";
 const ESCAPED_AMPERSAND: &str = "&amp;";
 const ATTRIBUTE_END: char = '"';
+/// The names the fake provider's users have, so that their profiles are complete.
+const FULL_NAME: &str = "Max Mustermann";
+const NAME_MEMBER: &str = "name";
+/// Where the provider `corp` posts its back-channel logouts.
+const CORP_BACKCHANNEL_LOGOUT: &str = "/t/acme/realms/main/broker/corp/backchannel-logout";
+const FORM: &str = "application/x-www-form-urlencoded";
+const NOT_A_TOKEN: &str = "not-a-token";
 
 /// A fake provider listening on a local port.
 async fn upstream() -> FakeIdp {
@@ -47,10 +58,71 @@ async fn upstream() -> FakeIdp {
         "sub": "u-1",
         "preferred_username": "max",
         "email": "max@corp.example",
+        "name": FULL_NAME,
+    }))
+    .with_user(serde_json::json!({
+        "sub": HUB_SUBJECT,
+        "id": 4242,
+        "login": "hubber",
+        "email": "hubber@corp.example",
+        "name": FULL_NAME,
     }));
     let router = idp.router();
     tokio::spawn(async move { axum::serve(listener, router).await });
     idp
+}
+
+/// `corp` (OpenID Connect), `partner` (hidden) and `hub` (OAuth 2.0), all at the fake provider.
+fn providers(idp: &FakeIdp, realm: RealmContext) -> [IdentityProvider; 3] {
+    let secret = || Secret::new(CLIENT_SECRET);
+    let oidc = |alias: &str| {
+        IdentityProvider::new(
+            IdentityProviderId::generate(),
+            realm,
+            alias.parse().unwrap(),
+            OidcProviderConfig::new(
+                idp.issuer(),
+                CLIENT_ID.parse().unwrap(),
+                ProviderClientAuthentication::ClientSecretBasic { secret: secret() },
+            )
+            .into(),
+        )
+    };
+    let hub = OAuth2ProviderConfig {
+        endpoints: OAuth2Endpoints {
+            authorization: idp.url(fake_path::AUTHORIZE),
+            token: idp.url(fake_path::TOKEN),
+            user: idp.url(fake_path::USERINFO),
+        },
+        client_id: CLIENT_ID.parse().unwrap(),
+        client_authentication: ProviderClientAuthentication::ClientSecretPost { secret: secret() },
+        scopes: BTreeSet::new(),
+        pkce: true,
+        claims: UserClaims {
+            subject: "id".parse().unwrap(),
+            username: Some("login".parse().unwrap()),
+            email: Some("email".parse().unwrap()),
+            email_verified: None,
+            name: Some(NAME_MEMBER.parse().unwrap()),
+            given_name: None,
+            family_name: None,
+        },
+        prompt: ProviderPrompt::default(),
+        token_parameters: TokenParameters::default(),
+    };
+    [
+        oidc("corp"),
+        IdentityProvider {
+            visibility: LoginVisibility::Hidden,
+            ..oidc(PARTNER)
+        },
+        IdentityProvider::new(
+            IdentityProviderId::generate(),
+            realm,
+            HUB.parse().unwrap(),
+            hub.into(),
+        ),
+    ]
 }
 
 async fn server(idp: &FakeIdp) -> Router {
@@ -87,41 +159,9 @@ async fn server(idp: &FakeIdp) -> Router {
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
     tx.clients().create(client).await.unwrap();
-    tx.identity_providers()
-        .create(IdentityProvider::new(
-            IdentityProviderId::generate(),
-            realm.context(),
-            "corp".parse().unwrap(),
-            OidcProviderConfig::new(
-                idp.issuer(),
-                CLIENT_ID.parse().unwrap(),
-                ProviderClientAuthentication::ClientSecretBasic {
-                    secret: Secret::new(CLIENT_SECRET),
-                },
-            )
-            .into(),
-        ))
-        .await
-        .unwrap();
-    tx.identity_providers()
-        .create(IdentityProvider {
-            visibility: LoginVisibility::Hidden,
-            ..IdentityProvider::new(
-                IdentityProviderId::generate(),
-                realm.context(),
-                PARTNER.parse().unwrap(),
-                OidcProviderConfig::new(
-                    idp.issuer(),
-                    CLIENT_ID.parse().unwrap(),
-                    ProviderClientAuthentication::ClientSecretBasic {
-                        secret: Secret::new(CLIENT_SECRET),
-                    },
-                )
-                .into(),
-            )
-        })
-        .await
-        .unwrap();
+    for provider in providers(idp, realm.context()) {
+        tx.identity_providers().create(provider).await.unwrap();
+    }
     tx.commit().await.unwrap();
     let config = ServerConfig {
         brokering: Some(BrokeringConfig {
@@ -172,11 +212,20 @@ fn authorization(extra: &[(&str, &str)]) -> String {
         .finish()
 }
 
-/// Follows the provider's answer back to the server, which must send the browser on to the
-/// client with a code.
-async fn returned(app: &Router, idp: &FakeIdp, at_provider: &Url, jar: String) {
-    let back = idp.sign_in(at_provider, "u-1").await;
-    assert_eq!(back.path(), "/t/acme/realms/main/broker/corp/endpoint");
+/// Follows the answer of the provider `alias` for `subject` back to the server, which must send
+/// the browser on to the client with a code.
+async fn returned_from(
+    app: &Router,
+    idp: &FakeIdp,
+    (alias, subject): (&str, &str),
+    at_provider: &Url,
+    jar: String,
+) {
+    let back = idp.sign_in(at_provider, subject).await;
+    assert_eq!(
+        back.path(),
+        format!("/t/acme/realms/main/broker/{alias}/endpoint")
+    );
     let (status, headers, body) = send(
         app,
         Request::get(format!("{}?{}", back.path(), back.query().unwrap()))
@@ -224,7 +273,7 @@ async fn login_pages_offer_buttons_for_shown_providers() {
     assert_eq!(status, StatusCode::FOUND, "{body}");
     let at_provider = location(&headers);
     assert!(at_provider.as_str().starts_with(idp.issuer()));
-    returned(&app, &idp, &at_provider, jar).await;
+    returned_from(&app, &idp, ("corp", "u-1"), &at_provider, jar).await;
 
     let (status, _, _) = send(&app, Request::get(button).body(Body::empty()).unwrap()).await;
     assert_eq!(
@@ -249,7 +298,7 @@ async fn browsers_sign_in_through_an_upstream_provider() {
     assert_eq!(status, StatusCode::FOUND);
     let at_provider = location(&headers);
     assert!(at_provider.as_str().starts_with(idp.issuer()));
-    returned(&app, &idp, &at_provider, cookies(&headers)).await;
+    returned_from(&app, &idp, ("corp", "u-1"), &at_provider, cookies(&headers)).await;
 }
 
 #[tokio::test]
@@ -264,4 +313,122 @@ async fn answers_for_unknown_providers_are_refused() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn browsers_sign_in_through_an_oauth2_provider() {
+    let idp = upstream().await;
+    let app = server(&idp).await;
+    let query = authorization(&[(param::IDP_HINT, HUB)]);
+    let (status, headers, body) = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FOUND, "{body}");
+    let at_provider = location(&headers);
+    assert!(at_provider.as_str().starts_with(idp.issuer()));
+    assert!(
+        !at_provider
+            .query_pairs()
+            .any(|(name, _)| name == param::NONCE),
+        "OAuth 2.0 logins carry no nonce"
+    );
+    returned_from(
+        &app,
+        &idp,
+        (HUB, HUB_SUBJECT),
+        &at_provider,
+        cookies(&headers),
+    )
+    .await;
+}
+
+/// Posts `token` to the back-channel logout endpoint of `corp`.
+async fn backchannel_logout(app: &Router, token: &str) -> StatusCode {
+    let form = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair(param::LOGOUT_TOKEN, token)
+        .finish();
+    send(
+        app,
+        Request::post(CORP_BACKCHANNEL_LOGOUT)
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(form))
+            .unwrap(),
+    )
+    .await
+    .0
+}
+
+#[tokio::test]
+async fn providers_log_users_out_over_the_back_channel() {
+    let idp = upstream().await;
+    let app = server(&idp).await;
+    let query = authorization(&[(param::IDP_HINT, "corp")]);
+    let (_, headers, _) = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    returned_from(
+        &app,
+        &idp,
+        ("corp", "u-1"),
+        &location(&headers),
+        cookies(&headers),
+    )
+    .await;
+
+    assert_eq!(
+        backchannel_logout(&app, NOT_A_TOKEN).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        backchannel_logout(&app, &idp.logout_token("u-1", true)).await,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn answers_posted_by_the_browser_continue_as_queries() {
+    let idp = upstream().await;
+    let app = server(&idp).await;
+    let query = authorization(&[(param::IDP_HINT, "corp")]);
+    let (_, headers, _) = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    let jar = cookies(&headers);
+    let back = idp.sign_in(&location(&headers), "u-1").await;
+    let (status, posted, _) = send(
+        &app,
+        Request::post(back.path())
+            .header(CONTENT_TYPE, FORM)
+            .body(Body::from(back.query().unwrap().to_owned()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let next = location(&posted);
+    assert_eq!(next.path(), back.path());
+    let resent: BTreeSet<(String, String)> = next.query_pairs().into_owned().collect();
+    let answered: BTreeSet<(String, String)> = back.query_pairs().into_owned().collect();
+    assert_eq!(resent, answered);
+    let (status, headers, body) = send(
+        &app,
+        Request::get(format!("{}?{}", next.path(), next.query().unwrap()))
+            .header(COOKIE, jar)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FOUND, "{body}");
+    assert!(location(&headers).as_str().starts_with(REDIRECT_URI));
 }

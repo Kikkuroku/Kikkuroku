@@ -5,6 +5,7 @@ use kc_admin_api::transfer::{
     DocumentFormat, ImportPolicy, ImportStrategy, Pruning, RealmDocument, Snapshot, Target, apply,
     plan,
 };
+use kc_broker::Presets;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::PasswordHashing;
 use kc_model::{Realm, RealmId, Tenant, TenantId, Timestamp};
@@ -70,8 +71,12 @@ impl Fixture {
         let snapshot = Snapshot::load(tx.as_ref(), self.realm.clone(), document)
             .await
             .unwrap();
-        let first = plan(document, &snapshot, CONVERGING, self.now);
-        assert_eq!(first, plan(document, &snapshot, CONVERGING, self.now));
+        let presets = Presets::built_in();
+        let first = plan(document, &snapshot, CONVERGING, &presets, self.now);
+        assert_eq!(
+            first,
+            plan(document, &snapshot, CONVERGING, &presets, self.now)
+        );
         let Ok(first) = first else {
             tx.rollback().await.unwrap();
             return;
@@ -86,7 +91,7 @@ impl Fixture {
             let after = Snapshot::load(tx.as_ref(), first.realm.clone(), document)
                 .await
                 .unwrap();
-            let again = plan(document, &after, CONVERGING, self.now)
+            let again = plan(document, &after, CONVERGING, &presets, self.now)
                 .expect("an imported document plans again");
             assert_eq!(
                 again.steps,

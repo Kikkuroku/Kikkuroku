@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert, attestation_fields %}
+{% from "macros.html" import alert, attestation_fields, cancel_action %}
 {% block content %}
 <h2>{% if page.passkey %}{{ msg.passkeyRegisterTitle }}{% else %}{{ msg.securityKeyRegisterTitle }}{% endif %}</h2>
 {{ alert(page.message) }}
@@ -12,4 +12,5 @@
 </form>
 <noscript><p class="alert">{{ msg.webauthnNeedsScript }}</p></noscript>
 <script>{{ webauthn_script | safe }}</script>
+{{ cancel_action(links, action) }}
 {% endblock %}

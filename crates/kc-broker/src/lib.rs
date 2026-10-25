@@ -2,29 +2,38 @@ mod accounts;
 mod broker;
 mod connector;
 mod error;
-mod first_login;
+pub mod first_login;
 mod http;
 mod identity;
+mod link_action;
 mod login;
 mod mapper;
+pub mod preset;
+mod profile;
 mod query;
-mod reauthentication;
 pub mod vocabulary;
 
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
-pub use broker::{Arrival, Broker, BrokerContext, Started, endpoint_url};
+pub use broker::{
+    Arrival, Broker, BrokerContext, Refusal, Started, endpoint_url, logout_response_url,
+};
 pub use connector::{
-    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OidcConnector,
+    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart,
+    OAuth2Connector, OidcConnector,
 };
 pub use error::{BrokerError, BrokerErrorKind, BrokerResult};
-pub use first_login::{Candidates, Decision, Refusal, decide, new_user, updated_user, username};
+pub use first_login::{
+    FirstLogin, first_login, with_first_login, with_first_login_steps, without_first_login,
+};
 pub use http::{HttpClient, HttpRequest, HttpResponse, NoHttp};
 pub use identity::BrokeredIdentity;
+pub use link_action::{LinkIdentityProvider, with_link_action};
 pub use login::{
-    LoginState, PendingLogin, broker_session, pending_link, take_pending_login,
-    with_broker_session, with_pending_link, without_pending_link,
+    LoginState, PendingLogin, broker_session, post_login, take_pending_login, with_broker_session,
+    with_post_login, without_post_login,
 };
 pub use mapper::{CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase};
-pub use reauthentication::reauthentication_flow;
+pub use preset::{PresetClient, PresetError, PresetParameter, Presets, ProviderPreset};
+pub use profile::{new_user, updated_user, username};

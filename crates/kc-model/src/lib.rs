@@ -45,7 +45,8 @@ pub use authentication::{
     AuthenticationFlow, FlowKind, FlowStep, Requirement, StepAction, SubFlow,
 };
 pub use authentication_session::{
-    AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt, ResponseMode, StepStatus,
+    ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt,
+    RequestedAction, ResponseMode, StepStatus,
 };
 pub use client::ImpersonationExchange;
 pub use client::{
@@ -65,10 +66,11 @@ pub use error::ValidationError;
 pub use event::{AdminActor, AdminEvent, AdminOperation, AdminResource, EventKind, LoginEvent};
 pub use group::Group;
 pub use identity_provider::{
-    CustomProvider, IdentityProvider, IdentityProviderConfig, IdentityProviderMapper,
-    IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute, IdpHardcodedRole, IdpMapping,
-    LoginVisibility, OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication,
-    ProviderEndpoints, SyncMode,
+    AdminRoleMapping, CustomProvider, IdentityProvider, IdentityProviderConfig,
+    IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
+    IdpHardcodedRole, IdpMapping, LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig,
+    OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints,
+    ProviderLogout, ProviderPrompt, ProviderResponseMode, SyncMode, TokenParameters, UserClaims,
 };
 pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};

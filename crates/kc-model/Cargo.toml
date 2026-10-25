@@ -14,6 +14,7 @@ openapi = ["dep:schemars"]
 chrono.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true
+unicode-properties.workspace = true
 url.workspace = true
 uuid.workspace = true
 

@@ -1,9 +1,11 @@
 mod admin;
 mod backchannel;
 pub mod bootstrap;
+pub mod cli;
 pub mod config;
 mod context;
 mod error;
+pub mod extension;
 mod invitations;
 pub mod jobs;
 mod jwks;
@@ -35,6 +37,9 @@ use tower_http::trace::TraceLayer;
 pub use crate::backchannel::HttpBackchannelNotifier;
 pub use crate::config::ServerConfig;
 use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
+pub use crate::context::{RealmBearer, RealmRequest};
+pub use crate::error::ApiError;
+pub use crate::extension::{Extension, ExtensionConfig, ExtensionError, Extensions};
 use crate::jobs::FollowsInvalidations;
 pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
@@ -115,7 +120,7 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
                 paths::ALIAS_SEGMENT,
                 broker_path::ENDPOINT,
             ]),
-            get(login::broker_endpoint),
+            get(login::broker_endpoint).post(login::broker_endpoint_post),
         )
         .route(
             &realm_route(&[
@@ -124,6 +129,14 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
                 broker_path::LOGIN,
             ]),
             get(login::broker_login),
+        )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::LOGOUT_RESPONSE,
+            ]),
+            get(logout::broker_logged_out),
         )
         .route_layer(from_fn_with_state(
             state.clone(),
@@ -165,11 +178,20 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             post(login::headless_continue),
         )
         .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::BACKCHANNEL_LOGOUT,
+            ]),
+            post(oidc::broker_backchannel_logout),
+        )
+        .route(
             &protocol(paths::oidc::USERINFO),
             get(oidc::user_info)
                 .post(oidc::user_info)
                 .options(cors::preflight),
         )
+        .merge(state.extensions().realm_routes())
         .merge(admin::routes(state))
 }
 

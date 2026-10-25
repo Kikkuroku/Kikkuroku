@@ -2,7 +2,7 @@ use kc_authn::vocabulary::field;
 use kc_authn::{FormError, FormField, Message, Page};
 use kc_core::{FieldError, FieldErrorKind, PolicyViolation};
 use kc_model::vocabulary::attribute;
-use kc_model::{Email, Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
+use kc_model::{CredentialKind, Email, Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
 use kc_theme::{Audience, Links, PageRenderer, ProviderLink, Theme, View};
 use url::Url;
 
@@ -71,6 +71,7 @@ fn login_pages_link_to_the_flows_the_realm_offers() {
                 name: CORP,
                 url: CORP_LOGIN,
             }],
+            cancellable: false,
         },
         "en",
     );
@@ -170,4 +171,71 @@ fn info_and_confirmation_pages() {
     );
     assert!(confirm.contains(r#"name="key" value="a.b.c""#));
     assert!(confirm.contains("Continue in this browser?"));
+}
+
+const CANCEL_BUTTON: &str = r#"name="cancel-aia""#;
+
+#[test]
+fn actions_clients_asked_for_can_be_cancelled() {
+    let page = Page::UpdatePassword {
+        message: None,
+        violations: Vec::new(),
+    };
+    let asked = flow(
+        &page,
+        Links {
+            login: Some(LOGIN),
+            cancellable: true,
+            ..Links::default()
+        },
+        "en",
+    );
+    assert!(asked.contains(CANCEL_BUTTON), "{asked}");
+    let required = flow(
+        &page,
+        Links {
+            login: Some(LOGIN),
+            ..Links::default()
+        },
+        "en",
+    );
+    assert!(!required.contains(CANCEL_BUTTON));
+}
+
+const DELETE_BUTTON: &str = r#"name="delete" value="confirm""#;
+const OTP_LABEL: &str = "Phone";
+
+#[test]
+fn deletions_name_what_they_delete_and_can_be_cancelled() {
+    let cancellable = Links {
+        cancellable: true,
+        ..Links::default()
+    };
+    let named = flow(
+        &Page::DeleteCredential {
+            kind: CredentialKind::Otp,
+            label: Some(OTP_LABEL.to_owned()),
+        },
+        cancellable,
+        "en",
+    );
+    assert!(named.contains(&format!("delete “{OTP_LABEL}”")), "{named}");
+    assert!(named.contains(DELETE_BUTTON));
+    assert!(named.contains(CANCEL_BUTTON));
+    let unnamed = flow(
+        &Page::DeleteCredential {
+            kind: CredentialKind::Otp,
+            label: None,
+        },
+        cancellable,
+        "pl",
+    );
+    assert!(
+        unnamed.contains("„Aplikacja uwierzytelniająca”"),
+        "{unnamed}"
+    );
+    let account = flow(&Page::DeleteAccount, cancellable, "en");
+    assert!(account.contains("Delete account"));
+    assert!(account.contains(DELETE_BUTTON));
+    assert!(account.contains(CANCEL_BUTTON));
 }

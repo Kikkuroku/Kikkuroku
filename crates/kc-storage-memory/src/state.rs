@@ -32,6 +32,10 @@ pub(crate) struct TenantState {
     pub(crate) users: OrdMap<UserId, User>,
     pub(crate) user_roles: OrdSet<(UserId, RoleId)>,
     pub(crate) user_groups: OrdSet<(UserId, GroupId)>,
+    /// The identity provider owning a role grant, for grants one owns.
+    pub(crate) role_owners: OrdMap<(UserId, RoleId), Alias>,
+    /// The identity provider owning a group membership, for memberships one owns.
+    pub(crate) membership_owners: OrdMap<(UserId, GroupId), Alias>,
     pub(crate) credentials: OrdMap<CredentialId, Credential>,
     pub(crate) federated_identities: OrdMap<(UserId, Alias), FederatedIdentity>,
     pub(crate) consents: OrdMap<(UserId, ClientId), UserConsent>,
@@ -71,12 +75,27 @@ impl TenantState {
             .any(|provider| provider.realm_id == realm && &provider.alias == alias)
     }
 
+    pub(crate) fn require_identity_provider(
+        &self,
+        entity: EntityKind,
+        realm: RealmId,
+        alias: &Alias,
+    ) -> StorageResult<()> {
+        ensure(self.has_identity_provider(realm, alias), || {
+            StorageError::invalid_reference(entity, EntityKind::IdentityProvider, alias)
+        })
+    }
+
     /// Restores referential integrity after entities were removed: deletes what cannot exist
     /// without them and unlinks the remaining references.
     pub(crate) fn pruned(self) -> Self {
         self.cascaded().unlinked()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one entry per kind of entity, listed so that new kinds are not missed"
+    )]
     fn cascaded(&self) -> Self {
         let live = |realm: RealmId| self.realms.contains_key(&realm);
         let components = closure(
@@ -133,6 +152,8 @@ impl TenantState {
             user_groups: keep_set(&self.user_groups, |(user, group)| {
                 users.contains_key(user) && groups.contains_key(group)
             }),
+            role_owners: self.role_owners.clone(),
+            membership_owners: self.membership_owners.clone(),
             credentials: keep(&self.credentials, |_, c| users.contains_key(&c.user_id)),
             federated_identities: keep(&self.federated_identities, |(user, alias), identity| {
                 users.contains_key(user) && aliases.contains(&(identity.realm_id, alias))
@@ -180,6 +201,11 @@ impl TenantState {
     }
 
     fn unlinked(self) -> Self {
+        let aliases: BTreeSet<(RealmId, &Alias)> = self
+            .identity_providers
+            .values()
+            .map(|p| (p.realm_id, &p.alias))
+            .collect();
         let has_role = |role: &RoleId| self.roles.contains_key(role);
         let has_scope = |scope: &ClientScopeId| self.client_scopes.contains_key(scope);
         let has_provider =
@@ -254,6 +280,13 @@ impl TenantState {
                     .collect(),
                 ..organization.clone()
             }),
+            role_owners: live_owners(&self.role_owners, &self.user_roles, &self.users, &aliases),
+            membership_owners: live_owners(
+                &self.membership_owners,
+                &self.user_groups,
+                &self.users,
+                &aliases,
+            ),
             ..self.clone()
         }
     }
@@ -285,6 +318,22 @@ where
 }
 
 /// `InvalidReference` unless `id` exists in `realm`.
+/// The owners of `links` that still exist, where the owning provider still exists in the
+/// user's realm.
+fn live_owners<K: Ord + Clone>(
+    owners: &OrdMap<(UserId, K), Alias>,
+    links: &OrdSet<(UserId, K)>,
+    users: &OrdMap<UserId, User>,
+    aliases: &BTreeSet<(RealmId, &Alias)>,
+) -> OrdMap<(UserId, K), Alias> {
+    keep(owners, |link, alias| {
+        links.contains(link)
+            && users
+                .get(&link.0)
+                .is_some_and(|user| aliases.contains(&(user.realm_id, alias)))
+    })
+}
+
 pub(crate) fn require<K, V>(
     map: &OrdMap<K, V>,
     entity: EntityKind,

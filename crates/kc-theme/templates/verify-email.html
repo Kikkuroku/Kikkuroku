@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import alert %}
+{% from "macros.html" import alert, cancel_action %}
 {% block content %}
 <h2>{{ msg.emailVerifyTitle }}</h2>
 {{ alert(page.message) }}
@@ -8,4 +8,5 @@
 <p>{{ msg.emailVerifyResendQuestion }}</p>
 <button type="submit">{{ msg.doResendEmail }}</button>
 </form>
+{{ cancel_action(links, action) }}
 {% endblock %}

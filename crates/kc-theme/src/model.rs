@@ -1,9 +1,9 @@
 use std::borrow::Cow;
 use std::iter;
 
-use kc_authn::{FormError, FormField, Message, OrganizationChoice, Page};
+use kc_authn::{Duplicate, FormError, FormField, Message, OrganizationChoice, Page};
 use kc_core::PolicyViolation;
-use kc_model::{Secret, StringMap, Violation};
+use kc_model::{CredentialKind, Secret, StringMap, Violation};
 use serde::Serialize;
 
 use crate::vocabulary::autocomplete;
@@ -50,6 +50,10 @@ pub(crate) enum PageModel<'a> {
         client: &'a str,
         scopes: &'a [String],
     },
+    /// The credential to delete, as the user named it or by its kind.
+    DeleteCredential {
+        label: String,
+    },
     JoinOrganization {
         organization: &'a str,
     },
@@ -73,6 +77,16 @@ pub(crate) enum PageModel<'a> {
     VerifyEmail {
         address: &'a str,
         message: Option<&'static str>,
+    },
+    /// An account has the same `attribute` (its label) with `value`.
+    ConfirmLink {
+        provider: &'a str,
+        attribute: String,
+        value: &'a str,
+    },
+    LinkEmailSent {
+        provider: &'a str,
+        address: &'a str,
     },
     Info {
         message: &'static str,
@@ -204,20 +218,24 @@ impl<'a> PageModel<'a> {
             Page::SelectOrganization { organizations } => Self::SelectOrganization {
                 organizations: organizations.iter().map(OrganizationModel::of).collect(),
             },
-            Page::EmailSent | Page::Terms => Self::Message { message: None },
+            Page::EmailSent | Page::Terms | Page::DeleteAccount => Self::Message { message: None },
+            Page::DeleteCredential { kind, label } => {
+                Self::delete_credential(*kind, label.as_deref(), messages)
+            }
             Page::VerifyEmail { address, message } => Self::VerifyEmail {
                 address: address.as_str(),
                 message: key(*message),
             },
-            Page::Register { attributes, errors } => Self::Register {
-                attributes: attributes
-                    .iter()
-                    .map(|field| FieldModel::of(field, attributes, messages))
-                    .collect(),
-                errors: errors
-                    .iter()
-                    .map(|error| ErrorModel::of(error, attributes, messages))
-                    .collect(),
+            Page::Register { attributes, errors } | Page::ReviewProfile { attributes, errors } => {
+                Self::form(attributes, errors, messages)
+            }
+            Page::ConfirmLink {
+                provider,
+                duplicate,
+            } => Self::confirm_link(provider, duplicate, messages),
+            Page::LinkEmailSent { provider, address } => Self::LinkEmailSent {
+                provider,
+                address: address.as_str(),
             },
             Page::Error { message } => Self::Message {
                 message: Some(message.key()),
@@ -225,6 +243,40 @@ impl<'a> PageModel<'a> {
             _ => Self::Message {
                 message: Some(Message::AuthenticationFailed.key()),
             },
+        }
+    }
+}
+
+impl<'a> PageModel<'a> {
+    /// The credential as the user named it, else its kind's text.
+    fn delete_credential(kind: CredentialKind, label: Option<&str>, messages: &StringMap) -> Self {
+        Self::DeleteCredential {
+            label: label
+                .or_else(|| messages.get(kind.as_str()).map(String::as_str))
+                .unwrap_or(kind.as_str())
+                .to_owned(),
+        }
+    }
+
+    fn confirm_link(provider: &'a str, duplicate: &'a Duplicate, messages: &StringMap) -> Self {
+        Self::ConfirmLink {
+            provider,
+            attribute: label(duplicate.attribute, &[], messages),
+            value: &duplicate.value,
+        }
+    }
+
+    /// A form of profile attributes and what is wrong with them.
+    fn form(attributes: &'a [FormField], errors: &'a [FormError], messages: &StringMap) -> Self {
+        Self::Register {
+            attributes: attributes
+                .iter()
+                .map(|field| FieldModel::of(field, attributes, messages))
+                .collect(),
+            errors: errors
+                .iter()
+                .map(|error| ErrorModel::of(error, attributes, messages))
+                .collect(),
         }
     }
 }

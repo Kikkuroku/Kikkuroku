@@ -4,8 +4,9 @@ mod mapper;
 use serde::{Deserialize, Serialize};
 
 pub use self::config::{
-    CustomProvider, IdentityProviderConfig, OidcEndpoints, OidcProviderConfig,
-    ProviderClientAuthentication, ProviderEndpoints,
+    CustomProvider, IdentityProviderConfig, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints,
+    OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints, ProviderLogout,
+    ProviderPrompt, ProviderResponseMode, TokenParameters, UserClaims,
 };
 pub use self::mapper::{
     IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
@@ -30,6 +31,8 @@ pub struct IdentityProvider {
     pub store_token: bool,
     pub visibility: LoginVisibility,
     pub sync_mode: SyncMode,
+    #[serde(default)]
+    pub admin_roles: AdminRoleMapping,
     pub first_broker_login_flow: Option<AuthenticationFlowId>,
     pub post_broker_login_flow: Option<AuthenticationFlowId>,
     pub config: IdentityProviderConfig,
@@ -54,6 +57,7 @@ impl IdentityProvider {
             store_token: false,
             visibility: LoginVisibility::default(),
             sync_mode: SyncMode::default(),
+            admin_roles: AdminRoleMapping::default(),
             first_broker_login_flow: None,
             post_broker_login_flow: None,
             config,
@@ -91,6 +95,18 @@ pub enum SyncMode {
     Force,
 }
 
+/// Whether a provider's mappers may grant the realm's admin roles: the roles of its
+/// `realm-management` client and composites that include one.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdminRoleMapping {
+    /// Mappers granting admin roles are skipped.
+    #[default]
+    Refused,
+    Allowed,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +130,20 @@ mod tests {
                 .into(),
             )
         }
+    }
+
+    #[test]
+    fn token_parameters_may_not_take_the_requests_own_names() {
+        let parameters = |name: &str| {
+            TokenParameters::parse(crate::StringMap::from([(name.to_owned(), "x".to_owned())]))
+        };
+        assert!(parameters("audience").is_ok());
+        assert!(parameters("resource").is_ok());
+        for reserved in crate::vocabulary::token_request::RESERVED {
+            let refused = parameters(reserved).unwrap_err();
+            assert_eq!(refused.reason(), &crate::Invalid::Reserved, "{reserved}");
+        }
+        assert!(parameters("").is_err());
     }
 
     #[test]

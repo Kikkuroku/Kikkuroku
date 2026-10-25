@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
+use std::str::FromStr;
 use std::time::Duration;
 
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
     Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
-    ResponseMode,
+    RequestedAction, ResponseMode,
 };
 use url::Url;
 
@@ -81,13 +82,21 @@ pub fn validate(
     })?;
     let code_challenge =
         challenge(params, client.is_public() || settings.require_pkce).map_err(fail)?;
+    let prompt = prompts(params.get(param::PROMPT)).map_err(fail)?;
+    let action = params
+        .get(param::ACTION)
+        .map(RequestedAction::from_str)
+        .transpose()
+        .ok()
+        .filter(|action| action.is_none() || !prompt.contains(&Prompt::None))
+        .ok_or_else(|| fail(Reason::InvalidAction))?;
     Ok(AuthorizationRequest {
         scope: scope.map(str::to_owned),
         state,
         nonce: params.get(param::NONCE).map(str::to_owned),
         code_challenge,
         response_mode,
-        prompt: prompts(params.get(param::PROMPT)).map_err(fail)?,
+        prompt,
         max_age: params
             .get(param::MAX_AGE)
             .map(|raw| raw.parse().map(Duration::from_secs))
@@ -105,6 +114,7 @@ pub fn validate(
         idp_hint: params
             .get(param::IDP_HINT)
             .and_then(|alias| Alias::parse(alias).ok()),
+        action,
         ..AuthorizationRequest::new(redirect_uri)
     })
 }
@@ -319,5 +329,34 @@ mod tests {
         assert_eq!(request.response_mode, ResponseMode::FormPost);
         assert_eq!(request.state.as_deref(), Some("xyz"));
         assert_eq!(request.idp_hint, Some("corp".parse().unwrap()));
+    }
+
+    const LINKING: &str = "idp-link:corp";
+    const LINK_ACTION: &str = "idp-link";
+    const LINKED_PROVIDER: &str = "corp";
+    const MALFORMED_ACTION: &str = "not an alias";
+
+    #[test]
+    fn requested_actions_take_a_parameter_and_need_interaction() {
+        let request = validate(
+            Some(&client()),
+            Vec::new(),
+            &params(&[(param::ACTION, LINKING)]),
+        )
+        .unwrap();
+        let action = request.action.unwrap();
+        assert_eq!(action.alias.as_str(), LINK_ACTION);
+        assert_eq!(action.parameter.as_deref(), Some(LINKED_PROVIDER));
+        for refused in [
+            params(&[(param::ACTION, LINKING), (param::PROMPT, prompt::NONE)]),
+            params(&[(param::ACTION, MALFORMED_ACTION)]),
+        ] {
+            match validate(Some(&client()), Vec::new(), &refused) {
+                Err(AuthorizeError::Redirect { error, .. }) => {
+                    assert_eq!(error.reason(), &Reason::InvalidAction);
+                }
+                other => panic!("the action should be refused, got {other:?}"),
+            }
+        }
     }
 }

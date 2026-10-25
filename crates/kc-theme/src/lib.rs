@@ -99,6 +99,8 @@ pub struct Links<'a> {
     pub registration: Option<&'a str>,
     pub reset_credentials: Option<&'a str>,
     pub identity_providers: &'a [ProviderLink<'a>],
+    /// The page shows an action the client asked for, which the user may cancel.
+    pub cancellable: bool,
 }
 
 /// A button of the login page signing in through an identity provider.
@@ -146,7 +148,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 29] = [
+const TEMPLATES: [(&str, &str); 34] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -162,6 +164,18 @@ const TEMPLATES: [(&str, &str); 29] = [
     (
         template::VERIFY_EMAIL,
         include_str!("../templates/verify-email.html"),
+    ),
+    (
+        template::REVIEW_PROFILE,
+        include_str!("../templates/review-profile.html"),
+    ),
+    (
+        template::CONFIRM_LINK_IDP,
+        include_str!("../templates/idp-confirm-link.html"),
+    ),
+    (
+        template::LINK_EMAIL_IDP,
+        include_str!("../templates/idp-link-email.html"),
     ),
     (template::INFO, include_str!("../templates/info.html")),
     (
@@ -190,6 +204,14 @@ const TEMPLATES: [(&str, &str); 29] = [
     ),
     (template::CONSENT, include_str!("../templates/consent.html")),
     (template::TERMS, include_str!("../templates/terms.html")),
+    (
+        template::DELETE_CREDENTIAL,
+        include_str!("../templates/delete-credential.html"),
+    ),
+    (
+        template::DELETE_ACCOUNT,
+        include_str!("../templates/delete-account.html"),
+    ),
     (
         template::JOIN_ORGANIZATION,
         include_str!("../templates/join-organization.html"),
@@ -449,12 +471,17 @@ fn template_of(page: &Page) -> &'static str {
         Page::ConfigureTotp { .. } => template::CONFIGURE_TOTP,
         Page::Consent { .. } => template::CONSENT,
         Page::Terms => template::TERMS,
+        Page::DeleteCredential { .. } => template::DELETE_CREDENTIAL,
+        Page::DeleteAccount => template::DELETE_ACCOUNT,
         Page::JoinOrganization { .. } => template::JOIN_ORGANIZATION,
         Page::SelectOrganization { .. } => template::SELECT_ORGANIZATION,
         Page::Register { .. } => template::REGISTER,
         Page::ResetCredentials { .. } => template::RESET_CREDENTIALS,
         Page::EmailSent => template::EMAIL_SENT,
         Page::VerifyEmail { .. } => template::VERIFY_EMAIL,
+        Page::ReviewProfile { .. } => template::REVIEW_PROFILE,
+        Page::ConfirmLink { .. } => template::CONFIRM_LINK_IDP,
+        Page::LinkEmailSent { .. } => template::LINK_EMAIL_IDP,
         Page::SecurityKey { .. } | Page::Passkey { .. } => template::WEBAUTHN_AUTHENTICATE,
         Page::RegisterSecurityKey { .. } | Page::RegisterPasskey { .. } => {
             template::WEBAUTHN_REGISTER

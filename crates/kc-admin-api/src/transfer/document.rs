@@ -6,9 +6,9 @@ use kc_model::authz::{
 };
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
-    Alias, Attributes, ClientIdentifier, GroupName, Locale, LoginVisibility, MapperName,
-    PermissionName, PolicyName, ProvidedSecret, RoleName, ScopeName, Secret, SecretHash, StringMap,
-    SyncMode, Username,
+    AdminRoleMapping, Alias, Attributes, ClientIdentifier, GroupName, Locale, LoginVisibility,
+    MapperName, PermissionName, PolicyName, ProvidedSecret, RoleName, ScopeName, Secret,
+    SecretHash, StringMap, SyncMode, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -395,6 +395,8 @@ pub struct IdentityProviderDocument {
     pub visibility: LoginVisibility,
     #[serde(default)]
     pub sync_mode: SyncMode,
+    #[serde(default)]
+    pub admin_roles: AdminRoleMapping,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_broker_login_flow: Option<Alias>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -421,6 +423,13 @@ pub enum ProviderAuthenticationDocument {
     PrivateKeyJwt {
         algorithm: SignatureAlgorithm,
     },
+    #[serde(rename_all = "camelCase")]
+    SignedClientSecret {
+        issuer: String,
+        key_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        private_key: Option<Secret>,
+    },
 }
 
 impl From<ProviderAuthenticationDocument> for ProviderAuthenticationRepresentation {
@@ -438,6 +447,15 @@ impl From<ProviderAuthenticationDocument> for ProviderAuthenticationRepresentati
             ProviderAuthenticationDocument::PrivateKeyJwt { algorithm } => {
                 Self::PrivateKeyJwt { algorithm }
             }
+            ProviderAuthenticationDocument::SignedClientSecret {
+                issuer,
+                key_id,
+                private_key,
+            } => Self::SignedClientSecret {
+                issuer,
+                key_id,
+                private_key: plain(private_key),
+            },
         }
     }
 }

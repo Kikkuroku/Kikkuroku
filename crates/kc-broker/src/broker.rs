@@ -3,24 +3,27 @@ use std::sync::Arc;
 
 use kc_crypto::{random_token, s256_challenge};
 use kc_model::{
-    Alias, AuthenticationSession, IdentityProvider, IdentityProviderMapper, Realm, SyncMode, User,
-    UserId,
+    AdminRoleMapping, Alias, AuthenticationSession, BrokerSession, IdentityProvider,
+    IdentityProviderMapper, Realm, SyncMode, User,
 };
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::{Issuer, Params};
+use kc_storage::BrokerSessions;
 use kc_storage::TenantTransaction;
 use url::Url;
 
 use crate::accounts;
 use crate::connector::{
-    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, OidcConnector,
+    Connectors, IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart,
+    OidcConnector,
 };
 use crate::error::{BrokerError, BrokerResult};
-use crate::first_login::{Decision, Refusal, decide, new_user, updated_user, username};
+use crate::first_login::FirstLogin;
 use crate::http::NoHttp;
 use crate::identity::BrokeredIdentity;
 use crate::login::{LoginState, PendingLogin, with_pending_login};
-use crate::mapper::{IdpMappers, MappedUser, MapperPhase};
+use crate::mapper::{IdpMappers, MappedUser, MapperPhase, without_admin_roles};
+use crate::profile::updated_user;
 use crate::vocabulary::{CODE_VERIFIER_BYTES, NONCE_BYTES, STATE_BYTES, path};
 
 /// What brokering works with in a request.
@@ -50,15 +53,26 @@ pub struct Started {
     pub location: Url,
 }
 
-/// How a brokered login ends.
+/// How a brokered login goes on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arrival {
     /// Signed in as this user, whose account is linked to the identity.
     SignedIn(User),
-    /// This user has to sign in before the identity is linked to their account; then
-    /// [`Broker::link`] it.
-    Reauthenticate(User),
+    /// No account is linked to the identity yet: the first broker login flow creates or finds
+    /// one, and [`Broker::complete`] ends it.
+    FirstLogin(FirstLogin),
     Refused(Refusal),
+}
+
+/// Why a brokered login cannot complete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Refusal {
+    /// The account is disabled.
+    UserDisabled,
+    /// The account is linked to another identity of the same provider, or the identity to
+    /// another account.
+    AlreadyLinked,
 }
 
 /// Signs users in through identity providers: the connectors talk to the providers, the
@@ -122,6 +136,7 @@ impl Broker {
                 nonce: nonce.expose(),
                 code_challenge: &s256_challenge(verifier.expose()),
                 login_hint: session.request.login_hint.as_deref(),
+                prompt: &session.request.prompt,
             })
             .await?;
         let login = PendingLogin::new(provider.alias.clone(), state.secret(), nonce, verifier);
@@ -157,8 +172,8 @@ impl Broker {
             .await
     }
 
-    /// Finds, links or creates the account of `identity` (first broker login) and keeps linked
-    /// accounts in sync.
+    /// Signs in the account linked to `identity`, kept in sync; without one, the first
+    /// broker login starts with the profile the import mappers make of the identity.
     pub async fn sign_in(
         &self,
         ctx: BrokerContext<'_>,
@@ -166,48 +181,75 @@ impl Broker {
         identity: &BrokeredIdentity,
     ) -> BrokerResult<Arrival> {
         let mappers = self.mappers_of(ctx, provider).await?;
-        let imported = self.mappers.map(
-            provider,
-            &mappers,
-            MapperPhase::Import,
-            MappedUser::from_identity(identity, provider.trust_email),
-            identity,
-        );
-        let username = username(&imported, identity);
-        let candidates =
-            accounts::candidates(ctx.tx, ctx.realm, identity, &imported, username.as_ref()).await?;
-        let new_user = username.map(|username| {
-            new_user(
-                UserId::generate(),
-                ctx.realm.context(),
-                username,
-                &imported,
-                ctx.issuer.now,
-            )
-        });
-        match decide(candidates, &imported, new_user) {
-            Decision::SignIn(user) => {
+        match accounts::linked(ctx.tx, ctx.realm, identity).await? {
+            Some(user) if !user.enabled => Ok(Arrival::Refused(Refusal::UserDisabled)),
+            Some(user) => {
                 accounts::refresh_link(ctx.tx, ctx.realm, identity, &user).await?;
                 self.synchronize(ctx, provider, &mappers, identity, user)
                     .await
                     .map(Arrival::SignedIn)
             }
-            Decision::Create(user) => {
-                accounts::create(ctx.tx, ctx.realm, identity, user, &imported)
-                    .await
-                    .map(Arrival::SignedIn)
+            None => {
+                let profile = self
+                    .mapped(
+                        ctx,
+                        provider,
+                        &mappers,
+                        MapperPhase::Import,
+                        MappedUser::from_identity(identity, provider.trust_email),
+                        identity,
+                    )
+                    .await?;
+                Ok(Arrival::FirstLogin(FirstLogin::new(
+                    identity.clone(),
+                    profile,
+                )))
             }
-            Decision::Link(user) => self
-                .link(ctx, provider, identity, user)
-                .await
-                .map(Arrival::SignedIn),
-            Decision::Reauthenticate(user) => Ok(Arrival::Reauthenticate(user)),
-            Decision::Refused(refusal) => Ok(Arrival::Refused(refusal)),
         }
     }
 
-    /// Links `identity` to the account of `user`, who signed in to confirm it.
-    pub async fn link(
+    /// Ends the first broker login of `first` as `user`, whom its flow identified: an account
+    /// the flow created is linked already; an existing one is linked now and kept in sync,
+    /// unless it is disabled or either side is linked elsewhere meanwhile.
+    pub async fn complete(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        first: &FirstLogin,
+        user: User,
+    ) -> BrokerResult<Result<User, Refusal>> {
+        self.link_identity(ctx, provider, &first.identity, user)
+            .await
+    }
+
+    /// Links `identity` to the account of `user` and keeps it in sync, unless it is disabled
+    /// or either side is linked elsewhere; an identity linked to `user` already stays as it is.
+    pub async fn link_identity(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        identity: &BrokeredIdentity,
+        user: User,
+    ) -> BrokerResult<Result<User, Refusal>> {
+        match accounts::linked(ctx.tx, ctx.realm, identity).await? {
+            Some(linked) if linked.id == user.id => return Ok(Ok(user)),
+            Some(_) => return Ok(Err(Refusal::AlreadyLinked)),
+            None => {}
+        }
+        if !user.enabled {
+            return Ok(Err(Refusal::UserDisabled));
+        }
+        if accounts::link_of(ctx.tx, ctx.realm, identity, &user)
+            .await?
+            .is_some()
+        {
+            return Ok(Err(Refusal::AlreadyLinked));
+        }
+        self.link(ctx, provider, identity, user).await.map(Ok)
+    }
+
+    /// Links `identity` to the account of `user` and keeps it in sync.
+    async fn link(
         &self,
         ctx: BrokerContext<'_>,
         provider: &IdentityProvider,
@@ -218,6 +260,71 @@ impl Broker {
         let mappers = self.mappers_of(ctx, provider).await?;
         self.synchronize(ctx, provider, &mappers, identity, user)
             .await
+    }
+
+    /// Where the browser logs out of `session` at `provider` before it comes back to the
+    /// realm (`…/broker/{alias}/logout-response`) with `state`; `None` when the provider is
+    /// not to be told.
+    pub async fn logout_url(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        session: &BrokerSession,
+        state: &str,
+    ) -> BrokerResult<Option<Url>> {
+        let redirect_uri = logout_response_url(ctx.issuer.url, &provider.alias)?;
+        self.connector(provider)?
+            .logout_url(&LogoutStart {
+                provider,
+                session,
+                redirect_uri: &redirect_uri,
+                state,
+            })
+            .await
+    }
+
+    /// The sessions the back-channel logout request `token` of `provider` ends.
+    pub async fn logged_out(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        token: &str,
+    ) -> BrokerResult<BrokerSessions> {
+        let of = self
+            .connector(provider)?
+            .logged_out(&LogoutNotice {
+                provider,
+                token,
+                now: ctx.issuer.now,
+            })
+            .await?;
+        Ok(BrokerSessions {
+            provider: provider.alias.clone(),
+            of,
+        })
+    }
+
+    /// What `provider`'s mappers make of `base` in `phase`, without the realm's admin roles
+    /// unless the provider may grant them.
+    async fn mapped(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+        mappers: &[IdentityProviderMapper],
+        phase: MapperPhase,
+        base: MappedUser,
+        identity: &BrokeredIdentity,
+    ) -> BrokerResult<MappedUser> {
+        let mapped = self
+            .mappers
+            .map(provider, mappers, phase, base, identity)
+            .await?;
+        match provider.admin_roles {
+            AdminRoleMapping::Allowed => Ok(mapped),
+            AdminRoleMapping::Refused => {
+                without_admin_roles(ctx.tx, ctx.realm.context(), mapped).await
+            }
+        }
     }
 
     async fn mappers_of(
@@ -247,22 +354,31 @@ impl Broker {
             SyncMode::Import => MappedUser::from_user(&user),
         };
         let mapped = self
-            .mappers
-            .map(provider, mappers, MapperPhase::Update, base, identity);
+            .mapped(ctx, provider, mappers, MapperPhase::Update, base, identity)
+            .await?;
         let updated = updated_user(user.clone(), &mapped);
-        accounts::update(ctx.tx, ctx.realm, user, updated, &mapped).await
+        accounts::update(ctx.tx, ctx.realm, &provider.alias, user, updated, &mapped).await
     }
 }
 
 /// The broker endpoint of `provider` under the realm's `issuer`, where providers send the
 /// browser back to.
 pub fn endpoint_url(issuer: &str, provider: &Alias) -> BrokerResult<Url> {
+    broker_url(issuer, provider, path::ENDPOINT)
+}
+
+/// Where `provider` sends the browser back to after logging it out.
+pub fn logout_response_url(issuer: &str, provider: &Alias) -> BrokerResult<Url> {
+    broker_url(issuer, provider, path::LOGOUT_RESPONSE)
+}
+
+fn broker_url(issuer: &str, provider: &Alias, suffix: &str) -> BrokerResult<Url> {
     let url = [
         issuer.trim_end_matches(path::SEPARATOR),
         path::BROKER,
         path::SEPARATOR,
         provider.as_str(),
-        path::ENDPOINT,
+        suffix,
     ]
     .concat();
     Url::parse(&url).map_err(|err| BrokerError::internal(format!("invalid issuer URL: {err}")))

@@ -12,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use cookie::{Cookie, CookieBuilder, SameSite};
 use kc_authn::{Form, Message};
+use kc_broker::endpoint_url;
 use kc_broker::vocabulary::path as broker_path;
 use kc_core::Dispatch;
 use kc_crypto::KeyRing;
@@ -569,6 +570,39 @@ pub(crate) async fn broker_endpoint(
     respond(&state, request, &headers, &site, login).await
 }
 
+/// The provider's answer posted by the browser (`response_mode=form_post`): the browser goes
+/// on to the endpoint with the answer as its query. A post from the provider's site carries no
+/// `SameSite=Lax` cookies; the top-level navigation that follows the redirect does.
+pub(crate) async fn broker_endpoint_post(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+    body: Result<RawForm, RawFormRejection>,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    request.tx.rollback().await?;
+    let endpoint = path
+        .get(path_param::ALIAS)
+        .and_then(|alias| Alias::parse(alias).ok())
+        .and_then(|alias| endpoint_url(site.issuer().url, &alias).ok());
+    let Some(mut endpoint) = endpoint else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    let query = body.map_or_else(
+        |_| String::new(),
+        |RawForm(bytes)| {
+            form_urlencoded::Serializer::new(String::new())
+                .extend_pairs(form_urlencoded::parse(&bytes))
+                .finish()
+        },
+    );
+    endpoint.set_query(Some(&query));
+    Ok(match HeaderValue::from_str(endpoint.as_str()) {
+        Ok(location) => (StatusCode::SEE_OTHER, [(LOCATION, location)]).into_response(),
+        Err(_) => StatusCode::BAD_REQUEST.into_response(),
+    })
+}
+
 /// The login page's button for an identity provider: signs the login in through it.
 pub(crate) async fn broker_login(
     State(state): State<AppState>,
@@ -675,12 +709,13 @@ impl FlowLinks {
             .collect()
     }
 
-    fn view<'a>(&'a self, buttons: &'a [ProviderLink<'a>]) -> Links<'a> {
+    fn view<'a>(&'a self, buttons: &'a [ProviderLink<'a>], cancellable: bool) -> Links<'a> {
         Links {
             login: Some(&self.login),
             registration: self.registration.as_deref(),
             reset_credentials: self.reset_credentials.as_deref(),
             identity_providers: buttons,
+            cancellable,
         }
     }
 }
@@ -798,7 +833,7 @@ fn render(
                 View::Flow {
                     page: shown,
                     action: &action,
-                    links: links.view(&buttons),
+                    links: links.view(&buttons, login.cancellable),
                 },
             )
         }

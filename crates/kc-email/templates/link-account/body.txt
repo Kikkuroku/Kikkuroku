@@ -1,0 +1,7 @@
+{{ msg.linkAccountBody | fill(provider, realm.title) }}
+
+{{ link }}
+
+{{ msg.linkExpiration | fill(expiration) }}
+
+{{ msg.linkAccountIgnore }}

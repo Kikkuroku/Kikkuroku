@@ -78,6 +78,38 @@ impl ActionKind for ResetCredentialsLink {
     }
 }
 
+/// Proves that the user who owns `eml` wants the identity of the first broker login the link
+/// was sent from linked to their account. Opening the link also verifies the address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifyAccountLink {
+    pub eml: Email,
+}
+
+#[async_trait]
+impl ActionKind for VerifyAccountLink {
+    const TYPE: &'static str = action_token::VERIFY_ACCOUNT_TYPE;
+
+    fn lifespan(realm: &Realm) -> Duration {
+        lifespan(realm, action_token::VERIFY_ACCOUNT)
+    }
+
+    fn needs_login(&self) -> bool {
+        true
+    }
+
+    async fn apply(&self, ctx: LinkContext<'_>) -> LoginResult<Applied> {
+        if !verify(ctx, &self.eml).await? {
+            return Ok(stale());
+        }
+        Ok(Applied {
+            then: Continuation::Resume {
+                notes: StringMap::from([(note::LINK_USER.to_owned(), ctx.user.id.to_string())]),
+            },
+            event: None,
+        })
+    }
+}
+
 /// Lets the user complete the required actions `rqac` an administrator chose, then links back
 /// to `reduri`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

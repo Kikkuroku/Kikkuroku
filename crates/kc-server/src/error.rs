@@ -30,9 +30,10 @@ mod challenge {
     pub(super) const INSUFFICIENT_SCOPE: &str = r#"Bearer error="insufficient_scope""#;
 }
 
-/// An error response in the OAuth `{"error", "error_description"}` shape.
+/// An error response in the OAuth `{"error", "error_description"}` shape; storage, crypto and
+/// OAuth errors convert into it, so extension handlers return it too.
 #[derive(Debug)]
-pub(crate) struct ApiError {
+pub struct ApiError {
     status: StatusCode,
     error: &'static str,
     description: Cow<'static, str>,
@@ -55,7 +56,7 @@ impl ApiError {
         }
     }
 
-    pub(crate) const fn not_found() -> Self {
+    pub const fn not_found() -> Self {
         Self::new(
             StatusCode::NOT_FOUND,
             code::NOT_FOUND,

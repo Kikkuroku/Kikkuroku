@@ -123,8 +123,8 @@ realm_tables! {
         FederationComponentId, ServiceAccountClientId, Attributes, RequiredActions, RevokedBefore,
         CreatedAt,
     }
-    UserRoleMappings { UserId, RoleId }
-    UserGroupMemberships { UserId, GroupId }
+    UserRoleMappings { UserId, RoleId, Owner }
+    UserGroupMemberships { UserId, GroupId, Owner }
     OrganizationMembers { OrganizationId, UserId, MembershipType, Admin }
     Credentials { Id, UserId, Kind, Label, Data, CreatedAt, Version }
     FederatedIdentities { UserId, IdentityProvider, Subject, Username, Token }
@@ -141,7 +141,10 @@ realm_tables! {
     RevokedTokens { TokenId, ExpiresAt }
     LocalizedTexts { Locale, Texts }
     RealmKeys { Id, Kid, Algorithm, Status, Priority, Material, CreatedAt }
-    UserSessions { Id, UserId, Kind, StartedAt, AuthenticatedAt, ExpiresAt, State }
+    UserSessions {
+        Id, UserId, Kind, StartedAt, AuthenticatedAt, ExpiresAt, State, BrokerProvider,
+        BrokerSessionId, BrokerSubject
+    }
     ClientSessions { UserSessionId, ClientId, StartedAt, ExpiresAt, State }
     SingleUseEntries { Key, Value, ExpiresAt }
     LoginFailures { UserId, State }

@@ -13,6 +13,8 @@ pub mod claim {
     pub const AUTHORIZED_PARTY: &str = "azp";
     pub const CLIENT_ID: &str = "client_id";
     pub const SESSION_ID: &str = "sid";
+    /// The security events a token reports, e.g. a logout (RFC 8417).
+    pub const EVENTS: &str = "events";
     /// The party acting for the subject (RFC 8693 section 4.1).
     pub const ACTOR: &str = "act";
     pub const SCOPE: &str = "scope";
@@ -113,7 +115,13 @@ pub mod scope {
     pub const ADMIN_API: &str = "admin-api";
 }
 
-/// Audiences the server itself checks.
+/// Values of `kc_action_status`.
+pub mod action_status {
+    pub const SUCCESS: &str = "success";
+    pub const CANCELLED: &str = "cancelled";
+    pub const ERROR: &str = "error";
+}
+
 pub mod audience {
     /// The admin API accepts only access tokens for it.
     pub const ADMIN_API: &str = "admin-api";
@@ -136,9 +144,39 @@ pub mod grant_type {
     pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 }
 
+/// OAuth 2.0 parameters of the token requests the realm sends to identity providers (RFC 6749,
+/// RFC 7636, RFC 7523); providers' extra parameters may not take these names.
+pub mod token_request {
+    pub const RESERVED: [&str; 13] = [
+        "grant_type",
+        "code",
+        "redirect_uri",
+        "code_verifier",
+        "client_id",
+        "client_secret",
+        "client_assertion",
+        "client_assertion_type",
+        "refresh_token",
+        "scope",
+        "username",
+        "password",
+        "assertion",
+    ];
+}
+
 /// The built-in public client administrators sign in with from a terminal (device grant).
 pub mod admin_cli {
     pub const CLIENT_ID: &str = "admin-cli";
+}
+
+/// The client whose roles let users manage their own account, and those roles.
+pub mod account {
+    pub const CLIENT_ID: &str = "account";
+
+    pub mod role {
+        /// Lets users delete their own account.
+        pub const DELETE_ACCOUNT: &str = "delete-account";
+    }
 }
 
 /// Usernames of service accounts: this prefix and the client's `client_id`.
@@ -183,6 +221,8 @@ pub mod flow {
     pub const REGISTRATION: &str = "registration";
     pub const RESET_CREDENTIALS: &str = "reset-credentials";
     pub const CLIENTS: &str = "clients";
+    /// Run for an identity a provider vouches for that is not linked to an account yet.
+    pub const FIRST_BROKER_LOGIN: &str = "first-broker-login";
 }
 
 /// Provider ids of the built-in authenticators and forms.
@@ -217,6 +257,11 @@ pub mod authenticator {
     pub const RESET_OTP: &str = "reset-otp";
     pub const CLIENT_SECRET: &str = "client-secret";
     pub const CLIENT_JWT: &str = "client-jwt";
+    pub const IDP_REVIEW_PROFILE: &str = "idp-review-profile";
+    pub const IDP_CREATE_USER_IF_UNIQUE: &str = "idp-create-user-if-unique";
+    pub const IDP_AUTO_LINK: &str = "idp-auto-link";
+    pub const IDP_CONFIRM_LINK: &str = "idp-confirm-link";
+    pub const IDP_EMAIL_VERIFICATION: &str = "idp-email-verification";
 
     /// Configuration keys of authenticators.
     pub mod config {
@@ -252,6 +297,18 @@ pub mod authenticator {
         /// `conditional-level-of-authentication`: seconds the level stays valid for later
         /// logins; `0` counts it for the current login only.
         pub const MAX_AGE: &str = "max_age";
+        /// `idp-review-profile`: one of the [`update_profile`](super::update_profile) values.
+        pub const UPDATE_PROFILE: &str = "update_profile";
+    }
+
+    /// Values of [`config::UPDATE_PROFILE`].
+    pub mod update_profile {
+        /// The profile is shown every time.
+        pub const ALWAYS: &str = "always";
+        /// The profile is shown when the user profile finds something missing or invalid.
+        pub const MISSING: &str = "missing";
+        /// The profile is shown only when the user asks to review it.
+        pub const NEVER: &str = "never";
     }
 
     /// Values of [`config::CHECK_RESULT`].
@@ -303,6 +360,16 @@ pub mod required_action {
     pub const UPDATE_LOCALE: &str = "update-locale";
 }
 
+/// Names of credential kinds, e.g. in event details.
+pub mod credential_kind {
+    pub const PASSKEY: &str = "passkey";
+    pub const PASSWORD: &str = "password";
+    pub const WEB_AUTHN: &str = "web_authn";
+    pub const OTP: &str = "otp";
+    pub const RECOVERY_CODES: &str = "recovery_codes";
+    pub const PASSWORD_HISTORY: &str = "password_history";
+}
+
 /// Credential type names in configuration values.
 pub mod credential_type {
     pub const PASSKEY: &str = "passkey";
@@ -322,6 +389,8 @@ pub mod url_scheme {
 
 /// Separators inside names and paths.
 pub mod separator {
+    /// Between an application-initiated action and its parameter (`kc_action=idp-link:corp`).
+    pub const ACTION_PARAMETER: char = ':';
     /// Between the segments of a group path; paths also start with it.
     pub const GROUP_PATH: char = '/';
     /// Between the values of a space-delimited parameter such as `scope`.

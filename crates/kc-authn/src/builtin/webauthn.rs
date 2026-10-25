@@ -47,6 +47,10 @@ impl Authenticator for SecurityKeyForm {
         Some(required_action::WEBAUTHN_REGISTER)
     }
 
+    fn credential_kind(&self) -> Option<CredentialKind> {
+        Some(CredentialKind::WebAuthn)
+    }
+
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {
         security_key_page(ctx, None).await
     }
@@ -113,6 +117,10 @@ impl Authenticator for PasskeyForm {
 
     fn setup_action(&self) -> Option<&'static str> {
         Some(required_action::WEBAUTHN_REGISTER_PASSWORDLESS)
+    }
+
+    fn credential_kind(&self) -> Option<CredentialKind> {
+        Some(CredentialKind::Passkey)
     }
 
     async fn authenticate(&self, ctx: &StepContext<'_>) -> AuthResult<Outcome> {

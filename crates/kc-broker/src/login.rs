@@ -10,7 +10,6 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{BrokerError, BrokerResult};
-use crate::identity::BrokeredIdentity;
 use crate::vocabulary::{STATE_SEPARATOR, note};
 
 /// The secrets of a login sent to a provider. The authentication session keeps them until the
@@ -110,21 +109,21 @@ pub fn take_pending_login(
     Ok((without(session, note::PENDING_LOGIN), pending))
 }
 
-/// `session` with `identity` waiting for its account's owner to sign in.
-pub fn with_pending_link(
+/// `session` running the post broker login flow of `provider`.
+pub fn with_post_login(
     session: AuthenticationSession,
-    identity: &BrokeredIdentity,
+    provider: &Alias,
 ) -> BrokerResult<AuthenticationSession> {
-    with_record(session, note::PENDING_LINK, identity)
+    with_record(session, note::POST_LOGIN, provider)
 }
 
-/// The identity waiting to be linked once the user signed in.
-pub fn pending_link(session: &AuthenticationSession) -> Option<BrokeredIdentity> {
-    record(session, note::PENDING_LINK)
+/// The provider whose post broker login flow `session` runs.
+pub fn post_login(session: &AuthenticationSession) -> Option<Alias> {
+    record(session, note::POST_LOGIN)
 }
 
-pub fn without_pending_link(session: AuthenticationSession) -> AuthenticationSession {
-    without(session, note::PENDING_LINK)
+pub fn without_post_login(session: AuthenticationSession) -> AuthenticationSession {
+    without(session, note::POST_LOGIN)
 }
 
 /// `session` signing the user in from `broker`.
@@ -140,7 +139,7 @@ pub fn broker_session(session: &AuthenticationSession) -> Option<BrokerSession> 
     record(session, note::BROKER_SESSION)
 }
 
-fn with_record<T: Serialize>(
+pub(crate) fn with_record<T: Serialize>(
     session: AuthenticationSession,
     key: &str,
     value: &T,
@@ -156,14 +155,14 @@ fn with_record<T: Serialize>(
     })
 }
 
-fn record<T: DeserializeOwned>(session: &AuthenticationSession, key: &str) -> Option<T> {
+pub(crate) fn record<T: DeserializeOwned>(session: &AuthenticationSession, key: &str) -> Option<T> {
     session
         .notes
         .get(key)
         .and_then(|json| serde_json::from_str(json).ok())
 }
 
-fn without(session: AuthenticationSession, key: &str) -> AuthenticationSession {
+pub(crate) fn without(session: AuthenticationSession, key: &str) -> AuthenticationSession {
     AuthenticationSession {
         notes: session
             .notes

@@ -51,6 +51,10 @@ pub(crate) mod sub_flow {
     pub(crate) const CONDITIONAL_SECOND_FACTOR: &str = "conditional 2fa";
     pub(crate) const REGISTRATION_FORM: &str = "registration form";
     pub(crate) const CONDITIONAL_OTP: &str = "conditional otp";
+    pub(crate) const USER_CREATION_OR_LINKING: &str = "user creation or linking";
+    pub(crate) const EXISTING_ACCOUNT: &str = "handle existing account";
+    pub(crate) const ACCOUNT_VERIFICATION: &str = "account verification options";
+    pub(crate) const REAUTHENTICATION: &str = "verify existing account by re-authentication";
 }
 
 pub(crate) mod separator {

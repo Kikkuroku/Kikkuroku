@@ -15,6 +15,7 @@ use crate::vocabulary::{field, settings};
 pub struct SessionSettingsRepresentation {
     pub sso: SessionLimitsRepresentation,
     /// `None`: remember-me is disabled.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub remember_me: Option<SessionLimitsRepresentation>,
     pub offline: OfflineSessionLimitsRepresentation,
     /// Unset limits fall back to `sso`.

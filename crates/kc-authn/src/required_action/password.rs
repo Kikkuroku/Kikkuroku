@@ -89,6 +89,10 @@ fn page(message: Option<Message>, violations: Vec<PolicyViolation>) -> ActionOut
 
 #[async_trait]
 impl RequiredActionProvider for UpdatePassword {
+    fn initiated_by_applications(&self) -> bool {
+        true
+    }
+
     async fn challenge(&self, _: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
         Ok(page(None, Vec::new()))
     }

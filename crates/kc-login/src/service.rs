@@ -2,13 +2,15 @@ use std::fmt;
 use std::net::IpAddr;
 
 use chrono::TimeDelta;
-use kc_authn::level::{Achievement, FlowLevels, SsoDecision};
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_authn::level::{Achievement, CredentialLevels, FlowLevels, SsoDecision, Standing};
 use kc_authn::vocabulary::{field, note as authn_note};
 use kc_authn::{
-    ActionsResult, AuthError, Failure, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
-    Message, Notification, Page, Redirect, RequiredActions, Run,
+    ActionEvent, ActionsResult, ActionsRun, AuthError, Failure, FlowContext, FlowEngine,
+    FlowResult, Form, LoginRequest, Message, Notification, Page, Redirect, RequiredActions, Run,
+    requested_action_shown, requested_action_status,
 };
-use kc_broker::{Broker, broker_session, pending_link, reauthentication_flow};
+use kc_broker::{Broker, broker_session, first_login, post_login};
 use kc_core::{Dispatch, EventPublisher};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
@@ -30,6 +32,7 @@ use kc_storage::TenantTransaction;
 use url::Url;
 
 use crate::action::ActionTokens;
+use crate::brokering::Brokering;
 use crate::consent;
 use crate::ending::{self, Ready};
 use crate::error::{LoginError, LoginResult};
@@ -145,6 +148,9 @@ pub struct Login {
     pub events: Vec<Dispatch>,
     /// E-mails to send after the transaction committed.
     pub mails: Vec<Mail>,
+    /// The page shows the action the client asked for (`kc_action`), which the user may
+    /// cancel.
+    pub cancellable: bool,
 }
 
 impl Login {
@@ -159,13 +165,19 @@ impl Login {
             cookies: Cookies::default(),
             events: Vec::new(),
             mails: Vec::new(),
+            cancellable: false,
         }
     }
 
     #[must_use]
     pub(crate) fn with_event(self, event: Option<Dispatch>) -> Self {
+        self.with_events(event)
+    }
+
+    #[must_use]
+    pub(crate) fn with_events(self, events: impl IntoIterator<Item = Dispatch>) -> Self {
         Self {
-            events: self.events.into_iter().chain(event).collect(),
+            events: self.events.into_iter().chain(events).collect(),
             ..self
         }
     }
@@ -298,6 +310,37 @@ impl LoginService {
                     values.into_iter().chain([acr]).collect()
                 }
             }))
+    }
+
+    /// Stores the events of the required actions `user` completed within the request's
+    /// transaction.
+    async fn action_events(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        user: UserId,
+        events: Vec<ActionEvent>,
+    ) -> LoginResult<Vec<Dispatch>> {
+        let recorded = stream::iter(events).then(|action| {
+            let event = LoginEvent::new(
+                EventId::generate(),
+                browser.realm.context(),
+                action.kind,
+                browser.issuer.now,
+            )
+            .for_client(client.client_id.clone())
+            .for_user(user);
+            let event = browser
+                .ip_address
+                .into_iter()
+                .fold(event, LoginEvent::from_ip);
+            let event = action
+                .details
+                .into_iter()
+                .fold(event, |event, (key, value)| event.with_detail(key, value));
+            self.events.record_login(browser.tx, browser.realm, event)
+        });
+        Ok(recorded.try_collect().await?)
     }
 
     /// Stores a `kind` event for `client` and `user` within the request's transaction.
@@ -533,6 +576,7 @@ impl LoginService {
             },
             events: vec![event],
             mails: Vec::new(),
+            cancellable: false,
         })
     }
 
@@ -649,31 +693,48 @@ impl LoginService {
             Err(login) => return Ok(login),
         };
         let ending = ending::of(&session);
-        let (session, user, answer) = if ending.answering(&session) {
-            (session, user, answer)
+        let (session, user, answer, recorded) = if ending.answering(&session) {
+            (session, user, answer, Vec::new())
         } else {
-            match self
+            let standing = self.standing(browser, flow_context, &session).await?;
+            let user_id = user.id;
+            let ActionsRun { result, events } = self
                 .actions
-                .run(flow_context, session, user, answer)
-                .await?
-            {
+                .run(flow_context, &standing, session, user, answer)
+                .await?;
+            let recorded = self.action_events(browser, client, user_id, events).await?;
+            let continued = match result {
+                ActionsResult::Done { session, user } => Ok((session, user)),
                 ActionsResult::Challenge {
                     session,
                     page,
                     notifications,
-                } => {
-                    return Ok(self
-                        .show(browser, client, session, page, notifications)
-                        .await?
-                        .with_event(event));
-                }
-                ActionsResult::Done { session, user } => (session, user, None),
+                } => Err(self
+                    .show(browser, client, session, page, notifications)
+                    .await?),
                 ActionsResult::Failed { session, failure } => {
-                    return Ok(self
-                        .fail(browser, client, session, failure)
-                        .await?
-                        .with_event(event));
+                    Err(self.fail(browser, client, session, failure).await?)
                 }
+                ActionsResult::Redirect {
+                    session,
+                    redirect: Redirect::IdentityProvider(alias),
+                } => Err(
+                    Box::pin(self.redirect_to_provider(browser, client, session, &alias)).await?,
+                ),
+                ActionsResult::Redirect { .. } => {
+                    Err(Login::shown(Outcome::Error(Message::AuthenticationFailed)))
+                }
+                ActionsResult::Ended {
+                    session,
+                    user,
+                    message,
+                } => Err(self
+                    .end_signed_out(browser, client, &session, &user, message)
+                    .await?),
+            };
+            match continued {
+                Ok((session, user)) => (session, user, None, recorded),
+                Err(login) => return Ok(login.with_event(event).with_events(recorded)),
             }
         };
         let ready = Ready {
@@ -685,7 +746,53 @@ impl LoginService {
             answer,
         };
         let login = Box::pin(ending.end(self, ready)).await?;
-        Ok(login.with_event(event))
+        Ok(login.with_event(event).with_events(recorded))
+    }
+
+    /// What the login proved: the level it reached in the client's browser flow, and the
+    /// levels that flow checks credentials at.
+    async fn standing(
+        &self,
+        browser: Browser<'_>,
+        ctx: FlowContext<'_>,
+        session: &AuthenticationSession,
+    ) -> LoginResult<Standing> {
+        let flow = self.flow(browser, ctx.client, LoginFlow::Browser).await?;
+        let levels = self.levels(&flow)?;
+        let credentials =
+            CredentialLevels::of(&flow, self.engine.registry()).map_err(AuthError::from)?;
+        Ok(Standing {
+            reached: Achievement::of(&levels, ctx.request.sso.as_ref(), session, ctx.request.now)
+                .level,
+            credentials,
+        })
+    }
+
+    /// Ends a login whose user is gone: drops the authentication session and the user's
+    /// sessions, and tells the browser `message`, linking to the client's home page.
+    async fn end_signed_out(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: &AuthenticationSession,
+        user: &User,
+        message: Message,
+    ) -> LoginResult<Login> {
+        let realm = browser.realm.context();
+        browser
+            .tx
+            .authentication_sessions()
+            .delete(realm, session.id)
+            .await?;
+        browser
+            .tx
+            .user_sessions()
+            .delete_for_user(realm, user.id, None)
+            .await?;
+        Ok(Login::shown(Outcome::Info {
+            message,
+            link: client.root_url.clone(),
+        }))
     }
 
     /// The user the session identified: in the required actions phase the one it names, else
@@ -714,27 +821,30 @@ impl LoginService {
             });
         }
         let login_flow = LoginFlow::of(&session);
-        let linking = pending_link(&session);
-        let flow = match &linking {
-            Some(_) => reauthentication_flow(context),
+        let brokering = Brokering::of(&session);
+        let flow = match &brokering {
+            Some(Brokering::FirstLogin(first)) => {
+                self.first_broker_login_flow(browser, &first.identity.provider)
+                    .await?
+            }
+            Some(Brokering::PostLogin(provider)) => {
+                self.post_broker_login_flow(browser, provider).await?
+            }
             None => self.flow(browser, ctx.client, login_flow).await?,
         };
         let Run {
             session,
             result,
             notifications,
-        } = self.engine.run(ctx, &flow, session, answer).await?;
-        match (result, linking) {
-            (FlowResult::Authenticated(user), Some(identity)) => {
-                match Box::pin(self.link(browser, session, &identity, &user)).await? {
-                    Ok((session, user)) => Ok(Ok(Identified {
-                        session,
-                        user,
-                        answer: None,
-                        event: None,
-                    })),
-                    Err(login) => Ok(Err(login)),
-                }
+        } = match brokering {
+            Some(Brokering::PostLogin(_)) => {
+                self.engine.confirm(ctx, &flow, session, answer).await?
+            }
+            _ => self.engine.run(ctx, &flow, session, answer).await?,
+        };
+        match (result, brokering) {
+            (FlowResult::Authenticated(user), Some(brokering)) => {
+                Box::pin(self.brokered(browser, ctx, session, brokering, user)).await
             }
             (FlowResult::Authenticated(user), None) => {
                 let levels = self.levels(&flow)?;
@@ -780,6 +890,41 @@ impl LoginService {
                 .fail(browser, ctx.client, session, failure)
                 .await
                 .map(Err),
+        }
+    }
+
+    /// The user a brokering flow identified, once the flow's work is completed; a post broker
+    /// login flow may follow the first broker login.
+    async fn brokered(
+        &self,
+        browser: Browser<'_>,
+        ctx: FlowContext<'_>,
+        session: AuthenticationSession,
+        brokering: Brokering,
+        user: User,
+    ) -> LoginResult<Result<Identified, Login>> {
+        let completed = match brokering {
+            Brokering::FirstLogin(started) => {
+                let first = first_login(&session).unwrap_or(*started);
+                self.complete_first_login(browser, ctx.client, session, &first, user)
+                    .await?
+            }
+            Brokering::PostLogin(_) => {
+                self.complete_post_login(browser, ctx.client, session, user)
+                    .await?
+            }
+        };
+        match completed {
+            Ok((session, _)) if post_login(&session).is_some() => {
+                Box::pin(self.identify(browser, ctx, session, None)).await
+            }
+            Ok((session, user)) => Ok(Ok(Identified {
+                session,
+                user,
+                answer: None,
+                event: None,
+            })),
+            Err(login) => Ok(Err(login)),
         }
     }
 
@@ -890,7 +1035,7 @@ impl LoginService {
     }
 
     /// Ends the login with `failure`, recorded as a failed login.
-    async fn fail(
+    pub(crate) async fn fail(
         &self,
         browser: Browser<'_>,
         client: &Client,
@@ -939,10 +1084,13 @@ impl LoginService {
         let outgoing = self
             .outgoing(browser, client, &session, notifications)
             .await?;
-        Ok(Login::shown(Outcome::Page {
-            page,
-            session: session.id,
-        })
+        Ok(Login {
+            cancellable: requested_action_shown(&session),
+            ..Login::shown(Outcome::Page {
+                page,
+                session: session.id,
+            })
+        }
         .with_event(event)
         .with_outgoing(outgoing))
     }
@@ -974,12 +1122,23 @@ impl LoginService {
                 None,
             )
             .await?;
+        let action = session
+            .request
+            .action
+            .as_ref()
+            .zip(requested_action_status(session));
+        let reported = action.map_or_else(Vec::new, |(action, status)| {
+            vec![
+                (param::ACTION, action.alias.to_string()),
+                (param::ACTION_STATUS, status.as_str().to_owned()),
+            ]
+        });
         Ok(Login {
-            outcome: Outcome::Respond(
-                completed
-                    .target
-                    .success(browser.issuer.url, completed.code.expose()),
-            ),
+            outcome: Outcome::Respond(completed.target.success_with(
+                browser.issuer.url,
+                completed.code.expose(),
+                reported,
+            )),
             cookies: Cookies {
                 binding: None,
                 identity: Some(identity),
@@ -987,6 +1146,7 @@ impl LoginService {
             },
             events: vec![event],
             mails: Vec::new(),
+            cancellable: false,
         })
     }
 }
@@ -1192,7 +1352,11 @@ fn falls_short(session: &AuthenticationSession, achieved: &Achievement) -> bool 
         .is_some_and(|requested| requested.unmet_by(achieved.level))
 }
 
-fn with_value(session: AuthenticationSession, key: &str, value: &str) -> AuthenticationSession {
+pub(crate) fn with_value(
+    session: AuthenticationSession,
+    key: &str,
+    value: &str,
+) -> AuthenticationSession {
     AuthenticationSession {
         notes: session
             .notes

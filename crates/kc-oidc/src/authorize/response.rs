@@ -35,7 +35,21 @@ impl ResponseTarget {
 
     /// The code for the client, with the issuer (RFC 9207).
     pub fn success(&self, issuer: &str, code: &str) -> AuthorizationResponse {
-        self.respond(issuer, [(param::CODE, code.to_owned())])
+        self.success_with(issuer, code, Vec::new())
+    }
+
+    /// The code with `extra` response parameters, e.g. how an application-initiated action
+    /// ended.
+    pub fn success_with(
+        &self,
+        issuer: &str,
+        code: &str,
+        extra: Vec<(&str, String)>,
+    ) -> AuthorizationResponse {
+        self.respond(
+            issuer,
+            [(param::CODE, code.to_owned())].into_iter().chain(extra),
+        )
     }
 
     pub fn error(&self, issuer: &str, error: &OAuthError) -> AuthorizationResponse {
@@ -44,17 +58,17 @@ impl ResponseTarget {
             [
                 (param::ERROR, error.kind().code().to_owned()),
                 (param::ERROR_DESCRIPTION, error.description()),
-            ],
+            ]
+            .into_iter(),
         )
     }
 
-    fn respond<const N: usize>(
+    fn respond<'a>(
         &self,
         issuer: &str,
-        fields: [(&str, String); N],
+        fields: impl Iterator<Item = (&'a str, String)>,
     ) -> AuthorizationResponse {
         let fields: Vec<(String, String)> = fields
-            .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
             .chain(
                 self.state

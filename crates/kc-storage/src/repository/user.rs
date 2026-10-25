@@ -39,18 +39,38 @@ pub trait UserRepository: Send + Sync {
     /// Also deletes credentials, federated identities, consents and all memberships.
     async fn delete(&self, realm: RealmContext, id: UserId) -> StorageResult<bool>;
 
-    /// Idempotent. `NotFound` for a missing user, `InvalidReference` for a missing role.
+    /// Idempotent. `NotFound` for a missing user, `InvalidReference` for a missing role. A
+    /// grant an identity provider owned becomes nobody's, so that provider cannot revoke it.
     async fn grant_role(
         &self,
         realm: RealmContext,
         user: UserId,
         role: RoleId,
     ) -> StorageResult<()>;
+    /// Grants `role` for the identity provider `provider`, which then owns the grant; a grant
+    /// the user has already stays as it is, with its owner. `NotFound` for a missing user,
+    /// `InvalidReference` for a missing role or provider.
+    async fn grant_role_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        role: RoleId,
+        provider: &Alias,
+    ) -> StorageResult<()>;
+    /// Whatever owns the grant.
     async fn revoke_role(
         &self,
         realm: RealmContext,
         user: UserId,
         role: RoleId,
+    ) -> StorageResult<bool>;
+    /// Revokes the grant only when `provider` owns it; `false` otherwise.
+    async fn revoke_role_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        role: RoleId,
+        provider: &Alias,
     ) -> StorageResult<bool>;
     /// Direct mappings only.
     async fn role_mappings(
@@ -72,18 +92,38 @@ pub trait UserRepository: Send + Sync {
         page: Page,
     ) -> StorageResult<Vec<User>>;
 
-    /// Idempotent. `NotFound` for a missing user, `InvalidReference` for a missing group.
+    /// Idempotent. `NotFound` for a missing user, `InvalidReference` for a missing group. A
+    /// membership an identity provider owned becomes nobody's.
     async fn join_group(
         &self,
         realm: RealmContext,
         user: UserId,
         group: GroupId,
     ) -> StorageResult<()>;
+    /// Joins `group` for the identity provider `provider`, which then owns the membership; a
+    /// membership the user has already stays as it is, with its owner. `NotFound` for a missing
+    /// user, `InvalidReference` for a missing group or provider.
+    async fn join_group_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        group: GroupId,
+        provider: &Alias,
+    ) -> StorageResult<()>;
+    /// Whatever owns the membership.
     async fn leave_group(
         &self,
         realm: RealmContext,
         user: UserId,
         group: GroupId,
+    ) -> StorageResult<bool>;
+    /// Leaves `group` only when `provider` owns the membership; `false` otherwise.
+    async fn leave_group_through(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        group: GroupId,
+        provider: &Alias,
     ) -> StorageResult<bool>;
     /// Direct memberships only.
     async fn group_memberships(

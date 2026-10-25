@@ -1,19 +1,23 @@
 use kc_authn::vocabulary::note as authn_note;
 use kc_authn::{Failure, Message};
+use kc_broker::vocabulary::note as broker_note;
 use kc_broker::{
-    Arrival, BrokerContext, BrokerError, BrokeredIdentity, LoginState, Refusal, take_pending_login,
-    with_broker_session, with_pending_link, without_pending_link,
+    Arrival, BrokerContext, BrokerError, BrokeredIdentity, FirstLogin, LoginState, Refusal,
+    first_login, post_login, take_pending_login, with_broker_session, with_first_login,
+    with_post_login, without_first_login, without_post_login,
 };
+use kc_model::vocabulary::required_action;
 use kc_model::{
-    Alias, AuthenticationLevel, AuthenticationSession, AuthenticationSessionId, Client,
-    FlowProgress, IdentityProvider, Timestamp, User,
+    Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
+    AuthenticationSessionId, Client, EventKind, FlowProgress, IdentityProvider, Timestamp, User,
+    UserId, UserSession,
 };
 use kc_oidc::Params;
 
-use crate::error::LoginResult;
+use crate::error::{LoginError, LoginResult};
 use crate::identity::sso_session;
 use crate::membership;
-use crate::service::{Browser, Login, LoginService, Outcome, failure_code, with_note};
+use crate::service::{Browser, Login, LoginService, Outcome, failure_code, with_note, with_value};
 use crate::vocabulary::{event_error, note};
 
 impl LoginService {
@@ -66,8 +70,8 @@ impl LoginService {
     }
 
     /// Continues the login the identity provider's answer (`…/broker/{alias}/endpoint`) belongs
-    /// to: the browser must be the one that started it. A linked or newly created account goes
-    /// on to its required actions; an account that has to confirm the link signs in first.
+    /// to: the browser must be the one that started it. A linked account goes on to its
+    /// required actions; an identity without one runs the first broker login flow.
     pub async fn broker_endpoint(
         &self,
         browser: Browser<'_>,
@@ -97,6 +101,12 @@ impl LoginService {
             Err(err) => return self.broker_failed(browser, &client, &session, err).await,
         };
         let sso = sso_session(browser.tx, browser.realm, &browser.issuer, browser.identity).await?;
+        if let Some(user) = linking(&session, alias) {
+            return Box::pin(
+                self.link_requested(browser, &client, session, &provider, &identity, user, sso),
+            )
+            .await;
+        }
         match self
             .broker
             .sign_in(context(browser), &provider, &identity)
@@ -104,52 +114,181 @@ impl LoginService {
         {
             Arrival::SignedIn(user) => {
                 membership::join_through(browser, &provider, &user).await?;
-                let session = signed_in(session, &user, &identity, browser.issuer.now)?;
+                let session = arrived(session, &provider, &user, &identity, browser.issuer.now)?;
                 Box::pin(self.proceed(browser, &client, session, sso, None)).await
             }
-            Arrival::Reauthenticate(user) => {
-                let session = with_pending_link(reauthenticating(session, &user), &identity)?;
+            Arrival::FirstLogin(first) => {
+                let session = with_first_login(first_login_started(session), &first)?;
                 Box::pin(self.proceed(browser, &client, session, sso, None)).await
             }
-            Arrival::Refused(refusal) => {
-                let failure = match refusal {
-                    Refusal::UserDisabled => Failure::UserDisabled,
-                    _ => Failure::NotAuthenticated,
-                };
-                let event = self
-                    .failed(browser, &client, session.user_id, failure_code(&failure))
-                    .await?;
-                Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)))
-            }
+            Arrival::Refused(refusal) => self.refused(browser, &client, &session, refusal).await,
         }
     }
 
-    /// Links `identity` to `user`, who just signed in to confirm it; `Err` is the page to show
-    /// instead of going on.
-    pub(crate) async fn link(
+    /// Links `identity` to the account of `user`, who asked for it through their client
+    /// (`kc_action=idp-link:alias`), and goes on with the login's actions, which end the request
+    /// as the link did.
+    #[expect(clippy::too_many_arguments, reason = "the parts of a brokered answer")]
+    async fn link_requested(
         &self,
         browser: Browser<'_>,
+        client: &Client,
         session: AuthenticationSession,
+        provider: &IdentityProvider,
         identity: &BrokeredIdentity,
-        user: &User,
-    ) -> LoginResult<Result<(AuthenticationSession, User), Login>> {
-        let Some(provider) = provider(browser, &identity.provider).await? else {
-            return Ok(Err(Login::shown(Outcome::Error(
-                Message::IdentityProviderFailed,
-            ))));
+        user: UserId,
+        sso: Option<(UserSession, User)>,
+    ) -> LoginResult<Login> {
+        let Some(user) = browser
+            .tx
+            .users()
+            .get(browser.realm.context(), user)
+            .await?
+            .filter(|user| user.enabled)
+        else {
+            return Ok(Login::shown(Outcome::Error(Message::SessionExpired)));
         };
-        let user = self
+        let linked = self
             .broker
-            .link(context(browser), &provider, identity, user.clone())
+            .link_identity(context(browser), provider, identity, user)
             .await?;
-        membership::join_through(browser, &provider, &user).await?;
-        let session = signed_in(
-            without_pending_link(session),
-            &user,
-            identity,
-            browser.issuer.now,
-        )?;
+        let (key, event) = match &linked {
+            Ok(user) => (
+                broker_note::LINKED,
+                Some(
+                    self.event(
+                        browser,
+                        &client.client_id,
+                        EventKind::FederatedIdentityLink,
+                        Some(user.id),
+                        None,
+                        None,
+                    )
+                    .await?,
+                ),
+            ),
+            Err(_) => (broker_note::LINK_REFUSED, None),
+        };
+        let session = with_value(session, key, provider.alias.as_str());
+        Ok(Box::pin(self.proceed(browser, client, session, sso, None))
+            .await?
+            .with_event(event))
+    }
+
+    /// The post broker login flow of the provider `alias`.
+    pub(crate) async fn post_broker_login_flow(
+        &self,
+        browser: Browser<'_>,
+        alias: &Alias,
+    ) -> LoginResult<AuthenticationFlow> {
+        let bound = provider(browser, alias)
+            .await?
+            .and_then(|provider| provider.post_broker_login_flow);
+        match bound {
+            Some(id) => {
+                browser
+                    .tx
+                    .authentication_flows()
+                    .get(browser.realm.context(), id)
+                    .await?
+            }
+            None => None,
+        }
+        .ok_or_else(|| LoginError::internal("the provider lacks its post broker login flow"))
+    }
+
+    /// Ends the post broker login flow of `session`, which `user` passed; it must not have
+    /// identified anybody else.
+    pub(crate) async fn complete_post_login(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        user: User,
+    ) -> LoginResult<Result<(AuthenticationSession, User), Login>> {
+        if session.user_id != Some(user.id) {
+            return self
+                .fail(browser, client, session, Failure::NotAuthenticated)
+                .await
+                .map(Err);
+        }
+        let session = ready(without_post_login(session), browser.issuer.now);
         Ok(Ok((session, user)))
+    }
+
+    /// The first broker login flow for identities of the provider `alias`: the provider's,
+    /// else the realm's, else the built-in one.
+    pub(crate) async fn first_broker_login_flow(
+        &self,
+        browser: Browser<'_>,
+        alias: &Alias,
+    ) -> LoginResult<AuthenticationFlow> {
+        let context = browser.realm.context();
+        let bound = provider(browser, alias)
+            .await?
+            .and_then(|provider| provider.first_broker_login_flow)
+            .or(browser.realm.flows.first_broker_login);
+        let stored = match bound {
+            Some(id) => browser.tx.authentication_flows().get(context, id).await?,
+            None => None,
+        };
+        Ok(stored.unwrap_or_else(|| kc_core::first_broker_login_flow(context)))
+    }
+
+    /// Ends the first broker login of `first` as `user`, whom its flow identified; `Err` is the
+    /// page to show instead of going on.
+    pub(crate) async fn complete_first_login(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: AuthenticationSession,
+        first: &FirstLogin,
+        user: User,
+    ) -> LoginResult<Result<(AuthenticationSession, User), Login>> {
+        let Some(provider) = provider(browser, &first.identity.provider).await? else {
+            return self
+                .provider_failed(browser, client, &session)
+                .await
+                .map(Err);
+        };
+        match self
+            .broker
+            .complete(context(browser), &provider, first, user)
+            .await?
+        {
+            Ok(user) => {
+                membership::join_through(browser, &provider, &user).await?;
+                let session = arrived(
+                    without_first_login(session),
+                    &provider,
+                    &user,
+                    &first.identity,
+                    browser.issuer.now,
+                )?;
+                Ok(Ok((session, user)))
+            }
+            Err(refusal) => self
+                .refused(browser, client, &session, refusal)
+                .await
+                .map(Err),
+        }
+    }
+
+    async fn refused(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: &AuthenticationSession,
+        refusal: Refusal,
+    ) -> LoginResult<Login> {
+        let failure = match refusal {
+            Refusal::UserDisabled => Failure::UserDisabled,
+            _ => Failure::NotAuthenticated,
+        };
+        let event = self
+            .failed(browser, client, session.user_id, failure_code(&failure))
+            .await?;
+        Ok(Login::shown(Outcome::Failed(failure)).with_event(Some(event)))
     }
 
     async fn provider_failed(
@@ -203,31 +342,81 @@ fn context(browser: Browser<'_>) -> BrokerContext<'_> {
     }
 }
 
-/// `session` authenticated as `user` through the identity's provider at `now`, ready for
-/// required actions. The provider's authentication counts as the first level.
-fn signed_in(
+/// The user whose account the client asked to link to the identity `provider` vouches for
+/// (`kc_action=idp-link:provider`), once they signed in and the login runs its actions.
+fn linking(session: &AuthenticationSession, provider: &Alias) -> Option<UserId> {
+    let requested = session.request.action.as_ref()?;
+    let asked = requested.alias.as_str() == required_action::IDP_LINK
+        && requested.parameter.as_deref() == Some(provider.as_str());
+    session
+        .user_id
+        .filter(|_| asked && session.notes.contains_key(note::ACTIONS_PHASE))
+}
+
+/// The brokering flow a session runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Brokering {
+    /// The first broker login flow, for an identity no account is linked to yet.
+    FirstLogin(Box<FirstLogin>),
+    /// The post broker login flow of the provider, for the user it signed in.
+    PostLogin(Alias),
+}
+
+impl Brokering {
+    pub(crate) fn of(session: &AuthenticationSession) -> Option<Self> {
+        first_login(session)
+            .map(|first| Self::FirstLogin(Box::new(first)))
+            .or_else(|| post_login(session).map(Self::PostLogin))
+    }
+}
+
+/// `session` authenticated as `user` through `provider` at `now`: on to the provider's post
+/// broker login flow when it has one, else ready for required actions.
+fn arrived(
     session: AuthenticationSession,
+    provider: &IdentityProvider,
     user: &User,
     identity: &BrokeredIdentity,
     now: Timestamp,
 ) -> LoginResult<AuthenticationSession> {
+    let session = with_broker_session(
+        AuthenticationSession {
+            user_id: Some(user.id),
+            ..session
+        },
+        &identity.broker_session(),
+    )?;
+    Ok(match provider.post_broker_login_flow {
+        Some(_) => with_post_login(
+            AuthenticationSession {
+                progress: FlowProgress::default(),
+                ..session
+            },
+            &provider.alias,
+        )?,
+        None => ready(session, now),
+    })
+}
+
+/// `session` ready for required actions; the provider's authentication counts as the first
+/// level.
+fn ready(session: AuthenticationSession, now: Timestamp) -> AuthenticationSession {
     let session = with_note(session, note::ACTIONS_PHASE);
-    let session = AuthenticationSession {
-        user_id: Some(user.id),
+    AuthenticationSession {
         assurance: session
             .assurance
             .clone()
             .with_level(AuthenticationLevel::AUTHENTICATED, now),
         ..session
-    };
-    Ok(with_broker_session(session, &identity.broker_session())?)
+    }
 }
 
-/// `session` starting over for `user`, who has to sign in to confirm a link.
-fn reauthenticating(session: AuthenticationSession, user: &User) -> AuthenticationSession {
+/// `session` starting the first broker login flow: no progress, no user, nothing proved.
+fn first_login_started(session: AuthenticationSession) -> AuthenticationSession {
     AuthenticationSession {
-        user_id: Some(user.id),
+        user_id: None,
         progress: FlowProgress::default(),
+        assurance: Assurance::default(),
         notes: session
             .notes
             .into_iter()

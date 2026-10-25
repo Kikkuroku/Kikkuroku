@@ -106,3 +106,68 @@ async fn every_documented_operation_is_routed() {
         );
     }
 }
+
+/// Every `oneOf` of the document, by where it is.
+fn unions(value: &Value, at: &str) -> Vec<(String, Value)> {
+    match value {
+        Value::Object(members) => members
+            .get("oneOf")
+            .map(|_| (at.to_owned(), value.clone()))
+            .into_iter()
+            .chain(
+                members
+                    .iter()
+                    .flat_map(|(name, member)| unions(member, &format!("{at}/{name}"))),
+            )
+            .collect(),
+        Value::Array(items) => items
+            .iter()
+            .enumerate()
+            .flat_map(|(index, item)| unions(item, &format!("{at}/{index}")))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn the_document_suits_client_generators() {
+    let document = kc_admin_api::openapi();
+    assert!(!document.to_string().contains("\"anyOf\""));
+    let schemas = document["components"]["schemas"].as_object().unwrap();
+    for (at, union) in unions(&document, "") {
+        let alternatives = union["oneOf"].as_array().unwrap();
+        assert!(
+            alternatives
+                .iter()
+                .any(|alternative| alternative.get("const").is_none()
+                    && alternative.get("enum").is_none()),
+            "{at}: a union of constants instead of a closed enum"
+        );
+        if let Some(discriminator) = union.get("discriminator") {
+            let mapping = discriminator["mapping"].as_object().unwrap();
+            assert_eq!(mapping.len(), alternatives.len(), "{at}");
+            for target in mapping.values() {
+                let name = target
+                    .as_str()
+                    .unwrap()
+                    .trim_start_matches("#/components/schemas/");
+                assert!(schemas.contains_key(name), "{at}: {name} is missing");
+            }
+        }
+    }
+    assert_eq!(
+        document["components"]["schemas"]["IdpMappingRoleId"]["discriminator"]["propertyName"],
+        "type"
+    );
+    assert_eq!(
+        document["components"]["schemas"]["AccessTokenFormatRepresentation"]["enum"],
+        serde_json::json!(["full", "lightweight"])
+    );
+    for (_, operation) in operations(&document)
+        .into_iter()
+        .map(|(path, _, operation)| (path, operation))
+    {
+        let responses = operation["responses"].as_object().unwrap();
+        assert!(responses.contains_key("4XX") && responses.contains_key("5XX"));
+    }
+}

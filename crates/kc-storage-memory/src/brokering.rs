@@ -39,6 +39,13 @@ impl TenantState {
     }
 
     fn alias_in_use(&self, realm: RealmId, alias: &Alias) -> bool {
+        let owns = |user: &UserId, owner: &Alias| {
+            owner == alias
+                && self
+                    .users
+                    .get(user)
+                    .is_some_and(|user| user.realm_id == realm)
+        };
         self.identity_provider_mappers
             .values()
             .any(|m| m.realm_id == realm && &m.identity_provider == alias)
@@ -46,6 +53,14 @@ impl TenantState {
                 .federated_identities
                 .values()
                 .any(|fi| fi.realm_id == realm && &fi.identity_provider == alias)
+            || self
+                .role_owners
+                .iter()
+                .any(|((user, _), owner)| owns(user, owner))
+            || self
+                .membership_owners
+                .iter()
+                .any(|((user, _), owner)| owns(user, owner))
     }
 
     fn created_identity_provider(
@@ -73,7 +88,7 @@ impl TenantState {
             || {
                 StorageError::constraint(
                     EntityKind::IdentityProvider,
-                    "the alias cannot change while mappers or federated identities use it",
+                    "the alias cannot change while mappers, federated identities or grants use it",
                 )
             },
         )?;

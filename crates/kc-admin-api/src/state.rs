@@ -3,6 +3,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_authn::{Registry, builtin};
+use kc_broker::Presets;
 use kc_core::{Administration, EventPublisher};
 use kc_crypto::PasswordHashing;
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
@@ -57,6 +58,7 @@ pub struct AdminState {
     hashing: PasswordHashing,
     backchannel: Arc<dyn BackchannelNotifier>,
     authenticators: Arc<Registry>,
+    presets: Arc<Presets>,
     invitations: Arc<dyn InvitationDelivery>,
 }
 
@@ -73,6 +75,7 @@ impl AdminState {
             hashing: PasswordHashing::default(),
             backchannel: Arc::new(NoBackchannel),
             authenticators: Arc::new(builtin::built_in()),
+            presets: Arc::new(Presets::built_in()),
             invitations: Arc::new(NoDelivery),
         }
     }
@@ -92,6 +95,15 @@ impl AdminState {
     pub fn with_authenticators(self, authenticators: Registry) -> Self {
         Self {
             authenticators: Arc::new(authenticators),
+            ..self
+        }
+    }
+
+    /// The presets identity providers may be configured from: the built-in ones by default.
+    #[must_use]
+    pub fn with_presets(self, presets: Presets) -> Self {
+        Self {
+            presets: Arc::new(presets),
             ..self
         }
     }
@@ -148,6 +160,10 @@ impl AdminState {
 
     pub(crate) fn authenticators(&self) -> &Registry {
         &self.authenticators
+    }
+
+    pub(crate) fn presets(&self) -> &Presets {
+        &self.presets
     }
 
     pub(crate) fn backchannel(&self) -> Arc<dyn BackchannelNotifier> {

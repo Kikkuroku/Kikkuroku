@@ -1,7 +1,7 @@
 use std::fmt;
 
 use async_trait::async_trait;
-use kc_model::User;
+use kc_model::{CredentialKind, User};
 
 use super::password::{
     check_password, find_user, password_credential, password_verified, submitted_password,
@@ -95,6 +95,10 @@ impl Authenticator for PasswordForm {
     /// Also runs for names nobody has, so that they cannot be told apart from known ones.
     fn requires_user(&self) -> bool {
         false
+    }
+
+    fn credential_kind(&self) -> Option<CredentialKind> {
+        Some(CredentialKind::Password)
     }
 
     async fn configured_for(&self, ctx: &StepContext<'_>, user: &User) -> AuthResult<bool> {

@@ -16,7 +16,9 @@ use url::Url;
 
 pub use self::invitation::InvitationToken;
 pub use self::kind::{ActionKind, Applied, Continuation, LinkContext};
-pub use self::kinds::{ExecuteActionsLink, ResetCredentialsLink, VerifyEmailLink};
+pub use self::kinds::{
+    ExecuteActionsLink, ResetCredentialsLink, VerifyAccountLink, VerifyEmailLink,
+};
 pub(crate) use self::registry::OpenedLink;
 pub use self::registry::{ActionTokens, VerifiedLink};
 pub use self::token::{ActionToken, LinkClaims};

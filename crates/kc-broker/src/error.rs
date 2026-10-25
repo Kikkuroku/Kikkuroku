@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
+use kc_authn::{AuthError, AuthErrorKind};
 use kc_crypto::CryptoError;
 use kc_oidc::OAuthError;
 use kc_storage::StorageError;
@@ -24,6 +25,8 @@ pub enum BrokerErrorKind {
     InvalidResponse,
     /// The answer does not belong to a login this browser started.
     InvalidState,
+    /// The provider sent something the realm does not take from it.
+    InvalidRequest,
     /// The provider's configuration cannot be used.
     Misconfigured,
     Storage,
@@ -70,7 +73,12 @@ impl BrokerError {
         Self::new(BrokerErrorKind::InvalidState, source)
     }
 
-    pub(crate) fn misconfigured(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+    pub(crate) fn invalid_request(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+        Self::new(BrokerErrorKind::InvalidRequest, source)
+    }
+
+    /// Also for custom mappers and connectors whose configuration cannot be used.
+    pub fn misconfigured(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         Self::new(BrokerErrorKind::Misconfigured, source)
     }
 
@@ -107,6 +115,17 @@ impl From<CryptoError> for BrokerError {
 impl From<OAuthError> for BrokerError {
     fn from(err: OAuthError) -> Self {
         Self::unavailable(err)
+    }
+}
+
+/// Flow steps fail on storage failures; anything else is the server's fault there.
+impl From<BrokerError> for AuthError {
+    fn from(err: BrokerError) -> Self {
+        let kind = match err.kind {
+            BrokerErrorKind::Storage => AuthErrorKind::Storage,
+            _ => AuthErrorKind::Internal,
+        };
+        Self::new(kind, err)
     }
 }
 

@@ -11,6 +11,8 @@ pub mod template {
     pub const CONFIGURE_TOTP: &str = "configure-totp.html";
     pub const CONSENT: &str = "consent.html";
     pub const TERMS: &str = "terms.html";
+    pub const DELETE_CREDENTIAL: &str = "delete-credential.html";
+    pub const DELETE_ACCOUNT: &str = "delete-account.html";
     pub const JOIN_ORGANIZATION: &str = "join-organization.html";
     pub const SELECT_ORGANIZATION: &str = "select-organization.html";
     pub const DEVICE: &str = "device.html";
@@ -19,6 +21,9 @@ pub mod template {
     pub const RESET_CREDENTIALS: &str = "reset-credentials.html";
     pub const EMAIL_SENT: &str = "email-sent.html";
     pub const VERIFY_EMAIL: &str = "verify-email.html";
+    pub const REVIEW_PROFILE: &str = "review-profile.html";
+    pub const CONFIRM_LINK_IDP: &str = "idp-confirm-link.html";
+    pub const LINK_EMAIL_IDP: &str = "idp-link-email.html";
     pub const INFO: &str = "info.html";
     pub const CONFIRM_LINK: &str = "confirm-link.html";
     pub const WEBAUTHN_AUTHENTICATE: &str = "webauthn-authenticate.html";

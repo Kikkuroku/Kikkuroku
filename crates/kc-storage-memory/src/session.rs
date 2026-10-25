@@ -30,6 +30,12 @@ impl TenantState {
             && query
                 .after
                 .is_none_or(|after| Position::from((session.started_at, session.id)) > after)
+            && query.broker.as_ref().is_none_or(|broker| {
+                session
+                    .broker
+                    .as_ref()
+                    .is_some_and(|found| broker.matches(found))
+            })
     }
 
     fn live_user_session(

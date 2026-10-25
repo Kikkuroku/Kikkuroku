@@ -1,16 +1,26 @@
+mod oauth2;
 mod oidc;
+mod token;
+mod user;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use kc_model::{IdentityProvider, IdentityProviderConfig, ProviderId, Secret};
+use kc_model::vocabulary::separator;
+use kc_model::{
+    BrokerSession, IdentityProvider, IdentityProviderConfig, ProviderId, Secret, Timestamp,
+};
+use kc_model::{Prompt, ProviderPrompt};
+use kc_oidc::vocabulary::{self, param};
 use kc_oidc::{Issuer, Params};
+use kc_storage::BrokerMatch;
 use url::Url;
 
+pub use self::oauth2::OAuth2Connector;
 pub use self::oidc::OidcConnector;
-use crate::error::BrokerResult;
+use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
 
 /// What sending the browser to a provider needs.
@@ -24,6 +34,32 @@ pub struct LoginStart<'a> {
     /// The PKCE `S256` challenge of [`LoginCallback::code_verifier`].
     pub code_challenge: &'a str,
     pub login_hint: Option<&'a str>,
+    /// What the client's authorization request asked the realm for in `prompt`.
+    pub prompt: &'a BTreeSet<Prompt>,
+}
+
+/// The `prompt` a login sends the provider, as `setting` says; `None` for none.
+fn prompt(setting: &ProviderPrompt, requested: &BTreeSet<Prompt>) -> Option<String> {
+    let values: Vec<&str> = match setting {
+        ProviderPrompt::Unspecified => Vec::new(),
+        ProviderPrompt::Requested => requested
+            .iter()
+            .copied()
+            .filter(|value| *value != Prompt::None)
+            .map(prompt_value)
+            .collect(),
+        ProviderPrompt::Always { values } => values.iter().copied().map(prompt_value).collect(),
+    };
+    (!values.is_empty()).then(|| values.join(separator::SPACE_DELIMITED))
+}
+
+fn prompt_value(value: Prompt) -> &'static str {
+    match value {
+        Prompt::None => vocabulary::prompt::NONE,
+        Prompt::Login => vocabulary::prompt::LOGIN,
+        Prompt::Consent => vocabulary::prompt::CONSENT,
+        Prompt::SelectAccount => vocabulary::prompt::SELECT_ACCOUNT,
+    }
 }
 
 /// The provider's answer, as it reached the broker endpoint.
@@ -40,6 +76,26 @@ pub struct LoginCallback<'a> {
     pub realm: Issuer<'a>,
 }
 
+/// What logging the browser out at a provider needs.
+#[derive(Debug, Clone, Copy)]
+pub struct LogoutStart<'a> {
+    pub provider: &'a IdentityProvider,
+    /// The provider session the user session came from.
+    pub session: &'a BrokerSession,
+    /// Where the provider sends the browser back to.
+    pub redirect_uri: &'a Url,
+    pub state: &'a str,
+}
+
+/// A back-channel logout request a provider sent.
+#[derive(Debug, Clone, Copy)]
+pub struct LogoutNotice<'a> {
+    pub provider: &'a IdentityProvider,
+    /// The logout token it posted.
+    pub token: &'a str,
+    pub now: Timestamp,
+}
+
 /// Talks to one kind of identity provider.
 #[async_trait]
 pub trait IdentityProviderConnector: Send + Sync {
@@ -48,12 +104,41 @@ pub trait IdentityProviderConnector: Send + Sync {
 
     /// The identity the provider vouches for in its answer.
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity>;
+
+    /// Where the browser logs out at the provider before it comes back; `None` when logging
+    /// out of the realm leaves the provider's session alone.
+    async fn logout_url(&self, _logout: &LogoutStart<'_>) -> BrokerResult<Option<Url>> {
+        Ok(None)
+    }
+
+    /// The provider sessions a back-channel logout request ends; providers that log users out
+    /// that way only.
+    async fn logged_out(&self, notice: &LogoutNotice<'_>) -> BrokerResult<BrokerMatch> {
+        Err(BrokerError::invalid_request(format!(
+            "{} sends no back-channel logouts",
+            notice.provider.alias
+        )))
+    }
 }
 
-/// The connector of each kind of provider: OpenID Connect and registered custom ones.
+/// The provider's refusal of the login, when its answer carries one.
+fn refusal(callback: &LoginCallback<'_>) -> Option<BrokerError> {
+    let params = callback.params;
+    params.get(param::ERROR).map(|error| {
+        BrokerError::denied(format!(
+            "{} refused the login: {error} {}",
+            callback.provider.alias,
+            params.get(param::ERROR_DESCRIPTION).unwrap_or_default()
+        ))
+    })
+}
+
+/// The connector of each kind of provider: OpenID Connect, OAuth 2.0 and registered custom
+/// ones.
 #[derive(Clone)]
 pub struct Connectors {
     oidc: Arc<dyn IdentityProviderConnector>,
+    oauth2: Option<Arc<dyn IdentityProviderConnector>>,
     custom: BTreeMap<ProviderId, Arc<dyn IdentityProviderConnector>>,
 }
 
@@ -61,7 +146,17 @@ impl Connectors {
     pub fn new(oidc: Arc<dyn IdentityProviderConnector>) -> Self {
         Self {
             oidc,
+            oauth2: None,
             custom: BTreeMap::new(),
+        }
+    }
+
+    /// Signs users in through OAuth 2.0 providers with `connector`.
+    #[must_use]
+    pub fn with_oauth2(self, connector: Arc<dyn IdentityProviderConnector>) -> Self {
+        Self {
+            oauth2: Some(connector),
+            ..self
         }
     }
 
@@ -81,10 +176,11 @@ impl Connectors {
         }
     }
 
-    /// The connector for `provider`, `None` for an unregistered custom kind.
+    /// The connector for `provider`, `None` for an unregistered kind.
     pub fn connector(&self, provider: &IdentityProvider) -> Option<&dyn IdentityProviderConnector> {
         match &provider.config {
             IdentityProviderConfig::Oidc(_) => Some(self.oidc.as_ref()),
+            IdentityProviderConfig::OAuth2(_) => self.oauth2.as_deref(),
             IdentityProviderConfig::Custom(custom) => {
                 self.custom.get(&custom.provider).map(AsRef::as_ref)
             }
@@ -97,5 +193,31 @@ impl fmt::Debug for Connectors {
         f.debug_struct("Connectors")
             .field("custom", &self.custom.keys().collect::<Vec<_>>())
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prompts_are_passed_on_or_fixed() {
+        let requested = BTreeSet::from([Prompt::None, Prompt::Login]);
+        assert_eq!(prompt(&ProviderPrompt::Unspecified, &requested), None);
+        assert_eq!(
+            prompt(&ProviderPrompt::Requested, &requested).as_deref(),
+            Some(vocabulary::prompt::LOGIN)
+        );
+        assert_eq!(
+            prompt(&ProviderPrompt::Requested, &BTreeSet::from([Prompt::None])),
+            None
+        );
+        let always = ProviderPrompt::Always {
+            values: BTreeSet::from([Prompt::SelectAccount]),
+        };
+        assert_eq!(
+            prompt(&always, &requested).as_deref(),
+            Some(vocabulary::prompt::SELECT_ACCOUNT)
+        );
     }
 }

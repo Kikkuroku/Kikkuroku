@@ -153,6 +153,7 @@ async fn realm_sessions(
         client: filter.client,
         kind: filter.kind.map(SessionKind::from),
         after: keyset.after.map(Position::from),
+        broker: None,
     };
     let sessions = request
         .tx

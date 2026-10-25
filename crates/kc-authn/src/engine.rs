@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use futures::{StreamExt, stream};
 use kc_model::{
-    Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client, CredentialKind,
-    FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus, StringMap, SubFlow,
-    Timestamp, User,
+    Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
+    CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus,
+    StringMap, SubFlow, Timestamp, User,
 };
 use kc_storage::TenantTransaction;
 
@@ -120,6 +120,21 @@ impl State {
         }
     }
 
+    /// Starting the flow over: no progress, no user, nothing proved, no answer.
+    fn restarted(self) -> Self {
+        Self {
+            session: AuthenticationSession {
+                progress: FlowProgress::default(),
+                assurance: Assurance::default(),
+                user_id: None,
+                ..self.session
+            },
+            user: None,
+            answer: None,
+            ..self
+        }
+    }
+
     fn with_note(self, key: &str, value: String) -> Self {
         self.with_notes(StringMap::from([(key.to_owned(), value)]))
     }
@@ -213,8 +228,12 @@ enum Pause {
 enum Level {
     Succeeded,
     Unsuccessful,
+    /// No step applied: every required one was skipped, and there are no alternatives.
+    Skipped,
     Paused(Pause),
     Failed(Failure),
+    /// A step started the flow over.
+    Restart,
 }
 
 /// How a single step ended.
@@ -222,6 +241,7 @@ enum Next {
     Continue,
     Paused(Pause),
     Failed(Failure),
+    Restart,
 }
 
 impl FlowEngine {
@@ -244,6 +264,32 @@ impl FlowEngine {
         session: AuthenticationSession,
         answer: Option<Form>,
     ) -> AuthResult<Run> {
+        self.execute(ctx, flow, session, answer, Purpose::Authenticate)
+            .await
+    }
+
+    /// Runs `flow` for the user `session` names, who signed in already (e.g. through an
+    /// identity provider), as [`FlowEngine::run`] does; a flow none of whose steps applied lets
+    /// the user through.
+    pub async fn confirm(
+        &self,
+        ctx: FlowContext<'_>,
+        flow: &AuthenticationFlow,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+    ) -> AuthResult<Run> {
+        self.execute(ctx, flow, session, answer, Purpose::Confirm)
+            .await
+    }
+
+    async fn execute(
+        &self,
+        ctx: FlowContext<'_>,
+        flow: &AuthenticationFlow,
+        session: AuthenticationSession,
+        answer: Option<Form>,
+        purpose: Purpose,
+    ) -> AuthResult<Run> {
         let user = match session.user_id {
             Some(id) => ctx.tx.users().get(ctx.realm.context(), id).await?,
             None => None,
@@ -255,16 +301,26 @@ impl FlowEngine {
             notifications: Vec::new(),
         };
         let scope = Scope { outer: ctx, flow };
-        let (state, level) = self.level(scope, &flow.steps, state).await?;
-        let result = match level {
-            Level::Succeeded => state.user.clone().map_or(
-                FlowResult::Failed(Failure::UnknownUser),
-                FlowResult::Authenticated,
-            ),
-            Level::Unsuccessful => FlowResult::Failed(Failure::NotAuthenticated),
-            Level::Paused(Pause::Page(page)) => FlowResult::Challenge(page),
-            Level::Paused(Pause::Redirect(redirect)) => FlowResult::Redirect(redirect),
-            Level::Failed(failure) => FlowResult::Failed(failure),
+        let (state, level) = match self.level(scope, &flow.steps, state).await? {
+            (state, Level::Restart) => self.level(scope, &flow.steps, state.restarted()).await?,
+            ran => ran,
+        };
+        let result = match (level, purpose) {
+            (Level::Succeeded, _) | (Level::Skipped, Purpose::Confirm) => {
+                state.user.clone().map_or(
+                    FlowResult::Failed(Failure::UnknownUser),
+                    FlowResult::Authenticated,
+                )
+            }
+            (Level::Unsuccessful | Level::Skipped, _) => {
+                FlowResult::Failed(Failure::NotAuthenticated)
+            }
+            (Level::Paused(Pause::Page(page)), _) => FlowResult::Challenge(page),
+            (Level::Paused(Pause::Redirect(redirect)), _) => FlowResult::Redirect(redirect),
+            (Level::Failed(failure), _) => FlowResult::Failed(failure),
+            (Level::Restart, _) => {
+                return Err(AuthError::new(AuthErrorKind::Internal, RESTARTED_TWICE));
+            }
         };
         Ok(Run {
             session: state.session,
@@ -287,13 +343,15 @@ impl FlowEngine {
                 .any(|step| self.is_alternative(step) && state.satisfied(step))
             {
                 Ok((state, Level::Succeeded))
+            } else if !steps.iter().any(|step| self.is_alternative(step)) {
+                Ok((state, Level::Skipped))
             } else {
                 self.alternatives(ctx, steps, steps, state).await
             }
         })
     }
 
-    /// A level whose required steps were all skipped is not successful.
+    /// A level whose required steps were all skipped is skipped as a whole.
     fn required<'a>(
         &'a self,
         ctx: Scope<'a>,
@@ -307,7 +365,7 @@ impl FlowEngine {
                 let level = if ran_any {
                     Level::Succeeded
                 } else {
-                    Level::Unsuccessful
+                    Level::Skipped
                 };
                 return Ok((state, level));
             };
@@ -327,6 +385,7 @@ impl FlowEngine {
             match self.step(ctx, siblings, step, state).await? {
                 (state, Next::Paused(pause)) => Ok((state, Level::Paused(pause))),
                 (state, Next::Failed(failure)) => Ok((state, Level::Failed(failure))),
+                (state, Next::Restart) => Ok((state, Level::Restart)),
                 (state, Next::Continue) if !state.satisfied(step) => {
                     Ok((state, Level::Unsuccessful))
                 }
@@ -350,6 +409,7 @@ impl FlowEngine {
             let rest = &remaining[index + 1..];
             match self.step(ctx, siblings, step, state).await? {
                 (state, Next::Paused(pause)) => Ok((state, Level::Paused(pause))),
+                (state, Next::Restart) => Ok((state, Level::Restart)),
                 (state, Next::Continue) if state.satisfied(step) => Ok((state, Level::Succeeded)),
                 (state, Next::Failed(_)) => {
                     let state = state.with_status(step, StepStatus::Attempted);
@@ -394,7 +454,7 @@ impl FlowEngine {
                             .with_status(step, StepStatus::Success),
                         Next::Continue,
                     ),
-                    Level::Unsuccessful => {
+                    Level::Unsuccessful | Level::Skipped => {
                         (state.with_status(step, StepStatus::Failed), Next::Continue)
                     }
                     Level::Paused(pause) => (
@@ -405,6 +465,7 @@ impl FlowEngine {
                         state.with_status(step, StepStatus::Failed),
                         Next::Failed(failure),
                     ),
+                    Level::Restart => (state, Next::Restart),
                 })
             }
             StepAction::Authenticator { provider, config } => match self.registry.get(provider) {
@@ -667,6 +728,8 @@ impl FlowEngine {
     }
 }
 
+const RESTARTED_TWICE: &str = "the flow started over twice in one run";
+
 fn unknown(provider: &ProviderId) -> AuthError {
     AuthError::new(AuthErrorKind::UnknownProvider, provider.to_string())
 }
@@ -734,6 +797,14 @@ fn after_outcome(state: State, step: &FlowStep, outcome: Outcome) -> (State, Nex
                 .with_status(step, StepStatus::Attempted),
             Next::Continue,
         ),
+        Outcome::Recorded { notes } => (
+            state
+                .with_notes(notes)
+                .with_status(step, StepStatus::Success)
+                .waiting_at(None),
+            Next::Continue,
+        ),
+        Outcome::Restart { notes } => (state.with_notes(notes), Next::Restart),
     }
 }
 
@@ -745,6 +816,15 @@ fn challenged(state: State, step: &FlowStep, page: Page) -> (State, Next) {
             .waiting_at(Some(step)),
         Next::Paused(Pause::Page(page)),
     )
+}
+
+/// Why a flow runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// To find out who the user is.
+    Authenticate,
+    /// To check more about a user who signed in already.
+    Confirm,
 }
 
 /// What a run works with: the caller's context and the flow it runs.
