@@ -82,6 +82,7 @@ pub fn app(state: AppState) -> Router {
                 .make_span_with(telemetry::request_span)
                 .on_response(telemetry::record_response),
         )
+        .layer(from_fn(telemetry::request_id::with_request_id))
         .with_state(state)
 }
 

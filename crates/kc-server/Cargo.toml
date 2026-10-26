@@ -48,6 +48,7 @@ tracing-appender.workspace = true
 tracing-opentelemetry = { workspace = true, optional = true }
 tracing-subscriber.workspace = true
 url.workspace = true
+uuid.workspace = true
 
 [features]
 default = ["postgres"]
@@ -70,7 +71,6 @@ kc-email = { workspace = true, features = ["testkit"] }
 kc-openapi = { workspace = true, features = ["testkit"] }
 proptest.workspace = true
 tower.workspace = true
-uuid.workspace = true
 
 [lints]
 workspace = true

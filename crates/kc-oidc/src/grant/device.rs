@@ -1,10 +1,12 @@
+use std::fmt;
+
 use async_trait::async_trait;
 use chrono::TimeDelta;
 use kc_core::client_session_expiry;
 use kc_crypto::{hash_secret, random_bytes, random_token};
 use kc_model::{
-    Client, ClientId, ClientSession, GrantType, Realm, SingleUseEntry, Timestamp, UserSession,
-    UserSessionId,
+    Client, ClientId, ClientSession, GrantType, REDACTED, Realm, SingleUseEntry, Timestamp,
+    UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -20,8 +22,9 @@ use crate::vocabulary::{
     DEVICE_CODE_BYTES, param, single_use as namespace, user_code as code_format,
 };
 
-/// The response of the device authorization endpoint (RFC 8628 section 3.2).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The response of the device authorization endpoint (RFC 8628 section 3.2). `Debug` redacts
+/// the codes and the URI holding the user code.
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct DeviceAuthorization {
     pub device_code: String,
     pub user_code: String,
@@ -29,6 +32,19 @@ pub struct DeviceAuthorization {
     pub verification_uri_complete: String,
     pub expires_in: i64,
     pub interval: u64,
+}
+
+impl fmt::Debug for DeviceAuthorization {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeviceAuthorization")
+            .field("device_code", &REDACTED)
+            .field("user_code", &REDACTED)
+            .field("verification_uri", &self.verification_uri)
+            .field("verification_uri_complete", &REDACTED)
+            .field("expires_in", &self.expires_in)
+            .field("interval", &self.interval)
+            .finish()
+    }
 }
 
 /// A device waiting for, or granted, the user's approval.
@@ -379,5 +395,24 @@ mod tests {
         );
         let shown = display(&code);
         assert_eq!(normalize(&shown.to_lowercase()), code);
+    }
+
+    #[test]
+    fn debug_redacts_the_codes() {
+        const DEVICE_CODE: &str = "device-code-value";
+        const USER_CODE: &str = "WDJB-MJHT";
+        let authorization = DeviceAuthorization {
+            device_code: DEVICE_CODE.to_owned(),
+            user_code: USER_CODE.to_owned(),
+            verification_uri: "https://auth.example/device".to_owned(),
+            verification_uri_complete: format!("https://auth.example/device?user_code={USER_CODE}"),
+            expires_in: 600,
+            interval: 5,
+        };
+        let shown = format!("{authorization:?}");
+        assert!(
+            !shown.contains(DEVICE_CODE) && !shown.contains(USER_CODE),
+            "{shown}"
+        );
     }
 }

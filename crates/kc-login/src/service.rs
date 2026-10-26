@@ -18,8 +18,8 @@ use kc_model::vocabulary::attribute;
 use kc_model::{
     AcrValue, Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
-    ClientScope, EventId, EventKind, Locale, LoginEvent, OrganizationId, Prompt, Realm, Secret,
-    SecretHash, StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession,
+    ClientScope, EventId, EventKind, Locale, LoginEvent, OrganizationId, Prompt, REDACTED, Realm,
+    Secret, SecretHash, StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession,
     UserSessionId,
 };
 use kc_oidc::authorize::{
@@ -142,12 +142,23 @@ pub struct Cookies {
     pub restart: Option<Identity>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `Debug` redacts the value.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
     pub value: String,
     pub expires_at: kc_model::Timestamp,
     /// Kept beyond the browser session (remember me); otherwise a session cookie.
     pub persistent: bool,
+}
+
+impl fmt::Debug for Identity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Identity")
+            .field("value", &REDACTED)
+            .field("expires_at", &self.expires_at)
+            .field("persistent", &self.persistent)
+            .finish()
+    }
 }
 
 #[derive(Debug)]
@@ -1784,4 +1795,21 @@ async fn preferred_locales(
         .chain(profile)
         .chain(session.request.ui_locales.iter().cloned())
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_redacts_the_identity_cookie() {
+        const VALUE: &str = "identity-cookie-value";
+        let identity = Identity {
+            value: VALUE.to_owned(),
+            expires_at: chrono::Utc::now(),
+            persistent: false,
+        };
+        let shown = format!("{identity:?}");
+        assert!(!shown.contains(VALUE), "{shown}");
+    }
 }

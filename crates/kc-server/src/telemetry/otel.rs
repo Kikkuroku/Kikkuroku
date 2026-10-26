@@ -1,11 +1,11 @@
 use axum::http::{Method, StatusCode};
-use opentelemetry::trace::TracerProvider as _;
+use opentelemetry::trace::{TraceContextExt as _, TraceId, TracerProvider as _};
 use opentelemetry_otlp::{SpanExporter, WithExportConfig};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::trace::{SdkTracer, SdkTracerProvider};
 use tracing::Span;
 use tracing::Subscriber;
-use tracing_opentelemetry::OpenTelemetryLayer;
+use tracing_opentelemetry::{OpenTelemetryLayer, OpenTelemetrySpanExt as _};
 use tracing_subscriber::registry::LookupSpan;
 use url::Url;
 
@@ -61,5 +61,13 @@ pub(super) fn name(span: &Span, method: &Method, route: &str) {
 pub(super) fn status(span: &Span, status: StatusCode) {
     if status.is_server_error() {
         span.record(field::OTEL_STATUS, ERROR_STATUS);
+    }
+}
+
+/// Records the span's trace id, once the exporting layer gave it one.
+pub(super) fn trace_id(span: &Span) {
+    let id = span.context().span().span_context().trace_id();
+    if id != TraceId::INVALID {
+        span.record(field::TRACE_ID, id.to_string());
     }
 }

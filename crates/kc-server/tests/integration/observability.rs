@@ -176,6 +176,33 @@ async fn readiness_fails_while_draining_and_with_a_failing_check() {
     );
 }
 
+const REQUEST_ID: &str = "x-request-id";
+const CLIENT_ID: &str = "req-42";
+const UNUSABLE_ID: &str = "has space";
+
+/// The request id the public listener answers `sent` with.
+async fn answered_id(server: &Server, sent: Option<&str>) -> String {
+    let request = sent
+        .into_iter()
+        .fold(Request::get(CERTS), |request, id| {
+            request.header(REQUEST_ID, id)
+        })
+        .body(Body::empty())
+        .unwrap();
+    let response = server.public.clone().oneshot(request).await.unwrap();
+    response.headers()[REQUEST_ID].to_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn requests_carry_their_id_back() {
+    let server = server(ServerConfig::default()).await;
+    assert_eq!(answered_id(&server, Some(CLIENT_ID)).await, CLIENT_ID);
+    let generated = answered_id(&server, None).await;
+    assert!(uuid::Uuid::parse_str(&generated).is_ok(), "{generated}");
+    let replaced = answered_id(&server, Some(UNUSABLE_ID)).await;
+    assert_ne!(replaced, UNUSABLE_ID);
+}
+
 #[tokio::test]
 async fn health_can_stay_on_the_public_port() {
     let server = server(ServerConfig {
