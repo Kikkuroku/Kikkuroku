@@ -4,9 +4,10 @@ use axum::Json;
 use axum::http::StatusCode;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::Reference;
+use kc_model::vocabulary::event_detail;
 use kc_model::{
-    AdminResource, FieldPath, MembershipType, Organization, OrganizationId, OrganizationMember,
-    User, UserId,
+    AdminResource, EventKind, FieldPath, LoginEvent, MembershipType, Organization, OrganizationId,
+    OrganizationMember, User, UserId,
 };
 use kc_storage::Page;
 use schemars::JsonSchema;
@@ -234,15 +235,19 @@ async fn remove(
     Ids(path): Ids<OrganizationPath>,
 ) -> Result<StatusCode, AdminError> {
     let organization = find(&request, path.organization).await?;
-    let managed: Vec<OrganizationMember> = request
+    let members = request
         .tx
         .organizations()
         .members(request.context(), organization.id, Page::ALL)
-        .await?
-        .into_iter()
-        .filter(|member| member.membership_type == MembershipType::Managed)
+        .await?;
+    let left: Vec<LoginEvent> = members
+        .iter()
+        .map(|member| membership_event(&request, EventKind::LeaveOrganization, member))
         .collect();
-    let deleted_users: Vec<Change> = stream::iter(&managed)
+    let managed = members
+        .iter()
+        .filter(|member| member.membership_type == MembershipType::Managed);
+    let deleted_users: Vec<Change> = stream::iter(managed)
         .then(|member| delete_user(&request, member.user_id))
         .try_collect()
         .await?;
@@ -254,9 +259,21 @@ async fn remove(
     let id = organization.id.to_string();
     let change = Change::delete(AdminResource::Organization, &[segment::ORGANIZATIONS, &id]);
     request
-        .commit(deleted_users.into_iter().chain([change]))
+        .commit_with(deleted_users.into_iter().chain([change]), left)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `kind`, `join_organization` or `leave_organization`, about `member`.
+fn membership_event<P>(
+    request: &AdminRequest<P>,
+    kind: EventKind,
+    member: &OrganizationMember,
+) -> LoginEvent {
+    request.user_event(kind, member.user_id).with_detail(
+        event_detail::ORGANIZATION,
+        member.organization_id.to_string(),
+    )
 }
 
 async fn delete_user<P>(request: &AdminRequest<P>, user: UserId) -> Result<Change, AdminError> {
@@ -348,15 +365,18 @@ async fn join(
         .membership(request.context(), organization.id, user.id)
         .await?;
     let path = membership_path(&organization, &user);
-    let change = match Joining::of(current, wanted) {
-        Joining::Unchanged => None,
+    match Joining::of(current, wanted) {
+        Joining::Unchanged => request.close().await?,
         Joining::New => {
             request
                 .tx
                 .organizations()
                 .add_member(request.context(), organization.id, user.id, wanted)
                 .await?;
-            Some(Change::create(AdminResource::OrganizationMembership, &path))
+            let member = OrganizationMember::new(organization.id, user.id, wanted);
+            let joined = membership_event(&request, EventKind::JoinOrganization, &member);
+            let change = Change::create(AdminResource::OrganizationMembership, &path);
+            request.commit_with([change], vec![joined]).await?;
         }
         Joining::Retyped(member) => {
             request
@@ -364,12 +384,9 @@ async fn join(
                 .organizations()
                 .update_member(request.context(), member)
                 .await?;
-            Some(Change::update(AdminResource::OrganizationMembership, &path))
+            let change = Change::update(AdminResource::OrganizationMembership, &path);
+            request.commit([change]).await?;
         }
-    };
-    match change {
-        Some(change) => request.commit([change]).await?,
-        None => request.close().await?,
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -383,6 +400,7 @@ async fn leave(
     let organization = find(&request, path.organization).await?;
     let user = users::find(&request, user.user).await?;
     let membership = member(&request, organization.id, user.id).await?;
+    let left = membership_event(&request, EventKind::LeaveOrganization, &membership);
     let removed = Change::delete(
         AdminResource::OrganizationMembership,
         &membership_path(&organization, &user),
@@ -399,7 +417,7 @@ async fn leave(
             vec![removed]
         }
     };
-    request.commit(changes).await?;
+    request.commit_with(changes, vec![left]).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

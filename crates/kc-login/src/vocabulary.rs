@@ -83,8 +83,7 @@ pub mod event_detail {
     pub const REDIRECT_URI: &str = "redirect_uri";
     /// The client scopes a consent granted, space-delimited.
     pub const GRANTED_SCOPES: &str = "granted_scopes";
-    /// The organization a membership event is about.
-    pub const ORGANIZATION: &str = "org_id";
+    pub use kc_model::vocabulary::event_detail::ORGANIZATION;
 }
 
 /// `error` values of failed login events.
