@@ -1,14 +1,16 @@
-use kc_model::validation::{Refused, Validated};
+use kc_model::validation::{FieldPath, Refused, Validated};
 use kc_model::{
-    Alias, AttributeName, ClaimPath, CustomMapping, FederatedIdentity, IdentityProviderMapper,
-    IdentityProviderMapperId, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
-    IdpHardcodedRole, IdpMapping, Invalid, MapperName, ProviderId, RealmContext, RoleId, StringMap,
-    SyncMode, UserId,
+    Alias, AttributeName, ClaimCondition, ClaimPath, CustomMapping, FederatedIdentity, GroupId,
+    IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute, IdpClaimToRole,
+    IdpClaimsToGroup, IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping,
+    IdpUsernameTemplate, Invalid, MapperName, ProviderId, RealmContext, RoleId, StringMap,
+    SyncMode, UserId, UsernameTemplate, ValueMatching,
 };
+use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::vocabulary::field;
+use crate::vocabulary::{document as member, field};
 
 /// What happens to users signing in through an identity provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -25,17 +27,18 @@ pub struct IdentityProviderMapperRepresentation {
     pub sync_mode: Option<SyncMode>,
 }
 
-/// What a mapper does; the role it grants is `R`: an id in the admin API, a name in documents.
+/// What a mapper does; the role it grants is `R` and the group it joins `G`: ids in the admin
+/// API, a role name and a group path in documents.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",
     rename_all_fields = "camelCase",
     deny_unknown_fields,
-    bound(deserialize = "R: Deserialize<'de>")
+    bound(deserialize = "R: Deserialize<'de>, G: Deserialize<'de>")
 )]
-#[schemars(rename = "IdpMapping{R}")]
-pub enum IdpMappingRepresentation<R = RoleId> {
+#[schemars(rename = "IdpMapping{R}{G}")]
+pub enum IdpMappingRepresentation<R = RoleId, G = GroupId> {
     /// Grants `role`.
     HardcodedRole { role: R },
     /// Sets `attribute` to `value`.
@@ -54,6 +57,15 @@ pub enum IdpMappingRepresentation<R = RoleId> {
         value: String,
         role: R,
     },
+    /// Joins `group`.
+    HardcodedGroup { group: G },
+    /// Joins `group` while every condition holds (at least one), and leaves it otherwise.
+    ClaimsToGroup {
+        conditions: Vec<ClaimCondition>,
+        group: G,
+    },
+    /// Sets the username from `template`.
+    UsernameTemplate { template: UsernameTemplate },
     /// Evaluated by the mapper registered as `provider`.
     Custom {
         provider: ProviderId,
@@ -98,6 +110,20 @@ impl From<&IdpMapping> for IdpMappingRepresentation {
                     role: *role,
                 }
             }
+            IdpMapping::HardcodedGroup(IdpHardcodedGroup { group }) => {
+                IdpMappingRepresentation::HardcodedGroup { group: *group }
+            }
+            IdpMapping::ClaimsToGroup(IdpClaimsToGroup { conditions, group }) => {
+                IdpMappingRepresentation::ClaimsToGroup {
+                    conditions: conditions.clone(),
+                    group: *group,
+                }
+            }
+            IdpMapping::UsernameTemplate(IdpUsernameTemplate { template }) => {
+                IdpMappingRepresentation::UsernameTemplate {
+                    template: template.clone(),
+                }
+            }
             IdpMapping::Custom(CustomMapping { provider, config }) => {
                 IdpMappingRepresentation::Custom {
                     provider: provider.clone(),
@@ -108,22 +134,66 @@ impl From<&IdpMapping> for IdpMappingRepresentation {
     }
 }
 
-impl<R> IdpMappingRepresentation<R> {
+impl<R, G> IdpMappingRepresentation<R, G> {
     /// The role the mapping grants, if any.
     pub fn role(&self) -> Option<&R> {
         match self {
             Self::HardcodedRole { role } | Self::ClaimToRole { role, .. } => Some(role),
             Self::HardcodedAttribute { .. }
             | Self::ClaimToAttribute { .. }
+            | Self::HardcodedGroup { .. }
+            | Self::ClaimsToGroup { .. }
+            | Self::UsernameTemplate { .. }
             | Self::Custom { .. } => None,
         }
     }
 
-    /// The mapping with its role reference replaced through `role`.
-    pub fn resolve<R2, E>(
+    /// What makes the mapping at `at` unusable: a group mapping without conditions, a pattern
+    /// that does not compile.
+    pub fn refusals(&self, at: &FieldPath) -> Vec<Refused> {
+        let Self::ClaimsToGroup { conditions, .. } = self else {
+            return Vec::new();
+        };
+        let at = at.at(member::CONDITIONS);
+        let empty = conditions
+            .is_empty()
+            .then(|| Refused::new(at.clone(), Invalid::Empty));
+        let patterns = conditions
+            .iter()
+            .enumerate()
+            .filter(|(_, condition)| condition.matching == ValueMatching::Pattern)
+            .filter_map(|(index, condition)| {
+                Regex::new(&condition.value).err().map(|err| {
+                    Refused::new(
+                        at.index(index).at(member::VALUE),
+                        Invalid::Malformed {
+                            reason: err.to_string(),
+                        },
+                    )
+                })
+            });
+        empty.into_iter().chain(patterns).collect()
+    }
+
+    /// The group the mapping joins, if any.
+    pub fn group(&self) -> Option<&G> {
+        match self {
+            Self::HardcodedGroup { group } | Self::ClaimsToGroup { group, .. } => Some(group),
+            Self::HardcodedRole { .. }
+            | Self::HardcodedAttribute { .. }
+            | Self::ClaimToAttribute { .. }
+            | Self::ClaimToRole { .. }
+            | Self::UsernameTemplate { .. }
+            | Self::Custom { .. } => None,
+        }
+    }
+
+    /// The mapping with its role and group references replaced through `role` and `group`.
+    pub fn resolve<R2, G2, E>(
         self,
         role: impl FnOnce(R) -> Result<R2, E>,
-    ) -> Result<IdpMappingRepresentation<R2>, E> {
+        group: impl FnOnce(G) -> Result<G2, E>,
+    ) -> Result<IdpMappingRepresentation<R2, G2>, E> {
         use IdpMappingRepresentation as M;
         Ok(match self {
             M::HardcodedRole { role: granted } => M::HardcodedRole {
@@ -142,6 +212,17 @@ impl<R> IdpMappingRepresentation<R> {
                 value,
                 role: role(granted)?,
             },
+            M::HardcodedGroup { group: joined } => M::HardcodedGroup {
+                group: group(joined)?,
+            },
+            M::ClaimsToGroup {
+                conditions,
+                group: joined,
+            } => M::ClaimsToGroup {
+                conditions,
+                group: group(joined)?,
+            },
+            M::UsernameTemplate { template } => M::UsernameTemplate { template },
             M::Custom { provider, config } => M::Custom { provider, config },
         })
     }
@@ -162,6 +243,15 @@ impl From<IdpMappingRepresentation> for IdpMapping {
             }
             Representation::ClaimToRole { claim, value, role } => {
                 Self::ClaimToRole(IdpClaimToRole { claim, value, role })
+            }
+            Representation::HardcodedGroup { group } => {
+                Self::HardcodedGroup(IdpHardcodedGroup { group })
+            }
+            Representation::ClaimsToGroup { conditions, group } => {
+                Self::ClaimsToGroup(IdpClaimsToGroup { conditions, group })
+            }
+            Representation::UsernameTemplate { template } => {
+                Self::UsernameTemplate(IdpUsernameTemplate { template })
             }
             Representation::Custom { provider, config } => {
                 Self::Custom(CustomMapping { provider, config })

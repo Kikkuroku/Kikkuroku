@@ -8,9 +8,9 @@ use kc_model::validation::{Refusals, Validated};
 use kc_model::vocabulary::flow;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    AuthenticationFlowId, ClientScopeId, Group, GroupId, IdentityProviderConfig, IdpHardcodedRole,
-    IdpMapping, MapperContainer, ProviderClientAuthentication, Realm, RealmId, Role, RoleContainer,
-    RoleId, ScopeContainer, TenantContext, TenantId, UserOrigin,
+    AuthenticationFlowId, ClientScopeId, Group, GroupId, IdentityProviderConfig, IdpHardcodedGroup,
+    IdpHardcodedRole, IdpMapping, MapperContainer, ProviderClientAuthentication, Realm, RealmId,
+    Role, RoleContainer, RoleId, ScopeContainer, TenantContext, TenantId, UserOrigin,
 };
 use serde_json::{Value, json};
 
@@ -1139,6 +1139,30 @@ fn providers_name_only_flows_and_roles_that_exist_and_new_ones_need_their_secret
     assert_eq!(
         fields(&errors),
         ["identityProviders[0].config.clientAuthentication.secret"]
+    );
+}
+
+#[test]
+fn idp_mappers_join_groups_named_by_path() {
+    let snapshot = snapshot();
+    let mut document = brokered();
+    document["identityProviders"][0]["mappers"]["leads"] =
+        json!({"mapping": {"type": "hardcoded_group", "group": "/staff/leads"}});
+    let plan = planned(&document, &snapshot, ImportStrategy::Fail).unwrap();
+    let held = stored(snapshot.clone(), &plan.steps);
+    let path: GroupPath = vec!["staff".parse().unwrap(), "leads".parse().unwrap()];
+    let leads = held.groups[&path].id;
+    let corp = &held.identity_providers["corp"];
+    assert_eq!(
+        held.idp_mappers[&corp.alias]["leads"].mapping,
+        IdpMapping::HardcodedGroup(IdpHardcodedGroup { group: leads })
+    );
+
+    document["identityProviders"][0]["mappers"]["leads"]["mapping"]["group"] = json!("/ghost");
+    let errors = planned(&document, &snapshot, ImportStrategy::Fail).unwrap_err();
+    assert_eq!(
+        fields(&errors),
+        ["identityProviders[0].mappers.leads.mapping.group"]
     );
 }
 

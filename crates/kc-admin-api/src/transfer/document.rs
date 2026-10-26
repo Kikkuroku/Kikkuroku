@@ -464,7 +464,8 @@ impl From<ProviderAuthenticationDocument> for ProviderAuthenticationRepresentati
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IdpMapperDocument {
-    pub mapping: IdpMappingRepresentation<RoleRef>,
+    /// Roles by name, groups by path.
+    pub mapping: IdpMappingRepresentation<RoleRef, String>,
     /// The provider's sync mode without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_mode: Option<SyncMode>,

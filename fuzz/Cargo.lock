@@ -940,6 +940,7 @@ dependencies = [
  "kc-oidc",
  "kc-storage",
  "moka",
+ "regex",
  "serde",
  "serde_json",
  "url",

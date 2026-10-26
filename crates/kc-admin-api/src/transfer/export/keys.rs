@@ -117,7 +117,10 @@ impl Keys {
                     at: [at.as_str(), member::MAPPERS, mapper.name.as_str()].join(separator::PATH),
                 };
                 IdpMappingRepresentation::from(&mapper.mapping)
-                    .resolve(|role| self.roles.get(&role).cloned().ok_or_else(dangling))
+                    .resolve(
+                        |role| self.roles.get(&role).cloned().ok_or_else(dangling),
+                        |group| self.groups.get(&group).cloned().ok_or_else(dangling),
+                    )
                     .map(|mapping| {
                         let document = IdpMapperDocument {
                             mapping,

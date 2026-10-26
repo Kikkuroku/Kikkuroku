@@ -23,6 +23,7 @@ kc-model.workspace = true
 kc-oidc.workspace = true
 kc-storage.workspace = true
 moka.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tower = { workspace = true, optional = true }

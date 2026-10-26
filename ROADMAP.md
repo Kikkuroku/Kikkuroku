@@ -545,6 +545,7 @@ logout and linking from applications are in; stored tokens and the remaining tes
 - [x] Typed IdP mappers replacing their config map: hardcoded role/attribute,
       claim → attribute/role; sync modes
 - [ ] … hardcoded group/session note, claim → group (+ JSON matching), username template
+      *(all but the session note)*
 - [ ] Stored brokered tokens (optional per IdP), encrypted at rest (needs the M3 encryption item)
 
 **Core** (`kc-broker`)

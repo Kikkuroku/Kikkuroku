@@ -1,4 +1,8 @@
-use kc_model::{IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute, IdpHardcodedRole};
+use kc_model::{
+    ClaimCondition, IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup, IdpHardcodedAttribute,
+    IdpHardcodedGroup, IdpHardcodedRole, IdpUsernameTemplate, ValueMatching,
+};
+use regex::RegexBuilder;
 use serde_json::Value;
 
 use super::{IdpMapper, MappedUser};
@@ -41,6 +45,69 @@ impl IdpMapper for IdpClaimToRole {
     }
 }
 
+impl IdpMapper for IdpHardcodedGroup {
+    fn map(&self, user: MappedUser, _: &BrokeredIdentity) -> MappedUser {
+        user.with_group(self.group)
+    }
+}
+
+impl IdpMapper for IdpClaimsToGroup {
+    fn map(&self, user: MappedUser, identity: &BrokeredIdentity) -> MappedUser {
+        let holds = self
+            .conditions
+            .iter()
+            .all(|condition| holds(condition, identity));
+        if holds {
+            user.with_group(self.group)
+        } else {
+            user.without_group(self.group)
+        }
+    }
+}
+
+/// A template rendering to nothing leaves the username alone.
+impl IdpMapper for IdpUsernameTemplate {
+    fn map(&self, user: MappedUser, identity: &BrokeredIdentity) -> MappedUser {
+        let username = self.template.render(&identity.provider, |path| {
+            identity
+                .claim(path)
+                .and_then(|claim| texts(claim).into_iter().next())
+        });
+        if username.is_empty() {
+            user
+        } else {
+            MappedUser {
+                username: Some(username),
+                ..user
+            }
+        }
+    }
+}
+
+/// Patterns match whole values, as Java's `Pattern.matches` does.
+const PATTERN_START: &str = "^(?:";
+const PATTERN_END: &str = ")$";
+/// Bounds what a configured pattern may compile to.
+const PATTERN_SIZE_LIMIT: usize = 1 << 20;
+
+/// Whether `condition`'s claim, or one of its values, matches; an invalid pattern matches
+/// nothing.
+fn holds(condition: &ClaimCondition, identity: &BrokeredIdentity) -> bool {
+    let Some(claim) = identity.claim(&condition.claim) else {
+        return false;
+    };
+    let values = texts(claim);
+    match condition.matching {
+        ValueMatching::Equals => values.contains(&condition.value),
+        ValueMatching::Pattern => {
+            RegexBuilder::new(&[PATTERN_START, &condition.value, PATTERN_END].concat())
+                .size_limit(PATTERN_SIZE_LIMIT)
+                .build()
+                .is_ok_and(|pattern| values.iter().any(|value| pattern.is_match(value)))
+        }
+    }
+}
+
 /// A claim as attribute values: strings as they are, arrays element by element, other values
 /// as JSON.
 fn texts(value: &Value) -> Vec<String> {
@@ -55,9 +122,9 @@ fn texts(value: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use kc_model::{
-        IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId,
-        IdpMapping, OidcProviderConfig, ProviderClientAuthentication, RealmId, RoleId, Secret,
-        SyncMode, TenantContext, TenantId,
+        GroupId, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
+        IdentityProviderMapperId, IdpMapping, OidcProviderConfig, ProviderClientAuthentication,
+        RealmId, RoleId, Secret, SyncMode, TenantContext, TenantId, UsernameTemplate,
     };
     use serde_json::json;
 
@@ -169,6 +236,128 @@ mod tests {
         assert_eq!(mapped.attributes["source"], ["corp"]);
         assert_eq!(mapped.granted, [admin, staff].into());
         assert_eq!(mapped.revoked, [auditor].into());
+    }
+
+    const GROUPS_CLAIM: &str = "groups";
+    const UNIT_CLAIM: &str = "org.unit";
+    const STAFF: &str = "staff";
+    const IT: &str = "it";
+    const SALES: &str = "sales";
+    const ADMIN_PATTERN: &str = "adm.*";
+    const PARTIAL_PATTERN: &str = "adm";
+    const BROKEN_PATTERN: &str = "(";
+    const TEMPLATE: &str = "${ALIAS}.${CLAIM.email | localpart | uppercase}";
+    const TEMPLATED: &str = "corp.JANE";
+    const NOTHING: &str = "${CLAIM.missing}";
+
+    fn condition(claim: &str, value: &str, matching: ValueMatching) -> ClaimCondition {
+        ClaimCondition {
+            claim: claim.parse().unwrap(),
+            value: value.to_owned(),
+            matching,
+        }
+    }
+
+    #[tokio::test]
+    async fn group_mappers_join_while_their_conditions_hold() {
+        let provider = provider();
+        let [fixed, staff, sales, admins, partial, broken] =
+            std::array::from_fn(|_| GroupId::generate());
+        let claims_to = |conditions: Vec<ClaimCondition>, group| {
+            mapper(
+                &provider,
+                IdpMapping::ClaimsToGroup(IdpClaimsToGroup { conditions, group }),
+            )
+        };
+        let mappers = [
+            mapper(
+                &provider,
+                IdpMapping::HardcodedGroup(IdpHardcodedGroup { group: fixed }),
+            ),
+            claims_to(
+                vec![
+                    condition(GROUPS_CLAIM, STAFF, ValueMatching::Equals),
+                    condition(UNIT_CLAIM, IT, ValueMatching::Equals),
+                ],
+                staff,
+            ),
+            claims_to(
+                vec![
+                    condition(GROUPS_CLAIM, STAFF, ValueMatching::Equals),
+                    condition(UNIT_CLAIM, SALES, ValueMatching::Equals),
+                ],
+                sales,
+            ),
+            claims_to(
+                vec![condition(
+                    GROUPS_CLAIM,
+                    ADMIN_PATTERN,
+                    ValueMatching::Pattern,
+                )],
+                admins,
+            ),
+            claims_to(
+                vec![condition(
+                    GROUPS_CLAIM,
+                    PARTIAL_PATTERN,
+                    ValueMatching::Pattern,
+                )],
+                partial,
+            ),
+            claims_to(
+                vec![condition(
+                    GROUPS_CLAIM,
+                    BROKEN_PATTERN,
+                    ValueMatching::Pattern,
+                )],
+                broken,
+            ),
+        ];
+        let identity = identity();
+
+        let mapped = IdpMappers::default()
+            .map(
+                &provider,
+                &mappers,
+                MapperPhase::Import,
+                MappedUser::from_identity(&identity, true),
+                &identity,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(mapped.joined, [fixed, staff, admins].into());
+        assert_eq!(mapped.left, [sales, partial, broken].into());
+    }
+
+    #[tokio::test]
+    async fn username_templates_name_the_account() {
+        let provider = provider();
+        let template = |raw: &str| {
+            mapper(
+                &provider,
+                IdpMapping::UsernameTemplate(IdpUsernameTemplate {
+                    template: UsernameTemplate::parse(raw).unwrap(),
+                }),
+            )
+        };
+        let identity = identity();
+        let map = async |mapper: IdentityProviderMapper| {
+            IdpMappers::default()
+                .map(
+                    &provider,
+                    [&mapper],
+                    MapperPhase::Import,
+                    MappedUser::from_identity(&identity, true),
+                    &identity,
+                )
+                .await
+                .unwrap()
+                .username
+        };
+
+        assert_eq!(map(template(TEMPLATE)).await.as_deref(), Some(TEMPLATED));
+        assert_eq!(map(template(NOTHING)).await, identity.username);
     }
 
     #[tokio::test]

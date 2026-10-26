@@ -331,6 +331,115 @@ async fn mappers_belong_to_their_provider_and_hand_out_only_held_roles() {
     );
 }
 
+const ENGINEERS: &str = "engineers";
+const ADMINS: &str = "admins";
+const JOINS_ENGINEERS: &str = "joins engineers";
+const CLAIMS_ENGINEERS: &str = "claims engineers";
+const NAMES_USERS: &str = "names users";
+const TEMPLATE: &str = "${ALIAS}.${CLAIM.email | localpart}";
+const SPACED_TEMPLATE: &str = "${ALIAS}.${CLAIM.email|localpart}";
+const UNKNOWN_SUBSTITUTION: &str = "${USER}";
+const BROKEN_PATTERN: &str = "(";
+
+#[tokio::test]
+async fn group_and_username_mappers_are_checked() {
+    let (harness, admin, provider) = with_provider().await;
+    let engineers =
+        crate::common::created_id(&harness, &admin, "/groups", json!({"name": ENGINEERS})).await;
+    let mappers = providers(&format!("/{provider}/mappers"));
+    let post = |body: Value| harness.post(&mappers, &admin, body);
+
+    let joins = post(json!({"name": JOINS_ENGINEERS,
+                            "mapping": {"type": "hardcoded_group", "group": engineers}}))
+    .await;
+    let claims = post(json!({"name": CLAIMS_ENGINEERS,
+        "mapping": {"type": "claims_to_group", "group": engineers, "conditions": [
+            {"claim": "groups", "value": "staff"},
+            {"claim": "groups", "value": "adm.*", "matching": "pattern"}]}}))
+    .await;
+    let names = post(json!({"name": NAMES_USERS,
+                            "mapping": {"type": "username_template",
+                                        "template": SPACED_TEMPLATE}}))
+    .await;
+    assert_eq!(joins.status, StatusCode::CREATED, "{}", joins.body);
+    assert_eq!(claims.status, StatusCode::CREATED, "{}", claims.body);
+    assert_eq!(
+        claims.body["mapping"]["conditions"][0]["matching"],
+        json!("equals")
+    );
+    assert_eq!(names.status, StatusCode::CREATED, "{}", names.body);
+    assert_eq!(names.body["mapping"]["template"], json!(TEMPLATE));
+
+    let unconditional = post(json!({"name": RENAMED,
+        "mapping": {"type": "claims_to_group", "group": engineers, "conditions": []}}))
+    .await;
+    let broken = post(json!({"name": RENAMED,
+        "mapping": {"type": "claims_to_group", "group": engineers, "conditions": [
+            {"claim": "groups", "value": BROKEN_PATTERN, "matching": "pattern"}]}}))
+    .await;
+    let unknown = post(json!({"name": RENAMED,
+        "mapping": {"type": "hardcoded_group", "group": IdentityProviderId::generate()}}))
+    .await;
+    let malformed = post(json!({"name": RENAMED,
+                                "mapping": {"type": "username_template",
+                                            "template": UNKNOWN_SUBSTITUTION}}))
+    .await;
+    assert_eq!(unconditional.fields(), ["mapping.conditions"]);
+    assert_eq!(broken.fields(), ["mapping.conditions[0].value"]);
+    assert_eq!(unknown.fields(), ["mapping.group"]);
+    assert_eq!(
+        malformed.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        malformed.body
+    );
+
+    let realm_admin = {
+        let clients = harness
+            .get(
+                &admin_path(&format!("/clients?clientId={}", management::CLIENT_ID)),
+                &admin,
+            )
+            .await;
+        let management = clients.body["items"][0]["id"].as_str().unwrap().to_owned();
+        let roles = harness
+            .get(&admin_path(&format!("/clients/{management}/roles")), &admin)
+            .await;
+        roles.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|found| found["name"] == role::REALM_ADMIN)
+            .and_then(|found| found["id"].as_str())
+            .unwrap()
+            .to_owned()
+    };
+    let admins =
+        crate::common::created_id(&harness, &admin, "/groups", json!({"name": ADMINS})).await;
+    let mapped = harness
+        .put(
+            &admin_path(&format!("/groups/{admins}/role-mappings/{realm_admin}")),
+            &admin,
+            json!(null),
+        )
+        .await;
+    assert_eq!(mapped.status, StatusCode::NO_CONTENT, "{}", mapped.body);
+    let manager = harness
+        .token(TENANT, REALM, &[role::MANAGE_IDENTITY_PROVIDERS])
+        .await;
+    let escalating = harness
+        .post(
+            &mappers,
+            &manager,
+            json!({"name": RENAMED, "mapping": {"type": "hardcoded_group", "group": admins}}),
+        )
+        .await;
+    assert_eq!(
+        (escalating.status, escalating.body["code"].clone()),
+        (StatusCode::FORBIDDEN, json!(NOT_HELD))
+    );
+}
+
 #[tokio::test]
 async fn users_are_linked_to_one_account_per_provider() {
     let (harness, admin, _) = with_provider().await;

@@ -68,11 +68,13 @@ pub use error::ValidationError;
 pub use event::{AdminActor, AdminEvent, AdminOperation, AdminResource, EventKind, LoginEvent};
 pub use group::Group;
 pub use identity_provider::{
-    AdminRoleMapping, CustomProvider, IdentityProvider, IdentityProviderConfig,
-    IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
-    IdpHardcodedRole, IdpMapping, LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig,
-    OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints,
-    ProviderLogout, ProviderPrompt, ProviderResponseMode, SyncMode, TokenParameters, UserClaims,
+    AdminRoleMapping, ClaimCondition, CustomProvider, IdentityProvider, IdentityProviderConfig,
+    IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup,
+    IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, IdpUsernameTemplate,
+    LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
+    ProviderClientAuthentication, ProviderEndpoints, ProviderLogout, ProviderPrompt,
+    ProviderResponseMode, SyncMode, TemplatePart, TokenParameters, Transformation, UserClaims,
+    UsernameTemplate, ValueMatching,
 };
 pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};

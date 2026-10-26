@@ -2,7 +2,7 @@
 
 use crate::realm::FiniteF64;
 use crate::secret::MIN_PROVIDED_SECRET_CHARS;
-use crate::{ClaimPath, ProvidedSecret, SecretHash, WebOrigin};
+use crate::{ClaimPath, ProvidedSecret, SecretHash, UsernameTemplate, WebOrigin};
 
 macro_rules! schema_as {
     ($($name:ty => $schema:tt;)*) => {$(
@@ -30,5 +30,9 @@ schema_as! {
         "description": "claim names separated by dots; a backslash makes the next character literal"
     };
     FiniteF64 => { "type": "number" };
+    UsernameTemplate => {
+        "type": "string",
+        "description": "text with `${ALIAS}` and `${CLAIM.path}`, each optionally followed by `| lowercase`, `| uppercase` or `| localpart`"
+    };
     WebOrigin => { "type": "string", "format": "uri" };
 }

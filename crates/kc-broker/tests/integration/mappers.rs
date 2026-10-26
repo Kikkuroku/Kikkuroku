@@ -11,7 +11,8 @@ use kc_core::built_in_client_role;
 use kc_model::vocabulary::management::{self, role};
 use kc_model::{
     AdminRoleMapping, CustomMapping, Group, GroupId, IdentityProvider, IdpClaimToRole,
-    IdpHardcodedRole, IdpMapping, ProviderId, Role, RoleId, StringMap, SyncMode, User,
+    IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, ProviderId, Role, RoleId, StringMap, SyncMode,
+    User,
 };
 use serde_json::{Value, json};
 
@@ -23,6 +24,8 @@ const CLAIMED_GROUP: &str = "claimed-group";
 /// The configuration entry naming the group the custom mapper joins.
 const GROUP_ENTRY: &str = "group";
 const GROUPS_CLAIM: &str = "groups";
+const ADMINS: &str = "admins";
+const AUDITORS: &str = "auditors";
 
 fn jane() -> Value {
     json!({
@@ -112,6 +115,71 @@ async fn mappers_grant_admin_roles_only_when_the_provider_allows_it() {
             .await
             .is_superset(&granted.into())
     );
+}
+
+/// A plain group, a group whose members get `realm-admin`, and a subgroup of it, each joined
+/// by a mapper.
+async fn joining_groups(f: &Fixture) -> [GroupId; 3] {
+    let realm = f.realm.context();
+    let realm_admin = built_in_client_role(f.realm.id, management::CLIENT_ID, role::REALM_ADMIN);
+    let tx = f.tx().await;
+    let engineers = tx
+        .groups()
+        .create(Group::new(
+            GroupId::generate(),
+            realm,
+            ENGINEERS.parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    let admins = tx
+        .groups()
+        .create(Group {
+            role_mappings: BTreeSet::from([realm_admin]),
+            ..Group::new(GroupId::generate(), realm, ADMINS.parse().unwrap())
+        })
+        .await
+        .unwrap();
+    let auditors = tx
+        .groups()
+        .create(Group::child_of(
+            &admins,
+            GroupId::generate(),
+            AUDITORS.parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let groups = [engineers.id, admins.id, auditors.id];
+    for group in groups {
+        f.mapper(IdpMapping::HardcodedGroup(IdpHardcodedGroup { group }))
+            .await;
+    }
+    groups
+}
+
+async fn groups_of(f: &Fixture, user: &User) -> BTreeSet<GroupId> {
+    f.tx()
+        .await
+        .users()
+        .group_memberships(f.realm.context(), user.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect()
+}
+
+#[tokio::test]
+async fn groups_granting_admin_roles_are_joined_only_when_the_provider_allows_it() {
+    let refusing = Fixture::new([jane()], trusted).await;
+    let [engineers, ..] = joining_groups(&refusing).await;
+    let user = signed_in(refusing.log_in(SUBJECT).await);
+    assert_eq!(groups_of(&refusing, &user).await, [engineers].into());
+
+    let allowing = Fixture::new([jane()], allowing_admin_roles).await;
+    let joined = joining_groups(&allowing).await;
+    let user = signed_in(allowing.log_in(SUBJECT).await);
+    assert_eq!(groups_of(&allowing, &user).await, joined.into());
 }
 
 /// Joins the group its configuration names while the identity's `groups` claim lists
