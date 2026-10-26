@@ -9,7 +9,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::{
-    IdentityProvider, IdentityProviderMapper, IdpMapping, ProviderId, StringMap, SyncMode,
+    IdentityProvider, IdentityProviderMapper, IdpHardcodedSessionNote, IdpMapping, ProviderId,
+    StringMap, SyncMode,
 };
 
 pub(crate) use self::admin::without_admin_roles;
@@ -100,6 +101,21 @@ impl IdpMappers {
     }
 }
 
+/// The user session notes `mappers` set; they apply on every login.
+pub fn session_notes<'a>(
+    mappers: impl IntoIterator<Item = &'a IdentityProviderMapper>,
+) -> StringMap {
+    mappers
+        .into_iter()
+        .filter_map(|mapper| match &mapper.mapping {
+            IdpMapping::HardcodedSessionNote(IdpHardcodedSessionNote { note, value }) => {
+                Some((note.clone(), value.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn runs_in(
     provider: &IdentityProvider,
     mapper: &IdentityProviderMapper,
@@ -120,7 +136,7 @@ fn builtin(mapping: &IdpMapping) -> Option<&dyn IdpMapper> {
         IdpMapping::HardcodedGroup(mapper) => Some(mapper),
         IdpMapping::ClaimsToGroup(mapper) => Some(mapper),
         IdpMapping::UsernameTemplate(mapper) => Some(mapper),
-        IdpMapping::Custom(_) => None,
+        IdpMapping::HardcodedSessionNote(_) | IdpMapping::Custom(_) => None,
     }
 }
 

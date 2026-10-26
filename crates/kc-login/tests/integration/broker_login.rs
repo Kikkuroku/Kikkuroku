@@ -22,9 +22,10 @@ use kc_model::vocabulary::{action_status, attribute, authenticator};
 use kc_model::{
     Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationSessionId, BrokerSession,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId,
-    GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig, OidcSettings,
-    OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, ProviderLogout, Realm,
-    RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, TokenParameters, User, UserId,
+    GrantType, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
+    IdentityProviderMapperId, IdpHardcodedSessionNote, IdpMapping, OidcProviderConfig,
+    OidcSettings, OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, ProviderLogout,
+    Realm, RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, TokenParameters, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
@@ -584,6 +585,46 @@ async fn a_new_user_signs_in_through_the_provider() {
             session_id: Some("sid-u-1".to_owned()),
             subject: "u-1".to_owned(),
         })]
+    );
+}
+
+const NOTE: &str = "tenant";
+const NOTE_VALUE: &str = "acme";
+const NOTE_MAPPER: &str = "tenant note";
+
+#[tokio::test]
+async fn session_note_mappers_annotate_the_user_session() {
+    let f = Fixture::new(upstream_user(complete("u-9", JANE, JANE_EMAIL))).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    tx.identity_provider_mappers()
+        .create(IdentityProviderMapper::new(
+            IdentityProviderMapperId::generate(),
+            f.realm.context(),
+            ALIAS.parse().unwrap(),
+            NOTE_MAPPER.parse().unwrap(),
+            IdpMapping::HardcodedSessionNote(IdpHardcodedSessionNote {
+                note: NOTE.to_owned(),
+                value: NOTE_VALUE.to_owned(),
+            }),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let (jar, answer) = f.at_provider("u-9").await;
+    let done = f.callback(&jar, &answer).await;
+
+    assert!(code(&done).is_some(), "{:?}", done.outcome);
+    let user = f.linked_user("u-9").await.unwrap();
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let sessions = tx
+        .user_sessions()
+        .list_for_user(f.realm.context(), user, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(
+        sessions[0].notes.get(NOTE).map(String::as_str),
+        Some(NOTE_VALUE)
     );
 }
 

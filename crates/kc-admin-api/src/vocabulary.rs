@@ -428,6 +428,7 @@ pub mod document {
     pub const ROLE: &str = "role";
     pub const GROUP: &str = "group";
     pub const CONDITIONS: &str = "conditions";
+    pub const NOTE: &str = "note";
     pub const IDENTITY_PROVIDERS: &str = "identityProviders";
     pub const ALIAS: &str = "alias";
     pub const MAPPERS: &str = "mappers";

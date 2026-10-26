@@ -4,7 +4,7 @@ use std::sync::Arc;
 use kc_crypto::{random_token, s256_challenge};
 use kc_model::{
     AdminRoleMapping, Alias, AuthenticationSession, BrokerSession, IdentityProvider,
-    IdentityProviderMapper, Realm, SyncMode, User,
+    IdentityProviderMapper, Realm, StringMap, SyncMode, User,
 };
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::{Issuer, Params};
@@ -22,7 +22,7 @@ use crate::first_login::FirstLogin;
 use crate::http::NoHttp;
 use crate::identity::BrokeredIdentity;
 use crate::login::{LoginState, PendingLogin, with_pending_login};
-use crate::mapper::{IdpMappers, MappedUser, MapperPhase, without_admin_roles};
+use crate::mapper::{IdpMappers, MappedUser, MapperPhase, session_notes, without_admin_roles};
 use crate::profile::updated_user;
 use crate::vocabulary::{CODE_VERIFIER_BYTES, NONCE_BYTES, STATE_BYTES, path};
 
@@ -302,6 +302,15 @@ impl Broker {
             provider: provider.alias.clone(),
             of,
         })
+    }
+
+    /// The user session notes of `provider`'s mappers.
+    pub async fn session_notes(
+        &self,
+        ctx: BrokerContext<'_>,
+        provider: &IdentityProvider,
+    ) -> BrokerResult<StringMap> {
+        Ok(session_notes(&self.mappers_of(ctx, provider).await?))
     }
 
     /// What `provider`'s mappers make of `base` in `phase`, without the realm's admin roles

@@ -11,8 +11,8 @@ pub use self::config::{
 };
 pub use self::mapper::{
     ClaimCondition, IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup,
-    IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, IdpUsernameTemplate,
-    ValueMatching,
+    IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpHardcodedSessionNote,
+    IdpMapping, IdpUsernameTemplate, ValueMatching,
 };
 pub use self::template::{TemplatePart, Transformation, UsernameTemplate};
 use crate::context::{RealmContext, impl_realm_scoped};

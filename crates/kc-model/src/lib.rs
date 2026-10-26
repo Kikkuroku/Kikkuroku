@@ -70,11 +70,11 @@ pub use group::Group;
 pub use identity_provider::{
     AdminRoleMapping, ClaimCondition, CustomProvider, IdentityProvider, IdentityProviderConfig,
     IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup,
-    IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, IdpUsernameTemplate,
-    LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
-    ProviderClientAuthentication, ProviderEndpoints, ProviderLogout, ProviderPrompt,
-    ProviderResponseMode, SyncMode, TemplatePart, TokenParameters, Transformation, UserClaims,
-    UsernameTemplate, ValueMatching,
+    IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpHardcodedSessionNote,
+    IdpMapping, IdpUsernameTemplate, LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig,
+    OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints,
+    ProviderLogout, ProviderPrompt, ProviderResponseMode, SyncMode, TemplatePart, TokenParameters,
+    Transformation, UserClaims, UsernameTemplate, ValueMatching,
 };
 pub use ids::*;
 pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};

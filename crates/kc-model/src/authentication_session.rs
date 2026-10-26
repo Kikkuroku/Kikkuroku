@@ -38,6 +38,9 @@ pub struct AuthenticationSession {
     /// Required actions the user still has to complete in this session.
     pub required_actions: BTreeSet<Alias>,
     pub notes: StringMap,
+    /// Notes the user session the login ends in takes, e.g. from identity provider mappers.
+    #[serde(default)]
+    pub user_session_notes: StringMap,
     pub created_at: Timestamp,
     pub expires_at: Timestamp,
     /// Incremented by storage on every update; updating a stale version fails.
@@ -68,6 +71,7 @@ impl AuthenticationSession {
             user_id: None,
             required_actions: BTreeSet::new(),
             notes: StringMap::new(),
+            user_session_notes: StringMap::new(),
             created_at,
             expires_at,
             version: 0,

@@ -62,6 +62,7 @@ pub enum IdpMapping {
     HardcodedGroup(IdpHardcodedGroup),
     ClaimsToGroup(IdpClaimsToGroup),
     UsernameTemplate(IdpUsernameTemplate),
+    HardcodedSessionNote(IdpHardcodedSessionNote),
     /// Evaluated by the mapper registered as `provider`; ignored when none is.
     Custom(CustomMapping),
 }
@@ -128,6 +129,14 @@ pub enum ValueMatching {
     Equals,
     /// The value is a regular expression the whole claim value must match.
     Pattern,
+}
+
+/// Sets the note `note` of the user session to `value` on every login through the provider,
+/// whatever the sync mode; protocol mappers may put it into tokens.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IdpHardcodedSessionNote {
+    pub note: String,
+    pub value: String,
 }
 
 /// Sets the username from `template`.
