@@ -14,15 +14,13 @@ pub struct LinkedAccountRepresentation {
     /// The user's name at the provider, when linked and the provider named it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// Links the account once the user signed in at the provider (`kc_action`); absent when
-    /// linked, or when the realm does not let applications ask for linking.
+    /// The `kc_action` linking the account, when not linked and the realm offers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_action: Option<String>,
 }
 
 impl LinkedAccountRepresentation {
-    /// `provider`, with the user's `identity` at it when linked; `link` is the alias of the
-    /// realm's linking action.
+    /// `link` is the alias of the realm's linking action.
     pub(crate) fn of(
         provider: &IdentityProvider,
         identity: Option<&FederatedIdentity>,

@@ -71,7 +71,7 @@ pub struct BackchannelReport {
 }
 
 impl BackchannelReport {
-    /// Logs the report: a client that could not be told is a warning, not a failed logout.
+    /// Logs undelivered tokens as warnings.
     pub fn log(&self) {
         match self.outcome {
             BackchannelOutcome::Delivered => tracing::debug!(

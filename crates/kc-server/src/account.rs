@@ -36,8 +36,7 @@ impl Realms for ServerRealms {
     }
 }
 
-/// The account API routes, sharing the store, key rings, mappers, event listeners, flow steps
-/// and required actions of `state`.
+/// The account API routes on the services of `state`.
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     let config = state.config();
     let realms = ServerRealms {

@@ -1,5 +1,3 @@
-//! The crate's integration tests in one binary, so that it is linked once.
-
 mod action_links;
 mod application_actions;
 mod broker_login;

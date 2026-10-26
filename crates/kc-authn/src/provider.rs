@@ -182,8 +182,7 @@ impl Registry {
         matches!(self.get(id), Some(Provider::Condition(_)))
     }
 
-    /// The kinds of credentials `flow`'s enabled steps check; the steps of a disabled sub-flow
-    /// are not enabled.
+    /// The kinds of credentials the enabled steps of `flow` check, outside disabled sub-flows.
     pub fn credential_kinds(&self, flow: &AuthenticationFlow) -> BTreeSet<CredentialKind> {
         self.checked_kinds(&flow.steps)
     }

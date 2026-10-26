@@ -100,8 +100,7 @@ async fn end_others(
     Box::pin(end_sessions(request, &state, others)).await
 }
 
-/// Ends one of the user's online sessions, the token's own too; offline sessions are ended by
-/// revoking an application's offline access.
+/// Ends one of the user's online sessions, the token's own too.
 async fn end(
     request: AccountRequest<ManageAccount>,
     State(state): State<AccountState>,
@@ -118,8 +117,7 @@ async fn end(
     Box::pin(end_sessions(request, &state, vec![session.id])).await
 }
 
-/// Ends `sessions`, recording a logout for each; clients using back-channel logout are told
-/// after the commit.
+/// Ends `sessions`, recording a logout each, and tells their clients after the commit.
 async fn end_sessions<P>(
     request: AccountRequest<P>,
     state: &AccountState,
@@ -157,8 +155,7 @@ async fn online_sessions<P>(request: &AccountRequest<P>) -> Result<Vec<UserSessi
         .collect())
 }
 
-/// The parts clients have in `session`, with the clients; parts of deleted clients are left
-/// out.
+/// The client parts of `session` with their clients.
 async fn clients<P>(
     request: &AccountRequest<P>,
     session: &UserSession,

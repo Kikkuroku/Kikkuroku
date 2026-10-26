@@ -9,9 +9,8 @@ use kc_storage::{StorageResult, TenantTransaction};
 use super::MappedUser;
 use crate::error::BrokerResult;
 
-/// `mapped` without the roles that administer the realm (those of its `realm-management`
-/// client and composites that include one), and without the groups whose roles, or their
-/// ancestors' roles, include such a role.
+/// `mapped` without roles of `realm-management` (also through composites), and without groups
+/// conferring one.
 pub(crate) async fn without_admin_roles(
     tx: &dyn TenantTransaction,
     realm: RealmContext,

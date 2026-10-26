@@ -15,8 +15,7 @@ use uuid::Uuid;
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 
-/// A kind of credential as the user sees it: their credentials of the kind, and the actions a
-/// client may ask them to go through (`kc_action`) to change these.
+/// A kind of credential, the user's credentials of it and the `kc_action`s changing them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CredentialKindRepresentation {
@@ -24,8 +23,7 @@ pub struct CredentialKindRepresentation {
     pub category: CredentialCategory,
     /// Whether the user may remove credentials of this kind.
     pub removable: bool,
-    /// Adds a credential of the kind; absent when the realm offers no such action, or when the
-    /// user holds the one credential of the kind they may have.
+    /// Adds a credential, when the realm offers it and the user may hold another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub create_action: Option<String>,
     /// Replaces the user's credential of a kind users hold one of.
@@ -43,11 +41,10 @@ pub struct CredentialRepresentation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     pub created_at: Timestamp,
-    /// Removes the credential once the user confirms; absent when the user may not remove it
-    /// or the realm offers no such action.
+    /// Removes the credential, when the user may and the realm offers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete_action: Option<String>,
-    /// What credentials of its kind tell about themselves; absent for passwords and OTP.
+    /// Absent for passwords and OTP.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<CredentialDetailsRepresentation>,
 }
@@ -78,7 +75,7 @@ pub struct AuthenticatorRepresentation {
 pub struct RecoveryCodesRepresentation {
     /// Codes not used yet.
     pub remaining: usize,
-    /// Fewer codes remain than the realm's warning threshold: the user should set up new ones.
+    /// Fewer codes remain than the realm's warning threshold.
     pub running_low: bool,
 }
 
@@ -89,8 +86,7 @@ pub struct CredentialLabel {
     pub label: String,
 }
 
-/// The actions of a realm that clients may ask users to go through to change their
-/// credentials.
+/// The realm's actions clients may ask for to change credentials.
 #[derive(Clone, Copy)]
 pub(crate) struct Offers<'a> {
     pub(crate) actions: &'a RequiredActions,
@@ -103,8 +99,7 @@ impl<'a> Offers<'a> {
             .offering(self.defined, CredentialAction::SetsUp(kind))
     }
 
-    /// How few unused recovery codes are running low, as the realm's action setting them up
-    /// is configured.
+    /// The warning threshold of the realm's recovery code action.
     fn recovery_threshold(self) -> usize {
         self.actions
             .offered(
@@ -130,8 +125,8 @@ impl<'a> Offers<'a> {
 }
 
 impl CredentialKindRepresentation {
-    /// `kind` with the user's `credentials` of it; `None` when there is nothing to show: a kind
-    /// nobody signs in with, or one the user holds no credential of and cannot set up.
+    /// `None` for kinds nobody signs in with, and for kinds the user neither holds nor can set
+    /// up.
     pub(crate) fn of(
         kind: CredentialKind,
         credentials: &[Credential],
@@ -198,8 +193,7 @@ impl CredentialDetailsRepresentation {
 }
 
 impl CredentialLabel {
-    /// The label without surrounding whitespace: not blank and within
-    /// [`CREDENTIAL_LABEL_LENGTH`].
+    /// The trimmed label; refused when blank or too long.
     pub(crate) fn validated(self) -> Validated<String> {
         let label = self.label.trim();
         let refused = NotBlank

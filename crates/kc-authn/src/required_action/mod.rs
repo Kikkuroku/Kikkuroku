@@ -158,11 +158,10 @@ impl ActionOutcome {
     }
 }
 
-/// What an action does to the user's credentials, so that clients can be told which action to
-/// ask for (`kc_action`).
+/// What an action does to the user's credentials.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CredentialAction {
-    /// Adds a credential of the kind, or replaces the user's one for kinds users hold one of.
+    /// Adds a credential of the kind, or replaces the user's single one.
     SetsUp(CredentialKind),
     /// Removes the credential its parameter names.
     Removes,
@@ -324,8 +323,7 @@ impl RequiredActions {
         }
     }
 
-    /// The alias clients ask for to have `action` done (`kc_action`): of the realm's `defined`
-    /// actions, the first enabled one whose provider does it and may be asked for.
+    /// The `kc_action` alias of the first enabled `defined` action doing `action`.
     pub fn offering<'a>(
         &self,
         defined: &'a [RequiredAction],
@@ -334,8 +332,7 @@ impl RequiredActions {
         self.offered(defined, action).map(|defined| &defined.alias)
     }
 
-    /// The alias clients ask for to run the realm's enabled action of `provider` (`kc_action`),
-    /// when that provider may be asked for.
+    /// The `kc_action` alias of the enabled `defined` action of `provider`.
     pub fn initiable<'a>(
         &self,
         defined: &'a [RequiredAction],

@@ -6,8 +6,7 @@ use kc_model::UserAgent;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Tells devices apart by their user agent. Deployments with a fuller user agent database plug
-/// theirs in through [`AccountState::with_devices`](crate::AccountState::with_devices).
+/// Tells devices apart by their user agent.
 pub trait DeviceDetector: Send + Sync + fmt::Debug {
     fn detect(&self, user_agent: &UserAgent) -> Device;
 }
@@ -40,8 +39,7 @@ pub enum FormFactor {
     Unknown,
 }
 
-/// Recognises the common browsers and operating systems by the product tokens of their user
-/// agents.
+/// Recognises common browsers and operating systems by their product tokens.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ProductTokens;
 
@@ -130,8 +128,7 @@ impl BrowserRule {
     }
 }
 
-/// Most specific first: Edge, Opera and Samsung Internet also send Chrome's token, and every
-/// browser built on `WebKit` sends Safari's.
+/// Most specific first: Edge, Opera and Samsung Internet also send Chrome's token.
 const BROWSERS: &[BrowserRule] = &[
     BrowserRule::new(token::EDGE, name::EDGE),
     BrowserRule::new(token::EDGE_ANDROID, name::EDGE),

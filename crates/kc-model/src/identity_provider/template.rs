@@ -6,8 +6,7 @@ use crate::error::ValidationError;
 use crate::names::Alias;
 use crate::protocol_mapper::ClaimPath;
 
-/// Syntax of username templates (Keycloak's): `${ALIAS}`, `${CLAIM.path}`, and transformations
-/// after the source: `${CLAIM.email | localpart | lowercase}`.
+/// Syntax of username templates.
 mod syntax {
     pub(super) const OPEN: &str = "${";
     pub(super) const CLOSE: char = '}';

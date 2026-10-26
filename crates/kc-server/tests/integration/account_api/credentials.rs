@@ -145,8 +145,7 @@ impl Server {
         self.give(username, otp, PHONE).await
     }
 
-    /// Makes the browser flow ask for the password at level 1 and an OTP code at level 2
-    /// (`gold`).
+    /// Password at level 1, OTP at level 2 (`gold`).
     async fn check_otp_at_gold(&self) {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let flow = tx
