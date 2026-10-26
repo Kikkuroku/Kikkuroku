@@ -12,7 +12,9 @@
 | Micrometer + Quarkus Prometheus registry | `metrics` facade + `metrics-exporter-prometheus`, rendered on scrape |
 | `tracing-enabled`, `tracing-endpoint` (default `http://localhost:4317`), `tracing-protocol=grpc` | cargo feature `otel` + `[telemetry] otlp_endpoint` (unset: no export); OTLP/gRPC only |
 | `tracing-service-name` (default `keycloak`) | fixed `service.name = keycloak-rs` |
-| `tracing-sampler-type`, `tracing-sampler-ratio`, `tracing-compression`, `tracing-header-*`, `tracing-resource-attributes` | not yet: every span is sampled, no compression, headers or extra resource attributes |
+| `tracing-sampler-type` (default `traceidratio`), `tracing-sampler-ratio` (default `1.0`) | `[telemetry] sample_ratio` (default `1`, from 0 to 1): a parent-based trace id ratio sampler, so a caller's decision carries over and only traces starting here are sampled by ratio; a ratio outside 0 to 1 fails the configuration |
+| `tracing-compression`, `tracing-header-*`, `tracing-resource-attributes` | not yet: no compression, headers or extra resource attributes |
+| W3C trace context in and out (Quarkus OpenTelemetry) | the same with the `otel` feature: `traceparent`/`tracestate` of a request make it a child of the caller's trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span |
 | `telemetry-*` (OTLP logs and metrics) | not planned: logs stay on stdout, metrics on Prometheus (decision 17) |
 | `event-metrics-user-enabled`, `event-metrics-user-tags`, `event-metrics-user-events` | always on, fixed labels `event` and `error`; tenant/realm/client labels opt-in later |
 
@@ -97,6 +99,9 @@ yet. Storage metrics (latency, pool, retries) are still missing.
   At shutdown the provider is flushed on a blocking thread. Without the feature a configured
   endpoint only produces a warning.
 - The `tracing` filter (`log.filter`) also decides which spans are exported.
+- Trace context goes through `TraceContextPropagator` with small adapters over `http::HeaderMap`
+  (no `opentelemetry-http` dependency); `outbound::traced` adds it to every outgoing request
+  builder, and does nothing without the feature.
 
 ## Logs
 
@@ -106,6 +111,5 @@ yet. Storage metrics (latency, pool, retries) are still missing.
 | no request id | `X-Request-Id`: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener |
 | secrets masked case by case | `Debug` of types holding secrets prints `***`: `Secret`, `SecretHash` (its algorithm only), OAuth request parameters (`Params`: only non-secret parameters such as `client_id`, `scope`, `redirect_uri` show their values), login forms (`Form`: field names only), signed tokens and token responses, the device authorization's codes, the identity cookie and imported Keycloak password hashes. Each has a test |
 
-Not done yet: W3C trace context propagation (incoming `traceparent`, outgoing JWKS fetches and
-back-channel calls), storage spans, sampling configuration, event sinks (log and webhook
+Not done yet: storage spans with tenant and realm attributes, event sinks (log and webhook
 listeners), admin event metrics, lockout counters.

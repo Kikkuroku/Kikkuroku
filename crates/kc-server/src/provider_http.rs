@@ -9,6 +9,7 @@ use reqwest::redirect::Policy;
 use url::form_urlencoded::Serializer;
 
 use crate::config::BrokeringConfig;
+use crate::outbound;
 
 const HTTPS: &str = "https";
 const JSON: &str = "application/json";
@@ -63,7 +64,7 @@ impl HttpClient for ProviderHttp {
             tracing::warn!(%url, error = %err, "identity provider request failed");
             BrokerError::unavailable(err.to_string())
         };
-        let response = builder
+        let response = outbound::traced(builder)
             .header(ACCEPT, JSON)
             .send()
             .await

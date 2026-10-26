@@ -57,6 +57,8 @@ pub(crate) fn request_span(request: &Request) -> Span {
         { field::OTEL_STATUS } = Empty,
     );
     #[cfg(feature = "otel")]
+    otel::continue_trace(&span, request.headers());
+    #[cfg(feature = "otel")]
     otel::name(&span, request.method(), route);
     #[cfg(feature = "otel")]
     otel::trace_id(&span);
@@ -100,7 +102,7 @@ pub fn init_tracing(
     let provider = telemetry
         .otlp_endpoint
         .as_ref()
-        .map(otel::provider)
+        .map(|endpoint| otel::provider(endpoint, telemetry.sample_ratio.get()))
         .transpose()?;
     #[cfg(feature = "otel")]
     let subscriber = subscriber.with(provider.as_ref().map(otel::layer));

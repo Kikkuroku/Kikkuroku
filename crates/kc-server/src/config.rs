@@ -494,11 +494,57 @@ pub enum LogFormat {
     Json,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TelemetryConfig {
     /// OTLP/gRPC collector receiving spans; requires the `otel` feature.
     pub otlp_endpoint: Option<Url>,
+    /// The share of traces kept that no sampled caller started; a caller's decision is kept.
+    pub sample_ratio: SampleRatio,
 }
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self {
+            otlp_endpoint: None,
+            sample_ratio: SampleRatio::ALL,
+        }
+    }
+}
+
+/// A share from 0 to 1.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct SampleRatio(f64);
+
+impl SampleRatio {
+    pub const ALL: Self = Self(1.0);
+
+    pub const fn get(self) -> f64 {
+        self.0
+    }
+}
+
+impl Eq for SampleRatio {}
+
+impl TryFrom<f64> for SampleRatio {
+    type Error = &'static str;
+
+    fn try_from(ratio: f64) -> Result<Self, Self::Error> {
+        (0.0..=1.0)
+            .contains(&ratio)
+            .then_some(Self(ratio))
+            .ok_or(OUT_OF_RANGE_RATIO)
+    }
+}
+
+impl From<SampleRatio> for f64 {
+    fn from(ratio: SampleRatio) -> Self {
+        ratio.0
+    }
+}
+
+const OUT_OF_RANGE_RATIO: &str = "a sample ratio is between 0 and 1";
 
 #[derive(Debug)]
 pub struct ConfigError(Box<figment::Error>);
@@ -607,6 +653,20 @@ mod tests {
                 Some("http://collector:4317/")
             );
             assert_eq!(ServerConfig::default().management.bind.port(), 9000);
+            assert_eq!(config.telemetry.sample_ratio, SampleRatio::ALL);
+
+            jail.set_env("KC_TELEMETRY__SAMPLE_RATIO", "0.25");
+            jail.set_env("KC_SHUTDOWN__DELAY_SECS", "5");
+            let sampled: ServerConfig =
+                ServerConfig::figment(Some(Path::new("kc.toml"))).extract()?;
+            assert_eq!(sampled.telemetry.sample_ratio.get(), 0.25);
+            assert_eq!(sampled.shutdown.delay_secs, 5);
+            jail.set_env("KC_TELEMETRY__SAMPLE_RATIO", "1.5");
+            assert!(
+                ServerConfig::figment(Some(Path::new("kc.toml")))
+                    .extract::<ServerConfig>()
+                    .is_err()
+            );
             Ok(())
         });
     }

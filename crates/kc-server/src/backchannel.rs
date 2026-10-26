@@ -32,8 +32,7 @@ impl HttpBackchannelNotifier {
     }
 
     async fn attempt(&self, url: &Url, body: &str) -> BackchannelOutcome {
-        self.http
-            .post(url.clone())
+        outbound::traced(self.http.post(url.clone()))
             .header(CONTENT_TYPE, FORM)
             .body(body.to_owned())
             .send()

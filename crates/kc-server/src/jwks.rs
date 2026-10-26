@@ -45,9 +45,7 @@ impl HttpJwks {
             tracing::warn!(%url, error = %err, "fetching client keys failed");
             Reason::RemoteKeysUnavailable
         };
-        let response = self
-            .http
-            .get(url.clone())
+        let response = outbound::traced(self.http.get(url.clone()))
             .send()
             .await
             .and_then(reqwest::Response::error_for_status)
