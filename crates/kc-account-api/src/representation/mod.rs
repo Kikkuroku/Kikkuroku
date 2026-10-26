@@ -9,7 +9,8 @@ pub use self::application::{
 };
 pub(crate) use self::credential::Offers;
 pub use self::credential::{
-    CredentialKindRepresentation, CredentialLabel, CredentialRepresentation,
+    AuthenticatorRepresentation, CredentialDetailsRepresentation, CredentialKindRepresentation,
+    CredentialLabel, CredentialRepresentation, RecoveryCodesRepresentation,
 };
 pub use self::profile::{
     AccountRepresentation, AttributeAccessRepresentation, AttributeMetadataRepresentation,

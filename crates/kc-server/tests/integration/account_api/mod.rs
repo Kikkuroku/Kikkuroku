@@ -2,6 +2,7 @@
 
 mod access;
 mod applications;
+mod authenticators;
 mod credentials;
 mod deletion;
 mod profile;

@@ -1,11 +1,16 @@
+use std::collections::BTreeSet;
+
+use kc_authn::required_action::{ConfigureRecoveryCodes, DEFAULT_WARNING_THRESHOLD};
 use kc_authn::{CredentialAction, RequiredActions};
 use kc_model::validation::{Validated, validated};
 use kc_model::{
-    Alias, CREDENTIAL_LABEL_LENGTH, Credential, CredentialCategory, CredentialId, CredentialKind,
-    CredentialMultiplicity, NotBlank, RequestedAction, RequiredAction, Rule, Timestamp,
+    Alias, AuthenticatorTransport, BackupState, CREDENTIAL_LABEL_LENGTH, Credential,
+    CredentialCategory, CredentialData, CredentialId, CredentialKind, CredentialMultiplicity,
+    NotBlank, RequestedAction, RequiredAction, Rule, Timestamp,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::violation::Refusal;
 use crate::vocabulary::field;
@@ -42,6 +47,39 @@ pub struct CredentialRepresentation {
     /// or the realm offers no such action.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete_action: Option<String>,
+    /// What credentials of its kind tell about themselves; absent for passwords and OTP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<CredentialDetailsRepresentation>,
+}
+
+/// What a credential tells about itself, by kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CredentialDetailsRepresentation {
+    /// A passkey or a security key.
+    Authenticator(AuthenticatorRepresentation),
+    RecoveryCodes(RecoveryCodesRepresentation),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthenticatorRepresentation {
+    /// The authenticator's model, when it names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aaguid: Option<Uuid>,
+    /// How browsers reach the authenticator.
+    pub transports: BTreeSet<AuthenticatorTransport>,
+    /// Whether the key can leave the authenticator, and whether it was backed up.
+    pub backup: BackupState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryCodesRepresentation {
+    /// Codes not used yet.
+    pub remaining: usize,
+    /// Fewer codes remain than the realm's warning threshold: the user should set up new ones.
+    pub running_low: bool,
 }
 
 /// A new label for a credential.
@@ -63,6 +101,20 @@ impl<'a> Offers<'a> {
     fn set_up(self, kind: CredentialKind) -> Option<&'a Alias> {
         self.actions
             .offering(self.defined, CredentialAction::SetsUp(kind))
+    }
+
+    /// How few unused recovery codes are running low, as the realm's action setting them up
+    /// is configured.
+    fn recovery_threshold(self) -> usize {
+        self.actions
+            .offered(
+                self.defined,
+                CredentialAction::SetsUp(CredentialKind::RecoveryCodes),
+            )
+            .map_or(
+                DEFAULT_WARNING_THRESHOLD,
+                ConfigureRecoveryCodes::warning_threshold,
+            )
     }
 
     fn removal(self, credential: &Credential) -> Option<String> {
@@ -117,6 +169,30 @@ impl CredentialRepresentation {
             label: credential.label.clone(),
             created_at: credential.created_at,
             delete_action: offers.removal(credential),
+            details: CredentialDetailsRepresentation::of(&credential.data, offers),
+        }
+    }
+}
+
+impl CredentialDetailsRepresentation {
+    fn of(data: &CredentialData, offers: Offers<'_>) -> Option<Self> {
+        match data {
+            CredentialData::WebAuthn(authenticator) => {
+                Some(Self::Authenticator(AuthenticatorRepresentation {
+                    aaguid: authenticator.aaguid,
+                    transports: authenticator.transports.clone(),
+                    backup: authenticator.backup,
+                }))
+            }
+            CredentialData::RecoveryCodes(codes) => {
+                Some(Self::RecoveryCodes(RecoveryCodesRepresentation {
+                    remaining: codes.len(),
+                    running_low: codes.len() < offers.recovery_threshold(),
+                }))
+            }
+            CredentialData::Password(_)
+            | CredentialData::Otp(_)
+            | CredentialData::PasswordHistory(_) => None,
         }
     }
 }

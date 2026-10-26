@@ -522,11 +522,11 @@ Needs: M7; M12 for credential management.
       username forms take passkeys when the realm enables them; the browser flow's 2FA
       sub-flow skips second factors after a passkey through `conditional-credential`)*
 - [x] One static script for `navigator.credentials` (CSP nonce); everything else stays no-JS
-- [ ] Recovery codes: `configure-recovery-codes` required action (shown once), authenticator,
-      low-count warning, regeneration *(all but the low-count warning; running the action
-      again regenerates)*
+- [x] Recovery codes: `configure-recovery-codes` required action (shown once), authenticator,
+      low-count warning, regeneration *(running the action again regenerates; the warning is
+      in the account API's credential list)*
 - [x] Credential selection ("try another way") across OTP, WebAuthn and recovery codes
-- [ ] Account API: list, rename, delete passkeys and security keys
+- [x] Account API: list, rename, delete passkeys and security keys
 - [x] Tests with a software authenticator (register + login); fuzz CBOR/COSE parsing
 - [x] `docs/migration/m13-webauthn.md`
 

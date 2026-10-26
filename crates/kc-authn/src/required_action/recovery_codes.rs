@@ -1,23 +1,38 @@
 use async_trait::async_trait;
 use kc_crypto::{generate_recovery_codes, hash_recovery_code};
 use kc_model::{
-    Credential, CredentialData, CredentialId, CredentialKind, EventKind, SecretHash, StringMap,
+    Credential, CredentialData, CredentialId, CredentialKind, EventKind, RequiredAction,
+    SecretHash, StringMap,
 };
 
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Message, Page};
-use crate::vocabulary::{CONFIG_LIST_SEPARATOR, field, note};
+use crate::vocabulary::{CONFIG_LIST_SEPARATOR, action_config, field, note};
 
 /// Codes generated at a time.
 const RECOVERY_CODE_COUNT: usize = 12;
+/// Fewer unused codes than this are running low, unless the action says otherwise.
+pub const DEFAULT_WARNING_THRESHOLD: usize = 4;
 
 /// Shows a new set of recovery codes once and stores their hashes when the user confirms
 /// having saved them; the new set replaces any earlier one. Only the hashes are kept in the
 /// session, so the codes cannot be shown again: a page shown again has new codes.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ConfigureRecoveryCodes;
+
+impl ConfigureRecoveryCodes {
+    /// How few unused codes are running low, as `action`'s `warning_threshold` says; the
+    /// default when it is unset or not a number.
+    pub fn warning_threshold(action: &RequiredAction) -> usize {
+        action
+            .config
+            .get(action_config::WARNING_THRESHOLD)
+            .and_then(|raw| raw.trim().parse().ok())
+            .unwrap_or(DEFAULT_WARNING_THRESHOLD)
+    }
+}
 
 #[async_trait]
 impl RequiredActionProvider for ConfigureRecoveryCodes {
@@ -96,4 +111,53 @@ fn shown(ctx: &ActionContext<'_>) -> Option<Vec<SecretHash>> {
         .split(CONFIG_LIST_SEPARATOR)
         .map(|hash| SecretHash::from_phc(hash).ok())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::vocabulary::required_action::CONFIGURE_RECOVERY_CODES;
+    use kc_model::{Alias, ProviderId, RealmId, RequiredActionId, TenantContext, TenantId};
+
+    use super::*;
+
+    const LOW: &str = "2";
+    const NOT_A_NUMBER: &str = "few";
+
+    fn action(threshold: Option<&str>) -> RequiredAction {
+        let action = RequiredAction::new(
+            RequiredActionId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            Alias::parse(CONFIGURE_RECOVERY_CODES).unwrap(),
+            CONFIGURE_RECOVERY_CODES,
+            ProviderId::parse(CONFIGURE_RECOVERY_CODES).unwrap(),
+        );
+        RequiredAction {
+            config: threshold
+                .map(|value| {
+                    (
+                        action_config::WARNING_THRESHOLD.to_owned(),
+                        value.to_owned(),
+                    )
+                })
+                .into_iter()
+                .collect(),
+            ..action
+        }
+    }
+
+    #[test]
+    fn the_warning_threshold_is_configured_or_the_default() {
+        assert_eq!(
+            ConfigureRecoveryCodes::warning_threshold(&action(Some(LOW))),
+            2
+        );
+        assert_eq!(
+            ConfigureRecoveryCodes::warning_threshold(&action(None)),
+            DEFAULT_WARNING_THRESHOLD
+        );
+        assert_eq!(
+            ConfigureRecoveryCodes::warning_threshold(&action(Some(NOT_A_NUMBER))),
+            DEFAULT_WARNING_THRESHOLD
+        );
+    }
 }

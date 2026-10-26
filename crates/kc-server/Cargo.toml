@@ -70,6 +70,7 @@ kc-email = { workspace = true, features = ["testkit"] }
 kc-openapi = { workspace = true, features = ["testkit"] }
 proptest.workspace = true
 tower.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true
