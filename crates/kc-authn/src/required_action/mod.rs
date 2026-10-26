@@ -334,6 +334,24 @@ impl RequiredActions {
         self.offered(defined, action).map(|defined| &defined.alias)
     }
 
+    /// The alias clients ask for to run the realm's enabled action of `provider` (`kc_action`),
+    /// when that provider may be asked for.
+    pub fn initiable<'a>(
+        &self,
+        defined: &'a [RequiredAction],
+        provider: &ProviderId,
+    ) -> Option<&'a Alias> {
+        defined
+            .iter()
+            .filter(|defined| defined.enabled && defined.provider == *provider)
+            .find(|defined| {
+                self.providers
+                    .get(&defined.provider)
+                    .is_some_and(|known| known.initiated_by_applications())
+            })
+            .map(|defined| &defined.alias)
+    }
+
     /// The realm's action [`RequiredActions::offering`] names, with its configuration.
     pub fn offered<'a>(
         &self,

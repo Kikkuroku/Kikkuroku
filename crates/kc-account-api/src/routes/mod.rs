@@ -1,5 +1,6 @@
 mod applications;
 mod credentials;
+mod linked_accounts;
 mod profile;
 mod sessions;
 
@@ -11,6 +12,7 @@ pub(crate) fn api() -> Api {
         .merge(credentials::routes())
         .merge(sessions::routes())
         .merge(applications::routes())
+        .merge(linked_accounts::routes())
 }
 
 /// The path of `segments` below the account API's base.
