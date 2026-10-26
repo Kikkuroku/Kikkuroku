@@ -15,9 +15,19 @@ pub(crate) mod metric {
     pub(crate) const OUTBOX_EMAILS: &str = "kc_outbox_emails_total";
     pub(crate) const CACHE_HITS: &str = "kc_cache_hits_total";
     pub(crate) const CACHE_MISSES: &str = "kc_cache_misses_total";
+    pub(crate) const CACHE_EVICTIONS: &str = "kc_cache_evictions_total";
+    pub(crate) const CACHE_ENTRIES: &str = "kc_cache_entries";
+    pub(crate) const STORAGE_BEGIN_DURATION: &str = "kc_storage_begin_duration_seconds";
+    pub(crate) const STORAGE_OPERATION_DURATION: &str = "kc_storage_operation_duration_seconds";
+    pub(crate) const STORAGE_COMMIT_DURATION: &str = "kc_storage_commit_duration_seconds";
+    pub(crate) const STORAGE_CONFLICTS: &str = "kc_storage_conflicts_total";
+    pub(crate) const STORAGE_POOL_CONNECTIONS: &str = "kc_storage_pool_connections";
+    pub(crate) const STORAGE_POOL_MAX: &str = "kc_storage_pool_max_connections";
 
     /// Shared by all duration histograms, which get [`super::DURATION_BUCKETS`].
     pub(crate) const DURATION_SUFFIX: &str = "_seconds";
+    /// Shared by the storage metrics; their histograms get [`super::STORAGE_BUCKETS`].
+    pub(crate) const STORAGE_PREFIX: &str = "kc_storage_";
 }
 
 pub(crate) mod label {
@@ -32,6 +42,9 @@ pub(crate) mod label {
     pub(crate) const RESOURCE: &str = "resource";
     pub(crate) const TENANT: &str = "tenant_id";
     pub(crate) const REALM: &str = "realm_id";
+    pub(crate) const ENTITY: &str = "entity";
+    pub(crate) const CAUSE: &str = "cause";
+    pub(crate) const STATE: &str = "state";
 }
 
 pub(crate) mod value {
@@ -59,6 +72,24 @@ pub(crate) mod value {
         pub(crate) const GIVEN_UP: &str = "given_up";
     }
 
+    /// Storage work besides repository operations.
+    pub(crate) mod storage {
+        pub(crate) const BEGIN: &str = "begin";
+        pub(crate) const COMMIT: &str = "commit";
+    }
+
+    /// States of pooled storage connections.
+    pub(crate) mod pool {
+        pub(crate) const IDLE: &str = "idle";
+        pub(crate) const IN_USE: &str = "in_use";
+    }
+
+    /// Why the cache removed entries on its own.
+    pub(crate) mod eviction {
+        pub(crate) const SIZE: &str = "size";
+        pub(crate) const EXPIRED: &str = "expired";
+    }
+
     pub(crate) mod status {
         pub(crate) const INFORMATIONAL: &str = "1xx";
         pub(crate) const SUCCESS: &str = "2xx";
@@ -75,7 +106,12 @@ pub(crate) const DURATION_BUCKETS: [f64; 14] = [
     0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0,
 ];
 
-pub(crate) const COUNTERS: [(&str, &str); 10] = [
+/// Upper bounds of the storage duration histogram buckets, in seconds.
+pub(crate) const STORAGE_BUCKETS: [f64; 13] = [
+    0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0,
+];
+
+pub(crate) const COUNTERS: [(&str, &str); 12] = [
     (
         metric::HTTP_REQUESTS,
         "HTTP requests by method, route template and status class",
@@ -113,9 +149,32 @@ pub(crate) const COUNTERS: [(&str, &str); 10] = [
         metric::CACHE_MISSES,
         "Configuration cache lookups that went to storage",
     ),
+    (
+        metric::CACHE_EVICTIONS,
+        "Configuration cache entries removed by cause: size or expired",
+    ),
+    (
+        metric::STORAGE_CONFLICTS,
+        "Storage work that failed on a concurrent change, by operation",
+    ),
 ];
 
-pub(crate) const HISTOGRAMS: [(&str, Unit, &str); 2] = [
+pub(crate) const GAUGES: [(&str, &str); 3] = [
+    (
+        metric::CACHE_ENTRIES,
+        "Configuration cache entries held, approximately",
+    ),
+    (
+        metric::STORAGE_POOL_CONNECTIONS,
+        "Open storage connections by state: idle or in use",
+    ),
+    (
+        metric::STORAGE_POOL_MAX,
+        "Storage connections the pool opens at most",
+    ),
+];
+
+pub(crate) const HISTOGRAMS: [(&str, Unit, &str); 5] = [
     (
         metric::HTTP_REQUEST_DURATION,
         Unit::Seconds,
@@ -125,5 +184,20 @@ pub(crate) const HISTOGRAMS: [(&str, Unit, &str); 2] = [
         metric::PURGE_DURATION,
         Unit::Seconds,
         "Duration of purge job rounds",
+    ),
+    (
+        metric::STORAGE_BEGIN_DURATION,
+        Unit::Seconds,
+        "Time to begin a storage transaction, the wait for a connection included",
+    ),
+    (
+        metric::STORAGE_OPERATION_DURATION,
+        Unit::Seconds,
+        "Storage operation latency by entity and operation: read, write or delete",
+    ),
+    (
+        metric::STORAGE_COMMIT_DURATION,
+        Unit::Seconds,
+        "Time to commit a storage transaction",
     ),
 ];

@@ -336,11 +336,7 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
         Utc::now(),
     )
     .await?;
-    let metrics = storage
-        .cache
-        .clone()
-        .into_iter()
-        .fold(metrics, Metrics::with_cache);
+    let metrics = metrics.sampling(&storage);
     let trust = smtp_trust(&config).await?;
     let oidc = OidcServices::trusting(&config, &extensions, trust)?;
     let public = TcpListener::bind(config.http.bind).await?;

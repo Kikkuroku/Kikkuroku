@@ -89,9 +89,10 @@ pub enum EntityKind {
     OutgoingEmail,
 }
 
-impl fmt::Display for EntityKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+impl EntityKind {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
             Self::Tenant => "tenant",
             Self::Realm => "realm",
             Self::Client => "client",
@@ -124,7 +125,13 @@ impl fmt::Display for EntityKind {
             Self::Policy => "policy",
             Self::AdminPermission => "admin permission",
             Self::OutgoingEmail => "outgoing e-mail",
-        })
+        }
+    }
+}
+
+impl fmt::Display for EntityKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 

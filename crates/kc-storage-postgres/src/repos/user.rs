@@ -6,7 +6,7 @@ use kc_model::{
     UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
-use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
+use kc_storage::{Access, Page, StorageError, StorageResult, UserQuery, UserRepository};
 use sea_query::extension::postgres::PgExpr;
 use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order, SelectStatement};
 use sqlx::PgConnection;
@@ -14,7 +14,7 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
 use super::realm::email_usage;
-use crate::error::{Failure, OpResult, Operation};
+use crate::error::{Failure, OpResult};
 use crate::rows::{
     affected, ensure, grouped_ids, id, ids, json, optional_id, optional_parsed, parsed, touched,
     uuid, value,
@@ -462,7 +462,7 @@ impl UserRepository for PgTenantTransaction {
     ) -> StorageResult<Vec<User>> {
         let scope = self.scope(realm, KIND)?;
         let condition =
-            filter(scope, query).map_err(|failure| failure.into_storage(KIND, Operation::Read))?;
+            filter(scope, query).map_err(|failure| failure.into_storage(KIND, Access::Read))?;
         self.user_page(scoped::<Users>(scope).add(condition), page)
             .await
     }
@@ -470,7 +470,7 @@ impl UserRepository for PgTenantTransaction {
     async fn count(&self, realm: RealmContext, query: &UserQuery) -> StorageResult<u64> {
         let scope = self.scope(realm, KIND)?;
         let condition =
-            filter(scope, query).map_err(|failure| failure.into_storage(KIND, Operation::Read))?;
+            filter(scope, query).map_err(|failure| failure.into_storage(KIND, Access::Read))?;
         self.count_rows(KIND, count::<Users>(scoped::<Users>(scope).add(condition)))
             .await
     }

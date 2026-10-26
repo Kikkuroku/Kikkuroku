@@ -423,7 +423,7 @@ are in place.
       for later dependencies (SMTP, LDAP)
 - [x] Metrics (decision 17): HTTP (route template, status class, latency), cache (hits, misses),
       purge runs
-- [ ] Metrics: storage (latency, pool, retries), cache evictions
+- [x] Metrics: storage (latency, pool, retries), cache evictions
 - [x] Metrics: token endpoint, introspection, revocation and userinfo calls as login events by
       kind and error; tokens issued per grant type
 - [x] Metrics: browser login and admin event counters, lockouts; tenant/realm labels opt-in

@@ -3,10 +3,13 @@
 //! non-superuser schema owner, so row-level security is in force.
 
 use std::fmt;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_model::TenantContext;
-use kc_storage::{StorageResult, Store, SystemTransaction, TenantTransaction};
+use kc_storage::{
+    PoolStats, StorageObserver, StorageResult, Store, SystemTransaction, TenantTransaction,
+};
 use kc_storage_postgres::PgStore;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{AssertSqlSafe, PgPool};
@@ -16,6 +19,9 @@ use testcontainers_modules::testcontainers::{ContainerAsync, ImageExt};
 use url::Url;
 use uuid::Uuid;
 
+/// Connections of a test store's pool at most.
+pub(crate) const MAX_CONNECTIONS: u32 = 5;
+
 pub(crate) struct TestStore {
     store: PgStore,
     _container: Option<ContainerAsync<Postgres>>,
@@ -24,6 +30,17 @@ pub(crate) struct TestStore {
 impl TestStore {
     pub(crate) fn pool(&self) -> &PgPool {
         self.store.pool()
+    }
+
+    pub(crate) fn pool_stats(&self) -> PoolStats {
+        self.store.pool_stats()
+    }
+
+    pub(crate) fn observed(self, observer: Arc<dyn StorageObserver>) -> Self {
+        Self {
+            store: self.store.with_observer(observer),
+            ..self
+        }
     }
 }
 
@@ -95,7 +112,7 @@ pub(crate) async fn fresh_store() -> TestStore {
         admin_url.port().unwrap_or(5432)
     );
     let pool = PgPoolOptions::new()
-        .max_connections(5)
+        .max_connections(MAX_CONNECTIONS)
         .connect(&app_url)
         .await
         .expect("connect as kc_app");

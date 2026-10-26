@@ -8,6 +8,7 @@ use arc_swap::ArcSwap;
 use futures::stream::BoxStream;
 use kc_model::duration::minutes;
 use kc_storage::StorageResult;
+use moka::notification::RemovalCause;
 use moka::sync::Cache;
 
 use crate::bus::{Invalidation, InvalidationBus};
@@ -39,6 +40,32 @@ impl Default for CacheConfig {
 pub struct CacheStats {
     pub hits: u64,
     pub misses: u64,
+    /// Entries removed to stay within [`CacheConfig::max_entries`].
+    pub evicted: u64,
+    /// Entries removed once [`CacheConfig::time_to_live`] passed.
+    pub expired: u64,
+    /// Entries held, approximately.
+    pub entries: u64,
+}
+
+/// Entries the cache removed on its own, by cause.
+#[derive(Debug, Default)]
+struct Removals {
+    evicted: AtomicU64,
+    expired: AtomicU64,
+}
+
+impl Removals {
+    fn count(&self, cause: RemovalCause) {
+        let counter = match cause {
+            RemovalCause::Size => Some(&self.evicted),
+            RemovalCause::Expired => Some(&self.expired),
+            RemovalCause::Explicit | RemovalCause::Replaced => None,
+        };
+        if let Some(counter) = counter {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }
+    }
 }
 
 pub(crate) struct Shared {
@@ -47,15 +74,20 @@ pub(crate) struct Shared {
     bus: Arc<dyn InvalidationBus>,
     hits: AtomicU64,
     misses: AtomicU64,
+    removals: Arc<Removals>,
 }
 
 impl Shared {
     pub(crate) fn new(config: CacheConfig, bus: Arc<dyn InvalidationBus>) -> Self {
+        let removals = Arc::new(Removals::default());
+        let counted = Arc::clone(&removals);
         let cache = config
             .time_to_live
             .into_iter()
             .fold(
-                Cache::builder().max_capacity(config.max_entries),
+                Cache::builder()
+                    .max_capacity(config.max_entries)
+                    .eviction_listener(move |_, _, cause| counted.count(cause)),
                 moka::sync::CacheBuilder::time_to_live,
             )
             .build();
@@ -65,6 +97,7 @@ impl Shared {
             bus,
             hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
+            removals,
         }
     }
 
@@ -109,6 +142,9 @@ impl Shared {
         CacheStats {
             hits: self.hits.load(Ordering::Relaxed),
             misses: self.misses.load(Ordering::Relaxed),
+            evicted: self.removals.evicted.load(Ordering::Relaxed),
+            expired: self.removals.expired.load(Ordering::Relaxed),
+            entries: self.cache.entry_count(),
         }
     }
 
@@ -146,5 +182,47 @@ impl Shared {
             self.insert(key, loaded.clone());
             Ok(loaded)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::TenantId;
+
+    use super::*;
+    use crate::epochs::EpochScope;
+    use crate::key::Lookup;
+    use crate::local::LocalBus;
+
+    const CAPACITY: u64 = 2;
+    const INSERTED: u64 = 5;
+
+    fn key(epochs: &Epochs) -> CacheKey {
+        CacheKey::at(
+            epochs,
+            epochs,
+            EpochScope::Tenants,
+            Lookup::Tenant(TenantId::generate()),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn entries_beyond_the_capacity_are_counted_as_evicted() {
+        let shared = Shared::new(
+            CacheConfig {
+                max_entries: CAPACITY,
+                time_to_live: None,
+            },
+            Arc::new(LocalBus::new()),
+        );
+        let epochs = shared.epochs();
+        (0..INSERTED).for_each(|_| shared.insert(key(&epochs), ()));
+        shared.cache.run_pending_tasks();
+
+        let stats = shared.stats();
+        assert_eq!(stats.evicted, INSERTED - CAPACITY);
+        assert_eq!(stats.entries, CAPACITY);
+        assert_eq!(stats.expired, 0);
     }
 }

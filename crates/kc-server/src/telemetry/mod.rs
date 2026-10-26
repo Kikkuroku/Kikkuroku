@@ -8,6 +8,7 @@ mod names;
 pub(crate) mod otel;
 mod prometheus;
 pub(crate) mod request_id;
+mod storage;
 mod trace;
 
 use std::error::Error;
@@ -21,7 +22,8 @@ use serde_json::Value;
 
 pub(crate) use self::events::EventCounter;
 use self::names::{label, metric, value};
-pub use self::prometheus::{CacheStatistics, Metrics};
+pub use self::prometheus::{CacheStatistics, Metrics, PoolStatistics};
+pub use self::storage::StorageMetrics;
 pub use self::trace::{Tracing, init_tracing};
 pub(crate) use self::trace::{record_realm, record_response, request_span};
 use crate::config::TelemetryConfig;

@@ -1,6 +1,6 @@
 use kc_model::EntityKind;
-use kc_storage::StorageError;
 use kc_storage::vocabulary::field;
+use kc_storage::{Access, StorageError};
 use sqlx::postgres::PgDatabaseError;
 
 use crate::vocabulary::sqlstate::{
@@ -37,15 +37,8 @@ impl From<sea_query::error::Error> for Failure {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Operation {
-    Read,
-    Write,
-    Delete,
-}
-
 impl Failure {
-    pub(crate) fn into_storage(self, entity: EntityKind, operation: Operation) -> StorageError {
+    pub(crate) fn into_storage(self, entity: EntityKind, operation: Access) -> StorageError {
         match self {
             Self::Storage(error) => error,
             Self::Sql(error) => from_sql(error, entity, operation),
@@ -53,11 +46,7 @@ impl Failure {
     }
 }
 
-pub(crate) fn from_sql(
-    error: sqlx::Error,
-    entity: EntityKind,
-    operation: Operation,
-) -> StorageError {
+pub(crate) fn from_sql(error: sqlx::Error, entity: EntityKind, operation: Access) -> StorageError {
     error
         .as_database_error()
         .and_then(|db| {
@@ -72,7 +61,7 @@ pub(crate) fn from_sql(
                     label,
                     pg.and_then(conflicting_value).unwrap_or_default(),
                 )),
-                (FOREIGN_KEY_VIOLATION, Operation::Delete) => Some(StorageError::constraint(
+                (FOREIGN_KEY_VIOLATION, Access::Delete) => Some(StorageError::constraint(
                     entity,
                     format!(
                         "{}{}",
