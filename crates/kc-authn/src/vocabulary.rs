@@ -110,6 +110,9 @@ pub mod event_detail {
     /// The profile attributes an update changed, separated by
     /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
     pub const UPDATED_ATTRIBUTES: &str = "updated_attributes";
+    /// The profile attributes `verify-profile` asked for, separated by
+    /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
+    pub const FIELDS_TO_UPDATE: &str = "fields_to_update";
     pub const PREVIOUS_EMAIL: &str = "previous_email";
     pub const UPDATED_EMAIL: &str = "updated_email";
     /// The failures counted when a lockout began.

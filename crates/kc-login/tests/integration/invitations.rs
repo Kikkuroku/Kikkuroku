@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -28,6 +29,7 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const NEW_PASSWORD: &str = "Brand-New-Secret-99";
 const JANE: &str = "jane@example.com";
+const JOE: &str = "joe@elsewhere.example";
 const NEWCOMER: &str = "newcomer@example.com";
 
 struct Fixture {
@@ -62,7 +64,7 @@ impl Jar {
 
 impl Fixture {
     /// The realm with organizations, the client `spa`, the organization Acme, and the users
-    /// jane (`jane@example.com`) and joe, both with [`PASSWORD`].
+    /// jane (`jane@example.com`) and joe (`joe@elsewhere.example`), both with [`PASSWORD`].
     async fn new() -> Self {
         let store = MemoryStore::new();
         let now = Utc::now();
@@ -110,12 +112,11 @@ impl Fixture {
             ))
             .await
             .unwrap();
-        for (username, email) in [("jane", Some(JANE)), ("joe", None)] {
-            let user = User::new(UserId::generate(), ctx, username.parse().unwrap(), now);
-            let user = match email {
-                Some(email) => user.with_email(Email::parse(email).unwrap(), false),
-                None => user,
-            };
+        for (username, email) in [("jane", JANE), ("joe", JOE)] {
+            let user = complete_profile(
+                User::new(UserId::generate(), ctx, username.parse().unwrap(), now)
+                    .with_email(Email::parse(email).unwrap(), false),
+            );
             let user = tx.users().create(user).await.unwrap();
             tx.credentials()
                 .create(Credential::new(

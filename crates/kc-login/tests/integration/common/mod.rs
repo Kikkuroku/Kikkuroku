@@ -24,6 +24,28 @@ pub(crate) const ISSUER: &str = "https://idp.example/realms/main";
 pub(crate) const REDIRECT_URI: &str = "https://app.example/cb";
 pub(crate) const PASSWORD: &str = "correct horse battery staple";
 pub(crate) const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+pub(crate) const EMAIL: &str = "jane@example.com";
+pub(crate) const FIRST_NAME: &str = "Jane";
+pub(crate) const LAST_NAME: &str = "Doe";
+
+/// `user` with the attributes the default user profile requires, where it has none.
+pub(crate) fn complete_profile(user: User) -> User {
+    let named = User {
+        first_name: user
+            .first_name
+            .clone()
+            .or_else(|| Some(FIRST_NAME.to_owned())),
+        last_name: user
+            .last_name
+            .clone()
+            .or_else(|| Some(LAST_NAME.to_owned())),
+        ..user
+    };
+    match named.email {
+        Some(_) => named,
+        None => named.with_email(EMAIL.parse().unwrap(), true),
+    }
+}
 
 pub(crate) struct Fixture {
     pub(crate) store: MemoryStore,
@@ -117,12 +139,12 @@ impl Fixture {
         }
         let user = tx
             .users()
-            .create(User::new(
+            .create(complete_profile(User::new(
                 UserId::generate(),
                 realm.context(),
                 "jane".parse().unwrap(),
                 now,
-            ))
+            )))
             .await
             .unwrap();
         tx.credentials()

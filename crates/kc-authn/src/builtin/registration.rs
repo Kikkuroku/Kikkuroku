@@ -29,7 +29,7 @@ impl FormPage for RegistrationPage {
         submitted: Option<&Form>,
         errors: Vec<FormError>,
     ) -> Page {
-        let profile = UserProfile::for_realm(ctx.realm, ProfileContext::Registration);
+        let profile = registration_profile(ctx);
         let target = new_user(ctx);
         let values = match submitted {
             Some(form) => profile_form::submitted(&profile, target, form),
@@ -199,6 +199,11 @@ impl FormAction for RegistrationPassword {
     }
 }
 
+fn registration_profile<'a>(ctx: &StepContext<'a>) -> UserProfile<'a> {
+    UserProfile::for_realm(ctx.realm, ProfileContext::Registration)
+        .with_requested_scopes(ctx.scopes)
+}
+
 /// The user the registration creates; their id follows from the authentication session.
 fn new_user<'a>(ctx: &StepContext<'_>) -> ProfileTarget<'a> {
     ProfileTarget::New(NewUser {
@@ -210,7 +215,7 @@ fn new_user<'a>(ctx: &StepContext<'_>) -> ProfileTarget<'a> {
 
 /// The profile attributes of `form` applied to the new user, or what is wrong with them.
 fn registered(ctx: &StepContext<'_>, form: &Form) -> Result<ProfileUpdate, Vec<FieldError>> {
-    let profile = UserProfile::for_realm(ctx.realm, ProfileContext::Registration);
+    let profile = registration_profile(ctx);
     let target = new_user(ctx);
     profile.validate(target, &profile_form::submitted(&profile, target, form))
 }

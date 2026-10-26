@@ -8,7 +8,7 @@ use kc_broker::{
     LoginState, OidcConnector, Refusal, take_pending_login, with_first_login,
     with_first_login_steps,
 };
-use kc_core::{default_keys, first_broker_login_flow, provision_tenant};
+use kc_core::{default_keys, first_broker_login_flow, provision_tenant, requested_scopes};
 use kc_crypto::{KeyRing, hash_secret};
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientId,
@@ -258,11 +258,20 @@ impl Fixture {
             sso: None,
             issuer: Url::parse(ISSUER).unwrap(),
         };
+        let scopes = requested_scopes(
+            tx,
+            self.realm.context(),
+            &self.client,
+            session.request.scope.as_deref(),
+        )
+        .await
+        .unwrap();
         let ctx = FlowContext {
             tx,
             realm: &self.realm,
             client: &self.client,
             request: &request,
+            scopes: &scopes,
         };
         let flow = first_broker_login_flow(self.realm.context());
         let session = with_first_login(session, first).unwrap();

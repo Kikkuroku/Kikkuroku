@@ -11,7 +11,7 @@ use kc_authn::{
     requested_action_shown, requested_action_status,
 };
 use kc_broker::{Broker, broker_session, first_login, post_login};
-use kc_core::{Dispatch, EventPublisher};
+use kc_core::{Dispatch, EventPublisher, requested_scopes};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
 use kc_model::vocabulary::attribute;
@@ -907,11 +907,19 @@ impl LoginService {
             issuer: Url::parse(browser.issuer.url)
                 .map_err(|_| LoginError::internal("the issuer is not a URL"))?,
         };
+        let scopes = requested_scopes(
+            browser.tx,
+            browser.realm.context(),
+            client,
+            session.request.scope.as_deref(),
+        )
+        .await?;
         let flow_context = FlowContext {
             tx: browser.tx,
             realm: browser.realm,
             client,
             request: &request,
+            scopes: &scopes,
         };
         let Identified {
             session,

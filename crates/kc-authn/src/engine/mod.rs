@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -6,8 +7,8 @@ use std::sync::Arc;
 use futures::{StreamExt, stream};
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
-    CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, StepAction, StepStatus,
-    StringMap, SubFlow, Timestamp, User, UserId, UserSessionId,
+    CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, ScopeName, StepAction,
+    StepStatus, StringMap, SubFlow, Timestamp, User, UserId, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -32,6 +33,8 @@ pub struct FlowContext<'a> {
     pub realm: &'a Realm,
     pub client: &'a Client,
     pub request: &'a LoginRequest,
+    /// The client scopes the login requests (`kc_core::requested_scopes`).
+    pub scopes: &'a BTreeSet<ScopeName>,
 }
 
 impl fmt::Debug for FlowContext<'_> {
@@ -767,6 +770,7 @@ impl FlowEngine {
             realm: ctx.outer.realm,
             client: ctx.outer.client,
             request: ctx.outer.request,
+            scopes: ctx.outer.scopes,
             flow: ctx.flow,
             session: &state.session,
             user: state.user.as_ref(),

@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -87,7 +88,7 @@ impl Fixture {
         tx.clients().create(client).await.unwrap();
         let user = tx
             .users()
-            .create(
+            .create(complete_profile(
                 User::new(
                     UserId::generate(),
                     realm.context(),
@@ -95,7 +96,7 @@ impl Fixture {
                     now,
                 )
                 .with_email(Email::parse(ADDRESS).unwrap(), false),
-            )
+            ))
             .await
             .unwrap();
         tx.credentials()

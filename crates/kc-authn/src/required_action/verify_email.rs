@@ -3,7 +3,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta};
 use kc_model::duration::seconds;
-use kc_model::{AuthenticationSession, Realm, StringMap, Timestamp, User, UserEmail};
+use kc_model::{StringMap, Timestamp, User, UserEmail};
 
 use super::{ActionContext, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
@@ -28,8 +28,9 @@ impl RequiredActionProvider for VerifyEmail {
         true
     }
 
-    fn triggered(&self, realm: &Realm, _: &AuthenticationSession, user: &User) -> bool {
-        realm.login.verify_email && user.email.as_ref().is_some_and(|email| !email.verified)
+    async fn triggered(&self, ctx: &ActionContext<'_>) -> AuthResult<bool> {
+        Ok(ctx.flow.realm.login.verify_email
+            && ctx.user.email.as_ref().is_some_and(|email| !email.verified))
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
@@ -102,5 +103,6 @@ fn send(ctx: &ActionContext<'_>, email: &UserEmail, message: Option<Message>) ->
             user: ctx.user.id,
             address: email.address.clone(),
         }],
+        events: Vec::new(),
     }
 }

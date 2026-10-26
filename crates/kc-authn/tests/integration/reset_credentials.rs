@@ -93,7 +93,12 @@ async fn known_users_get_a_link_and_reset_their_password_after_opening_it() {
 #[tokio::test]
 async fn unknown_names_and_users_without_an_address_see_the_same_page() {
     let f = reset_flow().await;
-    f.user(false).await;
+    let user = f.user(false).await;
+    f.save(User {
+        email: None,
+        ..user
+    })
+    .await;
     for name in ["nobody", "jane"] {
         let run = choose(&f, name).await;
         assert_eq!(run.result, FlowResult::Challenge(Page::EmailSent));

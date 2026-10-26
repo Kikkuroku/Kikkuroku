@@ -112,6 +112,8 @@ pub enum EventKind {
     UserInfoRequest,
     UpdatePassword,
     UpdateProfile,
+    /// The user was asked to complete a profile the realm's user profile no longer accepts.
+    VerifyProfile,
     UpdateEmail,
     UpdateTotp,
     RemoveTotp,

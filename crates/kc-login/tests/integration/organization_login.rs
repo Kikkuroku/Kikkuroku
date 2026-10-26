@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -436,10 +437,10 @@ async fn local_users(tx: &dyn TenantTransaction, ctx: RealmContext) {
     let now = Utc::now();
     let jane = tx
         .users()
-        .create(
+        .create(complete_profile(
             User::new(UserId::generate(), ctx, "jane".parse().unwrap(), now)
                 .with_email("jane@globex.example".parse().unwrap(), true),
-        )
+        ))
         .await
         .unwrap();
     tx.credentials()
@@ -454,10 +455,10 @@ async fn local_users(tx: &dyn TenantTransaction, ctx: RealmContext) {
         .unwrap();
     let sam = tx
         .users()
-        .create(
+        .create(complete_profile(
             User::new(UserId::generate(), ctx, "sam".parse().unwrap(), now)
                 .with_email("sam@elsewhere.example".parse().unwrap(), true),
-        )
+        ))
         .await
         .unwrap();
     tx.federated_identities()

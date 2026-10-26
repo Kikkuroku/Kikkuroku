@@ -1,6 +1,7 @@
 //! Login journeys over HTTP, driven by a browser that keeps its cookies and follows the pages'
 //! forms as a user would.
 
+use crate::common::complete_profile;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -16,7 +17,7 @@ use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{PasswordHashing, from_base32, from_base64url, s256_challenge};
 use kc_model::realm::{FlowBindings, OtpAlgorithm, OtpDigits};
 use kc_model::vocabulary::authenticator::{self as auth, config};
-use kc_model::vocabulary::required_action;
+use kc_model::vocabulary::{attribute, required_action};
 use kc_model::{
     AcrLevels, Alias, AuthenticationFlow, AuthenticationFlowId, AuthenticationLevel, Client,
     ClientId, Credential, CredentialData, CredentialId, FlowKind, FlowStep, FlowStepId, GrantType,
@@ -47,6 +48,9 @@ const OPENID_PROFILE: &str = "openid profile";
 const ACCEPT: &str = "accept";
 const CHECKED: &str = "true";
 const STEP_UP: &str = "step-up";
+const EMAIL: &str = "jane@example.com";
+const FIRST_NAME: &str = "Jane";
+const LAST_NAME: &str = "Doe";
 const LEVELS: &str = "levels";
 const SILVER: &str = "silver";
 const GOLD: &str = "gold";
@@ -75,6 +79,7 @@ mod page {
     pub(super) const UPDATE_PASSWORD: &str = "autocomplete=\"new-password\"";
     pub(super) const CONSENT_BUTTON: &str = "name=\"consent\"";
     pub(super) const RESTART_BUTTON: &str = "name=\"restart\"";
+    pub(super) const LAST_NAME_FIELD: &str = "name=\"lastName\"";
     pub(super) const ESCAPED_SLASH: &str = "&#x2f;";
     pub(super) const SLASH: &str = "/";
     pub(super) const ATTRIBUTE_END: char = '"';
@@ -85,11 +90,21 @@ mod page {
 struct Start {
     /// `shop` asks users to consent to its scopes.
     consent: bool,
-    /// The user has to choose a new password once signed in.
-    update_password: bool,
     /// The browser flow asks for the password at level 1 (`silver`) and an OTP code at level 2
     /// (`gold`); the user has both.
     step_up: bool,
+    user: UserStart,
+}
+
+/// What the user has to do once signed in.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum UserStart {
+    #[default]
+    Nothing,
+    /// Choose a new password.
+    UpdatePassword,
+    /// Add the last name the default user profile requires.
+    CompleteProfile,
 }
 
 /// A conditional sub-flow that `authenticator` guards `level` with.
@@ -232,16 +247,21 @@ async fn server(start: Start) -> Router {
         );
         tx.clients().create(client).await.unwrap();
     }
-    let user = User::new(
+    let user = complete_profile(User::new(
         UserId::generate(),
         realm.context(),
         USERNAME.parse().unwrap(),
         now,
-    );
-    let user = if start.update_password {
-        user.with_required_action(Alias::parse(required_action::UPDATE_PASSWORD).unwrap())
-    } else {
-        user
+    ));
+    let user = match start.user {
+        UserStart::Nothing => user,
+        UserStart::UpdatePassword => {
+            user.with_required_action(Alias::parse(required_action::UPDATE_PASSWORD).unwrap())
+        }
+        UserStart::CompleteProfile => User {
+            last_name: None,
+            ..user
+        },
     };
     let user = tx.users().create(user).await.unwrap();
     tx.credentials()
@@ -477,7 +497,7 @@ async fn consent_is_asked_once_and_remembered() {
 #[tokio::test]
 async fn required_actions_come_before_the_code() {
     let app = server(Start {
-        update_password: true,
+        user: UserStart::UpdatePassword,
         ..Start::default()
     })
     .await;
@@ -514,9 +534,44 @@ async fn required_actions_come_before_the_code() {
 }
 
 #[tokio::test]
+async fn incomplete_profiles_are_completed_before_the_code() {
+    let app = server(Start {
+        user: UserStart::CompleteProfile,
+        ..Start::default()
+    })
+    .await;
+    let mut browser = Browser::default();
+    let login = browser
+        .authorize(&app, SPA, &[(param::SCOPE, OPENID)])
+        .await;
+    let asked = browser.sign_in(&app, &login).await;
+    assert!(asked.shows(page::LAST_NAME_FIELD), "{}", asked.body);
+    assert!(asked.code().is_none());
+    let completed = browser
+        .submit(
+            &app,
+            &asked,
+            &[
+                (attribute::EMAIL, EMAIL),
+                (attribute::FIRST_NAME, FIRST_NAME),
+                (attribute::LAST_NAME, LAST_NAME),
+            ],
+        )
+        .await;
+    assert!(completed.code().is_some(), "{}", completed.body);
+
+    let mut other = Browser::default();
+    let login = other.authorize(&app, SPA, &[]).await;
+    assert!(
+        other.sign_in(&app, &login).await.code().is_some(),
+        "the completed profile is not asked for again"
+    );
+}
+
+#[tokio::test]
 async fn back_navigation_shows_the_current_page_and_restart_starts_over() {
     let app = server(Start {
-        update_password: true,
+        user: UserStart::UpdatePassword,
         ..Start::default()
     })
     .await;

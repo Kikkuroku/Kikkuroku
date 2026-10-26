@@ -17,10 +17,11 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures::{StreamExt, TryStreamExt, stream};
 use kc_model::vocabulary::{action_status, required_action};
 use kc_model::{
     ActionStatus, Alias, AuthenticationSession, Credential, CredentialKind, EventKind, ProviderId,
-    Realm, RequestedAction, RequiredAction, StringMap, User, UserId,
+    RequestedAction, RequiredAction, StringMap, User, UserId,
 };
 
 pub use self::delete_account::DeleteAccount;
@@ -30,7 +31,7 @@ pub use self::password::UpdatePassword;
 pub(crate) use self::password::{
     PasswordProblem, confirmed_password, hash as hash_password, store_password,
 };
-pub use self::profile::UpdateProfile;
+pub use self::profile::{UpdateProfile, VerifyProfile};
 pub use self::recovery_codes::{ConfigureRecoveryCodes, DEFAULT_WARNING_THRESHOLD};
 pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;
@@ -38,7 +39,7 @@ pub use self::update_email::{UpdateEmail, changed_email};
 pub use self::verify_email::{RESEND_COOLDOWN, VerifyEmail};
 pub use self::webauthn::RegisterWebAuthn;
 use crate::engine::FlowContext;
-use crate::error::AuthResult;
+use crate::error::{AuthError, AuthResult};
 use crate::form::Form;
 use crate::level::Standing;
 use crate::notification::Notification;
@@ -130,11 +131,13 @@ pub enum ActionOutcome {
     /// Does not apply to this login; stays pending for later ones.
     Skipped,
     /// Show the page; `notes` are kept on the authentication session until the answer, the
-    /// `notifications` are sent once the request's transaction committed.
+    /// `notifications` are sent and the `events` recorded once the request's transaction
+    /// committed.
     Challenge {
         page: Page,
         notes: StringMap,
         notifications: Vec<Notification>,
+        events: Vec<ActionEvent>,
     },
     /// The user declined; the login cannot complete.
     Refused(Failure),
@@ -154,6 +157,7 @@ impl ActionOutcome {
             page,
             notes: StringMap::new(),
             notifications: Vec::new(),
+            events: Vec::new(),
         }
     }
 }
@@ -170,10 +174,10 @@ pub enum CredentialAction {
 /// Something the user has to do before the login completes.
 #[async_trait]
 pub trait RequiredActionProvider: Send + Sync {
-    /// Whether the action is due for `user` in the login `session` without anybody asking for
-    /// it, e.g. because of a realm setting.
-    fn triggered(&self, _realm: &Realm, _session: &AuthenticationSession, _user: &User) -> bool {
-        false
+    /// Whether the action is due without anybody asking for it, e.g. because of a realm
+    /// setting.
+    async fn triggered(&self, _ctx: &ActionContext<'_>) -> AuthResult<bool> {
+        Ok(false)
     }
 
     /// Whether clients may ask signed-in users to go through the action (`kc_action`).
@@ -312,6 +316,7 @@ impl RequiredActions {
             )
             .with(id(required_action::DELETE_ACCOUNT), Arc::new(DeleteAccount))
             .with(id(required_action::UPDATE_PROFILE), Arc::new(UpdateProfile))
+            .with(id(required_action::VERIFY_PROFILE), Arc::new(VerifyProfile))
             .with(id(required_action::UPDATE_EMAIL), Arc::new(UpdateEmail))
             .with(id(required_action::UPDATE_LOCALE), Arc::new(UpdateLocale))
     }
@@ -426,6 +431,52 @@ impl RequiredActions {
         }
     }
 
+    /// The enabled action that is due with the lowest priority: listed for the user or the
+    /// login, or triggered, and not skipped.
+    async fn pending<'a>(
+        &'a self,
+        run: &'a Running<'a>,
+        session: &AuthenticationSession,
+        user: &User,
+        progress: &Progress,
+    ) -> AuthResult<Option<(&'a RequiredAction, &'a Arc<dyn RequiredActionProvider>)>> {
+        let candidates = run
+            .defined
+            .iter()
+            .filter(|action| action.enabled && !progress.skipped.contains(&action.alias))
+            .filter_map(|action| {
+                self.providers
+                    .get(&action.provider)
+                    .map(|provider| (action, provider))
+            });
+        let due: Vec<(&RequiredAction, &Arc<dyn RequiredActionProvider>)> =
+            stream::iter(candidates)
+                .map(Ok)
+                .try_filter_map(|(action, provider)| async move {
+                    let listed = user.required_actions.contains(&action.alias)
+                        || session.required_actions.contains(&action.alias);
+                    let due = listed
+                        || provider
+                            .triggered(&ActionContext {
+                                flow: run.ctx,
+                                standing: run.standing,
+                                session,
+                                user,
+                                action,
+                                requested: session
+                                    .request
+                                    .action
+                                    .as_ref()
+                                    .filter(|requested| requested.alias == action.alias),
+                            })
+                            .await?;
+                    Ok::<_, AuthError>(due.then_some((action, provider)))
+                })
+                .try_collect()
+                .await?;
+        Ok(due.into_iter().min_by_key(|(action, _)| action.priority))
+    }
+
     fn next<'a>(
         &'a self,
         run: &'a Running<'a>,
@@ -436,21 +487,7 @@ impl RequiredActions {
     ) -> BoxFuture<'a, AuthResult<ActionsRun>> {
         Box::pin(async move {
             let ctx = run.ctx;
-            let pending = run
-                .defined
-                .iter()
-                .filter(|action| action.enabled && !progress.skipped.contains(&action.alias))
-                .filter_map(|action| {
-                    self.providers
-                        .get(&action.provider)
-                        .map(|provider| (action, provider))
-                })
-                .filter(|(action, provider)| {
-                    user.required_actions.contains(&action.alias)
-                        || session.required_actions.contains(&action.alias)
-                        || provider.triggered(ctx.realm, &session, &user)
-                })
-                .min_by_key(|(action, _)| action.priority);
+            let pending = self.pending(run, &session, &user, &progress).await?;
             let Some((action, provider)) = pending else {
                 return Ok(progress.ended(ActionsResult::Done { session, user }));
             };
@@ -509,11 +546,15 @@ impl RequiredActions {
                     page,
                     notes,
                     notifications,
-                } => Ok(progress.ended(ActionsResult::Challenge {
-                    session: showing(session, &action.alias, notes),
-                    page,
-                    notifications,
-                })),
+                    events,
+                } => Ok(events
+                    .into_iter()
+                    .fold(progress, Progress::recording)
+                    .ended(ActionsResult::Challenge {
+                        session: showing(session, &action.alias, notes),
+                        page,
+                        notifications,
+                    })),
                 ActionOutcome::Refused(failure) => {
                     Ok(progress.ended(ActionsResult::Failed { session, failure }))
                 }

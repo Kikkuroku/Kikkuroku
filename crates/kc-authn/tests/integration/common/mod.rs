@@ -7,10 +7,11 @@ use kc_authn::{
     ActionsResult, ActionsRun, AuthResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
     Message, Page, RequiredActions, Run, builtin,
 };
-use kc_core::{default_keys, provision_tenant};
+use kc_core::{default_keys, provision_tenant, requested_scopes};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{PasswordHashing, from_base32};
-use kc_model::realm::{OtpAlgorithm, OtpDigits};
+use kc_model::realm::{AttributeDefinition, OtpAlgorithm, OtpDigits, UserProfileConfig};
+use kc_model::vocabulary::attribute;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowStep, FlowStepId,
@@ -29,6 +30,55 @@ pub(crate) const BROWSER_BINDING: &str = "$test$browser";
 pub(crate) const ISSUER: &str = "https://idp.example/realms/main";
 /// The origin WebAuthn ceremonies run on.
 pub(crate) const ORIGIN: &str = "https://idp.example";
+pub(crate) const EMAIL: &str = "jane@example.com";
+pub(crate) const FIRST_NAME: &str = "Jane";
+pub(crate) const LAST_NAME: &str = "Doe";
+
+/// `realm` with a user profile that lets users go without an e-mail address.
+pub(crate) fn optional_email(realm: Realm) -> Realm {
+    let attributes = realm
+        .user_profile
+        .attributes
+        .iter()
+        .cloned()
+        .map(|definition| {
+            if definition.name.as_str() == attribute::EMAIL {
+                AttributeDefinition {
+                    required: None,
+                    ..definition
+                }
+            } else {
+                definition
+            }
+        })
+        .collect();
+    Realm {
+        user_profile: UserProfileConfig {
+            attributes,
+            ..realm.user_profile.clone()
+        },
+        ..realm
+    }
+}
+
+/// `user` with the attributes the default user profile requires, where it has none.
+pub(crate) fn complete_profile(user: User) -> User {
+    let named = User {
+        first_name: user
+            .first_name
+            .clone()
+            .or_else(|| Some(FIRST_NAME.to_owned())),
+        last_name: user
+            .last_name
+            .clone()
+            .or_else(|| Some(LAST_NAME.to_owned())),
+        ..user
+    };
+    match named.email {
+        Some(_) => named,
+        None => named.with_email(EMAIL.parse().unwrap(), true),
+    }
+}
 
 #[derive(Clone)]
 pub(crate) struct Fixture {
@@ -81,18 +131,26 @@ impl Fixture {
         }
     }
 
+    /// Stores `user` as it is now.
+    pub(crate) async fn save(&self, user: User) -> User {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let user = tx.users().update(user).await.unwrap();
+        tx.commit().await.unwrap();
+        user
+    }
+
     pub(crate) async fn user(&self, otp: bool) -> User {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = self.realm.context();
         let now = Utc::now();
         let user = tx
             .users()
-            .create(User::new(
+            .create(complete_profile(User::new(
                 UserId::generate(),
                 realm,
                 "jane".parse().unwrap(),
                 now,
-            ))
+            )))
             .await
             .unwrap();
         let hash = PasswordHashing::default().hash(PASSWORD).unwrap();
@@ -180,11 +238,20 @@ impl Fixture {
             sso,
             issuer: Url::parse(ISSUER).unwrap(),
         };
+        let scopes = requested_scopes(
+            tx.as_ref(),
+            realm.context(),
+            &self.client,
+            session.request.scope.as_deref(),
+        )
+        .await
+        .unwrap();
         let ctx = FlowContext {
             tx: tx.as_ref(),
             realm: &realm,
             client: &self.client,
             request: &request,
+            scopes: &scopes,
         };
         let run = self.engine.run(ctx, &self.flow, session, answer).await?;
         tx.commit().await.unwrap();
@@ -262,11 +329,20 @@ impl Fixture {
             sso: None,
             issuer: Url::parse(ISSUER).unwrap(),
         };
+        let scopes = requested_scopes(
+            tx.as_ref(),
+            realm.context(),
+            &self.client,
+            session.request.scope.as_deref(),
+        )
+        .await
+        .unwrap();
         let ctx = FlowContext {
             tx: tx.as_ref(),
             realm: &realm,
             client: &self.client,
             request: &request,
+            scopes: &scopes,
         };
         let result = RequiredActions::built_in()
             .run(ctx, standing, session, user, answer)

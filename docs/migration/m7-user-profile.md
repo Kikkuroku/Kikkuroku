@@ -70,6 +70,33 @@ selectors leave attributes out of the profile outside the admin context.
 - `Custom`: looked up in the `ValidatorRegistry`; an unregistered validator rejects every value
   (`UnknownValidator`) instead of failing the request.
 
+## Requested scopes and `verify-profile` (M16)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `AuthenticationManager.getRequestedScopes` + `getRequestedClientScopes`: the client's default scopes and the optional ones the `scope` parameter names | `kc_core::requested_scopes(tx, realm, client, scope)`; the login computes it once per request and hands it to every step and required action (`FlowContext::scopes`, `StepContext::scopes`) |
+| `VerifyUserProfile` (`VERIFY_PROFILE`, enabled by default since Keycloak 24) | `VerifyProfile` (`verify-profile`, enabled in new realms) |
+| `VERIFY_PROFILE` event, detail `fields_to_update` | `verify_profile` event with `fields_to_update` (the attributes with errors, comma-separated), recorded when the page is shown |
+
+- **Where scopes apply:** registration, `update-profile`, `verify-profile` and the identity
+  provider review page see the login's requested scopes. Scope-dependent attributes appear,
+  and scope-dependent requirements apply, only when the login asks for one of their scopes.
+- **Account and admin:** the account API passes no scopes, so attributes with a scope selector
+  stay out of the account context (Keycloak's account console requests none by default). The
+  admin context sees every attribute.
+- **`verify-profile`:**
+  - It is due whenever the user's current values fail the realm's profile in the update
+    profile context with the login's scopes.
+  - It shows the update profile page with the current values and their errors. Once the
+    profile passes, it is done without a page.
+  - The answer is handled like `update-profile` and records `update_profile`. Clients cannot
+    request it with `kc_action`, as in Keycloak.
+  - Users without the attributes the default profile requires (e-mail, first and last name)
+    complete them at their next login, as in Keycloak 24 and later.
+- **Triggers:** `RequiredActionProvider::triggered` is asynchronous and gets the
+  `ActionContext`. Every enabled action is checked, and the due one with the lowest priority
+  runs. Challenges can record events (`ActionOutcome::Challenge::events`).
+
 ## E-mail as username
 
 The username follows the e-mail address whenever the e-mail is set; a submitted username must

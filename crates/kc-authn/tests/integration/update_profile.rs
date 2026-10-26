@@ -71,6 +71,7 @@ async fn jane(f: &Fixture) -> User {
         .users()
         .update(User {
             first_name: Some(FIRST_NAME.to_owned()),
+            last_name: None,
             ..user.with_email(Email::parse(OLD_EMAIL).unwrap(), true)
         })
         .await
