@@ -5,8 +5,11 @@ use std::sync::Arc;
 use kc_authn::{Registry, RequiredActions, builtin};
 use kc_core::EventPublisher;
 use kc_model::{RealmName, Tenant, TenantAddress};
+use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
+
+use crate::device::{DeviceDetector, ProductTokens};
 
 /// How the server addresses realms. Implemented by the server, which owns tenant resolution
 /// and issuer URLs.
@@ -32,10 +35,13 @@ pub struct AccountState {
     events: EventPublisher,
     authenticators: Arc<Registry>,
     actions: Arc<RequiredActions>,
+    devices: Arc<dyn DeviceDetector>,
+    backchannel: Arc<dyn BackchannelNotifier>,
 }
 
 impl AccountState {
-    /// No event listeners; the built-in flow steps and required actions.
+    /// No event listeners and no back-channel logout; the built-in flow steps, required
+    /// actions and device detection.
     pub fn new(
         store: Arc<dyn Store>,
         realms: Arc<dyn Realms>,
@@ -50,6 +56,8 @@ impl AccountState {
             events: EventPublisher::default(),
             authenticators: Arc::new(builtin::built_in()),
             actions: Arc::new(RequiredActions::built_in()),
+            devices: Arc::new(ProductTokens),
+            backchannel: Arc::new(NoBackchannel),
         }
     }
 
@@ -64,6 +72,20 @@ impl AccountState {
     pub fn with_authenticators(self, authenticators: Registry) -> Self {
         Self {
             authenticators: Arc::new(authenticators),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_devices(self, devices: Arc<dyn DeviceDetector>) -> Self {
+        Self { devices, ..self }
+    }
+
+    /// Tells clients using back-channel logout about the sessions users end.
+    #[must_use]
+    pub fn with_backchannel(self, backchannel: Arc<dyn BackchannelNotifier>) -> Self {
+        Self {
+            backchannel,
             ..self
         }
     }
@@ -103,6 +125,14 @@ impl AccountState {
 
     pub(crate) fn actions(&self) -> &RequiredActions {
         &self.actions
+    }
+
+    pub(crate) fn devices(&self) -> &dyn DeviceDetector {
+        self.devices.as_ref()
+    }
+
+    pub(crate) fn backchannel(&self) -> &dyn BackchannelNotifier {
+        self.backchannel.as_ref()
     }
 }
 

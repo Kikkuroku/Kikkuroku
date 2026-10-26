@@ -45,7 +45,7 @@ fn problem(generator: &mut SchemaGenerator) -> Schema {
 const SPEC: Spec = Spec {
     title: openapi::TITLE,
     version: openapi::API_VERSION,
-    id_captures: &[path::CREDENTIAL],
+    id_captures: &[path::CREDENTIAL, path::SESSION],
     problem,
 };
 

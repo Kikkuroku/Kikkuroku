@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use kc_model::{
     Alias, Assurance, BrokerSession, ClientId, ClientScopeId, ClientSession, EntityKind,
     Impersonation, RealmContext, RefreshTokenState, SecretHash, SessionKind, StringMap, Timestamp,
-    UserId, UserSession, UserSessionId,
+    UserAgent, UserId, UserSession, UserSessionId,
 };
 use kc_storage::{
     BrokerMatch, BrokerSessions, ClientSessionRepository, Page, SessionQuery, StorageError,
@@ -61,6 +61,8 @@ struct UserSessionState {
     assurance: Assurance,
     last_refresh: Timestamp,
     ip_address: Option<IpAddr>,
+    #[serde(default)]
+    user_agent: Option<UserAgent>,
     notes: StringMap,
     #[serde(default)]
     impersonated_by: Option<Impersonation>,
@@ -77,6 +79,7 @@ impl From<&UserSession> for UserSessionState {
             assurance: session.assurance.clone(),
             last_refresh: session.last_refresh,
             ip_address: session.ip_address,
+            user_agent: session.user_agent.clone(),
             notes: session.notes.clone(),
             impersonated_by: session.impersonated_by,
             impersonating: session.impersonating,
@@ -121,6 +124,7 @@ fn user_session(row: &PgRow) -> OpResult<UserSession> {
         last_refresh: state.last_refresh,
         expires_at: value(row, UserSessions::ExpiresAt)?,
         ip_address: state.ip_address,
+        user_agent: state.user_agent,
         broker: broker_session(row)?,
         notes: state.notes,
         impersonated_by: state.impersonated_by,

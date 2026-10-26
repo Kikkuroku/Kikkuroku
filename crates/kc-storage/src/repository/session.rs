@@ -8,8 +8,8 @@ use crate::error::StorageResult;
 use crate::query::{Page, SessionQuery};
 
 /// Sessions past their `expires_at` behave as missing, before and after they are purged.
-/// Sessions are stored as given, `authenticated_at` and `assurance` (levels with their times,
-/// methods) included.
+/// Sessions are stored as given, `authenticated_at`, `assurance` (levels with their times,
+/// methods) and `user_agent` included.
 #[async_trait]
 pub trait UserSessionRepository: Send + Sync {
     /// The user must exist.

@@ -2,14 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Json;
 use axum::http::StatusCode;
-use futures::{StreamExt, TryStreamExt, stream};
+use futures::{TryStreamExt, stream};
 use kc_model::{
     AdminResource, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, Timestamp,
     User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::{
-    BackchannelDelivery, BackchannelNotifier, BackchannelOutcome, SessionScope, log_out_session,
+    BackchannelDelivery, BackchannelNotifier, BackchannelReport, SessionScope, log_out_session,
     log_out_user, notify_backchannel,
 };
 use kc_oidc::{Issuer, MapperRegistry};
@@ -279,17 +279,10 @@ async fn end<P>(
 
 /// Sends the logout tokens; a client that cannot be told is logged, not an error.
 async fn notify(notifier: &dyn BackchannelNotifier, deliveries: Vec<BackchannelDelivery>) {
-    stream::iter(notify_backchannel(notifier, deliveries).await)
-        .filter(|report| std::future::ready(report.outcome != BackchannelOutcome::Delivered))
-        .for_each(|report| async move {
-            tracing::warn!(
-                client = %report.client,
-                session = %report.session,
-                outcome = ?report.outcome,
-                "back-channel logout failed"
-            );
-        })
-        .await;
+    notify_backchannel(notifier, deliveries)
+        .await
+        .iter()
+        .for_each(BackchannelReport::log);
 }
 
 /// What the user consented to, by client.

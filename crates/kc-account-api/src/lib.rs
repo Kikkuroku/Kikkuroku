@@ -3,6 +3,7 @@
 //! the token's client.
 
 mod cors;
+pub mod device;
 mod error;
 mod extract;
 mod openapi;

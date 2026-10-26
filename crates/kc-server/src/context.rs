@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::net::{IpAddr, SocketAddr};
 
-use axum::extract::{FromRequestParts, Path};
-use axum::http::header::HOST;
+use axum::extract::{ConnectInfo, FromRequestParts, Path};
+use axum::http::header::{HOST, USER_AGENT};
 use axum::http::request::Parts;
 use chrono::Utc;
-use kc_model::{Realm, RealmName, Tenant};
+use kc_model::{Realm, RealmName, Tenant, UserAgent};
 use kc_oidc::Issuer;
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_storage::{StorageResult, TenantTransaction};
@@ -22,6 +23,9 @@ pub struct RealmRequest {
     pub(crate) tenant: Tenant,
     pub(crate) realm: Realm,
     pub(crate) tx: Box<dyn TenantTransaction>,
+    /// The address the request came from.
+    pub(crate) ip_address: Option<IpAddr>,
+    pub(crate) user_agent: Option<UserAgent>,
 }
 
 impl FromRequestParts<AppState> for RealmRequest {
@@ -54,7 +58,22 @@ impl FromRequestParts<AppState> for RealmRequest {
             .filter(|realm| realm.enabled)
             .ok_or_else(ApiError::not_found)?;
         telemetry::record_realm(&tenant.name, &realm.name);
-        Ok(Self { tenant, realm, tx })
+        let ip_address = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
+            .await
+            .ok()
+            .map(|ConnectInfo(address)| address.ip());
+        let user_agent = parts
+            .headers
+            .get(USER_AGENT)
+            .and_then(|value| value.to_str().ok())
+            .and_then(UserAgent::from_header);
+        Ok(Self {
+            tenant,
+            realm,
+            tx,
+            ip_address,
+            user_agent,
+        })
     }
 }
 

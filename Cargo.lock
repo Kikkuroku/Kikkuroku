@@ -1878,6 +1878,7 @@ dependencies = [
  "http-body-util",
  "kc-authn",
  "kc-core",
+ "kc-crypto",
  "kc-model",
  "kc-oidc",
  "kc-openapi",

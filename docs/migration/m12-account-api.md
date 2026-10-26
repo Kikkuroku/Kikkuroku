@@ -17,8 +17,9 @@ build their own pages on the API.
 
 - `kc-account-api` is a library like `kc-admin-api`. The server mounts its router with an
   `AccountState`: the store, the key rings, the protocol mappers, the event listeners, the
-  `Realms` port, through which the server resolves tenants and issuers, and the login's flow
-  steps and required actions (for credentials).
+  `Realms` port, through which the server resolves tenants and issuers, the login's flow
+  steps and required actions (for credentials), the back-channel logout notifier and a
+  `DeviceDetector` (for sessions).
 - The routes and the OpenAPI document come from the same table (`kc-openapi`, shared with the
   admin API). The server serves the document at `/account/v1/openapi.json` when
   `account.openapi` is set; its server URL is every tenant's routes.
@@ -60,6 +61,24 @@ build their own pages on the API.
   password needs the user's interaction with the login pages, which the application starts
   with the `kc_action` the list names.
 
+## Sessions and devices
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `GET /sessions` (`view-profile` or `manage-account`): `SessionRepresentation` with `ipAddress`, `started`, `lastAccess`, `expires`, `browser`, `current` and `clients` (`clientId`, `clientName`, `userConsentRequired`, `inUse`, `offlineAccess`) | `GET /realms/{realm}/account/v1/sessions`: the user's online sessions, the current one first, then the most recently used: `{"id", "ipAddress"?, "startedAt", "lastAccess", "expiresAt", "current", "device"?, "clients": [{"clientId", "name"?, "startedAt", "lastAccess"}]}`. Consent and offline access belong to the applications. Offline sessions are not listed |
+| `GET /sessions/devices`: sessions grouped by a device id that a cookie keeps (`DeviceActivityManager`), the device as `os`, `osVersion`, `browser` (`Chrome/120.0`), `device`, `mobile` | no grouping and no device cookie: each session carries `device: {"browser"?: {"name", "version"?}, "os"?: {"name", "version"?}, "formFactor": "desktop"\|"mobile"\|"tablet"\|"unknown"}`, detected from the `User-Agent` the browser sent when the user last signed in with the session. Sessions not started in a browser have no device |
+| `ua-parser` with the uap-core regular expressions | the `DeviceDetector` port; the built-in `ProductTokens` knows Edge, Opera, Samsung Internet, Firefox, Chrome, Chromium and Safari, and Windows, iOS, iPadOS, Android, macOS, ChromeOS and Linux. Windows 11 reports itself as 10, and iPads asking for desktop pages as macOS. Deployments plug a fuller detector in through `AccountState::with_devices` |
+| `DELETE /sessions?current=false` (`manage-account`): every session but the current one, `current=true` all of them | `DELETE /sessions`: every online session but the token's own |
+| `DELETE /sessions/{id}` (`manage-account`) | the same, for one of the user's online sessions (the token's own too); offline sessions and other users' sessions are 404 |
+| `AuthenticationManager.backchannelLogout` per session | `kc_oidc::logout::log_out_session` per session, as the admin API: the sessions and their client sessions end, and clients using back-channel logout get logout tokens after the commit. Each ended session records `logout` with the client and address of the request |
+
+- User sessions keep the `User-Agent` of the browser login that started or last reused them
+  (`UserSession::user_agent`, at most 512 characters; offline sessions copy it from the
+  online one). PostgreSQL keeps it in the session state, so no migration is needed.
+- The server now serves with the client's address (`ConnectInfo`): browser logins, the user
+  sessions they start, login events and admin events record the TCP peer. Behind a reverse
+  proxy that is the proxy; trusted `Forwarded` / `X-Forwarded-For` headers come with M21.
+
 ## Account deletion
 
 | Keycloak | keycloak-rs |
@@ -68,6 +87,7 @@ build their own pages on the API.
 
 ## Not done yet
 
-Sessions and devices, applications and consents, linked accounts and groups (planned); `manage-account-links`, `view-applications`,
-`view-consent`, `manage-consent` and `view-groups` as separate roles (`manage-account` and
-`view-profile` cover them); UMA resources and verifiable credentials (not planned).
+Applications and consents, linked accounts and groups (planned); `manage-account-links`,
+`view-applications`, `view-consent`, `manage-consent` and `view-groups` as separate roles
+(`manage-account` and `view-profile` cover them); UMA resources and verifiable credentials (not
+planned).

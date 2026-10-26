@@ -1,11 +1,14 @@
 mod credentials;
 mod profile;
+mod sessions;
 
 use crate::openapi::Api;
 use crate::vocabulary::path;
 
 pub(crate) fn api() -> Api {
-    profile::routes().merge(credentials::routes())
+    profile::routes()
+        .merge(credentials::routes())
+        .merge(sessions::routes())
 }
 
 /// The path of `segments` below the account API's base.

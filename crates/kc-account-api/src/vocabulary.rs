@@ -8,6 +8,8 @@ pub mod path {
     pub const CREDENTIALS: &str = "credentials";
     pub const CREDENTIAL: &str = "{credential}";
     pub const LABEL: &str = "label";
+    pub const SESSIONS: &str = "sessions";
+    pub const SESSION: &str = "{session}";
     pub const SEPARATOR: &str = "/";
 }
 
@@ -20,6 +22,7 @@ pub mod param {
 pub mod tag {
     pub const PROFILE: &str = "profile";
     pub const CREDENTIALS: &str = "credentials";
+    pub const SESSIONS: &str = "sessions";
 }
 
 /// What the account API's OpenAPI document says of itself and its operations.

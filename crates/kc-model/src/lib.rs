@@ -100,8 +100,8 @@ pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use secret::{MIN_PROVIDED_SECRET_CHARS, ProvidedSecret, Secret, SecretHash};
 pub use session::{
-    BrokerSession, ClientSession, Impersonation, PresentedToken, RefreshTokenState, SessionKind,
-    SignIn, UserSession,
+    BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, PresentedToken,
+    RefreshTokenState, SessionKind, SignIn, UserAgent, UserSession,
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};

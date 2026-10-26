@@ -215,6 +215,7 @@ async fn offline_session(
                 authenticated_at: online.authenticated_at,
                 assurance: online.assurance.clone(),
                 ip_address: online.ip_address,
+                user_agent: online.user_agent.clone(),
                 broker: online.broker.clone(),
                 notes: online.notes.clone(),
                 ..UserSession::new(

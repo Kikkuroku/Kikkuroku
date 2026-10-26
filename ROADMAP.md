@@ -499,7 +499,7 @@ account endpoints.
       level → `insufficient_user_authentication`
 - [x] Profile: read with attribute metadata visible to the user, update with field errors
 - [x] Credentials: list by kind, delete, set-up links via application-initiated actions
-- [ ] Sessions and devices: list (IP, parsed user agent, clients), end one or all others
+- [x] Sessions and devices: list (IP, parsed user agent, clients), end one or all others
 - [ ] Applications: clients with granted scopes, consents and offline access; revoke
 - [x] Account deletion (role-gated, step-up)
 - [ ] Tests and `docs/migration/m12-account-api.md`
@@ -776,6 +776,8 @@ Needs: M10; ideally M7–M13 in place.
       `kc-server migrate`
 - [ ] Container image: minimal, non-root, read-only file system, multi-arch, SBOM
 - [ ] Failure tests: instance kills during logins, database failover → retryable errors only
+- [ ] Client addresses behind reverse proxies: `Forwarded` / `X-Forwarded-For` honoured from
+      configured trusted proxies only (sessions, login and admin events, brute-force protection)
 - [ ] `docs/migration/m21-ha.md` (Infinispan and multi-site vs this design)
 
 ### M22 — Hardening & release 1.0
