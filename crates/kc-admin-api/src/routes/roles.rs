@@ -319,10 +319,11 @@ async fn users<O: Owner>(
         .users()
         .users_with_role(request.context(), role.id, paging.probe())
         .await?;
+    let page = paging.finish(holders, |user| {
+        UserRepresentation::of(&user, &request.realm)
+    });
     request.close().await?;
-    Ok(Json(
-        paging.finish(holders, |user| UserRepresentation::from(&user)),
-    ))
+    Ok(Json(page))
 }
 
 /// Groups of the realm and of its organizations, by name.

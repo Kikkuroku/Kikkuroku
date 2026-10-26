@@ -1,8 +1,10 @@
-use kc_core::user_profile::{AttributeChanges, FieldErrorKind, ProfileContext, ProfileTarget};
+use kc_core::user_profile::{
+    Access, AttributeChanges, FieldErrorKind, ProfileContext, ProfileTarget, UserProfile,
+};
 use kc_model::realm::{AttributeDefinition, UnmanagedAttributes, UserProfileConfig};
 use kc_model::vocabulary::attribute::{FIRST_NAME, USERNAME};
 
-use super::{attribute, changes, config_with, error, jane, login, scopes, validate};
+use super::{attribute, changes, config_with, error, jane, login, new_user, scopes, validate};
 
 fn policy(unmanaged_attributes: UnmanagedAttributes) -> UserProfileConfig {
     UserProfileConfig {
@@ -179,5 +181,56 @@ fn profile_attributes_are_never_unmanaged() {
             &changes(&[("phoneNumber", &["+48 123"])])
         ),
         Err(vec![error("phoneNumber", FieldErrorKind::UnknownAttribute)])
+    );
+}
+
+#[test]
+fn policies_decide_who_sees_unmanaged_attributes() {
+    use UnmanagedAttributes::{AdminEdit, AdminView, Disabled, Enabled};
+    let defined = attribute("badge");
+    let user = jane()
+        .with_attribute("legacy", ["old".to_owned()])
+        .with_attribute("badge", ["b-7".to_owned()]);
+    let seen = |policy_of: UnmanagedAttributes, context| {
+        let config = UserProfileConfig {
+            attributes: UserProfileConfig::default()
+                .attributes
+                .into_iter()
+                .chain([defined.clone()])
+                .collect(),
+            ..policy(policy_of)
+        };
+        let login = login();
+        UserProfile::new(&config, &login, context)
+            .unmanaged(ProfileTarget::Existing(&user))
+            .into_iter()
+            .map(|attribute| {
+                assert!(attribute.definition.multivalued);
+                (attribute.name().to_owned(), attribute.access)
+            })
+            .collect::<Vec<_>>()
+    };
+    let legacy = |access| vec![("legacy".to_owned(), access)];
+    let expected = [
+        (Disabled, ProfileContext::Account, Vec::new()),
+        (Disabled, ProfileContext::Admin, Vec::new()),
+        (Enabled, ProfileContext::Account, legacy(Access::Optional)),
+        (Enabled, ProfileContext::Admin, legacy(Access::Optional)),
+        (AdminView, ProfileContext::Account, Vec::new()),
+        (AdminView, ProfileContext::Admin, legacy(Access::ReadOnly)),
+        (AdminEdit, ProfileContext::Account, Vec::new()),
+        (AdminEdit, ProfileContext::Admin, legacy(Access::Optional)),
+    ];
+    for (policy_of, context, attributes) in expected {
+        assert_eq!(
+            seen(policy_of, context),
+            attributes,
+            "{policy_of:?} {context:?}"
+        );
+    }
+    assert_eq!(
+        UserProfile::new(&policy(Enabled), &login(), ProfileContext::Admin).unmanaged(new_user()),
+        [],
+        "new users have nothing yet"
     );
 }

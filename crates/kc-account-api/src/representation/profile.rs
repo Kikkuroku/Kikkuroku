@@ -89,24 +89,18 @@ impl AccountRepresentation {
     pub(crate) fn of(profile: &UserProfile<'_>, user: &User) -> Self {
         let target = ProfileTarget::Existing(user);
         let current = profile.current_values(target);
-        let visible: Vec<(ProfileAttribute<'_>, AttributeAccessRepresentation)> = profile
-            .attributes(target)
-            .into_iter()
-            .filter_map(|attribute| access(attribute.access).map(|access| (attribute, access)))
-            .collect();
+        let visible: Vec<(ProfileAttribute<'_>, AttributeAccessRepresentation)> =
+            shown(profile, user)
+                .into_iter()
+                .filter_map(|attribute| access(attribute.access).map(|access| (attribute, access)))
+                .collect();
         Self {
             id: user.id,
             attributes: visible
                 .iter()
                 .map(|(attribute, _)| {
                     let name = attribute.name();
-                    (
-                        name.to_owned(),
-                        current
-                            .get(name)
-                            .map(<[String]>::to_vec)
-                            .unwrap_or_default(),
-                    )
+                    (name.to_owned(), values_of(&current, user, name))
                 })
                 .collect(),
             email_verified: user.email.as_ref().is_some_and(|email| email.verified),
@@ -181,17 +175,13 @@ impl ProfileRepresentation {
     pub(crate) fn changes(self, profile: &UserProfile<'_>, user: &User) -> AttributeChanges {
         let target = ProfileTarget::Existing(user);
         let current = profile.current_values(target);
-        let profiled: Vec<ProfileAttribute<'_>> = profile
-            .attributes(target)
+        let profiled: Vec<ProfileAttribute<'_>> = shown(profile, user)
             .into_iter()
             .filter(|attribute| attribute.access != Access::Hidden)
             .collect();
         let submitted = &self.attributes;
         let kept = |attribute: &ProfileAttribute<'_>| match attribute.access {
-            Access::ReadOnly => current
-                .get(attribute.name())
-                .map(<[String]>::to_vec)
-                .unwrap_or_default(),
+            Access::ReadOnly => values_of(&current, user, attribute.name()),
             Access::Hidden | Access::Optional | Access::Required => Vec::new(),
         };
         let unprofiled = self
@@ -213,6 +203,25 @@ impl ProfileRepresentation {
     }
 }
 
+/// The attributes of the profile and those outside it the account context may see.
+fn shown<'a>(profile: &UserProfile<'a>, user: &User) -> Vec<ProfileAttribute<'a>> {
+    let target = ProfileTarget::Existing(user);
+    profile
+        .attributes(target)
+        .into_iter()
+        .chain(profile.unmanaged(target))
+        .collect()
+}
+
+/// The values of `name`: those of the profile, else those the user has outside it.
+fn values_of(current: &AttributeChanges, user: &User, name: &str) -> Vec<String> {
+    current
+        .get(name)
+        .map(<[String]>::to_vec)
+        .or_else(|| user.attributes.get(name).cloned())
+        .unwrap_or_default()
+}
+
 fn access(access: Access) -> Option<AttributeAccessRepresentation> {
     match access {
         Access::Hidden => None,
@@ -225,7 +234,9 @@ fn access(access: Access) -> Option<AttributeAccessRepresentation> {
 #[cfg(test)]
 mod tests {
     use kc_core::ProfileContext;
-    use kc_model::realm::{AttributeGroup, InputHints, UserProfileConfig, Validation};
+    use kc_model::realm::{
+        AttributeGroup, InputHints, UnmanagedAttributes, UserProfileConfig, Validation,
+    };
     use kc_model::{Realm, RealmId, StringMap, TenantContext, TenantId};
 
     use super::*;
@@ -323,5 +334,65 @@ mod tests {
             }],
             "only the groups attributes use"
         );
+    }
+
+    const NICKNAME: &str = "nickname";
+    const NICK: &str = "jj";
+
+    fn realm_with(policy: UnmanagedAttributes) -> Realm {
+        let realm = Realm::new(
+            RealmId::generate(),
+            TenantContext::new(TenantId::generate()),
+            REALM.parse().unwrap(),
+        );
+        Realm {
+            user_profile: UserProfileConfig {
+                unmanaged_attributes: policy,
+                ..realm.user_profile.clone()
+            },
+            ..realm
+        }
+    }
+
+    #[test]
+    fn unmanaged_attributes_show_only_where_the_policy_lets_users_see_them() {
+        let enabled = realm_with(UnmanagedAttributes::Enabled);
+        let user = User::new(
+            UserId::generate(),
+            enabled.context(),
+            USERNAME.parse().unwrap(),
+            chrono::Utc::now(),
+        )
+        .with_attribute(NICKNAME, [NICK.to_owned()]);
+        let profile = UserProfile::for_realm(&enabled, ProfileContext::Account);
+        let account = AccountRepresentation::of(&profile, &user);
+        assert_eq!(account.attributes[NICKNAME], [NICK]);
+        let nickname = account
+            .metadata
+            .iter()
+            .find(|attribute| attribute.name == NICKNAME)
+            .unwrap();
+        assert!(nickname.multivalued);
+        assert_eq!(nickname.access, AttributeAccessRepresentation::Optional);
+        let replaced = ProfileRepresentation {
+            attributes: account
+                .attributes
+                .into_iter()
+                .filter(|(name, _)| name != NICKNAME)
+                .collect(),
+        }
+        .changes(&profile, &user);
+        assert_eq!(
+            replaced.get(NICKNAME),
+            Some([].as_slice()),
+            "left out, it is cleared"
+        );
+
+        let admins_only = realm_with(UnmanagedAttributes::AdminEdit);
+        let hidden = AccountRepresentation::of(
+            &UserProfile::for_realm(&admins_only, ProfileContext::Account),
+            &user,
+        );
+        assert!(!hidden.attributes.contains_key(NICKNAME));
     }
 }

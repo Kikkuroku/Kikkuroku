@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use kc_core::user_profile::ValidatorRegistry;
 use kc_model::realm::{
     AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, FiniteF64,
     InputHints, InputKind, ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
 };
 use kc_model::validation::{Refusals, Refused, Validated, validated};
+use kc_model::vocabulary::attribute;
 use kc_model::{AttributeName, FieldPath, Invalid, ProviderId, Realm, ScopeName, StringMap};
 use regex::Regex;
 use schemars::JsonSchema;
@@ -13,6 +15,14 @@ use serde::{Deserialize, Serialize};
 use super::SettingsGroup;
 use crate::violation::Refusal;
 use crate::vocabulary::{field, settings};
+
+/// The attributes kept on the user itself, which take no default value.
+const ROOT_ATTRIBUTES: [&str; 4] = [
+    attribute::USERNAME,
+    attribute::EMAIL,
+    attribute::FIRST_NAME,
+    attribute::LAST_NAME,
+];
 
 /// The realm's declarative user profile. Username and e-mail are part of every profile, whether
 /// listed or not.
@@ -204,15 +214,16 @@ impl SettingsGroup for UserProfileRepresentation {
 }
 
 impl UserProfileRepresentation {
-    /// Duplicate attributes, groups nobody declared, patterns that do not compile and inputs
-    /// offering options without an `options` validation.
+    /// What makes the configuration inconsistent: see [`AttributeRepresentation::errors`] and
+    /// [`AttributeGroupRepresentation::errors`].
     fn errors(&self) -> Refusals {
         let groups: BTreeSet<&str> = self
             .groups
             .iter()
             .map(|group| group.name.as_str())
             .collect();
-        self.attributes
+        let attributes = self
+            .attributes
             .iter()
             .enumerate()
             .flat_map(|(index, attribute)| {
@@ -230,35 +241,130 @@ impl UserProfileRepresentation {
                     .map(|_| {
                         Refused::new(at(field::ATTRIBUTE_GROUP), Refusal::UnknownAttributeGroup)
                     });
-                let bad_patterns =
-                    attribute
-                        .validations
-                        .iter()
-                        .filter_map(move |validation| match validation {
-                            ValidationRepresentation::Pattern { pattern, .. } => {
-                                Regex::new(pattern).err().map(|err| {
-                                    Refused::new(
-                                        at(field::VALIDATIONS),
-                                        Invalid::Malformed {
-                                            reason: err.to_string(),
-                                        },
-                                    )
-                                })
-                            }
-                            _ => None,
-                        });
-                let without_options = (attribute.input.kind.offers_options()
-                    && !attribute.validations.iter().any(|validation| {
-                        matches!(validation, ValidationRepresentation::Options { .. })
-                    }))
-                .then(|| Refused::new(at(field::INPUT), Refusal::InputWithoutOptions));
                 duplicate
                     .into_iter()
                     .chain(unknown_group)
-                    .chain(bad_patterns)
-                    .chain(without_options)
+                    .chain(attribute.errors(at))
+            });
+        let groups = self
+            .groups
+            .iter()
+            .enumerate()
+            .filter(|(index, group)| {
+                self.groups[..*index]
+                    .iter()
+                    .any(|earlier| earlier.name == group.name)
             })
+            .map(|(index, _)| {
+                Refused::new(
+                    FieldPath::member(field::GROUPS)
+                        .index(index)
+                        .at(field::NAME),
+                    Invalid::Duplicate,
+                )
+            });
+        attributes.chain(groups).collect()
+    }
+}
+
+impl AttributeRepresentation {
+    /// What is wrong with the attribute on its own, at the members `at` names: an identity
+    /// attribute taking several values, validations that accept nothing or do not compile,
+    /// an input offering options without an `options` validation or labelling values it does
+    /// not offer, and a default value it may not have or that fails its validations.
+    fn errors(&self, at: impl Fn(&str) -> FieldPath) -> Vec<Refused> {
+        let multivalued_identity = (self.multivalued
+            && [attribute::USERNAME, attribute::EMAIL].contains(&self.name.as_str()))
+        .then(|| Refused::new(at(field::MULTIVALUED), Refusal::MultivaluedIdentity));
+        let validations = self
+            .validations
+            .iter()
+            .filter_map(|validation| validation.error(&at(field::VALIDATIONS)));
+        let offered: Option<BTreeSet<&str>> =
+            self.validations
+                .iter()
+                .find_map(|validation| match validation {
+                    ValidationRepresentation::Options { values } => {
+                        Some(values.iter().map(String::as_str).collect())
+                    }
+                    _ => None,
+                });
+        let input = match &offered {
+            None if self.input.kind.offers_options() => Some(Refusal::InputWithoutOptions),
+            Some(values)
+                if self
+                    .input
+                    .option_labels
+                    .keys()
+                    .any(|value| !values.contains(value.as_str())) =>
+            {
+                Some(Refusal::UnknownOptionLabel)
+            }
+            _ => None,
+        }
+        .map(|refusal| Refused::new(at(field::INPUT), refusal));
+        let default_value = self
+            .default_value
+            .as_deref()
+            .and_then(|value| self.default_error(value))
+            .map(|refusal| Refused::new(at(field::DEFAULT_VALUE), refusal));
+        multivalued_identity
+            .into_iter()
+            .chain(validations)
+            .chain(input)
+            .chain(default_value)
             .collect()
+    }
+
+    /// Username, e-mail, first and last name take no default; others need one that passes
+    /// their validations, custom ones aside.
+    fn default_error(&self, value: &str) -> Option<Refusal> {
+        let registry = ValidatorRegistry::new();
+        if ROOT_ATTRIBUTES.contains(&self.name.as_str()) {
+            Some(Refusal::DefaultForRootAttribute)
+        } else {
+            self.validations
+                .iter()
+                .filter(|validation| !matches!(validation, ValidationRepresentation::Custom { .. }))
+                .map(|validation| Validation::from(validation.clone()))
+                .any(|validation| !registry.rule(&validation).keeps(value))
+                .then_some(Refusal::InvalidDefaultValue)
+        }
+    }
+}
+
+impl ValidationRepresentation {
+    /// Why the validation accepts no value or its pattern does not compile, refused `at`.
+    fn error(&self, at: &FieldPath) -> Option<Refused> {
+        let inverted = |min_above_max: bool| {
+            min_above_max.then(|| Refused::new(at.clone(), Refusal::InvertedBounds))
+        };
+        match self {
+            Self::Pattern { pattern, .. } => Regex::new(pattern).err().map(|err| {
+                Refused::new(
+                    at.clone(),
+                    Invalid::Malformed {
+                        reason: err.to_string(),
+                    },
+                )
+            }),
+            Self::Length {
+                min: Some(min),
+                max: Some(max),
+            } => inverted(min > max),
+            Self::Integer {
+                min: Some(min),
+                max: Some(max),
+            } => inverted(min > max),
+            Self::Double {
+                min: Some(min),
+                max: Some(max),
+            } => inverted(min.get() > max.get()),
+            Self::Options { values } if values.is_empty() => {
+                Some(Refused::new(at.clone(), Invalid::Empty))
+            }
+            _ => None,
+        }
     }
 }
 

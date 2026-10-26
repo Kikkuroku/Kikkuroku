@@ -21,7 +21,7 @@ use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
     AdminAppointment, MembershipOptions, OrganizationMemberRepresentation,
-    OrganizationRepresentation,
+    OrganizationRepresentation, UserRepresentation,
 };
 use crate::request::{
     AdminRequest, Change, ManageOrganization, ManageOrganizationUsers, ManageOrganizations,
@@ -309,7 +309,7 @@ async fn represent_member<P>(
 ) -> Result<OrganizationMemberRepresentation, AdminError> {
     let user = users::find(request, member.user_id).await?;
     Ok(OrganizationMemberRepresentation {
-        user: (&user).into(),
+        user: UserRepresentation::of(&user, &request.realm),
         membership_type: member.membership_type.into(),
         admin: member.admin.map(Into::into),
     })

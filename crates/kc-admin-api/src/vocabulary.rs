@@ -172,6 +172,8 @@ pub mod field {
     pub const VALIDATIONS: &str = "validations";
     /// How forms ask for a user profile attribute.
     pub const INPUT: &str = "input";
+    pub const MULTIVALUED: &str = "multivalued";
+    pub const DEFAULT_VALUE: &str = "defaultValue";
     pub const EMAIL_VERIFIED: &str = "emailVerified";
     pub const REQUIRED_ACTIONS: &str = "requiredActions";
     pub const PARENT_ID: &str = "parentId";
@@ -340,6 +342,11 @@ pub mod violation {
         pub const NOT_A_REALM_GROUP: &str = "error-not-a-realm-group";
         pub const UNKNOWN_ATTRIBUTE_GROUP: &str = "error-unknown-attribute-group";
         pub const INPUT_WITHOUT_OPTIONS: &str = "error-input-without-options";
+        pub const UNKNOWN_OPTION_LABEL: &str = "error-unknown-option-label";
+        pub const INVERTED_BOUNDS: &str = "error-inverted-bounds";
+        pub const MULTIVALUED_IDENTITY: &str = "error-multivalued-identity";
+        pub const DEFAULT_FOR_ROOT_ATTRIBUTE: &str = "error-default-for-root-attribute";
+        pub const INVALID_DEFAULT_VALUE: &str = "error-invalid-default-value";
         pub const BELOW_MIN_LENGTH: &str = "error-below-min-length";
         pub const TOO_LONG_LIFESPAN: &str = "error-too-long-lifespan";
         pub const NOT_A_CURSOR: &str = "error-not-a-cursor";
@@ -399,6 +406,14 @@ pub mod violation {
         pub const UNKNOWN_ATTRIBUTE_GROUP: &str = "unknown attribute group";
         pub const INPUT_WITHOUT_OPTIONS: &str =
             "this input offers the values of an options validation, which is missing";
+        pub const UNKNOWN_OPTION_LABEL: &str =
+            "labels a value the options validation does not offer";
+        pub const INVERTED_BOUNDS: &str = "the minimum lies above the maximum";
+        pub const MULTIVALUED_IDENTITY: &str = "username and email take one value";
+        pub const DEFAULT_FOR_ROOT_ATTRIBUTE: &str =
+            "username, email, first and last name take no default value";
+        pub const INVALID_DEFAULT_VALUE: &str =
+            "the attribute's validations refuse the default value";
         pub const BELOW_MIN_LENGTH: &str = "must not be below the minimum length";
         pub const TOO_LONG_LIFESPAN: &str = "exceeds the longest allowed time";
         pub const NOT_A_CURSOR: &str = "not a cursor of this listing";
