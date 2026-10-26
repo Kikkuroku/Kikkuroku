@@ -97,6 +97,29 @@ selectors leave attributes out of the profile outside the admin context.
   `ActionContext`. Every enabled action is checked, and the due one with the lowest priority
   runs. Challenges can record events (`ActionOutcome::Challenge::events`).
 
+## Groups and input hints (M16)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| annotation `inputType` (`text`, `textarea`, `select`, `select-radiobuttons`, `html5-*`) | `AttributeDefinition::input.kind`, an `InputKind` (`text`, `textarea`, `select`, `select_radio_buttons`, `email`, `tel`, `url`, `number`, `range`, `date_time_local`, `date`, `month`, `week`, `time`) |
+| `inputTypePlaceholder`, `inputHelperTextBefore`, `inputHelperTextAfter` | `input.placeholder`, `input.helper_text_before`, `input.helper_text_after` |
+| `inputOptionLabels` | `input.option_labels`: labels by option value |
+| `inputOptionsFromValidation` (default `options`) | always the attribute's `options` validation; `select` and `select_radio_buttons` without one are refused (`error-input-without-options`) |
+| `multiselect`, `multiselect-checkboxes`, `inputTypeSize`/`Cols`/`Rows`/`Minlength`/`Maxlength`/`Min`/`Max`/`Step`/`Pattern`, `kcNumberFormat` | not yet: login forms take one value per attribute; these stay free-form `annotations` |
+| other annotations | `annotations`, passed on for themes |
+| `user-profile-commons.ftl` renders groups and input types | the login pages (registration, update profile, review profile) render every input kind, its helper texts and options, and the group's header and description above the first field of each run of a group |
+
+- **Form fields:** `FormField` carries `input` (`FieldInput`: kind, placeholder, helper texts and
+  the offered options with their labels) and its `group` (`FieldGroup`). Any renderer gets
+  them, not only the built-in theme.
+- **Texts:** placeholder, helper texts, option labels, group headers and descriptions that are
+  references (`${key}`) take the theme's or the realm's text for the key, as Keycloak does.
+- **Fallback:** a `select` without options renders as a text input.
+- **Account API:** the account representation lists each attribute's `input` (with its options)
+  and the `groups` the shown attributes use.
+- **Compatibility profile:** Keycloak's input annotations become the native `input` and back.
+  Input types without a native kind stay annotations.
+
 ## E-mail as username
 
 The username follows the e-mail address whenever the e-mail is set; a submitted username must

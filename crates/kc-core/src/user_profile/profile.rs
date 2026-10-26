@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use kc_model::realm::{
-    AttributeDefinition, Localization, LoginSettings, UserProfileConfig, Validation,
+    AttributeDefinition, AttributeGroup, Localization, LoginSettings, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{Realm, ScopeName, User};
@@ -116,6 +116,11 @@ impl<'a> UserProfile<'a> {
     #[must_use]
     pub fn with_validators(self, validators: &'a ValidatorRegistry) -> Self {
         Self { validators, ..self }
+    }
+
+    /// The attribute group `name` of the configuration.
+    pub fn group(&self, name: &str) -> Option<&'a AttributeGroup> {
+        self.config.groups.iter().find(|group| group.name == name)
     }
 
     pub const fn context(&self) -> ProfileContext {

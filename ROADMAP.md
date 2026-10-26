@@ -619,7 +619,8 @@ LDAP/AD directories.
 Needs: M8, M11, M12; M7's validation engine.
 
 **User profile**
-- [ ] Attribute groups and annotations (input types, hints) driving form rendering
+- [x] Attribute groups and annotations (input types, hints) driving form rendering *(multi-valued
+      inputs open)*
 - [x] Scope-dependent attributes and the `verify-profile` required action
 - [ ] `UnmanagedAttributes` policies enforced in admin and account APIs
 - [x] `Validator` trait for `Validation::Custom`; username homograph (IDN) check *(done in M7:

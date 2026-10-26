@@ -102,6 +102,39 @@ pub(crate) mod profile {
     pub(crate) const CONFIG_RENAMES: [(&str, &str); 2] =
         [(KEYCLOAK_ERROR_MESSAGE, ERROR_MESSAGE), (OPTIONS, VALUES)];
 
+    /// How native attributes keep their input hints.
+    pub(crate) const INPUT: &str = "input";
+    pub(crate) const KIND: &str = "kind";
+    pub(crate) const TEXT: &str = "text";
+    /// Keycloak's annotation naming the input type.
+    pub(crate) const INPUT_TYPE: &str = "inputType";
+
+    /// Keycloak's input types and the native input kinds.
+    pub(crate) const INPUT_KINDS: [(&str, &str); 14] = [
+        ("text", "text"),
+        ("textarea", "textarea"),
+        ("select", "select"),
+        ("select-radiobuttons", "select_radio_buttons"),
+        ("html5-email", "email"),
+        ("html5-tel", "tel"),
+        ("html5-url", "url"),
+        ("html5-number", "number"),
+        ("html5-range", "range"),
+        ("html5-datetime-local", "date_time_local"),
+        ("html5-date", "date"),
+        ("html5-month", "month"),
+        ("html5-week", "week"),
+        ("html5-time", "time"),
+    ];
+
+    /// Keycloak's input annotations and the members of the native input they become.
+    pub(crate) const INPUT_ANNOTATIONS: [(&str, &str); 4] = [
+        ("inputTypePlaceholder", "placeholder"),
+        ("inputHelperTextBefore", "helperTextBefore"),
+        ("inputHelperTextAfter", "helperTextAfter"),
+        ("inputOptionLabels", "optionLabels"),
+    ];
+
     /// The members of a Keycloak attribute the native profile takes as they are.
     pub(crate) const NATIVE_ATTRIBUTE_MEMBERS: [&str; 7] = [
         NAME,

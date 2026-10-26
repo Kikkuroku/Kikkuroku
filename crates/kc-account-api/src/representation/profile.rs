@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
+use kc_core::user_profile::offered_options;
 use kc_core::{Access, AttributeChanges, ProfileAttribute, ProfileTarget, UserProfile};
+use kc_model::realm::{AttributeDefinition, InputKind};
 use kc_model::{User, UserId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -15,6 +17,8 @@ pub struct AccountRepresentation {
     pub email_verified: bool,
     /// What the user may do with each attribute, in display order.
     pub metadata: Vec<AttributeMetadataRepresentation>,
+    /// The groups of the attributes in `metadata`, in the profile's order.
+    pub groups: Vec<AttributeGroupRepresentation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -25,6 +29,43 @@ pub struct AttributeMetadataRepresentation {
     pub group: Option<String>,
     pub multivalued: bool,
     pub access: AttributeAccessRepresentation,
+    /// How to ask for the value.
+    pub input: InputRepresentation,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InputRepresentation {
+    pub kind: InputKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    /// Shown above the input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helper_text_before: Option<String>,
+    /// Shown below the input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub helper_text_after: Option<String>,
+    /// The values to choose from, when `kind` offers options.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<OptionRepresentation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OptionRepresentation {
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AttributeGroupRepresentation {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_header: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_description: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -69,6 +110,7 @@ impl AccountRepresentation {
                 })
                 .collect(),
             email_verified: user.email.as_ref().is_some_and(|email| email.verified),
+            groups: groups(profile, &visible),
             metadata: visible
                 .into_iter()
                 .map(|(attribute, access)| {
@@ -79,7 +121,53 @@ impl AccountRepresentation {
                         group: definition.group.clone(),
                         multivalued: definition.multivalued,
                         access,
+                        input: InputRepresentation::of(&definition),
                     }
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The groups `visible` attributes belong to, each once, in the order of the attributes.
+fn groups(
+    profile: &UserProfile<'_>,
+    visible: &[(ProfileAttribute<'_>, AttributeAccessRepresentation)],
+) -> Vec<AttributeGroupRepresentation> {
+    visible
+        .iter()
+        .filter_map(|(attribute, _)| attribute.definition.group.as_deref())
+        .fold(Vec::new(), |names: Vec<&str>, name| {
+            if names.contains(&name) {
+                names
+            } else {
+                names.into_iter().chain([name]).collect()
+            }
+        })
+        .into_iter()
+        .filter_map(|name| profile.group(name))
+        .map(|group| AttributeGroupRepresentation {
+            name: group.name.clone(),
+            display_header: group.display_header.clone(),
+            display_description: group.display_description.clone(),
+        })
+        .collect()
+}
+
+impl InputRepresentation {
+    /// How to ask for `definition`'s value.
+    fn of(definition: &AttributeDefinition) -> Self {
+        let hints = &definition.input;
+        Self {
+            kind: hints.kind,
+            placeholder: hints.placeholder.clone(),
+            helper_text_before: hints.helper_text_before.clone(),
+            helper_text_after: hints.helper_text_after.clone(),
+            options: offered_options(definition)
+                .into_iter()
+                .map(|(value, label)| OptionRepresentation {
+                    value: value.to_owned(),
+                    label: label.map(str::to_owned),
                 })
                 .collect(),
         }
@@ -131,5 +219,109 @@ fn access(access: Access) -> Option<AttributeAccessRepresentation> {
         Access::ReadOnly => Some(AttributeAccessRepresentation::ReadOnly),
         Access::Optional => Some(AttributeAccessRepresentation::Optional),
         Access::Required => Some(AttributeAccessRepresentation::Required),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_core::ProfileContext;
+    use kc_model::realm::{AttributeGroup, InputHints, UserProfileConfig, Validation};
+    use kc_model::{Realm, RealmId, StringMap, TenantContext, TenantId};
+
+    use super::*;
+
+    const SHIRT: &str = "shirt";
+    const SHIRT_DISPLAY: &str = "Shirt size";
+    const CLOTHING: &str = "clothing";
+    const CLOTHING_HEADER: &str = "Clothing";
+    const SMALL: &str = "s";
+    const SMALL_LABEL: &str = "Small";
+    const LARGE: &str = "l";
+    const USERNAME: &str = "jane";
+    const REALM: &str = "main";
+
+    #[test]
+    fn metadata_carries_inputs_and_the_groups_in_use() {
+        let realm = Realm::new(
+            RealmId::generate(),
+            TenantContext::new(TenantId::generate()),
+            REALM.parse().unwrap(),
+        );
+        let shirt = AttributeDefinition {
+            group: Some(CLOTHING.to_owned()),
+            input: InputHints {
+                kind: InputKind::Select,
+                option_labels: [(SMALL.to_owned(), SMALL_LABEL.to_owned())].into(),
+                ..InputHints::default()
+            },
+            ..AttributeDefinition::new(SHIRT, SHIRT_DISPLAY).validated_by([Validation::Options(
+                vec![SMALL.to_owned(), LARGE.to_owned()],
+            )])
+        };
+        let config = UserProfileConfig {
+            attributes: realm
+                .user_profile
+                .attributes
+                .iter()
+                .cloned()
+                .chain([shirt])
+                .collect(),
+            groups: realm
+                .user_profile
+                .groups
+                .iter()
+                .cloned()
+                .chain([AttributeGroup {
+                    name: CLOTHING.to_owned(),
+                    display_header: Some(CLOTHING_HEADER.to_owned()),
+                    display_description: None,
+                    annotations: StringMap::new(),
+                }])
+                .collect(),
+            ..realm.user_profile.clone()
+        };
+        let realm = Realm {
+            user_profile: config,
+            ..realm
+        };
+        let user = User::new(
+            UserId::generate(),
+            realm.context(),
+            USERNAME.parse().unwrap(),
+            chrono::Utc::now(),
+        );
+        let account = AccountRepresentation::of(
+            &UserProfile::for_realm(&realm, ProfileContext::Account),
+            &user,
+        );
+
+        let shirt = account
+            .metadata
+            .iter()
+            .find(|attribute| attribute.name == SHIRT)
+            .unwrap();
+        assert_eq!(shirt.input.kind, InputKind::Select);
+        assert_eq!(
+            shirt.input.options,
+            [
+                OptionRepresentation {
+                    value: SMALL.to_owned(),
+                    label: Some(SMALL_LABEL.to_owned()),
+                },
+                OptionRepresentation {
+                    value: LARGE.to_owned(),
+                    label: None,
+                },
+            ]
+        );
+        assert_eq!(
+            account.groups,
+            [AttributeGroupRepresentation {
+                name: CLOTHING.to_owned(),
+                display_header: Some(CLOTHING_HEADER.to_owned()),
+                display_description: None,
+            }],
+            "only the groups attributes use"
+        );
     }
 }

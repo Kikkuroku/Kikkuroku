@@ -1,5 +1,5 @@
 use kc_authn::vocabulary::field;
-use kc_authn::{FormError, FormField, Message, Page};
+use kc_authn::{FieldInput, FormError, FormField, Message, Page};
 use kc_core::{FieldError, FieldErrorKind, PolicyViolation};
 use kc_model::vocabulary::attribute;
 use kc_model::{CredentialKind, Email, Locale, Realm, RealmId, StringMap, TenantContext, TenantId};
@@ -56,6 +56,8 @@ fn field(name: &str, value: Option<&str>) -> FormField {
         label: None,
         required: true,
         value: value.map(str::to_owned),
+        input: FieldInput::default(),
+        group: None,
     }
 }
 

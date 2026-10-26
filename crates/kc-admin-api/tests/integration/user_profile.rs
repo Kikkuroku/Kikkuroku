@@ -103,6 +103,12 @@ async fn broken_profile_configurations_are_rejected_with_their_paths() {
                 {"name": "username"},
                 {"name": "badge", "group": "nowhere"},
                 {"name": "code", "validations": [{"type": "pattern", "pattern": "("}]},
+                {"name": "size", "input": {"kind": "select"}},
+                {
+                    "name": "shirt",
+                    "input": {"kind": "select_radio_buttons"},
+                    "validations": [{"type": "options", "values": ["s", "m"]}],
+                },
             ]}),
         )
         .await;
@@ -112,7 +118,9 @@ async fn broken_profile_configurations_are_rejected_with_their_paths() {
         [
             "attributes[1].name",
             "attributes[2].group",
-            "attributes[3].validations"
-        ]
+            "attributes[3].validations",
+            "attributes[4].input"
+        ],
+        "a select needs the options it offers"
     );
 }

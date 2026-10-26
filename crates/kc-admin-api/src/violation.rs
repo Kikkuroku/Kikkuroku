@@ -38,6 +38,8 @@ kc_model::violations! {
         NoServiceAccount = NO_SERVICE_ACCOUNT,
         NotARealmGroup = NOT_A_REALM_GROUP,
         UnknownAttributeGroup = UNKNOWN_ATTRIBUTE_GROUP,
+        /// A user profile input offering options without an `options` validation.
+        InputWithoutOptions = INPUT_WITHOUT_OPTIONS,
         BelowMinLength = BELOW_MIN_LENGTH,
         TooLongLifespan = TOO_LONG_LIFESPAN,
         NotACursor = NOT_A_CURSOR,

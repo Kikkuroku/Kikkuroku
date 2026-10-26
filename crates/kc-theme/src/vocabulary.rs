@@ -41,6 +41,32 @@ pub mod template {
     pub const FORM_POST: &str = "form-post.html";
 }
 
+/// How user profile inputs render: controls and `input` types.
+pub mod input {
+    pub const INPUT: &str = "input";
+    pub const TEXTAREA: &str = "textarea";
+    pub const SELECT: &str = "select";
+    /// A group of radio buttons.
+    pub const RADIO: &str = "radio";
+    /// No `type` attribute, for controls other than `input`.
+    pub const NO_TYPE: &str = "";
+    pub const TEXT: &str = "text";
+    pub const EMAIL: &str = "email";
+    pub const TEL: &str = "tel";
+    pub const URL: &str = "url";
+    pub const NUMBER: &str = "number";
+    pub const RANGE: &str = "range";
+    pub const DATE_TIME_LOCAL: &str = "datetime-local";
+    pub const DATE: &str = "date";
+    pub const MONTH: &str = "month";
+    pub const WEEK: &str = "week";
+    pub const TIME: &str = "time";
+
+    /// Where a reference to a theme text starts and ends: `${key}`.
+    pub const REFERENCE_START: &str = "${";
+    pub const REFERENCE_END: &str = "}";
+}
+
 /// `autocomplete` tokens of user profile attributes on forms.
 pub mod autocomplete {
     use kc_model::vocabulary::attribute;

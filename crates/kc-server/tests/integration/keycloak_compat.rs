@@ -595,7 +595,12 @@ async fn keycloak_clients_configure_the_user_profile() {
             "name": "phoneNumber",
             "displayName": "Phone",
             "validations": {"pattern": {"pattern": "^[0-9+ ]+$", "error-message": "phone"}, "length": {"max": "20"}},
-            "annotations": {"inputType": "text"},
+            "annotations": {
+                "inputType": "html5-tel",
+                "inputTypePlaceholder": "+48 600 000 000",
+                "inputHelperTextAfter": "${phoneHelp}",
+                "themeHint": "compact",
+            },
             "permissions": {"view": ["admin", "user"], "edit": ["admin"]},
         })])
         .collect();
@@ -620,6 +625,31 @@ async fn keycloak_clients_configure_the_user_profile() {
         .unwrap();
     assert_eq!(phone["validations"]["pattern"]["error-message"], "phone");
     assert_eq!(phone["validations"]["length"]["max"], 20);
+    assert_eq!(
+        phone["annotations"],
+        json!({
+            "inputType": "html5-tel",
+            "inputTypePlaceholder": "+48 600 000 000",
+            "inputHelperTextAfter": "${phoneHelp}",
+            "themeHint": "compact",
+        }),
+        "input annotations round-trip through the native input hints"
+    );
+    let native = server
+        .call(
+            Method::GET,
+            &format!("{NATIVE}/settings/user-profile"),
+            None,
+        )
+        .await;
+    let native_phone = native.body["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|attribute| attribute["name"] == "phoneNumber")
+        .unwrap();
+    assert_eq!(native_phone["input"]["kind"], "tel");
+    assert_eq!(native_phone["annotations"], json!({"themeHint": "compact"}));
 
     let user = id_of(
         server

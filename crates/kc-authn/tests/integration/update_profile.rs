@@ -2,10 +2,13 @@ use crate::common::Fixture;
 use chrono::Utc;
 use kc_authn::level::Standing;
 use kc_authn::vocabulary::event_detail;
-use kc_authn::{ActionsResult, ActionsRun, Form, FormError, Page};
+use kc_authn::{ActionsResult, ActionsRun, FieldGroup, FieldOption, Form, FormError, Page};
 use kc_core::FieldErrorKind;
+use kc_model::realm::{
+    AttributeDefinition, AttributeGroup, InputHints, InputKind, UserProfileConfig, Validation,
+};
 use kc_model::vocabulary::{attribute, required_action};
-use kc_model::{AuthenticationSession, Email, EventKind, User, UserId};
+use kc_model::{AuthenticationSession, Email, EventKind, Realm, StringMap, User, UserId};
 use kc_storage::Store;
 
 const FIRST_NAME: &str = "Jane";
@@ -182,4 +185,91 @@ async fn addresses_other_users_have_are_refused() {
         )),
         "{errors:?}"
     );
+}
+
+const GENDER: &str = "gender";
+const GENDER_DISPLAY: &str = "Gender";
+const PERSONAL: &str = "personal";
+const PERSONAL_HEADER: &str = "Personal details";
+const FEMALE: &str = "f";
+const FEMALE_LABEL: &str = "Female";
+const MALE: &str = "m";
+
+/// `realm` with an optional gender chosen from radio buttons in the `personal` group.
+fn with_gender(realm: Realm) -> Realm {
+    let gender = AttributeDefinition {
+        group: Some(PERSONAL.to_owned()),
+        input: InputHints {
+            kind: InputKind::SelectRadioButtons,
+            option_labels: [(FEMALE.to_owned(), FEMALE_LABEL.to_owned())].into(),
+            ..InputHints::default()
+        },
+        ..AttributeDefinition::new(GENDER, GENDER_DISPLAY).validated_by([Validation::Options(
+            vec![FEMALE.to_owned(), MALE.to_owned()],
+        )])
+    };
+    Realm {
+        user_profile: UserProfileConfig {
+            attributes: realm
+                .user_profile
+                .attributes
+                .iter()
+                .cloned()
+                .chain([gender])
+                .collect(),
+            groups: realm
+                .user_profile
+                .groups
+                .iter()
+                .cloned()
+                .chain([AttributeGroup {
+                    name: PERSONAL.to_owned(),
+                    display_header: Some(PERSONAL_HEADER.to_owned()),
+                    display_description: None,
+                    annotations: StringMap::new(),
+                }])
+                .collect(),
+            ..realm.user_profile.clone()
+        },
+        ..realm
+    }
+}
+
+#[tokio::test]
+async fn profile_pages_carry_input_kinds_options_and_groups() {
+    let f = Fixture::new(with_gender).await;
+    let user = f.user(false).await;
+    let (_, fields, _) = shown(run(&f, updating(&f), &user, None).await);
+    let gender = fields
+        .iter()
+        .find(|field| field.name == GENDER)
+        .expect("the gender field");
+    assert_eq!(gender.input.kind, InputKind::SelectRadioButtons);
+    assert_eq!(
+        gender.input.options,
+        [
+            FieldOption {
+                value: FEMALE.to_owned(),
+                label: Some(FEMALE_LABEL.to_owned()),
+            },
+            FieldOption {
+                value: MALE.to_owned(),
+                label: None,
+            },
+        ]
+    );
+    assert_eq!(
+        gender.group,
+        Some(FieldGroup {
+            name: PERSONAL.to_owned(),
+            header: Some(PERSONAL_HEADER.to_owned()),
+            description: None,
+        })
+    );
+    let email = fields
+        .iter()
+        .find(|field| field.name == attribute::EMAIL)
+        .expect("the e-mail field");
+    assert_eq!(email.input, kc_authn::FieldInput::default());
+    assert_eq!(email.group, None);
 }

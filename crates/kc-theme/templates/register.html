@@ -1,13 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import field_errors, back_to_login, form_token, human_check %}
+{% from "macros.html" import field_errors, profile_fields, back_to_login, form_token, human_check %}
 {% block content %}
 <h2>{{ msg.registerTitle }}</h2>
 <form method="post" action="{{ action }}">{{ form_token() }}
-{% for field in page.attributes %}
-<label for="{{ field.name }}">{{ field.label }}</label>
-<input id="{{ field.name }}" name="{{ field.name }}" value="{{ field.value or "" }}"{% if field.autocomplete %} autocomplete="{{ field.autocomplete }}"{% endif %}{% if field.required %} required{% endif %}>
-{{ field_errors(page.errors, field.name) }}
-{% endfor %}
+{{ profile_fields(page.attributes, page.errors) }}
 <label for="password">{{ msg.password }}</label>
 <input id="password" name="password" type="password" autocomplete="new-password" required>
 {{ field_errors(page.errors, "password") }}
