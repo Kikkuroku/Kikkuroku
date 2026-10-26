@@ -9,7 +9,7 @@ use crate::error::Problem;
 use crate::request::StepUp;
 use crate::role::AccountRole;
 use crate::state::AccountState;
-use crate::vocabulary::openapi;
+use crate::vocabulary::{openapi, path};
 
 /// Account routes and their operations.
 pub(crate) type Api = kc_openapi::Api<AccountState, Requirement>;
@@ -45,7 +45,7 @@ fn problem(generator: &mut SchemaGenerator) -> Schema {
 const SPEC: Spec = Spec {
     title: openapi::TITLE,
     version: openapi::API_VERSION,
-    id_captures: &[],
+    id_captures: &[path::CREDENTIAL],
     problem,
 };
 

@@ -498,7 +498,7 @@ account endpoints.
 - [x] Step-up challenges (RFC 9470) for sensitive operations: recent authentication or minimum
       level → `insufficient_user_authentication`
 - [x] Profile: read with attribute metadata visible to the user, update with field errors
-- [ ] Credentials: list by kind, delete, set-up links via application-initiated actions
+- [x] Credentials: list by kind, delete, set-up links via application-initiated actions
 - [ ] Sessions and devices: list (IP, parsed user agent, clients), end one or all others
 - [ ] Applications: clients with granted scopes, consents and offline access; revoke
 - [x] Account deletion (role-gated, step-up)

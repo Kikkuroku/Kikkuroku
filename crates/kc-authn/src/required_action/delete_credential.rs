@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{Credential, CredentialId, EventKind};
 
-use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
+use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::Page;
@@ -17,6 +17,10 @@ pub struct DeleteCredential;
 impl RequiredActionProvider for DeleteCredential {
     fn initiated_by_applications(&self) -> bool {
         true
+    }
+
+    fn credential_action(&self) -> Option<CredentialAction> {
+        Some(CredentialAction::Removes)
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {

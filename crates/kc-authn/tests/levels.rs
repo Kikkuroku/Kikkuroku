@@ -4,11 +4,12 @@ use chrono::{TimeDelta, Utc};
 use common::{Fixture, PASSWORD, configured, credentials, otp_code, step, sub_flow};
 use kc_authn::level::{Achievement, FlowLevels, LevelGuard};
 use kc_authn::{FlowResult, Page, Run};
-use kc_model::Requirement::{Alternative, Conditional, Required};
+use kc_model::Requirement::{Alternative, Conditional, Disabled, Required};
 use kc_model::vocabulary::authenticator::{self as auth, config};
 use kc_model::{
-    Assurance, AuthenticationLevel, AuthenticationMethod, AuthenticationSession, FlowStep, Prompt,
-    RequestedLevel, SignIn, User, UserSession,
+    Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationMethod,
+    AuthenticationSession, CredentialKind, FlowStep, Prompt, RequestedLevel, SignIn, User,
+    UserSession,
 };
 
 const PASSWORD_LEVEL: AuthenticationLevel = AuthenticationLevel::new(1);
@@ -210,4 +211,33 @@ async fn flows_know_their_levels() {
             max_age: std::time::Duration::from_secs(300),
         });
     assert_eq!(levels, expected);
+}
+
+#[tokio::test]
+async fn flows_know_the_kinds_of_credentials_their_enabled_steps_check() {
+    let (f, _) = setup().await;
+    let flow = AuthenticationFlow {
+        steps: f
+            .flow
+            .steps
+            .iter()
+            .cloned()
+            .chain([
+                step(auth::WEBAUTHN, Disabled),
+                sub_flow(
+                    auth::RECOVERY_CODE_FORM,
+                    Disabled,
+                    vec![step(auth::RECOVERY_CODE_FORM, Required)],
+                ),
+            ])
+            .collect(),
+        ..f.flow.clone()
+    };
+
+    let kinds = f.engine.registry().credential_kinds(&flow);
+
+    assert_eq!(
+        kinds.into_iter().collect::<Vec<_>>(),
+        [CredentialKind::Password, CredentialKind::Otp]
+    );
 }

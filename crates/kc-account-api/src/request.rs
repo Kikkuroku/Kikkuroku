@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
 
 use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::HeaderMap;
@@ -11,8 +12,8 @@ use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, EventPublisher, effective_roles};
 use kc_model::vocabulary::account;
 use kc_model::{
-    Client, ClientIdentifier, EventId, EventKind, LoginEvent, Realm, RealmName, RoleContainer,
-    Tenant, TenantAddress, Timestamp, User,
+    AuthenticationLevel, Client, ClientIdentifier, EventId, EventKind, LoginEvent, Realm,
+    RealmName, RoleContainer, Tenant, TenantAddress, Timestamp, User, UserSession,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
@@ -57,6 +58,15 @@ pub(crate) struct ManageAccount;
 impl Permission for ManageAccount {
     const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
     const STEP_UP: StepUp = StepUp::Never;
+}
+
+/// Removing a credential.
+#[derive(Debug)]
+pub(crate) struct RemoveCredential;
+
+impl Permission for RemoveCredential {
+    const ROLES: &'static [AccountRole] = &[AccountRole::ManageAccount];
+    const STEP_UP: StepUp = StepUp::Required;
 }
 
 /// Deleting the account.
@@ -172,6 +182,30 @@ impl<P> AccountRequest<P> {
         Ok(self.tx.rollback().await?)
     }
 
+    /// Fails unless the token's session reached `level` within the realm's reauthentication
+    /// time; the challenge asks for that level, or for the realm's when it is higher.
+    pub(crate) fn require_level(&self, level: AuthenticationLevel) -> Result<(), AccountError> {
+        let realm = &self.realm;
+        let max_age = realm.account.reauthentication;
+        if holds(self.session(), level, max_age, self.now) {
+            return Ok(());
+        }
+        let wanted = realm
+            .account
+            .level
+            .as_ref()
+            .and_then(|acr| realm.acr_levels.level_of(acr))
+            .map_or(level, |required| required.max(level));
+        Err(AccountError::insufficient_authentication(
+            max_age,
+            Some(&realm.acr_levels.reaching(wanted)),
+        ))
+    }
+
+    fn session(&self) -> Option<&UserSession> {
+        self.token.session.as_ref().map(|(session, _)| session)
+    }
+
     /// An event of `kind` for the request's user, client, session and address.
     pub(crate) fn event(&self, kind: EventKind) -> LoginEvent {
         let event = LoginEvent::new(EventId::generate(), self.realm.context(), kind, self.now)
@@ -219,9 +253,10 @@ fn stepped_up(realm: &Realm, token: &ActiveToken, now: Timestamp) -> Result<(), 
         TimeDelta::from_std(max_age).is_ok_and(|max_age| now - session.authenticated_at <= max_age)
     });
     let leveled = settings.level.as_ref().is_none_or(|acr| {
-        realm.acr_levels.level_of(acr).is_some_and(|level| {
-            session.is_some_and(|session| session.assurance.levels.holds(level, max_age, now))
-        })
+        realm
+            .acr_levels
+            .level_of(acr)
+            .is_some_and(|level| holds(session, level, max_age, now))
     });
     if recent && leveled {
         Ok(())
@@ -231,6 +266,16 @@ fn stepped_up(realm: &Realm, token: &ActiveToken, now: Timestamp) -> Result<(), 
             settings.level.as_ref(),
         ))
     }
+}
+
+/// Whether `session` reached `level` at most `max_age` ago.
+fn holds(
+    session: Option<&UserSession>,
+    level: AuthenticationLevel,
+    max_age: Duration,
+    now: Timestamp,
+) -> bool {
+    session.is_some_and(|session| session.assurance.levels.holds(level, max_age, now))
 }
 
 /// The credentials of the `Authorization: Bearer` header.

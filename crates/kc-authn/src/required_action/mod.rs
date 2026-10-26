@@ -19,8 +19,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::vocabulary::{action_status, required_action};
 use kc_model::{
-    ActionStatus, Alias, AuthenticationSession, Credential, EventKind, ProviderId, Realm,
-    RequestedAction, RequiredAction, StringMap, User, UserId,
+    ActionStatus, Alias, AuthenticationSession, Credential, CredentialKind, EventKind, ProviderId,
+    Realm, RequestedAction, RequiredAction, StringMap, User, UserId,
 };
 
 pub use self::delete_account::DeleteAccount;
@@ -158,6 +158,16 @@ impl ActionOutcome {
     }
 }
 
+/// What an action does to the user's credentials, so that clients can be told which action to
+/// ask for (`kc_action`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CredentialAction {
+    /// Adds a credential of the kind, or replaces the user's one for kinds users hold one of.
+    SetsUp(CredentialKind),
+    /// Removes the credential its parameter names.
+    Removes,
+}
+
 /// Something the user has to do before the login completes.
 #[async_trait]
 pub trait RequiredActionProvider: Send + Sync {
@@ -170,6 +180,10 @@ pub trait RequiredActionProvider: Send + Sync {
     /// Whether clients may ask signed-in users to go through the action (`kc_action`).
     fn initiated_by_applications(&self) -> bool {
         false
+    }
+
+    fn credential_action(&self) -> Option<CredentialAction> {
+        None
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome>;
@@ -308,6 +322,27 @@ impl RequiredActions {
         Self {
             providers: self.providers.into_iter().chain([(id, provider)]).collect(),
         }
+    }
+
+    /// The alias clients ask for to have `action` done (`kc_action`): of the realm's `defined`
+    /// actions, the first enabled one whose provider does it and may be asked for.
+    pub fn offering<'a>(
+        &self,
+        defined: &'a [RequiredAction],
+        action: CredentialAction,
+    ) -> Option<&'a Alias> {
+        defined
+            .iter()
+            .filter(|defined| defined.enabled)
+            .find(|defined| {
+                self.providers
+                    .get(&defined.provider)
+                    .is_some_and(|provider| {
+                        provider.initiated_by_applications()
+                            && provider.credential_action() == Some(action)
+                    })
+            })
+            .map(|defined| &defined.alias)
     }
 
     /// Runs the actions pending for `user` (their own, those the flow added and those their

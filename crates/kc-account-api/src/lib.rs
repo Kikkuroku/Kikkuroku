@@ -11,6 +11,7 @@ mod request;
 mod role;
 mod routes;
 mod state;
+mod violation;
 pub mod vocabulary;
 
 use axum::Router;
