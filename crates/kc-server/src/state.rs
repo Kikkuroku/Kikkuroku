@@ -28,6 +28,7 @@ use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
 use crate::provider_http::ProviderHttp;
 use crate::smtp_tokens::HttpSmtpTokens;
+use crate::telemetry::EventCounter;
 
 /// Realms whose parsed keys are kept in memory.
 const KEY_RING_CAPACITY: u64 = 10_000;
@@ -187,12 +188,15 @@ impl AppState {
     /// The state with its event listeners rebuilt and handed to the login service.
     fn wired(self) -> Self {
         let email = EmailEventListener::new(Arc::clone(&self.oidc.emails), self.outbox.clone());
-        let events = self
-            .extensions
-            .events(EventPublisher::default().with_listener(
-                ProviderId::parse(EMAIL_LISTENER).expect("the e-mail listener's id is valid"),
-                Arc::new(email),
-            ));
+        let counter = EventCounter::new(self.config.telemetry.clone());
+        let events = self.extensions.events(
+            EventPublisher::default()
+                .with_listener_everywhere(Arc::new(counter))
+                .with_listener(
+                    ProviderId::parse(EMAIL_LISTENER).expect("the e-mail listener's id is valid"),
+                    Arc::new(email),
+                ),
+        );
         let oidc = OidcServices {
             login: self.oidc.login.clone().with_events(events.clone()),
             ..OidcServices::clone(&self.oidc)

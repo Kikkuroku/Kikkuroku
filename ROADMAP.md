@@ -426,7 +426,7 @@ are in place.
 - [ ] Metrics: storage (latency, pool, retries), cache evictions
 - [x] Metrics: token endpoint, introspection, revocation and userinfo calls as login events by
       kind and error; tokens issued per grant type
-- [ ] Metrics: browser login and admin event counters, lockouts; tenant/realm labels opt-in
+- [x] Metrics: browser login and admin event counters, lockouts; tenant/realm labels opt-in
 - [x] OpenTelemetry tracing: request spans (method, route, status, latency, tenant, realm), OTLP
       export behind the `otel` feature (`telemetry.otlp_endpoint`)
 - [ ] OpenTelemetry tracing: W3C trace context in and out (JWKS fetch, back-channel logout),

@@ -174,3 +174,39 @@ async fn admin_representation_is_kept_only_when_configured() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].representation, None);
 }
+
+#[tokio::test]
+async fn listeners_of_every_realm_receive_what_no_listener_is_named_for() {
+    let store = MemoryStore::new();
+    let (tenant, realm) = realm_with(&store, EventSettings::default()).await;
+    let (sender, mut received) = unbounded_channel();
+    let publisher = EventPublisher::default().with_listener_everywhere(Arc::new(Recorder(sender)));
+
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let login = LoginEvent::new(
+        EventId::generate(),
+        realm.context(),
+        EventKind::Logout,
+        at(),
+    );
+    let logged = publisher
+        .record_login(tx.as_ref(), &realm, login)
+        .await
+        .unwrap();
+    let administered = publisher
+        .record_admin(tx.as_ref(), &realm, admin_event(&realm))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    logged.send().await;
+    administered.send().await;
+
+    assert_eq!(
+        received.recv().await,
+        Some(Received::Login(EventKind::Logout))
+    );
+    assert!(matches!(
+        received.recv().await,
+        Some(Received::Admin(AdminOperation::Create, _))
+    ));
+}
