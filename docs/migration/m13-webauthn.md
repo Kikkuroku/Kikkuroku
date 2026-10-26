@@ -39,7 +39,8 @@ inline, not in `spawn_blocking`.
 | User handle: the user id string | the 16 bytes of the user id (`webauthn::user_handle`); a passkey assertion names its user through it |
 | `rpId` from the realm policy, else the request host; `extraOrigins` | `relying_party_id`, else the host of the realm's issuer URL (`LoginRequest::issuer`); origins: the issuer's origin and `extra_origins` |
 | `MaliciousCounterValueException` fails the login | `WebAuthnPolicy::sign_count_regression`: `Reject` (default) or `Accept`; both log the regression. Counters that stay at zero on both sides mean "no counter" |
-| `avoidSameAuthenticatorRegister` | same (`excludeCredentials` with all of the user's WebAuthn credentials); registering a credential id the user already has is refused in any case |
+| `avoidSameAuthenticatorRegister` | same (`excludeCredentials` with all of the user's WebAuthn credentials) |
+| Registration does not look at other users' credentials (`excludeCredentials` lists the user's own) | refused, as WebAuthn section 7.1 recommends: credential ids are unique within a realm. Storage enforces it (`CredentialRepository`: `Duplicate` on create or update, `find_webauthn` looks a security key or passkey up by its id; PostgreSQL keeps the id in the `webauthn_id` column under a unique index), and registration answers `webauthn-error-api-invalid-state` |
 | `acceptableAaguids` | same; an allow-list also refuses `none` attestations (an AAGUID without attestation is self-asserted), as Keycloak 26.8 does |
 | `userVerificationRequirement`, `residentKey`, `authenticatorAttachment`, `attestationConveyancePreference`, `createTimeout`, `signatureAlgorithms` | sent in the options; `Required` user verification is also checked in the authenticator data; the algorithm of a new credential must be in the policy (an empty list means ES256 and RS256) |
 | `ConditionalCredentialAuthenticator` checks the credential types *used* in the flow (`AUTHN_CREDENTIALS` note) | same, from `FlowProgress::verified`, filled by `Outcome::Verified { kind }`. M7 looked at the credentials the user *has*, which let users who own a passkey skip the second factor after a password login |
@@ -82,8 +83,6 @@ inline, not in `spawn_blocking`.
 
 ## Not ported yet
 
-- A storage lookup by credential id: passkeys find their user through the user handle, so
-  credential ids are unique per user, not per realm.
 - Attestation trust: no trust anchors or FIDO metadata service; certificate chains are checked
   for the statement signature only. TPM, Android Key, Android SafetyNet and Apple attestations
   are refused.

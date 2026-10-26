@@ -63,6 +63,17 @@ impl Credential {
     pub const fn kind(&self) -> CredentialKind {
         self.data.kind()
     }
+
+    /// The WebAuthn credential id of a security key or passkey.
+    pub fn webauthn_id(&self) -> Option<&str> {
+        match &self.data {
+            CredentialData::WebAuthn(authenticator) => Some(&authenticator.credential_id),
+            CredentialData::Password(_)
+            | CredentialData::Otp(_)
+            | CredentialData::RecoveryCodes(_)
+            | CredentialData::PasswordHistory(_) => None,
+        }
+    }
 }
 
 impl_realm_scoped!(Credential => Credential);

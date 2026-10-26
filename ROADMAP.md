@@ -32,7 +32,7 @@ server-rendered pages in M7.
 | `kc-core` | Effective roles, realm blueprint, tenant provisioning | M1 ✅ |
 | `kc-storage-postgres` | `sqlx` backend with RLS | M2 ✅ |
 | `kc-cache` | Tenant-aware read-through cache | M2 ✅ |
-| `kc-crypto` | Keys, JOSE, password hashing, OTP, recovery codes, WebAuthn ceremonies | M3 ✅, M13 |
+| `kc-crypto` | Keys, JOSE, password hashing, OTP, recovery codes, WebAuthn ceremonies | M3 ✅, M13 ✅ |
 | `kc-server` | Config, request context, tenant resolution, `axum` server | M4 ✅ |
 | `kc-model` / `kc-storage` / `kc-core` | Sessions, single-use entries, login failures, brute force, events (no separate crates) | M5 ✅ |
 | `kc-oidc` | OAuth 2.1 / OIDC: scopes, claims, tokens, client authentication, grants, endpoints | M6 ✅ |
@@ -511,9 +511,9 @@ Needs: M7; M12 for credential management.
 
 - [x] WebAuthn implementation (decision 12) behind a port; policy from `WebAuthnPolicy`
       (attestation, user verification, AAGUID allow-list, algorithms)
-- [ ] `WebAuthnCredential` fields for sign count, transports, backup state; lookup by credential
-      id (contract, testkit, backends) *(fields done; passkeys find their user by the user
-      handle, a storage lookup by credential id is open)*
+- [x] `WebAuthnCredential` fields for sign count, transports, backup state; lookup by credential
+      id (contract, testkit, backends) *(credential ids are unique per realm; passkeys still
+      find their user by the user handle)*
 - [x] Registration: `webauthn-register` and `webauthn-register-passwordless` required actions,
       challenge in the authentication session
 - [x] Authentication: `webauthn-authenticator` (second factor) and `webauthn-passwordless`

@@ -11,7 +11,8 @@ use crate::error::OpResult;
 use crate::rows::{ensure, id, json, next_version, signed, touched, unsigned, uuid, value};
 use crate::schema::Credentials;
 use crate::sql::{
-    Fields, Run, by_id, col, insert, json as to_json, matching, scope_fields, select, update,
+    Fields, Run, by_id, col, insert, json as to_json, matching, scope_fields, scoped, select,
+    update,
 };
 use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
@@ -45,6 +46,10 @@ fn credential(row: &PgRow) -> OpResult<Credential> {
 fn fields(credential: &Credential) -> OpResult<Fields<Credentials>> {
     Ok(vec![
         (Credentials::Kind, Expr::val(to_json(&credential.kind())?)),
+        (
+            Credentials::WebauthnId,
+            Expr::val(credential.webauthn_id().map(str::to_owned)),
+        ),
         (Credentials::Label, Expr::val(credential.label.clone())),
         (Credentials::Data, Expr::val(to_json(&credential.data)?)),
     ])
@@ -85,6 +90,25 @@ impl CredentialRepository for PgTenantTransaction {
             KIND,
             select(&COLUMNS)
                 .cond_where(by_id::<Credentials>(scope, uuid(id)))
+                .to_owned(),
+            credential,
+        )
+        .await
+    }
+
+    async fn find_webauthn(
+        &self,
+        realm: RealmContext,
+        credential_id: &str,
+    ) -> StorageResult<Option<Credential>> {
+        let scope = self.scope(realm, KIND)?;
+        self.find_one(
+            KIND,
+            select(&COLUMNS)
+                .cond_where(
+                    scoped::<Credentials>(scope)
+                        .add(col(Credentials::WebauthnId).eq(credential_id)),
+                )
                 .to_owned(),
             credential,
         )

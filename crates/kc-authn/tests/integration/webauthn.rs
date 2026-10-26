@@ -1,4 +1,5 @@
 use crate::common::{Fixture, ORIGIN, PASSWORD, credentials, step};
+use chrono::Utc;
 use kc_authn::vocabulary::{TRANSPORTS_SEPARATOR, field};
 use kc_authn::{ActionsResult, FlowResult, Form, Message, Page, Run};
 use kc_crypto::base64url;
@@ -8,8 +9,8 @@ use kc_model::Requirement::Required;
 use kc_model::realm::{CredentialPolicies, SignCountRegression, WebAuthnPolicy};
 use kc_model::vocabulary::{authenticator as auth, required_action};
 use kc_model::{
-    Alias, AuthenticationSession, BackupState, CredentialData, CredentialKind, Realm, User,
-    WebAuthnCredential,
+    Alias, AuthenticationSession, BackupState, CredentialData, CredentialKind, Realm, User, UserId,
+    Username, WebAuthnCredential,
 };
 use kc_storage::Store;
 use serde_json::Value;
@@ -17,6 +18,7 @@ use serde_json::Value;
 const LABEL: &str = "Office key";
 const ALLOW_CREDENTIALS: &str = "allowCredentials";
 const ID: &str = "id";
+const MAX: &str = "max";
 
 fn attestation_form(response: &AttestationResponse) -> Form {
     let transports = response
@@ -462,4 +464,54 @@ async fn registration_rejects_duplicates_and_reports_browser_errors() {
         }
     ));
     assert_eq!(webauthn_credentials(&f, &user).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_key_another_user_registered_is_refused() {
+    let f = Fixture::new(|realm| realm).await;
+    let jane = f.user(false).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let max = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            f.realm.context(),
+            Username::parse(MAX).unwrap(),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let authenticator = SoftwareAuthenticator::new();
+    register(
+        &f,
+        &jane,
+        required_action::WEBAUTHN_REGISTER,
+        &authenticator,
+    )
+    .await;
+
+    let (session, page) = challenge(
+        f.actions(
+            pending(required_action::WEBAUTHN_REGISTER, f.session(&[])),
+            max.clone(),
+            None,
+        )
+        .await,
+    );
+    let Page::RegisterSecurityKey { options, .. } = page else {
+        panic!("the registration page was expected");
+    };
+    let form = attestation_form(&authenticator.register(&options, ORIGIN));
+    let (_, refused) = challenge(f.actions(session, max.clone(), Some(form)).await);
+
+    assert!(matches!(
+        refused,
+        Page::RegisterSecurityKey {
+            message: Some(Message::WebAuthnAlreadyRegistered),
+            ..
+        }
+    ));
+    assert_eq!(webauthn_credentials(&f, &max).await.len(), 0);
+    assert_eq!(webauthn_credentials(&f, &jane).await.len(), 1);
 }
