@@ -4,13 +4,13 @@ use axum::Json;
 use axum::http::StatusCode;
 use futures::{TryStreamExt, stream};
 use kc_model::{
-    AdminResource, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind, Timestamp,
-    User, UserId, UserSession, UserSessionId,
+    AdminResource, Client, ClientId, ClientIdentifier, ClientScopeId, ScopeName, SessionKind,
+    Timestamp, User, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::{
-    BackchannelDelivery, BackchannelNotifier, BackchannelReport, SessionScope, log_out_session,
-    log_out_user, notify_backchannel,
+    BackchannelDelivery, BackchannelNotifier, BackchannelReport, SessionScope, log_out_client,
+    log_out_session, log_out_user, notify_backchannel,
 };
 use kc_oidc::{Issuer, MapperRegistry};
 use kc_storage::{Position, SessionQuery};
@@ -71,9 +71,11 @@ struct SessionFilter {
 type SessionCursor = (Timestamp, UserSessionId);
 
 /// The sessions an admin ends.
-enum Target {
+enum Target<'a> {
     Session(UserSessionId),
     User(UserId, SessionScope),
+    /// A client's part of the user's sessions.
+    Client(UserId, &'a Client, SessionScope),
 }
 
 pub(super) fn routes() -> Api {
@@ -251,7 +253,7 @@ async fn end_session(
 /// clients to tell, signed by the realm.
 async fn end<P>(
     request: &AdminRequest<P>,
-    target: Target,
+    target: Target<'_>,
 ) -> Result<Vec<BackchannelDelivery>, AdminError> {
     let keys = request
         .state
@@ -273,6 +275,9 @@ async fn end<P>(
     let logged_out = match target {
         Target::Session(session) => log_out_session(&ctx, session).await?,
         Target::User(user, scope) => log_out_user(&ctx, user, scope).await?,
+        Target::Client(user, client, scope) => {
+            log_out_client(&ctx, user, client, scope).await?.logged_out
+        }
     };
     Ok(logged_out.backchannel_deliveries(&ctx.issuer, &request.realm)?)
 }
@@ -343,7 +348,18 @@ async fn revoke_consent(
     {
         return Err(AdminError::not_found());
     }
-    revoke_offline_access(&request, user.id, path.client).await?;
+    if let Some(client) = request
+        .tx
+        .clients()
+        .get(request.context(), path.client)
+        .await?
+    {
+        end(
+            &request,
+            Target::Client(user.id, &client, SessionScope::Offline),
+        )
+        .await?;
+    }
     let (user_id, client_id) = (user.id.to_string(), path.client.to_string());
     let change = Change::delete(
         AdminResource::User,
@@ -351,38 +367,4 @@ async fn revoke_consent(
     );
     request.commit([change]).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-async fn revoke_offline_access<P>(
-    request: &AdminRequest<P>,
-    user: UserId,
-    client: ClientId,
-) -> Result<(), AdminError> {
-    let realm = request.context();
-    let offline: Vec<UserSession> = request
-        .tx
-        .user_sessions()
-        .list_for_user(realm, user, request.now)
-        .await?
-        .into_iter()
-        .filter(|session| session.kind == SessionKind::Offline)
-        .collect();
-    stream::iter(offline.into_iter().map(Ok))
-        .try_for_each(|session| async move {
-            request
-                .tx
-                .client_sessions()
-                .delete(realm, session.id, client)
-                .await?;
-            let remaining = request
-                .tx
-                .client_sessions()
-                .list_for_session(realm, session.id, request.now)
-                .await?;
-            if remaining.is_empty() {
-                request.tx.user_sessions().delete(realm, session.id).await?;
-            }
-            Ok::<_, AdminError>(())
-        })
-        .await
 }

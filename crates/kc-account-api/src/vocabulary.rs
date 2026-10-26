@@ -10,6 +10,10 @@ pub mod path {
     pub const LABEL: &str = "label";
     pub const SESSIONS: &str = "sessions";
     pub const SESSION: &str = "{session}";
+    pub const APPLICATIONS: &str = "applications";
+    /// An application by its client id.
+    pub const APPLICATION: &str = "{client}";
+    pub const CONSENT: &str = "consent";
     pub const SEPARATOR: &str = "/";
 }
 
@@ -23,6 +27,7 @@ pub mod tag {
     pub const PROFILE: &str = "profile";
     pub const CREDENTIALS: &str = "credentials";
     pub const SESSIONS: &str = "sessions";
+    pub const APPLICATIONS: &str = "applications";
 }
 
 /// What the account API's OpenAPI document says of itself and its operations.
@@ -61,6 +66,8 @@ pub mod event_detail {
     /// [`EVENT_DETAIL_LIST_SEPARATOR`](super::EVENT_DETAIL_LIST_SEPARATOR).
     pub const UPDATED_ATTRIBUTES: &str = "updated_attributes";
     pub const USERNAME: &str = "username";
+    /// The client whose access the user revoked.
+    pub const REVOKED_CLIENT: &str = "revoked_client";
     pub use kc_authn::vocabulary::event_detail::{
         CREDENTIAL_ID, CREDENTIAL_LABEL, CREDENTIAL_TYPE,
     };

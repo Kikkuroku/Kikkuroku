@@ -500,7 +500,7 @@ account endpoints.
 - [x] Profile: read with attribute metadata visible to the user, update with field errors
 - [x] Credentials: list by kind, delete, set-up links via application-initiated actions
 - [x] Sessions and devices: list (IP, parsed user agent, clients), end one or all others
-- [ ] Applications: clients with granted scopes, consents and offline access; revoke
+- [x] Applications: clients with granted scopes, consents and offline access; revoke
 - [x] Account deletion (role-gated, step-up)
 - [ ] Tests and `docs/migration/m12-account-api.md`
 

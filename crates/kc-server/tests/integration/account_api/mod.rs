@@ -1,5 +1,6 @@
 //! The account API over HTTP, with tokens from browser logins.
 
+mod applications;
 mod credentials;
 mod deletion;
 mod profile;

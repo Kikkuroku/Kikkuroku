@@ -11,7 +11,9 @@ pub use self::backchannel::{
 };
 pub use self::frontchannel::FrontchannelTarget;
 pub use self::request::{IdTokenHint, LogoutDecision, LogoutRequest, PostLogoutRedirect};
-pub use self::session::{LoggedOut, SessionScope, log_out_session, log_out_user};
+pub use self::session::{
+    ClientLoggedOut, LoggedOut, SessionScope, log_out_client, log_out_session, log_out_user,
+};
 
 /// `url` with `pairs` appended to its query.
 fn with_query(url: &Url, pairs: &[(&str, &str)]) -> Url {

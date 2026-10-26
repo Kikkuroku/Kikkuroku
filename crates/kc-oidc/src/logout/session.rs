@@ -11,6 +11,8 @@ use crate::error::OAuthResult;
 pub enum SessionScope {
     /// Online sessions; offline sessions keep backing offline tokens.
     Online,
+    /// Offline sessions; the user stays signed in.
+    Offline,
     /// Online and offline sessions.
     All,
 }
@@ -64,6 +66,72 @@ pub async fn log_out_user(
     .await
 }
 
+/// What ending one client's part of a user's sessions did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ClientLoggedOut {
+    /// The sessions the client had a part in.
+    pub parts: Vec<UserSessionId>,
+    /// The sessions left without clients, which ended too, and the client to tell about each
+    /// part it lost.
+    pub logged_out: LoggedOut,
+}
+
+/// Ends `client`'s part of the user's sessions in `scope`, e.g. when the user revokes its
+/// access; a session left without clients ends too. The client is to be told after the
+/// transaction committed.
+pub async fn log_out_client(
+    ctx: &EndpointContext<'_>,
+    user: UserId,
+    client: &Client,
+    scope: SessionScope,
+) -> OAuthResult<ClientLoggedOut> {
+    let tx = ctx.tx;
+    let realm = ctx.realm.context();
+    let now = ctx.issuer.now;
+    let sessions = tx.user_sessions().list_for_user(realm, user, now).await?;
+    stream::iter(
+        sessions
+            .into_iter()
+            .filter(|session| scope.includes(session.kind)),
+    )
+    .then(|session| async move {
+        if !tx
+            .client_sessions()
+            .delete(realm, session.id, client.id)
+            .await?
+        {
+            return Ok(ClientLoggedOut::default());
+        }
+        let emptied = tx
+            .client_sessions()
+            .list_for_session(realm, session.id, now)
+            .await?
+            .is_empty();
+        if emptied {
+            tx.user_sessions().delete(realm, session.id).await?;
+        }
+        Ok(ClientLoggedOut {
+            parts: vec![session.id],
+            logged_out: LoggedOut {
+                backchannel: BackchannelTarget::of(client, &session)
+                    .into_iter()
+                    .collect(),
+                frontchannel: FrontchannelTarget::of(client, &session)
+                    .into_iter()
+                    .collect(),
+                sessions: if emptied { vec![session] } else { Vec::new() },
+            },
+        })
+    })
+    .try_fold(ClientLoggedOut::default(), |all, one| async move {
+        Ok(ClientLoggedOut {
+            parts: all.parts.into_iter().chain(one.parts).collect(),
+            logged_out: all.logged_out.and(one.logged_out),
+        })
+    })
+    .await
+}
+
 async fn end(ctx: &EndpointContext<'_>, session: UserSession) -> OAuthResult<LoggedOut> {
     let tx = ctx.tx;
     let realm = ctx.realm.context();
@@ -86,7 +154,9 @@ impl SessionScope {
     fn includes(self, kind: SessionKind) -> bool {
         matches!(
             (self, kind),
-            (Self::All, _) | (Self::Online, SessionKind::Online)
+            (Self::All, _)
+                | (Self::Online, SessionKind::Online)
+                | (Self::Offline, SessionKind::Offline)
         )
     }
 }

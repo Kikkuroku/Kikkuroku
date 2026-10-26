@@ -1,7 +1,12 @@
+mod application;
 mod credential;
 mod profile;
 mod session;
 
+pub(crate) use self::application::Usage;
+pub use self::application::{
+    ApplicationRepresentation, ConsentRepresentation, ConsentScopeRepresentation,
+};
 pub(crate) use self::credential::Offers;
 pub use self::credential::{
     CredentialKindRepresentation, CredentialLabel, CredentialRepresentation,
