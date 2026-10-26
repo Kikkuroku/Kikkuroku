@@ -79,6 +79,17 @@ build their own pages on the API.
   sessions they start, login events and admin events record the TCP peer. Behind a reverse
   proxy that is the proxy; trusted `Forwarded` / `X-Forwarded-For` headers come with M21.
 
+## Applications and consents
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `GET /applications?name=` (`manage-account` or `view-applications`): clients of online sessions (`inUse`), offline sessions (`offlineAccess`), consents, and clients marked `alwaysDisplayInConsole`; bearer-only clients left out | `GET /realms/{realm}/account/v1/applications` (`view-profile` or `manage-account`): clients with a part in the user's online or offline sessions or with a consent of the user, by client id: `{"clientId", "name"?, "description"?, "url"?, "consentRequired", "inUse", "offlineAccess", "consent"?: {"grantedScopes": [{"id", "name", "displayText"?}], "grantedAt", "updatedAt"}}`. No name filter, no always-displayed clients |
+| `rootUrl`, `baseUrl`, `effectiveUrl` (base resolved against root); `logoUri`, `policyUri`, `tosUri` with a consent | `url`: the home URL, else the root URL. Clients have no logo, policy or terms URLs yet |
+| Consented scopes as `name` (the consent screen text, else the name) and `displayText` (the text, localized, with the scope's parameter) | `name` is the scope's name; `displayText` the consent page's text (`ShownAs`), else the scope's description; not localized, no parameterized scopes |
+| `DELETE /applications/{clientId}/consent` (`manage-account` or `manage-consent`): `revokeConsentToClient` removes the consent and the client's offline tokens; `revoke_grant` with `revoked_client`; unknown client 404 | the same through `kc_oidc::logout::log_out_client` (`SessionScope::Offline`), shared with the admin API's consent revocation: the client's part of the user's offline sessions ends, and offline sessions left without clients end |
+| `DELETE /applications/{clientId}/sessions` (`manage-account`): the client's part of every online and offline session, back-channel logout, empty user sessions removed, `logout` with `revoked_client` per session; unknown client 204 against enumeration | the same through `log_out_client` (`SessionScope::All`); clients using back-channel logout are told after the commit |
+| `POST`/`PUT /applications/{clientId}/consent`: grant or change a consent | not ported: consent is given on the login's consent page |
+
 ## Account deletion
 
 | Keycloak | keycloak-rs |
@@ -87,7 +98,6 @@ build their own pages on the API.
 
 ## Not done yet
 
-Applications and consents, linked accounts and groups (planned); `manage-account-links`,
-`view-applications`, `view-consent`, `manage-consent` and `view-groups` as separate roles
-(`manage-account` and `view-profile` cover them); UMA resources and verifiable credentials (not
-planned).
+Linked accounts and groups (planned); `manage-account-links`, `view-applications`,
+`view-consent`, `manage-consent` and `view-groups` as separate roles (`manage-account` and
+`view-profile` cover them); UMA resources and verifiable credentials (not planned).
