@@ -1,10 +1,12 @@
+use std::collections::BTreeSet;
+
 use kc_model::GroupsClaim;
 use kc_model::vocabulary::separator;
 use serde_json::Value;
 
 use crate::claims::mapped::MappedToken;
 use crate::claims::mapper::ClaimMapper;
-use crate::claims::subject::TokenSubject;
+use crate::claims::subject::{SubjectData, TokenSubject};
 
 impl ClaimMapper for GroupsClaim {
     fn map(&self, token: MappedToken, subject: &TokenSubject) -> MappedToken {
@@ -28,5 +30,9 @@ impl ClaimMapper for GroupsClaim {
         } else {
             token.with_claim(&self.claim, Value::Array(groups), true)
         }
+    }
+
+    fn needs(&self) -> BTreeSet<SubjectData> {
+        BTreeSet::from([SubjectData::Groups])
     }
 }

@@ -46,6 +46,7 @@ pub(crate) async fn load_subject(
     let grant = ctx
         .registry
         .map_roles(mappers.iter().copied(), RoleGrant::new(granted));
+    let needs = ctx.registry.needs(mappers.iter().copied());
     Ok(TokenSubject::load(
         ctx.tx,
         realm,
@@ -56,6 +57,7 @@ pub(crate) async fn load_subject(
             acr,
             grant: &grant,
             mappers,
+            needs: &needs,
             organizations,
         },
     )

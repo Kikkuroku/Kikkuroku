@@ -9,7 +9,7 @@
 | `jsonType.label` | `ClaimType` (`String`, `Long`, `Int`, `Boolean`, `Json`); values that do not convert are left out |
 | `TokenManager.getRequestedClientScopes` | `GrantedScopes::grant` (defaults + requested optional scopes; unknown scopes are `invalid_scope`) |
 | `TokenManager.getAccess` | `granted_roles` (full scope, or the intersection with the expanded scope mappings) |
-| `ProtocolMapper` SPI | `ClaimMapper` / `RoleMapper` traits implemented by every built-in mapping; `CustomMapper` + `MapperRegistry` for extensions |
+| `ProtocolMapper` SPI | `ClaimMapper` / `RoleMapper` traits implemented by every built-in mapping; `CustomMapper` + `MapperRegistry` for extensions. A token's subject loads groups, organizations and the groups and roles in them only when a mapper declares it reads them (`needs`, also for custom mappers); Keycloak mappers read the models lazily |
 | `OAuth2GrantType` SPI | `Grant` trait; `TokenEndpoint` is a registry of grants |
 | `ClientAuthenticator` SPI | `CredentialCheck` trait, implemented for public clients, `ClientSecret` and `JwksSource` |
 | `OAuthErrorException` with free-text descriptions | `OAuthError` from a typed `Reason`, which determines the error code and description |

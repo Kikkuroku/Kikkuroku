@@ -17,8 +17,8 @@ pub mod vocabulary;
 pub use access::granted_roles;
 pub use claims::{
     ClaimMapper, Claims, CustomMapper, GrantedRole, MappedToken, MapperRegistry, RoleGrant,
-    RoleMapper, RoleOwner, SubjectOrganization, SubjectRequest, TokenSubject, allowed_origins,
-    claim_value, coerce, with_claim,
+    RoleMapper, RoleOwner, SubjectData, SubjectOrganization, SubjectRequest, TokenSubject,
+    allowed_origins, claim_value, coerce, with_claim,
 };
 pub use error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 pub use issue::{Issuance, Issuer, Signed, TokenResponse};
