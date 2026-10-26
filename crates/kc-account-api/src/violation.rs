@@ -8,5 +8,9 @@ kc_model::violations! {
     pub enum Refusal {
         MissingCredentialLabel = MISSING_CREDENTIAL_LABEL,
         CredentialLabelTooLong { max: usize } = CREDENTIAL_LABEL_TOO_LONG,
+        /// The provider of an organization the user is a managed member of.
+        BoundToOrganization = BOUND_TO_ORGANIZATION,
+        /// Unlinking would leave the user without a way to sign in.
+        LastSignInMethod = LAST_SIGN_IN_METHOD,
     }
 }

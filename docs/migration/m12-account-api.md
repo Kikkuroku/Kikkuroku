@@ -91,6 +91,15 @@ build their own pages on the API.
 | `DELETE /applications/{clientId}/sessions` (`manage-account`): the client's part of every online and offline session, back-channel logout, empty user sessions removed, `logout` with `revoked_client` per session; unknown client 204 against enumeration | the same through `log_out_client` (`SessionScope::All`); clients using back-channel logout are told after the commit |
 | `POST`/`PUT /applications/{clientId}/consent`: grant or change a consent | not ported: consent is given on the login's consent page |
 
+## Linked accounts
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `GET /linked-accounts?linked=&search=&first=&max=` (`LinkedAccountRepresentation`: `connected`, `social`, `providerAlias`, `providerName`, `displayName`, `guiOrder`, `linkedUsername`); providers shown by `showInAccountConsole` (`ALWAYS`, `WHEN_LINKED`, `NEVER`) | `GET /realms/{realm}/account/v1/linked-accounts` (`view-profile` or `manage-account`): `{"provider", "displayName"?, "linked", "username"?, "linkAction"?}`, the enabled providers the user is linked to, then those they may link to, by alias. Without a separate account console setting, the login visibility decides: `shown` and `link_only` providers may be linked, `hidden` ones are listed only when linked. No filters or paging |
+| Unlinked providers bound to an organization, and every unlinked provider for users whose organization signs them in (home broker), are not offered | the same: providers some organization links are not offered, and managed members of an organization with providers are offered none |
+| `GET /linked-accounts/{alias}?redirectUri=` builds a client-initiated link URL (deprecated for `idp_link`) | not ported: unlinked providers carry `linkAction`, the `kc_action` the client sends (`idp-link:{alias}`, when the realm lets applications ask for the `idp-link` action) |
+| `DELETE /linked-accounts/{alias}` (`manage-account`): 400 when not linked, when the provider is the organization's home broker (`federatedIdentityBoundOrganization`), or when it is the last link of a user without a password or federation (`federatedIdentityRemovingLastProviderMessage`); `remove_federated_identity` with `identity_provider` and `identity_provider_identity` | `DELETE /linked-accounts/{provider}` (`manage-account`): 404 when not linked; 409 with the same message keys when an organization the user is a managed member of links the provider, or when the user would have no password, passkey or other link left to sign in with; `remove_federated_identity` with the same details. Sessions brokered through the provider stay, as in Keycloak |
+
 ## Account deletion
 
 | Keycloak | keycloak-rs |
@@ -114,6 +123,6 @@ build their own pages on the API.
 
 ## Not done yet
 
-Linked accounts and groups (planned); `manage-account-links`, `view-applications`,
+Groups (planned); `manage-account-links`, `view-applications`,
 `view-consent`, `manage-consent` and `view-groups` as separate roles (`manage-account` and
 `view-profile` cover them); UMA resources and verifiable credentials (not planned).

@@ -14,6 +14,9 @@ pub mod path {
     /// An application by its client id.
     pub const APPLICATION: &str = "{client}";
     pub const CONSENT: &str = "consent";
+    pub const LINKED_ACCOUNTS: &str = "linked-accounts";
+    /// An identity provider by its alias.
+    pub const PROVIDER: &str = "{provider}";
     pub const SEPARATOR: &str = "/";
 }
 
@@ -28,6 +31,7 @@ pub mod tag {
     pub const CREDENTIALS: &str = "credentials";
     pub const SESSIONS: &str = "sessions";
     pub const APPLICATIONS: &str = "applications";
+    pub const LINKED_ACCOUNTS: &str = "linked accounts";
 }
 
 /// What the account API's OpenAPI document says of itself and its operations.
@@ -68,6 +72,9 @@ pub mod event_detail {
     pub const USERNAME: &str = "username";
     /// The client whose access the user revoked.
     pub const REVOKED_CLIENT: &str = "revoked_client";
+    pub const IDENTITY_PROVIDER: &str = "identity_provider";
+    /// The user's name at the identity provider.
+    pub const IDENTITY_PROVIDER_IDENTITY: &str = "identity_provider_identity";
     pub use kc_authn::vocabulary::event_detail::{
         CREDENTIAL_ID, CREDENTIAL_LABEL, CREDENTIAL_TYPE,
     };
@@ -78,11 +85,17 @@ pub mod violation {
     pub mod key {
         pub const MISSING_CREDENTIAL_LABEL: &str = "missingCredentialLabel";
         pub const CREDENTIAL_LABEL_TOO_LONG: &str = "credentialLabelTooLongMessage";
+        pub const BOUND_TO_ORGANIZATION: &str = "federatedIdentityBoundOrganization";
+        pub const LAST_SIGN_IN_METHOD: &str = "federatedIdentityRemovingLastProviderMessage";
     }
 
     pub mod template {
         pub const MISSING_CREDENTIAL_LABEL: &str = "a label is required";
         pub const CREDENTIAL_LABEL_TOO_LONG: &str = "the label must be at most {0} characters long";
+        pub const BOUND_TO_ORGANIZATION: &str =
+            "the organization the user belongs to signs them in through this provider";
+        pub const LAST_SIGN_IN_METHOD: &str =
+            "the user has no password, passkey or other linked account to sign in with";
     }
 }
 

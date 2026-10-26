@@ -570,9 +570,7 @@ logout and linking from applications are in; stored tokens and the remaining tes
 - [x] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
       sessions (`BrokerSession`)
 - [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
-- [ ] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import —
-      the admin API (IdPs, mappers, federated identities) and IdPs with their mappers in realm
-      documents are done
+- [x] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import
 - [x] Login page: IdP buttons by `LoginVisibility`
 
 **Tests / docs**
