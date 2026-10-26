@@ -31,7 +31,7 @@ pub(crate) use self::password::{
     PasswordProblem, confirmed_password, hash as hash_password, store_password,
 };
 pub use self::profile::UpdateProfile;
-pub use self::recovery_codes::ConfigureRecoveryCodes;
+pub use self::recovery_codes::{ConfigureRecoveryCodes, DEFAULT_WARNING_THRESHOLD};
 pub use self::terms::TermsAndConditions;
 pub use self::totp::ConfigureTotp;
 pub use self::update_email::{UpdateEmail, changed_email};
@@ -331,6 +331,15 @@ impl RequiredActions {
         defined: &'a [RequiredAction],
         action: CredentialAction,
     ) -> Option<&'a Alias> {
+        self.offered(defined, action).map(|defined| &defined.alias)
+    }
+
+    /// The realm's action [`RequiredActions::offering`] names, with its configuration.
+    pub fn offered<'a>(
+        &self,
+        defined: &'a [RequiredAction],
+        action: CredentialAction,
+    ) -> Option<&'a RequiredAction> {
         defined
             .iter()
             .filter(|defined| defined.enabled)
@@ -342,7 +351,6 @@ impl RequiredActions {
                             && provider.credential_action() == Some(action)
                     })
             })
-            .map(|defined| &defined.alias)
     }
 
     /// Runs the actions pending for `user` (their own, those the flow added and those their

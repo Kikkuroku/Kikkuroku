@@ -46,6 +46,8 @@ inline, not in `spawn_blocking`.
 | Recovery codes: 12 codes of 12 characters from 34 symbols, SHA-512, entered in order ("code #N") | 12 codes of 80 random bits, base32 in dash-separated groups of four; stored as SHA-256 PHC hashes (`hash_secret`, enough for high-entropy secrets); any unused code works once; case, dashes and spaces do not matter |
 | The configuration page posts the generated codes back | only the hashes stay in the session; a page shown again (reload, missing confirmation) has new codes, so codes are never shown twice |
 | Using the last code removes the credential and adds the required action | same |
+| `warning_threshold` of `CONFIGURE_RECOVERY_AUTHN_CODES` (default 4): the account console warns below it and shows the codes used of the total | the same configuration key of `configure-recovery-codes` (default 4, `DEFAULT_WARNING_THRESHOLD`); the account API's credential list gives `{"recoveryCodes": {"remaining", "runningLow"}}`. An unset or non-numeric value means the default: the admin API does not validate required action configurations. The total is not kept, only the unused codes |
+| Account console: security keys and passkeys under "Signing in", with their labels and dates | the account API's credential list (M12): kinds `web_authn` and `passkey`, each credential with `{"authenticator": {"aaguid"?, "transports", "backup"}}`; renaming and removing as for any credential |
 | `webauthn-error.ftl` error page | messages on the page that asked: `webauthn-error-auth-verification`, `webauthn-error-api-get` (browser error or cancel), `webauthn-error-register-verification`, `webauthn-error-api-invalid-state`, `webauthn-error-registration-not-allowed` |
 
 ## Verification
@@ -87,6 +89,4 @@ inline, not in `spawn_blocking`.
   are refused.
 - Server-side checks of resident keys (`credProps`), extensions in general.
 - A modal "sign in with a passkey" button on the login page (the autofill and the
-  `webauthn-authenticator-passwordless` step cover it), credential selection ("try another
-  way"), the low-count warning for recovery codes, events for registered credentials, and the
-  account API for passkeys and security keys (M12).
+  `webauthn-authenticator-passwordless` step cover it).

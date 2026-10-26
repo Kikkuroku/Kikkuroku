@@ -222,6 +222,7 @@ pub struct WebAuthnCredential {
 }
 
 /// How the browser can reach an authenticator.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AuthenticatorTransport {
@@ -235,6 +236,7 @@ pub enum AuthenticatorTransport {
 
 /// Whether a credential's key can leave its authenticator (WebAuthn backup eligibility and
 /// backup state).
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackupState {

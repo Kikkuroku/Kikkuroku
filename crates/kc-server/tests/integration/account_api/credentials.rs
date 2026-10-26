@@ -18,13 +18,13 @@ use serde_json::{Value, json};
 
 use super::{JANE, Response, SPA, Server, server};
 
-const CREDENTIALS: &str = "/t/acme/realms/main/account/v1/credentials";
+pub(super) const CREDENTIALS: &str = "/t/acme/realms/main/account/v1/credentials";
 const SEPARATOR: &str = "/";
-const LABEL: &str = "label";
+pub(super) const LABEL: &str = "label";
 const KIND_QUERY: &str = "?kind=";
 const MAX: &str = "max";
-const PHONE: &str = "phone";
-const TABLET: &str = "tablet";
+pub(super) const PHONE: &str = "phone";
+pub(super) const TABLET: &str = "tablet";
 const BLANK: &str = " ";
 const OTP_SECRET: &str = "JBSWY3DPEHPK3PXP";
 const OTP_PERIOD: Duration = Duration::from_secs(30);
@@ -36,7 +36,7 @@ const PASSWORD_LEVEL: u32 = 1;
 const GOLD_CHALLENGE: &str =
     r#"Bearer error="insufficient_user_authentication", max_age="300", acr_values="gold""#;
 
-fn credential(id: CredentialId, rest: &[&str]) -> String {
+pub(super) fn credential(id: CredentialId, rest: &[&str]) -> String {
     [CREDENTIALS, SEPARATOR, &id.to_string()]
         .into_iter()
         .chain(rest.iter().flat_map(|segment| [SEPARATOR, segment]))
@@ -44,7 +44,7 @@ fn credential(id: CredentialId, rest: &[&str]) -> String {
 }
 
 /// The listed kind named `name`, or null.
-fn kind(listed: &Response, name: &str) -> Value {
+pub(super) fn kind(listed: &Response, name: &str) -> Value {
     listed
         .json()
         .as_array()
@@ -106,7 +106,12 @@ impl Server {
         user.id
     }
 
-    async fn give(&self, username: &str, data: CredentialData, label: &str) -> CredentialId {
+    pub(super) async fn give(
+        &self,
+        username: &str,
+        data: CredentialData,
+        label: &str,
+    ) -> CredentialId {
         let user = self.user_id(username).await;
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let created = tx

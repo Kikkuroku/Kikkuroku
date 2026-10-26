@@ -118,6 +118,13 @@ pub mod event_detail {
     pub const NOT_BEFORE: &str = "not_before";
 }
 
+/// Keys of required actions' configurations.
+pub mod action_config {
+    /// `configure-recovery-codes`: fewer unused codes than this are running low (Keycloak's
+    /// name).
+    pub const WARNING_THRESHOLD: &str = "warning_threshold";
+}
+
 /// Between the values of a list in an event detail.
 pub const EVENT_DETAIL_LIST_SEPARATOR: &str = ",";
 
