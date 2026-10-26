@@ -578,9 +578,9 @@ token (Swagger UI's "Authorize").
   success response, and send every documented operation to the router, which must answer 401
   without a token.
 - Every response in the admin API's integration tests is checked against the document
-  (`tests/integration/common/contract.rs`): its status must be documented for the operation (or be a
-  client error answering the `Problem`), a documented body must match the schema and an
-  undocumented one must be empty. The checker covers the part of JSON Schema 2020-12 schemars
+  (`kc_openapi::testkit::Contract`, shared with the account API's tests): its status must be
+  documented for the operation (or be a client error answering the `Problem`), a documented
+  body must match the schema and an undocumented one must be empty. The checker covers the part of JSON Schema 2020-12 schemars
   writes (`type`, `properties`, `required`, `additionalProperties`, `$ref`, `const`, `enum`,
   `oneOf`, `anyOf`, `allOf`, `items`, `uniqueItems`, bounds); formats are not checked. Members
   left out when empty are optional in their schemas (`#[serde(default)]` next to

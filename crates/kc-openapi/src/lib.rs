@@ -6,6 +6,8 @@ mod api;
 mod document;
 mod model;
 mod shape;
+#[cfg(feature = "testkit")]
+pub mod testkit;
 pub mod vocabulary;
 
 pub use api::{

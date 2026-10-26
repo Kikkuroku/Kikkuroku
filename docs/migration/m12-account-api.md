@@ -96,6 +96,21 @@ build their own pages on the API.
 |----------|-------------|
 | `delete_account` application-initiated action (with the `delete-account` role of the `account` client, re-authentication, a confirmation page) | `DELETE /realms/{realm}/account/v1` with the `delete-account` role, sensitive: answered 204 once the user, their credentials and sessions are gone. `delete_account` is recorded with the `username`. The required action stays for browser flows |
 
+## Tests
+
+- `kc-server/tests/integration/account_api/`: the fixture signs Jane in through the browser login
+  (from `203.0.113.7`, with a Firefox user agent) and calls the API with the tokens: one module
+  per area (profile, credentials, sessions, applications, deletion).
+- Every answer of the account API in these tests is checked against its OpenAPI document
+  (`kc_openapi::testkit::Contract`, shared with the admin API): its status must be documented
+  for the operation, a documented body must match the schema and an undocumented one must be
+  empty.
+- `access`: every documented operation answers 401 without a token, 403 to a token whose roles
+  its `x-required-roles` do not name (a client carrying only `view-profile`, and one with the
+  default roles against `delete-account`), and neither to a token with one of them.
+- Unit tests cover device detection, the credential kinds a flow checks, the actions offered
+  for credentials, and `UserAgent`.
+
 ## Not done yet
 
 Linked accounts and groups (planned); `manage-account-links`, `view-applications`,

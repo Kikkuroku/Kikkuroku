@@ -12,5 +12,9 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[features]
+# Checks answers against a document, for the APIs' tests.
+testkit = []
+
 [lints]
 workspace = true

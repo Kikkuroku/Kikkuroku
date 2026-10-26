@@ -43,7 +43,7 @@ server-rendered pages in M7.
 | `kc-openapi` | Routes registered with their OpenAPI 3.1 description, shared by the JSON APIs | M8, M12 |
 | `kc-authz` | Policy core: admin permissions, later Authorization Services | M8, M20 |
 | `kc-email` | Sender port, SMTP adapter, e-mail templates, outbox (action tokens live in `kc-login`) | M11 ✅ |
-| `kc-account-api` | Account self-service API (own JSON), OpenAPI | M12 |
+| `kc-account-api` | Account self-service API (own JSON), OpenAPI | M12 ✅ |
 | `kc-broker` | IdP connectors, first broker login, IdP mappers | M14 |
 | `kc-federation-ldap` | LDAP/AD federation | M16 |
 | `kc-xmlsec`, `kc-protocol-saml` | Strict XML security; SAML 2.0 IdP and broker | M19 |
@@ -502,7 +502,7 @@ account endpoints.
 - [x] Sessions and devices: list (IP, parsed user agent, clients), end one or all others
 - [x] Applications: clients with granted scopes, consents and offline access; revoke
 - [x] Account deletion (role-gated, step-up)
-- [ ] Tests and `docs/migration/m12-account-api.md`
+- [x] Tests and `docs/migration/m12-account-api.md`
 
 ### M13 — WebAuthn, passkeys & recovery codes
 

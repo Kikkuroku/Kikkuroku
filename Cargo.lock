@@ -2177,6 +2177,7 @@ dependencies = [
  "kc-login",
  "kc-model",
  "kc-oidc",
+ "kc-openapi",
  "kc-storage",
  "kc-storage-memory",
  "kc-storage-postgres",

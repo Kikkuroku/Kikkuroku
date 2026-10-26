@@ -33,6 +33,7 @@ url.workspace = true
 [dev-dependencies]
 data-encoding.workspace = true
 http-body-util.workspace = true
+kc-openapi = { workspace = true, features = ["testkit"] }
 kc-storage-memory.workspace = true
 tower.workspace = true
 

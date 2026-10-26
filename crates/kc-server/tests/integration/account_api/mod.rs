@@ -1,5 +1,6 @@
 //! The account API over HTTP, with tokens from browser logins.
 
+mod access;
 mod applications;
 mod credentials;
 mod deletion;
@@ -8,6 +9,7 @@ mod sessions;
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::LazyLock;
 
 use axum::Router;
 use axum::body::Body;
@@ -25,6 +27,7 @@ use kc_model::{
     Realm, RealmId, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_openapi::testkit::Contract;
 use kc_server::config::{AccountConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
 use kc_storage::{LoginEventQuery, Page, Store};
@@ -33,6 +36,8 @@ use tower::ServiceExt;
 use url::Url;
 
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
+/// Where the routes of the tenant `acme` start.
+const TENANT: &str = "/t/acme";
 const ACCOUNT: &str = "/t/acme/realms/main/account/v1";
 const DOCUMENT: &str = "/account/v1/openapi.json";
 const DOCUMENTED_PATH: &str = "/realms/{realm}/account/v1";
@@ -63,6 +68,8 @@ const NOBODY: &str = "nobody";
 const JANE: &str = "jane";
 const JANE_EMAIL: &str = "jane@example.com";
 const MAX_EMAIL: &str = "max@example.com";
+
+static CONTRACT: LazyLock<Contract> = LazyLock::new(|| Contract::new(kc_account_api::openapi()));
 
 struct Server {
     app: Router,
@@ -224,15 +231,23 @@ fn cookies(response: &Response) -> String {
 }
 
 impl Server {
+    /// Sends `request`; answers of the account API must be what its document describes.
     async fn send(&self, request: Request<Body>) -> Response {
+        let method = request.method().clone();
+        let path = request.uri().to_string();
         let response = self.app.clone().oneshot(request).await.unwrap();
         let status = response.status();
         let headers = response.headers().clone();
-        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        if let Some(path) = path.strip_prefix(TENANT) {
+            let json = serde_json::from_str(&body).unwrap_or(Value::Null);
+            CONTRACT.check(&method, path, status, &json, bytes.is_empty());
+        }
         Response {
             status,
             headers,
-            body: String::from_utf8_lossy(&body).into_owned(),
+            body,
         }
     }
 
