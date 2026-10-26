@@ -1467,6 +1467,7 @@ impl Signing {
             acr: Some(self.acr.as_str()),
             broker: self.broker.as_ref(),
             notes: &self.notes,
+            user_session_notes: &session.user_session_notes,
             browser: cookie,
             now: browser.issuer.now,
         }

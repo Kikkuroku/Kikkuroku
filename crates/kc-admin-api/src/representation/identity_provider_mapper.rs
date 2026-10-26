@@ -2,9 +2,9 @@ use kc_model::validation::{FieldPath, Refused, Validated};
 use kc_model::{
     Alias, AttributeName, ClaimCondition, ClaimPath, CustomMapping, FederatedIdentity, GroupId,
     IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute, IdpClaimToRole,
-    IdpClaimsToGroup, IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping,
-    IdpUsernameTemplate, Invalid, MapperName, ProviderId, RealmContext, RoleId, StringMap,
-    SyncMode, UserId, UsernameTemplate, ValueMatching,
+    IdpClaimsToGroup, IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole,
+    IdpHardcodedSessionNote, IdpMapping, IdpUsernameTemplate, Invalid, MapperName, ProviderId,
+    RealmContext, RoleId, StringMap, SyncMode, UserId, UsernameTemplate, ValueMatching,
 };
 use regex::Regex;
 use schemars::JsonSchema;
@@ -66,6 +66,8 @@ pub enum IdpMappingRepresentation<R = RoleId, G = GroupId> {
     },
     /// Sets the username from `template`.
     UsernameTemplate { template: UsernameTemplate },
+    /// Sets the user session's `note` to `value` on every login through the provider.
+    HardcodedSessionNote { note: String, value: String },
     /// Evaluated by the mapper registered as `provider`.
     Custom {
         provider: ProviderId,
@@ -124,6 +126,12 @@ impl From<&IdpMapping> for IdpMappingRepresentation {
                     template: template.clone(),
                 }
             }
+            IdpMapping::HardcodedSessionNote(IdpHardcodedSessionNote { note, value }) => {
+                IdpMappingRepresentation::HardcodedSessionNote {
+                    note: note.clone(),
+                    value: value.clone(),
+                }
+            }
             IdpMapping::Custom(CustomMapping { provider, config }) => {
                 IdpMappingRepresentation::Custom {
                     provider: provider.clone(),
@@ -144,13 +152,22 @@ impl<R, G> IdpMappingRepresentation<R, G> {
             | Self::HardcodedGroup { .. }
             | Self::ClaimsToGroup { .. }
             | Self::UsernameTemplate { .. }
+            | Self::HardcodedSessionNote { .. }
             | Self::Custom { .. } => None,
         }
     }
 
     /// What makes the mapping at `at` unusable: a group mapping without conditions, a pattern
-    /// that does not compile.
+    /// that does not compile, a session note without a name.
     pub fn refusals(&self, at: &FieldPath) -> Vec<Refused> {
+        if let Self::HardcodedSessionNote { note, .. } = self {
+            return note
+                .trim()
+                .is_empty()
+                .then(|| Refused::new(at.at(member::NOTE), Invalid::Required))
+                .into_iter()
+                .collect();
+        }
         let Self::ClaimsToGroup { conditions, .. } = self else {
             return Vec::new();
         };
@@ -184,6 +201,7 @@ impl<R, G> IdpMappingRepresentation<R, G> {
             | Self::ClaimToAttribute { .. }
             | Self::ClaimToRole { .. }
             | Self::UsernameTemplate { .. }
+            | Self::HardcodedSessionNote { .. }
             | Self::Custom { .. } => None,
         }
     }
@@ -223,6 +241,7 @@ impl<R, G> IdpMappingRepresentation<R, G> {
                 group: group(joined)?,
             },
             M::UsernameTemplate { template } => M::UsernameTemplate { template },
+            M::HardcodedSessionNote { note, value } => M::HardcodedSessionNote { note, value },
             M::Custom { provider, config } => M::Custom { provider, config },
         })
     }
@@ -252,6 +271,9 @@ impl From<IdpMappingRepresentation> for IdpMapping {
             }
             Representation::UsernameTemplate { template } => {
                 Self::UsernameTemplate(IdpUsernameTemplate { template })
+            }
+            Representation::HardcodedSessionNote { note, value } => {
+                Self::HardcodedSessionNote(IdpHardcodedSessionNote { note, value })
             }
             Representation::Custom { provider, config } => {
                 Self::Custom(CustomMapping { provider, config })

@@ -336,13 +336,14 @@ const ADMINS: &str = "admins";
 const JOINS_ENGINEERS: &str = "joins engineers";
 const CLAIMS_ENGINEERS: &str = "claims engineers";
 const NAMES_USERS: &str = "names users";
+const NOTES_TENANT: &str = "notes tenant";
 const TEMPLATE: &str = "${ALIAS}.${CLAIM.email | localpart}";
 const SPACED_TEMPLATE: &str = "${ALIAS}.${CLAIM.email|localpart}";
 const UNKNOWN_SUBSTITUTION: &str = "${USER}";
 const BROKEN_PATTERN: &str = "(";
 
 #[tokio::test]
-async fn group_and_username_mappers_are_checked() {
+async fn group_username_and_session_note_mappers_are_checked() {
     let (harness, admin, provider) = with_provider().await;
     let engineers =
         crate::common::created_id(&harness, &admin, "/groups", json!({"name": ENGINEERS})).await;
@@ -393,6 +394,14 @@ async fn group_and_username_mappers_are_checked() {
         "{}",
         malformed.body
     );
+    let noted = post(json!({"name": NOTES_TENANT,
+        "mapping": {"type": "hardcoded_session_note", "note": "tenant", "value": "acme"}}))
+    .await;
+    let unnamed = post(json!({"name": RENAMED,
+        "mapping": {"type": "hardcoded_session_note", "note": " ", "value": "acme"}}))
+    .await;
+    assert_eq!(noted.status, StatusCode::CREATED, "{}", noted.body);
+    assert_eq!(unnamed.fields(), ["mapping.note"]);
 
     let realm_admin = {
         let clients = harness

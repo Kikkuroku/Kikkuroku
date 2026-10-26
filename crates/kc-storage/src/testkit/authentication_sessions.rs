@@ -11,6 +11,8 @@ use crate::{ErrorKind, Store};
 
 const REDIRECT_URI: &str = "https://app.example/callback";
 const BROWSER_BINDING: &str = "$test$browser";
+const NOTE: &str = "tenant";
+const NOTE_VALUE: &str = "acme";
 
 fn session(f: &Fixture, client: ClientId, ttl_minutes: i64) -> AuthenticationSession {
     AuthenticationSession::new(
@@ -35,7 +37,13 @@ pub async fn authentication_sessions(store: &dyn Store) {
     let client = tx.clients().create(f.client("web-app")).await.unwrap();
     let alice = tx.users().create(f.user("alice")).await.unwrap();
 
-    let created = sessions.create(session(&f, client.id, 30)).await.unwrap();
+    let created = sessions
+        .create(AuthenticationSession {
+            user_session_notes: [(NOTE.to_owned(), NOTE_VALUE.to_owned())].into(),
+            ..session(&f, client.id, 30)
+        })
+        .await
+        .unwrap();
     assert_eq!(created.version, 0);
     assert_kind(
         sessions.create(session(&f, ClientId::generate(), 30)).await,

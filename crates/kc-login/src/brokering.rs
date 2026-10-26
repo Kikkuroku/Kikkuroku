@@ -100,6 +100,13 @@ impl LoginService {
             Ok(identity) => identity,
             Err(err) => return self.broker_failed(browser, &client, &session, err).await,
         };
+        let session = AuthenticationSession {
+            user_session_notes: self
+                .broker
+                .session_notes(context(browser), &provider)
+                .await?,
+            ..session
+        };
         let sso = sso_session(
             browser.tx,
             browser.realm,

@@ -35,6 +35,8 @@ pub struct Completion<'a> {
     pub broker: Option<&'a BrokerSession>,
     /// Notes the client session keeps, e.g. the organizations the login chose.
     pub notes: &'a StringMap,
+    /// Notes the user session takes over its own.
+    pub user_session_notes: &'a StringMap,
     /// Hash of the single sign-on cookie's secret, which a new user session stores.
     pub browser: &'a SecretHash,
     pub now: Timestamp,
@@ -79,6 +81,7 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
                     .user_agent
                     .cloned()
                     .or_else(|| sso.user_agent.clone()),
+                notes: merged(&sso.notes, completion.user_session_notes),
                 ..sso
                     .clone()
                     .refreshed(now, expires_at)
@@ -96,6 +99,7 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
                     ip_address: completion.ip_address,
                     user_agent: completion.user_agent.cloned(),
                     broker: completion.broker.cloned(),
+                    notes: completion.user_session_notes.clone(),
                     browser: Some(completion.browser.clone()),
                     ..UserSession::new(
                         UserSessionId::generate(),
@@ -110,6 +114,14 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
             )
             .await?)
     }
+}
+
+fn merged(notes: &StringMap, over: &StringMap) -> StringMap {
+    notes
+        .iter()
+        .chain(over)
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
 
 /// Turns an authenticated session into a user session (or refreshes the reused SSO session),

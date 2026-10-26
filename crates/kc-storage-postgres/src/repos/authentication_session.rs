@@ -47,6 +47,8 @@ struct State {
     assurance: Assurance,
     required_actions: BTreeSet<Alias>,
     notes: StringMap,
+    #[serde(default)]
+    user_session_notes: StringMap,
 }
 
 fn session(row: &PgRow) -> OpResult<AuthenticationSession> {
@@ -64,6 +66,7 @@ fn session(row: &PgRow) -> OpResult<AuthenticationSession> {
         user_id: optional_id(row, Table::UserId)?,
         required_actions: state.required_actions,
         notes: state.notes,
+        user_session_notes: state.user_session_notes,
         created_at: value(row, Table::CreatedAt)?,
         expires_at: value(row, Table::ExpiresAt)?,
         version: unsigned(row, Table::Version)?,
@@ -84,6 +87,7 @@ fn fields(session: &AuthenticationSession) -> OpResult<Fields<Table>> {
                 assurance: session.assurance.clone(),
                 required_actions: session.required_actions.clone(),
                 notes: session.notes.clone(),
+                user_session_notes: session.user_session_notes.clone(),
             })?),
         ),
         (Table::CreatedAt, Expr::val(session.created_at)),
