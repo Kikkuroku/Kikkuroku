@@ -3,15 +3,16 @@ use std::collections::BTreeMap;
 use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Refusals, Validated, all, both};
 use kc_model::{
-    Alias, ClientId, ClientIdentifier, ClientScope, Locale, LocalizedTexts, PermissionName,
-    PolicyId, PolicyName, RealmId, Role, RoleContainer, RoleName, ScopeName, StringMap, UserId,
-    Username,
+    Alias, ClientId, ClientIdentifier, ClientScope, GroupId, IdentityProviderId, Locale,
+    LocalizedTexts, OrganizationId, PermissionName, PolicyId, PolicyName, RealmId, Role,
+    RoleContainer, RoleName, ScopeName, StringMap, UserId, Username,
 };
 
 use super::authz::acyclic;
 use super::entities::{Context, PlannedClient, PlannedGroup, PlannedUser};
 use super::leftovers::Leftovers;
 use super::names::Names;
+use super::organizations::{PlannedOrganization, taken_domains};
 use super::providers::PlannedProvider;
 use super::select::{
     GroupInput, GroupScope, Judge, Selected, select, select_entries, select_groups,
@@ -19,10 +20,10 @@ use super::select::{
 use super::written::Written;
 use super::{Entry, ImportStrategy, ids};
 use crate::transfer::document::{
-    ClientDocument, ClientScopeDocument, IdentityProviderDocument, PermissionDocument,
-    PolicyDocument, RealmDocument, RoleDocument, UserDocument,
+    ClientDocument, ClientScopeDocument, IdentityProviderDocument, OrganizationDocument,
+    PermissionDocument, PolicyDocument, RealmDocument, RoleDocument, UserDocument,
 };
-use crate::transfer::snapshot::Snapshot;
+use crate::transfer::snapshot::{GroupPath, Snapshot};
 use crate::vocabulary::document as member;
 
 type Chosen<'a, T> = Selected<(FieldPath, &'a T)>;
@@ -39,6 +40,11 @@ pub(super) struct Selection<'a> {
     users: Chosen<'a, UserDocument>,
     texts: Selected<(FieldPath, &'a Locale, &'a StringMap)>,
     identity_providers: Chosen<'a, IdentityProviderDocument>,
+    organizations: Chosen<'a, OrganizationDocument>,
+    /// The groups of each imported organization, in the order of `organizations`.
+    organization_groups: Vec<Selected<GroupInput<'a>>>,
+    /// Domains of imported organizations that other organizations have.
+    taken_domains: Refusals,
     policies: Chosen<'a, PolicyDocument>,
     permissions: Chosen<'a, PermissionDocument>,
 }
@@ -52,6 +58,7 @@ pub(super) struct Built {
     pub(super) users: Vec<PlannedUser>,
     pub(super) texts: Vec<Written<LocalizedTexts>>,
     pub(super) identity_providers: Vec<PlannedProvider>,
+    pub(super) organizations: Vec<PlannedOrganization>,
     pub(super) policies: Vec<Written<Policy>>,
     pub(super) permissions: Vec<Written<AdminPermission>>,
 }
@@ -70,6 +77,32 @@ impl<'a> Selection<'a> {
             .iter()
             .map(|(field, client)| select_client_roles(field, client, snapshot, strategy))
             .collect();
+        let organizations = select_organizations(&document.organizations, snapshot, strategy);
+        let no_groups = BTreeMap::new();
+        let organization_groups = organizations
+            .imported
+            .iter()
+            .map(|(field, organization)| {
+                let scope = GroupScope {
+                    realm: snapshot.realm.id,
+                    organization: Some((
+                        &organization.alias,
+                        organization_id(snapshot, &organization.alias),
+                    )),
+                    existing: snapshot
+                        .organization_groups
+                        .get(&organization.alias)
+                        .unwrap_or(&no_groups),
+                    strategy,
+                };
+                select_groups(
+                    &organization.groups,
+                    &field.at(member::GROUPS),
+                    None,
+                    &scope,
+                )
+            })
+            .collect();
         let selection = Self {
             realm: snapshot.realm.id,
             scopes: select_scopes(&document.client_scopes, snapshot, strategy),
@@ -82,6 +115,7 @@ impl<'a> Selection<'a> {
                 None,
                 &GroupScope {
                     realm: snapshot.realm.id,
+                    organization: None,
                     existing: &snapshot.groups,
                     strategy,
                 },
@@ -93,6 +127,9 @@ impl<'a> Selection<'a> {
                 snapshot,
                 strategy,
             ),
+            taken_domains: taken_domains(&organizations.imported, snapshot),
+            organizations,
+            organization_groups,
             policies: select_policies(&document.policies, snapshot, strategy),
             permissions: select_permissions(&document.permissions, snapshot, strategy),
         };
@@ -119,6 +156,13 @@ impl<'a> Selection<'a> {
             .chain(&self.users.errors)
             .chain(&self.texts.errors)
             .chain(&self.identity_providers.errors)
+            .chain(&self.organizations.errors)
+            .chain(
+                self.organization_groups
+                    .iter()
+                    .flat_map(|selected| &selected.errors),
+            )
+            .chain(&self.taken_domains)
             .chain(&self.policies.errors)
             .chain(&self.permissions.errors)
             .cloned()
@@ -135,6 +179,12 @@ impl<'a> Selection<'a> {
             .chain(&self.users.skipped)
             .chain(&self.texts.skipped)
             .chain(&self.identity_providers.skipped)
+            .chain(&self.organizations.skipped)
+            .chain(
+                self.organization_groups
+                    .iter()
+                    .flat_map(|selected| &selected.skipped),
+            )
             .chain(&self.policies.skipped)
             .chain(&self.permissions.skipped)
             .cloned()
@@ -223,21 +273,84 @@ impl<'a> Selection<'a> {
                 )
                 .collect(),
             users: self.user_names(snapshot),
-            organizations: snapshot.organizations.clone(),
+            organizations: self.organization_names(snapshot),
+            organization_groups: self.organization_group_names(snapshot),
             policies: self.policy_names(snapshot, leftovers),
-            identity_providers: snapshot
-                .identity_providers
-                .keys()
-                .filter(|alias| leftovers.keeps_identity_provider(alias))
-                .chain(
-                    self.identity_providers
-                        .imported
-                        .iter()
-                        .map(|(_, provider)| &provider.alias),
-                )
-                .cloned()
-                .collect(),
+            identity_providers: self.identity_provider_names(snapshot, leftovers),
         }
+    }
+
+    /// The realm's organizations and the imported ones, by alias.
+    fn organization_names(&self, snapshot: &Snapshot) -> BTreeMap<Alias, OrganizationId> {
+        snapshot
+            .organizations
+            .iter()
+            .map(|(alias, organization)| (alias.clone(), organization.id))
+            .chain(self.organizations.imported.iter().map(|(_, organization)| {
+                let alias = &organization.alias;
+                (alias.clone(), organization_id(snapshot, alias))
+            }))
+            .collect()
+    }
+
+    /// The realm's identity providers that stay and the imported ones, by alias.
+    fn identity_provider_names(
+        &self,
+        snapshot: &Snapshot,
+        leftovers: &Leftovers,
+    ) -> BTreeMap<Alias, IdentityProviderId> {
+        snapshot
+            .identity_providers
+            .iter()
+            .filter(|(alias, _)| leftovers.keeps_identity_provider(alias))
+            .map(|(alias, provider)| (alias.clone(), provider.id))
+            .chain(
+                self.identity_providers
+                    .imported
+                    .iter()
+                    .map(|(_, provider)| {
+                        let alias = &provider.alias;
+                        (alias.clone(), identity_provider_id(snapshot, alias))
+                    }),
+            )
+            .collect()
+    }
+
+    /// The groups of the organizations the realm holds and of the imported ones, by
+    /// organization alias and path.
+    fn organization_group_names(
+        &self,
+        snapshot: &Snapshot,
+    ) -> BTreeMap<Alias, BTreeMap<GroupPath, GroupId>> {
+        let held = snapshot.organization_groups.iter().map(|(alias, groups)| {
+            let ids = groups.iter().map(|(path, group)| (path.clone(), group.id));
+            (alias.clone(), ids.collect::<BTreeMap<_, _>>())
+        });
+        let imported = self
+            .organizations
+            .imported
+            .iter()
+            .zip(&self.organization_groups)
+            .map(|((_, organization), groups)| {
+                let ids = groups
+                    .imported
+                    .iter()
+                    .map(|input| (input.path.clone(), input.id));
+                (organization.alias.clone(), ids.collect::<BTreeMap<_, _>>())
+            });
+        held.chain(imported).fold(
+            BTreeMap::new(),
+            |all: BTreeMap<Alias, BTreeMap<GroupPath, GroupId>>, (alias, groups)| {
+                let merged = all
+                    .get(&alias)
+                    .cloned()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .chain(groups)
+                    .collect();
+                all.into_iter().chain([(alias, merged)]).collect()
+            },
+        )
     }
 
     /// The realm's users and the imported ones, by username.
@@ -327,10 +440,30 @@ impl<'a> Selection<'a> {
             .imported
             .iter()
             .map(|(field, provider)| context.identity_provider(field, provider)));
-        let ((scopes, roles), (clients, (groups, users))) =
-            both(both(scopes, roles), both(clients, both(groups, users)))?;
-        let ((texts, identity_providers), (policies, permissions)) =
-            both(both(texts, identity_providers), both(policies, permissions))?;
+        let organizations = all(self
+            .organizations
+            .imported
+            .iter()
+            .zip(&self.organization_groups)
+            .map(|((field, organization), groups)| {
+                let groups = all(groups.imported.iter().map(|input| context.group(input)));
+                both(context.organization(field, organization), groups).map(
+                    |(organization, groups)| PlannedOrganization {
+                        organization,
+                        groups,
+                    },
+                )
+            }));
+        let (
+            ((scopes, roles), (clients, (groups, users))),
+            ((texts, (identity_providers, organizations)), (policies, permissions)),
+        ) = both(
+            both(both(scopes, roles), both(clients, both(groups, users))),
+            both(
+                both(texts, both(identity_providers, organizations)),
+                both(policies, permissions),
+            ),
+        )?;
         Ok(Built {
             scopes,
             roles,
@@ -339,6 +472,7 @@ impl<'a> Selection<'a> {
             users,
             texts,
             identity_providers,
+            organizations,
             policies,
             permissions,
         })
@@ -551,5 +685,44 @@ fn select_identity_providers<'a>(
         member::ALIAS,
         |provider| provider.alias.clone(),
         &judge,
+    )
+}
+
+fn select_organizations<'a>(
+    organizations: &'a [OrganizationDocument],
+    snapshot: &Snapshot,
+    strategy: ImportStrategy,
+) -> Chosen<'a, OrganizationDocument> {
+    let exists = |alias: &Alias| snapshot.organizations.contains_key(alias);
+    let entry = |alias: &Alias| Entry::Organization {
+        alias: alias.clone(),
+    };
+    let judge = Judge {
+        exists: &exists,
+        entry: &entry,
+        strategy,
+    };
+    select(
+        organizations,
+        &FieldPath::member(member::ORGANIZATIONS),
+        member::ALIAS,
+        |organization| organization.alias.clone(),
+        &judge,
+    )
+}
+
+/// The id the organization `alias` has, or gets from the import.
+fn organization_id(snapshot: &Snapshot, alias: &Alias) -> OrganizationId {
+    snapshot.organizations.get(alias).map_or_else(
+        || ids::organization(snapshot.realm.id, alias),
+        |held| held.id,
+    )
+}
+
+/// The id the identity provider `alias` has, or gets from the import.
+fn identity_provider_id(snapshot: &Snapshot, alias: &Alias) -> IdentityProviderId {
+    snapshot.identity_providers.get(alias).map_or_else(
+        || ids::identity_provider(snapshot.realm.id, alias),
+        |held| held.id,
     )
 }

@@ -227,6 +227,13 @@ does this in the first broker login flow (`idp-add-organization-member`).
 | `OrganizationMemberJoinEvent` / `OrganizationMemberLeaveEvent`, provider events for extensions | login event `join_organization` with `org_id` whenever a user joins through an invitation or a brokered login through an organization's provider with automatic membership; admin changes stay admin events (`OrganizationMembership`). No leave event yet |
 | `GET /account/organizations` (`manage-account` or `view-profile`): `id`, `name`, `alias`, `description`, `enabled`, `domains` | `GET /realms/{realm}/account/v1/organizations`: the same, by alias, plus the user's `membershipType` and `admin` (`view`/`manage`); empty while the realm has organizations off |
 
+## Realm documents
+
+Organizations are part of realm documents (m9-export-import.md): `organizations` with their
+domains, linked identity providers by alias and groups, and memberships on the users
+(`users[].organizations`), so users import in batches after their organizations. Keycloak lists
+members on the organization and the linked providers as full provider representations.
+
 ## Member e-mail domains
 
 | Keycloak | keycloak-rs |
@@ -246,5 +253,4 @@ checked.
 - Showing only the organization's identity providers on its login pages: login pages list no
   identity providers yet.
 - An IdP linked to at most one organization is not enforced yet.
-- Organizations in realm documents (export/import).
 - Wildcard organization domains (`*.example.com`).

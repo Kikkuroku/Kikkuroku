@@ -240,6 +240,7 @@ impl KcRealmImport {
             groups,
             users,
             identity_providers: Vec::new(),
+            organizations: Vec::new(),
             policies: Vec::new(),
             permissions: Vec::new(),
         })

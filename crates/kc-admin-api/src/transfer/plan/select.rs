@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use kc_model::validation::{FieldPath, Refusals, Refused};
-use kc_model::{Group, GroupId, Invalid, RealmId};
+use kc_model::{Alias, Group, GroupId, Invalid, OrganizationId, RealmId};
 
 use super::{Entry, ImportStrategy, display_path, ids};
 use crate::transfer::document::GroupDocument;
@@ -134,12 +134,18 @@ pub(super) struct GroupInput<'a> {
     pub(super) path: GroupPath,
     pub(super) id: GroupId,
     pub(super) parent: Option<GroupId>,
+    pub(super) organization: Option<OrganizationId>,
+    /// The group it replaces.
+    pub(super) current: Option<Group>,
     pub(super) document: &'a GroupDocument,
 }
 
-/// Where groups are selected: the realm's groups by path and the import strategy.
+/// Where groups are selected: the realm's or an organization's groups by path, and the import
+/// strategy.
 pub(super) struct GroupScope<'a> {
     pub(super) realm: RealmId,
+    /// The organization the groups belong to, by alias and id; none for realm groups.
+    pub(super) organization: Option<(&'a Alias, OrganizationId)>,
     pub(super) existing: &'a BTreeMap<GroupPath, Group>,
     pub(super) strategy: ImportStrategy,
 }
@@ -161,9 +167,16 @@ pub(super) fn select_groups<'a>(
             .collect()
     };
     let exists = |path: &GroupPath| scope.existing.contains_key(path);
-    let entry = |path: &GroupPath| Entry::Group {
-        path: display_path(path),
+    let entry = |path: &GroupPath| match scope.organization {
+        None => Entry::Group {
+            path: display_path(path),
+        },
+        Some((alias, _)) => Entry::OrganizationGroup {
+            organization: alias.clone(),
+            path: display_path(path),
+        },
     };
+    let organization = scope.organization.map(|(_, id)| id);
     let judge = Judge {
         exists: &exists,
         entry: &entry,
@@ -181,8 +194,9 @@ pub(super) fn select_groups<'a>(
         .map(|(field, document)| {
             let path = path_of(document);
             let parent_id = parent.map(|(_, id)| id);
-            let id = scope.existing.get(&path).map_or_else(
-                || ids::group(scope.realm, parent_id, &document.name),
+            let current = scope.existing.get(&path).cloned();
+            let id = current.as_ref().map_or_else(
+                || ids::group(scope.realm, organization, parent_id, &document.name),
                 |group| group.id,
             );
             let below = select_groups(
@@ -196,6 +210,8 @@ pub(super) fn select_groups<'a>(
                 path,
                 id,
                 parent: parent_id,
+                organization,
+                current,
                 document,
             };
             Selected {

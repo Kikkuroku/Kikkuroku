@@ -440,6 +440,8 @@ pub mod document {
     pub const TENANT: &str = "tenant";
     pub const REALMS: &str = "realms";
     pub const DOMAINS: &str = "domains";
+    pub const ORGANIZATIONS: &str = "organizations";
+    pub const IDENTITY_PROVIDER: &str = "identityProvider";
 }
 
 /// File extensions of documents.
@@ -464,6 +466,7 @@ pub mod derivation {
     pub const PERMISSION: &str = "imported-permission";
     pub const IDENTITY_PROVIDER: &str = "imported-identity-provider";
     pub const IDENTITY_PROVIDER_MAPPER: &str = "imported-identity-provider-mapper";
+    pub const ORGANIZATION: &str = "imported-organization";
 }
 
 /// Entity tags of `ETag` and `If-Match` (RFC 9110 section 8.8.3).

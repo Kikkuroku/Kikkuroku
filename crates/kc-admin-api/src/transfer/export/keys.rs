@@ -5,10 +5,10 @@ use kc_model::authz::{
 };
 use kc_model::{
     Alias, AuthenticationFlowId, Client, ClientAuthentication, ClientId, ClientIdentifier,
-    ClientScope, ClientScopeId, Group, GroupId, IdentityProvider, IdentityProviderMapper,
-    MapperContainer, MapperName, OrganizationId, PolicyId, PolicyName, ProtocolMapper,
-    ProtocolMappers, ProviderClientAuthentication, Role, RoleContainer, RoleId, ScopeContainer,
-    ScopeName, Secret, UserId, Username,
+    ClientScope, ClientScopeId, Group, GroupId, IdentityProvider, IdentityProviderId,
+    IdentityProviderMapper, MapperContainer, MapperName, Organization, OrganizationId, PolicyId,
+    PolicyName, ProtocolMapper, ProtocolMappers, ProviderClientAuthentication, Role, RoleContainer,
+    RoleId, ScopeContainer, ScopeName, Secret, UserId, Username,
 };
 
 use super::{Contents, DanglingReference, Secrets, UserContents};
@@ -19,9 +19,10 @@ use crate::representation::{
 use crate::transfer::document::{
     ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FederatedIdentityDocument,
     GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword, HashedSecret,
-    IdentityProviderDocument, IdpMapperDocument, MapperDocument, PasswordDocument,
-    PermissionDocument, PolicyDocument, ProviderAuthenticationDocument, RoleDocument, RoleRef,
-    RoleRefs, RuleDocument, SecretDocument, UserDocument,
+    IdentityProviderDocument, IdpMapperDocument, MapperDocument, MembershipDocument,
+    OrganizationDocument, OrganizationDomainDocument, PasswordDocument, PermissionDocument,
+    PolicyDocument, ProviderAuthenticationDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument,
+    SecretDocument, UserDocument,
 };
 use crate::transfer::snapshot::{display_path, group_paths};
 use crate::vocabulary::{document as member, separator};
@@ -35,8 +36,11 @@ pub(super) struct Keys {
     groups: BTreeMap<GroupId, String>,
     users: BTreeMap<UserId, Username>,
     organizations: BTreeMap<OrganizationId, Alias>,
+    /// Organizations' groups with their organization and path within it.
+    organization_groups: BTreeMap<GroupId, (OrganizationId, String)>,
     policies: BTreeMap<PolicyId, PolicyName>,
     flows: BTreeMap<AuthenticationFlowId, Alias>,
+    identity_providers: BTreeMap<IdentityProviderId, Alias>,
 }
 
 /// The keys `names` holds for `ids`; ids of entities deleted since are left out.
@@ -83,14 +87,91 @@ impl Keys {
             groups: paths(&contents.groups),
             clients,
             users: contents.usernames.clone(),
-            organizations: contents.organizations.clone(),
+            organizations: contents
+                .organizations
+                .iter()
+                .map(|organization| (organization.id, organization.alias.clone()))
+                .collect(),
+            organization_groups: contents
+                .organizations
+                .iter()
+                .flat_map(|organization| {
+                    let groups = groups_of(&contents.organization_groups, organization);
+                    paths(&groups)
+                        .into_iter()
+                        .map(|(group, path)| (group, (organization.id, path)))
+                })
+                .collect(),
             policies: contents
                 .policies
                 .iter()
                 .map(|policy| (policy.id, policy.name.clone()))
                 .collect(),
             flows: contents.flows.clone(),
+            identity_providers: contents
+                .identity_providers
+                .iter()
+                .map(|provider| (provider.id, provider.alias.clone()))
+                .collect(),
         }
+    }
+
+    /// `organization` with `groups`, the realm's organization groups; identity providers by
+    /// alias.
+    pub(super) fn organization(
+        &self,
+        organization: &Organization,
+        groups: &[Group],
+    ) -> Result<OrganizationDocument, DanglingReference> {
+        let at = [member::ORGANIZATIONS, organization.alias.as_str()].join(separator::PATH);
+        let provider = |id: &IdentityProviderId, path: &[&str]| {
+            self.identity_providers
+                .get(id)
+                .cloned()
+                .ok_or_else(|| DanglingReference {
+                    at: [at.as_str()]
+                        .into_iter()
+                        .chain(path.iter().copied())
+                        .collect::<Vec<_>>()
+                        .join(separator::PATH),
+                })
+        };
+        let identity_providers = organization
+            .identity_providers
+            .iter()
+            .map(|(id, link)| {
+                provider(id, &[member::IDENTITY_PROVIDERS]).map(|alias| (alias, link.into()))
+            })
+            .collect::<Result<_, _>>()?;
+        let domains = organization
+            .domains
+            .iter()
+            .map(|(name, domain)| {
+                domain
+                    .identity_provider
+                    .map(|id| provider(&id, &[member::DOMAINS, name.as_str()]))
+                    .transpose()
+                    .map(|identity_provider| {
+                        let document = OrganizationDomainDocument {
+                            verified: domain.verified,
+                            identity_provider,
+                            auto_redirect: domain.auto_redirect,
+                        };
+                        (name.clone(), document)
+                    })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(OrganizationDocument {
+            alias: organization.alias.clone(),
+            name: organization.name.clone(),
+            enabled: organization.enabled,
+            description: organization.description.clone(),
+            redirect_url: organization.redirect_url.clone(),
+            attributes: organization.attributes.clone(),
+            domains,
+            identity_providers,
+            groups: self.groups(&groups_of(groups, organization), None),
+        })
     }
 
     pub(super) fn identity_provider<'m>(
@@ -367,6 +448,7 @@ impl Keys {
             password,
             links,
             consents,
+            memberships,
         } = contents;
         UserDocument {
             username: user.username.clone(),
@@ -403,6 +485,25 @@ impl Keys {
                 .filter_map(|consent| {
                     let client = self.clients.get(&consent.client_id)?.clone();
                     Some((client, keyed(&self.scopes, &consent.scopes)))
+                })
+                .collect(),
+            organizations: memberships
+                .iter()
+                .filter_map(|membership| {
+                    let organization = membership.organization_id;
+                    let alias = self.organizations.get(&organization)?.clone();
+                    let groups = groups
+                        .iter()
+                        .filter_map(|id| self.organization_groups.get(id))
+                        .filter(|(owner, _)| *owner == organization)
+                        .map(|(_, path)| path.clone())
+                        .collect();
+                    let document = MembershipDocument {
+                        membership_type: membership.membership_type.into(),
+                        admin: membership.admin.map(Into::into),
+                        groups,
+                    };
+                    Some((alias, document))
                 })
                 .collect(),
         }
@@ -464,6 +565,15 @@ fn provider_authentication(
             private_key: shown(private_key),
         },
     }
+}
+
+/// The groups of `organization` among `groups`.
+fn groups_of(groups: &[Group], organization: &Organization) -> Vec<Group> {
+    groups
+        .iter()
+        .filter(|group| group.organization_id == Some(organization.id))
+        .cloned()
+        .collect()
 }
 
 /// `/a/b` of every group whose ancestors are all among `groups`.

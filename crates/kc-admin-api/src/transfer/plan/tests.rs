@@ -35,6 +35,7 @@ fn snapshot() -> Snapshot {
         service_accounts: BTreeMap::new(),
         enabled_actions: BTreeSet::from([UPDATE_PASSWORD.parse().unwrap()]),
         organizations: BTreeMap::new(),
+        organization_groups: BTreeMap::new(),
         policies: BTreeMap::new(),
         permissions: BTreeMap::new(),
         flows: BTreeMap::from([(
@@ -131,6 +132,12 @@ fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
         Step::RevokeRole { user, role } => with_account_roles(snapshot, *user, &|roles| {
             roles.remove(role);
         }),
+        Step::CreateGroup(group) | Step::UpdateGroup(group) if group.organization_id.is_some() => {
+            store_organization_group(snapshot, group)
+        }
+        Step::CreateOrganization(organization) | Step::UpdateOrganization(organization) => {
+            store_organization(snapshot, organization)
+        }
         Step::CreateGroup(group) | Step::UpdateGroup(group) => with_groups(snapshot, &|groups| {
             groups
                 .into_iter()
@@ -181,6 +188,7 @@ fn store(snapshot: Snapshot, step: &Step) -> Snapshot {
         Step::CreateCredential(_)
         | Step::SetPassword { .. }
         | Step::JoinGroup { .. }
+        | Step::JoinOrganization(_)
         | Step::LinkIdentity(_)
         | Step::GrantConsent(_) => snapshot,
         Step::PutTexts(_)
@@ -261,6 +269,42 @@ fn store_brokering(snapshot: Snapshot, step: &Step) -> Snapshot {
             }
         }
         _ => snapshot,
+    }
+}
+
+fn store_organization(snapshot: Snapshot, organization: &Organization) -> Snapshot {
+    let mut organizations = snapshot.organizations.clone();
+    organizations.insert(organization.alias.clone(), organization.clone());
+    Snapshot {
+        organizations,
+        ..snapshot
+    }
+}
+
+/// `snapshot` once `group`, a group of an organization it holds, is stored.
+fn store_organization_group(snapshot: Snapshot, group: &Group) -> Snapshot {
+    let Some(alias) = snapshot
+        .organizations
+        .values()
+        .find(|organization| Some(organization.id) == group.organization_id)
+        .map(|organization| organization.alias.clone())
+    else {
+        return snapshot;
+    };
+    let held = snapshot
+        .organization_groups
+        .get(&alias)
+        .cloned()
+        .unwrap_or_default()
+        .into_values()
+        .filter(|other| other.id != group.id)
+        .chain([group.clone()])
+        .collect();
+    let mut organization_groups = snapshot.organization_groups.clone();
+    organization_groups.insert(alias, group_paths(held));
+    Snapshot {
+        organization_groups,
+        ..snapshot
     }
 }
 
@@ -407,6 +451,13 @@ fn outline(steps: &[Step]) -> Vec<String> {
             Step::UpdateIdpMapper(mapper) => format!("update idp mapper {}", mapper.name),
             Step::DeleteIdpMapper(_) => "delete idp mapper".to_owned(),
             Step::DeleteIdentityProvider(_) => "delete identity provider".to_owned(),
+            Step::CreateOrganization(organization) => {
+                format!("create organization {}", organization.alias)
+            }
+            Step::UpdateOrganization(organization) => {
+                format!("update organization {}", organization.alias)
+            }
+            Step::JoinOrganization(_) => "join organization".to_owned(),
         })
         .collect()
 }
@@ -1268,4 +1319,190 @@ fn users_link_their_accounts_once_the_providers_exist_and_keep_their_consents() 
             "users[0].consents.web",
         ]
     );
+}
+
+const ACME: &str = "acme";
+const ACME_DOMAIN: &str = "acme.example";
+const CORP: &str = "corp";
+const STAFF: &str = "staff";
+const LEADS: &str = "leads";
+const LEADS_PATH: &str = "/staff/leads";
+
+/// A realm with organizations on.
+fn organized() -> Snapshot {
+    let snapshot = snapshot();
+    Snapshot {
+        realm: Realm {
+            organizations_enabled: true,
+            ..snapshot.realm.clone()
+        },
+        ..snapshot
+    }
+}
+
+/// The brokered shop with the organization Acme signing in through `corp`, and jane a managed
+/// member administering it, in its group `/staff/leads`.
+fn with_organization() -> Value {
+    let mut document = brokered();
+    document["realm"] = json!({"name": "shop", "organizationsEnabled": true});
+    document["organizations"] = json!([{
+        "alias": ACME,
+        "name": "Acme",
+        "domains": {ACME_DOMAIN: {"verified": true, "identityProvider": CORP, "autoRedirect": true}},
+        "identityProviders": {CORP: {"autoMembership": true, "membershipType": "managed"}},
+        "groups": [{"name": STAFF, "roles": {"realm": ["reader"]}, "subGroups": [{"name": LEADS}]}],
+    }]);
+    document["users"][0]["organizations"] =
+        json!({ACME: {"membershipType": "managed", "admin": "manage", "groups": [LEADS_PATH]}});
+    document
+}
+
+fn staff_leads() -> GroupPath {
+    vec![STAFF.parse().unwrap(), LEADS.parse().unwrap()]
+}
+
+#[test]
+fn organizations_follow_their_providers_and_precede_their_members() {
+    let snapshot = organized();
+    let plan = planned(&with_organization(), &snapshot, ImportStrategy::Fail).unwrap();
+    let steps = outline(&plan.steps);
+    let position = |wanted: &str| steps.iter().position(|step| step == wanted).unwrap();
+    assert!(position("create identity provider corp") < position("create organization acme"));
+    assert!(position("create organization acme") < position("create user jane"));
+    assert!(position("join organization") < steps.iter().rposition(|s| s == "join group").unwrap());
+
+    let held = stored(snapshot, &plan.steps);
+    let acme = &held.organizations[ACME];
+    let corp = held.identity_providers[CORP].id;
+    assert_eq!(
+        acme.id,
+        ids::organization(held.realm.id, &ACME.parse().unwrap())
+    );
+    assert_eq!(
+        acme.domains[&ACME_DOMAIN.parse::<kc_model::DomainName>().unwrap()].identity_provider,
+        Some(corp)
+    );
+    assert_eq!(
+        acme.identity_providers[&corp].membership_type,
+        kc_model::MembershipType::Managed
+    );
+    let staff_path: GroupPath = vec![STAFF.parse().unwrap()];
+    let groups = &held.organization_groups[ACME];
+    let reader = held.roles[&(None, "reader".parse::<RoleName>().unwrap())].id;
+    assert_eq!(groups[&staff_path].role_mappings, BTreeSet::from([reader]));
+    assert_eq!(groups[&staff_path].organization_id, Some(acme.id));
+    let leads = groups[&staff_leads()].id;
+    assert_ne!(leads, held.groups[&staff_leads()].id);
+
+    let member = plan
+        .steps
+        .iter()
+        .find_map(|step| match step {
+            Step::JoinOrganization(member) => Some(member.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(member.organization_id, acme.id);
+    assert_eq!(member.membership_type, kc_model::MembershipType::Managed);
+    assert_eq!(member.admin, Some(kc_model::OrganizationAdmin::Manage));
+    let joined: BTreeSet<GroupId> = plan
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::JoinGroup { group, .. } => Some(*group),
+            _ => None,
+        })
+        .collect();
+    assert!(joined.contains(&leads));
+    let created = entries(&plan.entries.created);
+    for entry in [
+        json!({"kind": "organization", "alias": ACME}),
+        json!({"kind": "organization_group", "organization": ACME, "path": LEADS_PATH}),
+    ] {
+        assert!(created.as_array().unwrap().contains(&entry), "{entry}");
+    }
+}
+
+#[test]
+fn organizations_name_only_what_exists_and_domains_nobody_else_has() {
+    let mut document = with_organization();
+    document["organizations"][0]["identityProviders"]["ghost"] = json!({});
+    document["organizations"][0]["domains"]["acme.test"] = json!({"identityProvider": "nowhere"});
+    document["users"][0]["organizations"]["globex"] = json!({});
+    document["users"][0]["organizations"][ACME]["groups"] = json!(["/ghost"]);
+    let errors = planned(&document, &organized(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(
+        fields(&errors),
+        [
+            "users[0].organizations.acme.groups",
+            "users[0].organizations.globex",
+            "organizations[0].identityProviders.ghost",
+            "organizations[0].domains.acme.test.identityProvider",
+        ]
+    );
+
+    let globex = json!({"alias": "globex", "name": "Globex", "domains": {ACME_DOMAIN: {}}});
+    let mut document = with_organization();
+    document["organizations"]
+        .as_array_mut()
+        .unwrap()
+        .push(globex.clone());
+    let errors = planned(&document, &organized(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(fields(&errors), ["organizations[1].domains.acme.example"]);
+
+    let holding_globex = planned(
+        &json!({"realm": {"name": "shop", "organizationsEnabled": true}, "organizations": [globex]}),
+        &organized(),
+        ImportStrategy::Fail,
+    )
+    .unwrap();
+    let held = stored(organized(), &holding_globex.steps);
+    let errors = planned(&with_organization(), &held, ImportStrategy::Fail).unwrap_err();
+    assert_eq!(fields(&errors), ["organizations[0].domains.acme.example"]);
+
+    let mut unlinked = with_organization();
+    unlinked["organizations"][0]["identityProviders"] = json!({});
+    let errors = planned(&unlinked, &organized(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(
+        fields(&errors),
+        ["organizations[0].domains.acme.example.identityProvider"]
+    );
+
+    let errors = planned(&with_organization(), &snapshot(), ImportStrategy::Fail).unwrap_err();
+    assert_eq!(fields(&errors), ["organizations[0]"]);
+}
+
+#[test]
+fn organizations_the_realm_holds_are_skipped_or_overwritten_with_their_groups() {
+    let snapshot = organized();
+    let first = planned(&with_organization(), &snapshot, ImportStrategy::Fail).unwrap();
+    let held = stored(snapshot, &first.steps);
+
+    let again = planned(&with_organization(), &held, ImportStrategy::Overwrite).unwrap();
+    assert_eq!(outline(&again.steps), Vec::<String>::new());
+
+    let mut renamed = with_organization();
+    renamed["organizations"][0]["name"] = json!("Acme Corp");
+    renamed["organizations"][0]["groups"][0]["subGroups"] = json!([{"name": "interns"}]);
+    let skipped = planned(&renamed, &held, ImportStrategy::Skip).unwrap();
+    assert!(
+        outline(&skipped.steps)
+            .iter()
+            .all(|step| !step.contains("organization") && step != "create group interns")
+    );
+    assert!(
+        entries(&skipped.entries.skipped)
+            .as_array()
+            .unwrap()
+            .contains(&json!({"kind": "organization", "alias": ACME}))
+    );
+
+    let overwritten = planned(&renamed, &held, ImportStrategy::Overwrite).unwrap();
+    let steps = outline(&overwritten.steps);
+    assert!(steps.contains(&"update organization acme".to_owned()));
+    assert!(steps.contains(&"create group interns".to_owned()));
+    let after = stored(held.clone(), &overwritten.steps);
+    assert_eq!(after.organizations[ACME].id, held.organizations[ACME].id);
+    assert_eq!(after.organizations[ACME].name, "Acme Corp");
+    assert!(after.organization_groups[ACME].contains_key(&staff_leads()));
 }

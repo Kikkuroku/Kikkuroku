@@ -314,7 +314,7 @@ fn groups(
         .groups
         .iter()
         .filter(|(path, group)| {
-            group.id == ids::group(snapshot.realm.id, group.parent_id, &group.name)
+            group.id == ids::group(snapshot.realm.id, None, group.parent_id, &group.name)
                 && !named.contains(*path)
                 && !below_skipped(path)
         })

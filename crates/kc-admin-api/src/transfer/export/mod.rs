@@ -126,6 +126,14 @@ pub fn export(
             .collect::<Result<Vec<_>, _>>()?,
         |provider| provider.alias.clone(),
     );
+    let organizations = sorted(
+        contents
+            .organizations
+            .iter()
+            .map(|organization| keys.organization(organization, &contents.organization_groups))
+            .collect::<Result<Vec<_>, _>>()?,
+        |organization| organization.alias.clone(),
+    );
     Ok(RealmDocument {
         schema: None,
         version: FormatVersion::V1,
@@ -144,6 +152,7 @@ pub fn export(
         groups: keys.groups(&contents.groups, None),
         users,
         identity_providers,
+        organizations,
         policies: sorted(
             contents
                 .policies

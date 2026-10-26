@@ -9,8 +9,8 @@ use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     Alias, Client, ClientAuthentication, ClientScope, ClientScopeId, ClientSecret, Credential,
     CredentialData, FederatedIdentity, GrantType, Group, GroupId, Invalid, MapperContainer,
-    RealmContext, Role, RoleContainer, RoleId, ScopeContainer, Secret, SecretHash, StoredSecret,
-    Timestamp, User, UserConsent, UserId,
+    OrganizationMember, RealmContext, Role, RoleContainer, RoleId, ScopeContainer, Secret,
+    SecretHash, StoredSecret, Timestamp, User, UserConsent, UserId,
 };
 
 use super::ids;
@@ -35,6 +35,8 @@ pub(super) struct Context<'a> {
     pub(super) snapshot: &'a Snapshot,
     pub(super) names: Names,
     pub(super) presets: &'a Presets,
+    /// Whether the realm has organizations on once the import is done.
+    pub(super) organizations_enabled: bool,
     pub(super) now: Timestamp,
 }
 
@@ -104,6 +106,8 @@ pub(super) struct PlannedUser {
     pub(super) user: User,
     pub(super) password: Option<PlannedPassword>,
     pub(super) roles: BTreeSet<RoleId>,
+    pub(super) memberships: Vec<OrganizationMember>,
+    /// Groups of the realm and of the user's organizations.
     pub(super) groups: BTreeSet<GroupId>,
     pub(super) links: Vec<FederatedIdentity>,
     pub(super) consents: Vec<UserConsent>,
@@ -315,10 +319,11 @@ impl Context<'_> {
     }
 
     pub(super) fn group(&self, input: &GroupInput<'_>) -> Validated<PlannedGroup> {
-        let current = self.snapshot.groups.get(&input.path).cloned();
-        let base = current
-            .clone()
-            .unwrap_or_else(|| Group::new(input.id, self.realm(), input.document.name.clone()));
+        let current = input.current.clone();
+        let base = current.clone().unwrap_or_else(|| Group {
+            organization_id: input.organization,
+            ..Group::new(input.id, self.realm(), input.document.name.clone())
+        });
         let group = GroupRepresentation {
             id: None,
             name: input.document.name.clone(),
@@ -400,18 +405,46 @@ impl Context<'_> {
             .map(|raw| self.names.group_at(raw, &groups_field)));
         let links = self.links(&field.at(member::FEDERATED_IDENTITIES), id, document);
         let consents = self.consents(&field.at(member::CONSENTS), id, document);
-        let (((user, password), (roles, groups)), (links, consents)) = both(
+        let memberships = self.memberships(&field.at(member::ORGANIZATIONS), id, document);
+        let (((user, password), (roles, groups)), ((links, consents), memberships)) = both(
             both(both(user, password), both(roles, groups)),
-            both(links, consents),
+            both(both(links, consents), memberships),
         )?;
+        let organization_groups = memberships
+            .iter()
+            .flat_map(|(_, groups)| groups.iter().copied());
         Ok(PlannedUser {
             user,
             password,
             roles,
-            groups: groups.into_iter().collect(),
+            groups: groups.into_iter().chain(organization_groups).collect(),
+            memberships: memberships.into_iter().map(|(member, _)| member).collect(),
             links,
             consents,
         })
+    }
+
+    /// The memberships of the user `id`, each with the organization's groups the user joins.
+    fn memberships(
+        &self,
+        field: &FieldPath,
+        id: UserId,
+        document: &UserDocument,
+    ) -> Validated<Vec<(OrganizationMember, BTreeSet<GroupId>)>> {
+        all(document.organizations.iter().map(|(alias, membership)| {
+            let at = field.at(alias.as_str());
+            let groups_at = at.at(member::GROUPS);
+            let groups = all(membership
+                .groups
+                .iter()
+                .map(|raw| self.names.organization_group_at(alias, raw, &groups_at)));
+            both(self.names.organization(alias, &at), groups).map(|(organization, groups)| {
+                let member =
+                    OrganizationMember::new(organization, id, membership.membership_type.into())
+                        .with_admin(membership.admin.map(Into::into));
+                (member, groups.into_iter().collect())
+            })
+        }))
     }
 
     /// The links of the user `id` to its accounts at identity providers.

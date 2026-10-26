@@ -22,10 +22,10 @@ pub(crate) use self::batch::{tenant_within_one_import, within_one_import};
 pub use self::document::{
     ClientAuthenticationDocument, ClientDocument, ClientScopeDocument, FederatedIdentityDocument,
     FormatVersion, GrantDocument, GroupDocument, GroupTargetsDocument, HashedPassword,
-    HashedSecret, IdentityProviderDocument, IdpMapperDocument, MapperDocument, PasswordDocument,
-    PermissionDocument, PlainPassword, PolicyDocument, ProviderAuthenticationDocument,
-    RealmDocument, RoleDocument, RoleRef, RoleRefs, RuleDocument, SecretDocument, TenantDocument,
-    UserDocument,
+    HashedSecret, IdentityProviderDocument, IdpMapperDocument, MapperDocument, MembershipDocument,
+    OrganizationDocument, OrganizationDomainDocument, PasswordDocument, PermissionDocument,
+    PlainPassword, PolicyDocument, ProviderAuthenticationDocument, RealmDocument, RoleDocument,
+    RoleRef, RoleRefs, RuleDocument, SecretDocument, TenantDocument, UserDocument,
 };
 pub use self::export::{
     Contents, DanglingReference, ExportOptions, Secrets, UserContents, UserExporter, Users, export,

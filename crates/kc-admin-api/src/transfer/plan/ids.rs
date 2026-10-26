@@ -4,8 +4,9 @@
 
 use kc_model::{
     AdminPermissionId, Alias, ClientId, ClientIdentifier, ClientScopeId, CredentialId, GroupId,
-    GroupName, IdentityProviderId, IdentityProviderMapperId, MapperName, PermissionName, PolicyId,
-    PolicyName, RealmId, RoleContainer, RoleId, RoleName, ScopeName, UserId, Username,
+    GroupName, IdentityProviderId, IdentityProviderMapperId, MapperName, OrganizationId,
+    PermissionName, PolicyId, PolicyName, RealmId, RoleContainer, RoleId, RoleName, ScopeName,
+    UserId, Username,
 };
 
 use crate::vocabulary::derivation;
@@ -30,12 +31,18 @@ pub(super) fn client(realm: RealmId, client_id: &ClientIdentifier) -> ClientId {
     ClientId::derived(realm, &named(derivation::CLIENT, client_id.as_str()))
 }
 
-/// A group below `parent`, or a top-level group.
-pub(super) fn group(realm: RealmId, parent: Option<GroupId>, name: &GroupName) -> GroupId {
-    GroupId::derived(
-        parent.map_or(*realm.as_uuid(), |parent| *parent.as_uuid()),
-        &named(derivation::GROUP, name.as_str()),
-    )
+/// A group below `parent`, or a top-level group of the realm or of `organization`.
+pub(super) fn group(
+    realm: RealmId,
+    organization: Option<OrganizationId>,
+    parent: Option<GroupId>,
+    name: &GroupName,
+) -> GroupId {
+    let owner = parent
+        .map(|parent| *parent.as_uuid())
+        .or_else(|| organization.map(|organization| *organization.as_uuid()))
+        .unwrap_or(*realm.as_uuid());
+    GroupId::derived(owner, &named(derivation::GROUP, name.as_str()))
 }
 
 pub(super) fn user(realm: RealmId, username: &Username) -> UserId {
@@ -70,6 +77,10 @@ pub(super) fn identity_provider_mapper(
         provider,
         &named(derivation::IDENTITY_PROVIDER_MAPPER, name.as_str()),
     )
+}
+
+pub(super) fn organization(realm: RealmId, alias: &Alias) -> OrganizationId {
+    OrganizationId::derived(realm, &named(derivation::ORGANIZATION, alias.as_str()))
 }
 
 fn named(namespace: &str, key: &str) -> String {

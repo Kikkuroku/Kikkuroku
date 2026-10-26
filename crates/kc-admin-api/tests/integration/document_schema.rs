@@ -20,6 +20,7 @@ fn the_schema_describes_closed_documents_with_every_member() {
         "groups": [{"name": "staff"}],
         "users": [{"username": "jane"}],
         "identityProviders": [{"alias": "corp", "config": {"type": "custom", "provider": "x"}}],
+        "organizations": [{"alias": "acme", "name": "Acme"}],
         "policies": [{"name": "readers", "rule": {"users": ["jane"]}}],
         "permissions": [{"name": "audit",
                          "grant": {"users": {"targets": "all", "access": ["view"]}},

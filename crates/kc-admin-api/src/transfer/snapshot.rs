@@ -1,15 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use futures::{TryStreamExt, stream};
+use futures::future::{BoxFuture, try_join_all};
+use futures::{TryFutureExt, TryStreamExt, stream};
 use kc_model::authz::{AdminPermission, Policy, Targets};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Alias, AuthenticationFlowId, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName,
-    IdentityProvider, IdentityProviderMapper, Locale, LocalizedTexts, MapperName, OrganizationId,
-    PermissionName, PolicyName, Realm, RealmContext, Role, RoleContainer, RoleId, RoleName,
-    ScopeName, UserId, Username,
+    IdentityProvider, IdentityProviderMapper, Locale, LocalizedTexts, MapperName, Organization,
+    OrganizationId, PermissionName, PolicyName, Realm, RealmContext, Role, RoleContainer, RoleId,
+    RoleName, ScopeName, UserId, Username,
 };
-use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction};
+use kc_storage::{ClientQuery, GroupParent, Page, StorageResult, TenantTransaction};
 
 use super::document::{GrantDocument, RealmDocument, RuleDocument};
 
@@ -27,14 +28,16 @@ pub struct Snapshot {
     pub scopes: BTreeMap<ScopeName, ClientScope>,
     pub clients: BTreeMap<ClientIdentifier, Client>,
     pub roles: BTreeMap<RoleKey, Role>,
-    /// Realm groups; organizations' groups are not part of documents.
+    /// Realm groups.
     pub groups: BTreeMap<GroupPath, Group>,
     pub users: BTreeMap<Username, UserId>,
     /// The service accounts of the clients a document names.
     pub service_accounts: BTreeMap<ClientId, ServiceAccount>,
     /// Aliases of the realm's enabled required actions.
     pub enabled_actions: BTreeSet<Alias>,
-    pub organizations: BTreeMap<Alias, OrganizationId>,
+    pub organizations: BTreeMap<Alias, Organization>,
+    /// The groups of the organizations a document names, by organization alias and path.
+    pub organization_groups: BTreeMap<Alias, BTreeMap<GroupPath, Group>>,
     pub policies: BTreeMap<PolicyName, Policy>,
     pub permissions: BTreeMap<PermissionName, AdminPermission>,
     /// The realm's authentication flows, which identity providers name.
@@ -129,6 +132,13 @@ impl Snapshot {
             .map(|action| action.alias)
             .collect();
         let (organizations, policies, permissions) = authorization(tx, ctx).await?;
+        let named = named_organizations(document)
+            .filter_map(|alias| organizations.get(alias))
+            .map(|organization| {
+                organization_groups(tx, ctx, organization.id)
+                    .map_ok(|groups| (organization.alias.clone(), group_paths(groups)))
+            });
+        let organization_groups = try_join_all(named).await?.into_iter().collect();
         let (flows, identity_providers, idp_mappers) = brokering(tx, ctx).await?;
         Ok(Self {
             realm,
@@ -140,6 +150,7 @@ impl Snapshot {
             service_accounts,
             enabled_actions,
             organizations,
+            organization_groups,
             policies,
             permissions,
             flows,
@@ -204,13 +215,12 @@ async fn localization(
         .await
 }
 
-/// The realm's organizations by alias, which permissions may name, and its policies and
-/// permissions by name.
+/// The realm's organizations by alias, and its policies and permissions by name.
 async fn authorization(
     tx: &dyn TenantTransaction,
     ctx: RealmContext,
 ) -> StorageResult<(
-    BTreeMap<Alias, OrganizationId>,
+    BTreeMap<Alias, Organization>,
     BTreeMap<PolicyName, Policy>,
     BTreeMap<PermissionName, AdminPermission>,
 )> {
@@ -219,7 +229,7 @@ async fn authorization(
         .search(ctx, None, Page::ALL)
         .await?
         .into_iter()
-        .map(|organization| (organization.alias, organization.id))
+        .map(|organization| (organization.alias.clone(), organization))
         .collect();
     let policies = tx
         .policies()
@@ -267,6 +277,56 @@ fn named_users(document: &RealmDocument) -> impl Iterator<Item = &Username> {
         .chain(granted)
         .collect();
     named.into_iter()
+}
+
+/// The organizations `document` names: its own and those its users are members of.
+fn named_organizations(document: &RealmDocument) -> impl Iterator<Item = &Alias> {
+    let named: BTreeSet<&Alias> = document
+        .organizations
+        .iter()
+        .map(|organization| &organization.alias)
+        .chain(
+            document
+                .users
+                .iter()
+                .flat_map(|user| user.organizations.keys()),
+        )
+        .collect();
+    named.into_iter()
+}
+
+/// Every group of `organization`, each before its subgroups.
+pub(crate) fn organization_groups(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+    organization: OrganizationId,
+) -> BoxFuture<'_, StorageResult<Vec<Group>>> {
+    below(tx, ctx, GroupParent::Organization(organization))
+}
+
+/// The groups below `parent` at any depth, each before its subgroups; boxed as `Send` for the
+/// recursion.
+fn below(
+    tx: &dyn TenantTransaction,
+    ctx: RealmContext,
+    parent: GroupParent,
+) -> BoxFuture<'_, StorageResult<Vec<Group>>> {
+    Box::pin(async move {
+        let children = tx
+            .groups()
+            .list_children(ctx, parent, None, Page::ALL)
+            .await?;
+        let nested = try_join_all(
+            children
+                .iter()
+                .map(|child| below(tx, ctx, GroupParent::Group(child.id))),
+        )
+        .await?;
+        Ok(children
+            .into_iter()
+            .chain(nested.into_iter().flatten())
+            .collect())
+    })
 }
 
 /// `/a/b`.
