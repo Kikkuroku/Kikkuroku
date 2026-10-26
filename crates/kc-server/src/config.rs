@@ -41,7 +41,7 @@ mod defaults {
     pub(super) const PURGE_INTERVAL_SECS: u64 = 300;
     pub(super) const OUTBOX_INTERVAL_SECS: u64 = 30;
     pub(super) const OUTBOX_BATCH: NonZeroUsize =
-        NonZeroUsize::new(100).expect("a hundred e-mails are not zero");
+        NonZeroUsize::new(100).expect("a hundred entries are not zero");
     pub(super) const OUTBOX_CONCURRENCY: NonZeroUsize =
         NonZeroUsize::new(4).expect("four senders are not zero");
     pub(super) const OUTBOX_ATTEMPTS: NonZeroU32 =
@@ -59,9 +59,6 @@ mod defaults {
         NonZeroU32::new(3).expect("three attempts are not zero");
     pub(super) const BACKCHANNEL_BACKOFF_MILLIS: u64 = 500;
     pub(super) const WEBHOOK_TIMEOUT_SECS: u64 = 5;
-    pub(super) const WEBHOOK_ATTEMPTS: NonZeroU32 =
-        NonZeroU32::new(5).expect("five attempts are not zero");
-    pub(super) const WEBHOOK_BACKOFF_MILLIS: u64 = 1000;
     pub(super) const SMTP_TOKENS_TIMEOUT_SECS: u64 = 10;
     pub(super) const SMTP_TOKENS_MAX_BYTES: usize = 64 * 1024;
     pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
@@ -88,8 +85,8 @@ pub struct ServerConfig {
     pub client_jwks: Option<ClientJwksConfig>,
     /// Delivery of logout tokens to clients; `None` sends none.
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
-    /// Posting the events of realms that name the `webhook` listener; `None` leaves that
-    /// listener unknown.
+    /// Posting the events of realms that name the `webhook` sink; `None` leaves that
+    /// sink unknown.
     pub event_webhook: Option<WebhookConfig>,
     /// Talking to identity providers; `None` turns brokering off.
     pub brokering: Option<BrokeringConfig>,
@@ -435,7 +432,10 @@ pub enum ExistingRealms {
 #[serde(default)]
 pub struct JobsConfig {
     pub purge_interval_secs: u64,
+    /// The job that sends queued e-mails.
     pub outbox: OutboxConfig,
+    /// The job that delivers queued events to their sinks.
+    pub events: OutboxConfig,
 }
 
 impl Default for JobsConfig {
@@ -443,24 +443,25 @@ impl Default for JobsConfig {
         Self {
             purge_interval_secs: defaults::PURGE_INTERVAL_SECS,
             outbox: OutboxConfig::default(),
+            events: OutboxConfig::default(),
         }
     }
 }
 
-/// How the outbox job sends queued e-mails.
+/// How an outbox job delivers what is queued.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OutboxConfig {
     /// Seconds between rounds when no request wakes the job earlier.
     pub interval_secs: u64,
-    /// E-mails taken per tenant and round.
+    /// Entries taken per tenant and round.
     pub batch: NonZeroUsize,
-    /// E-mails of one tenant sent at the same time.
+    /// Entries of one tenant delivered at the same time.
     pub concurrency: NonZeroUsize,
-    /// Attempts per e-mail, the first included. Only failures that may pass are retried.
+    /// Attempts per entry, the first included. Only failures that may pass are retried.
     pub attempts: NonZeroU32,
-    /// Wait before the first retry; every further retry waits twice as long. Longer than a
-    /// send may take, so that no other instance takes an e-mail still being sent.
+    /// Wait before the first retry; every further retry waits twice as long. An entry still
+    /// being delivered is due again after it, so it exceeds the time a delivery may take.
     pub backoff_secs: u64,
     pub max_backoff_secs: u64,
 }
@@ -557,7 +558,7 @@ impl From<SampleRatio> for f64 {
 
 const OUT_OF_RANGE_RATIO: &str = "a sample ratio is between 0 and 1";
 
-/// Where the `webhook` listener posts events, signed as Standard Webhooks.
+/// Where the `webhook` sink posts events, signed as Standard Webhooks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebhookConfig {
     pub url: Url,
@@ -566,7 +567,7 @@ pub struct WebhookConfig {
     pub delivery: WebhookDeliveryConfig,
 }
 
-/// How events are delivered: attempts are made in the background after the request.
+/// How one attempt posts an event; the event outbox job (`jobs.events`) retries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WebhookDeliveryConfig {
@@ -574,11 +575,6 @@ pub struct WebhookDeliveryConfig {
     pub allow_http: bool,
     /// Seconds the receiver has to answer one attempt.
     pub timeout_secs: u64,
-    /// Attempts per event, the first included. Unreachable receivers, `429` and server errors
-    /// are retried.
-    pub attempts: NonZeroU32,
-    /// Wait before the first retry; every further retry waits twice as long.
-    pub backoff_millis: u64,
 }
 
 impl Default for WebhookDeliveryConfig {
@@ -586,8 +582,6 @@ impl Default for WebhookDeliveryConfig {
         Self {
             allow_http: false,
             timeout_secs: defaults::WEBHOOK_TIMEOUT_SECS,
-            attempts: defaults::WEBHOOK_ATTEMPTS,
-            backoff_millis: defaults::WEBHOOK_BACKOFF_MILLIS,
         }
     }
 }

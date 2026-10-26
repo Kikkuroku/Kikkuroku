@@ -6,9 +6,10 @@ use serde::{Deserialize, Serialize};
 use crate::names::ProviderId;
 use crate::serde_util;
 
-/// Listeners receive all events, independently of storage.
+/// Listeners and sinks receive all events, independently of storage.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventSettings {
+    /// The listeners and sinks the realm's events go to.
     pub listeners: BTreeSet<ProviderId>,
     /// `None`: login events are not stored.
     pub login_events: Option<LoginEventStorage>,

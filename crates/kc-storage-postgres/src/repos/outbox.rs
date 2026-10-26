@@ -1,18 +1,25 @@
 use async_trait::async_trait;
-use kc_model::{EntityKind, OutgoingEmail, OutgoingEmailId, RealmContext, Timestamp};
-use kc_storage::{OutgoingEmailRepository, StorageError, StorageResult};
-use sea_query::{Expr, ExprTrait, Order};
+use kc_model::{
+    EntityKind, OutgoingEmail, OutgoingEmailId, OutgoingEvent, OutgoingEventId, RealmContext,
+    Timestamp,
+};
+use kc_storage::{OutgoingEmailRepository, OutgoingEventRepository, StorageError, StorageResult};
+use sea_query::{Expr, ExprTrait, Func, Order, Query};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
 use crate::rows::{
-    affected, ensure, id, next_version, parsed, signed, touched, unsigned, uuid, value,
+    affected, ensure, id, json, next_version, parsed, result, signed, touched, unsigned, uuid,
+    value,
 };
-use crate::schema::OutgoingEmails as Table;
-use crate::sql::{Run, by_id, col, delete, insert, scope_fields, select, tenant_wide, update};
+use crate::schema::{Derived, OutgoingEmails as Table, OutgoingEvents as Events};
+use crate::sql::{
+    Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide, update,
+};
 use crate::tx::PgTenantTransaction;
 
 const KIND: EntityKind = EntityKind::OutgoingEmail;
+const EVENT_KIND: EntityKind = EntityKind::OutgoingEvent;
 
 const COLUMNS: [Table; 12] = [
     Table::TenantId,
@@ -162,6 +169,153 @@ impl OutgoingEmailRepository for PgTenantTransaction {
                     .run(conn)
                     .await?,
             ))
+        })
+        .await
+    }
+}
+
+const EVENT_COLUMNS: [Events; 10] = [
+    Events::TenantId,
+    Events::RealmId,
+    Events::Id,
+    Events::Sink,
+    Events::Event,
+    Events::Attempts,
+    Events::NextAttemptAt,
+    Events::LastError,
+    Events::CreatedAt,
+    Events::Version,
+];
+
+fn event(row: &PgRow) -> OpResult<OutgoingEvent> {
+    Ok(OutgoingEvent {
+        id: id(row, Events::Id)?,
+        tenant_id: id(row, Events::TenantId)?,
+        realm_id: id(row, Events::RealmId)?,
+        sink: parsed(row, Events::Sink)?,
+        event: json(row, Events::Event)?,
+        attempts: unsigned(row, Events::Attempts)?,
+        next_attempt_at: value(row, Events::NextAttemptAt)?,
+        last_error: value(row, Events::LastError)?,
+        created_at: value(row, Events::CreatedAt)?,
+        version: unsigned(row, Events::Version)?,
+    })
+}
+
+#[async_trait]
+impl OutgoingEventRepository for PgTenantTransaction {
+    async fn enqueue(&self, event: OutgoingEvent) -> StorageResult<OutgoingEvent> {
+        let scope = self.scope_of(&event)?;
+        self.write(EVENT_KIND, async move |conn| {
+            insert(
+                [
+                    scope_fields::<Events>(scope),
+                    vec![
+                        (Events::Id, Expr::val(uuid(event.id))),
+                        (Events::Sink, Expr::val(event.sink.as_str())),
+                        (Events::Event, Expr::val(to_json(&event.event)?)),
+                        (Events::Attempts, Expr::val(signed(event.attempts)?)),
+                        (Events::NextAttemptAt, Expr::val(event.next_attempt_at)),
+                        (Events::LastError, Expr::val(event.last_error.clone())),
+                        (Events::CreatedAt, Expr::val(event.created_at)),
+                        (Events::Version, Expr::val(signed(event.version)?)),
+                    ],
+                ]
+                .concat(),
+            )?
+            .run(conn)
+            .await?;
+            Ok(event)
+        })
+        .await
+    }
+
+    async fn get(
+        &self,
+        realm: RealmContext,
+        id: OutgoingEventId,
+    ) -> StorageResult<Option<OutgoingEvent>> {
+        let scope = self.scope(realm, EVENT_KIND)?;
+        self.find_one(
+            EVENT_KIND,
+            select(&EVENT_COLUMNS)
+                .cond_where(by_id::<Events>(scope, uuid(id)))
+                .to_owned(),
+            event,
+        )
+        .await
+    }
+
+    async fn due(&self, now: Timestamp, limit: usize) -> StorageResult<Vec<OutgoingEvent>> {
+        let limit = u64::try_from(limit).unwrap_or(u64::MAX);
+        self.find_all(
+            EVENT_KIND,
+            select(&EVENT_COLUMNS)
+                .cond_where(
+                    tenant_wide::<Events>(self.tenant_uuid())
+                        .add(col(Events::NextAttemptAt).lte(now)),
+                )
+                .order_by(Events::NextAttemptAt, Order::Asc)
+                .order_by(Events::Id, Order::Asc)
+                .limit(limit)
+                .to_owned(),
+            event,
+        )
+        .await
+    }
+
+    async fn update(&self, event: OutgoingEvent) -> StorageResult<OutgoingEvent> {
+        let scope = self.scope_of(&event)?;
+        self.write(EVENT_KIND, async move |conn| {
+            let target = by_id::<Events>(scope, uuid(event.id));
+            let stored = select(&EVENT_COLUMNS)
+                .cond_where(target.clone())
+                .to_owned()
+                .fetch_optional(&mut *conn)
+                .await?
+                .ok_or_else(|| StorageError::not_found(EVENT_KIND, event.id))?;
+            let stored = self::event(&stored)?;
+            let stale = || StorageError::stale_version(EVENT_KIND, event.id);
+            ensure(stored.version == event.version, stale)?;
+            let expected = signed(event.version)?;
+            let updated = OutgoingEvent {
+                attempts: event.attempts,
+                next_attempt_at: event.next_attempt_at,
+                last_error: event.last_error,
+                version: next_version(event.version),
+                ..stored
+            };
+            let result = update::<Events>(
+                vec![
+                    (Events::Attempts, Expr::val(signed(updated.attempts)?)),
+                    (Events::NextAttemptAt, Expr::val(updated.next_attempt_at)),
+                    (Events::LastError, Expr::val(updated.last_error.clone())),
+                    (Events::Version, Expr::val(signed(updated.version)?)),
+                ],
+                target.add(col(Events::Version).eq(expected)),
+            )
+            .run(conn)
+            .await?;
+            touched(&result, stale)?;
+            Ok(updated)
+        })
+        .await
+    }
+
+    async fn delete(&self, realm: RealmContext, id: OutgoingEventId) -> StorageResult<bool> {
+        let scope = self.scope(realm, EVENT_KIND)?;
+        self.delete_rows::<Events>(EVENT_KIND, by_id::<Events>(scope, uuid(id)))
+            .await
+    }
+
+    async fn oldest(&self) -> StorageResult<Option<Timestamp>> {
+        let query = Query::select()
+            .expr_as(Func::min(col(Events::CreatedAt)), Derived::Result)
+            .from(Events::Table)
+            .cond_where(tenant_wide::<Events>(self.tenant_uuid()))
+            .to_owned();
+        self.read(EVENT_KIND, async |conn| {
+            result(&query.fetch_one(conn).await?)
         })
         .await
     }

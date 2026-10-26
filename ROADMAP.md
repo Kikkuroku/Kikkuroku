@@ -434,14 +434,15 @@ are in place.
       done; storage spans open)*
 - [x] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
       enforced by types and tested
-- [x] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
+- [x] Event sinks: log listener and HTTP webhook sink (signed payloads, retries, after commit)
 - [x] Graceful shutdown: readiness flips first, configurable drain delay
 - [x] `docs/migration/m10-observability.md` (metric names vs Keycloak's)
 - [ ] Event outbox and `EventSink` port: retryable/permanent errors, at-least-once delivery with
       the event id as idempotency key, versioned payload with tenant, realm and admin actor; Kafka
       adapter behind a Cargo feature (`acks=all`, idempotent producer, mTLS, record key
       `tenant/realm`, optional topic per tenant, optional AES-GCM sealing); never blocks startup;
-      outbox lag metric
+      outbox lag metric *(outbox, `EventSink`, versioned payload, webhook sink and lag metric
+      done; Kafka adapter open)*
 
 ### M11 — E-mail, registration & credential recovery
 

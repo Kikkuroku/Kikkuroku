@@ -8,7 +8,8 @@ pub(crate) mod metric {
     pub(crate) const TOKENS_ISSUED: &str = "kc_tokens_issued_total";
     pub(crate) const LOGIN_EVENTS: &str = "kc_login_events_total";
     pub(crate) const ADMIN_EVENTS: &str = "kc_admin_events_total";
-    pub(crate) const WEBHOOK_DELIVERIES: &str = "kc_webhook_deliveries_total";
+    pub(crate) const EVENT_DELIVERIES: &str = "kc_event_deliveries_total";
+    pub(crate) const EVENT_OUTBOX_LAG: &str = "kc_event_outbox_lag_seconds";
     pub(crate) const PURGE_RUNS: &str = "kc_purge_runs_total";
     pub(crate) const PURGE_REMOVED: &str = "kc_purge_removed_entries_total";
     pub(crate) const PURGE_DURATION: &str = "kc_purge_duration_seconds";
@@ -42,6 +43,7 @@ pub(crate) mod label {
     pub(crate) const RESOURCE: &str = "resource";
     pub(crate) const TENANT: &str = "tenant_id";
     pub(crate) const REALM: &str = "realm_id";
+    pub(crate) const SINK: &str = "sink";
     pub(crate) const ENTITY: &str = "entity";
     pub(crate) const CAUSE: &str = "cause";
     pub(crate) const STATE: &str = "state";
@@ -58,10 +60,10 @@ pub(crate) mod value {
     pub(crate) const SUCCESS: &str = "success";
     pub(crate) const FAILURE: &str = "failure";
 
-    /// Outcomes of event webhook deliveries.
-    pub(crate) mod webhook {
+    /// Outcomes of event deliveries to sinks.
+    pub(crate) mod delivery {
         pub(crate) const DELIVERED: &str = "delivered";
-        pub(crate) const REJECTED: &str = "rejected";
+        pub(crate) const RETRIED: &str = "retried";
         pub(crate) const GIVEN_UP: &str = "given_up";
     }
 
@@ -129,8 +131,8 @@ pub(crate) const COUNTERS: [(&str, &str); 12] = [
         "Admin events by operation, resource and error (empty on success)",
     ),
     (
-        metric::WEBHOOK_DELIVERIES,
-        "Event webhook deliveries by outcome: delivered, rejected or given up",
+        metric::EVENT_DELIVERIES,
+        "Event deliveries by sink and outcome: delivered, retried or given up",
     ),
     (metric::PURGE_RUNS, "Purge job rounds by outcome"),
     (
@@ -159,7 +161,11 @@ pub(crate) const COUNTERS: [(&str, &str); 12] = [
     ),
 ];
 
-pub(crate) const GAUGES: [(&str, &str); 3] = [
+pub(crate) const GAUGES: [(&str, &str); 4] = [
+    (
+        metric::EVENT_OUTBOX_LAG,
+        "Seconds the oldest queued event has waited for its sink, as of the last round",
+    ),
     (
         metric::CACHE_ENTRIES,
         "Configuration cache entries held, approximately",

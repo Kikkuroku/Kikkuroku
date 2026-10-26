@@ -7,6 +7,7 @@ pub mod config;
 mod context;
 mod email_events;
 mod error;
+pub mod event_payload;
 pub mod extension;
 pub mod health;
 mod invitations;

@@ -3,6 +3,7 @@ mod admin;
 mod brokering;
 mod browser;
 mod domains;
+mod event_outbox;
 mod extensions;
 mod http;
 mod invitations;

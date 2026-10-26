@@ -10,9 +10,9 @@ use kc_storage::{
     FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
     IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
     OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
-    PolicyRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
-    RoleRepository, SingleUseRepository, StorageError, StorageResult, TenantTransaction,
-    UserConsentRepository, UserRepository, UserSessionRepository,
+    OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
+    RevokedTokenRepository, RoleRepository, SingleUseRepository, StorageError, StorageResult,
+    TenantTransaction, UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
 use crate::atomic::transition;
@@ -224,6 +224,10 @@ impl TenantTransaction for MemoryTenantTransaction {
     }
 
     fn outgoing_emails(&self) -> &dyn OutgoingEmailRepository {
+        self
+    }
+
+    fn outgoing_events(&self) -> &dyn OutgoingEventRepository {
         self
     }
 

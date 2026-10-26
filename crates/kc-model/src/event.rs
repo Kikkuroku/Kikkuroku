@@ -2,7 +2,7 @@ use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::context::{RealmContext, impl_realm_scoped};
+use crate::context::{RealmContext, RealmScoped, impl_realm_scoped};
 use crate::ids::{ClientId, EventId, RealmId, TenantId, UserId, UserSessionId};
 use crate::names::ClientIdentifier;
 use crate::{StringMap, Timestamp};
@@ -229,4 +229,39 @@ pub struct AdminActor {
     pub client_id: Option<ClientId>,
     pub user_id: Option<UserId>,
     pub ip_address: Option<IpAddr>,
+}
+
+/// A login or an admin event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "event", rename_all = "snake_case")]
+pub enum Event {
+    Login(LoginEvent),
+    Admin(AdminEvent),
+}
+
+impl Event {
+    #[must_use]
+    pub fn id(&self) -> EventId {
+        match self {
+            Self::Login(event) => event.id,
+            Self::Admin(event) => event.id,
+        }
+    }
+
+    #[must_use]
+    pub fn time(&self) -> Timestamp {
+        match self {
+            Self::Login(event) => event.time,
+            Self::Admin(event) => event.time,
+        }
+    }
+
+    /// The realm the event happened in.
+    #[must_use]
+    pub fn realm(&self) -> RealmContext {
+        match self {
+            Self::Login(event) => event.realm_context(),
+            Self::Admin(event) => event.realm_context(),
+        }
+    }
 }

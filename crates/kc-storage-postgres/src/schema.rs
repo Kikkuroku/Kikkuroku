@@ -159,6 +159,9 @@ realm_tables! {
         Id, Recipient, Subject, TextBody, HtmlBody, Attempts, NextAttemptAt, LastError,
         CreatedAt, Version
     }
+    OutgoingEvents {
+        Id, Sink, Event, Attempts, NextAttemptAt, LastError, CreatedAt, Version
+    }
 }
 
 keyed!(
@@ -184,6 +187,7 @@ keyed!(
     Policies,
     AdminPermissions,
     OutgoingEmails,
+    OutgoingEvents,
 );
 
 impl Keyed for Realms {

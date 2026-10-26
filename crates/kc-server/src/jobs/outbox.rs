@@ -322,7 +322,7 @@ impl Failure {
 
 /// When the attempt after `attempts` earlier ones may start, should this one fail: the backoff
 /// doubles with every attempt up to its maximum.
-fn retry_at(config: &OutboxConfig, now: Timestamp, attempts: u32) -> Timestamp {
+pub(super) fn retry_at(config: &OutboxConfig, now: Timestamp, attempts: u32) -> Timestamp {
     let wait = config
         .backoff_secs
         .saturating_mul(u64::from(BACKOFF_FACTOR.saturating_pow(attempts)))
@@ -333,10 +333,10 @@ fn retry_at(config: &OutboxConfig, now: Timestamp, attempts: u32) -> Timestamp {
         .unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
-/// The updated e-mail, or `None` when another instance changed it first.
-fn taken(updated: StorageResult<OutgoingEmail>) -> StorageResult<Option<OutgoingEmail>> {
+/// The updated entry, or `None` when another instance changed it first.
+pub(super) fn taken<T>(updated: StorageResult<T>) -> StorageResult<Option<T>> {
     match updated {
-        Ok(email) => Ok(Some(email)),
+        Ok(entry) => Ok(Some(entry)),
         Err(err) if err.kind() == ErrorKind::StaleVersion => Ok(None),
         Err(err) => Err(err),
     }

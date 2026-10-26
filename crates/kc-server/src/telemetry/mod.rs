@@ -15,7 +15,7 @@ use std::error::Error;
 use std::fmt;
 use std::time::Duration;
 
-use kc_model::{AdminEvent, EventKind, GrantType, RealmId, TenantId};
+use kc_model::{AdminEvent, EventKind, GrantType, ProviderId, RealmId, TenantId};
 use metrics::Label;
 use serde::Serialize;
 use serde_json::Value;
@@ -107,23 +107,33 @@ pub(crate) fn purge_failed(took: Duration) {
     metrics::histogram!(metric::PURGE_DURATION).record(took);
 }
 
-/// How the delivery of an event to the webhook ended.
+/// What the event outbox job did with an event it took for a sink.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WebhookOutcome {
+pub(crate) enum DeliveryOutcome {
     Delivered,
-    /// The receiver refused it with an answer a retry would not change.
-    Rejected,
-    /// Every attempt failed.
+    /// It failed and waits for its next attempt.
+    Retried,
+    /// It failed for good or too often and was removed.
     GivenUp,
 }
 
-pub(crate) fn webhook_delivery(outcome: WebhookOutcome) {
+pub(crate) fn event_delivery(sink: &ProviderId, outcome: DeliveryOutcome) {
     let outcome = match outcome {
-        WebhookOutcome::Delivered => value::webhook::DELIVERED,
-        WebhookOutcome::Rejected => value::webhook::REJECTED,
-        WebhookOutcome::GivenUp => value::webhook::GIVEN_UP,
+        DeliveryOutcome::Delivered => value::delivery::DELIVERED,
+        DeliveryOutcome::Retried => value::delivery::RETRIED,
+        DeliveryOutcome::GivenUp => value::delivery::GIVEN_UP,
     };
-    metrics::counter!(metric::WEBHOOK_DELIVERIES, label::OUTCOME => outcome).increment(1);
+    metrics::counter!(
+        metric::EVENT_DELIVERIES,
+        label::SINK => sink.to_string(),
+        label::OUTCOME => outcome,
+    )
+    .increment(1);
+}
+
+/// How long the oldest queued event has waited for its sink.
+pub(crate) fn event_outbox_lag(lag: Duration) {
+    metrics::gauge!(metric::EVENT_OUTBOX_LAG).set(lag);
 }
 
 /// What the outbox job did with an e-mail it took.

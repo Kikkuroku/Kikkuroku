@@ -369,6 +369,7 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
         shutdown.clone(),
     ));
     let outbox = jobs::OutboxJob::for_state(&state).spawn(state.outbox().clone(), shutdown.clone());
+    let event_outbox = jobs::EventOutboxJob::for_state(&state).spawn(shutdown.clone());
     let drain = Duration::from_secs(stopping.timeout_secs);
     let (public, management) = tokio::join!(
         listen(public, app(state.clone()), shutdown.clone(), drain),
@@ -377,6 +378,7 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
     purge.await?;
     upkeep.await?;
     outbox.await?;
+    event_outbox.await?;
     OptionFuture::from(invalidations).await.transpose()?;
     signals.await?;
     public?;
