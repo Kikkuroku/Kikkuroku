@@ -14,6 +14,11 @@ pub fn from_base64url(text: &str) -> CryptoResult<Vec<u8>> {
         .map_err(|e| CryptoError::malformed(format!("invalid base64url: {e}")))
 }
 
+/// Standard base64 with padding.
+pub fn base64(bytes: &[u8]) -> String {
+    BASE64.encode(bytes)
+}
+
 /// Standard base64 with padding, as in HTTP Basic credentials.
 pub fn from_base64(text: &str) -> CryptoResult<Vec<u8>> {
     BASE64

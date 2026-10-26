@@ -105,6 +105,25 @@ pub(crate) fn purge_failed(took: Duration) {
     metrics::histogram!(metric::PURGE_DURATION).record(took);
 }
 
+/// How the delivery of an event to the webhook ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WebhookOutcome {
+    Delivered,
+    /// The receiver refused it with an answer a retry would not change.
+    Rejected,
+    /// Every attempt failed.
+    GivenUp,
+}
+
+pub(crate) fn webhook_delivery(outcome: WebhookOutcome) {
+    let outcome = match outcome {
+        WebhookOutcome::Delivered => value::webhook::DELIVERED,
+        WebhookOutcome::Rejected => value::webhook::REJECTED,
+        WebhookOutcome::GivenUp => value::webhook::GIVEN_UP,
+    };
+    metrics::counter!(metric::WEBHOOK_DELIVERIES, label::OUTCOME => outcome).increment(1);
+}
+
 /// What the outbox job did with an e-mail it took.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OutboxOutcome {

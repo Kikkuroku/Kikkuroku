@@ -5,6 +5,7 @@ mod jws;
 mod key;
 mod keycloak;
 mod keyring;
+mod mac;
 pub mod otp;
 mod password;
 mod random;
@@ -15,13 +16,16 @@ mod verifier;
 mod vocabulary;
 pub mod webauthn;
 
-pub use encoding::{base32, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem};
+pub use encoding::{
+    base32, base64, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem,
+};
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
 pub use jwk::{EcCurve, Jwk, JwkParams, JwkSet, OkpCurve};
 pub use jws::{JwsHeader, UnverifiedJws, VerificationKey, sign};
 pub use key::{SigningKey, generate_key};
 pub use keycloak::KeycloakPassword;
 pub use keyring::KeyRing;
+pub use mac::hmac_sha256;
 pub use password::{PasswordHashing, verifiable_password_hash, verify_password};
 pub use random::{random_bytes, random_token};
 pub use recovery::{generate_recovery_codes, hash_recovery_code, verify_recovery_code};
