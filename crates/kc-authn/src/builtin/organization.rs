@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{DomainName, Email, IdentityProviderId, Organization, StringMap, User};
+use kc_model::{DomainName, Email, IdentityProviderId, Organization, User};
 
 use super::password::{find_user, username_hint};
 use crate::error::AuthResult;
@@ -73,11 +73,11 @@ async fn route(ctx: &StepContext<'_>, username: &str) -> AuthResult<Outcome> {
         })
         .and_then(|email| email.domain());
     let Some(organization) = organization_of(ctx, user.as_ref(), domain.as_ref()).await? else {
-        return Ok(passed(username));
+        return Ok(passed(username, None));
     };
     let home = home_providers(ctx, user.as_ref()).await?;
     let Some(provider) = destination(&organization, domain.as_ref(), &home) else {
-        return Ok(passed(username));
+        return Ok(passed(username, Some(&organization)));
     };
     let alias = ctx
         .tx
@@ -87,14 +87,24 @@ async fn route(ctx: &StepContext<'_>, username: &str) -> AuthResult<Outcome> {
         .filter(kc_model::IdentityProvider::allows_login)
         .map(|provider| provider.alias);
     Ok(alias.map_or_else(
-        || passed(username),
+        || passed(username, Some(&organization)),
         |alias| Outcome::Redirect(Redirect::IdentityProvider(alias)),
     ))
 }
 
-fn passed(username: &str) -> Outcome {
+/// On to the next step with `username` filled in, noting the organization the login is for.
+fn passed(username: &str, organization: Option<&Organization>) -> Outcome {
+    let organization = organization.map(|organization| {
+        (
+            note::ORGANIZATION.to_owned(),
+            organization.alias.to_string(),
+        )
+    });
     Outcome::Passed {
-        notes: StringMap::from([(note::USERNAME_HINT.to_owned(), username.to_owned())]),
+        notes: [(note::USERNAME_HINT.to_owned(), username.to_owned())]
+            .into_iter()
+            .chain(organization)
+            .collect(),
     }
 }
 

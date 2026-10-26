@@ -148,6 +148,8 @@ pub mod note {
     pub const USERNAME_HINT: &str = "username-hint";
     /// The alias of the organization the authorization request names.
     pub const ORGANIZATION_HINT: &str = "organization-hint";
+    /// The alias of the organization identity-first login found the login to be for.
+    pub const ORGANIZATION: &str = "organization";
     /// Set once the action the client asked for (`kc_action`) was taken up.
     pub const ACTION_REQUESTED: &str = "action-requested";
     /// How the action the client asked for ended (`ActionStatus`).

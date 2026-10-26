@@ -16,7 +16,7 @@ use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
+    AcrValue, Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
     ClientScope, EventId, EventKind, Locale, LoginEvent, OrganizationId, Prompt, Realm, Secret,
     SecretHash, StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession,
@@ -171,6 +171,9 @@ pub struct Login {
     pub locales: Vec<Locale>,
     /// The flow the page belongs to.
     pub flow: Option<LoginFlow>,
+    /// The organization the page's login is for: the one identity-first login found, else the
+    /// one the authorization request names.
+    pub organization: Option<Alias>,
     /// Sessions the login ended, e.g. to keep within a session limit; tell their clients once
     /// the transaction committed.
     pub logged_out: LoggedOut,
@@ -193,6 +196,7 @@ impl Login {
             another_way: false,
             locales: Vec::new(),
             flow: None,
+            organization: None,
             logged_out: LoggedOut::default(),
         }
     }
@@ -685,6 +689,7 @@ impl LoginService {
             another_way: false,
             locales: Vec::new(),
             flow: None,
+            organization: None,
             logged_out: LoggedOut::default(),
         })
     }
@@ -1380,6 +1385,7 @@ impl LoginService {
             another_way: false,
             locales: preferred_locales(browser, &session).await?,
             flow: Some(LoginFlow::of(&session)),
+            organization: organization_of(&session),
             ..Login::shown(Outcome::Page {
                 page,
                 session: session.id,
@@ -1448,6 +1454,7 @@ impl LoginService {
             another_way: false,
             locales: Vec::new(),
             flow: None,
+            organization: None,
             logged_out: LoggedOut::default(),
         })
     }
@@ -1570,6 +1577,14 @@ fn hinted(session: AuthenticationSession, hint: Option<String>) -> Authenticatio
         Some(alias) => with_value(session, authn_note::ORGANIZATION_HINT, &alias),
         None => session,
     }
+}
+
+/// The organization the login of `session` is for, by alias.
+fn organization_of(session: &AuthenticationSession) -> Option<Alias> {
+    [authn_note::ORGANIZATION, authn_note::ORGANIZATION_HINT]
+        .into_iter()
+        .find_map(|note| session.notes.get(note))
+        .and_then(|alias| Alias::parse(alias).ok())
 }
 
 /// Whether the page of `session` offers to start the login over: the browser flow got past one

@@ -12,6 +12,7 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
+use futures::future::try_join_all;
 use kc_authn::{Form, Message, Page as FlowPage, Widget};
 use kc_broker::endpoint_url;
 use kc_broker::vocabulary::path as broker_path;
@@ -695,7 +696,9 @@ async fn respond(
 }
 
 /// The identity providers a flow page `login` shows offers buttons for: enabled, for logging
-/// in, and shown; none for other pages or while brokering is off.
+/// in, and shown; none for other pages or while brokering is off. While the realm has
+/// organizations on, those linked to organizations are offered only on pages of a login for
+/// one of them.
 async fn offered_providers(
     state: &AppState,
     request: &RealmRequest,
@@ -705,13 +708,35 @@ async fn offered_providers(
     if !page || state.config().brokering.is_none() {
         return Ok(Vec::new());
     }
-    Ok(request
+    let ctx = request.realm.context();
+    let shown: Vec<IdentityProvider> = request
         .tx
         .identity_providers()
-        .list(request.realm.context(), None, Page::ALL)
+        .list(ctx, None, Page::ALL)
         .await?
         .into_iter()
         .filter(|provider| provider.allows_login() && provider.visibility == LoginVisibility::Shown)
+        .collect();
+    if !request.realm.organizations_enabled {
+        return Ok(shown);
+    }
+    let organizations = request.tx.organizations();
+    let linking = try_join_all(
+        shown
+            .iter()
+            .map(|provider| organizations.linked_to(ctx, provider.id)),
+    )
+    .await?;
+    Ok(shown
+        .into_iter()
+        .zip(linking)
+        .filter(|(_, linking)| {
+            linking.is_empty()
+                || linking.iter().any(|organization| {
+                    organization.enabled && Some(&organization.alias) == login.organization.as_ref()
+                })
+        })
+        .map(|(provider, _)| provider)
         .collect())
 }
 
