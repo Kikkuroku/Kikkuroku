@@ -244,6 +244,7 @@ pub mod authenticator {
     pub const CONDITIONAL_CREDENTIAL: &str = "conditional-credential";
     pub const CONDITIONAL_USER_ROLE: &str = "conditional-user-role";
     pub const CONDITIONAL_USER_ATTRIBUTE: &str = "conditional-user-attribute";
+    pub const CONDITIONAL_ORGANIZATION_ATTRIBUTE: &str = "conditional-organization-attribute";
     pub const CONDITIONAL_CLIENT_SCOPE: &str = "conditional-client-scope";
     pub const CONDITIONAL_SUB_FLOW_EXECUTED: &str = "conditional-sub-flow-executed";
     pub const CONDITIONAL_LEVEL_OF_AUTHENTICATION: &str = "conditional-level-of-authentication";
@@ -286,12 +287,13 @@ pub mod authenticator {
         pub const NEGATE: &str = "negate";
         /// `conditional-user-role`: a realm role by name, or a client role as `client.role`.
         pub const ROLE: &str = "role";
-        /// `conditional-user-attribute`: the attribute, built-in profile attributes included.
+        /// `conditional-user-attribute`, `conditional-organization-attribute`: the attribute;
+        /// for users, built-in profile attributes included.
         pub const ATTRIBUTE: &str = "attribute";
-        /// `conditional-user-attribute`: the value one of the attribute's values has to be.
+        /// Attribute conditions: the value one of the attribute's values has to be.
         pub const EXPECTED_VALUE: &str = "expected_value";
-        /// `conditional-user-attribute`: whether `expected_value` is a regular expression the
-        /// whole value has to match.
+        /// Attribute conditions: whether `expected_value` is a regular expression the whole
+        /// value has to match.
         pub const REGEX: &str = "regex";
         /// `conditional-client-scope`: the client scope the client has to be requesting.
         pub const CLIENT_SCOPE: &str = "client_scope";
