@@ -60,6 +60,7 @@ impl Default for WebAuthnPolicy {
     }
 }
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum CoseAlgorithm {
     #[serde(rename = "ES256")]
@@ -76,6 +77,7 @@ pub enum CoseAlgorithm {
     EdDsa,
 }
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AttestationConveyance {
@@ -85,6 +87,7 @@ pub enum AttestationConveyance {
     Enterprise,
 }
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AuthenticatorAttachment {
@@ -92,6 +95,7 @@ pub enum AuthenticatorAttachment {
     CrossPlatform,
 }
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WebAuthnRequirement {
@@ -102,6 +106,7 @@ pub enum WebAuthnRequirement {
 
 /// What a signature counter that did not increase means: authenticators with counters count
 /// every signature, so a counter at or below the stored one hints at a cloned authenticator.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignCountRegression {

@@ -7,9 +7,10 @@ use crate::extract::Body;
 use crate::representation::settings::{
     AccountSettingsRepresentation, AcrLevelsRepresentation, BruteForceRepresentation,
     DefaultClientScopesRepresentation, DefaultGroupsRepresentation, EmailSettingsRepresentation,
-    EventSettingsRepresentation, LoginSettingsRepresentation, OtpPolicyRepresentation,
-    PasswordPolicyRepresentation, SessionSettingsRepresentation, SettingsGroup,
-    TokenSettingsRepresentation, UserProfileRepresentation,
+    EventSettingsRepresentation, LocaleSettingsRepresentation, LoginSettingsRepresentation,
+    OAuthPoliciesRepresentation, OtpPolicyRepresentation, PasswordPolicyRepresentation,
+    SecurityHeadersRepresentation, SessionSettingsRepresentation, SettingsGroup,
+    TokenSettingsRepresentation, UserProfileRepresentation, WebAuthnSettingsRepresentation,
 };
 use crate::request::{
     AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
@@ -32,6 +33,10 @@ pub(super) fn routes() -> Api {
         .merge(realm_group::<DefaultGroupsRepresentation>())
         .merge(realm_group::<EmailSettingsRepresentation>())
         .merge(realm_group::<AccountSettingsRepresentation>())
+        .merge(realm_group::<LocaleSettingsRepresentation>())
+        .merge(realm_group::<SecurityHeadersRepresentation>())
+        .merge(realm_group::<WebAuthnSettingsRepresentation>())
+        .merge(realm_group::<OAuthPoliciesRepresentation>())
 }
 
 fn realm_group<G: SettingsGroup + JsonSchema>() -> Api {

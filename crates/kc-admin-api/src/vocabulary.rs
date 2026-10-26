@@ -83,6 +83,10 @@ pub mod settings {
     pub const DEFAULT_GROUPS: &str = "default-groups";
     pub const EMAIL: &str = "email";
     pub const ACCOUNT: &str = "account";
+    pub const LOCALES: &str = "locales";
+    pub const SECURITY_HEADERS: &str = "security-headers";
+    pub const WEBAUTHN: &str = "webauthn";
+    pub const OAUTH: &str = "oauth";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.
@@ -224,6 +228,25 @@ pub mod field {
     pub const IDENTITY_PROVIDER: &str = "identityProvider";
     pub const AUTO_REDIRECT: &str = "autoRedirect";
     pub const REDIRECT_URI: &str = "redirectUri";
+    pub const DEFAULT_LOCALE: &str = "defaultLocale";
+    pub const CONTENT_SECURITY_POLICY: &str = "contentSecurityPolicy";
+    pub const CONTENT_SECURITY_POLICY_REPORT_ONLY: &str = "contentSecurityPolicyReportOnly";
+    pub const STRICT_TRANSPORT_SECURITY: &str = "strictTransportSecurity";
+    pub const X_FRAME_OPTIONS: &str = "xFrameOptions";
+    pub const X_CONTENT_TYPE_OPTIONS: &str = "xContentTypeOptions";
+    pub const X_ROBOTS_TAG: &str = "xRobotsTag";
+    pub const REFERRER_POLICY: &str = "referrerPolicy";
+    pub const CIBA: &str = "ciba";
+    pub const PAR: &str = "par";
+    pub const DEVICE: &str = "device";
+    pub const REQUEST_URI_LIFESPAN: &str = "requestUriLifespanSeconds";
+    pub const CODE_LIFESPAN: &str = "codeLifespanSeconds";
+    pub const SECOND_FACTOR: &str = "secondFactor";
+    pub const PASSWORDLESS: &str = "passwordless";
+    pub const RELYING_PARTY_NAME: &str = "relyingPartyName";
+    pub const ALGORITHMS: &str = "algorithms";
+    pub const TIMEOUT: &str = "timeoutSeconds";
+    pub const EXTRA_ORIGINS: &str = "extraOrigins";
 }
 
 /// What the admin API's OpenAPI document says of itself and its operations.

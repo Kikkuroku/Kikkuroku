@@ -6,12 +6,16 @@ mod brute_force;
 mod defaults;
 mod email;
 mod events;
+mod headers;
+mod locales;
 mod login;
+mod oauth;
 mod otp;
 mod password;
 mod sessions;
 mod tokens;
 mod user_profile;
+mod webauthn;
 
 use std::future::Future;
 
@@ -32,7 +36,13 @@ pub use self::email::{EmailSettingsRepresentation, SmtpAuthRepresentation, SmtpR
 pub use self::events::{
     AdminEventStorageRepresentation, EventSettingsRepresentation, LoginEventStorageRepresentation,
 };
+pub use self::headers::SecurityHeadersRepresentation;
+pub use self::locales::LocaleSettingsRepresentation;
 pub use self::login::{EmailUsageRepresentation, LoginSettingsRepresentation};
+pub use self::oauth::{
+    CibaPolicyRepresentation, DeviceGrantPolicyRepresentation, OAuthPoliciesRepresentation,
+    ParPolicyRepresentation,
+};
 pub use self::otp::{OtpAlgorithmRepresentation, OtpKindRepresentation, OtpPolicyRepresentation};
 pub use self::password::PasswordPolicyRepresentation;
 pub use self::sessions::{
@@ -47,6 +57,7 @@ pub use self::user_profile::{
     ProfileRoleRepresentation, RequirementRepresentation, UnmanagedAttributesRepresentation,
     UserProfileRepresentation, ValidationRepresentation,
 };
+pub use self::webauthn::{WebAuthnPolicyRepresentation, WebAuthnSettingsRepresentation};
 use crate::auth::AdminActor;
 use crate::error::AdminError;
 

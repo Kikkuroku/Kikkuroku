@@ -22,6 +22,7 @@ mod organizations;
 mod permissions;
 mod protocol_mappers;
 mod realm;
+mod realm_settings;
 mod realms;
 mod roles;
 mod server_info;
