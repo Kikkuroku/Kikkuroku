@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use kc_core::RealmBlueprint;
 use kc_model::vocabulary::management;
 use kc_model::{
-    HardcodedRole, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
-    IdentityProviderMapperId, IdpHardcodedRole, IdpMapping, MapperContainer, Mapping,
-    OidcProviderConfig, ProtocolMapper, ProviderClientAuthentication, RealmId, RoleId, Secret,
-    TenantContext, TenantId, TokenTarget,
+    Group, GroupId, HardcodedRole, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
+    IdentityProviderMapperId, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, MapperContainer,
+    Mapping, OidcProviderConfig, ProtocolMapper, ProviderClientAuthentication, RealmId, RoleId,
+    Secret, TenantContext, TenantId, TokenTarget,
 };
 use serde_json::{Value, json};
 
@@ -208,4 +208,46 @@ fn identity_providers_show_their_secret_only_when_asked_and_need_their_mappers_r
     };
     let error = export(&broken, ExportOptions::default()).unwrap_err();
     assert_eq!(error.at, "identityProviders/corp/mappers/readers");
+}
+
+#[test]
+fn idp_mappers_name_the_groups_they_join_by_path() {
+    let base = contents();
+    let staff = Group::new(
+        GroupId::generate(),
+        base.realm.context(),
+        "staff".parse().unwrap(),
+    );
+    let provider = IdentityProvider::new(
+        IdentityProviderId::generate(),
+        base.realm.context(),
+        "corp".parse().unwrap(),
+        OidcProviderConfig::new(
+            "https://idp.example",
+            "shop".parse().unwrap(),
+            ProviderClientAuthentication::ClientSecretBasic {
+                secret: Secret::new("upstream"),
+            },
+        )
+        .into(),
+    );
+    let mapper = IdentityProviderMapper::new(
+        IdentityProviderMapperId::generate(),
+        base.realm.context(),
+        provider.alias.clone(),
+        "staff".parse().unwrap(),
+        IdpMapping::HardcodedGroup(IdpHardcodedGroup { group: staff.id }),
+    );
+    let contents = Contents {
+        groups: vec![staff],
+        identity_providers: vec![provider],
+        idp_mappers: vec![mapper],
+        ..base
+    };
+    let document =
+        serde_json::to_value(export(&contents, ExportOptions::default()).unwrap()).unwrap();
+    assert_eq!(
+        document["identityProviders"][0]["mappers"]["staff"]["mapping"],
+        json!({"type": "hardcoded_group", "group": "/staff"})
+    );
 }

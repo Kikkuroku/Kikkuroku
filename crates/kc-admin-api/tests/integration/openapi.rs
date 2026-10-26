@@ -154,7 +154,7 @@ fn the_document_suits_client_generators() {
         }
     }
     assert_eq!(
-        document["components"]["schemas"]["IdpMappingRoleId"]["discriminator"]["propertyName"],
+        document["components"]["schemas"]["IdpMappingRoleIdGroupId"]["discriminator"]["propertyName"],
         "type"
     );
     assert_eq!(

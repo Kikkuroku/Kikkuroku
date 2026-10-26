@@ -1,5 +1,6 @@
 mod config;
 mod mapper;
+mod template;
 
 use serde::{Deserialize, Serialize};
 
@@ -9,9 +10,11 @@ pub use self::config::{
     ProviderPrompt, ProviderResponseMode, TokenParameters, UserClaims,
 };
 pub use self::mapper::{
-    IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedAttribute,
-    IdpHardcodedRole, IdpMapping,
+    ClaimCondition, IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup,
+    IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, IdpUsernameTemplate,
+    ValueMatching,
 };
+pub use self::template::{TemplatePart, Transformation, UsernameTemplate};
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{AuthenticationFlowId, IdentityProviderId, RealmId, TenantId};
 use crate::names::Alias;

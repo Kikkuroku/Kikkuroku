@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use kc_model::validation::{FieldPath, Refused, Validated, all, both, within};
+use kc_model::validation::{FieldPath, Refused, Validated, all, both, validated, within};
 use kc_model::{
     Alias, AuthenticationFlowId, EntityKind, IdentityProvider, IdentityProviderId,
     IdentityProviderMapper, IdentityProviderMapperId, Invalid, MapperName,
@@ -152,11 +152,12 @@ impl Context<'_> {
     ) -> Validated<Written<IdentityProviderMapper>> {
         let current = owner.held.and_then(|held| held.get(name)).cloned();
         let role_at = field.at(member::MAPPING).at(member::ROLE);
-        let mapping = document
-            .mapping
-            .clone()
-            .resolve(|role| self.names.role(role, &role_at))
-            .map_err(|error| vec![error])?;
+        let group_at = field.at(member::MAPPING).at(member::GROUP);
+        let mapping = document.mapping.clone().resolve(
+            |role| self.names.role(role, &role_at).map_err(|error| vec![error]),
+            |group| self.names.group_at(&group, &group_at),
+        )?;
+        validated((), mapping.refusals(&field.at(member::MAPPING)))?;
         let base = current.clone().unwrap_or_else(|| {
             IdentityProviderMapper::new(
                 ids::identity_provider_mapper(owner.id, name),

@@ -10,6 +10,9 @@
 | `response_mode=form_post` answers (Keycloak's endpoint takes them as `POST …/broker/{alias}/endpoint`, its cookies `SameSite=None`) | `ProviderResponseMode::{Query, FormPost}`; `FormPost` sends `response_mode=form_post`. `POST …/broker/{alias}/endpoint` answers 303 to the same endpoint with the posted answer as its query: the realm's cookies are `SameSite=Lax`, which a post from the provider's site does not carry and the top-level navigation that follows does |
 | Apple's client secret, a JWT the admin generates every few months (Keycloak's Apple extension signs it) | `ProviderClientAuthentication::SignedClientSecret { issuer, key_id, private_key }`: for every code exchange the realm signs a fresh ES256 secret (`iss` the team id, `sub` the client id, `aud` the provider's issuer, a minute long) with the key the provider issued, imported from its PKCS #8 PEM (`SigningKey::imported`, `pkcs8_from_pem`). Sent as `client_secret` with `client_id`; OpenID Connect providers only |
 | `IdentityProviderMapperModel` with a config map | `IdentityProviderMapper` with a typed `IdpMapping` and an optional per-mapper `SyncMode` |
+| `hardcoded-group-idp-mapper` (`HardcodedGroupMapper`) | `IdpMapping::HardcodedGroup { group }`; documents name the group by path (`/staff/leads`) |
+| `oidc-advanced-group-idp-mapper` (`AdvancedClaimToGroupMapper`: `claims` as a JSON list of `{key, value}`, `are.claim.values.regex`) | `IdpMapping::ClaimsToGroup { conditions, group }`: every condition `{claim, value, matching}` must hold (at least one), a claim holding when it, or one of the values of an array claim, matches; `matching` is `equals` (default) or `pattern`, a regular expression matching the whole value (`regex` crate, size-limited; invalid patterns are refused by the admin API and match nothing). Per condition, not one switch for all. The group is left on synchronizing logins once a condition fails |
+| `oidc-username-idp-mapper` (Username Template Importer: `template` with `${ALIAS}`, `${CLAIM.x}`, one of `lowercase`, `uppercase`, `localpart`; `target` `LOCAL`, `BROKER_ID`, `BROKER_USERNAME`) | `IdpMapping::UsernameTemplate { template }`, parsed into `UsernameTemplate` when written: `${ALIAS}`, `${CLAIM.path}` (a claim path, first value of an array) and any chain of the three transformations (`${CLAIM.email \| localpart \| lowercase}`); kept in canonical form. Sets the local username only (Keycloak's `LOCAL`); a template rendering to nothing keeps the username |
 | `IdentityProvider` SPI, `AbstractOAuth2IdentityProvider`, `OIDCIdentityProvider` | `IdentityProviderConnector` trait (`authorization_url`, `identity`), `Connectors` registry, `OidcConnector` |
 | `SimpleHttp` | `HttpClient` port (`HttpRequest::{Get, PostForm}`); `ProviderHttp` (reqwest) in `kc-server`; `NoHttp` without outbound HTTP |
 | `BrokeredIdentityContext` | `BrokeredIdentity` (subject, username, e-mail, `email_verified`, names, `sid`, raw claims); `MappedUser` for what mappers make of it |
@@ -93,9 +96,11 @@
   owner, and its alias cannot change while it owns any. There is no `LEGACY` mode.
 - Admin roles (not in Keycloak): unless the provider's `admin_roles` is `Allowed`
   (`"adminRoles": "allowed"`; default `refused`), mappers do not grant the realm's admin roles,
-  the roles of `realm-management` and composites that include one, so a provider's claims
-  cannot make anyone an administrator by accident. Such grants are dropped silently on first
-  and later logins; the rest of the mapping applies.
+  the roles of `realm-management` and composites that include one, nor join groups whose
+  roles, or their ancestors' roles, include one, so a provider's claims cannot make anyone an
+  administrator by accident. Such grants and groups are dropped silently on first and later
+  logins; the rest of the mapping applies. The admin API refuses group mappers whose group
+  hands out roles the acting admin does not hold, as for role mappers.
 - The user session remembers the provider session (`BrokerSession`: alias, `sid`, subject):
   logouts of the realm reach the provider when it logs browsers out, and the provider's
   back-channel logouts end the sessions it signed in.

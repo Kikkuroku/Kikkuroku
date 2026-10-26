@@ -1,6 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::Reference;
+use kc_model::validation::validated;
 use kc_model::{
     AdminResource, FieldPath, IdentityProvider, IdentityProviderMapper, IdentityProviderMapperId,
 };
@@ -98,17 +99,29 @@ async fn find<P>(
         .ok_or_else(AdminError::not_found)
 }
 
-/// Fails unless the role `body` grants exists and the actor may hand it out.
+/// Fails unless the mapping is usable, the role it grants and the group it joins exist, and
+/// the actor may hand out what they give.
 async fn grantable<P: Sync>(
     request: &AdminRequest<P>,
     body: &IdentityProviderMapperRepresentation,
 ) -> Result<(), AdminError> {
-    let Some(&role) = body.mapping.role() else {
-        return Ok(());
-    };
-    let at = FieldPath::member(member::MAPPING).at(member::ROLE);
-    request.known(vec![(at, Reference::Role(role))]).await?;
-    request.may_hand_out([role]).await
+    let mapping = FieldPath::member(member::MAPPING);
+    validated((), body.mapping.refusals(&mapping))?;
+    let role = body.mapping.role().copied();
+    let group = body.mapping.group().copied();
+    let references = role
+        .map(|role| (mapping.at(member::ROLE), Reference::Role(role)))
+        .into_iter()
+        .chain(group.map(|group| (mapping.at(member::GROUP), Reference::Group(group))))
+        .collect();
+    request.known(references).await?;
+    if let Some(role) = role {
+        request.may_hand_out([role]).await?;
+    }
+    if let Some(group) = group {
+        request.may_hand_out_groups([group]).await?;
+    }
+    Ok(())
 }
 
 /// Sorted by name.

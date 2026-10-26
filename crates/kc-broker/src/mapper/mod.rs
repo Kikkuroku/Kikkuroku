@@ -117,6 +117,9 @@ fn builtin(mapping: &IdpMapping) -> Option<&dyn IdpMapper> {
         IdpMapping::HardcodedAttribute(mapper) => Some(mapper),
         IdpMapping::ClaimToAttribute(mapper) => Some(mapper),
         IdpMapping::ClaimToRole(mapper) => Some(mapper),
+        IdpMapping::HardcodedGroup(mapper) => Some(mapper),
+        IdpMapping::ClaimsToGroup(mapper) => Some(mapper),
+        IdpMapping::UsernameTemplate(mapper) => Some(mapper),
         IdpMapping::Custom(_) => None,
     }
 }

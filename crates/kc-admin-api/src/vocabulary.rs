@@ -426,6 +426,8 @@ pub mod document {
     pub const OPTIONAL: &str = "optional";
     pub const MAPPING: &str = "mapping";
     pub const ROLE: &str = "role";
+    pub const GROUP: &str = "group";
+    pub const CONDITIONS: &str = "conditions";
     pub const IDENTITY_PROVIDERS: &str = "identityProviders";
     pub const ALIAS: &str = "alias";
     pub const MAPPERS: &str = "mappers";
