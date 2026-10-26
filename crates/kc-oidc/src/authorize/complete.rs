@@ -5,7 +5,7 @@ use chrono::TimeDelta;
 use kc_core::{client_session_expiry, user_session_expiry};
 use kc_model::{
     AuthenticationSession, BrokerSession, Client, ClientSession, Realm, Secret, SecretHash,
-    SessionKind, SignIn, StringMap, Timestamp, User, UserSession, UserSessionId,
+    SessionKind, SignIn, StringMap, Timestamp, User, UserAgent, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -26,6 +26,7 @@ pub struct Completion<'a> {
     /// The browser's single sign-on session; reused when it belongs to `user`.
     pub sso: Option<&'a UserSession>,
     pub ip_address: Option<IpAddr>,
+    pub user_agent: Option<&'a UserAgent>,
     pub remember_me: bool,
     /// How the login used the single sign-on session; applied to the user session it ends in.
     pub sign_in: &'a SignIn,
@@ -74,6 +75,10 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
             .user_sessions()
             .update(UserSession {
                 broker: completion.broker.cloned().or_else(|| sso.broker.clone()),
+                user_agent: completion
+                    .user_agent
+                    .cloned()
+                    .or_else(|| sso.user_agent.clone()),
                 ..sso
                     .clone()
                     .refreshed(now, expires_at)
@@ -89,6 +94,7 @@ pub async fn establish_session(completion: &Completion<'_>) -> OAuthResult<UserS
                 UserSession {
                     remember_me,
                     ip_address: completion.ip_address,
+                    user_agent: completion.user_agent.cloned(),
                     broker: completion.broker.cloned(),
                     browser: Some(completion.browser.clone()),
                     ..UserSession::new(

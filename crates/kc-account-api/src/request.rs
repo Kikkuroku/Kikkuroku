@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{ConnectInfo, FromRequestParts, Path};
@@ -10,6 +11,7 @@ use axum::http::request::Parts;
 use chrono::{TimeDelta, Utc};
 use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, EventPublisher, effective_roles};
+use kc_crypto::KeyRing;
 use kc_model::vocabulary::account;
 use kc_model::{
     AuthenticationLevel, Client, ClientIdentifier, EventId, EventKind, LoginEvent, Realm,
@@ -17,7 +19,7 @@ use kc_model::{
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
-use kc_oidc::{GrantedScopes, Issuer, ScopeRequest, granted_roles};
+use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, ScopeRequest, granted_roles};
 use kc_openapi::Guard;
 use kc_storage::TenantTransaction;
 
@@ -89,6 +91,8 @@ pub(crate) struct AccountRequest<P> {
     pub(crate) client: Client,
     pub(crate) token: ActiveToken,
     pub(crate) now: Timestamp,
+    issuer: String,
+    keys: Arc<KeyRing>,
     ip_address: Option<IpAddr>,
     events: EventPublisher,
     permission: PhantomData<P>,
@@ -158,9 +162,9 @@ impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
         if P::STEP_UP == StepUp::Required {
             stepped_up(&realm, &token, now)?;
         }
-        let ip_address = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
+        let ip_address = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
+            .await
+            .ok()
             .map(|ConnectInfo(address)| address.ip());
         Ok(Self {
             user: token.user.clone(),
@@ -169,6 +173,8 @@ impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
             realm,
             tx,
             now,
+            issuer,
+            keys,
             ip_address,
             events: state.events().clone(),
             permission: PhantomData,
@@ -202,7 +208,22 @@ impl<P> AccountRequest<P> {
         ))
     }
 
-    fn session(&self) -> Option<&UserSession> {
+    /// The OpenID endpoints' view of the request's realm, e.g. to end sessions.
+    pub(crate) fn endpoint<'a>(&'a self, mappers: &'a MapperRegistry) -> EndpointContext<'a> {
+        EndpointContext {
+            tx: self.tx.as_ref(),
+            realm: &self.realm,
+            issuer: Issuer {
+                url: &self.issuer,
+                keys: &self.keys,
+                now: self.now,
+            },
+            registry: mappers,
+        }
+    }
+
+    /// The session the token belongs to.
+    pub(crate) fn session(&self) -> Option<&UserSession> {
         self.token.session.as_ref().map(|(session, _)| session)
     }
 

@@ -70,6 +70,25 @@ pub struct BackchannelReport {
     pub outcome: BackchannelOutcome,
 }
 
+impl BackchannelReport {
+    /// Logs the report: a client that could not be told is a warning, not a failed logout.
+    pub fn log(&self) {
+        match self.outcome {
+            BackchannelOutcome::Delivered => tracing::debug!(
+                client = %self.client,
+                session = %self.session,
+                "logout token delivered"
+            ),
+            outcome => tracing::warn!(
+                client = %self.client,
+                session = %self.session,
+                ?outcome,
+                "logout token not delivered"
+            ),
+        }
+    }
+}
+
 impl BackchannelTarget {
     /// `None` when `client` does not use back-channel logout.
     pub(super) fn of(client: &Client, session: &UserSession) -> Option<Self> {

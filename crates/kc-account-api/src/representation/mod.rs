@@ -1,5 +1,6 @@
 mod credential;
 mod profile;
+mod session;
 
 pub(crate) use self::credential::Offers;
 pub use self::credential::{
@@ -9,3 +10,4 @@ pub use self::profile::{
     AccountRepresentation, AttributeAccessRepresentation, AttributeMetadataRepresentation,
     ProfileRepresentation,
 };
+pub use self::session::{SessionClientRepresentation, SessionRepresentation};

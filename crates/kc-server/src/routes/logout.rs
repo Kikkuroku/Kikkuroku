@@ -11,7 +11,7 @@ use kc_core::Dispatch;
 use kc_login::vocabulary::field;
 use kc_login::{Logout, LogoutOutcome};
 use kc_model::{Alias, EventKind, Realm};
-use kc_oidc::logout::{BackchannelOutcome, BackchannelReport, LoggedOut, notify_backchannel};
+use kc_oidc::logout::{BackchannelReport, LoggedOut, notify_backchannel};
 use kc_oidc::{Issuer, Params};
 use kc_theme::View;
 use tracing::Instrument;
@@ -181,28 +181,12 @@ pub(crate) fn notify_clients(
                     notify_backchannel(notifier.as_ref(), deliveries)
                         .await
                         .iter()
-                        .for_each(log_report);
+                        .for_each(BackchannelReport::log);
                 }
                 .in_current_span(),
             );
         }
         Err(err) => tracing::error!(error = %err, "signing logout tokens failed"),
-    }
-}
-
-fn log_report(report: &BackchannelReport) {
-    match report.outcome {
-        BackchannelOutcome::Delivered => tracing::debug!(
-            client = %report.client,
-            session = %report.session,
-            "logout token delivered"
-        ),
-        outcome => tracing::warn!(
-            client = %report.client,
-            session = %report.session,
-            ?outcome,
-            "logout token not delivered"
-        ),
     }
 }
 

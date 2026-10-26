@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -21,7 +22,7 @@ use kc_login::vocabulary::{field as login_field, link};
 use kc_login::{Browser, Cookies, FormToken, Login, LoginFlow, Outcome, Posted, Step};
 use kc_model::{
     Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Realm, Secret,
-    StringMap, Timestamp,
+    StringMap, Timestamp, UserAgent,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
@@ -56,6 +57,8 @@ pub(super) struct Site {
     /// The locale the user picked on this request (`kc_locale`), one the realm supports.
     picked: Option<Locale>,
     cookies: CookieScope,
+    ip_address: Option<IpAddr>,
+    user_agent: Option<UserAgent>,
 }
 
 impl Site {
@@ -74,6 +77,8 @@ impl Site {
             now: Utc::now(),
             realm: request.realm.clone(),
             picked: None,
+            ip_address: request.ip_address,
+            user_agent: request.user_agent.clone(),
         })
     }
 
@@ -100,7 +105,8 @@ impl Site {
             tx,
             realm: &self.realm,
             issuer: self.issuer(),
-            ip_address: None,
+            ip_address: self.ip_address,
+            user_agent: self.user_agent.as_ref(),
             binding: cookies.binding.as_ref(),
             identity: cookies.identity.as_deref(),
             restart: cookies.restart.as_deref(),

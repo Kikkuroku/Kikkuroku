@@ -137,6 +137,7 @@ impl Fixture {
                 now: Utc::now(),
             },
             ip_address: None,
+            user_agent: None,
             binding: jar.binding.as_ref(),
             identity: None,
             restart: None,

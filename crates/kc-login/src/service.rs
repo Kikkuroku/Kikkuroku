@@ -19,7 +19,7 @@ use kc_model::{
     AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
     ClientScope, EventId, EventKind, Locale, LoginEvent, Prompt, Realm, Secret, SecretHash,
-    StepStatus, StringMap, Timestamp, User, UserId, UserSession, UserSessionId,
+    StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -53,6 +53,7 @@ pub struct Browser<'a> {
     pub realm: &'a Realm,
     pub issuer: Issuer<'a>,
     pub ip_address: Option<IpAddr>,
+    pub user_agent: Option<&'a UserAgent>,
     /// The binding secret from the browser's authentication cookie.
     pub binding: Option<&'a Secret>,
     /// The browser's identity (single sign-on) cookie.
@@ -1460,6 +1461,7 @@ impl Signing {
             user,
             sso,
             ip_address: browser.ip_address,
+            user_agent: browser.user_agent,
             remember_me: session.notes.contains_key(note::REMEMBER_ME),
             sign_in: &self.achieved.sign_in,
             acr: Some(self.acr.as_str()),

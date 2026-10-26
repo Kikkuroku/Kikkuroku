@@ -3,12 +3,15 @@
 mod credentials;
 mod deletion;
 mod profile;
+mod sessions;
 
 use std::collections::BTreeSet;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
+use axum::extract::connect_info::MockConnectInfo;
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE, USER_AGENT};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
@@ -46,6 +49,10 @@ const ATTRIBUTE_END: char = '"';
 const ESCAPED_SLASH: &str = "&#x2f;";
 const SLASH: &str = "/";
 const BEARER: &str = "Bearer ";
+/// Where the test's browser connects from.
+const CLIENT_ADDRESS: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7));
+const CLIENT_PORT: u16 = 50_123;
+const BROWSER: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.0";
 /// Has every `account` role it is granted.
 const SPA: &str = "spa";
 /// Carries only the `view-profile` role.
@@ -182,7 +189,10 @@ async fn server() -> Server {
         ..ServerConfig::default()
     };
     Server {
-        app: app(AppState::new(store.clone(), config)),
+        app: app(AppState::new(store.clone(), config)).layer(MockConnectInfo(SocketAddr::new(
+            CLIENT_ADDRESS,
+            CLIENT_PORT,
+        ))),
         store,
         tenant,
         realm,
@@ -239,6 +249,7 @@ impl Server {
         let page = self
             .send(
                 Request::get(format!("{PROTOCOL}/auth?{query}"))
+                    .header(USER_AGENT, BROWSER)
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -249,6 +260,7 @@ impl Server {
         let answered = self
             .send(
                 Request::post(action.path())
+                    .header(USER_AGENT, BROWSER)
                     .header(CONTENT_TYPE, FORM)
                     .header(COOKIE, cookies(&page))
                     .body(Body::from(encoded(&[

@@ -352,11 +352,11 @@ async fn authorized<P: Permission, S: Scope>(
         .ok_or_else(AdminError::not_found)?;
     let issuing_realm =
         S::issuing_realm(&params, state.tenancy()).ok_or_else(AdminError::not_found)?;
-    let token = bearer_token(&parts.headers)?;
-    let ip_address = parts
-        .extensions
-        .get::<ConnectInfo<SocketAddr>>()
+    let ip_address = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
+        .await
+        .ok()
         .map(|ConnectInfo(address)| address.ip());
+    let token = bearer_token(&parts.headers)?;
     let now = Utc::now();
     let tenant = state.enabled_tenant(&address).await?;
     let addressed = Addressed {

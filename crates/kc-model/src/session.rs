@@ -11,6 +11,9 @@ use crate::names::Alias;
 use crate::secret::SecretHash;
 use crate::{StringMap, Timestamp};
 
+/// The longest `User-Agent` a session keeps, in characters; longer ones are cut.
+pub const MAX_USER_AGENT_CHARS: usize = 512;
+
 /// A user's login session. Storage drops it once `expires_at` has passed; refreshing a session
 /// moves `expires_at` according to the realm's session limits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +32,8 @@ pub struct UserSession {
     pub last_refresh: Timestamp,
     pub expires_at: Timestamp,
     pub ip_address: Option<IpAddr>,
+    /// The browser the user signed in with, as it named itself last.
+    pub user_agent: Option<UserAgent>,
     pub broker: Option<BrokerSession>,
     pub notes: StringMap,
     /// Set on a session someone else acts in.
@@ -38,6 +43,24 @@ pub struct UserSession {
     /// Hash of the secret in the browser's single sign-on cookie; without it no browser signs
     /// in with the session.
     pub browser: Option<SecretHash>,
+}
+
+/// A browser's `User-Agent` header as sessions keep it: trimmed, at most
+/// [`MAX_USER_AGENT_CHARS`] characters.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct UserAgent(String);
+
+impl UserAgent {
+    /// `None` for a blank header.
+    pub fn from_header(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        (!trimmed.is_empty()).then(|| Self(trimmed.chars().take(MAX_USER_AGENT_CHARS).collect()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// The user acting in a session that belongs to someone else, and the session they act from.
@@ -70,12 +93,18 @@ impl UserSession {
             last_refresh: started_at,
             expires_at,
             ip_address: None,
+            user_agent: None,
             broker: None,
             notes: StringMap::new(),
             impersonated_by: None,
             impersonating: None,
             browser: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_user_agent(self, user_agent: Option<UserAgent>) -> Self {
+        Self { user_agent, ..self }
     }
 
     /// The session, bound to the browser holding the secret hashed as `hash`.
@@ -238,6 +267,26 @@ mod tests {
     use super::*;
     use crate::assurance::{AuthenticationLevel, AuthenticationMethod};
     use crate::context::TenantContext;
+
+    const AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64)";
+    const BLANK: &str = " \t";
+    const FILLER: &str = "x";
+
+    #[test]
+    fn user_agents_are_trimmed_and_cut() {
+        let padded = [BLANK, AGENT, BLANK].concat();
+        assert_eq!(UserAgent::from_header(&padded).unwrap().as_str(), AGENT);
+        assert_eq!(UserAgent::from_header(BLANK), None);
+        let long = FILLER.repeat(MAX_USER_AGENT_CHARS + 1);
+        assert_eq!(
+            UserAgent::from_header(&long)
+                .unwrap()
+                .as_str()
+                .chars()
+                .count(),
+            MAX_USER_AGENT_CHARS
+        );
+    }
 
     #[test]
     fn step_up_adds_to_what_the_session_proved_and_fresh_logins_replace_it() {
