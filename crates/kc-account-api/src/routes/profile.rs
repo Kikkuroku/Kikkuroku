@@ -1,6 +1,8 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::{FieldError, ProfileContext, ProfileTarget, UserProfile, taken_identities};
+use kc_core::{
+    FieldError, MemberDomains, ProfileContext, ProfileTarget, UserProfile, taken_identities,
+};
 use kc_model::{EventKind, FieldPath, Realm, Refusals, Refused};
 use kc_openapi::{Doc, get};
 
@@ -52,8 +54,9 @@ async fn read(
     Ok(Json(account))
 }
 
-/// Validated by the realm's user profile in the account context; usernames and e-mail
-/// addresses other users have are conflicts. A changed e-mail address is no longer verified.
+/// Validated by the realm's user profile in the account context and by the domains of the
+/// organizations managing the user; usernames and e-mail addresses other users have are
+/// conflicts. A changed e-mail address is no longer verified.
 async fn replace(
     request: AccountRequest<ManageAccount>,
     Body(body): Body<ProfileRepresentation>,
@@ -63,6 +66,12 @@ async fn replace(
     let update = profile
         .validate(ProfileTarget::Existing(&request.user), &submitted)
         .map_err(|errors| AccountError::validation(refusals(errors)))?;
+    let outside = MemberDomains::of_member(request.tx.as_ref(), &request.realm, update.user())
+        .await?
+        .check(update.user());
+    if let Some(error) = outside {
+        return Err(AccountError::validation(refusals(vec![error])));
+    }
     let taken = taken_identities(request.tx.as_ref(), &request.realm, update.user()).await?;
     if !taken.is_empty() {
         return Err(AccountError::conflict(refusals(taken)));

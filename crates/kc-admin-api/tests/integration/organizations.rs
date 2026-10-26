@@ -7,6 +7,17 @@ use kc_model::{
 };
 use serde_json::{Value, json};
 
+const ACME: &str = "Acme";
+const ACME_ALIAS: &str = "acme";
+const ACME_SSO: &str = "acme-sso";
+const ACME_DOMAIN: &str = "acme.example";
+const BOB: &str = "bob";
+const BOB_SUBJECT: &str = "bob-at-acme";
+const BOB_ACME_EMAIL: &str = "bob@acme.example";
+const BOB_GLOBEX_EMAIL: &str = "bob@globex.example";
+const MANAGED: &str = "managed";
+const EMAIL_FIELD: &str = "email";
+
 async fn enable_organizations(harness: &Harness, admin: &str) {
     let enabled = harness
         .put(
@@ -461,4 +472,63 @@ async fn organization_roles_cover_organizations_and_adding_members_needs_user_ro
     }
     let left = harness.delete(&alice_in_acme, &manager).await;
     assert_eq!(left.status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn managed_members_keep_addresses_in_the_domains_bound_to_their_provider() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    enable_organizations(&harness, &admin).await;
+    let sso = identity_provider(&harness, ACME_SSO).await;
+    let acme = created_id(
+        &harness,
+        &admin,
+        "/organizations",
+        json!({
+            "name": ACME,
+            "alias": ACME_ALIAS,
+            "identityProviders": {sso.to_string(): {}},
+            "domains": {ACME_DOMAIN: {"identityProvider": sso}},
+        }),
+    )
+    .await;
+    let bob = created_id(
+        &harness,
+        &admin,
+        "/users",
+        json!({"username": BOB, "email": BOB_ACME_EMAIL}),
+    )
+    .await;
+    assert_eq!(
+        join(&harness, &admin, &acme, &bob, MANAGED).await,
+        StatusCode::NO_CONTENT
+    );
+    let linked = harness
+        .put(
+            &admin_path(&format!("/users/{bob}/federated-identities/{ACME_SSO}")),
+            &admin,
+            json!({"userId": BOB_SUBJECT, "userName": BOB}),
+        )
+        .await;
+    assert_eq!(linked.status, StatusCode::NO_CONTENT, "{}", linked.body);
+    let user = admin_path(&format!("/users/{bob}"));
+
+    let outside = harness
+        .put(
+            &user,
+            &admin,
+            json!({"username": BOB, "email": BOB_GLOBEX_EMAIL}),
+        )
+        .await;
+    let inside = harness
+        .put(
+            &user,
+            &admin,
+            json!({"username": BOB, "email": BOB_ACME_EMAIL}),
+        )
+        .await;
+
+    assert_eq!(outside.status, StatusCode::BAD_REQUEST, "{}", outside.body);
+    assert_eq!(outside.fields(), [EMAIL_FIELD]);
+    assert_eq!(inside.status, StatusCode::OK, "{}", inside.body);
 }

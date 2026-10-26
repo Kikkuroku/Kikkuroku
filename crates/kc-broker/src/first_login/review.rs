@@ -5,17 +5,20 @@ use kc_authn::{
     StepConfig, StepContext,
 };
 use kc_core::user_profile::NewUser;
-use kc_core::{AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
+use kc_core::{
+    AttributeChanges, FieldError, MemberDomains, ProfileContext, ProfileTarget, UserProfile,
+};
 use kc_model::vocabulary::attribute;
 use kc_model::vocabulary::authenticator::{config, update_profile};
-use kc_model::{StringMap, UserId};
+use kc_model::{StringMap, User, UserId};
 
 use super::{FirstLogin, Review, noted, outside, running};
 use crate::profile::username;
 use crate::vocabulary::BROKERED_USER;
 
 /// Shows the profile the identity brings for a new account, as the realm's user profile lets
-/// users fill it in on a first broker login, and keeps what the user submits once it is valid.
+/// users fill it in on a first broker login, and keeps what the user submits once it is valid
+/// and its e-mail address is in the domains organizations bind to the identity's provider.
 /// The step's `update_profile` decides when the page shows; it always does when the user asked
 /// to review the profile again.
 #[derive(Debug, Clone, Copy, Default)]
@@ -60,7 +63,10 @@ impl Authenticator for ReviewProfile {
         let shown = match (first.review, UpdateProfile::parse(ctx.config)?) {
             (Review::Requested, _) | (_, UpdateProfile::Always) => true,
             (_, UpdateProfile::Never) => false,
-            (_, UpdateProfile::Missing) => profile.validate(target, &current).is_err(),
+            (_, UpdateProfile::Missing) => match profile.validate(target, &current) {
+                Ok(update) => outside_domains(ctx, &first, update.user()).await?.is_some(),
+                Err(_) => true,
+            },
         };
         Ok(if shown {
             Outcome::page(page(&profile, target, &current, Vec::new()))
@@ -76,18 +82,46 @@ impl Authenticator for ReviewProfile {
         let profile = user_profile(ctx);
         let target = new_user(ctx);
         let submitted = profile_form::submitted(&profile, target, form);
-        Ok(match profile.validate(target, &submitted) {
-            Ok(_) => Outcome::Recorded {
+        let errors = match profile.validate(target, &submitted) {
+            Ok(update) => outside_domains(ctx, &first, update.user())
+                .await?
+                .into_iter()
+                .collect(),
+            Err(errors) => errors,
+        };
+        Ok(if errors.is_empty() {
+            Outcome::Recorded {
                 notes: noted(&reviewed(&profile, target, first, &submitted))?,
-            },
-            Err(errors) => Outcome::page(page(
+            }
+        } else {
+            Outcome::page(page(
                 &profile,
                 target,
                 &submitted,
                 errors.into_iter().map(FormError::Attribute).collect(),
-            )),
+            ))
         })
     }
+}
+
+/// An error on the e-mail address of `user` when it is outside the domains organizations bind
+/// to the identity's provider.
+async fn outside_domains(
+    ctx: &StepContext<'_>,
+    first: &FirstLogin,
+    user: &User,
+) -> AuthResult<Option<FieldError>> {
+    let provider = ctx
+        .tx
+        .identity_providers()
+        .get_by_alias(ctx.realm.context(), &first.identity.provider)
+        .await?;
+    Ok(match provider {
+        Some(provider) => MemberDomains::of_provider(ctx.tx, ctx.realm, provider.id)
+            .await?
+            .check(user),
+        None => None,
+    })
 }
 
 fn user_profile<'a>(ctx: &StepContext<'a>) -> UserProfile<'a> {

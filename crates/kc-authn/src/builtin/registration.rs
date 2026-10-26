@@ -120,7 +120,7 @@ pub struct RegistrationUserCreation;
 impl FormAction for RegistrationUserCreation {
     async fn validate(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Vec<FormError>> {
         match registered(ctx, form) {
-            Ok(update) => profile_form::taken(ctx.tx, ctx.realm, update.user()).await,
+            Ok(update) => profile_form::rejected(ctx.tx, ctx.realm, update.user()).await,
             Err(errors) => Ok(errors.into_iter().map(FormError::Attribute).collect()),
         }
     }

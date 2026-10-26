@@ -97,11 +97,11 @@ pub async fn changed_email(
         Ok(update) => update,
         Err(errors) => return Ok(Err(errors.into_iter().map(FormError::Attribute).collect())),
     };
-    let taken = profile_form::taken(tx, realm, update.user()).await?;
-    Ok(if taken.is_empty() {
+    let rejected = profile_form::rejected(tx, realm, update.user()).await?;
+    Ok(if rejected.is_empty() {
         Ok(update.into_user())
     } else {
-        Err(taken)
+        Err(rejected)
     })
 }
 
