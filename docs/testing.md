@@ -21,6 +21,15 @@ dependencies), enough for backtraces with file and line. With full debug info a 
 binary took about 800 MB and a workspace test run about 55 GB of `target/`; for a debugger
 session, build with `CARGO_PROFILE_DEV_DEBUG=true`.
 
+## API contracts
+
+`kc-openapi`'s `testkit` feature checks answers against an OpenAPI document
+(`kc_openapi::testkit::Contract`): the status must be documented for the operation, a
+documented body must match its schema, an undocumented one must be empty. The admin API's and
+the account API's integration tests check every answer they get; both also send every
+documented operation without a token and with too few roles (`authorization_matrix`,
+`account_api::access`).
+
 ## Login journeys
 
 `crates/kc-server/tests/integration/journeys.rs` drives the login over HTTP with a browser that keeps the
