@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId, Realm,
-    StringMap, Timestamp, User, UserSession,
+    Requirement, StepAction, StringMap, Timestamp, User, UserSession,
 };
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -180,6 +180,28 @@ impl Registry {
 
     pub fn is_condition(&self, id: &ProviderId) -> bool {
         matches!(self.get(id), Some(Provider::Condition(_)))
+    }
+
+    /// The kinds of credentials `flow`'s enabled steps check; the steps of a disabled sub-flow
+    /// are not enabled.
+    pub fn credential_kinds(&self, flow: &AuthenticationFlow) -> BTreeSet<CredentialKind> {
+        self.checked_kinds(&flow.steps)
+    }
+
+    fn checked_kinds(&self, steps: &[FlowStep]) -> BTreeSet<CredentialKind> {
+        steps
+            .iter()
+            .filter(|step| step.requirement != Requirement::Disabled)
+            .flat_map(|step| match &step.action {
+                StepAction::Authenticator { provider, .. } => match self.get(provider) {
+                    Some(Provider::Authenticator(authenticator)) => {
+                        authenticator.credential_kind().into_iter().collect()
+                    }
+                    _ => BTreeSet::new(),
+                },
+                StepAction::SubFlow(sub_flow) => self.checked_kinds(&sub_flow.steps),
+            })
+            .collect()
     }
 }
 

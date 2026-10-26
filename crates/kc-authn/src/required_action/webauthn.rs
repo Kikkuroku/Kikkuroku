@@ -4,11 +4,11 @@ use async_trait::async_trait;
 use kc_crypto::webauthn::{
     Ceremony, CreationOptions, CredentialDescriptor, UserEntity, WebAuthnErrorKind, user_handle,
 };
-use kc_model::{Credential, CredentialData, CredentialId, User, WebAuthnCredential};
+use kc_model::{
+    Credential, CredentialData, CredentialId, CredentialKind, EventKind, User, WebAuthnCredential,
+};
 
-use kc_model::EventKind;
-
-use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
+use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Message, Page};
@@ -85,6 +85,13 @@ impl RegisterWebAuthn {
 impl RequiredActionProvider for RegisterWebAuthn {
     fn initiated_by_applications(&self) -> bool {
         true
+    }
+
+    fn credential_action(&self) -> Option<CredentialAction> {
+        Some(CredentialAction::SetsUp(match self.role {
+            Role::SecondFactor => CredentialKind::WebAuthn,
+            Role::Passkey => CredentialKind::Passkey,
+        }))
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {

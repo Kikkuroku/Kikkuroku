@@ -283,6 +283,11 @@ impl LoginService {
         &self.engine
     }
 
+    /// The required actions users go through, by provider id.
+    pub fn actions(&self) -> &RequiredActions {
+        &self.actions
+    }
+
     /// With the built-in action links.
     pub fn new(engine: FlowEngine, actions: RequiredActions) -> Self {
         Self {

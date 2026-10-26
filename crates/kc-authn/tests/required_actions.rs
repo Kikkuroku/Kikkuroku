@@ -4,13 +4,15 @@ use std::num::NonZeroU32;
 
 use common::{Fixture, PASSWORD};
 use kc_authn::vocabulary::field;
-use kc_authn::{ActionsResult, Form, Message, Page};
+use kc_authn::{ActionsResult, CredentialAction, Form, Message, Page, RequiredActions};
 use kc_core::PolicyViolation;
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{from_base32, verify_password};
 use kc_model::realm::{OtpAlgorithm, OtpDigits, PasswordPolicy};
 use kc_model::vocabulary::required_action;
-use kc_model::{Alias, AuthenticationSession, CredentialData, Realm, User};
+use kc_model::{
+    Alias, AuthenticationSession, CredentialData, CredentialKind, Realm, RequiredAction, User,
+};
 use kc_storage::Store;
 
 const NEW_PASSWORD: &str = "Another-Secret-42";
@@ -220,4 +222,45 @@ async fn declining_the_terms_ends_the_login() {
         )
         .await;
     assert!(matches!(accepted, ActionsResult::Done { .. }));
+}
+
+#[tokio::test]
+async fn clients_are_told_the_enabled_actions_that_change_credentials() {
+    let f = Fixture::new(|realm| realm).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let defined = tx.required_actions().list(f.realm.context()).await.unwrap();
+    tx.rollback().await.unwrap();
+    let disabled: Vec<RequiredAction> = defined
+        .iter()
+        .map(|action| RequiredAction {
+            enabled: false,
+            ..action.clone()
+        })
+        .collect();
+    let actions = RequiredActions::built_in();
+    let offered = |defined: &[RequiredAction], action| {
+        actions
+            .offering(defined, action)
+            .map(|alias| alias.as_str().to_owned())
+    };
+
+    let sets_up = |kind| offered(&defined, CredentialAction::SetsUp(kind));
+    assert_eq!(
+        sets_up(CredentialKind::Otp).as_deref(),
+        Some(required_action::CONFIGURE_TOTP)
+    );
+    assert_eq!(
+        sets_up(CredentialKind::Passkey).as_deref(),
+        Some(required_action::WEBAUTHN_REGISTER_PASSWORDLESS)
+    );
+    assert_eq!(
+        sets_up(CredentialKind::WebAuthn).as_deref(),
+        Some(required_action::WEBAUTHN_REGISTER)
+    );
+    assert_eq!(sets_up(CredentialKind::PasswordHistory), None);
+    assert_eq!(
+        offered(&defined, CredentialAction::Removes).as_deref(),
+        Some(required_action::DELETE_CREDENTIAL)
+    );
+    assert_eq!(offered(&disabled, CredentialAction::Removes), None);
 }

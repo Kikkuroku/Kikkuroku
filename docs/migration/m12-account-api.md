@@ -16,8 +16,9 @@ build their own pages on the API.
 | Errors as `ErrorRepresentation` (`errorMessage`, `field`, `params`) | RFC 9457 problems like the admin API's: `kind`, `detail`, and `errors` with `field`, `code`, `message`, `parameters` |
 
 - `kc-account-api` is a library like `kc-admin-api`. The server mounts its router with an
-  `AccountState`: the store, the key rings, the protocol mappers, the event listeners, and the
-  `Realms` port, through which the server resolves tenants and issuers.
+  `AccountState`: the store, the key rings, the protocol mappers, the event listeners, the
+  `Realms` port, through which the server resolves tenants and issuers, and the login's flow
+  steps and required actions (for credentials).
 - The routes and the OpenAPI document come from the same table (`kc-openapi`, shared with the
   admin API). The server serves the document at `/account/v1/openapi.json` when
   `account.openapi` is set; its server URL is every tenant's routes.
@@ -43,6 +44,22 @@ build their own pages on the API.
   not claims in the token, so a token whose session stepped up later counts.
 - The OpenAPI document marks sensitive operations with `x-step-up: true`.
 
+## Credentials
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `GET /credentials` (`view-profile` or `manage-account`): a `CredentialContainer` per credential type of an enabled authenticator in any flow, with `category`, `displayName`, `helptext`, `iconCssClass`, `createAction`, `updateAction`, `removeable` and `userCredentialMetadatas`; `?type=` and `?user-credentials=false` | `GET /realms/{realm}/account/v1/credentials`, optionally `?kind=otp`: per kind, `{"kind", "category": "basic_authentication"\|"two_factor"\|"passwordless", "removable", "createAction"?, "updateAction"?, "credentials": [{"id", "label"?, "createdAt", "deleteAction"?}]}`. Texts and icons are the application's; there is no option to leave the credentials out |
+| Types of authenticators in enabled executions of any flow; credentials of other types are not shown | kinds the enabled steps of any of the realm's flows check, and kinds the user holds credentials of, so that users see everything stored for them. A kind the user holds nothing of and cannot set up is left out, as in Keycloak. The password history is never listed |
+| `createAction`/`updateAction`: required action aliases from the credential provider (`CONFIGURE_TOTP`, `UPDATE_PASSWORD`, …) | the `kc_action` values, from the realm's enabled required actions whose provider says what it does to credentials (`RequiredActionProvider::credential_action`: `SetsUp(kind)` or `Removes`) and that clients may ask for. Kinds users hold one of (password, recovery codes) get `updateAction` once the user has one, else `createAction`; the others always get `createAction` |
+| — (clients build `kc_action=delete_credential:{id}` themselves) | each removable credential carries its `deleteAction` (`delete-credential:{id}`), when the realm offers that action |
+| `DELETE /credentials/{id}` (deprecated in favour of `delete_credential`; `manage-account`; the token's `acr` must reach the level the credential's type is checked at, else 403) | `DELETE /credentials/{id}` (`manage-account`, sensitive): kinds users may remove only (403 for the password). Besides the step-up, the token's session must have reached, within `reauthentication`, the level the browser flow of the token's client checks that kind at; otherwise the step-up challenge asks for that level (the realm's when higher) by its `acr` value. Records `remove_credential` with `credential_type`, `credential_id` and `credential_user_label`, as the action does |
+| `PUT /credentials/{id}/label` with a JSON string | `PUT /credentials/{id}/label` with `{"label"}` (`manage-account`): trimmed, not blank, at most 255 characters, as in the admin API; answers the credential. No event, as in Keycloak |
+
+- Credentials of other users and the password history are 404.
+- The account API does not set credentials up itself: setting up an OTP device, a passkey or a
+  password needs the user's interaction with the login pages, which the application starts
+  with the `kc_action` the list names.
+
 ## Account deletion
 
 | Keycloak | keycloak-rs |
@@ -51,7 +68,6 @@ build their own pages on the API.
 
 ## Not done yet
 
-Credentials, sessions and devices, applications and consents, linked accounts and groups
-(planned); `manage-account-links`, `view-applications`,
+Sessions and devices, applications and consents, linked accounts and groups (planned); `manage-account-links`, `view-applications`,
 `view-consent`, `manage-consent` and `view-groups` as separate roles (`manage-account` and
 `view-profile` cover them); UMA resources and verifiable credentials (not planned).

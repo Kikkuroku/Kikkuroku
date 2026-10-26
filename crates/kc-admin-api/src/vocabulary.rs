@@ -507,8 +507,7 @@ pub mod limit {
     pub const ATTRIBUTE_FILTERS: Range<usize> = Range::at_most(MAX_ATTRIBUTE_FILTERS);
     /// Longest time a rotated client secret stays valid.
     pub const MAX_SECRET_GRACE: Duration = days(30);
-    pub const MAX_CREDENTIAL_LABEL_CHARS: usize = 255;
-    pub const CREDENTIAL_LABEL: Length = Length::new(Range::at_most(MAX_CREDENTIAL_LABEL_CHARS));
+    pub const CREDENTIAL_LABEL: Length = kc_model::CREDENTIAL_LABEL_LENGTH;
     /// The values of the recurring parts of a time window.
     pub const MONTHS: Range<u32> = Range::between(1, 12);
     pub const DAYS_OF_MONTH: Range<u32> = Range::between(1, 31);

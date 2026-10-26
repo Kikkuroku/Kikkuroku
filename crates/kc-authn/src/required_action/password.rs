@@ -8,7 +8,7 @@ use kc_storage::TenantTransaction;
 
 use kc_model::{CredentialKind, EventKind};
 
-use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
+use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
 use crate::outcome::{Message, Page};
@@ -93,6 +93,10 @@ fn page(message: Option<Message>, violations: Vec<PolicyViolation>) -> ActionOut
 impl RequiredActionProvider for UpdatePassword {
     fn initiated_by_applications(&self) -> bool {
         true
+    }
+
+    fn credential_action(&self) -> Option<CredentialAction> {
+        Some(CredentialAction::SetsUp(CredentialKind::Password))
     }
 
     async fn challenge(&self, _: &ActionContext<'_>) -> AuthResult<ActionOutcome> {

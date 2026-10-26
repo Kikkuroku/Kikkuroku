@@ -11,7 +11,12 @@ use crate::ids::{CredentialId, RealmId, TenantId, UserId};
 use crate::realm::{OtpAlgorithm, OtpDigits};
 use crate::secret::{Secret, SecretHash};
 use crate::serde_util;
+use crate::validation::{Length, Range};
 use crate::vocabulary::credential_kind;
+
+/// The longest label of a credential, in characters.
+pub const MAX_CREDENTIAL_LABEL_CHARS: usize = 255;
+pub const CREDENTIAL_LABEL_LENGTH: Length = Length::new(Range::at_most(MAX_CREDENTIAL_LABEL_CHARS));
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credential {
@@ -123,6 +128,26 @@ impl CredentialKind {
         !matches!(self, Self::Password | Self::PasswordHistory)
     }
 
+    /// How credentials of this kind take part in signing in; `None` for kinds nobody signs in
+    /// with.
+    pub const fn category(self) -> Option<CredentialCategory> {
+        match self {
+            Self::Password => Some(CredentialCategory::BasicAuthentication),
+            Self::WebAuthn | Self::Otp | Self::RecoveryCodes => Some(CredentialCategory::TwoFactor),
+            Self::Passkey => Some(CredentialCategory::Passwordless),
+            Self::PasswordHistory => None,
+        }
+    }
+
+    pub const fn multiplicity(self) -> CredentialMultiplicity {
+        match self {
+            Self::Password | Self::RecoveryCodes | Self::PasswordHistory => {
+                CredentialMultiplicity::Single
+            }
+            Self::Passkey | Self::WebAuthn | Self::Otp => CredentialMultiplicity::Multiple,
+        }
+    }
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Passkey => credential_kind::PASSKEY,
@@ -133,6 +158,27 @@ impl CredentialKind {
             Self::PasswordHistory => credential_kind::PASSWORD_HISTORY,
         }
     }
+}
+
+/// How a kind of credential takes part in signing in.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialCategory {
+    /// The usual first factor.
+    BasicAuthentication,
+    /// Checked after a first factor.
+    TwoFactor,
+    /// A first factor without a password.
+    Passwordless,
+}
+
+/// How many credentials of a kind a user holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CredentialMultiplicity {
+    /// At most one: setting one up replaces it.
+    Single,
+    Multiple,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

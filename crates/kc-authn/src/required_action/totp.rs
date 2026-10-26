@@ -2,12 +2,11 @@ use async_trait::async_trait;
 use kc_crypto::otp;
 use kc_model::realm::OtpKind;
 use kc_model::{
-    Credential, CredentialData, CredentialId, OtpCredential, OtpMode, Secret, StringMap,
+    Credential, CredentialData, CredentialId, CredentialKind, EventKind, OtpCredential, OtpMode,
+    Secret, StringMap,
 };
 
-use kc_model::EventKind;
-
-use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
+use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Message, Page};
@@ -21,6 +20,10 @@ pub struct ConfigureTotp;
 impl RequiredActionProvider for ConfigureTotp {
     fn initiated_by_applications(&self) -> bool {
         true
+    }
+
+    fn credential_action(&self) -> Option<CredentialAction> {
+        Some(CredentialAction::SetsUp(CredentialKind::Otp))
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {

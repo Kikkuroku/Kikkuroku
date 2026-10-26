@@ -50,6 +50,16 @@ impl AcrLevels {
         best.filter(|_| !self.is_empty())
             .map_or_else(|| AcrValue::from(level), |(_, acr)| acr.clone())
     }
+
+    /// The `acr` value to ask for an authentication at `level` or above: the mapped one
+    /// standing for the lowest such level, else the level as a number.
+    pub fn reaching(&self, level: AuthenticationLevel) -> AcrValue {
+        self.0
+            .iter()
+            .filter(|&(_, mapped)| *mapped >= level)
+            .min_by_key(|&(_, mapped)| *mapped)
+            .map_or_else(|| AcrValue::from(level), |(acr, _)| acr.clone())
+    }
 }
 
 impl FromIterator<(AcrValue, AuthenticationLevel)> for AcrLevels {
@@ -179,6 +189,18 @@ mod tests {
         assert_eq!(mapping.level_of(&acr("gold")), Some(level(2)));
         assert_eq!(mapping.level_of(&acr("3")), Some(level(3)));
         assert_eq!(mapping.level_of(&acr("bronze")), None);
+    }
+
+    #[test]
+    fn levels_are_asked_for_by_the_lowest_value_reaching_them() {
+        let mapping = mapping();
+        assert_eq!(mapping.reaching(level(1)), acr("silver"));
+        assert_eq!(mapping.reaching(level(2)), acr("gold"));
+        assert_eq!(mapping.reaching(level(3)), AcrValue::from(level(3)));
+        assert_eq!(
+            AcrLevels::default().reaching(level(2)),
+            AcrValue::from(level(2))
+        );
     }
 
     #[test]

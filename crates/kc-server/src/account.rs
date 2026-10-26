@@ -36,8 +36,8 @@ impl Realms for ServerRealms {
     }
 }
 
-/// The account API routes, sharing the store, key rings, mappers and event listeners of
-/// `state`.
+/// The account API routes, sharing the store, key rings, mappers, event listeners, flow steps
+/// and required actions of `state`.
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     let config = state.config();
     let realms = ServerRealms {
@@ -51,7 +51,9 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
             Arc::clone(&state.oidc().keys),
             state.oidc().mappers.clone(),
         )
-        .with_events(state.events().clone()),
+        .with_events(state.events().clone())
+        .with_authenticators(state.oidc().login.engine().registry().clone())
+        .with_required_actions(state.oidc().login.actions().clone()),
     )
 }
 

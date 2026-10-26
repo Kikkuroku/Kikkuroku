@@ -60,8 +60,9 @@ pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter}
 pub use component::Component;
 pub use context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};
 pub use credential::{
-    AttestationFormat, AuthenticatorTransport, BackupState, Credential, CredentialData,
-    CredentialKind, OtpCredential, OtpMode, WebAuthnCredential,
+    AttestationFormat, AuthenticatorTransport, BackupState, CREDENTIAL_LABEL_LENGTH, Credential,
+    CredentialCategory, CredentialData, CredentialKind, CredentialMultiplicity,
+    MAX_CREDENTIAL_LABEL_CHARS, OtpCredential, OtpMode, WebAuthnCredential,
 };
 pub use error::ValidationError;
 pub use event::{AdminActor, AdminEvent, AdminOperation, AdminResource, EventKind, LoginEvent};

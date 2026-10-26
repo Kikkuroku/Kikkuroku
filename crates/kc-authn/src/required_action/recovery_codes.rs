@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use kc_crypto::{generate_recovery_codes, hash_recovery_code};
-use kc_model::{Credential, CredentialData, CredentialId, SecretHash, StringMap};
+use kc_model::{
+    Credential, CredentialData, CredentialId, CredentialKind, EventKind, SecretHash, StringMap,
+};
 
-use kc_model::EventKind;
-
-use super::{ActionContext, ActionEvent, ActionOutcome, RequiredActionProvider};
+use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
 use crate::error::AuthResult;
 use crate::form::Form;
 use crate::outcome::{Message, Page};
@@ -23,6 +23,10 @@ pub struct ConfigureRecoveryCodes;
 impl RequiredActionProvider for ConfigureRecoveryCodes {
     fn initiated_by_applications(&self) -> bool {
         true
+    }
+
+    fn credential_action(&self) -> Option<CredentialAction> {
+        Some(CredentialAction::SetsUp(CredentialKind::RecoveryCodes))
     }
 
     async fn challenge(&self, _: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
