@@ -160,7 +160,7 @@ extractor is such a guarded request (`api::GuardedArgs` over axum's handler argu
 route without a permission does not compile. The OpenAPI document lists each operation's
 `x-required-roles` (the narrowest roles that together allow it; `realm-admin` always does) and
 `x-addressing` (`realm`, `organization`, `tenant` or `installation`: whose tokens reach it).
-`tests/authorization_matrix.rs` sends every operation of the document without a token (401),
+`tests/integration/authorization_matrix.rs` sends every operation of the document without a token (401),
 with a token without roles (403), with a role of another area (403) and with exactly the
 documented roles (neither 401 nor 403), and sends every realm operation reading or deleting by
 id the ids of another realm's and another tenant's entities (404, nothing deleted). A permission is one
@@ -578,7 +578,7 @@ token (Swagger UI's "Authorize").
   success response, and send every documented operation to the router, which must answer 401
   without a token.
 - Every response in the admin API's integration tests is checked against the document
-  (`tests/common/contract.rs`): its status must be documented for the operation (or be a
+  (`tests/integration/common/contract.rs`): its status must be documented for the operation (or be a
   client error answering the `Problem`), a documented body must match the schema and an
   undocumented one must be empty. The checker covers the part of JSON Schema 2020-12 schemars
   writes (`type`, `properties`, `required`, `additionalProperties`, `$ref`, `const`, `enum`,

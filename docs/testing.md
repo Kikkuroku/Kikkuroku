@@ -4,9 +4,26 @@ Besides unit tests next to the code, the storage conformance suite (`kc-storage/
 and the integration tests in `crates/*/tests/`, parsers and pure core logic are covered by
 property tests and fuzz targets.
 
+## Test binaries and build size
+
+Every integration test file is a binary that links the whole crate and its dependencies, so
+each crate keeps its integration tests in one binary, `crates/<crate>/tests/integration/`, with
+a module per former file and the shared helpers in `common/`. Only these stay apart:
+
+- the property tests (`tests/properties/`), run by name;
+- `kc-server/tests/tracing.rs`, whose thread-local subscriber must not see concurrent tests;
+- `kc-storage-postgres/tests/conformance.rs`, already one binary.
+
+Run one module with a filter: `cargo test -p kc-server --test integration account_api::`.
+
+Debug builds keep line tables only (`[profile.dev] debug = "line-tables-only"`, none for
+dependencies), enough for backtraces with file and line. With full debug info a server test
+binary took about 800 MB and a workspace test run about 55 GB of `target/`; for a debugger
+session, build with `CARGO_PROFILE_DEV_DEBUG=true`.
+
 ## Login journeys
 
-`crates/kc-server/tests/journeys.rs` drives the login over HTTP with a browser that keeps the
+`crates/kc-server/tests/integration/journeys.rs` drives the login over HTTP with a browser that keeps the
 cookies the server sets and answers pages through their forms, form tokens included:
 
 - single sign-on across clients, `prompt=none`, `prompt=login` and `max_age`;
@@ -20,7 +37,7 @@ devices; `logout.rs` the logout variants.
 
 ## SMTP against Mailpit
 
-`crates/kc-email/tests/mailpit.rs` sends through the SMTP adapter to a Mailpit container
+`crates/kc-email/tests/integration/mailpit.rs` sends through the SMTP adapter to a Mailpit container
 (`axllent/mailpit`, pinned; Docker needed, like the PostgreSQL tests) and reads the messages
 back through Mailpit's API: sender name, recipient, reply-to, envelope sender and both bodies.
 A certificate authority generated per test (`rcgen`) issues the server's certificate:
