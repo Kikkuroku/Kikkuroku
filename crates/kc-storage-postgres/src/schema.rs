@@ -126,7 +126,7 @@ realm_tables! {
     UserRoleMappings { UserId, RoleId, Owner }
     UserGroupMemberships { UserId, GroupId, Owner }
     OrganizationMembers { OrganizationId, UserId, MembershipType, Admin }
-    Credentials { Id, UserId, Kind, Label, Data, CreatedAt, Version }
+    Credentials { Id, UserId, Kind, Label, Data, CreatedAt, Version, WebauthnId }
     FederatedIdentities { UserId, IdentityProvider, Subject, Username, Token }
     UserConsents { UserId, ClientId, GrantedAt, UpdatedAt }
     UserConsentScopes { UserId, ClientId, ScopeId }

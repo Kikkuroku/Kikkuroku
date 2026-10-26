@@ -1,15 +1,31 @@
 use async_trait::async_trait;
 use kc_model::{Credential, CredentialId, EntityKind, RealmContext, RealmId, UserId};
+use kc_storage::vocabulary::field;
 use kc_storage::{CredentialRepository, StorageError, StorageResult};
 
 use crate::state::{TenantState, ensure, existing, in_realm, inserted, require, sorted_by};
 use crate::transaction::MemoryTenantTransaction;
 
 impl TenantState {
+    /// Fails unless `credential`'s WebAuthn credential id is free in its realm.
+    fn webauthn_id_free(&self, credential: &Credential) -> StorageResult<()> {
+        credential.webauthn_id().map_or(Ok(()), |webauthn_id| {
+            let taken = self.credentials.values().any(|other| {
+                other.realm_id == credential.realm_id
+                    && other.id != credential.id
+                    && other.webauthn_id() == Some(webauthn_id)
+            });
+            ensure(!taken, || {
+                StorageError::duplicate(EntityKind::Credential, field::WEBAUTHN_ID, webauthn_id)
+            })
+        })
+    }
+
     fn created_credential(&self, credential: Credential) -> StorageResult<(Self, Credential)> {
         let (kind, realm) = (EntityKind::Credential, credential.realm_id);
         self.require_realm(kind, realm)?;
         require(&self.users, kind, realm, &credential.user_id)?;
+        self.webauthn_id_free(&credential)?;
         let credentials = inserted(&self.credentials, credential.id, credential.clone())?;
         Ok((
             Self {
@@ -29,6 +45,7 @@ impl TenantState {
         ensure(stored.version == credential.version, || {
             StorageError::stale_version(kind, credential.id)
         })?;
+        self.webauthn_id_free(&credential)?;
         let updated = Credential {
             version: credential.version + 1,
             ..credential
@@ -64,6 +81,21 @@ impl CredentialRepository for MemoryTenantTransaction {
     ) -> StorageResult<Option<Credential>> {
         let realm = self.scope(realm)?;
         Ok(self.read(|state| in_realm(&state.credentials, realm, &id).cloned()))
+    }
+
+    async fn find_webauthn(
+        &self,
+        realm: RealmContext,
+        credential_id: &str,
+    ) -> StorageResult<Option<Credential>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            state
+                .credentials
+                .values()
+                .find(|c| c.realm_id == realm && c.webauthn_id() == Some(credential_id))
+                .cloned()
+        }))
     }
 
     async fn list_for_user(

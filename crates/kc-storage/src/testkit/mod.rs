@@ -89,6 +89,7 @@ macro_rules! conformance_tests {
             role_mappings_in_bulk,
             user_relations_and_cascade,
             credentials,
+            webauthn_credential_ids,
             identity_providers_and_federated_identities,
             grants_owned_by_identity_providers,
             organizations,

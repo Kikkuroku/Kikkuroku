@@ -133,11 +133,13 @@ impl RequiredActionProvider for RegisterWebAuthn {
                     .await;
             }
         };
-        let duplicate = registered(ctx)
+        let taken = flow
+            .tx
+            .credentials()
+            .find_webauthn(flow.realm.context(), &credential.credential_id)
             .await?
-            .iter()
-            .any(|existing| existing.credential_id == credential.credential_id);
-        if duplicate {
+            .is_some();
+        if taken {
             return self
                 .page(ctx, Some(Message::WebAuthnAlreadyRegistered))
                 .await;

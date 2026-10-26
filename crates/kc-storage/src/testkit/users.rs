@@ -5,7 +5,7 @@ use kc_model::realm::{EmailUsage, LoginSettings};
 use kc_model::{
     AttestationFormat, AuthenticatorTransport, BackupState, Component, ComponentId, Credential,
     CredentialData, CredentialId, CredentialKind, FederatedIdentity, MembershipType,
-    OrganizationMember, OtpCredential, OtpMode, Realm, RoleId, Secret, SecretHash, User,
+    OrganizationMember, OtpCredential, OtpMode, Realm, RealmId, RoleId, Secret, SecretHash, User,
     UserConsent, UserId, UserOrigin, WebAuthnCredential,
 };
 
@@ -427,6 +427,126 @@ pub async fn credentials(store: &dyn Store) {
 
     assert!(credentials.delete(f.realm, otp.id).await.unwrap());
     assert!(!credentials.delete(f.realm, otp.id).await.unwrap());
+}
+
+/// WebAuthn credential ids the lookup contract stores.
+mod webauthn_names {
+    pub(super) const TENANT: &str = "acme";
+    pub(super) const OTHER_REALM: &str = "other";
+    pub(super) const KEY_ID: &str = "a2V5LWlk";
+    pub(super) const OTHER_KEY_ID: &str = "b3RoZXIta2V5";
+    pub(super) const PUBLIC_KEY: &str = "cHVibGlj";
+    pub(super) const ALICE: &str = "alice";
+    pub(super) const BOB: &str = "bob";
+}
+
+fn authenticator(credential_id: &str, passkey: bool) -> CredentialData {
+    CredentialData::WebAuthn(WebAuthnCredential {
+        credential_id: credential_id.to_owned(),
+        public_key: webauthn_names::PUBLIC_KEY.to_owned(),
+        aaguid: None,
+        sign_count: 0,
+        transports: BTreeSet::new(),
+        backup: BackupState::SingleDevice,
+        attestation: AttestationFormat::None,
+        passkey,
+    })
+}
+
+pub async fn webauthn_credential_ids(store: &dyn Store) {
+    use webauthn_names::{ALICE, BOB, KEY_ID, OTHER_KEY_ID, OTHER_REALM, TENANT};
+
+    let f = Fixture::new(store, TENANT).await;
+    let tx = f.tx(store).await;
+    let credentials = tx.credentials();
+    let alice = tx.users().create(f.user(ALICE)).await.unwrap();
+    let bob = tx.users().create(f.user(BOB)).await.unwrap();
+    let credential = |user: UserId, data: CredentialData| {
+        Credential::new(CredentialId::generate(), f.realm, user, data, at())
+    };
+    let key = credentials
+        .create(credential(alice.id, authenticator(KEY_ID, false)))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        credentials.find_webauthn(f.realm, KEY_ID).await.unwrap(),
+        Some(key.clone())
+    );
+    assert_eq!(
+        credentials
+            .find_webauthn(f.realm, OTHER_KEY_ID)
+            .await
+            .unwrap(),
+        None
+    );
+    assert_kind(
+        credentials
+            .create(credential(bob.id, authenticator(KEY_ID, true)))
+            .await,
+        ErrorKind::Duplicate,
+    );
+    let passkey = credentials
+        .create(credential(bob.id, authenticator(OTHER_KEY_ID, true)))
+        .await
+        .unwrap();
+    assert_kind(
+        credentials
+            .update(Credential {
+                data: authenticator(KEY_ID, true),
+                ..passkey.clone()
+            })
+            .await,
+        ErrorKind::Duplicate,
+    );
+    let relabelled = credentials
+        .update(key.clone().with_label(ALICE))
+        .await
+        .unwrap();
+    assert_eq!(
+        credentials.find_webauthn(f.realm, KEY_ID).await.unwrap(),
+        Some(relabelled)
+    );
+
+    let other = tx
+        .realms()
+        .create(Realm::new(
+            RealmId::generate(),
+            f.tenant,
+            parse(OTHER_REALM),
+        ))
+        .await
+        .unwrap()
+        .context();
+    let carol = tx
+        .users()
+        .create(User::new(UserId::generate(), other, parse(ALICE), at()))
+        .await
+        .unwrap();
+    credentials
+        .create(Credential::new(
+            CredentialId::generate(),
+            other,
+            carol.id,
+            authenticator(KEY_ID, true),
+            at(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        credentials
+            .find_webauthn(f.realm, KEY_ID)
+            .await
+            .unwrap()
+            .map(|found| found.user_id),
+        Some(alice.id)
+    );
+
+    assert!(credentials.delete(f.realm, key.id).await.unwrap());
+    assert_eq!(
+        credentials.find_webauthn(f.realm, KEY_ID).await.unwrap(),
+        None
+    );
 }
 
 /// What the user query contract creates and expects back.
