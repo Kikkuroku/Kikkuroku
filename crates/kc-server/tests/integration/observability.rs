@@ -79,10 +79,17 @@ async fn get(router: &Router, uri: &str) -> Reply {
 
 /// The sample of `metric` whose labels contain all of `labels`.
 fn sample<'a>(exposition: &'a str, metric: &str, labels: &[&str]) -> Option<&'a str> {
+    samples(exposition, metric, labels).into_iter().next()
+}
+
+/// Every sample of `metric` whose labels contain all of `labels`. The recorder is the
+/// process's, so samples recorded by other tests in this binary show up too.
+fn samples<'a>(exposition: &'a str, metric: &str, labels: &[&str]) -> Vec<&'a str> {
     exposition
         .lines()
         .filter(|line| line.starts_with(metric) && !line.starts_with('#'))
-        .find(|line| labels.iter().all(|label| line.contains(label)))
+        .filter(|line| labels.iter().all(|label| line.contains(label)))
+        .collect()
 }
 
 #[tokio::test]
@@ -211,11 +218,12 @@ async fn token_endpoint_calls_count_as_login_events() {
         .unwrap();
     assert!(call(&server.public, request).await.status.is_client_error());
     let metrics = get(&server.management, "/metrics").await.body;
-    let failed = sample(
+    let failed = samples(
         &metrics,
         "kc_login_events_total",
         &[r#"event="client_login""#],
     )
-    .unwrap_or_else(|| panic!("{metrics}"));
-    assert!(!failed.contains(r#"error="""#), "{failed}");
+    .into_iter()
+    .find(|line| !line.contains(r#"error="""#));
+    assert!(failed.is_some(), "{metrics}");
 }
