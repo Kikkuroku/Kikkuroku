@@ -17,6 +17,7 @@ pub mod path {
     pub const LINKED_ACCOUNTS: &str = "linked-accounts";
     /// An identity provider by its alias.
     pub const PROVIDER: &str = "{provider}";
+    pub const ORGANIZATIONS: &str = "organizations";
     pub const SEPARATOR: &str = "/";
 }
 
@@ -32,6 +33,7 @@ pub mod tag {
     pub const SESSIONS: &str = "sessions";
     pub const APPLICATIONS: &str = "applications";
     pub const LINKED_ACCOUNTS: &str = "linked accounts";
+    pub const ORGANIZATIONS: &str = "organizations";
 }
 
 /// What the account API's OpenAPI document says of itself and its operations.

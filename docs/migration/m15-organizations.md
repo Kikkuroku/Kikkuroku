@@ -128,7 +128,8 @@ Accepting (Keycloak's `InviteOrgActionTokenHandler` and its registration link):
   invitation's redirect URI without an authorization code: the application signs the user in
   as usual, through the new single sign-on session. Declining ends the login and keeps the
   invitation.
-- Login events `JOIN_ORGANIZATION` and `LOGIN` are recorded (Keycloak: `INVITE_ORG`).
+- Login events `JOIN_ORGANIZATION` (with `org_id`) and `LOGIN` are recorded (Keycloak:
+  `INVITE_ORG`).
 - Links of revoked, expired or accepted invitations, of disabled organizations or clients, and
   of realms with organizations off show the expired-link page.
 
@@ -218,6 +219,13 @@ does this in the first broker login flow (`idp-add-organization-member`).
   (`organizations/{id}/members/{user}`, appointments below `.../administration`); users deleted
   with a managed membership or with their organization are recorded as `User` deletions in the
   same transaction.
+
+## Membership events and the account API
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `OrganizationMemberJoinEvent` / `OrganizationMemberLeaveEvent`, provider events for extensions | login event `join_organization` with `org_id` whenever a user joins through an invitation or a brokered login through an organization's provider with automatic membership; admin changes stay admin events (`OrganizationMembership`). No leave event yet |
+| `GET /account/organizations` (`manage-account` or `view-profile`): `id`, `name`, `alias`, `description`, `enabled`, `domains` | `GET /realms/{realm}/account/v1/organizations`: the same, by alias, plus the user's `membershipType` and `admin` (`view`/`manage`); empty while the realm has organizations off |
 
 ## Not done yet
 

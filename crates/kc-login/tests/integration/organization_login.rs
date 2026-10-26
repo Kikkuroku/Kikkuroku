@@ -9,17 +9,18 @@ use kc_broker::{Broker, Connectors, OidcConnector, with_first_login_steps};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Outcome};
+use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::{
-    Alias, Client, ClientId, Credential, CredentialData, CredentialId, FederatedIdentity,
-    GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink, MembershipType,
-    OidcProviderConfig, OidcSettings, Organization, OrganizationDomain, OrganizationId,
-    ProviderClientAuthentication, Realm, RealmContext, RealmId, Secret, Tenant, TenantId, User,
-    UserId,
+    Alias, Client, ClientId, Credential, CredentialData, CredentialId, EventKind,
+    FederatedIdentity, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink,
+    MembershipType, OidcProviderConfig, OidcSettings, Organization, OrganizationDomain,
+    OrganizationId, ProviderClientAuthentication, Realm, RealmContext, RealmId, Secret, Tenant,
+    TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_oidc::{Issuer, KeySource, Params, StoredKeys};
-use kc_storage::{Store, TenantTransaction};
+use kc_storage::{LoginEventQuery, Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
 use serde_json::json;
 use url::Url;
@@ -27,6 +28,7 @@ use url::Url;
 const ISSUER: &str = "https://auth.example/realms/main";
 const UPSTREAM: &str = "https://upstream.example";
 const ALIAS: &str = "corp";
+const ORGANIZATION_DETAIL: &str = "org_id";
 const CLIENT_ID: &str = "main-realm";
 const CLIENT_SECRET: &str = "upstream-secret";
 const REDIRECT_URI: &str = "https://app.example/cb";
@@ -77,6 +79,10 @@ impl Fixture {
             .realms()
             .update(Realm {
                 organizations_enabled: true,
+                events: EventSettings {
+                    login_events: Some(LoginEventStorage::default()),
+                    ..realm.events.clone()
+                },
                 ..realm
             })
             .await
@@ -217,6 +223,28 @@ impl Fixture {
         .await
     }
 
+    /// The organizations of the stored `join_organization` events.
+    async fn joined(&self) -> Vec<String> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let events = tx
+            .events()
+            .login_events(
+                self.realm.context(),
+                &LoginEventQuery {
+                    kinds: [EventKind::JoinOrganization].into(),
+                    ..LoginEventQuery::default()
+                },
+                kc_storage::Page::ALL,
+            )
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        events
+            .iter()
+            .filter_map(|event| event.details.get(ORGANIZATION_DETAIL).cloned())
+            .collect()
+    }
+
     async fn membership(&self, username: &str) -> Option<MembershipType> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let user = tx
@@ -353,6 +381,7 @@ async fn addresses_of_a_redirecting_domain_sign_in_at_the_organization_and_join_
     let done = f.callback(&jar, &answer).await;
     assert!(issued_code(&done), "got {:?}", done.outcome);
     assert_eq!(f.membership("max").await, Some(MembershipType::Managed));
+    assert_eq!(f.joined().await, [f.acme.to_string()]);
 }
 
 #[tokio::test]

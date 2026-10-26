@@ -1,21 +1,20 @@
 //! Memberships that signing in through an organization's identity provider brings.
 
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{IdentityProvider, User};
+use kc_model::{IdentityProvider, OrganizationId, User};
 
 use crate::error::LoginResult;
 use crate::service::Browser;
 
-/// Makes `user`, who signed in through `provider`, a member of the enabled organizations that
-/// link the provider with automatic membership, in the way each link says. Existing memberships
-/// stay as they are.
+/// Makes `user` a member of the enabled organizations linking `provider` with automatic
+/// membership; returns the organizations joined now.
 pub(crate) async fn join_through(
     browser: Browser<'_>,
     provider: &IdentityProvider,
     user: &User,
-) -> LoginResult<()> {
+) -> LoginResult<Vec<OrganizationId>> {
     if !browser.realm.organizations_enabled {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let context = browser.realm.context();
     let organizations = browser.tx.organizations();
@@ -30,11 +29,18 @@ pub(crate) async fn join_through(
                 .filter(|link| link.auto_membership)
                 .map(|link| (organization.id, link.membership_type))
         });
-    stream::iter(joining)
-        .then(|(organization, membership)| {
-            organizations.add_member(context, organization, user.id, membership)
+    let added: Vec<(OrganizationId, bool)> = stream::iter(joining)
+        .then(|(organization, membership)| async move {
+            organizations
+                .add_member(context, organization, user.id, membership)
+                .await
+                .map(|added| (organization, added))
         })
-        .try_collect::<Vec<bool>>()
+        .try_collect()
         .await?;
-    Ok(())
+    Ok(added
+        .into_iter()
+        .filter(|(_, added)| *added)
+        .map(|(organization, _)| organization)
+        .collect())
 }

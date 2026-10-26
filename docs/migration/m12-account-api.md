@@ -123,6 +123,7 @@ build their own pages on the API.
 
 ## Not done yet
 
-Groups (planned); `manage-account-links`, `view-applications`,
-`view-consent`, `manage-consent` and `view-groups` as separate roles (`manage-account` and
-`view-profile` cover them); UMA resources and verifiable credentials (not planned).
+Groups (planned); `manage-account-links`, `view-applications`, `view-consent`, `manage-consent`
+and `view-groups` as separate roles (`manage-account` and `view-profile` cover them); UMA
+resources and verifiable credentials (not planned). The user's organizations: see
+m15-organizations.md.
