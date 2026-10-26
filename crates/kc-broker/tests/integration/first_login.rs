@@ -1,0 +1,434 @@
+use crate::common::{ALIAS, CLIENT_ID, Fixture, IDP, LoggedIn, signed_in};
+use kc_authn::{Duplicate, Failure, FormField, Page};
+use kc_broker::testkit::FakeClientCheck;
+use kc_broker::{BrokerErrorKind, FirstLogin, MappedUser, Refusal};
+use kc_model::realm::SignatureAlgorithm;
+use kc_model::vocabulary::attribute;
+use kc_model::{
+    IdentityProvider, IdpClaimToAttribute, IdpClaimToRole, IdpHardcodedRole, IdpMapping,
+    OidcProviderConfig, ProviderClientAuthentication, Realm, Role, RoleId, SyncMode, User, UserId,
+};
+use kc_oidc::Params;
+use kc_oidc::vocabulary::param;
+use serde_json::{Value, json};
+
+fn jane() -> Value {
+    json!({
+        "sub": "u-1",
+        "preferred_username": "jane",
+        "email": "jane@corp.example",
+        "email_verified": true,
+        "given_name": "Jane",
+        "family_name": "Doe",
+        "groups": ["admins"],
+        "department": "it",
+    })
+}
+
+const SUBJECT: &str = "u-1";
+const JANE: &str = "jane";
+const JANE_EMAIL: &str = "jane@corp.example";
+const OTHER_EMAIL: &str = "other@corp.example";
+const EXISTING_USERNAME: &str = "jdoe";
+const NAMELESS_SUBJECT: &str = "u-3";
+const NAMELESS_EMAIL: &str = "nameless@corp.example";
+
+fn local(realm: &Realm, username: &str, email: &str, verified: bool) -> User {
+    User::new(
+        UserId::generate(),
+        realm.context(),
+        username.parse().unwrap(),
+        chrono::Utc::now(),
+    )
+    .with_email(email.parse().unwrap(), verified)
+}
+
+fn confirm_link(attribute: &'static str, value: &str) -> LoggedIn {
+    LoggedIn::Page(Page::ConfirmLink {
+        provider: ALIAS.to_owned(),
+        duplicate: Duplicate {
+            attribute,
+            value: value.to_owned(),
+        },
+    })
+}
+
+fn trusted(provider: IdentityProvider) -> IdentityProvider {
+    IdentityProvider {
+        trust_email: true,
+        ..provider
+    }
+}
+
+#[tokio::test]
+async fn a_new_identity_creates_a_linked_user_with_mapped_roles_and_attributes() {
+    let f = Fixture::new([jane()], trusted).await;
+    let tx = f.tx().await;
+    let admin = tx
+        .roles()
+        .create(Role::realm_role(
+            RoleId::generate(),
+            f.realm.context(),
+            "admin".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    f.mapper(IdpMapping::ClaimToRole(IdpClaimToRole {
+        claim: "groups".parse().unwrap(),
+        value: "admins".to_owned(),
+        role: admin.id,
+    }))
+    .await;
+    f.mapper(IdpMapping::ClaimToAttribute(IdpClaimToAttribute {
+        claim: "department".parse().unwrap(),
+        attribute: "department".parse().unwrap(),
+    }))
+    .await;
+
+    let user = signed_in(f.log_in("u-1").await);
+    assert_eq!(user.username.as_str(), "jane");
+    assert!(user.email.as_ref().unwrap().verified);
+    assert_eq!(user.first_name.as_deref(), Some("Jane"));
+    assert_eq!(user.attribute("department"), Some("it"));
+    let tx = f.tx().await;
+    let realm = f.realm.context();
+    assert!(
+        tx.users()
+            .role_mappings(realm, user.id)
+            .await
+            .unwrap()
+            .contains(&admin.id)
+    );
+    let link = tx
+        .federated_identities()
+        .get(realm, user.id, &ALIAS.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(link.subject, "u-1");
+    assert_eq!(link.username.as_deref(), Some("jane"));
+
+    let again = signed_in(f.log_in("u-1").await);
+    assert_eq!(again.id, user.id);
+}
+
+#[tokio::test]
+async fn forced_synchronization_updates_the_profile_on_later_logins() {
+    let f = Fixture::new([jane()], |provider| IdentityProvider {
+        sync_mode: SyncMode::Force,
+        ..provider
+    })
+    .await;
+    let user = signed_in(f.log_in("u-1").await);
+    let tx = f.tx().await;
+    tx.users()
+        .update(User {
+            first_name: Some("Old".to_owned()),
+            ..user.clone()
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let again = signed_in(f.log_in("u-1").await);
+    assert_eq!(again.first_name.as_deref(), Some("Jane"));
+    assert!(!again.email.unwrap().verified);
+}
+
+#[tokio::test]
+async fn trusted_verified_emails_link_existing_accounts() {
+    let f = Fixture::new([jane()], trusted).await;
+    let existing = f
+        .create_user(|realm| {
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                "jdoe".parse().unwrap(),
+                chrono::Utc::now(),
+            )
+            .with_email("jane@corp.example".parse().unwrap(), true)
+        })
+        .await;
+    assert_eq!(signed_in(f.log_in("u-1").await).id, existing.id);
+}
+
+#[tokio::test]
+async fn untrusted_or_unverified_matches_ask_to_confirm_the_link() {
+    let untrusted = Fixture::new([jane()], |provider| provider).await;
+    untrusted
+        .create_user(|realm| local(realm, EXISTING_USERNAME, JANE_EMAIL, true))
+        .await;
+    assert_eq!(
+        untrusted.log_in(SUBJECT).await,
+        confirm_link(attribute::EMAIL, JANE_EMAIL)
+    );
+
+    let unverified = Fixture::new([jane()], trusted).await;
+    let namesake = unverified
+        .create_user(|realm| local(realm, JANE, OTHER_EMAIL, false))
+        .await;
+    assert_eq!(
+        unverified.log_in(SUBJECT).await,
+        confirm_link(attribute::USERNAME, JANE)
+    );
+
+    let (session, params) = unverified.answer(SUBJECT).await;
+    let identity = unverified.identify(session, &params).await.unwrap();
+    let tx = unverified.tx().await;
+    let first = FirstLogin::new(identity, MappedUser::default());
+    let linked = unverified
+        .complete(tx.as_ref(), &first, namesake.clone())
+        .await;
+    tx.commit().await.unwrap();
+    assert_eq!(signed_in(linked).id, namesake.id);
+    assert_eq!(signed_in(unverified.log_in(SUBJECT).await).id, namesake.id);
+}
+
+#[tokio::test]
+async fn missing_profile_attributes_are_reviewed_first() {
+    let f = Fixture::new(
+        [json!({ "sub": NAMELESS_SUBJECT, "email": NAMELESS_EMAIL })],
+        |provider| provider,
+    )
+    .await;
+    let LoggedIn::Page(Page::ReviewProfile { attributes, errors }) =
+        f.log_in(NAMELESS_SUBJECT).await
+    else {
+        panic!("the profile is reviewed");
+    };
+    assert_eq!(errors, []);
+    let value = |name: &str| {
+        attributes
+            .iter()
+            .find(|field| field.name == name)
+            .and_then(|field: &FormField| field.value.clone())
+    };
+    assert_eq!(value(attribute::EMAIL).as_deref(), Some(NAMELESS_EMAIL));
+    assert_eq!(value(attribute::USERNAME).as_deref(), Some(NAMELESS_EMAIL));
+    assert_eq!(value(attribute::FIRST_NAME), None);
+}
+
+#[tokio::test]
+async fn disabled_accounts_are_refused() {
+    let f = Fixture::new([jane()], |provider| provider).await;
+    let user = signed_in(f.log_in("u-1").await);
+    let tx = f.tx().await;
+    tx.users()
+        .update(User {
+            enabled: false,
+            ..user
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        f.log_in("u-1").await,
+        LoggedIn::Refused(Refusal::UserDisabled)
+    );
+}
+
+#[tokio::test]
+async fn private_key_jwt_and_userinfo_reach_the_provider() {
+    let f = Fixture::with_check(
+        [json!({
+            "sub": "u-2",
+            "email": "max@corp.example",
+            "nickname": "max",
+            "given_name": "Max",
+            "family_name": "Mustermann",
+        })],
+        |provider| IdentityProvider {
+            config: OidcProviderConfig {
+                userinfo: true,
+                ..OidcProviderConfig::new(
+                    IDP,
+                    CLIENT_ID.parse().unwrap(),
+                    ProviderClientAuthentication::PrivateKeyJwt {
+                        algorithm: SignatureAlgorithm::Rs256,
+                    },
+                )
+            }
+            .into(),
+            ..provider
+        },
+        |keys| FakeClientCheck::Keys(keys.jwks()),
+    )
+    .await;
+    let (session, params) = f.answer("u-2").await;
+    let identity = f.identify(session, &params).await.unwrap();
+    assert_eq!(identity.username, None);
+    assert_eq!(identity.claims["nickname"], json!("max"));
+    let user = signed_in(f.log_in("u-2").await);
+    assert_eq!(user.username.as_str(), "max@corp.example");
+    f.mapper(IdpMapping::HardcodedRole(IdpHardcodedRole {
+        role: RoleId::generate(),
+    }))
+    .await;
+    assert_eq!(
+        signed_in(f.log_in("u-2").await).id,
+        user.id,
+        "mappers granting deleted roles do not break logins"
+    );
+}
+
+#[tokio::test]
+async fn answers_that_do_not_verify_are_rejected() {
+    let f = Fixture::new([jane()], |provider| provider).await;
+
+    let (first, first_params) = f.answer("u-1").await;
+    let (second, second_params) = f.answer("u-1").await;
+    let swapped: Params = Params::parse(
+        [
+            (param::CODE, first_params.get(param::CODE).unwrap()),
+            (param::STATE, second_params.get(param::STATE).unwrap()),
+            (param::ISSUER, IDP),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    )
+    .unwrap();
+    let error = f.identify(second, &swapped).await.unwrap_err();
+    assert_eq!(error.kind(), BrokerErrorKind::InvalidResponse);
+
+    let denied = Params::parse(
+        [
+            (param::ERROR, "access_denied"),
+            (param::STATE, first_params.get(param::STATE).unwrap()),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    )
+    .unwrap();
+    let error = f.identify(first.clone(), &denied).await.unwrap_err();
+    assert_eq!(error.kind(), BrokerErrorKind::Denied);
+
+    let foreign = Params::parse(
+        [
+            (param::CODE, first_params.get(param::CODE).unwrap()),
+            (param::STATE, first_params.get(param::STATE).unwrap()),
+            (param::ISSUER, "https://evil.example"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    )
+    .unwrap();
+    let error = f.identify(first.clone(), &foreign).await.unwrap_err();
+    assert_eq!(error.kind(), BrokerErrorKind::InvalidResponse);
+
+    let without_issuer = Params::parse(
+        [
+            (param::CODE, first_params.get(param::CODE).unwrap()),
+            (param::STATE, first_params.get(param::STATE).unwrap()),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    )
+    .unwrap();
+    let error = f.identify(first, &without_issuer).await.unwrap_err();
+    assert_eq!(error.kind(), BrokerErrorKind::InvalidResponse);
+}
+
+#[tokio::test]
+async fn accounts_linked_to_another_identity_of_the_provider_are_refused() {
+    let f = Fixture::new(
+        [
+            jane(),
+            json!({
+                "sub": "u-9",
+                "preferred_username": "jane",
+                "email": "j@corp.example",
+                "given_name": "Jane",
+                "family_name": "Doe",
+            }),
+        ],
+        |provider| provider,
+    )
+    .await;
+    signed_in(f.log_in("u-1").await);
+    assert_eq!(
+        f.log_in("u-9").await,
+        LoggedIn::Failed(Failure::NotAuthenticated)
+    );
+}
+
+const TEAM: &str = "TEAM123456";
+const KEY_ID: &str = "KEY1234567";
+const PEM_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
+const PEM_END: &str = "-----END PRIVATE KEY-----";
+const LINE_BREAK: &str = "\n";
+
+/// A provider-issued ES256 key: its PKCS #8 PEM, and its public JWK named `KEY_ID`.
+fn issued_key() -> (String, kc_crypto::Jwk) {
+    let realm = kc_model::TenantContext::new(kc_model::TenantId::generate())
+        .realm(kc_model::RealmId::generate());
+    let key = kc_crypto::generate_key(
+        kc_model::RealmKeyId::generate(),
+        realm,
+        kc_model::KeyAlgorithm::Es256,
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {
+        panic!("EC keys are PKCS #8")
+    };
+    let der = kc_crypto::from_base64url(der.expose()).unwrap();
+    let pem = [PEM_BEGIN, &data_encoding::BASE64.encode(&der), PEM_END].join(LINE_BREAK);
+    let jwk = kc_crypto::SigningKey::load(&key)
+        .unwrap()
+        .public_jwk()
+        .unwrap();
+    (
+        pem,
+        kc_crypto::Jwk {
+            kid: Some(KEY_ID.to_owned()),
+            ..jwk
+        },
+    )
+}
+
+#[tokio::test]
+async fn signed_client_secrets_reach_the_provider() {
+    let (pem, public) = issued_key();
+    let f = Fixture::with_check(
+        [jane()],
+        |provider| IdentityProvider {
+            config: OidcProviderConfig::new(
+                IDP,
+                CLIENT_ID.parse().unwrap(),
+                ProviderClientAuthentication::SignedClientSecret {
+                    issuer: TEAM.to_owned(),
+                    key_id: KEY_ID.to_owned(),
+                    private_key: kc_model::Secret::new(pem),
+                },
+            )
+            .into(),
+            ..provider
+        },
+        |_| FakeClientCheck::SignedSecret {
+            issuer: TEAM.to_owned(),
+            key: public,
+        },
+    )
+    .await;
+    assert_eq!(signed_in(f.log_in(SUBJECT).await).username.as_str(), JANE);
+}
+
+#[tokio::test]
+async fn form_post_providers_are_asked_for_it() {
+    let f = Fixture::new([jane()], |provider| IdentityProvider {
+        config: OidcProviderConfig {
+            response_mode: kc_model::ProviderResponseMode::FormPost,
+            ..OidcProviderConfig::new(
+                IDP,
+                CLIENT_ID.parse().unwrap(),
+                ProviderClientAuthentication::ClientSecretBasic {
+                    secret: kc_model::Secret::new(crate::common::CLIENT_SECRET),
+                },
+            )
+        }
+        .into(),
+        ..provider
+    })
+    .await;
+    let (_, location) = f.start().await;
+    assert!(location.query_pairs().any(|(name, value)| {
+        name == kc_oidc::vocabulary::param::RESPONSE_MODE
+            && value == kc_oidc::vocabulary::response_mode::FORM_POST
+    }));
+}

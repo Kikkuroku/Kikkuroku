@@ -106,7 +106,7 @@
   never follow redirects. Without it every provider is unavailable.
 - Tests use `kc_broker::testkit::FakeIdp`: an axum OpenID Provider issuing codes and RS256 ID
   tokens, reachable in process or on a real port. End to end, a second tenant of the server is
-  the upstream provider of the first (`kc-server/tests/upstream_tenant.rs`): a first broker
+  the upstream provider of the first (`kc-server/tests/integration/upstream_tenant.rs`): a first broker
   login, linking an existing account with `kc_action=idp-link:{alias}`, and a logout through
   the provider, which asks to confirm since logouts at providers carry no `id_token_hint` yet.
 
