@@ -9,51 +9,43 @@ pub(crate) mod mail;
 pub(crate) mod oidc;
 
 use axum::extract::{FromRef, State};
+use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use kc_crypto::JwkSet;
-use serde::Serialize;
 
 use crate::context::RealmRequest;
 use crate::error::ApiError;
+use crate::health::{HealthReport, Status};
 use crate::paths;
 use crate::state::AppState;
 
-/// Liveness and readiness, for any router whose state contains the [`AppState`].
+/// Liveness, startup and readiness, for any router whose state contains the [`AppState`].
 pub(crate) fn health<S>() -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
     AppState: FromRef<S>,
 {
     Router::new()
-        .route(paths::HEALTH_LIVE, get(live))
+        .route(paths::HEALTH, get(ready))
+        .route(paths::HEALTH_LIVE, get(up))
+        .route(paths::HEALTH_STARTED, get(up))
         .route(paths::HEALTH_READY, get(ready))
 }
 
-const STORAGE_UNAVAILABLE: &str = "storage unavailable";
-
-#[derive(Serialize)]
-#[serde(rename_all = "UPPERCASE")]
-enum Status {
-    Up,
+/// Answering at all means the instance lives and started: it serves only once started.
+pub(crate) async fn up() -> Json<HealthReport> {
+    Json(HealthReport::UP)
 }
 
-#[derive(Serialize)]
-pub(crate) struct Health {
-    status: Status,
-}
-
-const UP: Health = Health { status: Status::Up };
-
-pub(crate) async fn live() -> Json<Health> {
-    Json(UP)
-}
-
-pub(crate) async fn ready(State(state): State<AppState>) -> Result<Json<Health>, ApiError> {
-    let unavailable = |_| ApiError::unavailable(STORAGE_UNAVAILABLE);
-    let sys = state.store().begin_system().await.map_err(unavailable)?;
-    sys.rollback().await.map_err(unavailable)?;
-    Ok(Json(UP))
+/// Every readiness check; `503` unless all pass.
+pub(crate) async fn ready(State(state): State<AppState>) -> (StatusCode, Json<HealthReport>) {
+    let report = state.readiness().report().await;
+    let status = match report.status {
+        Status::Up => StatusCode::OK,
+        Status::Down => StatusCode::SERVICE_UNAVAILABLE,
+    };
+    (status, Json(report))
 }
 
 /// The realm's public signing keys (JWKS).

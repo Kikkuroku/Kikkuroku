@@ -22,6 +22,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::config::ServerConfig;
+use crate::health::HealthCheck;
 use crate::paths::{EXTENSIONS, realm_route};
 use crate::state::AppState;
 
@@ -103,6 +104,7 @@ pub struct Extensions {
     human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
     authorizer: Option<Arc<dyn AdminAuthorizer>>,
     routes: Vec<(String, MethodRouter<AppState>)>,
+    health_checks: Vec<(ProviderId, Arc<dyn HealthCheck>)>,
 }
 
 impl Extensions {
@@ -184,6 +186,19 @@ impl Extensions {
             human_checks: with(self.human_checks, id, check),
             ..self
         }
+    }
+
+    /// A dependency readiness waits for, reported under `id`.
+    #[must_use]
+    pub fn with_health_check(self, id: ProviderId, check: Arc<dyn HealthCheck>) -> Self {
+        Self {
+            health_checks: with(self.health_checks, id, check),
+            ..self
+        }
+    }
+
+    pub(crate) fn health_checks(&self) -> &[(ProviderId, Arc<dyn HealthCheck>)] {
+        &self.health_checks
     }
 
     /// Decides admin requests instead of the role-based authorization.
@@ -300,6 +315,7 @@ impl fmt::Debug for Extensions {
             .field("presets", &ids(&self.presets))
             .field("listeners", &ids(&self.listeners))
             .field("human_checks", &ids(&self.human_checks))
+            .field("health_checks", &ids(&self.health_checks))
             .field(
                 "routes",
                 &self.routes.iter().map(|(path, _)| path).collect::<Vec<_>>(),

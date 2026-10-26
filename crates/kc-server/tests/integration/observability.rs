@@ -1,3 +1,4 @@
+use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::CONTENT_TYPE;
@@ -7,8 +8,11 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_model::{RealmId, Tenant, TenantId};
 use kc_server::config::{CacheConfig, ManagementConfig, StorageConfig};
+use kc_server::extension::Extensions;
+use kc_server::health::HealthCheck;
 use kc_server::telemetry::Metrics;
 use kc_server::{AppState, ServerConfig, app, management_app, open_storage};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const CERTS: &str = "/t/acme/realms/main/protocol/openid-connect/certs";
@@ -16,12 +20,34 @@ const CERTS_ROUTE: &str = "/t/{tenant}/realms/{realm}/protocol/openid-connect/ce
 const TOKEN: &str = "/t/acme/realms/main/protocol/openid-connect/token";
 const FORM: &str = "application/x-www-form-urlencoded";
 
+const HEALTH: &str = "/health";
+const LIVE: &str = "/health/live";
+const STARTED: &str = "/health/started";
+const READY: &str = "/health/ready";
+const DIRECTORY: &str = "directory";
+const DIRECTORY_DOWN: &str = "no answer from the directory";
+
 struct Server {
     public: Router,
     management: Router,
+    state: AppState,
+}
+
+/// A dependency that never answers.
+struct Unreachable;
+
+#[async_trait]
+impl HealthCheck for Unreachable {
+    async fn check(&self) -> Result<(), String> {
+        Err(DIRECTORY_DOWN.to_owned())
+    }
 }
 
 async fn server(config: ServerConfig) -> Server {
+    served(config, Extensions::default()).await
+}
+
+async fn served(config: ServerConfig, extensions: Extensions) -> Server {
     let storage = open_storage(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -44,10 +70,11 @@ async fn server(config: ServerConfig) -> Server {
         .clone()
         .into_iter()
         .fold(Metrics::install().unwrap(), Metrics::with_cache);
-    let state = AppState::new(storage.store, config);
+    let state = AppState::new(storage.store, config).with_extensions(extensions);
     Server {
         public: app(state.clone()),
-        management: management_app(state, metrics),
+        management: management_app(state.clone(), metrics),
+        state,
     }
 }
 
@@ -91,16 +118,30 @@ fn samples<'a>(exposition: &'a str, metric: &str, labels: &[&str]) -> Vec<&'a st
         .collect()
 }
 
+fn json_of(reply: &Reply) -> Value {
+    serde_json::from_str(&reply.body).unwrap()
+}
+
 #[tokio::test]
 async fn management_listener_serves_health() {
     let server = server(ServerConfig::default()).await;
-    assert_eq!(
-        get(&server.management, "/health/live").await.status,
-        StatusCode::OK
-    );
-    let ready = get(&server.management, "/health/ready").await;
-    assert_eq!(ready.status, StatusCode::OK);
-    assert!(ready.body.contains(r#""status":"UP""#), "{}", ready.body);
+    for path in [LIVE, STARTED] {
+        let reply = get(&server.management, path).await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        assert_eq!(json_of(&reply), json!({"status": "UP"}), "{path}");
+    }
+    for path in [READY, HEALTH] {
+        let ready = get(&server.management, path).await;
+        assert_eq!(ready.status, StatusCode::OK, "{path}");
+        assert_eq!(
+            json_of(&ready),
+            json!({"status": "UP", "checks": [
+                {"name": "storage", "status": "UP"},
+                {"name": "serving", "status": "UP"},
+            ]}),
+            "{path}"
+        );
+    }
     assert_eq!(
         get(&server.public, "/health/ready").await.status,
         StatusCode::NOT_FOUND
@@ -108,6 +149,30 @@ async fn management_listener_serves_health() {
     assert_eq!(
         get(&server.public, "/metrics").await.status,
         StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn readiness_fails_while_draining_and_with_a_failing_check() {
+    let server = server(ServerConfig::default()).await;
+    server.state.draining().start();
+    let draining = get(&server.management, READY).await;
+    assert_eq!(draining.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        json_of(&draining)["checks"][1],
+        json!({"name": "serving", "status": "DOWN", "reason": "shutting down"})
+    );
+    assert_eq!(get(&server.management, LIVE).await.status, StatusCode::OK);
+
+    let extensions = Extensions::default()
+        .with_health_check(DIRECTORY.parse().unwrap(), std::sync::Arc::new(Unreachable));
+    let failing = served(ServerConfig::default(), extensions).await;
+    let ready = get(&failing.management, READY).await;
+    assert_eq!(ready.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(json_of(&ready)["status"], "DOWN");
+    assert_eq!(
+        json_of(&ready)["checks"][1],
+        json!({"name": DIRECTORY, "status": "DOWN", "reason": DIRECTORY_DOWN})
     );
 }
 

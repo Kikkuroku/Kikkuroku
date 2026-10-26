@@ -8,6 +8,7 @@ mod context;
 mod email_events;
 mod error;
 pub mod extension;
+pub mod health;
 mod invitations;
 pub mod jobs;
 mod jwks;

@@ -22,6 +22,7 @@ use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
 use crate::extension::Extensions;
+use crate::health::{Draining, Readiness};
 use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
@@ -39,6 +40,7 @@ pub struct AppState {
     extensions: Arc<Extensions>,
     outbox: OutboxWaker,
     events: EventPublisher,
+    draining: Draining,
 }
 
 /// The pluggable parts of the OpenID Connect endpoints.
@@ -159,6 +161,7 @@ impl AppState {
             extensions: Arc::new(Extensions::default()),
             outbox: OutboxWaker::default(),
             events: EventPublisher::default(),
+            draining: Draining::default(),
         }
         .wired()
     }
@@ -233,6 +236,19 @@ impl AppState {
     /// Wakes the job that sends queued e-mails.
     pub fn outbox(&self) -> &OutboxWaker {
         &self.outbox
+    }
+
+    /// Started when the instance shuts down.
+    pub fn draining(&self) -> &Draining {
+        &self.draining
+    }
+
+    pub(crate) fn readiness(&self) -> Readiness<'_> {
+        Readiness {
+            store: self.shared_store(),
+            checks: self.extensions.health_checks(),
+            draining: &self.draining,
+        }
     }
 
     /// The issuer identifier of `realm`.

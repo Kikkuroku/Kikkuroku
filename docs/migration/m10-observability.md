@@ -6,7 +6,9 @@
 | `metrics-enabled`, `health-enabled` (both off by default) | always served on the management listener; no switches |
 | `http-management-health-enabled=false` (health on the main port) | `management.health_on_public_port = true` (default `false`) |
 | `legacy-observability-interface` | not ported (deprecated) |
-| `/health`, `/health/live`, `/health/ready`, `/health/started` | `/health/live`, `/health/ready` (`/health` and `/health/started` later) |
+| `/health`, `/health/live`, `/health/ready`, `/health/started` | the same; `/health` answers like `/health/ready` |
+| MicroProfile health checks (`database connections health check`, cluster checks) | `{"status", "checks": [{"name", "status", "reason"?}]}`: `storage` (a system transaction opens and rolls back), `serving` (down once shutdown starts) and the extensions' checks (`Extensions::with_health_check`, the `HealthCheck` trait); each check gets 5 seconds |
+| `shutdown-delay` (default `1s`), `shutdown-timeout` (default `10s`) | `[shutdown] delay_secs` (default `1`), `timeout_secs` (default `10`) |
 | Micrometer + Quarkus Prometheus registry | `metrics` facade + `metrics-exporter-prometheus`, rendered on scrape |
 | `tracing-enabled`, `tracing-endpoint` (default `http://localhost:4317`), `tracing-protocol=grpc` | cargo feature `otel` + `[telemetry] otlp_endpoint` (unset: no export); OTLP/gRPC only |
 | `tracing-service-name` (default `keycloak`) | fixed `service.name = keycloak-rs` |
@@ -16,14 +18,21 @@
 
 ## Management listener
 
-- A second `axum` listener on `management.bind` serves `/metrics`, `/health/live` and
-  `/health/ready`; the public listener serves neither unless `health_on_public_port` is set
+- A second `axum` listener on `management.bind` serves `/metrics` and the health endpoints;
+  the public listener serves neither unless `health_on_public_port` is set
   (`/metrics` never). Neither listener has its own TLS: put the management port on a private
   network (Keycloak can inherit the main interface's HTTPS settings).
-- Both listeners share one `CancellationToken`: SIGINT/SIGTERM cancels it, either listener
-  stopping on its own cancels it too, and the purge, outbox and metrics upkeep jobs end with it.
-- Readiness checks that storage accepts a transaction, as in M4. It does not yet flip to
-  "down" when shutdown starts, and there is no drain delay.
+- Both listeners share one `CancellationToken`; either listener stopping on its own cancels
+  it, and the purge, outbox and metrics upkeep jobs end with it.
+- SIGINT/SIGTERM starts the shutdown: readiness fails at once (`serving` down) while both
+  listeners keep serving for `shutdown.delay_secs`, so load balancers take the instance out
+  first; then the token is cancelled, the listeners stop accepting, and requests in flight get
+  `shutdown.timeout_secs` to finish before the server stops anyway.
+- `/health/live` and `/health/started` answer `UP` whenever the listener answers: the listeners
+  open only after migrations, the bootstrap and the startup import, so a probe meeting a
+  closed port is the "not started" Keycloak reports. Readiness is `503` while any check is
+  down. Migrations have no check of their own: they run before the listeners open, and keys
+  are read from storage per request, which the `storage` check covers.
 - Requests to the management listener are neither traced nor counted, so scrapes and probes do
   not show up in HTTP metrics or exported traces.
 
@@ -91,5 +100,4 @@ yet. Storage metrics (latency, pool, retries) are still missing.
 
 Not done yet: W3C trace context propagation (incoming `traceparent`, outgoing JWKS fetches and
 back-channel calls), storage spans, sampling configuration, trace and request ids in JSON logs,
-`/health/started` and a `HealthCheck` trait, readiness flip and drain delay on shutdown, event
-sinks (log and webhook listeners), admin event metrics, lockout counters.
+event sinks (log and webhook listeners), admin event metrics, lockout counters.
