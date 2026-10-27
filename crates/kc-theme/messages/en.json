@@ -138,6 +138,7 @@
   "error-invalid-value": "{0} has an invalid value.",
   "error-person-name-invalid-character": "{0} contains an invalid character.",
   "error-username-invalid-character": "{0} contains an invalid character.",
+  "error-organization-email-domain": "The email domain does not match any domain of the organization.",
   "identityProviderAuthenticationFailedMessage": "Signing in with the identity provider failed.",
   "securityKeyLoginTitle": "Use your security key",
   "securityKeyLoginHint": "Insert or touch the security key you registered for this account.",

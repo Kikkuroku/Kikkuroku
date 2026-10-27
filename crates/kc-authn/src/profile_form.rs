@@ -2,7 +2,7 @@
 //! profiles.
 
 use kc_core::user_profile::Access;
-use kc_core::{AttributeChanges, ProfileTarget, UserProfile, taken_identities};
+use kc_core::{AttributeChanges, MemberDomains, ProfileTarget, UserProfile, taken_identities};
 use kc_model::{Realm, User};
 use kc_storage::TenantTransaction;
 
@@ -49,16 +49,18 @@ pub fn submitted(
         .collect()
 }
 
-/// Errors for the username and e-mail address of `user` that other users have; a taken
-/// username is reported on the e-mail field when the e-mail is the username.
-pub async fn taken(
+/// Errors for the username and e-mail address of `user` that other users have, and for an
+/// e-mail address outside the domains of the organizations managing `user`; a taken username
+/// is reported on the e-mail field when the e-mail is the username.
+pub async fn rejected(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     user: &User,
 ) -> AuthResult<Vec<FormError>> {
-    Ok(taken_identities(tx, realm, user)
-        .await?
+    let outside = MemberDomains::of_member(tx, realm, user).await?.check(user);
+    Ok(outside
         .into_iter()
+        .chain(taken_identities(tx, realm, user).await?)
         .map(FormError::Attribute)
         .collect())
 }

@@ -53,17 +53,8 @@ fn listed(response: &Response, alias: &str) -> Value {
         .unwrap_or(Value::Null)
 }
 
-fn codes(response: &Response) -> Vec<String> {
-    response.json()["errors"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|error| error["code"].as_str().map(str::to_owned))
-        .collect()
-}
-
 impl Server {
-    async fn jane(&self) -> UserId {
+    pub(super) async fn jane(&self) -> UserId {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let jane = tx
             .users()
@@ -75,7 +66,7 @@ impl Server {
         jane.id
     }
 
-    async fn provider(
+    pub(super) async fn provider(
         &self,
         alias: &str,
         visibility: LoginVisibility,
@@ -107,7 +98,7 @@ impl Server {
         provider
     }
 
-    async fn link(&self, alias: &str, username: Option<&str>) {
+    pub(super) async fn link(&self, alias: &str, username: Option<&str>) {
         let jane = self.jane().await;
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let identity = FederatedIdentity::new(
@@ -234,7 +225,7 @@ async fn users_unlink_unless_it_leaves_them_without_a_way_to_sign_in() {
     assert_eq!(unknown.status, StatusCode::NOT_FOUND, "{}", unknown.body);
     assert_eq!(unlinked.status, StatusCode::NO_CONTENT, "{}", unlinked.body);
     assert_eq!(last.status, StatusCode::CONFLICT, "{}", last.body);
-    assert_eq!(codes(&last), [LAST_SIGN_IN_METHOD]);
+    assert_eq!(last.codes(), [LAST_SIGN_IN_METHOD]);
     let accounts = server
         .call(Method::GET, LINKED_ACCOUNTS, &token, None)
         .await;
@@ -274,5 +265,5 @@ async fn managed_members_keep_their_organizations_provider_and_link_nothing_else
 
     assert_eq!(providers(&accounts), [ORGANIZATION_PROVIDER]);
     assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.body);
-    assert_eq!(codes(&refused), [BOUND_TO_ORGANIZATION]);
+    assert_eq!(refused.codes(), [BOUND_TO_ORGANIZATION]);
 }

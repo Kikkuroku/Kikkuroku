@@ -96,7 +96,7 @@ pub use self::tenant::{
 pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
     PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,
-    UserOriginRepresentation, UserRepresentation,
+    UserOriginRepresentation, UserRepresentation, profile_error,
 };
 pub use self::user_mail::{EmailTest, ExecuteActionsEmail, VerificationEmail};
 pub use self::user_query::{

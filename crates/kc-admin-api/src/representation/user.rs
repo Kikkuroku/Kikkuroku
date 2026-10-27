@@ -209,7 +209,8 @@ impl UserRepresentation {
 }
 
 /// A user profile error at the JSON path of its attribute.
-fn profile_error(error: &kc_core::user_profile::FieldError) -> Refused {
+/// `error` at the representation field of its attribute.
+pub fn profile_error(error: &kc_core::user_profile::FieldError) -> Refused {
     let path = match error.attribute() {
         attribute::USERNAME => FieldPath::member(field::USERNAME),
         attribute::EMAIL => FieldPath::member(field::EMAIL),

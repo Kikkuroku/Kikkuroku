@@ -26,6 +26,7 @@ pub(crate) mod message {
     pub(crate) const INVALID_VALUE: &str = "error-invalid-value";
     pub(crate) const PERSON_NAME_CHARACTERS: &str = "error-person-name-invalid-character";
     pub(crate) const USERNAME_CHARACTERS: &str = "error-username-invalid-character";
+    pub(crate) const ORGANIZATION_DOMAIN: &str = "error-organization-email-domain";
 }
 
 /// English messages of field errors; `{0}` is the attribute, its parameters follow.
@@ -50,6 +51,7 @@ pub(crate) mod template {
     pub(crate) const PERSON_NAME_CHARACTERS: &str = "{0} contains characters names cannot have";
     pub(crate) const USERNAME_CHARACTERS: &str = "{0} contains characters usernames cannot have";
     pub(crate) const ALREADY_IN_USE: &str = "{0} is already in use";
+    pub(crate) const ORGANIZATION_DOMAIN: &str = "{0} is in none of the organization's domains";
 }
 
 pub(crate) mod limit {

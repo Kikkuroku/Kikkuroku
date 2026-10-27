@@ -100,6 +100,15 @@ impl Response {
             .filter_map(|error| error["field"].as_str().map(str::to_owned))
             .collect()
     }
+
+    fn codes(&self) -> Vec<String> {
+        self.json()["errors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|error| error["code"].as_str().map(str::to_owned))
+            .collect()
+    }
 }
 
 fn client(realm: &Realm, client_id: &str) -> Client {

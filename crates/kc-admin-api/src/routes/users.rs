@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use axum::Json;
 use axum::http::StatusCode;
-use kc_core::effective_roles;
 use kc_core::user_profile::{NewUser, ProfileTarget};
-use kc_model::{AdminResource, Alias, Invalid, Rule, User, UserId, Violation};
+use kc_core::{MemberDomains, effective_roles};
+use kc_model::{AdminResource, Alias, Invalid, Refusals, Rule, User, UserId, Violation};
 use kc_storage::UserQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -17,7 +17,7 @@ use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
-    Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation,
+    Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation, profile_error,
 };
 use crate::request::{
     AdminRequest, Change, ManageUser, ManageUsers, MapUserRoles, ViewUser, ViewUsers,
@@ -322,6 +322,12 @@ async fn update(
     precondition.check(&UserRepresentation::from(&existing))?;
     let actions = enabled_actions(&request).await?;
     let applied = body.apply(ProfileTarget::Existing(&existing), &request.realm, &actions)?;
+    let outside = MemberDomains::of_member(request.tx.as_ref(), &request.realm, &applied)
+        .await?
+        .check(&applied);
+    if let Some(error) = outside {
+        return Err(Refusals::from_iter([profile_error(&error)]).into());
+    }
     let user = request.tx.users().update(applied).await?;
     let representation = UserRepresentation::from(&user);
     let id = user.id.to_string();

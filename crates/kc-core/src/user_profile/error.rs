@@ -61,6 +61,8 @@ pub enum FieldErrorKind {
     UnknownValidator(ProviderId),
     /// Another user has the value; reported by callers that check uniqueness.
     AlreadyInUse,
+    /// The e-mail address is in none of the domains the user's organizations require.
+    OrganizationDomain,
 }
 
 /// Why a custom validator rejected a value: a message key and its arguments.
@@ -161,6 +163,7 @@ impl FieldErrorKind {
                 template::INVALID_VALUE
             }
             Self::AlreadyInUse => template::ALREADY_IN_USE,
+            Self::OrganizationDomain => template::ORGANIZATION_DOMAIN,
             Self::PersonNameCharacters => template::PERSON_NAME_CHARACTERS,
             Self::UsernameCharacters => template::USERNAME_CHARACTERS,
         }
@@ -194,6 +197,7 @@ impl FieldErrorKind {
             }
             Self::PersonNameCharacters => message::PERSON_NAME_CHARACTERS,
             Self::UsernameCharacters => message::USERNAME_CHARACTERS,
+            Self::OrganizationDomain => message::ORGANIZATION_DOMAIN,
             Self::Custom(violation) => &violation.message,
         }
     }

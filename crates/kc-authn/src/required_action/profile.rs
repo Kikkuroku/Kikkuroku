@@ -38,9 +38,9 @@ impl RequiredActionProvider for UpdateProfile {
                 return Ok(page(&profile, target, &submitted, errors));
             }
         };
-        let taken = profile_form::taken(ctx.flow.tx, ctx.flow.realm, update.user()).await?;
-        if !taken.is_empty() {
-            return Ok(page(&profile, target, &submitted, taken));
+        let rejected = profile_form::rejected(ctx.flow.tx, ctx.flow.realm, update.user()).await?;
+        if !rejected.is_empty() {
+            return Ok(page(&profile, target, &submitted, rejected));
         }
         let changed = update
             .changed()

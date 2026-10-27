@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use kc_authn::vocabulary::field;
-use kc_authn::{Form, Page};
+use kc_authn::{Form, FormError, Page};
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_broker::{Broker, Connectors, OidcConnector, with_first_login_steps};
-use kc_core::{default_keys, provision_tenant};
+use kc_core::{FieldErrorKind, default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Outcome};
 use kc_model::realm::{EventSettings, LoginEventStorage};
+use kc_model::vocabulary::attribute;
 use kc_model::{
     Alias, Client, ClientId, Credential, CredentialData, CredentialId, EventKind,
     FederatedIdentity, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink,
@@ -34,6 +35,12 @@ const CLIENT_SECRET: &str = "upstream-secret";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const ANN_SUBJECT: &str = "u-ann";
+const ANN: &str = "ann";
+const ANN_EMAIL: &str = "ann@elsewhere.example";
+const ANN_ACME_EMAIL: &str = "ann@acme.example";
+const ANN_GIVEN_NAME: &str = "Ann";
+const ANN_FAMILY_NAME: &str = "Lee";
 
 struct Fixture {
     store: MemoryStore,
@@ -275,6 +282,14 @@ fn upstream() -> FakeIdp {
         "email_verified": true,
         "name": "Max Mustermann",
     }))
+    .with_user(json!({
+        "sub": ANN_SUBJECT,
+        "preferred_username": ANN,
+        "email": ANN_EMAIL,
+        "email_verified": true,
+        "given_name": ANN_GIVEN_NAME,
+        "family_name": ANN_FAMILY_NAME,
+    }))
 }
 
 fn corp(ctx: RealmContext) -> IdentityProvider {
@@ -382,6 +397,54 @@ async fn addresses_of_a_redirecting_domain_sign_in_at_the_organization_and_join_
     assert!(issued_code(&done), "got {:?}", done.outcome);
     assert_eq!(f.membership("max").await, Some(MembershipType::Managed));
     assert_eq!(f.joined().await, [f.acme.to_string()]);
+}
+
+#[tokio::test]
+async fn addresses_outside_the_domains_bound_to_the_provider_are_reviewed() {
+    let f = Fixture::new().await;
+    let (jar, named) = f.named("openid", "max@acme.example").await;
+    let answer = f.idp.sign_in(to_provider(&named), ANN_SUBJECT).await;
+    let asked = f.callback(&jar, &answer).await;
+    assert!(
+        matches!(
+            &asked.outcome,
+            Outcome::Page {
+                page: Page::ReviewProfile { errors, .. },
+                ..
+            } if errors.is_empty()
+        ),
+        "the profile page expected, got {:?}",
+        asked.outcome
+    );
+    let profile = |email| {
+        [
+            (attribute::USERNAME, ANN),
+            (attribute::EMAIL, email),
+            (attribute::FIRST_NAME, ANN_GIVEN_NAME),
+            (attribute::LAST_NAME, ANN_FAMILY_NAME),
+        ]
+    };
+
+    let outside = f.submit(&jar, &asked, &profile(ANN_EMAIL)).await;
+    let Outcome::Page {
+        page: Page::ReviewProfile { errors, .. },
+        ..
+    } = &outside.outcome
+    else {
+        panic!("the profile page expected, got {:?}", outside.outcome)
+    };
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [FormError::Attribute(error)]
+                if error.attribute() == attribute::EMAIL
+                    && *error.kind() == FieldErrorKind::OrganizationDomain
+        ),
+        "{errors:?}"
+    );
+    let inside = f.submit(&jar, &outside, &profile(ANN_ACME_EMAIL)).await;
+    assert!(issued_code(&inside), "got {:?}", inside.outcome);
+    assert_eq!(f.membership(ANN).await, Some(MembershipType::Managed));
 }
 
 #[tokio::test]

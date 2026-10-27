@@ -138,6 +138,7 @@
   "error-invalid-value": "Pole {0} ma nieprawidłową wartość.",
   "error-person-name-invalid-character": "Pole {0} zawiera niedozwolony znak.",
   "error-username-invalid-character": "Pole {0} zawiera niedozwolony znak.",
+  "error-organization-email-domain": "Domena adresu e-mail nie pasuje do żadnej domeny organizacji.",
   "identityProviderAuthenticationFailedMessage": "Logowanie przez dostawcę tożsamości nie powiodło się.",
   "securityKeyLoginTitle": "Użyj klucza bezpieczeństwa",
   "securityKeyLoginHint": "Włóż lub dotknij klucza bezpieczeństwa zarejestrowanego dla tego konta.",

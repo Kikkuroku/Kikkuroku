@@ -227,6 +227,19 @@ does this in the first broker login flow (`idp-add-organization-member`).
 | `OrganizationMemberJoinEvent` / `OrganizationMemberLeaveEvent`, provider events for extensions | login event `join_organization` with `org_id` whenever a user joins through an invitation or a brokered login through an organization's provider with automatic membership; admin changes stay admin events (`OrganizationMembership`). No leave event yet |
 | `GET /account/organizations` (`manage-account` or `view-profile`): `id`, `name`, `alias`, `description`, `enabled`, `domains` | `GET /realms/{realm}/account/v1/organizations`: the same, by alias, plus the user's `membershipType` and `admin` (`view`/`manage`); empty while the realm has organizations off |
 
+## Member e-mail domains
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `OrganizationMemberValidator` on `email` in every user profile context | checked where profiles are stored: `PUT /account/v1` (400), the update-profile and update-email required actions, admin `PUT /users/{id}` (400 on `email`) and the profile review of the first broker login. Registration has no membership yet and is not checked, as in Keycloak |
+| managed members: the address must be in a domain the organization binds to one of the user's home brokers (its providers the user is linked to); one organization, resolved from the session, the membership or the domain | the address must be in a domain that an enabled organization managing the user binds to a provider the user is linked to; every managed membership counts, so no organization has to be resolved |
+| profile review (`IDP_REVIEW`): the resolved organization's domains bound to the provider in use | the domains enabled organizations linking the provider bind to it. With `update_profile` `missing` the page shows when the address is outside them; with `never` nothing is checked, as the create step validates no profile |
+| wildcard domains, most specific match | exact domains |
+| raw message `Email domain does not match any domain from the organization`; `Email not set` for a blank value | message key `error-organization-email-domain`; a missing address passes, the profile decides whether one is required |
+
+No domains bound to the relevant providers means any address. Unmanaged members are not
+checked.
+
 ## Not done yet
 
 - Organization-owned roles.
@@ -234,3 +247,4 @@ does this in the first broker login flow (`idp-add-organization-member`).
   identity providers yet.
 - An IdP linked to at most one organization is not enforced yet.
 - Organizations in realm documents (export/import).
+- Wildcard organization domains (`*.example.com`).
