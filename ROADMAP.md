@@ -667,13 +667,13 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       authorize, PAR, token, refresh, logout) *(register, update, authorize, PAR and token
       done, refreshes as token requests with their grant; logout open)*
 - [ ] Conditions: client access type, roles, scopes, grant type, ACR, updater source, any client
-      *(access type, client roles, scopes, grant type, updater context and any client done;
-      ACR open)*
+      *(access type, client roles, scopes, grant type, ACR, updater context and any client
+      done)*
 - [ ] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
       algorithms, holder-of-key, DPoP, PAR, consent, full scope disabled, secret rotation
       *(PKCE, client authenticator, redirect URIs, signing algorithms, DPoP, PAR, request
-      objects, signed responses, consent, full scope disabled and confidential client done;
-      holder-of-key and secret rotation open)*
+      objects, signed responses, secure logout, consent, full scope disabled and confidential
+      client done; holder-of-key and secret rotation open)*
 - [ ] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
       *(the DPoP variants `fapi-2-dpop-security-profile` and `fapi-2-dpop-message-signing`,
       `oauth-2-1-for-public-client` and `oauth-2-1-for-confidential-client` without

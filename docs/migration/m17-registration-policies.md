@@ -196,13 +196,14 @@
   Keycloak.
 - **Conditions:** `any_client`, `client_access_type` (`confidential`, `public`), `grant_type`
   (token requests), `client_scopes` (clients bound to one of the scopes), `client_roles` (clients
-  holding a role of their own with one of the names) and `updater_context`
+  holding a role of their own with one of the names), `acr` (authorization requests asking for
+  one of the values) and `updater_context`
   (`anonymous`, `initial_access_token`, `registration_access_token`, `administrator`; Keycloak's
   `client-updater-context`).
 - **Executors:** `pkce`, `client_authenticator`, `secure_redirect_uris` (`https`, loopback `http`
   when allowed), `pushed_requests`, `dpop`, `request_objects`, `consent_required`,
   `full_scope_disabled`, `confidential_client`, `signed_responses` (JARM response modes),
-  `signing_algorithms`. Those with
+  `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`. Those with
   `autoConfigure` set the client up when it is registered or updated; without it they refuse
   clients that are not.
 - **Where they apply:** dynamic registration and management, client creation and updates in the

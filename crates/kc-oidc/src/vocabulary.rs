@@ -167,6 +167,7 @@ pub mod client_policy {
     pub const CONFIDENTIAL: &str = "the client policy allows only confidential clients";
     pub const SIGNED_RESPONSES: &str =
         "the client policy requires JWT-secured authorization responses";
+    pub const FRONTCHANNEL_LOGOUT: &str = "the client policy does not allow front-channel logout";
     pub const ALGORITHMS: &str = "the client policy does not allow the client's signing algorithms";
 }
 
