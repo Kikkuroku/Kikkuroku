@@ -12,7 +12,9 @@ pub use self::oidc::{
     AccessTokenFormat, AccessTokenProfile, BackchannelLogout, GrantType, HeadlessLogin,
     OidcSettings, PostLogoutRedirects, WebOrigins,
 };
-pub use self::oidc::{ExchangedRefreshTokens, ImpersonationExchange};
+pub use self::oidc::{
+    ExchangedRefreshTokens, ImpersonationExchange, RequestObjectRequirement, RequestObjects,
+};
 pub use self::registration::{ClientRegistration, RegistrationAccessToken, RegistrationAuth};
 use crate::Timestamp;
 use crate::acr::AcrLevels;

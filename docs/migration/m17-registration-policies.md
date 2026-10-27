@@ -128,3 +128,36 @@
     issued to and with a proof of its key (`invalid_request` otherwise);
   - such failures answer `invalid_token` (401), without a `DPoP` challenge.
 - **Introspection** reports bound tokens with `token_type: DPoP` and their `cnf`.
+
+## Request objects (JAR, RFC 9101)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `AuthzEndpointRequestObjectParser`, request object values replacing query values one by one | `kc_oidc::authorize::unpacked`: only the request object's parameters count (RFC 9101 section 6.3) |
+| client attributes `request.object.required`, `request.object.signature.alg` | `OidcSettings::request_objects`: `requirement` (`optional`, `required`) and `signing_algorithm` |
+| `request_uri` fetched from the client's `request.uris` | not ported: `request_uri` only names pushed requests |
+| encrypted request objects (`request.object.encryption.*`) | not ported |
+
+- **Where:** the `request` parameter works at the authorization endpoint and in pushed requests.
+  A pushed request object is verified when it is pushed; the `request_uri` then stands for its
+  parameters.
+- **Verification:**
+  - signed with an asymmetric algorithm (or the one the client names), never unsigned (Keycloak
+    accepts `none` when the client allows it);
+  - verified with the client's `private_key_jwt` keys, inline or from `jwks_uri`; clients without
+    such keys cannot send request objects (Keycloak also takes HMAC with the client secret,
+    which is stored hashed here);
+  - `iss` and `client_id` name the client, `aud` names the realm's issuer, `exp` lies ahead, and
+    with `nbf` the object is valid already and for at most an hour (FAPI 2.0 Message Signing);
+  - `request` and `request_uri` inside the object are refused.
+- **Parameters:** string members are taken as they are, others as JSON (`max_age`, `claims`);
+  `client_id` comes from the object. Query parameters besides `client_id` and `request` are
+  ignored.
+- **Required request objects:** a client with `requirement: required` sends every authorization
+  request as a request object, directly or pushed. Keycloak's `request only` and `request_uri
+  only` are not told apart; `require_par` asks for pushed requests.
+- **Refusals:** invalid objects answer `invalid_request_object`, a missing required one
+  `invalid_request`; at the authorization endpoint both show the error page, since the object's
+  redirect URI cannot be trusted.
+- **Discovery:** `request_parameter_supported: true`, `request_uri_parameter_supported: false`
+  and `request_object_signing_alg_values_supported`.

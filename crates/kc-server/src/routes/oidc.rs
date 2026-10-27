@@ -11,7 +11,7 @@ use kc_core::Dispatch;
 use kc_crypto::KeyRing;
 use kc_login::BackchannelLogout;
 use kc_model::{Alias, Client, EventId, EventKind, GrantType, LoginEvent, Timestamp};
-use kc_oidc::authorize::push;
+use kc_oidc::authorize::{RequestObjectContext, push};
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
 use kc_oidc::dpop::{Confirmation, ProofTarget, verify_proof};
 use kc_oidc::endpoint::{
@@ -398,13 +398,18 @@ pub(crate) async fn pushed_request(
         let dpop = protocol
             .dpop(&request, &headers, oidc::PUSHED_REQUEST)
             .await?;
+        let objects = RequestObjectContext {
+            issuer: &protocol.issuer,
+            jwks: state.oidc().jwks.as_ref(),
+            now: protocol.now,
+        };
         let pushed = push(
             request.tx.as_ref(),
             &request.realm,
             &client,
             &params,
             dpop.as_ref(),
-            protocol.now,
+            &objects,
         )
         .await?;
         let event = LoginEvent::new(

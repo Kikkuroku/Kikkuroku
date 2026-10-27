@@ -45,6 +45,25 @@ pub struct OidcSettings {
     pub impersonation: ImpersonationExchange,
     #[serde(default)]
     pub exchanged_refresh_tokens: ExchangedRefreshTokens,
+    #[serde(default)]
+    pub request_objects: RequestObjects,
+}
+
+/// The signed request objects (RFC 9101) the client sends authorization requests in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequestObjects {
+    pub requirement: RequestObjectRequirement,
+    /// The only algorithm they may be signed with; any asymmetric one when absent.
+    pub signing_algorithm: Option<SignatureAlgorithm>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RequestObjectRequirement {
+    #[default]
+    Optional,
+    /// Every authorization request comes as a request object, directly or pushed.
+    Required,
 }
 
 /// Whether token exchange gives the client refresh tokens (`requested_token_type` of a refresh
@@ -144,6 +163,7 @@ impl Default for OidcSettings {
             default_acr_values: Vec::new(),
             impersonation: ImpersonationExchange::Disabled,
             exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
+            request_objects: RequestObjects::default(),
         }
     }
 }

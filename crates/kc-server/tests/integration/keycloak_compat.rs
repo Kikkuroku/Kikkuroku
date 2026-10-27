@@ -1102,3 +1102,44 @@ async fn failed_realm_imports_leave_no_realm_behind() {
         .await;
     assert_eq!(again.status, StatusCode::CREATED, "{}", again.body);
 }
+
+const REQUEST_OBJECT_REQUIRED: &str = "request.object.required";
+const REQUEST_OR_REQUEST_URI: &str = "request or request_uri";
+const REQUEST_OBJECT_ALGORITHM: &str = "request.object.signature.alg";
+const PS256: &str = "PS256";
+const SIGNING_CLIENT: &str = "signing";
+
+#[tokio::test]
+async fn keycloak_clients_require_signed_request_objects() {
+    let server = Server::new().await;
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": SIGNING_CLIENT,
+                "attributes": {
+                    REQUEST_OBJECT_REQUIRED: REQUEST_OR_REQUEST_URI,
+                    REQUEST_OBJECT_ALGORITHM: PS256,
+                },
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = id_of(created.location);
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(
+        read.body["attributes"][REQUEST_OBJECT_REQUIRED],
+        REQUEST_OR_REQUEST_URI
+    );
+    assert_eq!(read.body["attributes"][REQUEST_OBJECT_ALGORITHM], PS256);
+    let native = server
+        .call(Method::GET, &format!("{NATIVE}/clients/{id}"), None)
+        .await;
+    assert_eq!(
+        native.body["oidc"]["requestObjects"],
+        json!({"required": true, "signingAlgorithm": PS256})
+    );
+}

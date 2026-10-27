@@ -9,7 +9,10 @@ use kc_model::{
     ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
     WebOrigins,
 };
-use kc_model::{ExchangedRefreshTokens, ImpersonationExchange, Invalid};
+use kc_model::{
+    ExchangedRefreshTokens, ImpersonationExchange, Invalid, RequestObjectRequirement,
+    RequestObjects,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -147,6 +150,41 @@ pub struct OidcRepresentation {
     /// token's session.
     #[serde(default)]
     pub exchanged_refresh_tokens: ExchangedRefreshTokensRepresentation,
+    /// Signed request objects (RFC 9101), verified with the client's `private_key_jwt` keys.
+    #[serde(default)]
+    pub request_objects: RequestObjectsRepresentation,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct RequestObjectsRepresentation {
+    /// Every authorization request comes as a request object, directly or pushed.
+    pub required: bool,
+    /// The only algorithm they may be signed with; `None`: any asymmetric one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signing_algorithm: Option<SigningAlgorithm>,
+}
+
+impl From<RequestObjects> for RequestObjectsRepresentation {
+    fn from(objects: RequestObjects) -> Self {
+        Self {
+            required: objects.requirement == RequestObjectRequirement::Required,
+            signing_algorithm: objects.signing_algorithm.map(Into::into),
+        }
+    }
+}
+
+impl From<RequestObjectsRepresentation> for RequestObjects {
+    fn from(objects: RequestObjectsRepresentation) -> Self {
+        Self {
+            requirement: if objects.required {
+                RequestObjectRequirement::Required
+            } else {
+                RequestObjectRequirement::Optional
+            },
+            signing_algorithm: objects.signing_algorithm.map(Into::into),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -361,6 +399,7 @@ impl From<&OidcSettings> for OidcRepresentation {
                     ExchangedRefreshTokensRepresentation::SameSession
                 }
             },
+            request_objects: oidc.request_objects.into(),
         }
     }
 }
@@ -435,6 +474,7 @@ impl OidcRepresentation {
                     ExchangedRefreshTokens::SameSession
                 }
             },
+            request_objects: self.request_objects.into(),
         };
         validated(settings, errors)
     }

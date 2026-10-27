@@ -5,7 +5,8 @@ use kc_model::{
     Client, ClientId, GrantType, KeyAlgorithm, OidcSettings, Realm, RealmId, RealmKeyId, Tenant,
     TenantId, Timestamp,
 };
-use kc_oidc::authorize::{push, resolve, validate};
+use kc_oidc::authorize::{RequestObjectContext, push, resolve, validate};
+use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::dpop::{Confirmation, ProofTarget, verify_proof};
 use kc_oidc::vocabulary::pkce::S256;
 use kc_oidc::vocabulary::response_type::CODE;
@@ -236,6 +237,7 @@ async fn proofs_for_resources_hash_the_access_token() {
 }
 
 const REDIRECT_URI: &str = "https://app.example/callback";
+const ISSUER: &str = "https://idp.example/realms/main";
 const CLIENT_ID: &str = "spa";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const OTHER_JKT: &str = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs";
@@ -272,12 +274,17 @@ impl Fixture {
                 .iter()
                 .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
         )?;
-        let pushed = push(tx.as_ref(), &self.realm, client, &pushed, dpop, now).await?;
+        let objects = RequestObjectContext {
+            issuer: ISSUER,
+            jwks: &NoRemoteJwks,
+            now,
+        };
+        let pushed = push(tx.as_ref(), &self.realm, client, &pushed, dpop, &objects).await?;
         let reference = Params::parse([
             (param::CLIENT_ID.to_owned(), CLIENT_ID.to_owned()),
             (param::REQUEST_URI.to_owned(), pushed.request_uri),
         ])?;
-        let resolved = resolve(tx.as_ref(), &self.realm, Some(client), &reference, now)
+        let resolved = resolve(tx.as_ref(), &self.realm, Some(client), &reference, &objects)
             .await
             .ok()
             .unwrap();

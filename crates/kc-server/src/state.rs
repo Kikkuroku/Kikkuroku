@@ -142,13 +142,16 @@ impl OidcServices {
             .map(WebhookSink::new)
             .transpose()?;
         let defaults = Self::default();
+        let jwks: Arc<dyn JwksResolver> =
+            jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote));
         let login = LoginService::new(
             FlowEngine::new(extensions.registry(with_first_login_steps(builtin::built_in()))),
             extensions.required_actions(with_link_action(RequiredActions::built_in())),
-        );
+        )
+        .with_client_keys(Arc::clone(&jwks));
         Ok(Self {
             mappers: extensions.protocol_mappers(defaults.mappers.clone()),
-            jwks: jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote)),
+            jwks,
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
             login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
             webhook: webhook.map(|webhook| Arc::new(webhook) as Arc<dyn EventSink>),

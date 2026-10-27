@@ -32,7 +32,7 @@ pub enum AuthorizeError {
 
 /// The authorization request in `params` for `client` (OAuth 2.1 section 4.1.1, OpenID
 /// Connect Core 3.1.2.1). Only the authorization code flow is supported, PKCE only with
-/// `S256`; request objects come with a later milestone.
+/// `S256`. Request objects are unpacked before ([`super::resolve`]), so `request` is refused.
 pub fn validate(
     client: Option<&Client>,
     realm_scopes: Vec<ClientScope>,
