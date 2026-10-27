@@ -1,6 +1,7 @@
 mod application;
 mod credential;
 mod linked_account;
+mod organization;
 mod profile;
 mod session;
 
@@ -14,6 +15,7 @@ pub use self::credential::{
     CredentialLabel, CredentialRepresentation, RecoveryCodesRepresentation,
 };
 pub use self::linked_account::LinkedAccountRepresentation;
+pub use self::organization::OrganizationRepresentation;
 pub use self::profile::{
     AccountRepresentation, AttributeAccessRepresentation, AttributeMetadataRepresentation,
     ProfileRepresentation,

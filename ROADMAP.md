@@ -604,7 +604,7 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
 - [x] `organization` scope forms (`organization`, `organization:<alias>`, `organization:*`),
       selection page for several memberships, `organization` claim mapper (+ group membership)
 - [ ] Member e-mail domain validation in the user profile
-- [ ] Account API: my organizations; organization membership events
+- [x] Account API: my organizations; organization membership events
 - [ ] Tests and `docs/migration/m15-organizations.md`
 - [ ] Organization extras: home IdP routing options (local credentials, single linked IdP, user
       attribute, excluded logins; verified domains only), organization attribute condition,

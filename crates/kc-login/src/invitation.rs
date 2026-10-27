@@ -8,7 +8,7 @@ use kc_authn::vocabulary::field;
 use kc_authn::{Form, Message, Page};
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, EventKind,
-    InvitationStatus, MembershipType, Organization, OrganizationInvitation,
+    InvitationStatus, MembershipType, Organization, OrganizationId, OrganizationInvitation,
     OrganizationInvitationId, SecretHash, User, UserSession,
 };
 
@@ -246,7 +246,15 @@ async fn join(service: &LoginService, ready: Ready<'_>, invited: &Invited) -> Lo
     let (user_session, identity) = service
         .sign_in(browser, client, &session, &user, sso)
         .await?;
-    let events = recorded(service, browser, client, &user, &user_session).await?;
+    let events = recorded(
+        service,
+        browser,
+        client,
+        &user,
+        &user_session,
+        invited.organization.id,
+    )
+    .await?;
     Ok(Login {
         outcome: Outcome::Redirect(invited.invitation.target.redirect_uri.clone()),
         cookies: Cookies {
@@ -289,6 +297,7 @@ async fn recorded(
     client: &Client,
     user: &User,
     user_session: &UserSession,
+    organization: OrganizationId,
 ) -> LoginResult<Vec<kc_core::Dispatch>> {
     let event = async |kind| {
         service
@@ -302,8 +311,17 @@ async fn recorded(
             )
             .await
     };
-    Ok(vec![
-        event(EventKind::JoinOrganization).await?,
-        event(EventKind::Login).await?,
-    ])
+    let joined = service
+        .joined(
+            browser,
+            &client.client_id,
+            user.id,
+            Some(user_session.id),
+            &[organization],
+        )
+        .await?;
+    Ok(joined
+        .into_iter()
+        .chain([event(EventKind::Login).await?])
+        .collect())
 }

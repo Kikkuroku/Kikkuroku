@@ -6,6 +6,7 @@ use kc_broker::{
     first_login, post_login, take_pending_login, with_broker_session, with_first_login,
     with_post_login, without_first_login, without_post_login,
 };
+use kc_core::Dispatch;
 use kc_model::vocabulary::required_action;
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
@@ -126,9 +127,14 @@ impl LoginService {
             .await?
         {
             Arrival::SignedIn(user) => {
-                membership::join_through(browser, &provider, &user).await?;
+                let joined = membership::join_through(browser, &provider, &user).await?;
+                let events = self
+                    .joined(browser, &client.client_id, user.id, None, &joined)
+                    .await?;
                 let session = arrived(session, &provider, &user, &identity, browser.issuer.now)?;
-                Box::pin(self.proceed(browser, &client, session, sso, None)).await
+                Ok(Box::pin(self.proceed(browser, &client, session, sso, None))
+                    .await?
+                    .with_events(events))
             }
             Arrival::FirstLogin(first) => {
                 let session = with_first_login(first_login_started(session), &first)?;
@@ -218,7 +224,7 @@ impl LoginService {
         client: &Client,
         session: AuthenticationSession,
         user: User,
-    ) -> LoginResult<Result<(AuthenticationSession, User), Login>> {
+    ) -> LoginResult<Result<(AuthenticationSession, User, Vec<Dispatch>), Login>> {
         if session.user_id != Some(user.id) {
             return self
                 .fail(browser, client, session, Failure::NotAuthenticated)
@@ -226,7 +232,7 @@ impl LoginService {
                 .map(Err);
         }
         let session = ready(without_post_login(session), browser.issuer.now);
-        Ok(Ok((session, user)))
+        Ok(Ok((session, user, Vec::new())))
     }
 
     /// The first broker login flow for identities of the provider `alias`: the provider's,
@@ -257,7 +263,7 @@ impl LoginService {
         session: AuthenticationSession,
         first: &FirstLogin,
         user: User,
-    ) -> LoginResult<Result<(AuthenticationSession, User), Login>> {
+    ) -> LoginResult<Result<(AuthenticationSession, User, Vec<Dispatch>), Login>> {
         let Some(provider) = provider(browser, &first.identity.provider).await? else {
             return self
                 .provider_failed(browser, client, &session)
@@ -270,7 +276,10 @@ impl LoginService {
             .await?
         {
             Ok(user) => {
-                membership::join_through(browser, &provider, &user).await?;
+                let joined = membership::join_through(browser, &provider, &user).await?;
+                let events = self
+                    .joined(browser, &client.client_id, user.id, None, &joined)
+                    .await?;
                 let session = arrived(
                     without_first_login(session),
                     &provider,
@@ -278,7 +287,7 @@ impl LoginService {
                     &first.identity,
                     browser.issuer.now,
                 )?;
-                Ok(Ok((session, user)))
+                Ok(Ok((session, user, events)))
             }
             Err(refusal) => self
                 .refused(browser, client, &session, refusal)

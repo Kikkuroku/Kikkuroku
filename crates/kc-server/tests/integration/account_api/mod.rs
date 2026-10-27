@@ -6,6 +6,7 @@ mod authenticators;
 mod credentials;
 mod deletion;
 mod linked_accounts;
+mod organizations;
 mod profile;
 mod sessions;
 

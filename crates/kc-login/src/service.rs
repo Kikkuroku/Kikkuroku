@@ -18,8 +18,9 @@ use kc_model::vocabulary::attribute;
 use kc_model::{
     AcrValue, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
-    ClientScope, EventId, EventKind, Locale, LoginEvent, Prompt, Realm, Secret, SecretHash,
-    StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession, UserSessionId,
+    ClientScope, EventId, EventKind, Locale, LoginEvent, OrganizationId, Prompt, Realm, Secret,
+    SecretHash, StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession,
+    UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
@@ -44,7 +45,7 @@ use crate::logout;
 use crate::mail::{Mail, Outgoing};
 use crate::restart::{restart_cookie, restart_params};
 use crate::step::{FormToken, Freshness, Posted, Step};
-use crate::vocabulary::{BINDING_BYTES, event_error, field as login_field, note};
+use crate::vocabulary::{BINDING_BYTES, event_detail, event_error, field as login_field, note};
 
 /// One browser request to a realm.
 #[derive(Clone, Copy)]
@@ -431,23 +432,36 @@ impl LoginService {
         session: Option<UserSessionId>,
         error: Option<&str>,
     ) -> LoginResult<Dispatch> {
-        let event = LoginEvent::new(
-            EventId::generate(),
-            browser.realm.context(),
-            kind,
-            browser.issuer.now,
-        )
-        .for_client(client.clone());
-        let event = user.into_iter().fold(event, LoginEvent::for_user);
-        let event = session.into_iter().fold(event, LoginEvent::in_session);
-        let event = browser
-            .ip_address
-            .into_iter()
-            .fold(event, LoginEvent::from_ip);
+        let event = login_event(browser, client, kind, user, session);
         let event = error.into_iter().fold(event, LoginEvent::failed);
         Ok(self
             .events
             .record_login(browser.tx, browser.realm, event)
+            .await?)
+    }
+
+    /// Records `join_organization` for each of `organizations`.
+    pub(crate) async fn joined(
+        &self,
+        browser: Browser<'_>,
+        client: &ClientIdentifier,
+        user: UserId,
+        session: Option<UserSessionId>,
+        organizations: &[OrganizationId],
+    ) -> LoginResult<Vec<Dispatch>> {
+        let events = organizations.iter().map(|organization| {
+            login_event(
+                browser,
+                client,
+                EventKind::JoinOrganization,
+                Some(user),
+                session,
+            )
+            .with_detail(event_detail::ORGANIZATION, organization.to_string())
+        });
+        Ok(stream::iter(events)
+            .then(|event| self.events.record_login(browser.tx, browser.realm, event))
+            .try_collect()
             .await?)
     }
 
@@ -1161,14 +1175,20 @@ impl LoginService {
             }
         };
         match completed {
-            Ok((session, _)) if post_login(&session).is_some() => {
-                Box::pin(self.identify(browser, ctx, session, None)).await
-            }
-            Ok((session, user)) => Ok(Ok(Identified {
+            Ok((session, _, events)) if post_login(&session).is_some() => Ok(
+                match Box::pin(self.identify(browser, ctx, session, None)).await? {
+                    Ok(identified) => Ok(Identified {
+                        events: events.into_iter().chain(identified.events).collect(),
+                        ..identified
+                    }),
+                    Err(login) => Err(login.with_events(events)),
+                },
+            ),
+            Ok((session, user, events)) => Ok(Ok(Identified {
                 session,
                 user,
                 answer: None,
-                events: Vec::new(),
+                events,
                 logged_out: LoggedOut::default(),
             })),
             Err(login) => Ok(Err(login)),
@@ -1589,6 +1609,29 @@ struct Identified {
     events: Vec<Dispatch>,
     /// Sessions the flow ended.
     logged_out: LoggedOut,
+}
+
+/// An event of `kind` in the request's realm, for `client`, from the browser's address.
+fn login_event(
+    browser: Browser<'_>,
+    client: &ClientIdentifier,
+    kind: EventKind,
+    user: Option<UserId>,
+    session: Option<UserSessionId>,
+) -> LoginEvent {
+    let event = LoginEvent::new(
+        EventId::generate(),
+        browser.realm.context(),
+        kind,
+        browser.issuer.now,
+    )
+    .for_client(client.clone());
+    let event = user.into_iter().fold(event, LoginEvent::for_user);
+    let event = session.into_iter().fold(event, LoginEvent::in_session);
+    browser
+        .ip_address
+        .into_iter()
+        .fold(event, LoginEvent::from_ip)
 }
 
 /// The response to a refused authorization request.
