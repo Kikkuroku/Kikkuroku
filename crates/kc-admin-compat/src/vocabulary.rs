@@ -274,6 +274,10 @@ pub(crate) mod import {
     pub(crate) const INCLUDE_IN_TOKEN_SCOPE: &str = "include.in.token.scope";
     pub(crate) const DISPLAY_ON_CONSENT_SCREEN: &str = "display.on.consent.screen";
     pub(crate) const CONSENT_SCREEN_TEXT: &str = "consent.screen.text";
+    /// What a parameterized scope's argument names.
+    pub(crate) const PARAMETERIZED_SCOPE_TYPE: &str = "parameterized.scope.type";
+    pub(crate) const USER_DELEGATION_TYPE: &str = "user-delegation";
+    pub(crate) const CLIENT_DELEGATION_TYPE: &str = "client-delegation";
     /// The native import's strategy for entities the new realm holds already (the blueprint's).
     pub(crate) const STRATEGY: &str = "strategy";
     pub(crate) const SKIP: &str = "skip";

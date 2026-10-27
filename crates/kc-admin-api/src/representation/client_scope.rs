@@ -32,6 +32,10 @@ pub enum ScopeParameterRepresentation {
     None,
     /// An organization by alias, or `*` for every organization of the user.
     Organization,
+    /// A user, by username, who may act for the signed-in user through token exchange.
+    UserDelegation,
+    /// A client, by client id, whose service account may act for the signed-in user.
+    ClientDelegation,
 }
 
 impl From<ScopeParameter> for ScopeParameterRepresentation {
@@ -39,6 +43,8 @@ impl From<ScopeParameter> for ScopeParameterRepresentation {
         match parameter {
             ScopeParameter::None => Self::None,
             ScopeParameter::Organization => Self::Organization,
+            ScopeParameter::UserDelegation => Self::UserDelegation,
+            ScopeParameter::ClientDelegation => Self::ClientDelegation,
         }
     }
 }
@@ -48,6 +54,8 @@ impl From<ScopeParameterRepresentation> for ScopeParameter {
         match parameter {
             ScopeParameterRepresentation::None => Self::None,
             ScopeParameterRepresentation::Organization => Self::Organization,
+            ScopeParameterRepresentation::UserDelegation => Self::UserDelegation,
+            ScopeParameterRepresentation::ClientDelegation => Self::ClientDelegation,
         }
     }
 }

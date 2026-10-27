@@ -269,9 +269,11 @@ mod tests {
             bound(ScopeBinding::Optional),
             names(&[
                 scope::ADDRESS,
+                scope::CLIENT_DELEGATION,
                 scope::OFFLINE_ACCESS,
                 scope::ORGANIZATION,
-                scope::PHONE
+                scope::PHONE,
+                scope::USER_DELEGATION
             ])
         );
         assert!(

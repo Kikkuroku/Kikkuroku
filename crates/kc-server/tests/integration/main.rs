@@ -4,6 +4,7 @@ mod brokering;
 mod browser;
 mod ciba;
 mod common;
+mod delegation;
 mod domains;
 mod event_outbox;
 mod extensions;

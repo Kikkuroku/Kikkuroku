@@ -293,7 +293,7 @@ async fn new_clients_get_the_realm_default_client_scopes() {
     let path = admin_path("/settings/default-client-scopes");
     let defaults = harness.get(&path, &admin).await;
     assert_eq!(defaults.status, StatusCode::OK, "{}", defaults.body);
-    assert_eq!(defaults.body["clientScopes"].as_object().unwrap().len(), 10);
+    assert_eq!(defaults.body["clientScopes"].as_object().unwrap().len(), 12);
 
     let billing = created_id(
         &harness,

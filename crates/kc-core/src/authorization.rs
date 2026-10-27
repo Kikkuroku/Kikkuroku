@@ -6,8 +6,8 @@ use std::iter;
 use std::pin::Pin;
 
 use async_trait::async_trait;
-use kc_authz::Identity;
-use kc_model::authz::{AdminPermission, Policy};
+use kc_authz::{AccessRequest, AdminPermissions, Decision, Identity};
+use kc_model::authz::{AdminPermission, Policy, UserAccess};
 use kc_model::{ClientId, GroupId, RealmContext, RoleId, Timestamp, UserId};
 use kc_storage::{StorageResult, TenantTransaction};
 
@@ -24,12 +24,13 @@ pub trait AuthorizationFacts: Send + Sync {
         realm: RealmContext,
     ) -> StorageResult<(Vec<Policy>, Vec<AdminPermission>)>;
 
-    /// `user` acting through `client` at `at`: effective roles, groups and their ancestors.
+    /// `user` acting through `client`, if through one, at `at`: effective roles, groups and
+    /// their ancestors.
     async fn identity(
         &self,
         realm: RealmContext,
         user: UserId,
-        client: ClientId,
+        client: Option<ClientId>,
         at: Timestamp,
     ) -> StorageResult<Identity>;
 
@@ -85,6 +86,34 @@ pub trait AuthorizationFacts: Send + Sync {
     ) -> StorageResult<BTreeMap<UserId, BTreeSet<RoleId>>>;
 }
 
+/// Whether the realm's admin permissions let `delegate`, acting through `client` if through one,
+/// act for `user` at `at` ([`UserAccess::Delegate`]). Permissions that do not compile permit
+/// nothing.
+pub async fn may_delegate(
+    facts: &dyn AuthorizationFacts,
+    realm: RealmContext,
+    delegate: UserId,
+    client: Option<ClientId>,
+    user: UserId,
+    at: Timestamp,
+) -> StorageResult<bool> {
+    let (policies, permissions) = facts.admin_permissions(realm).await?;
+    let Ok(permissions) = AdminPermissions::compile(&policies, permissions) else {
+        tracing::warn!(realm = %realm.realm_id(), "admin permissions do not compile");
+        return Ok(false);
+    };
+    if permissions.is_empty() {
+        return Ok(false);
+    }
+    let identity = facts.identity(realm, delegate, client, at).await?;
+    let request = AccessRequest::User {
+        user,
+        lineage: facts.lineage(realm, user).await?,
+        access: UserAccess::Delegate,
+    };
+    Ok(permissions.decide(&identity, &request) == Some(Decision::Permit))
+}
+
 /// The facts as a transaction's storage holds them.
 #[derive(Debug, Clone, Copy)]
 pub struct StoredFacts<'a>(pub &'a dyn TenantTransaction);
@@ -104,7 +133,7 @@ impl AuthorizationFacts for StoredFacts<'_> {
         &self,
         realm: RealmContext,
         user: UserId,
-        client: ClientId,
+        client: Option<ClientId>,
         at: Timestamp,
     ) -> StorageResult<Identity> {
         let roles = effective_roles(self.0, realm, user).await?;
@@ -113,9 +142,9 @@ impl AuthorizationFacts for StoredFacts<'_> {
             .split_first()
             .map(|(direct, above)| (direct.clone(), above.iter().flatten().copied().collect()))
             .unwrap_or_default();
-        Ok(Identity::new(at)
-            .with_user(user)
-            .with_client(client)
+        Ok(client
+            .into_iter()
+            .fold(Identity::new(at).with_user(user), Identity::with_client)
             .with_roles(roles)
             .with_groups(groups, ancestors))
     }

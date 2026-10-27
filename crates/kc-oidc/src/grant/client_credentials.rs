@@ -57,6 +57,7 @@ impl Grant for ClientCredentialsGrant {
             registry: ctx.registry,
             requested_audience: None,
             confirmation: ctx.dpop,
+            actor: None,
         })?;
         Ok(ctx.issuer.response(access, None, None))
     }

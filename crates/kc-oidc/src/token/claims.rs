@@ -10,7 +10,7 @@ use crate::dpop::Confirmation;
 use crate::vocabulary::token_type;
 
 /// Claims the token structures set themselves; mappers cannot override them.
-pub const RESERVED_CLAIMS: [&str; 16] = [
+pub const RESERVED_CLAIMS: [&str; 17] = [
     claim::ISSUER,
     claim::AUDIENCE,
     claim::EXPIRES_AT,
@@ -22,6 +22,7 @@ pub const RESERVED_CLAIMS: [&str; 16] = [
     claim::CLIENT_ID,
     claim::SESSION_ID,
     claim::ACTOR,
+    claim::MAY_ACT,
     claim::SCOPE,
     claim::NONCE,
     claim::ACCESS_TOKEN_HASH,
@@ -53,9 +54,12 @@ pub struct AccessToken {
     pub sid: Option<UserSessionId>,
     #[serde(default)]
     pub scope: String,
-    /// Who acts for the subject, in tokens of impersonation sessions.
+    /// Who acts for the subject: the impersonator, or the delegate of a token exchange.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act: Option<Actor>,
+    /// Who may act for the subject through token exchange.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub may_act: Option<MayAct>,
     /// The DPoP key the token is bound to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cnf: Option<Confirmation>,
@@ -63,10 +67,24 @@ pub struct AccessToken {
     pub claims: Claims,
 }
 
-/// The `act` claim (RFC 8693 section 4.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The `act` claim (RFC 8693 section 4.1): who acts, and in `act` whom they act for in turn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Actor {
     pub sub: UserId,
+    /// The client whose service account acts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<ClientIdentifier>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub act: Option<Box<Actor>>,
+}
+
+/// The `may_act` claim (RFC 8693 section 4.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MayAct {
+    pub sub: UserId,
+    /// The client whose service account may act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<ClientIdentifier>,
 }
 
 /// The `typ` claim of Keycloak-compatible access tokens.

@@ -38,21 +38,21 @@ impl ScopeRequest {
     /// The arguments `scope` was requested with as `name:argument`; none when it takes no
     /// argument.
     pub fn arguments<'a>(&'a self, scope: &'a ClientScope) -> impl Iterator<Item = &'a str> {
-        self.scope_names()
-            .filter(|_| scope.parameter != ScopeParameter::None)
-            .filter_map(|name| name.split_once(scope_argument::SEPARATOR))
-            .filter(|(base, _)| scope.name == *base)
-            .map(|(_, argument)| argument)
+        self.scope_names().filter_map(|name| argument(name, scope))
     }
 
     /// Whether `name`, a requested scope, asks for `scope`: by its name, or with an argument.
     fn asks_for(name: &str, scope: &ClientScope) -> bool {
-        scope.name == name
-            || scope.parameter != ScopeParameter::None
-                && name
-                    .split_once(scope_argument::SEPARATOR)
-                    .is_some_and(|(base, _)| scope.name == base)
+        scope.name == name || argument(name, scope).is_some()
     }
+}
+
+/// What follows `scope`'s name and the separator in `name`, for a scope that takes arguments.
+fn argument<'a>(name: &'a str, scope: &ClientScope) -> Option<&'a str> {
+    (scope.parameter != ScopeParameter::None)
+        .then_some(name)
+        .and_then(|name| name.strip_prefix(scope.name.as_str()))
+        .and_then(|rest| rest.strip_prefix(scope_argument::SEPARATOR))
 }
 
 /// The client scopes a token is issued for.
@@ -237,5 +237,24 @@ mod tests {
         assert!(refused.is_err());
         let narrowed = granted.narrow(&ScopeRequest::parse(Some("organization:acme")));
         assert!(narrowed.is_ok_and(|narrowed| narrowed.contains("organization")));
+    }
+
+    #[test]
+    fn names_with_separators_take_everything_after_them_as_argument() {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        let delegation = ClientScope::new(
+            ClientScopeId::generate(),
+            realm,
+            "delegation:client".parse().unwrap(),
+        )
+        .with_parameter(ScopeParameter::ClientDelegation);
+        let client = client(std::slice::from_ref(&delegation));
+        let request = ScopeRequest::parse(Some("delegation:client:urn:agent delegation:user:bob"));
+        let arguments: Vec<&str> = request.arguments(&delegation).collect();
+        assert_eq!(arguments, ["urn:agent"]);
+        assert!(
+            GrantedScopes::grant(&client, [delegation], &request).is_err(),
+            "delegation:user is no scope of the client"
+        );
     }
 }

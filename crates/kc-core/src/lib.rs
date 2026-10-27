@@ -17,7 +17,7 @@ pub mod sessions;
 pub mod user_profile;
 mod vocabulary;
 
-pub use authorization::{AuthorizationFacts, StoredFacts, lineage_of};
+pub use authorization::{AuthorizationFacts, StoredFacts, lineage_of, may_delegate};
 pub use blueprint::{
     Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
     built_in_scope, first_broker_login_flow,

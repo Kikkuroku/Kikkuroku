@@ -709,10 +709,10 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 - [x] CIBA ping mode: per-client delivery mode and notification endpoint, `ClientNotifier`
       port, pings after the decision over the back-channel HTTP notifier
       *(pings retried with backoff; the endpoint is required up front)*
-- [ ] Token exchange (RFC 8693, moved from M6): access token → token for another audience,
+- [x] Token exchange (RFC 8693, moved from M6): access token → token for another audience,
       scope narrowing, optional refresh token, per-client allowed audiences, `act` delegation
-      *(internal exchange, audiences kept to the available ones, scope narrowing, refresh and ID
-      token types and consent done; `act` delegation open)*
+      *(internal exchange; delegation as in Keycloak 26.8: `delegation:user`/`delegation:client`
+      scopes consented at every login, FGAP `delegate`, `may_act`, `actor_token` → `act`)*
 - [x] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
 - [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
 - [ ] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
