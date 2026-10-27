@@ -105,6 +105,11 @@ pub(crate) enum PageModel<'a> {
         pending: Option<&'a str>,
         message: Option<&'static str>,
     },
+    /// Signing in as `username` with the certificate of `subject`.
+    ConfirmCertificate {
+        subject: &'a str,
+        username: &'a str,
+    },
     /// An account has the same `attribute` (its label) with `value`.
     ConfirmLink {
         provider: &'a str,
@@ -375,6 +380,9 @@ impl<'a> PageModel<'a> {
                 provider,
                 duplicate,
             } => Self::confirm_link(provider, duplicate, messages),
+            Page::ConfirmCertificate { subject, username } => {
+                Self::ConfirmCertificate { subject, username }
+            }
             Page::LinkEmailSent { provider, address } => Self::LinkEmailSent {
                 provider,
                 address: address.as_str(),

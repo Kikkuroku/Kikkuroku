@@ -1957,6 +1957,7 @@ dependencies = [
  "kc-model",
  "kc-storage",
  "kc-storage-memory",
+ "rcgen",
  "regex",
  "serde_json",
  "tokio",

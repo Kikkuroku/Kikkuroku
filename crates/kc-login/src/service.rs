@@ -2,6 +2,8 @@ use std::fmt;
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use kc_crypto::x509::Certificate;
+
 use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_authn::level::{Achievement, CredentialLevels, FlowLevels, SsoDecision, Standing};
@@ -67,6 +69,8 @@ pub struct Browser<'a> {
     pub restart: Option<&'a str>,
     /// The locale the user picked on this request (`kc_locale`), one the realm supports.
     pub locale: Option<&'a Locale>,
+    /// The browser's TLS client certificate, checked by the server's trust anchors if any.
+    pub client_certificate: Option<&'a Certificate>,
 }
 
 impl<'a> Browser<'a> {
@@ -992,6 +996,7 @@ impl LoginService {
             sso: sso.as_ref().map(|(session, _)| session.clone()),
             issuer: Url::parse(browser.issuer.url)
                 .map_err(|_| LoginError::internal("the issuer is not a URL"))?,
+            client_certificate: browser.client_certificate.cloned(),
         };
         let scopes = requested_scopes(
             browser.tx,

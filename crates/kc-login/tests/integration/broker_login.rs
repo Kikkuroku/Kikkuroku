@@ -465,6 +465,7 @@ impl Fixture {
             identity: jar.identity.as_deref(),
             restart: None,
             locale: None,
+            client_certificate: None,
         })
         .await;
         tx.commit().await.unwrap();

@@ -277,6 +277,11 @@ pub enum Page {
         attributes: Vec<FormField>,
         errors: Vec<FormError>,
     },
+    /// Asks whether to sign in as `username` with the TLS client certificate of `subject`.
+    ConfirmCertificate {
+        subject: String,
+        username: String,
+    },
     /// Tells the user signing in through `provider` that an account with the same `duplicate`
     /// exists, and asks whether to link to it or to review the profile.
     ConfirmLink {

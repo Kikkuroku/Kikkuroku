@@ -689,7 +689,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 - [x] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
       header, `tls_client_auth`, `self_signed_tls_client_auth`, `cnf.x5t#S256` tokens
       *(trusted-proxy headers; the server terminates no TLS itself)*
-- [ ] X.509 client-certificate user authenticator (browser)
+- [x] X.509 client-certificate user authenticator (browser)
 
 **Tests / docs**
 - [ ] OpenID conformance: FAPI 2.0 Security Profile, Message Signing, DCR plans in CI

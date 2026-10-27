@@ -6,6 +6,7 @@ use axum::extract::{ConnectInfo, FromRequestParts, Path};
 use axum::http::header::{HOST, USER_AGENT};
 use axum::http::request::Parts;
 use chrono::Utc;
+use kc_crypto::x509::CertificateChain;
 use kc_model::{Realm, RealmName, Tenant, UserAgent};
 use kc_oidc::Issuer;
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
@@ -26,6 +27,8 @@ pub struct RealmRequest {
     /// The address the request came from.
     pub(crate) ip_address: Option<IpAddr>,
     pub(crate) user_agent: Option<UserAgent>,
+    /// The TLS client certificate chain a trusted proxy passed on.
+    pub(crate) client_certificate: Option<CertificateChain>,
 }
 
 impl FromRequestParts<AppState> for RealmRequest {
@@ -67,12 +70,18 @@ impl FromRequestParts<AppState> for RealmRequest {
             .get(USER_AGENT)
             .and_then(|value| value.to_str().ok())
             .and_then(UserAgent::from_header);
+        let client_certificate = state
+            .oidc()
+            .client_certificates
+            .as_ref()
+            .and_then(|certificates| certificates.presented(ip_address, &parts.headers));
         Ok(Self {
             tenant,
             realm,
             tx,
             ip_address,
             user_agent,
+            client_certificate,
         })
     }
 }

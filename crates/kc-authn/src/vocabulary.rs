@@ -54,6 +54,10 @@ pub mod field {
     /// [`DELETE_CONFIRM`] deletes what the page names; anything else keeps it.
     pub const DELETE: &str = "delete";
     pub const DELETE_CONFIRM: &str = "confirm";
+    /// [`CERTIFICATE_CONTINUE`] signs in with the TLS client certificate; anything else goes on
+    /// without it.
+    pub const CERTIFICATE: &str = "certificate";
+    pub const CERTIFICATE_CONTINUE: &str = "continue";
 }
 
 /// Message keys, as in Keycloak's message bundles.

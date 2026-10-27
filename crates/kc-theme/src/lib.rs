@@ -156,7 +156,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 38] = [
+const TEMPLATES: [(&str, &str); 39] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -184,6 +184,10 @@ const TEMPLATES: [(&str, &str); 38] = [
     (
         template::CONFIRM_LINK_IDP,
         include_str!("../templates/idp-confirm-link.html"),
+    ),
+    (
+        template::CONFIRM_CERTIFICATE,
+        include_str!("../templates/x509-confirm.html"),
     ),
     (
         template::LINK_EMAIL_IDP,
@@ -455,6 +459,7 @@ fn template_of(page: &Page) -> &'static str {
         Page::VerifyEmail { .. } => template::VERIFY_EMAIL,
         Page::ReviewProfile { .. } => template::REVIEW_PROFILE,
         Page::ConfirmLink { .. } => template::CONFIRM_LINK_IDP,
+        Page::ConfirmCertificate { .. } => template::CONFIRM_CERTIFICATE,
         Page::LinkEmailSent { .. } => template::LINK_EMAIL_IDP,
         Page::SecurityKey { .. } | Page::Passkey { .. } => template::WEBAUTHN_AUTHENTICATE,
         Page::RegisterSecurityKey { .. } | Page::RegisterPasskey { .. } => {

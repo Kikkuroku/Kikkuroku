@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use chrono::DateTime;
+use data_encoding::HEXLOWER;
 use kc_model::{KeyAlgorithm, Timestamp};
 use x509_parser::certificate::{self, X509Certificate};
 use x509_parser::oid_registry::{
@@ -119,6 +120,11 @@ impl Certificate {
     /// Big-endian, as encoded.
     pub fn serial_number(&self) -> &[u8] {
         &self.0.serial_number
+    }
+
+    /// The serial number in lowercase hexadecimal.
+    pub fn serial_number_hex(&self) -> String {
+        HEXLOWER.encode(self.serial_number())
     }
 
     pub fn validity(&self) -> Validity {

@@ -9,7 +9,6 @@ use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use kc_core::Dispatch;
 use kc_crypto::KeyRing;
-use kc_crypto::x509::CertificateChain;
 use kc_login::BackchannelLogout;
 use kc_model::{Alias, Client, EventId, EventKind, GrantType, LoginEvent, Timestamp};
 use kc_oidc::authorize::{RequestObjectContext, push};
@@ -129,7 +128,6 @@ impl Protocol {
         let token_endpoint = self.endpoint(oidc::TOKEN);
         let endpoint = self.endpoint(endpoint);
         let audiences = [self.issuer.as_str(), &token_endpoint, &endpoint];
-        let certificate = presented_certificate(state, request, headers);
         authenticate_client(
             &credentials,
             &AuthContext {
@@ -138,7 +136,7 @@ impl Protocol {
                 audiences: &audiences,
                 jwks: state.oidc().jwks.as_ref(),
                 now: self.now,
-                certificate: certificate.as_ref(),
+                certificate: request.client_certificate.as_ref(),
                 trust: state
                     .oidc()
                     .client_certificates
@@ -148,19 +146,6 @@ impl Protocol {
         )
         .await
     }
-}
-
-/// The TLS client certificate chain a trusted proxy passed on with the request.
-fn presented_certificate(
-    state: &AppState,
-    request: &RealmRequest,
-    headers: &HeaderMap,
-) -> Option<CertificateChain> {
-    state
-        .oidc()
-        .client_certificates
-        .as_ref()
-        .and_then(|certificates| certificates.presented(request.ip_address, headers))
 }
 
 fn form(body: Result<RawForm, RawFormRejection>) -> OAuthResult<Params> {
@@ -335,7 +320,6 @@ pub(crate) async fn token(
             Ok(dpop) => dpop,
             Err(err) => return (Some(client), Err(err)),
         };
-        let certificate = presented_certificate(&state, &request, &headers);
         let ctx = GrantContext {
             tx: request.tx.as_ref(),
             realm: &request.realm,
@@ -343,7 +327,10 @@ pub(crate) async fn token(
             issuer: protocol.issuer(),
             registry: &state.oidc().mappers,
             dpop: dpop.as_ref(),
-            certificate: certificate.as_ref().map(|chain| chain.leaf().thumbprint()),
+            certificate: request
+                .client_certificate
+                .as_ref()
+                .map(|chain| chain.leaf().thumbprint()),
         };
         let response = state.oidc().tokens.exchange(&ctx, &params).await;
         (Some(client), response)
@@ -573,7 +560,6 @@ pub(crate) async fn user_info(
 ) -> Result<Response, ApiError> {
     let protocol = Protocol::load(&state, &request).await?;
     let url = protocol.endpoint(oidc::USERINFO);
-    let certificate = presented_certificate(&state, &request, &headers);
     let result = async {
         let target = ProofTarget {
             method: method.as_str(),
@@ -582,7 +568,10 @@ pub(crate) async fn user_info(
         userinfo(
             &protocol.context(&state, &request),
             presented(&headers, target)?,
-            certificate.as_ref().map(|chain| chain.leaf().thumbprint()),
+            request
+                .client_certificate
+                .as_ref()
+                .map(|chain| chain.leaf().thumbprint()),
         )
         .await
     }
