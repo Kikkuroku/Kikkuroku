@@ -2,6 +2,7 @@ mod account_api;
 mod admin;
 mod brokering;
 mod browser;
+mod common;
 mod domains;
 mod event_outbox;
 mod extensions;

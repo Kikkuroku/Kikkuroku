@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::BTreeSet;
 
 use axum::Router;
@@ -157,12 +158,12 @@ async fn user(tx: &dyn TenantTransaction, realm: &Realm, username: &str) -> User
     let ctx = realm.context();
     let user = tx
         .users()
-        .create(User::new(
+        .create(complete_profile(User::new(
             UserId::generate(),
             ctx,
             username.parse().unwrap(),
             now,
-        ))
+        )))
         .await
         .unwrap();
     tx.credentials()

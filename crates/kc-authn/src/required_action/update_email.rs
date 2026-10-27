@@ -188,5 +188,6 @@ fn send(ctx: &ActionContext<'_>, address: Email, now: Timestamp) -> ActionOutcom
             previous: ctx.user.email.as_ref().map(|email| email.address.clone()),
             address,
         }],
+        events: Vec::new(),
     }
 }

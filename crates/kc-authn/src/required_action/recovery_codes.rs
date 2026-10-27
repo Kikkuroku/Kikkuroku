@@ -99,6 +99,7 @@ fn offer(message: Option<Message>) -> AuthResult<ActionOutcome> {
         page: Page::ConfigureRecoveryCodes { codes, message },
         notes: StringMap::from([(note::RECOVERY_CODES.to_owned(), hashes)]),
         notifications: Vec::new(),
+        events: Vec::new(),
     })
 }
 

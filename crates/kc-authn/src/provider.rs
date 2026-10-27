@@ -6,7 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId, Realm,
-    Requirement, StepAction, StringMap, Timestamp, User, UserSession,
+    Requirement, ScopeName, StepAction, StringMap, Timestamp, User, UserSession,
 };
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -36,6 +36,8 @@ pub struct StepContext<'a> {
     pub realm: &'a Realm,
     pub client: &'a Client,
     pub request: &'a LoginRequest,
+    /// The client scopes the login requests.
+    pub scopes: &'a BTreeSet<ScopeName>,
     /// The top-level flow being run.
     pub flow: &'a AuthenticationFlow,
     pub session: &'a AuthenticationSession,

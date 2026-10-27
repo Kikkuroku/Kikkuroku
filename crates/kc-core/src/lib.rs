@@ -1,6 +1,7 @@
 pub mod authorization;
 pub mod blueprint;
 pub mod brute_force;
+mod client_scopes;
 mod event_sink;
 pub mod events;
 pub mod holders;
@@ -22,6 +23,7 @@ pub use blueprint::{
     built_in_scope, first_broker_login_flow,
 };
 pub use brute_force::{Factor, Verdict, after_success, record_failure};
+pub use client_scopes::requested_scopes;
 pub use event_sink::{EventSink, SinkError, SinkErrorKind};
 pub use events::{Dispatch, EventListener, EventPublisher, LoggingListener};
 pub use holders::{

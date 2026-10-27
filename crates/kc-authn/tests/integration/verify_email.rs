@@ -1,4 +1,4 @@
-use crate::common::Fixture;
+use crate::common::{Fixture, optional_email};
 use chrono::{TimeDelta, Utc};
 use kc_authn::required_action::RESEND_COOLDOWN;
 use kc_authn::{ActionsResult, Form, Message, Notification, Page};
@@ -107,10 +107,17 @@ async fn realms_that_do_not_verify_ask_only_users_with_the_action() {
 
 #[tokio::test]
 async fn users_without_an_address_keep_the_action_for_later() {
-    let f = Fixture::new(verifying).await;
+    let f = Fixture::new(|realm| optional_email(verifying(realm))).await;
     let user = f.user(false).await;
     let action = Alias::parse(required_action::VERIFY_EMAIL).unwrap();
-    let user = saved(&f, user.with_required_action(action.clone())).await;
+    let user = saved(
+        &f,
+        User {
+            email: None,
+            ..user.with_required_action(action.clone())
+        },
+    )
+    .await;
     let ActionsResult::Done { user, .. } = f.actions(f.session(&[]), user, None).await else {
         panic!("nothing can be verified without an address");
     };

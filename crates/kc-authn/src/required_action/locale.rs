@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use kc_model::vocabulary::attribute;
-use kc_model::{AuthenticationSession, Locale, Realm, User};
+use kc_model::{AuthenticationSession, Locale, User};
 
 use super::{ActionContext, ActionOutcome, RequiredActionProvider};
 use crate::error::AuthResult;
@@ -14,9 +14,9 @@ pub struct UpdateLocale;
 
 #[async_trait]
 impl RequiredActionProvider for UpdateLocale {
-    fn triggered(&self, _: &Realm, session: &AuthenticationSession, user: &User) -> bool {
-        picked(session)
-            .is_some_and(|picked| user.attribute(attribute::LOCALE) != Some(picked.as_str()))
+    async fn triggered(&self, ctx: &ActionContext<'_>) -> AuthResult<bool> {
+        Ok(picked(ctx.session)
+            .is_some_and(|picked| ctx.user.attribute(attribute::LOCALE) != Some(picked.as_str())))
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {

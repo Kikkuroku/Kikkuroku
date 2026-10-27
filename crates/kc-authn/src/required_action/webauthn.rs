@@ -77,6 +77,7 @@ impl RegisterWebAuthn {
             page,
             notes,
             notifications: Vec::new(),
+            events: Vec::new(),
         })
     }
 }

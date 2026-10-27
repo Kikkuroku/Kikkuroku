@@ -19,4 +19,5 @@ mod update_email;
 mod update_locale;
 mod update_profile;
 mod verify_email;
+mod verify_profile;
 mod webauthn;

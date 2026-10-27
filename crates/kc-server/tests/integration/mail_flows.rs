@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -237,7 +238,7 @@ async fn server_with(setup: Setup) -> Server {
     tx.clients().create(client).await.unwrap();
     let user = tx
         .users()
-        .create(
+        .create(complete_profile(
             User::new(
                 UserId::generate(),
                 realm.context(),
@@ -245,7 +246,7 @@ async fn server_with(setup: Setup) -> Server {
                 now,
             )
             .with_email(kc_model::Email::parse(JANE).unwrap(), setup.verified),
-        )
+        ))
         .await
         .unwrap();
     tx.credentials()

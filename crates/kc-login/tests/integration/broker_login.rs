@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -412,7 +413,7 @@ impl Fixture {
         let now = Utc::now();
         let user = tx
             .users()
-            .create(
+            .create(complete_profile(
                 User::new(
                     UserId::generate(),
                     self.realm.context(),
@@ -420,7 +421,7 @@ impl Fixture {
                     now,
                 )
                 .with_email(email.parse().unwrap(), false),
-            )
+            ))
             .await
             .unwrap();
         tx.credentials()

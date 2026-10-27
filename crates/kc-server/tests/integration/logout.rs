@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
@@ -86,12 +87,12 @@ async fn server(logout: OidcSettings, config: ServerConfig) -> Router {
     tx.clients().create(client).await.unwrap();
     let user = tx
         .users()
-        .create(User::new(
+        .create(complete_profile(User::new(
             UserId::generate(),
             realm.context(),
             "jane".parse().unwrap(),
             now,
-        ))
+        )))
         .await
         .unwrap();
     tx.credentials()

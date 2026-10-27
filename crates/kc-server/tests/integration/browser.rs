@@ -1,3 +1,4 @@
+use crate::common::complete_profile;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -114,12 +115,12 @@ async fn setup_with(change: impl FnOnce(Realm) -> Realm) -> Setup {
     tx.clients().create(first_party).await.unwrap();
     let user = tx
         .users()
-        .create(User::new(
+        .create(complete_profile(User::new(
             UserId::generate(),
             realm.context(),
             "jane".parse().unwrap(),
             now,
-        ))
+        )))
         .await
         .unwrap();
     tx.credentials()

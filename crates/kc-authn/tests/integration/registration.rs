@@ -117,7 +117,7 @@ async fn the_form_shows_the_profile_and_reports_every_problem_at_once() {
     let taken = f
         .run(
             invalid.session,
-            Some(john("jane", "jane@example.com", PASSWORD, "other")),
+            Some(john("jane", FREE_EMAIL, PASSWORD, "other")),
             None,
         )
         .await;
@@ -211,6 +211,8 @@ async fn passwords_follow_the_policy() {
 
 const JOHN: &str = "john";
 const JOHN_EMAIL: &str = "john@example.com";
+/// An address no user has.
+const FREE_EMAIL: &str = "jane@elsewhere.example";
 const FIRST_NAME: &str = "John";
 const LAST_NAME: &str = "Doe";
 
