@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 
 use async_trait::async_trait;
@@ -5,8 +6,8 @@ use chrono::TimeDelta;
 use kc_core::client_session_expiry;
 use kc_crypto::{hash_secret, random_bytes, random_token};
 use kc_model::{
-    Client, ClientId, ClientSession, GrantType, REDACTED, Realm, SingleUseEntry, Timestamp,
-    UserSession, UserSessionId,
+    Client, ClientId, ClientSession, GrantType, REDACTED, Realm, ResourceIndicator, SingleUseEntry,
+    Timestamp, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ use super::{Grant, GrantContext};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::TokenResponse;
 use crate::params::Params;
+use crate::restriction::{self, AudienceRestriction, requested_resources};
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::single_use;
 use crate::vocabulary::{
@@ -55,6 +57,9 @@ pub struct PendingDevice {
     pub status: DeviceStatus,
     /// When the device last polled while the user had not decided yet.
     pub polled_at: Option<Timestamp>,
+    /// The resources the device authorization request asked for.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub resources: BTreeSet<ResourceIndicator>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +91,8 @@ pub async fn authorize_device(
         realm_scopes_of(tx, realm).await?,
         &ScopeRequest::parse(scope),
     )?;
+    let resources = requested_resources(params)?;
+    restriction::allowed(client, &resources)?;
     let policy = &realm.oauth.device;
     let lifespan = TimeDelta::from_std(policy.code_lifespan)
         .map_err(|_| OAuthError::from(Reason::Internal))?;
@@ -97,6 +104,7 @@ pub async fn authorize_device(
         scope: scope.map(str::to_owned),
         status: DeviceStatus::Pending,
         polled_at: None,
+        resources,
     };
     let context = realm.context();
     let stored = |key: String, value: String| {
@@ -253,6 +261,8 @@ impl Grant for DeviceCodeGrant {
             DeviceStatus::Denied => return Err(Reason::AccessDenied.into()),
             DeviceStatus::Approved { user_session_id } => user_session_id,
         };
+        let granted = AudienceRestriction::of_resources(record.resources);
+        let restriction = granted.narrowed(requested_resources(params)?, ctx.client)?;
         let session = ctx
             .tx
             .user_sessions()
@@ -280,7 +290,8 @@ impl Grant for DeviceCodeGrant {
             scopes: &scopes,
             acr: None,
             nonce: None,
-            requested_audience: None,
+            restriction,
+            refresh_restriction: granted,
         }
         .issue(ctx)
         .await

@@ -6,8 +6,8 @@ use kc_model::{
     AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
     BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
     ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, PostLogoutRedirects,
-    ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
-    WebOrigins,
+    ProvidedSecret, ResourceIndicator, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp,
+    WebOrigin, WebOrigins,
 };
 use kc_model::{
     ExchangedRefreshTokens, ImpersonationExchange, Invalid, RequestObjectRequirement,
@@ -156,6 +156,10 @@ pub struct OidcRepresentation {
     /// Signs JWT-secured authorization responses (JARM); `None`: the realm's algorithm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization_response_algorithm: Option<SigningAlgorithm>,
+    /// The resources (RFC 8707) the client may ask tokens for: absolute URIs without a fragment,
+    /// compared exactly.
+    #[serde(default)]
+    pub allowed_resources: BTreeSet<ResourceIndicator>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -404,6 +408,7 @@ impl From<&OidcSettings> for OidcRepresentation {
             },
             request_objects: oidc.request_objects.into(),
             authorization_response_algorithm: oidc.authorization_response_algorithm.map(Into::into),
+            allowed_resources: oidc.allowed_resources.clone(),
         }
     }
 }
@@ -480,6 +485,7 @@ impl OidcRepresentation {
             },
             request_objects: self.request_objects.into(),
             authorization_response_algorithm: self.authorization_response_algorithm.map(Into::into),
+            allowed_resources: self.allowed_resources,
         };
         validated(settings, errors)
     }
@@ -724,6 +730,38 @@ mod tests {
                 .to_string(),
             "authentication.jwks"
         );
+    }
+
+    #[test]
+    fn allowed_resources_are_absolute_uris_without_fragments() {
+        const CLIENT: &str = "web";
+        const REDIRECT_URI: &str = "https://app.example.com/cb";
+        const ORDERS: &str = "https://orders.example.com/api";
+        const RELATIVE: &str = "/api";
+        const WITH_FRAGMENT: &str = "https://orders.example.com/api#v1";
+        const SECRET: &str = "fresh";
+        let with_resources = |resources: Value| {
+            json!({
+                "clientId": CLIENT,
+                "oidc": {"redirectUris": [REDIRECT_URI], "allowedResources": resources},
+            })
+        };
+        let applied = representation(with_resources(json!([ORDERS])))
+            .apply(base(), Some(&hash_secret(SECRET)))
+            .unwrap();
+        assert_eq!(
+            applied.client.oidc().unwrap().allowed_resources,
+            BTreeSet::from([ResourceIndicator::parse(ORDERS).unwrap()])
+        );
+        let shown = serde_json::to_value(ClientRepresentation::from(&applied.client)).unwrap();
+        assert_eq!(shown["oidc"]["allowedResources"], json!([ORDERS]));
+        for invalid in [RELATIVE, WITH_FRAGMENT] {
+            assert!(
+                serde_json::from_value::<ClientRepresentation>(with_resources(json!([invalid])))
+                    .is_err(),
+                "{invalid}"
+            );
+        }
     }
 
     #[test]

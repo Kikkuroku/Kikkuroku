@@ -9,14 +9,15 @@ use super::{Grant, GrantContext};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::TokenResponse;
 use crate::params::Params;
+use crate::restriction::requested_resources;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::token::{RefreshToken, verify};
 use crate::vocabulary::{dpop, note, param};
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 
-/// New tokens for a live session from a refresh token of the same client; `scope` may only
-/// narrow the original grant.
+/// New tokens for a live session from a refresh token of the same client; `scope` and
+/// `resource` may only narrow the original grant.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RefreshTokenGrant;
 
@@ -80,6 +81,9 @@ impl Grant for RefreshTokenGrant {
             realm_scopes(ctx).await?,
         );
         let scopes = granted.narrow(&ScopeRequest::parse(params.get(param::SCOPE)))?;
+        let restriction = token
+            .restriction
+            .narrowed(requested_resources(params)?, ctx.client)?;
 
         let settings = &ctx.realm.sessions;
         let session = ctx
@@ -109,7 +113,8 @@ impl Grant for RefreshTokenGrant {
             refresh_scope: token.scope,
             acr: acr.as_deref(),
             nonce: None,
-            requested_audience: token.requested_audience.as_ref(),
+            restriction,
+            refresh_restriction: token.restriction,
         }
         .issue(ctx)
         .await

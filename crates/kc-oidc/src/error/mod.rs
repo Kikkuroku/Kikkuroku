@@ -32,7 +32,8 @@ pub enum OAuthErrorKind {
     RequestNotSupported,
     RequestUriNotSupported,
     InvalidRequestUri,
-    /// The requested audience is unknown or not allowed (RFC 8693 section 2.2.2).
+    /// The requested audience or resource is unknown, malformed or not allowed (RFC 8693
+    /// section 2.2.2, RFC 8707 section 2).
     InvalidTarget,
     /// The device grant is not approved yet (RFC 8628 section 3.5).
     AuthorizationPending,

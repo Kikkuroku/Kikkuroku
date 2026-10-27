@@ -3,7 +3,8 @@ use std::str::FromStr;
 
 use kc_model::{
     Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale, ProviderId,
-    RealmName, RoleName, ScopeName, TenantName, Username, ValidationError, WebOrigin,
+    RealmName, ResourceIndicator, RoleName, ScopeName, TenantName, Username, ValidationError,
+    WebOrigin,
 };
 use proptest::prelude::*;
 use serde::Serialize;
@@ -122,6 +123,7 @@ name_properties! {
     email: Email = "[^\\p{Cc}\\s@]{1,20}@[^\\p{Cc}\\s@]{1,20}", lowercased;
     domain: DomainName = "[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?){0,4}\\.?", lowercased;
     locale: Locale = "[A-Za-z0-9]([A-Za-z0-9-]{0,10}[A-Za-z0-9])?";
+    resource: ResourceIndicator = "(https://[a-z0-9]{1,10}(\\.[a-z]{2,5}){0,2}|urn:[a-z]{1,8}:[a-z0-9]{1,10})(/[A-Za-z0-9._~-]{0,10}){0,3}(\\?[a-z=&]{0,10})?";
 }
 
 proptest! {
@@ -143,6 +145,17 @@ proptest! {
         }
         if let Ok(tenant) = TenantName::parse(&raw) {
             prop_assert!(is_dns_label(tenant.as_str()));
+        }
+    }
+
+    #[test]
+    fn resource_indicators_are_absolute_uris_without_fragments(
+        raw in prop_oneof!["[a-z]{1,6}:[ -~]{0,24}", any::<String>()],
+    ) {
+        if let Ok(resource) = ResourceIndicator::parse(&raw) {
+            let uri = url::Url::parse(resource.as_str());
+            prop_assert!(uri.is_ok_and(|uri| uri.fragment().is_none()), "{resource}");
+            prop_assert!(resource.as_str().chars().all(|c| c.is_ascii_graphic()));
         }
     }
 

@@ -35,8 +35,10 @@
 
 ### Audience
 
-- **Repetition:** `audience` may be repeated (RFC 8693 section 2.1). It is the only repeatable
-  parameter.
+- **Repetition:** `audience` may be repeated (RFC 8693 section 2.1), like `resource` (see
+  [Resource indicators](#resource-indicators-rfc-8707)).
+- **With `resource`:** the exchanged token's `aud` is the requested audiences it would have
+  plus the requested resources, which have to be allowed for the exchanging client.
 - **Each value** names an enabled client of the realm; unknown or disabled clients answer
   `invalid_target`.
 - **Available audiences only:** a requested audience has to be one the client's access token
@@ -57,6 +59,55 @@
   scope shown on consent screens. Otherwise the exchange answers `invalid_scope`, as Keycloak's
   `validateConsents` does.
 - **Session:** access tokens keep the user session (`sid`) and never outlive it.
+
+## Resource indicators (RFC 8707)
+
+| Keycloak 26.8 | keycloak-rs |
+|---------------|-------------|
+| Experimental feature `resource-indicators`, off by default; without it `resource` is ignored | always on; `resource` names resources the client is allowed to ask for, others answer `invalid_target` |
+| One `resource` value: a repeated one is refused as a duplicated parameter, except in token exchange | `resource` may be repeated at the authorization, pushed authorization, device authorization and token endpoints, and be a JSON array in request objects |
+| Valid: absolute URI without fragment and without query, with a path; URNs checked against RFC 8141 | absolute URI without fragment (RFC 8707 section 2), queries allowed, visible ASCII, at most 2048 characters (`ResourceIndicator`) |
+| Allowed resources implicit: `urn:client:<client id>` picks that client among the token's audiences, else an equal audience (e.g. a custom audience of an audience mapper), else an audience client whose `resource_url` attribute is the resource | allowed resources explicit per client: `OidcSettings::allowed_resources` (admin API `oidc.allowedResources`), compared exactly as written; empty by default |
+| `aud` becomes the one matched value (the client id for `urn:client:`) | `aud` is the requested resources as written, whatever the mappers give |
+| `resource_access` and other claims unchanged | `resource_access` keeps only the clients named in `aud`, as for token exchange audiences: a resource keeps a client's roles only when it is that client's id |
+| Checked at the authorization endpoint for its format only | refused at the authorization endpoint (redirected `invalid_target`) unless well-formed and allowed |
+
+### Grants
+
+- **Authorization code:** the code stores the authorization request's resources. The token
+  request may name a subset of them for the access token; resources outside answer
+  `invalid_target` ("resource outside the original grant", `ResourcesOutsideGrant`). Keycloak
+  requires the token request's resource to equal the authorization request's.
+- **Grants without resources** (no `resource` at the authorization) do not restrict the token
+  requests: these may name any allowed resources. Keycloak refuses a `resource` at the token
+  endpoint after an authorization without one.
+- **Refresh tokens** remember the grant's resources (the `resources` claim, next to
+  `requested_audience` of token exchange) and keep them across refreshes, so a refresh may
+  narrow to other resources of the same grant (RFC 8707 section 2.2). Keycloak's refresh token
+  carries the one resource, and a refresh has to repeat it.
+- **Client credentials:** the requested resources, each allowed for the client.
+- **Token exchange:** `resource` restricts the exchanged token together with `audience`;
+  refresh tokens of exchanges remember both. Keycloak accepts a repeated `resource` in an
+  exchange and ignores it.
+- **Device authorization grant:** the device authorization request may name resources, which
+  the device code keeps; the token request may narrow them as for codes. Keycloak only reads
+  the token request's `resource`.
+- **Withdrawn resources:** every token request checks the resources its access token keeps to
+  against the client's current allowed resources, so a refresh token for a withdrawn resource
+  answers `invalid_target` until a refresh names only allowed ones.
+- **Malformed values** answer `invalid_target` ("resource must be an absolute URI without a
+  fragment", `InvalidResource`); disallowed ones list the resources ("resource not allowed for
+  the client: …", `ResourcesNotAllowed`). Keycloak describes both as "The requested resource is
+  invalid, missing, unknown, or malformed."
+
+### Requests
+
+- **Pushed requests** are stored as a JSON record of their parameters, a repeatable parameter
+  as an array, so every `resource` survives; so does the login restart cookie.
+- **Request objects** may give `resource` as a string or an array of strings.
+- **Discovery** advertises nothing: RFC 8707 defines no metadata.
+- **Compatibility profile:** maps no attribute. Keycloak's `resource_url` names a resource
+  server's own URL, not the resources another client may ask for.
 
 ## Device authorization grant (RFC 8628)
 

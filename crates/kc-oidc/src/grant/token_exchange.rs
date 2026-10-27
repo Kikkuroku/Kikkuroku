@@ -19,14 +19,15 @@ use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
+use crate::restriction::{AudienceRestriction, requested_resources};
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::{NOT_APPLICABLE, dpop, exchanged_token_type, note, param};
 
 /// Internal token exchange (RFC 8693): a confidential client in the audience of a user's access
 /// token gets tokens of its own for the same user and session: an access token by default,
-/// optionally kept to requested audiences and narrower scopes, a refresh token bound to the
-/// session when the client allows it, or an ID token. With `requested_subject`, a client that
-/// allows impersonation gets a token for another user the token's user may act for.
+/// optionally kept to requested audiences and resources and to narrower scopes, a refresh token
+/// bound to the session when the client allows it, or an ID token. With `requested_subject`, a
+/// client that allows impersonation gets a token for another user the token's user may act for.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TokenExchangeGrant;
 
@@ -68,7 +69,7 @@ struct Exchange<'a> {
     session: Option<&'a UserSession>,
     granted: &'a GrantedScopes,
     acr: Option<&'a str>,
-    audience: Option<&'a BTreeSet<String>>,
+    restriction: &'a AudienceRestriction,
 }
 
 #[async_trait]
@@ -118,28 +119,23 @@ impl Grant for TokenExchangeGrant {
         if !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
             return Err(Reason::SubjectTokenNotForClient.into());
         }
-        let audience = requested_audience(ctx, params).await?;
+        let restriction = AudienceRestriction::default()
+            .narrowed(requested_resources(params)?, ctx.client)?
+            .with_clients(requested_audience(ctx, params).await?);
         let granted = granted_within(ctx, params, &subject).await?;
         consented(ctx, &subject.user, &granted).await?;
         let response = if let Some(requested_subject) = params.get(param::REQUESTED_SUBJECT) {
             if requested != Requested::Access {
                 return Err(Reason::UnsupportedTokenType.into());
             }
-            impersonate(
-                ctx,
-                &subject,
-                &granted,
-                audience.as_ref(),
-                requested_subject,
-            )
-            .await
+            impersonate(ctx, &subject, &granted, &restriction, requested_subject).await
         } else {
             let exchange = Exchange {
                 user: &subject.user,
                 session: subject.session.as_ref().map(|(session, _)| session),
                 granted: &granted,
                 acr: acr(&subject),
-                audience: audience.as_ref(),
+                restriction: &restriction,
             };
             match requested {
                 Requested::Access => exchange.access_token(ctx).await,
@@ -158,12 +154,8 @@ impl Grant for TokenExchangeGrant {
 async fn requested_audience(
     ctx: &GrantContext<'_>,
     params: &Params,
-) -> OAuthResult<Option<BTreeSet<String>>> {
-    let named = params.values(param::AUDIENCE);
-    if named.is_empty() {
-        return Ok(None);
-    }
-    stream::iter(named)
+) -> OAuthResult<BTreeSet<String>> {
+    stream::iter(params.values(param::AUDIENCE))
         .then(|raw| async move {
             let id = ClientIdentifier::parse(raw).map_err(|_| Reason::InvalidAudience)?;
             ctx.tx
@@ -176,7 +168,6 @@ async fn requested_audience(
         })
         .try_collect()
         .await
-        .map(Some)
 }
 
 /// Refused when the client asks for consent and the user has not consented to every granted
@@ -248,7 +239,7 @@ async fn impersonate(
     ctx: &GrantContext<'_>,
     subject: &ActiveToken,
     granted: &GrantedScopes,
-    audience: Option<&BTreeSet<String>>,
+    restriction: &AudienceRestriction,
     requested: &str,
 ) -> OAuthResult<TokenResponse> {
     let allowed = ctx
@@ -296,7 +287,7 @@ async fn impersonate(
             session: Some(&ended),
             granted,
             acr: acr(subject),
-            audience,
+            restriction,
         }
         .access_token(ctx)
         .await;
@@ -336,7 +327,7 @@ async fn impersonate(
         session: Some(&session),
         granted,
         acr: None,
-        audience,
+        restriction,
     }
     .access_token(ctx)
     .await
@@ -371,7 +362,8 @@ impl Exchange<'_> {
             &OrganizationSelection::Unrestricted,
         )
         .await?;
-        if let Some(requested) = self.audience {
+        let requested = &self.restriction.clients;
+        if !requested.is_empty() {
             let (_, available) = ctx
                 .registry
                 .map_claims(mappers.iter().copied(), TokenTarget::AccessToken, &loaded)
@@ -402,7 +394,7 @@ impl Exchange<'_> {
             client_session: bounds.as_ref(),
             mappers: &mappers,
             registry: ctx.registry,
-            requested_audience: self.audience,
+            requested_audience: self.restriction,
             confirmation: ctx.dpop,
         })?;
         Ok(ctx.issuer.response(access, None, None))
@@ -421,7 +413,7 @@ impl Exchange<'_> {
                 client_session: bounds.as_ref(),
                 mappers: &mappers,
                 registry: ctx.registry,
-                requested_audience: self.audience,
+                requested_audience: self.restriction,
                 confirmation: ctx.dpop,
             },
             None,
@@ -480,7 +472,8 @@ impl Exchange<'_> {
             refresh_scope: self.granted.scope_claim(),
             acr: self.acr,
             nonce: None,
-            requested_audience: self.audience,
+            restriction: self.restriction.clone(),
+            refresh_restriction: self.restriction.clone(),
         }
         .issue(ctx)
         .await

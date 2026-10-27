@@ -4,8 +4,8 @@ use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, sign};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
     Client, ClientAuthentication, ClientId, GrantType, JwksSource, KeyAlgorithm, OidcSettings,
-    Realm, RealmId, RealmKeyId, RequestObjectRequirement, RequestObjects, Tenant, TenantId,
-    Timestamp,
+    Realm, RealmId, RealmKeyId, RequestObjectRequirement, RequestObjects, ResourceIndicator,
+    Tenant, TenantId, Timestamp,
 };
 use kc_oidc::authorize::{RequestObjectContext, push, resolve, unpacked, validate};
 use kc_oidc::client_auth::NoRemoteJwks;
@@ -27,6 +27,7 @@ const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const SIGNED_STATE: &str = "signed-state";
 const QUERY_STATE: &str = "query-state";
 const MALFORMED: &str = "not-a-jwt";
+const RESOURCES: [&str; 2] = ["https://orders.example/api", "https://billing.example/api"];
 
 struct Fixture {
     store: MemoryStore,
@@ -70,6 +71,10 @@ impl Fixture {
             grant_types: [GrantType::AuthorizationCode].into(),
             redirect_uris: [Url::parse(REDIRECT_URI).unwrap()].into(),
             request_objects: objects,
+            allowed_resources: RESOURCES
+                .iter()
+                .map(|resource| ResourceIndicator::parse(resource).unwrap())
+                .collect(),
             ..OidcSettings::default()
         })
         .with_authentication(ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(
@@ -333,4 +338,37 @@ async fn clients_requiring_request_objects_send_them_directly_or_pushed() {
         pushed.get(kc_oidc::vocabulary::param::STATE),
         Some(SIGNED_STATE)
     );
+}
+
+#[tokio::test]
+async fn resources_come_as_arrays_in_request_objects_and_survive_pushing() {
+    use kc_oidc::vocabulary::param;
+
+    let f = Fixture::new().await;
+    let client = f.client(RequestObjects::default()).await;
+    let now = Utc::now();
+    let asked: std::collections::BTreeSet<ResourceIndicator> = RESOURCES
+        .iter()
+        .map(|resource| ResourceIndicator::parse(resource).unwrap())
+        .collect();
+    let claims = with(&request_claims(now), param::RESOURCE, json!(RESOURCES));
+    let object = query(&[(param::REQUEST, &signed(&f.key, &claims))]);
+    let opened = unpacked(&context(now), &client, &object).await.unwrap();
+    assert_eq!(opened.values(param::RESOURCE), RESOURCES);
+    let request = validate(Some(&client), Vec::new(), &opened).unwrap();
+    assert_eq!(request.resources, asked);
+
+    let pushed = f.push(&client, &object).await.unwrap();
+    assert_eq!(pushed.values(param::RESOURCE), RESOURCES);
+    let repeated = query(&[
+        (param::RESPONSE_TYPE, CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::CODE_CHALLENGE, CHALLENGE),
+        (param::CODE_CHALLENGE_METHOD, S256),
+        (param::RESOURCE, RESOURCES[0]),
+        (param::RESOURCE, RESOURCES[1]),
+    ]);
+    let pushed = f.push(&client, &repeated).await.unwrap();
+    let request = validate(Some(&client), Vec::new(), &pushed).unwrap();
+    assert_eq!(request.resources, asked);
 }

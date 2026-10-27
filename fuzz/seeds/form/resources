@@ -1,0 +1,2 @@
+
+grant_type=client_credentials&resource=https%3A%2F%2Fapi.example%2Forders&resource=https%3A%2F%2Fapi.example%2Fbilling&audience=orders

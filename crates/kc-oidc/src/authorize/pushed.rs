@@ -45,17 +45,14 @@ pub async fn push(
     }
     let context = realm.context();
     let realm_scopes = tx.client_scopes().list(context).await?;
-    let proven_jkt = dpop
-        .filter(|_| requested_jkt.is_none())
-        .map(|proven| (param::DPOP_JKT.to_owned(), proven.jkt.clone()));
-    let params = Params::from(
-        params
-            .to_map()
-            .into_iter()
-            .chain([(param::CLIENT_ID.to_owned(), client.client_id.to_string())])
-            .chain(proven_jkt)
-            .collect::<kc_model::StringMap>(),
-    );
+    let proven_jkt = dpop.filter(|_| requested_jkt.is_none());
+    let params = params
+        .clone()
+        .with(param::CLIENT_ID, client.client_id.as_str());
+    let params = match proven_jkt {
+        Some(proven) => params.with(param::DPOP_JKT, proven.jkt.as_str()),
+        None => params,
+    };
     validate(Some(client), realm_scopes, &params).map_err(|err| match err {
         AuthorizeError::Show(error) | AuthorizeError::Redirect { error, .. } => error,
     })?;
@@ -66,10 +63,9 @@ pub async fn push(
         random_token(PUSHED_REQUEST_BYTES)?.expose(),
     ]
     .concat();
-    let entry = SingleUseEntry {
-        value: params.to_map(),
-        ..SingleUseEntry::new(context, entry_key(&request_uri), now + lifespan)
-    };
+    let record = serde_json::to_string(&params).map_err(|_| Reason::Internal)?;
+    let entry = SingleUseEntry::new(context, entry_key(&request_uri), now + lifespan)
+        .with(namespace::RECORD, record);
     if tx.single_use().put_if_absent(entry, now).await? {
         Ok(PushedRequest {
             request_uri,
@@ -113,12 +109,12 @@ pub async fn resolve(
         .await
         .map_err(|err| AuthorizeError::Show(err.into()))?
         .ok_or_else(|| show(Reason::InvalidRequestUri))?;
-    let pushed = Params::from(entry.value);
-    if pushed.get(param::CLIENT_ID) == Some(client.client_id.as_str()) {
-        Ok(pushed)
-    } else {
-        Err(show(Reason::InvalidRequestUri))
-    }
+    entry
+        .value
+        .get(namespace::RECORD)
+        .and_then(|record| serde_json::from_str::<Params>(record).ok())
+        .filter(|pushed| pushed.get(param::CLIENT_ID) == Some(client.client_id.as_str()))
+        .ok_or_else(|| show(Reason::InvalidRequestUri))
 }
 
 fn entry_key(request_uri: &str) -> String {

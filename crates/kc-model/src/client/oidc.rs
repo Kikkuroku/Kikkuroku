@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
-use crate::names::{AcrValue, WebOrigin};
+use crate::names::{AcrValue, ResourceIndicator, WebOrigin};
 use crate::realm::SignatureAlgorithm;
 use crate::serde_util;
 use crate::vocabulary::grant_type;
@@ -50,6 +50,9 @@ pub struct OidcSettings {
     /// Signs JWT-secured authorization responses (JARM); the realm's algorithm when absent.
     #[serde(default)]
     pub authorization_response_algorithm: Option<SignatureAlgorithm>,
+    /// The resources (RFC 8707) the client may ask tokens for, compared exactly.
+    #[serde(default)]
+    pub allowed_resources: BTreeSet<ResourceIndicator>,
 }
 
 /// The signed request objects (RFC 9101) the client sends authorization requests in.
@@ -168,6 +171,7 @@ impl Default for OidcSettings {
             exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
             request_objects: RequestObjects::default(),
             authorization_response_algorithm: None,
+            allowed_resources: BTreeSet::new(),
         }
     }
 }

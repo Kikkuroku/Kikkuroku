@@ -12,6 +12,7 @@ pub mod logout;
 pub mod organization;
 mod params;
 pub mod registration;
+mod restriction;
 mod scope;
 pub mod single_use;
 mod token;
@@ -26,6 +27,7 @@ pub use claims::{
 pub use error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 pub use issue::{Issuance, Issuer, Signed, TokenResponse};
 pub use params::Params;
+pub use restriction::AudienceRestriction;
 pub use scope::{GrantedScopes, ScopeRequest};
 pub use token::{
     AccessToken, Actor, IdToken, KeySource, LogoutEvents, LogoutToken, MissingLogoutEvent,

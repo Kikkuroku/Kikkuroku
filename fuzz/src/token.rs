@@ -101,6 +101,7 @@ impl Fixture {
                 now: self.now,
             },
             registry: &registry,
+            dpop: None,
         };
         let params = Params::parse(
             pairs

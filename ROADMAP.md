@@ -709,7 +709,7 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       token types and consent done; `act` delegation open)*
 - [x] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
 - [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
-- [ ] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
+- [x] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
       client
 - [ ] Introspection enrichment for lightweight tokens (moved from M6 deferred)
 - [ ] Tests and `docs/migration/m18-grants.md`

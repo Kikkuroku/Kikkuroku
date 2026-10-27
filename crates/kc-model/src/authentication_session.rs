@@ -11,7 +11,7 @@ use crate::assurance::Assurance;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::credential::CredentialKind;
 use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantId, UserId};
-use crate::names::{Alias, ClientIdentifier, Locale};
+use crate::names::{Alias, ClientIdentifier, Locale, ResourceIndicator};
 use crate::realm::SignatureAlgorithm;
 use crate::secret::SecretHash;
 use crate::vocabulary::{action_status, separator};
@@ -127,6 +127,9 @@ pub struct AuthorizationRequest {
     /// Set when the response comes as a signed JWT (JARM, a `*.jwt` response mode).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response_jwt: Option<ResponseSigning>,
+    /// The resources (RFC 8707) the client asked for (`resource`).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub resources: BTreeSet<ResourceIndicator>,
 }
 
 /// Who a JWT-secured authorization response (JARM) is addressed to and what signs it.
@@ -235,6 +238,7 @@ impl AuthorizationRequest {
             id_token_subject: None,
             dpop_jkt: None,
             response_jwt: None,
+            resources: BTreeSet::new(),
         }
     }
 }

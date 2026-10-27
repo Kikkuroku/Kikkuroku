@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use kc_core::effective_roles;
 use kc_model::{
     Client, ClientScope, ClientSession, ProtocolMapper, RefreshTokenState, Timestamp, User, UserId,
@@ -12,6 +10,7 @@ use crate::claims::{RoleGrant, SubjectRequest, TokenSubject};
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
+use crate::restriction::AudienceRestriction;
 use crate::scope::GrantedScopes;
 
 /// Mappers of the granted scopes, then the client's own.
@@ -108,8 +107,10 @@ pub(super) struct SessionTokens<'a> {
     pub(super) refresh_scope: String,
     pub(super) acr: Option<&'a str>,
     pub(super) nonce: Option<&'a str>,
-    /// See [`Issuance::requested_audience`].
-    pub(super) requested_audience: Option<&'a BTreeSet<String>>,
+    /// What the access token keeps to; see [`Issuance::requested_audience`].
+    pub(super) restriction: AudienceRestriction,
+    /// What the refresh token remembers of the grant.
+    pub(super) refresh_restriction: AudienceRestriction,
 }
 
 impl SessionTokens<'_> {
@@ -132,12 +133,17 @@ impl SessionTokens<'_> {
             client_session: Some(&self.client_session),
             mappers: &mappers,
             registry: ctx.registry,
-            requested_audience: self.requested_audience,
+            requested_audience: &self.restriction,
             confirmation: ctx.dpop,
         };
         let issuer = ctx.issuer;
         let access = issuer.access_token(&issuance)?;
-        let refresh = issuer.refresh_token(&issuance, &self.client_session, self.refresh_scope)?;
+        let refresh = issuer.refresh_token(
+            &issuance,
+            &self.client_session,
+            self.refresh_scope,
+            self.refresh_restriction,
+        )?;
         let id = if self.scopes.openid() {
             Some(issuer.id_token(&issuance, self.nonce, Some(&access.token), None)?)
         } else {

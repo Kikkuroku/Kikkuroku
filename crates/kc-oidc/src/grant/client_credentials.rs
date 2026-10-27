@@ -7,10 +7,12 @@ use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
+use crate::restriction::{AudienceRestriction, requested_resources};
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::param;
 
-/// Tokens for a confidential client acting as its service account; no refresh or ID token.
+/// Tokens for a confidential client acting as its service account, kept to the requested
+/// resources; no refresh or ID token.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ClientCredentialsGrant;
 
@@ -37,6 +39,8 @@ impl Grant for ClientCredentialsGrant {
             .ok_or(Reason::NoServiceAccount)?;
         let request = ScopeRequest::parse(params.get(param::SCOPE));
         let scopes = GrantedScopes::grant(ctx.client, realm_scopes(ctx).await?, &request)?;
+        let restriction =
+            AudienceRestriction::default().narrowed(requested_resources(params)?, ctx.client)?;
         let mappers = mappers(ctx.client, &scopes);
         let subject = load_subject(
             ctx,
@@ -55,7 +59,7 @@ impl Grant for ClientCredentialsGrant {
             client_session: None,
             mappers: &mappers,
             registry: ctx.registry,
-            requested_audience: None,
+            requested_audience: &restriction,
             confirmation: ctx.dpop,
         })?;
         Ok(ctx.issuer.response(access, None, None))

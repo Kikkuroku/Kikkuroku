@@ -33,6 +33,7 @@ mod max_len {
     pub(super) const ACR_VALUE: usize = 255;
     pub(super) const POLICY_NAME: usize = 255;
     pub(super) const PERMISSION_NAME: usize = 255;
+    pub(super) const RESOURCE_INDICATOR: usize = 2048;
 }
 
 const HYPHEN: char = '-';
@@ -294,6 +295,18 @@ name_types! {
         },
     }
 
+    /// An absolute URI without a fragment naming a protected resource (RFC 8707 section 2), e.g.
+    /// `https://api.example.com/orders`; kept as written.
+    ResourceIndicator {
+        field: "resource indicator",
+        normalize: trimmed,
+        validate: |field, v| {
+            bounded(field, v, max_len::RESOURCE_INDICATOR)
+                .and_then(|()| only(field, v, "visible ASCII characters", |c| c.is_ascii_graphic()))
+                .and_then(|()| absolute_without_fragment(field, v))
+        },
+    }
+
     Locale {
         field: "locale",
         normalize: trimmed,
@@ -439,6 +452,16 @@ fn visible(field: &'static str, v: &str) -> Result<(), ValidationError> {
     })
 }
 
+fn absolute_without_fragment(field: &'static str, v: &str) -> Result<(), ValidationError> {
+    Url::parse(v)
+        .ok()
+        .filter(|url| url.fragment().is_none())
+        .map(|_| ())
+        .ok_or_else(|| {
+            ValidationError::malformed(field, "expected an absolute URI without a fragment")
+        })
+}
+
 fn no_edge_hyphen(field: &'static str, v: &str) -> Result<(), ValidationError> {
     (!v.starts_with(HYPHEN) && !v.ends_with(HYPHEN))
         .then_some(())
@@ -510,6 +533,28 @@ mod tests {
         );
         assert!(WebOrigin::parse("https://app.example.com/path").is_err());
         assert!(WebOrigin::parse("ftp://example.com").is_err());
+    }
+
+    #[test]
+    fn resource_indicators_are_absolute_uris_without_fragments() {
+        const RESOURCES: [&str; 3] = [
+            "https://api.example.com/orders?region=eu",
+            "urn:example:orders",
+            "https://API.example.com",
+        ];
+        for resource in RESOURCES {
+            assert_eq!(ResourceIndicator::parse(resource).unwrap(), resource);
+        }
+        for bad in [
+            "",
+            "/orders",
+            "api.example.com",
+            "https://api.example.com/#",
+            "https://api.example.com/a b",
+            "https://api.example.com/zam\u{f3}wienia",
+        ] {
+            assert!(ResourceIndicator::parse(bad).is_err(), "{bad:?} accepted");
+        }
     }
 
     #[test]

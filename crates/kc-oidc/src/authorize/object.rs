@@ -3,9 +3,7 @@ use std::fmt;
 
 use chrono::{DateTime, TimeDelta};
 use kc_crypto::UnverifiedJws;
-use kc_model::{
-    Client, ClientAuthentication, KeyAlgorithm, RequestObjectRequirement, StringMap, Timestamp,
-};
+use kc_model::{Client, ClientAuthentication, KeyAlgorithm, RequestObjectRequirement, Timestamp};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -52,8 +50,8 @@ struct ObjectClaims {
 
 /// The authorization request in `params`: the parameters of its signed request object
 /// (`request`, RFC 9101) and `client_id` when it has one, otherwise `params` themselves. Only
-/// a request object's parameters count (RFC 9101 section 6.3). Clients that require request
-/// objects must send one.
+/// a request object's parameters count (RFC 9101 section 6.3), and a repeatable one may be an
+/// array. Clients that require request objects must send one.
 pub async fn unpacked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
@@ -95,12 +93,19 @@ pub async fn unpacked(
     if members.contains_key(param::REQUEST) || members.contains_key(param::REQUEST_URI) {
         return Err(refused(NESTED));
     }
-    Ok(Params::from(
-        members
+    Params::parse(members.into_iter().flat_map(parameters))
+}
+
+/// The request parameters of one member: one per string of an array for a repeatable
+/// parameter, else one.
+fn parameters((name, value): (String, Value)) -> Vec<(String, String)> {
+    match value {
+        Value::Array(values) if Params::is_repeatable(&name) => values
             .into_iter()
-            .map(|(name, value)| (name, parameter(value)))
-            .collect::<StringMap>(),
-    ))
+            .map(|value| (name.clone(), parameter(value)))
+            .collect(),
+        other => vec![(name, parameter(other))],
+    }
 }
 
 /// Addressed by the client to this server, and valid now for at most an hour.

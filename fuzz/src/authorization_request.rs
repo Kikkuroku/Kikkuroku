@@ -1,6 +1,8 @@
 use std::sync::LazyLock;
 
-use kc_model::{Client, ClientId, OidcSettings, Prompt, RealmId, TenantContext, TenantId};
+use kc_model::{
+    Client, ClientId, OidcSettings, Prompt, RealmId, ResourceIndicator, TenantContext, TenantId,
+};
 use kc_oidc::Params;
 use kc_oidc::authorize::{AuthorizeError, validate};
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -9,8 +11,9 @@ use url::Url;
 const CLIENT: &str = "spa";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const OTHER_REDIRECT_URI: &str = "https://app.example/other";
+const RESOURCE: &str = "https://api.example/orders";
 
-/// A public client with two registered redirect URIs.
+/// A public client with two registered redirect URIs and one allowed resource.
 static PUBLIC_CLIENT: LazyLock<Client> = LazyLock::new(|| {
     Client::new(
         ClientId::generate(),
@@ -22,6 +25,7 @@ static PUBLIC_CLIENT: LazyLock<Client> = LazyLock::new(|| {
             .into_iter()
             .map(|uri| Url::parse(uri).expect("a valid URL"))
             .collect(),
+        allowed_resources: [ResourceIndicator::parse(RESOURCE).expect("a valid resource")].into(),
         ..OidcSettings::default()
     })
 });
@@ -61,6 +65,13 @@ pub fn authorization_request(data: &[u8]) {
             assert!(
                 params.get(param::REQUEST).is_none() && params.get(param::REQUEST_URI).is_none(),
                 "a request object passed"
+            );
+            assert!(
+                request
+                    .resources
+                    .iter()
+                    .all(|resource| resource.as_str() == RESOURCE),
+                "a resource the client may not ask for passed"
             );
         }
         Err(AuthorizeError::Redirect { target, .. }) => assert!(
