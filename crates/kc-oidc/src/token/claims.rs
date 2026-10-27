@@ -5,8 +5,8 @@ use kc_model::{ClientIdentifier, UserId, UserSessionId};
 use serde::{Deserialize, Serialize};
 
 use super::codec::TokenClaims;
+use crate::binding::Confirmation;
 use crate::claims::Claims;
-use crate::dpop::Confirmation;
 use crate::vocabulary::token_type;
 
 /// Claims the token structures set themselves; mappers cannot override them.

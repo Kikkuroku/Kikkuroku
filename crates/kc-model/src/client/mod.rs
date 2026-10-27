@@ -7,13 +7,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-pub use self::authentication::{ClientAuthentication, ClientSecret, JwksSource, StoredSecret};
+pub use self::authentication::{
+    CertificateIdentity, ClientAuthentication, ClientSecret, JwksSource, StoredSecret,
+};
 pub use self::oidc::{
     AccessTokenFormat, AccessTokenProfile, BackchannelLogout, GrantType, HeadlessLogin,
     OidcSettings, PostLogoutRedirects, WebOrigins,
 };
 pub use self::oidc::{
-    ExchangedRefreshTokens, ImpersonationExchange, RequestObjectRequirement, RequestObjects,
+    CertificateBinding, ExchangedRefreshTokens, ImpersonationExchange, RequestObjectRequirement,
+    RequestObjects,
 };
 pub use self::registration::{ClientRegistration, RegistrationAccessToken, RegistrationAuth};
 use crate::Timestamp;

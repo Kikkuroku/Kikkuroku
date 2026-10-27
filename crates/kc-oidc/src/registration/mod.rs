@@ -7,13 +7,15 @@ use std::fmt;
 use std::net::IpAddr;
 
 use kc_core::{redeem, service_account};
+use kc_crypto::x509::DistinguishedName;
 use kc_crypto::{generate_secret, verify_secret};
 use kc_model::realm::{RegistrationPolicy, UpdaterContext};
 use kc_model::{
-    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier,
-    ClientRegistration, ClientScope, ClientScopeId, ClientSecret, GrantType, InitialAccessToken,
-    JwksSource, OidcSettings, REDACTED, Realm, RealmScoped, RegistrationAccessToken,
-    RegistrationAuth, ScopeBinding, Secret, StoredSecret, Timestamp, UserId,
+    BackchannelLogout, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
+    ClientId, ClientIdentifier, ClientRegistration, ClientScope, ClientScopeId, ClientSecret,
+    GrantType, InitialAccessToken, JwksSource, OidcSettings, REDACTED, Realm, RealmScoped,
+    RegistrationAccessToken, RegistrationAuth, ScopeBinding, Secret, StoredSecret, Timestamp,
+    UserId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -50,6 +52,14 @@ pub struct ClientMetadata {
     pub frontchannel_logout_uri: Option<String>,
     pub backchannel_logout_uri: Option<String>,
     pub require_pushed_authorization_requests: bool,
+    /// How a `tls_client_auth` certificate names the client: exactly one of these.
+    pub tls_client_auth_subject_dn: Option<String>,
+    pub tls_client_auth_san_dns: Option<String>,
+    pub tls_client_auth_san_uri: Option<String>,
+    pub tls_client_auth_san_ip: Option<String>,
+    pub tls_client_auth_san_email: Option<String>,
+    /// Tokens are bound to the TLS client certificate (RFC 8705 section 3.4).
+    pub tls_client_certificate_bound_access_tokens: bool,
 }
 
 /// What the server registered for a client (RFC 7591 section 3.2.1, RFC 7592 section 3), with
@@ -86,6 +96,17 @@ pub struct ClientInformation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backchannel_logout_uri: Option<String>,
     pub require_pushed_authorization_requests: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_subject_dn: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_dns: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_uri: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_ip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_email: Option<String>,
+    pub tls_client_certificate_bound_access_tokens: bool,
 }
 
 impl fmt::Debug for ClientInformation {
@@ -319,14 +340,24 @@ impl ClientInformation {
             .filter_map(|id| names.get(&id).copied())
             .collect();
         let (jwks_uri, jwks) = match &client.authentication {
-            ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url)) => {
+            ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url))
+            | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Url(url)) => {
                 (Some(url.to_string()), None)
             }
-            ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(document)) => {
+            ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(document))
+            | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Inline(document)) => {
                 (None, serde_json::from_str(document).ok())
             }
-            ClientAuthentication::None | ClientAuthentication::ClientSecret(_) => (None, None),
+            ClientAuthentication::None
+            | ClientAuthentication::ClientSecret(_)
+            | ClientAuthentication::TlsClientAuth(_) => (None, None),
         };
+        let identity = match &client.authentication {
+            ClientAuthentication::TlsClientAuth(identity) => Some(identity),
+            _ => None,
+        };
+        let identity_value =
+            |pick: fn(&CertificateIdentity) -> Option<String>| identity.and_then(pick);
         Self {
             client_id: client.client_id.to_string(),
             client_secret: registered
@@ -364,6 +395,28 @@ impl ClientInformation {
                 .as_ref()
                 .map(|logout| logout.url.to_string()),
             require_pushed_authorization_requests: oidc.require_par,
+            tls_client_auth_subject_dn: identity_value(|identity| match identity {
+                CertificateIdentity::SubjectDn(subject) => Some(subject.clone()),
+                _ => None,
+            }),
+            tls_client_auth_san_dns: identity_value(|identity| match identity {
+                CertificateIdentity::SanDns(name) => Some(name.clone()),
+                _ => None,
+            }),
+            tls_client_auth_san_uri: identity_value(|identity| match identity {
+                CertificateIdentity::SanUri(uri) => Some(uri.to_string()),
+                _ => None,
+            }),
+            tls_client_auth_san_ip: identity_value(|identity| match identity {
+                CertificateIdentity::SanIp(address) => Some(address.to_string()),
+                _ => None,
+            }),
+            tls_client_auth_san_email: identity_value(|identity| match identity {
+                CertificateIdentity::SanEmail(email) => Some(email.clone()),
+                _ => None,
+            }),
+            tls_client_certificate_bound_access_tokens: oidc.certificate_binding
+                == CertificateBinding::Required,
         }
     }
 }
@@ -403,6 +456,11 @@ impl ClientMetadata {
                 }
             }),
             require_par: self.require_pushed_authorization_requests,
+            certificate_binding: if self.tls_client_certificate_bound_access_tokens {
+                CertificateBinding::Required
+            } else {
+                CertificateBinding::Disabled
+            },
             ..base_oidc
         };
         let client = Client {
@@ -470,9 +528,10 @@ impl ClientMetadata {
         {
             metadata::AUTH_METHOD_NONE => Ok((ClientAuthentication::None, None)),
             metadata::AUTH_METHOD_CLIENT_SECRET_BASIC
-            | metadata::AUTH_METHOD_CLIENT_SECRET_POST => match current {
-                ClientAuthentication::ClientSecret(_) => Ok((current.clone(), None)),
-                ClientAuthentication::None | ClientAuthentication::PrivateKeyJwt(_) => {
+            | metadata::AUTH_METHOD_CLIENT_SECRET_POST => {
+                if let ClientAuthentication::ClientSecret(_) = current {
+                    Ok((current.clone(), None))
+                } else {
                     let (secret, hash) = generate_secret()?;
                     let stored = ClientSecret::new(StoredSecret {
                         hash,
@@ -480,28 +539,78 @@ impl ClientMetadata {
                     });
                     Ok((ClientAuthentication::ClientSecret(stored), Some(secret)))
                 }
-            },
-            metadata::AUTH_METHOD_PRIVATE_KEY_JWT => {
-                let source = match (&self.jwks_uri, &self.jwks) {
-                    (Some(uri), _) => JwksSource::Url(Url::parse(uri).map_err(|_| {
-                        Reason::InvalidClientMetadata(refusal::JWKS_URI.to_owned())
-                    })?),
-                    (None, Some(Value::Object(document))) => {
-                        JwksSource::Inline(Value::Object(document.clone()).to_string())
-                    }
-                    (None, _) => {
-                        return Err(Reason::InvalidClientMetadata(
-                            refusal::KEYS_REQUIRED.to_owned(),
-                        )
-                        .into());
-                    }
-                };
-                Ok((ClientAuthentication::PrivateKeyJwt(source), None))
             }
+            metadata::AUTH_METHOD_PRIVATE_KEY_JWT => {
+                Ok((ClientAuthentication::PrivateKeyJwt(self.keys()?), None))
+            }
+            metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH => Ok((
+                ClientAuthentication::SelfSignedTlsClientAuth(self.keys()?),
+                None,
+            )),
+            metadata::AUTH_METHOD_TLS_CLIENT_AUTH => Ok((
+                ClientAuthentication::TlsClientAuth(self.certificate_identity()?),
+                None,
+            )),
             other => Err(Reason::InvalidClientMetadata(
                 [refusal::UNSUPPORTED_AUTH_METHOD, other].concat(),
             )
             .into()),
+        }
+    }
+
+    /// The client's keys from `jwks_uri` or `jwks`.
+    fn keys(&self) -> OAuthResult<JwksSource> {
+        match (&self.jwks_uri, &self.jwks) {
+            (Some(uri), _) => Url::parse(uri)
+                .map(JwksSource::Url)
+                .map_err(|_| Reason::InvalidClientMetadata(refusal::JWKS_URI.to_owned()).into()),
+            (None, Some(Value::Object(document))) => Ok(JwksSource::Inline(
+                Value::Object(document.clone()).to_string(),
+            )),
+            (None, _) => {
+                Err(Reason::InvalidClientMetadata(refusal::KEYS_REQUIRED.to_owned()).into())
+            }
+        }
+    }
+
+    /// The one way the client's `tls_client_auth` certificate names it.
+    fn certificate_identity(&self) -> OAuthResult<CertificateIdentity> {
+        let invalid = || {
+            OAuthError::from(Reason::InvalidClientMetadata(
+                refusal::TLS_IDENTITY.to_owned(),
+            ))
+        };
+        let named: Vec<OAuthResult<CertificateIdentity>> = [
+            self.tls_client_auth_subject_dn.as_ref().map(|subject| {
+                subject
+                    .parse::<DistinguishedName>()
+                    .map(|_| CertificateIdentity::SubjectDn(subject.clone()))
+                    .map_err(|_| invalid())
+            }),
+            self.tls_client_auth_san_dns
+                .as_ref()
+                .map(|name| Ok(CertificateIdentity::SanDns(name.clone()))),
+            self.tls_client_auth_san_uri.as_ref().map(|uri| {
+                Url::parse(uri)
+                    .map(CertificateIdentity::SanUri)
+                    .map_err(|_| invalid())
+            }),
+            self.tls_client_auth_san_ip.as_ref().map(|address| {
+                address
+                    .parse()
+                    .map(CertificateIdentity::SanIp)
+                    .map_err(|_| invalid())
+            }),
+            self.tls_client_auth_san_email
+                .as_ref()
+                .map(|email| Ok(CertificateIdentity::SanEmail(email.clone()))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        match named.as_slice() {
+            [_] => named.into_iter().next().unwrap_or_else(|| Err(invalid())),
+            _ => Err(invalid()),
         }
     }
 
@@ -549,6 +658,10 @@ const fn auth_method(authentication: &ClientAuthentication) -> &'static str {
         ClientAuthentication::None => metadata::AUTH_METHOD_NONE,
         ClientAuthentication::ClientSecret(_) => metadata::AUTH_METHOD_CLIENT_SECRET_BASIC,
         ClientAuthentication::PrivateKeyJwt(_) => metadata::AUTH_METHOD_PRIVATE_KEY_JWT,
+        ClientAuthentication::TlsClientAuth(_) => metadata::AUTH_METHOD_TLS_CLIENT_AUTH,
+        ClientAuthentication::SelfSignedTlsClientAuth(_) => {
+            metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH
+        }
     }
 }
 

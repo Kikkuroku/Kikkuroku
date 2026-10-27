@@ -20,7 +20,7 @@ use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
 use crate::scope::{GrantedScopes, ScopeRequest};
-use crate::vocabulary::{NOT_APPLICABLE, dpop, exchanged_token_type, note, param};
+use crate::vocabulary::{NOT_APPLICABLE, exchanged_token_type, note, param};
 
 /// Internal token exchange (RFC 8693): a confidential client in the audience of a user's access
 /// token gets tokens of its own for the same user and session: an access token by default,
@@ -111,9 +111,7 @@ impl Grant for TokenExchangeGrant {
             if subject.claims.client_id != ctx.client.client_id {
                 return Err(Reason::ForeignBoundSubjectToken.into());
             }
-            if ctx.dpop != Some(bound) {
-                return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
-            }
+            ctx.holds(bound)?;
         }
         if !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
             return Err(Reason::SubjectTokenNotForClient.into());
@@ -395,6 +393,7 @@ impl Exchange<'_> {
         let mappers = mappers(ctx.client, self.granted);
         let subject = self.subject(ctx, &mappers).await?;
         let bounds = self.bounds(ctx);
+        let confirmation = ctx.confirmation();
         let access = ctx.issuer.access_token(&Issuance {
             realm: ctx.realm,
             subject: &subject,
@@ -403,7 +402,7 @@ impl Exchange<'_> {
             mappers: &mappers,
             registry: ctx.registry,
             requested_audience: self.audience,
-            confirmation: ctx.dpop,
+            confirmation: confirmation.as_ref(),
         })?;
         Ok(ctx.issuer.response(access, None, None))
     }
@@ -413,6 +412,7 @@ impl Exchange<'_> {
         let mappers = mappers(ctx.client, self.granted);
         let subject = self.subject(ctx, &mappers).await?;
         let bounds = self.bounds(ctx);
+        let confirmation = ctx.confirmation();
         let id = ctx.issuer.id_token(
             &Issuance {
                 realm: ctx.realm,
@@ -422,7 +422,7 @@ impl Exchange<'_> {
                 mappers: &mappers,
                 registry: ctx.registry,
                 requested_audience: self.audience,
-                confirmation: ctx.dpop,
+                confirmation: confirmation.as_ref(),
             },
             None,
             None,

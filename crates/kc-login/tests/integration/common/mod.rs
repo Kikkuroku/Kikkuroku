@@ -365,6 +365,7 @@ impl Fixture {
                     },
                     registry: &registry,
                     dpop: None,
+                    certificate: None,
                 },
                 &params,
             )

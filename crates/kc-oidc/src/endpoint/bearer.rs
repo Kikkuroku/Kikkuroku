@@ -2,6 +2,8 @@ use chrono::DateTime;
 use kc_model::{Client, ClientId, ClientSession, User, UserSession, UserSessionId};
 
 use super::EndpointContext;
+use kc_crypto::x509::CertificateThumbprint;
+
 use crate::dpop::{ProofTarget, verify_proof};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::token::{AccessToken, verify};
@@ -28,30 +30,41 @@ pub enum Presented<'a> {
     },
 }
 
-/// The active access token `presented`, presented as its binding requires: a token bound to a
-/// DPoP key with a proof of that key, any other as a bearer token. Every failure besides
-/// storage errors is `invalid_token`.
+/// The active access token `presented`, on a request with the TLS client certificate
+/// `certificate`, presented as its binding requires: a token bound to a DPoP key with a proof
+/// of that key, a token bound to a certificate on a request with that certificate. Every
+/// failure besides storage errors is `invalid_token`.
 pub async fn presented_access_token(
     ctx: &EndpointContext<'_>,
     presented: Presented<'_>,
+    certificate: Option<&CertificateThumbprint>,
 ) -> OAuthResult<ActiveToken> {
-    let (token, proof, target) = match presented {
-        Presented::Bearer(token) => return active_access_token(ctx, token).await,
+    let (token, proven) = match presented {
+        Presented::Bearer(token) => (token, None),
         Presented::Dpop {
             token,
             proof,
             target,
-        } => (token, proof, target),
+        } => {
+            let realm = ctx.realm.context();
+            let proven = verify_proof(ctx.tx, realm, proof, target, Some(token), ctx.issuer.now)
+                .await
+                .map_err(|err| match err.kind() {
+                    OAuthErrorKind::InvalidDpopProof => OAuthError::from(Reason::InvalidToken),
+                    _ => err,
+                })?;
+            (token, Some(proven))
+        }
     };
-    let realm = ctx.realm.context();
-    let proven = verify_proof(ctx.tx, realm, proof, target, Some(token), ctx.issuer.now)
-        .await
-        .map_err(|err| match err.kind() {
-            OAuthErrorKind::InvalidDpopProof => OAuthError::from(Reason::InvalidToken),
-            _ => err,
-        })?;
     let active = active(ctx, token).await?;
-    if active.claims.cnf.as_ref() == Some(&proven) {
+    let held = active
+        .claims
+        .cnf
+        .as_ref()
+        .map_or(proven.is_none(), |bound| {
+            proven.is_some() == bound.jkt.is_some() && bound.held_by(proven.as_ref(), certificate)
+        });
+    if held {
         Ok(active)
     } else {
         Err(Reason::InvalidToken.into())

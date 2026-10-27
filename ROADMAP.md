@@ -686,8 +686,9 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       nonces), `cnf.jkt` tokens, DPoP-bound refresh tokens for public clients, `dpop_jkt` in PAR
       *(no server nonces, as in Keycloak; the admin and account APIs refuse bound tokens)*
 - [x] X.509 in `kc-crypto`: parsing, chain validation, `x5c` (part of the M3 open item)
-- [ ] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
+- [x] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
       header, `tls_client_auth`, `self_signed_tls_client_auth`, `cnf.x5t#S256` tokens
+      *(trusted-proxy headers; the server terminates no TLS itself)*
 - [ ] X.509 client-certificate user authenticator (browser)
 
 **Tests / docs**

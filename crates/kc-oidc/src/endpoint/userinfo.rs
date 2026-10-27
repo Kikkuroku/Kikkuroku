@@ -1,3 +1,4 @@
+use kc_crypto::x509::CertificateThumbprint;
 use kc_model::vocabulary::claim;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
@@ -25,8 +26,9 @@ pub struct UserInfo {
 pub async fn userinfo(
     ctx: &EndpointContext<'_>,
     presented: Presented<'_>,
+    certificate: Option<&CertificateThumbprint>,
 ) -> OAuthResult<UserInfo> {
-    let active = presented_access_token(ctx, presented).await?;
+    let active = presented_access_token(ctx, presented, certificate).await?;
     if !active
         .claims
         .scope

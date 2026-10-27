@@ -112,6 +112,8 @@ pub enum ClientAuthMethod {
     None,
     ClientSecret,
     PrivateKeyJwt,
+    TlsClientAuth,
+    SelfSignedTlsClientAuth,
 }
 
 /// What a profile enforces. Executors with `autoConfigure` set the client up on registration

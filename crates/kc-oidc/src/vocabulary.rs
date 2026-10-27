@@ -106,6 +106,7 @@ pub mod registration {
     pub const KEYS_REQUIRED: &str = "private_key_jwt needs jwks_uri or a jwks object";
     pub const UNSUPPORTED_AUTH_METHOD: &str = "unsupported token_endpoint_auth_method: ";
     pub const UNKNOWN_SCOPE: &str = "unknown client scope: ";
+    pub const TLS_IDENTITY: &str = "tls_client_auth needs exactly one valid tls_client_auth_subject_dn or tls_client_auth_san_* value";
     pub const UNTRUSTED_SENDER: &str = "the request does not come from a trusted host";
     pub const UNTRUSTED_URI: &str = "the URI does not point to a trusted host: ";
     pub const TOO_MANY_CLIENTS: &str = "the realm holds as many clients as registrations allow";
@@ -131,6 +132,8 @@ pub mod metadata {
     pub const AUTH_METHOD_CLIENT_SECRET_BASIC: &str = "client_secret_basic";
     pub const AUTH_METHOD_CLIENT_SECRET_POST: &str = "client_secret_post";
     pub const AUTH_METHOD_PRIVATE_KEY_JWT: &str = "private_key_jwt";
+    pub const AUTH_METHOD_TLS_CLIENT_AUTH: &str = "tls_client_auth";
+    pub const AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH: &str = "self_signed_tls_client_auth";
 }
 
 /// `token_type` of issued access tokens.

@@ -19,6 +19,7 @@ use kc_storage::Store;
 use kc_theme::{PageRenderer, Theme};
 
 use crate::backchannel::HttpBackchannelNotifier;
+use crate::client_certificates::ClientCertificates;
 use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
@@ -72,6 +73,8 @@ pub struct OidcServices {
     pub webhook: Option<Arc<dyn EventSink>>,
     /// Resolves the trusted hosts of client registration policies.
     pub hosts: Arc<dyn HostResolver>,
+    /// TLS client certificates from a trusted proxy; `None` takes none.
+    pub client_certificates: Option<Arc<ClientCertificates>>,
 }
 
 impl Default for OidcServices {
@@ -96,6 +99,7 @@ impl Default for OidcServices {
             senders: Arc::new(SmtpSenders::default()),
             webhook: None,
             hosts: Arc::new(SystemHosts),
+            client_certificates: None,
         }
     }
 }

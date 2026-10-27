@@ -125,6 +125,7 @@ impl SessionTokens<'_> {
             &OrganizationSelection::of(&self.client_session.notes),
         )
         .await?;
+        let confirmation = ctx.confirmation();
         let issuance = Issuance {
             realm: ctx.realm,
             subject: &subject,
@@ -133,7 +134,7 @@ impl SessionTokens<'_> {
             mappers: &mappers,
             registry: ctx.registry,
             requested_audience: self.requested_audience,
-            confirmation: ctx.dpop,
+            confirmation: confirmation.as_ref(),
         };
         let issuer = ctx.issuer;
         let access = issuer.access_token(&issuance)?;

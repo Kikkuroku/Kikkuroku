@@ -13,8 +13,8 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::binding::Confirmation;
 use crate::claims::{Claims, MapperRegistry, TokenSubject};
-use crate::dpop::Confirmation;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::scope::GrantedScopes;
 use crate::token::{
@@ -221,7 +221,12 @@ impl Issuer<'_> {
         TokenResponse {
             expires_in: seconds_left(access_token.claims.exp),
             scope: access_token.claims.scope,
-            token_type: if access_token.claims.cnf.is_some() {
+            token_type: if access_token
+                .claims
+                .cnf
+                .as_ref()
+                .is_some_and(|cnf| cnf.jkt.is_some())
+            {
                 dpop::TOKEN_TYPE
             } else {
                 BEARER

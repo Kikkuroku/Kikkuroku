@@ -45,6 +45,27 @@ fn select(keys: &JwkSet, kid: Option<&str>) -> Option<Jwk> {
     }
 }
 
+/// The client's key set from `source`, fetched again when remote and `wanted` finds nothing
+/// in it: whether `wanted` finds what it looks for.
+pub(crate) async fn client_keys(
+    source: &JwksSource,
+    jwks: &dyn JwksResolver,
+    wanted: impl Fn(&JwkSet) -> bool + Send,
+) -> OAuthResult<bool> {
+    match source {
+        JwksSource::Inline(document) => serde_json::from_str::<JwkSet>(document)
+            .map_err(|_| Reason::InvalidClientKeys.into())
+            .map(|keys| wanted(&keys)),
+        JwksSource::Url(url) => {
+            if wanted(&jwks.resolve(url).await?) {
+                Ok(true)
+            } else {
+                Ok(wanted(&jwks.refresh(url).await?))
+            }
+        }
+    }
+}
+
 /// The client's key named by `kid` (the only one when `kid` is absent), from the keys of
 /// `source`; a remote set is fetched again when it lacks the key.
 pub(crate) async fn client_key(

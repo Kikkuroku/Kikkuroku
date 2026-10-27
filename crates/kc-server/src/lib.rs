@@ -3,6 +3,7 @@ mod admin;
 mod backchannel;
 pub mod bootstrap;
 pub mod cli;
+pub mod client_certificates;
 pub mod config;
 mod context;
 mod email_events;

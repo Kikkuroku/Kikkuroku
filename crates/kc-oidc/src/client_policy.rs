@@ -264,6 +264,10 @@ impl PolicyExecutor for Authenticators<'_> {
             ClientAuthentication::None => ClientAuthMethod::None,
             ClientAuthentication::ClientSecret(_) => ClientAuthMethod::ClientSecret,
             ClientAuthentication::PrivateKeyJwt(_) => ClientAuthMethod::PrivateKeyJwt,
+            ClientAuthentication::TlsClientAuth(_) => ClientAuthMethod::TlsClientAuth,
+            ClientAuthentication::SelfSignedTlsClientAuth(_) => {
+                ClientAuthMethod::SelfSignedTlsClientAuth
+            }
         };
         required(self.0.contains(&method), refusal::AUTHENTICATOR)
     }

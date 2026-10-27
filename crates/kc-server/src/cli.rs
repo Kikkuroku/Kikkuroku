@@ -7,6 +7,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -21,6 +22,8 @@ use kc_email::TrustAnchors;
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpListener;
+
+use crate::client_certificates::ClientCertificates;
 use tokio_util::sync::CancellationToken;
 use tracing_appender::non_blocking::NonBlocking;
 
@@ -344,6 +347,13 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
     let metrics = metrics.sampling(&storage);
     let trust = smtp_trust(&config).await?;
     let oidc = OidcServices::trusting(&config, &extensions, trust)?;
+    let oidc = match &config.client_certificates {
+        Some(certificates) => OidcServices {
+            client_certificates: Some(Arc::new(ClientCertificates::load(certificates).await?)),
+            ..oidc
+        },
+        None => oidc,
+    };
     let public = TcpListener::bind(config.http.bind).await?;
     let management = TcpListener::bind(config.management.bind).await?;
     tracing::info!(
