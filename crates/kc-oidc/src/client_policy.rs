@@ -9,8 +9,8 @@ use kc_model::realm::{
     SignatureAlgorithm, UpdaterContext,
 };
 use kc_model::{
-    AuthorizationRequest, Client, ClientAuthentication, ClientScope, GrantType, Realm,
-    RequestObjectRequirement, RoleContainer, RoleName, ScopeName,
+    AuthorizationRequest, CertificateBinding, Client, ClientAuthentication, ClientScope, GrantType,
+    Realm, RequestObjectRequirement, RoleContainer, RoleName, ScopeName,
 };
 use kc_storage::{Page, TenantTransaction};
 use url::{Host, Url};
@@ -40,11 +40,13 @@ pub enum PolicyEvent<'a> {
         client: &'a Client,
         request: &'a AuthorizationRequest,
     },
-    /// A token request; `dpop` when it proved a DPoP key.
+    /// A token request; `dpop` when it proved a DPoP key, `certificate` when it came with a TLS
+    /// client certificate.
     Token {
         client: &'a Client,
         grant: GrantType,
         dpop: bool,
+        certificate: bool,
     },
 }
 
@@ -263,6 +265,7 @@ fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
         }
         Executor::PushedRequests { auto_configure } => Box::new(Pushed(*auto_configure)),
         Executor::Dpop { auto_configure } => Box::new(Dpop(*auto_configure)),
+        Executor::HolderOfKey { auto_configure } => Box::new(HolderOfKey(*auto_configure)),
         Executor::RequestObjects { auto_configure } => Box::new(Objects(*auto_configure)),
         Executor::ConsentRequired { auto_configure } => Box::new(Consent(*auto_configure)),
         Executor::FullScopeDisabled { auto_configure } => Box::new(NoFullScope(*auto_configure)),
@@ -417,6 +420,36 @@ impl PolicyExecutor for Dpop {
                 refusal::DPOP,
             ),
             PolicyEvent::Token { dpop, .. } => required(*dpop, refusal::DPOP),
+            PolicyEvent::Authorize { .. } | PolicyEvent::PushedRequest { .. } => Ok(()),
+        }
+    }
+}
+
+struct HolderOfKey(bool);
+
+impl PolicyExecutor for HolderOfKey {
+    fn configured(&self, client: Client) -> Client {
+        if self.0 {
+            with_oidc(client, |settings| kc_model::OidcSettings {
+                certificate_binding: CertificateBinding::Required,
+                ..settings
+            })
+        } else {
+            client
+        }
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        match event {
+            PolicyEvent::Configure { client, .. } => required(
+                setting(client, |settings| {
+                    settings.certificate_binding == CertificateBinding::Required
+                }),
+                refusal::HOLDER_OF_KEY,
+            ),
+            PolicyEvent::Token { certificate, .. } => {
+                required(*certificate, refusal::HOLDER_OF_KEY)
+            }
             PolicyEvent::Authorize { .. } | PolicyEvent::PushedRequest { .. } => Ok(()),
         }
     }

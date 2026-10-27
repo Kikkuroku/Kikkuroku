@@ -159,6 +159,7 @@ impl TokenEndpoint {
             client: ctx.client,
             grant: grant.grant_type(),
             dpop: ctx.dpop.is_some(),
+            certificate: ctx.certificate.is_some(),
         };
         enforce(ctx.tx, ctx.realm, event).await?;
         grant.exchange(ctx, params).await

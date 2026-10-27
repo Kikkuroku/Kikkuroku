@@ -177,6 +177,7 @@ pub mod client_policy {
     pub const REDIRECT_URIS: &str = "the client policy requires https redirect URIs";
     pub const PUSHED: &str = "the client policy requires pushed authorization requests";
     pub const DPOP: &str = "the client policy requires DPoP-bound tokens";
+    pub const HOLDER_OF_KEY: &str = "the client policy requires certificate-bound tokens";
     pub const REQUEST_OBJECTS: &str = "the client policy requires signed request objects";
     pub const CONSENT: &str = "the client policy requires user consent";
     pub const FULL_SCOPE: &str = "the client policy forbids full scope";

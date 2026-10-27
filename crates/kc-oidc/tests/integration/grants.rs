@@ -1703,3 +1703,47 @@ async fn ping_clients_send_notification_tokens_and_get_pinged() {
         .await;
     assert_eq!(reason(unreachable), Reason::NotificationEndpointMissing);
 }
+
+#[tokio::test]
+async fn holder_of_key_policies_need_a_certificate_for_every_token_request() {
+    use kc_model::realm::{
+        ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
+    };
+    use kc_oidc::vocabulary::client_policy as refusal;
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    let policies = Realm {
+        client_policies: ClientPolicies {
+            profiles: vec![ClientProfile {
+                name: "bound".parse().unwrap(),
+                description: None,
+                executors: vec![Executor::HolderOfKey {
+                    auto_configure: false,
+                }],
+            }],
+            policies: vec![ClientPolicy {
+                name: "everyone".parse().unwrap(),
+                description: None,
+                state: PolicyState::Enabled,
+                conditions: vec![Condition::AnyClient],
+                profiles: vec!["bound".parse().unwrap()],
+            }],
+        },
+        ..f.realm.clone()
+    };
+    f.create(async |tx| tx.realms().update(policies).await.unwrap())
+        .await;
+    let params = [(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())];
+    assert_eq!(
+        reason(f.token(&client, &params, now).await),
+        Reason::PolicyViolation(refusal::HOLDER_OF_KEY)
+    );
+    let certificate = thumbprint(CERTIFICATE);
+    assert!(
+        f.presenting(&client, &params, None, Some(&certificate), now)
+            .await
+            .is_ok()
+    );
+}

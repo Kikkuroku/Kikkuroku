@@ -201,7 +201,7 @@
   (`anonymous`, `initial_access_token`, `registration_access_token`, `administrator`; Keycloak's
   `client-updater-context`).
 - **Executors:** `pkce`, `client_authenticator`, `secure_redirect_uris` (`https`, loopback `http`
-  when allowed), `pushed_requests`, `dpop`, `request_objects`, `consent_required`,
+  when allowed), `pushed_requests`, `dpop`, `holder_of_key`, `request_objects`, `consent_required`,
   `full_scope_disabled`, `confidential_client`, `signed_responses` (JARM response modes),
   `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`. Those with
   `autoConfigure` set the client up when it is registered or updated; without it they refuse
@@ -211,20 +211,26 @@
   `invalid_request`) and token requests.
 - **Refusals:** a registration answers `invalid_client_metadata`, the admin API a field error on
   `oidc` (`error-client-policy`), requests `invalid_request` with the policy's reason.
+- **Holder of key** (Keycloak's `holder-of-key-enforcer`): with `autoConfigure` the client gets
+  `certificate_binding: required`, without it clients lacking that setting are refused; token
+  requests, refreshes included, need a TLS client certificate. Keycloak also checks the
+  certificate at userinfo, logout and revocation: here userinfo refuses certificate-bound tokens
+  without their certificate anyway, and the engine has no logout or revocation events yet.
 
 ### Built-in profiles
 
 | Profile | Executors |
 |---------|-----------|
-| `fapi-2-dpop-security-profile` | confidential client, `private_key_jwt` only, `https` redirect URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and DPoP |
+| `fapi-2-security-profile` | confidential client, `private_key_jwt` or mutual TLS (`tls_client_auth`, `self_signed_tls_client_auth`), `https` redirect URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and certificate-bound tokens |
+| `fapi-2-message-signing` | the above and auto-configured signed request objects |
+| `fapi-2-dpop-security-profile` | as `fapi-2-security-profile`, with DPoP in place of certificate-bound tokens |
 | `fapi-2-dpop-message-signing` | the above and auto-configured signed request objects |
-| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` only, `https` or loopback redirect URIs, auto-configured PKCE |
+| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` or mutual TLS, `https` or loopback redirect URIs, auto-configured PKCE and certificate-bound tokens |
 | `oauth-2-1-for-public-client` | `https` or loopback redirect URIs, auto-configured PKCE and DPoP |
 
 - **Differences to Keycloak's global profiles:**
-  - `client-x509` (mutual TLS) is not an allowed authenticator yet;
-  - the `holder-of-key-enforcer` is missing from `oauth-2-1-for-confidential-client`, and
-    `fapi-2-security-profile`/`fapi-2-message-signing` (mutual TLS) wait for mutual TLS;
+  - Keycloak's `client-x509` covers `tls_client_auth`; `self_signed_tls_client_auth`, which
+    RFC 8705 and FAPI 2.0 allow as well, is allowed here too;
   - the FAPI profiles require PAR outright, where Keycloak checks the content of pushed requests
     (`secure-par-content`);
   - `reject-implicit-grant` and `reject-ropc-grant` are not needed: neither grant exists here;
@@ -259,8 +265,9 @@
   and `tls_client_certificate_bound_access_tokens`.
 - **Compatibility profile:** `tls.client.certificate.bound.access.tokens` is mapped; the
   `client-x509` authenticator is not.
-- **Not ported yet:** the holder-of-key client policy executor and the mutual TLS built-in
-  profiles (`fapi-2-security-profile`, `fapi-2-message-signing`).
+- **Client policies:** the `holder_of_key` executor and the built-in profiles
+  `fapi-2-security-profile`, `fapi-2-message-signing` and `oauth-2-1-for-confidential-client`
+  bind tokens to certificates (see Client policies).
 
 ## X.509 user authentication (browser)
 

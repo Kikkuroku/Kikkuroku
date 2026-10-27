@@ -7,8 +7,9 @@ use kc_model::realm::{
 };
 use kc_model::vocabulary::client_profile;
 use kc_model::{
-    AuthorizationRequest, Client, ClientAuthentication, ClientId, GrantType, JwksSource,
-    OidcSettings, Realm, RealmId, RequestedAcr, ResponseSigning, Role, RoleId, Tenant, TenantId,
+    AuthorizationRequest, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
+    ClientId, GrantType, JwksSource, OidcSettings, Realm, RealmId, RequestObjectRequirement,
+    RequestedAcr, ResponseSigning, Role, RoleId, Tenant, TenantId,
 };
 use kc_oidc::client_policy::{PolicyEvent, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
@@ -248,6 +249,7 @@ async fn token_requests_are_checked_by_grant() {
         client: &client,
         grant,
         dpop,
+        certificate: false,
     };
     assert_eq!(
         reason(f.enforce(token(GrantType::ClientCredentials, false)).await),
@@ -361,6 +363,110 @@ async fn built_in_profiles_apply_by_name() {
     );
 }
 
+#[tokio::test]
+async fn holder_of_key_binds_tokens_to_certificates() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::HolderOfKey {
+            auto_configure: true,
+        }],
+    );
+    let configured = f
+        .configured(f.client(SECURE_REDIRECT), UpdaterContext::Administrator)
+        .await
+        .unwrap();
+    assert_eq!(
+        configured.oidc().unwrap().certificate_binding,
+        CertificateBinding::Required
+    );
+    let manual = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::HolderOfKey {
+            auto_configure: false,
+        }],
+    );
+    assert_eq!(
+        reason(
+            manual
+                .configured(
+                    manual.client(SECURE_REDIRECT),
+                    UpdaterContext::Administrator
+                )
+                .await
+        ),
+        Reason::InvalidClientMetadata(refusal::HOLDER_OF_KEY.to_owned())
+    );
+    let token = |grant, certificate| PolicyEvent::Token {
+        client: &configured,
+        grant,
+        dpop: false,
+        certificate,
+    };
+    for grant in [GrantType::AuthorizationCode, GrantType::RefreshToken] {
+        assert_eq!(
+            reason(f.enforce(token(grant, false)).await),
+            Reason::PolicyViolation(refusal::HOLDER_OF_KEY)
+        );
+        assert!(f.enforce(token(grant, true)).await.is_ok());
+    }
+}
+
+#[tokio::test]
+async fn the_mutual_tls_profiles_bind_tokens_to_certificates() {
+    let identity =
+        ClientAuthentication::TlsClientAuth(CertificateIdentity::SanDns("app.example".to_owned()));
+    for profile in [
+        client_profile::FAPI_2_SECURITY,
+        client_profile::FAPI_2_MESSAGE_SIGNING,
+        client_profile::OAUTH_2_1_CONFIDENTIAL,
+    ] {
+        let f = built_in(Fixture::new().await, vec![Condition::AnyClient], profile);
+        let client = f
+            .client(SECURE_REDIRECT)
+            .with_authentication(identity.clone());
+        let configured = f
+            .configured(client, UpdaterContext::Administrator)
+            .await
+            .unwrap_or_else(|err| panic!("{profile}: {err}"));
+        let settings = configured.oidc().unwrap();
+        assert_eq!(
+            settings.certificate_binding,
+            CertificateBinding::Required,
+            "{profile}"
+        );
+        assert!(settings.require_pkce && !settings.require_dpop, "{profile}");
+        assert_eq!(
+            reason(
+                f.enforce(PolicyEvent::Token {
+                    client: &configured,
+                    grant: GrantType::AuthorizationCode,
+                    dpop: false,
+                    certificate: false,
+                })
+                .await
+            ),
+            Reason::PolicyViolation(refusal::HOLDER_OF_KEY),
+            "{profile}"
+        );
+    }
+    let f = built_in(
+        Fixture::new().await,
+        vec![Condition::AnyClient],
+        client_profile::FAPI_2_MESSAGE_SIGNING,
+    );
+    let signing = f
+        .configured(
+            f.client(SECURE_REDIRECT).with_authentication(identity),
+            UpdaterContext::Administrator,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        signing.oidc().unwrap().request_objects.requirement,
+        RequestObjectRequirement::Required
+    );
+}
+
 const PREMIUM: &str = "premium";
 
 #[tokio::test]
@@ -396,6 +502,7 @@ async fn client_roles_select_clients_holding_them() {
         client,
         grant: GrantType::ClientCredentials,
         dpop: false,
+        certificate: false,
     };
     assert_eq!(
         reason(f.enforce(token(&premium)).await),

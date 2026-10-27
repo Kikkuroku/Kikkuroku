@@ -156,6 +156,11 @@ pub enum Executor {
         #[serde(default)]
         auto_configure: bool,
     },
+    /// Tokens are bound to the client's TLS certificate (RFC 8705 section 3).
+    HolderOfKey {
+        #[serde(default)]
+        auto_configure: bool,
+    },
     /// Authorization requests come as signed request objects.
     RequestObjects {
         #[serde(default)]
@@ -210,7 +215,15 @@ impl ClientPolicies {
     }
 }
 
-/// The profiles every realm has (Keycloak's global profiles that do not need mutual TLS).
+/// Client authentication FAPI 2.0 and OAuth 2.1 confidential clients may use: `private_key_jwt`
+/// and mutual TLS (FAPI 2.0 Security Profile section 5.3.2.1).
+const SECURE_AUTHENTICATORS: [ClientAuthMethod; 3] = [
+    ClientAuthMethod::PrivateKeyJwt,
+    ClientAuthMethod::TlsClientAuth,
+    ClientAuthMethod::SelfSignedTlsClientAuth,
+];
+
+/// The profiles every realm has (Keycloak's global profiles).
 #[must_use]
 #[expect(
     clippy::missing_panics_doc,
@@ -218,11 +231,17 @@ impl ClientPolicies {
 )]
 pub fn built_in_profiles() -> Vec<ClientProfile> {
     let auto = true;
-    let fapi = || {
+    let mtls = Executor::HolderOfKey {
+        auto_configure: auto,
+    };
+    let dpop = Executor::Dpop {
+        auto_configure: auto,
+    };
+    let fapi = |binding: &Executor| {
         vec![
             Executor::ConfidentialClient,
             Executor::ClientAuthenticator {
-                allowed: [ClientAuthMethod::PrivateKeyJwt].into(),
+                allowed: SECURE_AUTHENTICATORS.into(),
             },
             Executor::SecureRedirectUris {
                 allow_loopback: false,
@@ -243,10 +262,17 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
             Executor::PushedRequests {
                 auto_configure: auto,
             },
-            Executor::Dpop {
-                auto_configure: auto,
-            },
+            binding.clone(),
         ]
+    };
+    let signing = |binding: &Executor| {
+        [
+            fapi(binding),
+            vec![Executor::RequestObjects {
+                auto_configure: auto,
+            }],
+        ]
+        .concat()
     };
     let profile = |name: &str, executors: Vec<Executor>| ClientProfile {
         name: Alias::parse(name).expect("built-in profile names are aliases"),
@@ -254,23 +280,16 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
         executors,
     };
     vec![
-        profile(client_profile::FAPI_2_DPOP_SECURITY, fapi()),
-        profile(
-            client_profile::FAPI_2_DPOP_MESSAGE_SIGNING,
-            [
-                fapi(),
-                vec![Executor::RequestObjects {
-                    auto_configure: auto,
-                }],
-            ]
-            .concat(),
-        ),
+        profile(client_profile::FAPI_2_SECURITY, fapi(&mtls)),
+        profile(client_profile::FAPI_2_MESSAGE_SIGNING, signing(&mtls)),
+        profile(client_profile::FAPI_2_DPOP_SECURITY, fapi(&dpop)),
+        profile(client_profile::FAPI_2_DPOP_MESSAGE_SIGNING, signing(&dpop)),
         profile(
             client_profile::OAUTH_2_1_CONFIDENTIAL,
             vec![
                 Executor::ConfidentialClient,
                 Executor::ClientAuthenticator {
-                    allowed: [ClientAuthMethod::PrivateKeyJwt].into(),
+                    allowed: SECURE_AUTHENTICATORS.into(),
                 },
                 Executor::SecureRedirectUris {
                     allow_loopback: true,
@@ -278,6 +297,7 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
                 Executor::Pkce {
                     auto_configure: auto,
                 },
+                mtls,
             ],
         ),
         profile(
@@ -289,9 +309,7 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
                 Executor::Pkce {
                     auto_configure: auto,
                 },
-                Executor::Dpop {
-                    auto_configure: auto,
-                },
+                dpop,
             ],
         ),
     ]

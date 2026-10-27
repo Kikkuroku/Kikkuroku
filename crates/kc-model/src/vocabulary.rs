@@ -106,6 +106,8 @@ pub mod attribute {
 /// Scope values with a protocol meaning, and the built-in client scopes.
 /// Names of the built-in client profiles (Keycloak's global profiles).
 pub mod client_profile {
+    pub const FAPI_2_SECURITY: &str = "fapi-2-security-profile";
+    pub const FAPI_2_MESSAGE_SIGNING: &str = "fapi-2-message-signing";
     pub const FAPI_2_DPOP_SECURITY: &str = "fapi-2-dpop-security-profile";
     pub const FAPI_2_DPOP_MESSAGE_SIGNING: &str = "fapi-2-dpop-message-signing";
     pub const OAUTH_2_1_CONFIDENTIAL: &str = "oauth-2-1-for-confidential-client";
