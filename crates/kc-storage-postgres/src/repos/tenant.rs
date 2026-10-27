@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 
 use async_trait::async_trait;
 use kc_model::{AliasMode, DomainName, EntityKind, Tenant, TenantDomains, TenantId, TenantName};
-use kc_storage::{Page, StorageError, StorageResult, TenantRepository};
+use kc_storage::{Access, Page, StorageError, StorageResult, TenantRepository};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, Query, SelectStatement};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
-use crate::error::{OpResult, Operation};
+use crate::error::OpResult;
 use crate::rows::{affected, decode_error, id, json, parsed, touched, uuid, value};
 use crate::schema::{TenantDomains as Domains, Tenants as Table};
 use crate::sql::{
@@ -153,7 +153,7 @@ impl PgSystemTransaction {
 impl TenantRepository for PgSystemTransaction {
     async fn create(&self, tenant: Tenant) -> StorageResult<Tenant> {
         self.session
-            .write(KIND, Operation::Write, async move |conn| {
+            .write(KIND, Access::Write, async move |conn| {
                 insert(
                     [
                         vec![
@@ -208,7 +208,7 @@ impl TenantRepository for PgSystemTransaction {
 
     async fn update(&self, tenant: Tenant) -> StorageResult<Tenant> {
         self.session
-            .write(KIND, Operation::Write, async move |conn| {
+            .write(KIND, Access::Write, async move |conn| {
                 let result = update(fields(&tenant), with_id(tenant.id))
                     .run(&mut *conn)
                     .await?;
@@ -221,7 +221,7 @@ impl TenantRepository for PgSystemTransaction {
 
     async fn delete(&self, id: TenantId) -> StorageResult<bool> {
         self.session
-            .write(KIND, Operation::Delete, async |conn| {
+            .write(KIND, Access::Delete, async |conn| {
                 Ok(affected(&delete::<Table>(with_id(id)).run(conn).await?))
             })
             .await

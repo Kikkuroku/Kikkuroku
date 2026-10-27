@@ -26,6 +26,9 @@ const STARTED: &str = "/health/started";
 const READY: &str = "/health/ready";
 const DIRECTORY: &str = "directory";
 const DIRECTORY_DOWN: &str = "no answer from the directory";
+const CACHE_ENTRIES: &str = "kc_cache_entries";
+const CACHE_EVICTIONS: &str = "kc_cache_evictions_total";
+const EXPIRED: &str = r#"cause="expired""#;
 
 struct Server {
     public: Router,
@@ -65,11 +68,7 @@ async fn served(config: ServerConfig, extensions: Extensions) -> Server {
     )
     .await
     .unwrap();
-    let metrics = storage
-        .cache
-        .clone()
-        .into_iter()
-        .fold(Metrics::install().unwrap(), Metrics::with_cache);
+    let metrics = Metrics::install().unwrap().sampling(&storage);
     let state = AppState::new(storage.store, config).with_extensions(extensions);
     Server {
         public: app(state.clone()),
@@ -246,6 +245,8 @@ async fn metrics_endpoint_renders_the_prometheus_text_format() {
     );
     assert!(sample(&metrics.body, "kc_cache_hits_total", &[]).is_some());
     assert!(sample(&metrics.body, "kc_cache_misses_total", &[]).is_some());
+    assert!(sample(&metrics.body, CACHE_ENTRIES, &[]).is_some());
+    assert!(sample(&metrics.body, CACHE_EVICTIONS, &[EXPIRED]).is_some());
 }
 
 #[tokio::test]

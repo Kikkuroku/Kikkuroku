@@ -57,7 +57,9 @@ use crate::routes::{cors, login, logout, oidc};
 pub use crate::smtp_tokens::HttpSmtpTokens;
 pub use crate::state::LOG_LISTENER;
 pub use crate::state::{AppState, OidcServices};
-use crate::telemetry::CacheStatistics;
+#[cfg(feature = "postgres")]
+use crate::telemetry::StorageMetrics;
+use crate::telemetry::{CacheStatistics, PoolStatistics};
 use crate::tenancy::TenantResolution;
 
 /// All HTTP routes of the public listener.
@@ -216,6 +218,8 @@ pub struct Storage {
     pub store: Arc<dyn Store>,
     /// Statistics of the cache in front of `store`, when enabled.
     pub cache: Option<Arc<dyn CacheStatistics>>,
+    /// The connections of the backend's pool, when it pools them.
+    pub pool: Option<Arc<dyn PoolStatistics>>,
     /// The cache, when other instances invalidate it; run it with
     /// [`jobs::spawn_invalidations`].
     pub invalidations: Option<Arc<dyn FollowsInvalidations>>,
@@ -226,19 +230,13 @@ impl fmt::Debug for Storage {
         f.debug_struct("Storage")
             .field("store", &self.store)
             .field("cached", &self.cache.is_some())
+            .field("pooled", &self.pool.is_some())
             .field("invalidated", &self.invalidations.is_some())
             .finish()
     }
 }
 
 /// The configured storage backend, migrated and wrapped in the cache when enabled.
-#[cfg_attr(
-    not(feature = "postgres"),
-    expect(
-        clippy::unused_async,
-        reason = "only the postgres backend connects asynchronously"
-    )
-)]
 pub async fn open_storage(
     storage: &StorageConfig,
     cache: Option<CacheConfig>,
@@ -253,12 +251,18 @@ pub async fn open_storage(
         },
         #[cfg(feature = "postgres")]
         StorageConfig::Postgres { url } => {
-            let store = PgStore::connect(url.expose()).await?;
+            let store = PgStore::connect(url.expose())
+                .await?
+                .with_observer(Arc::new(StorageMetrics));
             store.migrate().await?;
             let bus = (invalidation == Some(CacheInvalidation::Postgres)).then(|| {
                 Arc::new(PgInvalidationBus::new(store.pool().clone())) as Arc<dyn InvalidationBus>
             });
-            Ok(cached(store, cache, bus))
+            let pool: Arc<dyn PoolStatistics> = Arc::new(store.clone());
+            Ok(Storage {
+                pool: Some(pool),
+                ..cached(store, cache, bus)
+            })
         }
         #[cfg(not(feature = "postgres"))]
         StorageConfig::Postgres { .. } => Err(StorageError::backend(PostgresDisabled)),
@@ -319,12 +323,14 @@ fn cached<S: Store>(
             Storage {
                 store: cached.clone(),
                 cache: Some(cached),
+                pool: None,
                 invalidations: followed.then_some(invalidations),
             }
         }
         None => Storage {
             store: Arc::new(store),
             cache: None,
+            pool: None,
             invalidations: None,
         },
     }

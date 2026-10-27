@@ -3,23 +3,23 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_model::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantId};
 use kc_storage::{
-    AdminPermissionRepository, AuthenticationFlowRepository, AuthenticationSessionRepository,
-    ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
-    ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
-    FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
-    IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
-    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
-    PolicyRepository, RealmRepository, RequiredActionRepository, RevokedTokenRepository,
-    RoleRepository, SingleUseRepository, StorageError, StorageResult, SystemTransaction,
-    TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
-    UserSessionRepository,
+    Access, AdminPermissionRepository, AuthenticationFlowRepository,
+    AuthenticationSessionRepository, ClientInitialAccessRepository, ClientRepository,
+    ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
+    EventRepository, FederatedIdentityRepository, GroupRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
+    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
+    OrganizationRepository, OutgoingEmailRepository, PolicyRepository, RealmRepository,
+    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    StorageError, StorageResult, SystemTransaction, TenantRepository, TenantTransaction,
+    UserConsentRepository, UserRepository, UserSessionRepository,
 };
 use sea_query::{Condition, SelectStatement};
 use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
-use crate::error::{OpResult, Operation};
+use crate::error::OpResult;
 use crate::rows::{affected, count};
 use crate::schema::Table;
 use crate::session::Session;
@@ -77,7 +77,7 @@ impl PgTenantTransaction {
         entity: EntityKind,
         op: impl AsyncFnOnce(&mut PgConnection) -> OpResult<T>,
     ) -> StorageResult<T> {
-        self.session.write(entity, Operation::Write, op).await
+        self.session.write(entity, Access::Write, op).await
     }
 
     pub(crate) async fn remove<T>(
@@ -85,7 +85,7 @@ impl PgTenantTransaction {
         entity: EntityKind,
         op: impl AsyncFnOnce(&mut PgConnection) -> OpResult<T>,
     ) -> StorageResult<T> {
-        self.session.write(entity, Operation::Delete, op).await
+        self.session.write(entity, Access::Delete, op).await
     }
 
     pub(crate) async fn find_one<T>(

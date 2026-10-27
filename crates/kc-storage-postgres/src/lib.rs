@@ -8,16 +8,20 @@ mod sql;
 mod tx;
 pub mod vocabulary;
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use kc_model::{EntityKind, TenantContext};
-use kc_storage::{StorageError, StorageResult, Store, SystemTransaction, TenantTransaction};
+use kc_storage::{
+    Access, PoolStats, StorageError, StorageObserver, StorageResult, Store, SystemTransaction,
+    TenantTransaction, Unobserved, Work,
+};
 use sea_query::{Condition, ExprTrait, Func, Query, SelectStatement};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::error::Operation;
 use crate::schema::{Function, Tenants};
-use crate::session::Session;
+use crate::session::{Session, timed};
 use crate::sql::{Run, col, has_rows};
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::{setting, transaction};
@@ -41,11 +45,22 @@ fn set_local(name: &str, value: &str) -> SelectStatement {
 #[derive(Debug, Clone)]
 pub struct PgStore {
     pool: PgPool,
+    observer: Arc<dyn StorageObserver>,
 }
 
 impl PgStore {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            observer: Arc::new(Unobserved),
+        }
+    }
+
+    /// The store, reporting the time of every transaction begin, operation and commit to
+    /// `observer`.
+    #[must_use]
+    pub fn with_observer(self, observer: Arc<dyn StorageObserver>) -> Self {
+        Self { observer, ..self }
     }
 
     pub async fn connect(url: &str) -> StorageResult<Self> {
@@ -65,11 +80,16 @@ impl PgStore {
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }
-}
 
-#[async_trait]
-impl Store for PgStore {
-    async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>> {
+    pub fn pool_stats(&self) -> PoolStats {
+        PoolStats {
+            open: self.pool.size(),
+            idle: u32::try_from(self.pool.num_idle()).unwrap_or(u32::MAX),
+            max: self.pool.options().get_max_connections(),
+        }
+    }
+
+    async fn begin_tenant(&self, tenant: TenantContext) -> StorageResult<PgTenantTransaction> {
         let tenant_id = Uuid::from(tenant.tenant_id());
         let mut tx = self
             .pool
@@ -85,22 +105,44 @@ impl Store for PgStore {
             Condition::all().add(col(Tenants::Id).eq(tenant_id)),
         )
         .await
-        .map_err(|failure| failure.into_storage(EntityKind::Tenant, Operation::Read))?
-        .then(|| {
-            Box::new(PgTenantTransaction::new(tenant, Session::new(tx)))
-                as Box<dyn TenantTransaction>
-        })
+        .map_err(|failure| failure.into_storage(EntityKind::Tenant, Access::Read))?
+        .then(|| PgTenantTransaction::new(tenant, self.session(tx)))
         .ok_or_else(|| StorageError::not_found(EntityKind::Tenant, tenant_id))
     }
 
-    async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
+    async fn begin_system_session(&self) -> StorageResult<Session> {
         let mut tx = self.pool.begin().await.map_err(StorageError::backend)?;
         set_local(setting::SYSTEM, setting::ON)
             .run(&mut tx)
             .await
             .map_err(StorageError::backend)?;
-        Ok(Box::new(PgSystemTransaction {
-            session: Session::new(tx),
-        }))
+        Ok(self.session(tx))
+    }
+
+    fn session(&self, tx: Transaction<'static, Postgres>) -> Session {
+        Session::new(tx, Arc::clone(&self.observer))
+    }
+}
+
+#[async_trait]
+impl Store for PgStore {
+    async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>> {
+        timed(
+            self.observer.as_ref(),
+            Work::Begin,
+            self.begin_tenant(tenant),
+        )
+        .await
+        .map(|tx| Box::new(tx) as Box<dyn TenantTransaction>)
+    }
+
+    async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
+        timed(
+            self.observer.as_ref(),
+            Work::Begin,
+            self.begin_system_session(),
+        )
+        .await
+        .map(|session| Box::new(PgSystemTransaction { session }) as Box<dyn SystemTransaction>)
     }
 }

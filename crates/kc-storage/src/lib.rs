@@ -1,4 +1,5 @@
 mod error;
+mod observe;
 mod query;
 mod repository;
 mod store;
@@ -8,6 +9,7 @@ pub mod vocabulary;
 pub mod testkit;
 
 pub use error::{ErrorKind, StorageError, StorageResult};
+pub use observe::{Access, PoolStats, StorageObserver, Unobserved, Work};
 pub use query::{
     AdminEventQuery, BrokerMatch, BrokerSessions, ClientQuery, ComponentParent, ComponentQuery,
     GroupParent, Holding, LoginEventQuery, Page, Position, SessionQuery, UserQuery,

@@ -43,7 +43,8 @@
 `/metrics` is the Prometheus text format (`text/plain; version=0.0.4`). The recorder is
 process-wide (`Metrics::install` installs it once and hands out handles); histogram samples are
 drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the buckets
-0.005 … 10 s of the OpenTelemetry HTTP semantic conventions.
+0.005 … 10 s of the OpenTelemetry HTTP semantic conventions; the storage histograms
+(`kc_storage_*`) use 0.0005 … 5 s, since most statements take less than a millisecond.
 
 | keycloak-rs | Labels | Keycloak |
 |-------------|--------|----------|
@@ -58,6 +59,14 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `kc_purge_duration_seconds` (histogram) | — | — |
 | `kc_outbox_emails_total` | `outcome` = `sent`/`retried`/`given_up` | — (e-mails are sent inside requests) |
 | `kc_cache_hits_total`, `kc_cache_misses_total` | — | `vendor_statistics_hit_times_seconds_count`, `vendor_statistics_miss_times_seconds_count` (per Infinispan cache) |
+| `kc_cache_evictions_total` | `cause` = `size`/`expired` | `vendor_statistics_evictions` (size only) |
+| `kc_cache_entries` (gauge) | — | `vendor_statistics_approximate_entries` |
+| `kc_storage_begin_duration_seconds` (histogram) | — | `agroal_awaiting_count` shows waiting threads instead of the wait |
+| `kc_storage_operation_duration_seconds` (histogram) | `entity`, `operation` = `read`/`write`/`delete` | — (Hibernate statistics are off) |
+| `kc_storage_commit_duration_seconds` (histogram) | — | — |
+| `kc_storage_conflicts_total` | `operation` = `begin`/`read`/`write`/`delete`/`commit` | — |
+| `kc_storage_pool_connections` (gauge) | `state` = `idle`/`in_use` | `agroal_available_count`, `agroal_active_count` |
+| `kc_storage_pool_max_connections` (gauge) | — | — (`db-pool-max-size` is configuration) |
 
 Label rules — bounded cardinality, no identifiers:
 
@@ -85,10 +94,30 @@ counted where they answer: token requests per grant (`code_to_token`, `refresh_t
 (unknown tenant or realm) are not events. `kc_tokens_issued_total` counts successful token
 responses only; failures appear as login events with their error.
 
-Cache statistics are the cumulative hit/miss counters of the configuration cache
+Cache statistics are the cumulative counters of the configuration cache
 (`kc_cache::CachedStore::stats`), sampled when `/metrics` is rendered; with the cache disabled
-they are absent. Evictions, entry counts and per-entity breakdowns are not exposed by the cache
-yet. Storage metrics (latency, pool, retries) are still missing.
+they are absent. Evictions count the entries the cache removed on its own: `size` to stay
+within `cache.max_entries`, `expired` after `cache.time_to_live`. Invalidations do not remove
+entries (they move epochs, see m2-cache.md), so they are not evictions; a flush after missed
+invalidations empties the cache and shows in `kc_cache_entries` only. The entry count is
+approximate, as the cache settles removals lazily. Per-entity breakdowns are not exposed.
+
+Storage metrics come from the PostgreSQL backend, which reports every transaction begin,
+repository operation and commit to a `kc_storage::StorageObserver`; the server's
+`StorageMetrics` records them. The memory backend reports nothing.
+
+- `kc_storage_begin_duration_seconds` includes the wait for a pooled connection, so a
+  saturated pool shows up there (Keycloak reports waiting threads, `agroal_awaiting_count`,
+  which sqlx does not expose).
+- `kc_storage_operation_duration_seconds` times each repository operation, its savepoint
+  included for writes, by entity kind (`user`, `client scope`, …) and access. Rollbacks and
+  transactions dropped without a commit are not timed.
+- `kc_storage_conflicts_total` counts work that failed on a concurrent change (serialization
+  failures, deadlocks, lock timeouts, stale versions). The server does not retry them itself:
+  the caller is told to retry (`409` from the admin API, `503` elsewhere), so this counts the
+  retries asked for.
+- Pool gauges are sampled when `/metrics` is rendered: idle and in-use connections and the
+  pool's maximum.
 
 ## Tracing
 
