@@ -6,9 +6,9 @@ use kc_model::authz::{
 };
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
-    AdminRoleMapping, Alias, Attributes, ClientIdentifier, DomainName, GroupName, Locale,
-    LoginVisibility, MapperName, PermissionName, PolicyName, ProvidedSecret, RoleName, ScopeName,
-    Secret, SecretHash, StringMap, SyncMode, Username,
+    AdminRoleMapping, Alias, Attributes, CertificateIdentity, ClientIdentifier, DomainName,
+    GroupName, Locale, LoginVisibility, MapperName, PermissionName, PolicyName, ProvidedSecret,
+    RoleName, ScopeName, Secret, SecretHash, StringMap, SyncMode, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -242,6 +242,15 @@ pub enum ClientAuthenticationDocument {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jwks: Option<Value>,
     },
+    TlsClientAuth {
+        identity: CertificateIdentity,
+    },
+    SelfSignedTlsClientAuth {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks_uri: Option<Url>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks: Option<Value>,
+    },
 }
 
 /// A client secret: at least 32 characters in plain text, or `{"hash"}` as exported.
@@ -273,6 +282,12 @@ impl ClientAuthenticationDocument {
             },
             Self::PrivateKeyJwt { jwks_uri, jwks } => {
                 ClientAuthenticationRepresentation::PrivateKeyJwt { jwks_uri, jwks }
+            }
+            Self::TlsClientAuth { identity } => {
+                ClientAuthenticationRepresentation::TlsClientAuth { identity }
+            }
+            Self::SelfSignedTlsClientAuth { jwks_uri, jwks } => {
+                ClientAuthenticationRepresentation::SelfSignedTlsClientAuth { jwks_uri, jwks }
             }
         }
     }

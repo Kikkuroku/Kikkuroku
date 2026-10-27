@@ -20,9 +20,10 @@ const PROOF_LIFETIME: TimeDelta = TimeDelta::seconds(10);
 /// How far the client's clock may differ from this server's.
 const CLOCK_SKEW: TimeDelta = TimeDelta::seconds(15);
 
-/// The key a token is bound to (`cnf`, RFC 9449 section 6.1): its JWK SHA-256 thumbprint.
+/// The key a DPoP proof shows the client holds: its JWK SHA-256 thumbprint (RFC 9449
+/// section 6.1).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Confirmation {
+pub struct DpopKey {
     pub jkt: String,
 }
 
@@ -45,7 +46,7 @@ struct ProofClaims {
 
 /// A proof whose signature and claims check out, before its `jti` is used up.
 struct Checked {
-    confirmation: Confirmation,
+    confirmation: DpopKey,
     jti: String,
     htu: String,
     issued_at: Timestamp,
@@ -60,7 +61,7 @@ pub async fn verify_proof(
     target: ProofTarget<'_>,
     access_token: Option<&str>,
     now: Timestamp,
-) -> OAuthResult<Confirmation> {
+) -> OAuthResult<DpopKey> {
     let proof = checked(raw, target, access_token, now)?;
     let key = fingerprint([proof.htu.as_str(), proof.jti.as_str()].concat().as_bytes());
     let entry = SingleUseEntry::new(
@@ -108,7 +109,7 @@ fn checked(
         return Err(refused(TOKEN_HASH));
     }
     Ok(Checked {
-        confirmation: Confirmation {
+        confirmation: DpopKey {
             jkt: jwk.thumbprint(),
         },
         jti: claims.jti,

@@ -1,4 +1,4 @@
-//! JOSE, PHC and `otpauth` names used by this crate.
+//! JOSE, PHC, X.509 and `otpauth` names used by this crate.
 
 /// JWK members and values (RFC 7517, RFC 7518, RFC 8037).
 pub(crate) mod jwk {
@@ -36,6 +36,58 @@ pub(crate) mod pem {
     pub(crate) const END: &str = "END ";
     /// The label of PKCS #8 private keys.
     pub(crate) const PRIVATE_KEY: &str = "PRIVATE KEY";
+    /// The label of X.509 certificates.
+    pub(crate) const CERTIFICATE: &str = "CERTIFICATE";
+    /// Base64 characters per line when encoding.
+    pub(crate) const LINE_LEN: usize = 64;
+    pub(crate) const LINE_BREAK: &str = "\n";
+}
+
+/// Distinguished names (RFC 4514).
+pub(crate) mod dn {
+    pub(crate) const COMMON_NAME: &str = "2.5.4.3";
+    pub(crate) const EMAIL_ADDRESS: &str = "1.2.840.113549.1.9.1";
+
+    /// Attribute type keywords and their OIDs: RFC 4514 section 3, the attributes of EV
+    /// certificates and PKCS #9 `emailAddress`. Other types are written as dotted OIDs.
+    pub(crate) const KEYWORDS: [(&str, &str); 13] = [
+        ("CN", COMMON_NAME),
+        ("L", "2.5.4.7"),
+        ("ST", "2.5.4.8"),
+        ("O", "2.5.4.10"),
+        ("OU", "2.5.4.11"),
+        ("C", "2.5.4.6"),
+        ("STREET", "2.5.4.9"),
+        ("DC", "0.9.2342.19200300.100.1.25"),
+        ("UID", "0.9.2342.19200300.100.1.1"),
+        ("SERIALNUMBER", "2.5.4.5"),
+        ("BUSINESSCATEGORY", "2.5.4.15"),
+        ("JURISDICTIONCOUNTRYNAME", "1.3.6.1.4.1.311.60.2.1.3"),
+        ("EMAILADDRESS", EMAIL_ADDRESS),
+    ];
+    /// Further keywords accepted when parsing.
+    pub(crate) const ALIASES: [(&str, &str); 1] = [("E", EMAIL_ADDRESS)];
+
+    /// Between relative distinguished names ...
+    pub(crate) const RDN_SEPARATOR: char = ',';
+    /// ... between the attributes of a multi-valued one ...
+    pub(crate) const ATTRIBUTE_SEPARATOR: char = '+';
+    /// ... and between an attribute's type and value.
+    pub(crate) const TYPE_SEPARATOR: char = '=';
+    /// Between the arcs of a dotted OID.
+    pub(crate) const OID_SEPARATOR: char = '.';
+    pub(crate) const ESCAPE: char = '\\';
+    /// Starts a value given as the hex of its BER encoding.
+    pub(crate) const ENCODED_VALUE: char = '#';
+    /// Escaped wherever they occur in a value.
+    pub(crate) const SPECIAL: [char; 7] = ['"', '+', ',', ';', '<', '>', '\\'];
+    /// Escaped at the start and the end of a value, and allowed around separators.
+    pub(crate) const SPACE: char = ' ';
+    /// Escaped at the start of a value.
+    pub(crate) const LEADING_SPECIAL: [char; 2] = [SPACE, ENCODED_VALUE];
+    /// Escaped as hex anywhere.
+    pub(crate) const NULL: char = '\0';
+    pub(crate) const ESCAPED_NULL: &str = "\\00";
 }
 
 /// JWS header parameters and serialization (RFC 7515).

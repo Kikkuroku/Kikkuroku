@@ -27,16 +27,46 @@ pub fn from_base64(text: &str) -> CryptoResult<Vec<u8>> {
 }
 
 /// The DER of the PKCS #8 private key `pem` encodes (RFC 7468 section 10), whitespace in its
-/// base64 ignored.
+/// base64 and text around the block ignored.
 pub fn pkcs8_from_pem(pem: &str) -> CryptoResult<Vec<u8>> {
-    let begin = [pem::BOUNDARY, pem::BEGIN, pem::PRIVATE_KEY, pem::BOUNDARY].concat();
-    let end = [pem::BOUNDARY, pem::END, pem::PRIVATE_KEY, pem::BOUNDARY].concat();
-    let body = pem
-        .trim()
-        .strip_prefix(begin.as_str())
-        .and_then(|rest| rest.strip_suffix(end.as_str()))
-        .ok_or_else(|| CryptoError::malformed("not a PEM private key"))?;
-    from_base64(&body.split_whitespace().collect::<String>())
+    pem_blocks(pem, pem::PRIVATE_KEY).and_then(|blocks| {
+        <[Vec<u8>; 1]>::try_from(blocks)
+            .map(|[der]| der)
+            .map_err(|_| CryptoError::malformed("not a PEM private key"))
+    })
+}
+
+/// The DER of every `label` block in `text` (RFC 7468), in order. Whitespace in the base64 and
+/// text around the blocks is ignored.
+pub(crate) fn pem_blocks(text: &str, label: &str) -> CryptoResult<Vec<Vec<u8>>> {
+    let end = pem_boundary(pem::END, label);
+    text.split(pem_boundary(pem::BEGIN, label).as_str())
+        .skip(1)
+        .map(|block| {
+            block
+                .split_once(end.as_str())
+                .ok_or_else(|| CryptoError::malformed("a PEM block lacks its end line"))
+                .and_then(|(body, _)| from_base64(&body.split_whitespace().collect::<String>()))
+        })
+        .collect()
+}
+
+/// `der` as a PEM block labelled `label` (RFC 7468), ending with a line break.
+pub(crate) fn to_pem(label: &str, der: &[u8]) -> String {
+    let encoded: Vec<char> = base64(der).chars().collect();
+    let lines = encoded
+        .chunks(pem::LINE_LEN)
+        .map(|line| line.iter().collect::<String>());
+    [pem_boundary(pem::BEGIN, label)]
+        .into_iter()
+        .chain(lines)
+        .chain([pem_boundary(pem::END, label)])
+        .map(|line| line + pem::LINE_BREAK)
+        .collect()
+}
+
+fn pem_boundary(kind: &str, label: &str) -> String {
+    [pem::BOUNDARY, kind, label, pem::BOUNDARY].concat()
 }
 
 pub fn base32(bytes: &[u8]) -> String {

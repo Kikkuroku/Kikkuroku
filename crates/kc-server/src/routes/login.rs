@@ -17,6 +17,7 @@ use kc_authn::{Form, Message, Page as FlowPage, Widget};
 use kc_broker::endpoint_url;
 use kc_broker::vocabulary::path as broker_path;
 use kc_core::Dispatch;
+use kc_crypto::x509::{Certificate, KeyPurpose};
 use kc_crypto::{KeyRing, random_token};
 use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::{field as login_field, link};
@@ -37,6 +38,7 @@ use super::cookies::{BrowserCookies, CookieScope};
 use super::cors::with_headers;
 use super::locale::negotiate_locale;
 use super::{csp, mail};
+use crate::client_certificates::ClientCertificates;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{
@@ -60,6 +62,8 @@ pub(super) struct Site {
     cookies: CookieScope,
     ip_address: Option<IpAddr>,
     user_agent: Option<UserAgent>,
+    /// The browser's TLS client certificate, chaining to the server's trust anchors if any.
+    client_certificate: Option<Certificate>,
 }
 
 impl Site {
@@ -71,15 +75,29 @@ impl Site {
             .await?;
         let issuer = state.issuer(&request.tenant, &request.realm);
         let own_host = state.config().tenancy.resolution.own_host(&request.tenant);
+        let now = Utc::now();
+        let trust = state
+            .oidc()
+            .client_certificates
+            .as_deref()
+            .and_then(ClientCertificates::trust);
+        let client_certificate = request
+            .client_certificate
+            .as_ref()
+            .filter(|chain| {
+                trust.is_none_or(|trust| trust.verify(chain, now, KeyPurpose::ClientAuth).is_ok())
+            })
+            .map(|chain| chain.leaf().clone());
         Ok(Self {
             cookies: CookieScope::of(&issuer, own_host, &request.realm.name),
             issuer,
             keys,
-            now: Utc::now(),
+            now,
             realm: request.realm.clone(),
             picked: None,
             ip_address: request.ip_address,
             user_agent: request.user_agent.clone(),
+            client_certificate,
         })
     }
 
@@ -112,6 +130,7 @@ impl Site {
             identity: cookies.identity.as_deref(),
             restart: cookies.restart.as_deref(),
             locale: self.picked.as_ref(),
+            client_certificate: self.client_certificate.as_ref(),
         }
     }
 

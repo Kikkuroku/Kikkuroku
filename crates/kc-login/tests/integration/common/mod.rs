@@ -244,6 +244,7 @@ impl Fixture {
             identity: jar.identity.as_deref(),
             restart: jar.restart.as_deref(),
             locale: jar.locale.as_ref(),
+            client_certificate: None,
         })
         .await;
         tx.commit().await.unwrap();
@@ -365,6 +366,7 @@ impl Fixture {
                     },
                     registry: &registry,
                     dpop: None,
+                    certificate: None,
                 },
                 &params,
             )

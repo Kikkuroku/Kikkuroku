@@ -23,8 +23,9 @@ Decisions:
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
   happens at the edge, the realm blueprint stays pure.
 
-Not done yet: encryption of key material at rest (envelope encryption / KMS), X.509
-certificates (`x5c`), JWE, key import.
+Not done yet: encryption of key material at rest (envelope encryption / KMS), JWE, key import,
+certificates for realm keys (Keycloak publishes a self-signed certificate as `x5c` for each RSA
+realm key). X.509 certificates themselves arrived with M17, see below.
 
 ## Password rehashing
 
@@ -58,3 +59,48 @@ credential never signs anyone in and is not listed by the admin API.
 password adds `update-password` to the user's required actions. The validate-only admin endpoint
 checks the static rules only, so it cannot be used to test guesses against previous passwords.
 
+## X.509 certificates (M17)
+
+`kc_crypto::x509` reads certificates and validates chains, the groundwork for mutual TLS
+(RFC 8705) and the X.509 user authenticator.
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `X509Certificate` from `CertificateFactory`, `PemUtils.decodeCertificate` | `Certificate::from_der` / `from_pem` / `from_base64` (the `x5c` and RFC 9440 `Client-Cert` encoding): parsed once into owned fields, trailing bytes refused; `CertificateChain::from_pem` and `TrustAnchors::from_pem` read bundles, ignoring text around the blocks |
+| `getSubjectX500Principal().getName(RFC2253, CUSTOM_OIDS)`, `CertificateValidator.checkSubjectDNExact` | `DistinguishedName`: `Display` and `FromStr` in RFC 4514 syntax with the keywords `CN`, `L`, `ST`, `O`, `OU`, `C`, `STREET`, `DC`, `UID` and Keycloak's extra ones `SERIALNUMBER`, `BUSINESSCATEGORY`, `JURISDICTIONCOUNTRYNAME`, `EMAILADDRESS` (`E` is accepted when parsing); other types as dotted OIDs. Equality is structural: types by OID, values exactly, multi-valued RDNs as sets. `common_name()`, `email_address()` |
+| `getSubjectAlternativeNames()` | `alt_names()`: `SubjectAltName::{Dns, Uri, Email, Ip}`, the kinds RFC 8705 matches by; `otherName` (UPN), `directoryName` and `registeredID` are skipped |
+| `getNotBefore` / `getNotAfter`, `checkValidity()` (clock) | `Validity` with `contains(at)`; no clock is read anywhere |
+| `getBasicConstraints()` (`-1` or the path length) | `BasicConstraints::{EndEntity, Authority { max_path_length }}` |
+| `getPublicKey()` | `public_jwk()` for RSA, EC P-256/P-384/P-521 and Ed25519 keys (`UnsupportedKey` otherwise); `Certificate` implements `VerificationKey` |
+| SHA-256 thumbprint (X.509 authenticator mapping, `cnf.x5t#S256`) | `CertificateThumbprint`: base64url of the SHA-256 of the DER; `FromStr` accepts exactly one SHA-256 digest |
+| `CertificateValidator.verifyCertificateTrust`: PKIX `CertPathBuilder` over the truststore's roots and intermediates plus the presented chain | `TrustAnchors::verify(chain, at, purpose)` on `rustls-webpki`: the chain's intermediates in any order, every trusted certificate an anchor (no separate set of trusted intermediates), the time passed in. Returns the `TrustedPath` with the anchor, for `validateCASubjectDN` checks |
+| `validateTimestamps` | part of `verify`, for every certificate on the path |
+| `validateExtendedKeyUsage` | `KeyPurpose::ClientAuth`: every certificate on the path with an extended key usage extension lists `id-kp-clientAuth`; `KeyPurpose::Any` skips the check |
+| JWK `x5c` (`String[]`, not checked) | `Jwk::x5c: Option<CertificateChain>`: parsed when the JWK is, and its first certificate must hold the JWK's key (RFC 7517 section 4.7), also for `with_x5c`. A broken `x5c` fails the whole JWK set, as an unknown `kty` already does |
+
+Decisions:
+
+- **Crates.** `x509-parser` reads certificates (pure Rust, no crypto features; it was already in
+  the lockfile through `rcgen`). `rustls-webpki`, already used for WebAuthn attestation, builds
+  and checks paths with the `aws-lc-rs` backend. No OpenSSL.
+- **Path validation follows `rustls-webpki`.** v3 certificates on the path (v1 certificates only
+  as anchors), at most six intermediates, RSA PKCS #1 v1.5 and PSS with SHA-2 and at least
+  2048 bits, ECDSA P-256/P-384/P-521 and Ed25519; SHA-1 and MD5 signatures are refused. Name
+  constraints are enforced, unknown critical extensions refused. Beyond RFC 5280's path
+  validation, the path length constraint of the anchor itself is applied (as RFC 5937 allows);
+  the anchor's validity is not checked, as in RFC 5280.
+- **Self-signed certificates** are trusted by thumbprint: a leaf equal to a trusted certificate
+  stands for itself and only its validity is checked (no extended key usage check). This is the
+  basis for `self_signed_tls_client_auth` (RFC 8705 section 2.2), which Keycloak lacks.
+- **Errors** are opaque `X509Error`s with `kind()`: `Malformed`, `UnsupportedKey`,
+  `KeyMismatch`, `Expired`, `NotYetValid`, `UntrustedIssuer`, `InvalidSignature`,
+  `ConstraintViolated`, `PurposeNotAllowed`.
+- **Name values.** UTF8String, PrintableString, IA5String and NumericString values are text;
+  any other encoding (BMPString, TeletexString, non-string values) is kept as `#` and the hex
+  of its DER, where Java decodes some of them, such as BMPString, to text.
+- **PEM.** Text around encapsulation boundaries is ignored (RFC 7468 section 2), now also by
+  `pkcs8_from_pem`.
+
+Not done yet: key usage bits, certificate policies and revocation (CRL, OCSP) of Keycloak's
+`CertificateValidator`; they come with the X.509 authenticator and mutual TLS, revocation
+sources as ports for their I/O.

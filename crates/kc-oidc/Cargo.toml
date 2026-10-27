@@ -25,6 +25,7 @@ uuid.workspace = true
 data-encoding.workspace = true
 kc-storage-memory.workspace = true
 proptest.workspace = true
+rcgen.workspace = true
 tokio.workspace = true
 
 [lints]

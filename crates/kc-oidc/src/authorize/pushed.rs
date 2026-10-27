@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::object::{RequestObjectContext, unpacked};
 use super::request::{AuthorizeError, validate};
 use crate::client_policy::{PolicyEvent, enforce};
-use crate::dpop::Confirmation;
+use crate::dpop::DpopKey;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
 use crate::single_use;
@@ -30,7 +30,7 @@ pub async fn push(
     realm: &Realm,
     client: &Client,
     params: &Params,
-    dpop: Option<&Confirmation>,
+    dpop: Option<&DpopKey>,
     objects: &RequestObjectContext<'_>,
 ) -> OAuthResult<PushedRequest> {
     if params.get(param::REQUEST_URI).is_some() {

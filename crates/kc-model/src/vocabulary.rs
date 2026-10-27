@@ -294,6 +294,8 @@ pub mod authenticator {
     pub const IDP_AUTO_LINK: &str = "idp-auto-link";
     pub const IDP_CONFIRM_LINK: &str = "idp-confirm-link";
     pub const IDP_EMAIL_VERIFICATION: &str = "idp-email-verification";
+    /// Signs the user in with the browser's TLS client certificate.
+    pub const X509_USERNAME: &str = "auth-x509-client-username-form";
 
     /// Configuration keys of authenticators.
     pub mod config {
@@ -330,6 +332,18 @@ pub mod authenticator {
         pub const HUMAN_CHECK: &str = "human_check";
         /// `conditional-level-of-authentication`: the level its sub-flow authenticates at.
         pub const LEVEL: &str = "level";
+        /// `auth-x509-client-username-form`: which part of the certificate names the user,
+        /// one of the [`x509_mapping`](super::x509_mapping) values.
+        pub const MAPPING_SOURCE: &str = "mapping_source";
+        /// `auth-x509-client-username-form`: how that name finds the user, one of the
+        /// [`x509_lookup`](super::x509_lookup) values.
+        pub const USER_LOOKUP: &str = "user_lookup";
+        /// `auth-x509-client-username-form`: the attribute holding the name, for the
+        /// `attribute` lookup.
+        pub const USER_ATTRIBUTE: &str = "user_attribute";
+        /// `auth-x509-client-username-form`: whether the user confirms signing in with the
+        /// certificate (`true` by default).
+        pub const CONFIRM: &str = "confirm";
         /// `conditional-level-of-authentication`: seconds the level stays valid for later
         /// logins; `0` counts it for the current login only.
         pub const MAX_AGE: &str = "max_age";
@@ -375,6 +389,22 @@ pub mod authenticator {
     }
 
     /// Values of [`config::CHECK_RESULT`].
+    /// Parts of a certificate that name the user.
+    pub mod x509_mapping {
+        pub const SUBJECT_EMAIL: &str = "subject_email";
+        pub const SUBJECT_COMMON_NAME: &str = "subject_common_name";
+        pub const SAN_EMAIL: &str = "san_email";
+        pub const SUBJECT_DN: &str = "subject_dn";
+        pub const SERIAL_NUMBER: &str = "serial_number";
+        pub const THUMBPRINT: &str = "thumbprint";
+    }
+
+    /// Ways a certificate's name finds the user.
+    pub mod x509_lookup {
+        pub const USERNAME_OR_EMAIL: &str = "username_or_email";
+        pub const ATTRIBUTE: &str = "attribute";
+    }
+
     pub mod check_result {
         pub const EXECUTED: &str = "executed";
         pub const NOT_EXECUTED: &str = "not-executed";

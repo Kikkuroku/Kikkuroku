@@ -48,6 +48,7 @@ impl Grant for ClientCredentialsGrant {
             &OrganizationSelection::Unrestricted,
         )
         .await?;
+        let confirmation = ctx.confirmation();
         let access = ctx.issuer.access_token(&Issuance {
             realm: ctx.realm,
             subject: &subject,
@@ -56,7 +57,7 @@ impl Grant for ClientCredentialsGrant {
             mappers: &mappers,
             registry: ctx.registry,
             requested_audience: None,
-            confirmation: ctx.dpop,
+            confirmation: confirmation.as_ref(),
             actor: None,
         })?;
         Ok(ctx.issuer.response(access, None, None))

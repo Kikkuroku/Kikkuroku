@@ -196,6 +196,12 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
                 .map(|required| required.to_string()),
         ),
         (
+            attribute::CERTIFICATE_BOUND_ACCESS_TOKENS,
+            oidc[client::REQUIRE_CERTIFICATE_BINDING]
+                .as_bool()
+                .map(|required| required.to_string()),
+        ),
+        (
             attribute::REQUEST_OBJECT_REQUIRED,
             oidc[client::REQUEST_OBJECTS][client::REQUIRED]
                 .as_bool()
@@ -391,6 +397,9 @@ impl KcClient {
         let require_dpop = self
             .attribute(attribute::DPOP_BOUND_ACCESS_TOKENS)
             .map(|value| Value::Bool(value == attribute::TRUE));
+        let require_certificate_binding = self
+            .attribute(attribute::CERTIFICATE_BOUND_ACCESS_TOKENS)
+            .map(|value| Value::Bool(value == attribute::TRUE));
         let request_objects = self.request_objects_onto(&oidc[client::REQUEST_OBJECTS]);
         let ciba = self.ciba_onto(&oidc[client::CIBA]);
         let response_algorithm = self
@@ -402,6 +411,10 @@ impl KcClient {
                 (client::GRANT_TYPES, Some(json!(grants))),
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (client::REQUIRE_DPOP, require_dpop),
+                (
+                    client::REQUIRE_CERTIFICATE_BINDING,
+                    require_certificate_binding,
+                ),
                 (client::REQUEST_OBJECTS, request_objects),
                 (client::CIBA, ciba),
                 (client::AUTHORIZATION_RESPONSE_ALGORITHM, response_algorithm),

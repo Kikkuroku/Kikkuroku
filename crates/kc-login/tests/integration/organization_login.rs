@@ -166,6 +166,7 @@ impl Fixture {
             identity: None,
             restart: None,
             locale: None,
+            client_certificate: None,
         })
         .await;
         tx.commit().await.unwrap();

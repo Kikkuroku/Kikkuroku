@@ -28,6 +28,8 @@ pub struct OidcSettings {
     pub require_pkce: bool,
     pub require_par: bool,
     pub require_dpop: bool,
+    #[serde(default)]
+    pub certificate_binding: CertificateBinding,
     pub access_token_format: AccessTokenFormat,
     #[serde(default)]
     pub access_token_profile: AccessTokenProfile,
@@ -78,6 +80,17 @@ pub enum RequestObjectRequirement {
     #[default]
     Optional,
     /// Every authorization request comes as a request object, directly or pushed.
+    Required,
+}
+
+/// Whether the client's tokens are bound to the TLS client certificate of the token request
+/// (RFC 8705 section 3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CertificateBinding {
+    #[default]
+    Disabled,
+    /// Bound; token requests without a certificate are refused.
     Required,
 }
 
@@ -178,6 +191,7 @@ impl Default for OidcSettings {
             require_pkce: true,
             require_par: false,
             require_dpop: false,
+            certificate_binding: CertificateBinding::Disabled,
             access_token_format: AccessTokenFormat::Full,
             access_token_profile: AccessTokenProfile::Standard,
             headless_login: HeadlessLogin::Disabled,

@@ -1,5 +1,6 @@
 mod access;
 pub mod authorize;
+pub mod binding;
 mod claims;
 pub mod client_auth;
 pub mod client_policy;

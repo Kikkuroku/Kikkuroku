@@ -258,6 +258,7 @@ impl Fixture {
             ip_address: None,
             sso: None,
             issuer: Url::parse(ISSUER).unwrap(),
+            client_certificate: None,
         };
         let scopes = requested_scopes(
             tx,

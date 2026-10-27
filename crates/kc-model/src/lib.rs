@@ -51,13 +51,14 @@ pub use authentication_session::{
     RequestedAction, ResponseMode, ResponseSigning, StepStatus,
 };
 pub use client::{
-    AccessTokenFormat, AccessTokenProfile, BackchannelLogout, Client, ClientAuthentication,
-    ClientProtocol, ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings,
-    PostLogoutRedirects, StoredSecret, WebOrigins,
+    AccessTokenFormat, AccessTokenProfile, BackchannelLogout, CertificateIdentity, Client,
+    ClientAuthentication, ClientProtocol, ClientSecret, GrantType, HeadlessLogin, JwksSource,
+    OidcSettings, PostLogoutRedirects, StoredSecret, WebOrigins,
 };
 pub use client::{
-    ClientCiba, ClientRegistration, ExchangedRefreshTokens, ImpersonationExchange,
-    RegistrationAccessToken, RegistrationAuth, RequestObjectRequirement, RequestObjects,
+    CertificateBinding, ClientCiba, ClientRegistration, ExchangedRefreshTokens,
+    ImpersonationExchange, RegistrationAccessToken, RegistrationAuth, RequestObjectRequirement,
+    RequestObjects,
 };
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
