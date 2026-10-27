@@ -1,6 +1,7 @@
 //! Client policies: conditions select clients and requests, the executors of the selected
 //! profiles enforce what the profiles demand.
 
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 use kc_model::realm::{
@@ -9,9 +10,9 @@ use kc_model::realm::{
 };
 use kc_model::{
     AuthorizationRequest, Client, ClientAuthentication, ClientScope, GrantType, Realm,
-    RequestObjectRequirement, ScopeName,
+    RequestObjectRequirement, RoleContainer, RoleName, ScopeName,
 };
-use kc_storage::TenantTransaction;
+use kc_storage::{Page, TenantTransaction};
 use url::{Host, Url};
 
 use crate::error::{OAuthResult, Reason};
@@ -34,6 +35,11 @@ pub enum PolicyEvent<'a> {
         request: &'a AuthorizationRequest,
         pushed: bool,
     },
+    /// An authorization request being pushed (PAR).
+    PushedRequest {
+        client: &'a Client,
+        request: &'a AuthorizationRequest,
+    },
     /// A token request; `dpop` when it proved a DPoP key.
     Token {
         client: &'a Client,
@@ -47,7 +53,16 @@ impl PolicyEvent<'_> {
         match self {
             Self::Configure { client, .. }
             | Self::Authorize { client, .. }
+            | Self::PushedRequest { client, .. }
             | Self::Token { client, .. } => client,
+        }
+    }
+
+    /// The authorization request of an authorization or pushed request.
+    fn authorization_request(&self) -> Option<&AuthorizationRequest> {
+        match self {
+            Self::Authorize { request, .. } | Self::PushedRequest { request, .. } => Some(request),
+            Self::Configure { .. } | Self::Token { .. } => None,
         }
     }
 }
@@ -60,12 +75,12 @@ pub async fn configured(
     client: Client,
     context: UpdaterContext,
 ) -> OAuthResult<Client> {
-    let scopes = scopes_for(tx, realm).await?;
+    let facts = facts(tx, realm, &client).await?;
     let selecting = PolicyEvent::Configure {
         client: &client,
         context,
     };
-    let executors = executors(realm, &selecting, &scopes);
+    let executors = executors(realm, &selecting, &facts);
     let client = executors
         .iter()
         .fold(client, |client, executor| rule(executor).configured(client));
@@ -89,36 +104,64 @@ pub async fn enforce(
     if realm.client_policies.policies.is_empty() {
         return Ok(());
     }
-    let scopes = scopes_for(tx, realm).await?;
-    executors(realm, &event, &scopes)
+    let facts = facts(tx, realm, event.client()).await?;
+    executors(realm, &event, &facts)
         .iter()
         .try_for_each(|executor| rule(executor).check(&event))
         .map_err(|reason| Reason::PolicyViolation(reason).into())
 }
 
-/// The realm's client scopes, when a policy selects by them.
-async fn scopes_for(tx: &dyn TenantTransaction, realm: &Realm) -> OAuthResult<Vec<ClientScope>> {
-    let needed = realm.client_policies.policies.iter().any(|policy| {
-        policy
-            .conditions
+/// What conditions look up besides the event: the realm's client scopes and the names of the
+/// client's own roles, each loaded only when a policy selects by it.
+#[derive(Debug, Default)]
+struct Facts {
+    scopes: Vec<ClientScope>,
+    client_roles: BTreeSet<RoleName>,
+}
+
+async fn facts(tx: &dyn TenantTransaction, realm: &Realm, client: &Client) -> OAuthResult<Facts> {
+    let selects_by = |wanted: fn(&Condition) -> bool| {
+        realm
+            .client_policies
+            .policies
             .iter()
-            .any(|condition| matches!(condition, Condition::ClientScopes { .. }))
-    });
-    if needed {
-        Ok(tx.client_scopes().list(realm.context()).await?)
+            .any(|policy| policy.conditions.iter().any(wanted))
+    };
+    let scopes = if selects_by(|condition| matches!(condition, Condition::ClientScopes { .. })) {
+        tx.client_scopes().list(realm.context()).await?
     } else {
-        Ok(Vec::new())
-    }
+        Vec::new()
+    };
+    let client_roles = if selects_by(|condition| matches!(condition, Condition::ClientRoles { .. }))
+    {
+        tx.roles()
+            .list(
+                realm.context(),
+                RoleContainer::Client(client.id),
+                None,
+                Page::ALL,
+            )
+            .await?
+            .into_iter()
+            .map(|role| role.name)
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
+    Ok(Facts {
+        scopes,
+        client_roles,
+    })
 }
 
 /// The executors of the profiles (the realm's or built-in) of the enabled policies that select
 /// `event`.
-fn executors(realm: &Realm, event: &PolicyEvent<'_>, scopes: &[ClientScope]) -> Vec<Executor> {
+fn executors(realm: &Realm, event: &PolicyEvent<'_>, facts: &Facts) -> Vec<Executor> {
     let settings = &realm.client_policies;
     settings
         .policies
         .iter()
-        .filter(|policy| selects(policy, event, scopes))
+        .filter(|policy| selects(policy, event, facts))
         .flat_map(|policy| &policy.profiles)
         .filter_map(|name| settings.profile(name))
         .flat_map(|profile| profile.executors)
@@ -126,11 +169,11 @@ fn executors(realm: &Realm, event: &PolicyEvent<'_>, scopes: &[ClientScope]) -> 
 }
 
 /// Enabled, no condition votes against, and one votes for.
-fn selects(policy: &ClientPolicy, event: &PolicyEvent<'_>, scopes: &[ClientScope]) -> bool {
+fn selects(policy: &ClientPolicy, event: &PolicyEvent<'_>, facts: &Facts) -> bool {
     let votes: Vec<Vote> = policy
         .conditions
         .iter()
-        .map(|condition| vote(condition, event, scopes))
+        .map(|condition| vote(condition, event, facts))
         .collect();
     policy.state == PolicyState::Enabled
         && !votes.contains(&Vote::Against)
@@ -150,23 +193,33 @@ impl From<bool> for Vote {
     }
 }
 
-fn vote(condition: &Condition, event: &PolicyEvent<'_>, scopes: &[ClientScope]) -> Vote {
+fn vote(condition: &Condition, event: &PolicyEvent<'_>, facts: &Facts) -> Vote {
     let client = event.client();
     match condition {
         Condition::AnyClient => Vote::For,
+        Condition::ClientRoles { roles } => facts
+            .client_roles
+            .iter()
+            .any(|role| roles.contains(role))
+            .into(),
         Condition::ClientAccessType { types } => types.contains(&access_type(client)).into(),
         Condition::GrantType { grant_types } => match event {
             PolicyEvent::Token { grant, .. } => grant_types.contains(grant).into(),
-            PolicyEvent::Configure { .. } | PolicyEvent::Authorize { .. } => Vote::Abstain,
+            PolicyEvent::Configure { .. }
+            | PolicyEvent::Authorize { .. }
+            | PolicyEvent::PushedRequest { .. } => Vote::Abstain,
         },
-        Condition::ClientScopes { scopes: named } => scopes
+        Condition::ClientScopes { scopes: named } => facts
+            .scopes
             .iter()
             .filter(|scope| client.client_scopes.contains_key(&scope.id))
             .any(|scope| named.contains::<ScopeName>(&scope.name))
             .into(),
         Condition::UpdaterContext { contexts } => match event {
             PolicyEvent::Configure { context, .. } => contexts.contains(context).into(),
-            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Vote::Abstain,
+            PolicyEvent::Authorize { .. }
+            | PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Token { .. } => Vote::Abstain,
         },
     }
 }
@@ -202,6 +255,7 @@ fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
         Executor::ConsentRequired { auto_configure } => Box::new(Consent(*auto_configure)),
         Executor::FullScopeDisabled { auto_configure } => Box::new(NoFullScope(*auto_configure)),
         Executor::ConfidentialClient => Box::new(Confidential),
+        Executor::SignedResponses => Box::new(SignedResponses),
         Executor::SigningAlgorithms { allowed, default } => Box::new(Algorithms {
             allowed,
             default: *default,
@@ -248,7 +302,7 @@ impl PolicyExecutor for Pkce {
                 client.is_public() || setting(client, |settings| settings.require_pkce),
                 refusal::PKCE,
             ),
-            PolicyEvent::Authorize { request, .. } => {
+            PolicyEvent::Authorize { request, .. } | PolicyEvent::PushedRequest { request, .. } => {
                 required(request.code_challenge.is_some(), refusal::PKCE)
             }
             PolicyEvent::Token { .. } => Ok(()),
@@ -256,7 +310,7 @@ impl PolicyExecutor for Pkce {
     }
 }
 
-struct Authenticators<'a>(&'a std::collections::BTreeSet<ClientAuthMethod>);
+struct Authenticators<'a>(&'a BTreeSet<ClientAuthMethod>);
 
 impl PolicyExecutor for Authenticators<'_> {
     fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
@@ -288,7 +342,9 @@ impl PolicyExecutor for SecureRedirects {
             PolicyEvent::Configure { client, .. } => client
                 .oidc()
                 .is_none_or(|settings| settings.redirect_uris.iter().all(|uri| self.secure(uri))),
-            PolicyEvent::Authorize { request, .. } => self.secure(&request.redirect_uri),
+            PolicyEvent::Authorize { request, .. } | PolicyEvent::PushedRequest { request, .. } => {
+                self.secure(&request.redirect_uri)
+            }
             PolicyEvent::Token { .. } => true,
         };
         required(secure, refusal::REDIRECT_URIS)
@@ -316,7 +372,7 @@ impl PolicyExecutor for Pushed {
                 refusal::PUSHED,
             ),
             PolicyEvent::Authorize { pushed, .. } => required(*pushed, refusal::PUSHED),
-            PolicyEvent::Token { .. } => Ok(()),
+            PolicyEvent::PushedRequest { .. } | PolicyEvent::Token { .. } => Ok(()),
         }
     }
 }
@@ -342,7 +398,7 @@ impl PolicyExecutor for Dpop {
                 refusal::DPOP,
             ),
             PolicyEvent::Token { dpop, .. } => required(*dpop, refusal::DPOP),
-            PolicyEvent::Authorize { .. } => Ok(()),
+            PolicyEvent::Authorize { .. } | PolicyEvent::PushedRequest { .. } => Ok(()),
         }
     }
 }
@@ -372,7 +428,9 @@ impl PolicyExecutor for Objects {
                 }),
                 refusal::REQUEST_OBJECTS,
             ),
-            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Ok(()),
+            PolicyEvent::Authorize { .. }
+            | PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Token { .. } => Ok(()),
         }
     }
 }
@@ -392,7 +450,9 @@ impl PolicyExecutor for Consent {
             PolicyEvent::Configure { client, .. } => {
                 required(client.consent_required, refusal::CONSENT)
             }
-            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Ok(()),
+            PolicyEvent::Authorize { .. }
+            | PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Token { .. } => Ok(()),
         }
     }
 }
@@ -412,7 +472,9 @@ impl PolicyExecutor for NoFullScope {
             PolicyEvent::Configure { client, .. } => {
                 required(!client.full_scope_allowed, refusal::FULL_SCOPE)
             }
-            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Ok(()),
+            PolicyEvent::Authorize { .. }
+            | PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Token { .. } => Ok(()),
         }
     }
 }
@@ -426,7 +488,7 @@ impl PolicyExecutor for Confidential {
 }
 
 struct Algorithms<'a> {
-    allowed: &'a std::collections::BTreeSet<SignatureAlgorithm>,
+    allowed: &'a BTreeSet<SignatureAlgorithm>,
     default: Option<SignatureAlgorithm>,
 }
 
@@ -463,5 +525,15 @@ impl PolicyExecutor for Algorithms<'_> {
             .all(|algorithm| self.allowed.contains(&algorithm))
         });
         required(allowed, refusal::ALGORITHMS)
+    }
+}
+
+struct SignedResponses;
+
+impl PolicyExecutor for SignedResponses {
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        event.authorization_request().map_or(Ok(()), |request| {
+            required(request.response_jwt.is_some(), refusal::SIGNED_RESPONSES)
+        })
     }
 }

@@ -664,14 +664,16 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       realm-scoped storage, admin API, export/import *(no export/import, like the other setting
       groups)*
 - [ ] Engine: `PolicyCondition`/`PolicyExecutor` traits on typed events (register, update,
-      authorize, PAR, token, refresh, logout) *(register, update, authorize and token done;
-      PAR, refresh and logout as their own events open)*
+      authorize, PAR, token, refresh, logout) *(register, update, authorize, PAR and token
+      done, refreshes as token requests with their grant; logout open)*
 - [ ] Conditions: client access type, roles, scopes, grant type, ACR, updater source, any client
-      *(access type, scopes, grant type, updater context and any client done)*
+      *(access type, client roles, scopes, grant type, updater context and any client done;
+      ACR open)*
 - [ ] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
       algorithms, holder-of-key, DPoP, PAR, consent, full scope disabled, secret rotation
       *(PKCE, client authenticator, redirect URIs, signing algorithms, DPoP, PAR, request
-      objects, consent, full scope disabled and confidential client done)*
+      objects, signed responses, consent, full scope disabled and confidential client done;
+      holder-of-key and secret rotation open)*
 - [ ] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
       *(the DPoP variants `fapi-2-dpop-security-profile` and `fapi-2-dpop-message-signing`,
       `oauth-2-1-for-public-client` and `oauth-2-1-for-confidential-client` without

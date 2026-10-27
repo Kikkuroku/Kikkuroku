@@ -165,6 +165,8 @@ pub mod client_policy {
     pub const CONSENT: &str = "the client policy requires user consent";
     pub const FULL_SCOPE: &str = "the client policy forbids full scope";
     pub const CONFIDENTIAL: &str = "the client policy allows only confidential clients";
+    pub const SIGNED_RESPONSES: &str =
+        "the client policy requires JWT-secured authorization responses";
     pub const ALGORITHMS: &str = "the client policy does not allow the client's signing algorithms";
 }
 
