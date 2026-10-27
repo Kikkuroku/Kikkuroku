@@ -1,5 +1,6 @@
 use kc_core::{FieldError, PolicyViolation};
 use kc_crypto::webauthn::{CreationOptions, RequestOptions};
+use kc_model::realm::InputKind;
 use kc_model::{
     Alias, CredentialId, CredentialKind, Email, FlowStepId, MessageKey, Secret, StringMap, User,
     UserId, UserSessionId,
@@ -334,6 +335,38 @@ pub struct FormField {
     pub required: bool,
     /// What the user submitted last.
     pub value: Option<String>,
+    /// How to ask for the value.
+    pub input: FieldInput,
+    /// The attribute group the field belongs to.
+    pub group: Option<FieldGroup>,
+}
+
+/// How a form asks for a field's value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FieldInput {
+    pub kind: InputKind,
+    pub placeholder: Option<String>,
+    /// Shown above the input.
+    pub helper_text_before: Option<String>,
+    /// Shown below the input.
+    pub helper_text_after: Option<String>,
+    /// The values to choose from, when `kind` offers options.
+    pub options: Vec<FieldOption>,
+}
+
+/// A value a field offers; themes fall back to a text for it, then to the value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldOption {
+    pub value: String,
+    pub label: Option<String>,
+}
+
+/// An attribute group with what themes show above its first field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldGroup {
+    pub name: String,
+    pub header: Option<String>,
+    pub description: Option<String>,
 }
 
 /// What is wrong with a field of a submitted form.

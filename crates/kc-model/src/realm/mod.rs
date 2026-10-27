@@ -39,7 +39,7 @@ pub use self::tokens::{
 };
 pub use self::user_profile::{
     AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, FiniteF64,
-    ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
+    InputHints, InputKind, ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
 };
 pub use self::webauthn::{
     AttestationConveyance, AuthenticatorAttachment, CoseAlgorithm, SignCountRegression,

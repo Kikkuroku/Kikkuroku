@@ -170,6 +170,8 @@ pub mod field {
     /// The group of a user profile attribute.
     pub const ATTRIBUTE_GROUP: &str = "group";
     pub const VALIDATIONS: &str = "validations";
+    /// How forms ask for a user profile attribute.
+    pub const INPUT: &str = "input";
     pub const EMAIL_VERIFIED: &str = "emailVerified";
     pub const REQUIRED_ACTIONS: &str = "requiredActions";
     pub const PARENT_ID: &str = "parentId";
@@ -337,6 +339,7 @@ pub mod violation {
         pub const NO_SERVICE_ACCOUNT: &str = "error-no-service-account";
         pub const NOT_A_REALM_GROUP: &str = "error-not-a-realm-group";
         pub const UNKNOWN_ATTRIBUTE_GROUP: &str = "error-unknown-attribute-group";
+        pub const INPUT_WITHOUT_OPTIONS: &str = "error-input-without-options";
         pub const BELOW_MIN_LENGTH: &str = "error-below-min-length";
         pub const TOO_LONG_LIFESPAN: &str = "error-too-long-lifespan";
         pub const NOT_A_CURSOR: &str = "error-not-a-cursor";
@@ -394,6 +397,8 @@ pub mod violation {
         pub const NO_SERVICE_ACCOUNT: &str = "the client does not use the client credentials grant";
         pub const NOT_A_REALM_GROUP: &str = "not a group of the realm";
         pub const UNKNOWN_ATTRIBUTE_GROUP: &str = "unknown attribute group";
+        pub const INPUT_WITHOUT_OPTIONS: &str =
+            "this input offers the values of an options validation, which is missing";
         pub const BELOW_MIN_LENGTH: &str = "must not be below the minimum length";
         pub const TOO_LONG_LIFESPAN: &str = "exceeds the longest allowed time";
         pub const NOT_A_CURSOR: &str = "not a cursor of this listing";

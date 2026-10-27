@@ -1,6 +1,9 @@
-use kc_authn::{AuthenticatorChoice, CredentialChoice, Message, Page};
+use kc_authn::{
+    AuthenticatorChoice, CredentialChoice, FieldGroup, FieldInput, FieldOption, FormField, Message,
+    Page,
+};
 use kc_crypto::webauthn::{Challenge, CreationOptions, RelyingParty, RequestOptions, UserEntity};
-use kc_model::realm::WebAuthnPolicy;
+use kc_model::realm::{InputKind, WebAuthnPolicy};
 use kc_model::{
     CredentialId, FlowStepId, Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId,
 };
@@ -467,4 +470,133 @@ fn pages_offer_other_ways_and_list_them() {
         r#"name="authenticator" value="{step}">Recovery code</button>"#
     )));
     assert!(listed.contains(TOKEN_FIELD));
+}
+
+const CONTACT: &str = "contact";
+const CONTACT_HEADER: &str = "Contact";
+const CONTACT_DESCRIPTION: &str = "How to reach you";
+const HELP_KEY: &str = "addressHelp";
+const HELP_REFERENCE: &str = "${addressHelp}";
+const HELP_TEXT: &str = "Where letters reach you";
+const PLACEHOLDER: &str = "Street, city";
+const FEMALE: &str = "f";
+const FEMALE_LABEL: &str = "Female";
+const MALE: &str = "m";
+
+fn profile_field(name: &str, input: FieldInput, group: Option<FieldGroup>) -> FormField {
+    FormField {
+        name: name.to_owned(),
+        label: Some(name.to_owned()),
+        required: false,
+        value: None,
+        input,
+        group,
+    }
+}
+
+fn options() -> Vec<FieldOption> {
+    vec![
+        FieldOption {
+            value: FEMALE.to_owned(),
+            label: Some(FEMALE_LABEL.to_owned()),
+        },
+        FieldOption {
+            value: MALE.to_owned(),
+            label: None,
+        },
+    ]
+}
+
+#[test]
+fn profile_fields_render_their_input_kind_options_and_group() {
+    let contact = FieldGroup {
+        name: CONTACT.to_owned(),
+        header: Some(CONTACT_HEADER.to_owned()),
+        description: Some(CONTACT_DESCRIPTION.to_owned()),
+    };
+    let address = profile_field(
+        "address",
+        FieldInput {
+            kind: InputKind::Textarea,
+            placeholder: Some(PLACEHOLDER.to_owned()),
+            helper_text_after: Some(HELP_REFERENCE.to_owned()),
+            ..FieldInput::default()
+        },
+        Some(contact.clone()),
+    );
+    let gender = FormField {
+        value: Some(FEMALE.to_owned()),
+        ..profile_field(
+            "gender",
+            FieldInput {
+                kind: InputKind::Select,
+                options: options(),
+                ..FieldInput::default()
+            },
+            Some(contact),
+        )
+    };
+    let size = profile_field(
+        "size",
+        FieldInput {
+            kind: InputKind::SelectRadioButtons,
+            options: options(),
+            ..FieldInput::default()
+        },
+        None,
+    );
+    let birthday = profile_field(
+        "birthday",
+        FieldInput {
+            kind: InputKind::Date,
+            ..FieldInput::default()
+        },
+        None,
+    );
+    let empty_select = profile_field(
+        "team",
+        FieldInput {
+            kind: InputKind::Select,
+            ..FieldInput::default()
+        },
+        None,
+    );
+    let page = Page::UpdateProfile {
+        attributes: vec![address, gender, size, birthday, empty_select],
+        errors: Vec::new(),
+    };
+    let html = render(
+        View::Flow {
+            page: &page,
+            action: ACTION,
+            token: TOKEN,
+            links: Links::default(),
+        },
+        "en",
+        &StringMap::from([(HELP_KEY.to_owned(), HELP_TEXT.to_owned())]),
+    );
+
+    assert_eq!(
+        html.matches(CONTACT_HEADER).count(),
+        1,
+        "one header per run of the group"
+    );
+    assert!(html.contains(CONTACT_DESCRIPTION));
+    assert!(html.contains(r#"<textarea id="address" name="address" placeholder="Street, city">"#));
+    assert!(
+        html.contains(HELP_TEXT),
+        "references resolve to the realm's texts"
+    );
+    assert!(html.contains(r#"<option value="f" selected>Female</option>"#));
+    assert!(html.contains(r#"<option value="m">m</option>"#));
+    assert!(
+        html.contains(r#"<option value=""></option>"#),
+        "optional selects can stay empty"
+    );
+    assert!(html.contains(r#"type="radio" name="size" value="m""#));
+    assert!(html.contains(r#"name="birthday" type="date""#));
+    assert!(
+        html.contains(r#"name="team" type="text""#),
+        "a select without options asks for text"
+    );
 }

@@ -10,7 +10,9 @@ use crate::json::{
 };
 use crate::native::Native;
 use crate::users::realm_path;
-use crate::vocabulary::profile::{CONFIG_RENAMES, NATIVE_ATTRIBUTE_MEMBERS, POLICIES, VALIDATORS};
+use crate::vocabulary::profile::{
+    CONFIG_RENAMES, INPUT_ANNOTATIONS, INPUT_KINDS, NATIVE_ATTRIBUTE_MEMBERS, POLICIES, VALIDATORS,
+};
 use crate::vocabulary::{SEPARATOR, profile, segment};
 
 pub(crate) fn routes(prefix: &str) -> Router<Router> {
@@ -98,15 +100,35 @@ fn attribute_to_keycloak(attribute: &Value) -> Value {
         .map(|scopes| json!({ profile::SCOPES: scopes }));
     let kept = without(
         members(attribute),
-        &[profile::VALIDATIONS, profile::SELECTOR],
+        &[profile::VALIDATIONS, profile::SELECTOR, profile::INPUT],
     );
+    let annotations = members(&attribute[profile::ANNOTATIONS])
+        .into_iter()
+        .chain(input_to_keycloak(&attribute[profile::INPUT]))
+        .collect();
     with_members(
         Value::Object(kept),
         [
             (profile::VALIDATIONS, Some(Value::Object(validations))),
+            (profile::ANNOTATIONS, Some(Value::Object(annotations))),
             (profile::SELECTOR, selector),
         ],
     )
+}
+
+/// Keycloak's annotations of a native input; text inputs need no `inputType`.
+fn input_to_keycloak(input: &Value) -> Map<String, Value> {
+    let kind = input[profile::KIND]
+        .as_str()
+        .filter(|kind| *kind != profile::TEXT)
+        .and_then(|native| translated(&reversed(&INPUT_KINDS), native));
+    renamed(
+        without(members(input), &[profile::KIND]),
+        &reversed(&INPUT_ANNOTATIONS),
+    )
+    .into_iter()
+    .chain(kind.map(|kind| (profile::INPUT_TYPE.to_owned(), Value::from(kind))))
+    .collect()
 }
 
 /// Keycloak leaves the policy out when unmanaged attributes are disabled.
@@ -157,7 +179,7 @@ fn attribute_to_native(attribute: &Value) -> Value {
         .iter()
         .map(|(name, config)| validation_to_native(name, config))
         .collect();
-    let annotations = stringified(members(&attribute[profile::ANNOTATIONS]));
+    let (input, annotations) = input_to_native(members(&attribute[profile::ANNOTATIONS]));
     let selector = Some(attribute[profile::SELECTOR][profile::SCOPES].clone())
         .filter(|scopes| !scopes.is_null());
     let kept = only(members(attribute), &NATIVE_ATTRIBUTE_MEMBERS);
@@ -165,10 +187,33 @@ fn attribute_to_native(attribute: &Value) -> Value {
         Value::Object(kept),
         [
             (profile::VALIDATIONS, Some(Value::from(validations))),
-            (profile::ANNOTATIONS, Some(Value::Object(annotations))),
+            (profile::INPUT, Some(input)),
+            (
+                profile::ANNOTATIONS,
+                Some(Value::Object(stringified(annotations))),
+            ),
             (profile::SELECTOR, selector),
         ],
     )
+}
+
+/// The native input of Keycloak's input annotations, and the annotations left; an input type
+/// without a native kind stays an annotation.
+fn input_to_native(annotations: Map<String, Value>) -> (Value, Map<String, Value>) {
+    let kind = annotations
+        .get(profile::INPUT_TYPE)
+        .and_then(Value::as_str)
+        .and_then(|keycloak| translated(&INPUT_KINDS, keycloak));
+    let hint_names: Vec<&str> = INPUT_ANNOTATIONS.iter().map(|(name, _)| *name).collect();
+    let input = renamed(only(annotations.clone(), &hint_names), &INPUT_ANNOTATIONS)
+        .into_iter()
+        .chain(kind.map(|kind| (profile::KIND.to_owned(), Value::from(kind))))
+        .collect();
+    let taken: Vec<&str> = hint_names
+        .into_iter()
+        .chain(kind.map(|_| profile::INPUT_TYPE))
+        .collect();
+    (Value::Object(input), without(annotations, &taken))
 }
 
 /// An absent policy means unmanaged attributes are disabled.

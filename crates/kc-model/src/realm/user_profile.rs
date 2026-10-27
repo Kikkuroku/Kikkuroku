@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -81,6 +81,10 @@ pub struct AttributeDefinition {
     /// The attribute only exists when one of these scopes is requested; `None`: always.
     pub selector: Option<BTreeSet<ScopeName>>,
     pub validations: Vec<Validation>,
+    /// How forms ask for the value.
+    #[serde(default)]
+    pub input: InputHints,
+    /// Annotations for themes, which interpret them.
     pub annotations: StringMap,
     pub default_value: Option<String>,
 }
@@ -101,6 +105,7 @@ impl AttributeDefinition {
             permissions: AttributePermissions::default(),
             selector: None,
             validations: Vec::new(),
+            input: InputHints::default(),
             annotations: StringMap::new(),
             default_value: None,
         }
@@ -123,6 +128,53 @@ impl AttributeDefinition {
             validations: self.validations.into_iter().chain(validations).collect(),
             ..self
         }
+    }
+}
+
+/// How forms ask for an attribute's value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InputHints {
+    pub kind: InputKind,
+    pub placeholder: Option<String>,
+    /// Shown above the input.
+    pub helper_text_before: Option<String>,
+    /// Shown below the input.
+    pub helper_text_after: Option<String>,
+    /// Labels of the values the attribute's [`Validation::Options`] allows, by value; values
+    /// without one show as they are.
+    pub option_labels: BTreeMap<String, String>,
+}
+
+/// The kind of input a form shows for an attribute.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputKind {
+    #[default]
+    Text,
+    Textarea,
+    /// One of the attribute's options from a drop-down list.
+    Select,
+    /// One of the attribute's options as radio buttons.
+    SelectRadioButtons,
+    Email,
+    Tel,
+    Url,
+    Number,
+    Range,
+    DateTimeLocal,
+    Date,
+    Month,
+    Week,
+    Time,
+}
+
+impl InputKind {
+    /// Whether the input offers the values of the attribute's [`Validation::Options`].
+    #[must_use]
+    pub const fn offers_options(self) -> bool {
+        matches!(self, Self::Select | Self::SelectRadioButtons)
     }
 }
 

@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::realm::{
     AttributeDefinition, AttributeGroup, AttributePermissions, AttributeRequirement, FiniteF64,
-    ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
+    InputHints, InputKind, ProfileRole, UnmanagedAttributes, UserProfileConfig, Validation,
 };
 use kc_model::validation::{Refusals, Refused, Validated, validated};
 use kc_model::{AttributeName, FieldPath, Invalid, ProviderId, Realm, ScopeName, StringMap};
@@ -47,10 +47,34 @@ pub struct AttributeRepresentation {
     pub selector: Option<BTreeSet<ScopeName>>,
     #[serde(default)]
     pub validations: Vec<ValidationRepresentation>,
+    /// How forms ask for the value.
+    #[serde(default)]
+    pub input: InputRepresentation,
+    /// Annotations for themes, which interpret them.
     #[serde(default)]
     pub annotations: StringMap,
     #[serde(default)]
     pub default_value: Option<String>,
+}
+
+/// How forms ask for an attribute's value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct InputRepresentation {
+    /// `select` and `select_radio_buttons` offer the values of the attribute's `options`
+    /// validation, which they need.
+    pub kind: InputKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    /// Shown above the input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub helper_text_before: Option<String>,
+    /// Shown below the input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub helper_text_after: Option<String>,
+    /// Labels of the values the `options` validation allows, by value.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub option_labels: BTreeMap<String, String>,
 }
 
 /// Required for `roles`, or only when one of `scopes` is requested.
@@ -180,7 +204,8 @@ impl SettingsGroup for UserProfileRepresentation {
 }
 
 impl UserProfileRepresentation {
-    /// Duplicate attributes, groups nobody declared and patterns that do not compile.
+    /// Duplicate attributes, groups nobody declared, patterns that do not compile and inputs
+    /// offering options without an `options` validation.
     fn errors(&self) -> Refusals {
         let groups: BTreeSet<&str> = self
             .groups
@@ -222,10 +247,16 @@ impl UserProfileRepresentation {
                             }
                             _ => None,
                         });
+                let without_options = (attribute.input.kind.offers_options()
+                    && !attribute.validations.iter().any(|validation| {
+                        matches!(validation, ValidationRepresentation::Options { .. })
+                    }))
+                .then(|| Refused::new(at(field::INPUT), Refusal::InputWithoutOptions));
                 duplicate
                     .into_iter()
                     .chain(unknown_group)
                     .chain(bad_patterns)
+                    .chain(without_options)
             })
             .collect()
     }
@@ -248,6 +279,7 @@ impl From<&AttributeDefinition> for AttributeRepresentation {
             permissions: (&attribute.permissions).into(),
             selector: attribute.selector.clone(),
             validations: attribute.validations.iter().map(Into::into).collect(),
+            input: (&attribute.input).into(),
             annotations: attribute.annotations.clone(),
             default_value: attribute.default_value.clone(),
         }
@@ -281,8 +313,33 @@ impl From<AttributeRepresentation> for AttributeDefinition {
             },
             selector: attribute.selector,
             validations: attribute.validations.into_iter().map(Into::into).collect(),
+            input: attribute.input.into(),
             annotations: attribute.annotations,
             default_value: attribute.default_value,
+        }
+    }
+}
+
+impl From<&InputHints> for InputRepresentation {
+    fn from(input: &InputHints) -> Self {
+        Self {
+            kind: input.kind,
+            placeholder: input.placeholder.clone(),
+            helper_text_before: input.helper_text_before.clone(),
+            helper_text_after: input.helper_text_after.clone(),
+            option_labels: input.option_labels.clone(),
+        }
+    }
+}
+
+impl From<InputRepresentation> for InputHints {
+    fn from(input: InputRepresentation) -> Self {
+        Self {
+            kind: input.kind,
+            placeholder: input.placeholder,
+            helper_text_before: input.helper_text_before,
+            helper_text_after: input.helper_text_after,
+            option_labels: input.option_labels,
         }
     }
 }

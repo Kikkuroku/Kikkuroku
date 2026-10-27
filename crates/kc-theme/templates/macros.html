@@ -9,3 +9,17 @@
 {% macro identity_providers(links) %}{% if links.identity_providers %}<section class="identity-providers"><p>{{ msg.identityProviderLoginLabel }}</p><ul>{% for provider in links.identity_providers %}<li><a href="{{ provider.url }}">{{ provider.name }}</a></li>{% endfor %}</ul></section>{% endif %}{% endmacro %}
 {% macro cancel_action(links, action) %}{% if links.cancellable %}<form method="post" action="{{ action }}">{{ form_token() }}<button type="submit" name="cancel-aia" value="true">{{ msg.doCancel }}</button></form>{% endif %}{% endmacro %}
 {% macro human_check(widget) %}<div class="{{ widget.class }}"{% for name, value in widget.data | items %} data-{{ name }}="{{ value }}"{% endfor %}></div><script nonce="{{ nonce }}" src="{{ widget.script }}" async defer></script>{% endmacro %}
+{% macro profile_fields(fields, errors) %}{% for field in fields %}
+{% if field.group %}{% if field.group.header %}<h3>{{ field.group.header }}</h3>{% endif %}{% if field.group.description %}<p>{{ field.group.description }}</p>{% endif %}{% endif %}
+{% if field.control == "radio" %}<fieldset><legend>{{ field.label }}</legend>
+{% if field.helper_before %}<p>{{ field.helper_before }}</p>{% endif %}
+{% for option in field.options %}<label class="choice"><input type="radio" name="{{ field.name }}" value="{{ option.value }}"{% if option.selected %} checked{% endif %}{% if field.required %} required{% endif %}>{{ option.label }}</label>{% endfor %}
+{% if field.helper_after %}<p>{{ field.helper_after }}</p>{% endif %}</fieldset>
+{% else %}<label for="{{ field.name }}">{{ field.label }}</label>
+{% if field.helper_before %}<p id="{{ field.name }}-before">{{ field.helper_before }}</p>{% endif %}
+{% if field.control == "textarea" %}<textarea id="{{ field.name }}" name="{{ field.name }}"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %}{% if field.required %} required{% endif %}>{{ field.value or "" }}</textarea>
+{% elif field.control == "select" %}<select id="{{ field.name }}" name="{{ field.name }}"{% if field.required %} required{% endif %}>{% if not field.required %}<option value=""></option>{% endif %}{% for option in field.options %}<option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>{% endfor %}</select>
+{% else %}<input id="{{ field.name }}" name="{{ field.name }}" type="{{ field.input_type }}" value="{{ field.value or "" }}"{% if field.placeholder %} placeholder="{{ field.placeholder }}"{% endif %}{% if field.autocomplete %} autocomplete="{{ field.autocomplete }}"{% endif %}{% if field.required %} required{% endif %}>
+{% endif %}{% if field.helper_after %}<p>{{ field.helper_after }}</p>{% endif %}{% endif %}
+{{ field_errors(errors, field.name) }}
+{% endfor %}{% endmacro %}
