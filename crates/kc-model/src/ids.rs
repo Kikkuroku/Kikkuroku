@@ -99,6 +99,7 @@ define_ids! {
     RealmKeyId;
     UserSessionId;
     OutgoingEmailId;
+    OutgoingEventId;
     AuthenticationSessionId;
     EventId;
     /// An authorization policy of a realm.

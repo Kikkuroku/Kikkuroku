@@ -1,11 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{AdminEvent, LoginEvent, ProviderId, Realm};
+use kc_model::{AdminEvent, Event, LoginEvent, OutgoingEvent, OutgoingEventId, ProviderId, Realm};
 use kc_storage::{StorageResult, TenantTransaction};
+use tokio::sync::Notify;
+
+use crate::event_sink::EventSink;
 
 /// Receives events after the transaction that produced them committed.
 #[async_trait]
@@ -56,12 +59,15 @@ impl EventListener for LoggingListener {
     }
 }
 
-/// Stores events as the realm configures and hands them to the realm's listeners and to the
-/// listeners of every realm.
+/// Stores events as the realm configures, queues them for the realm's sinks and the sinks of
+/// every realm, and hands them to the realm's listeners and the listeners of every realm.
 #[derive(Clone, Default)]
 pub struct EventPublisher {
     listeners: BTreeMap<ProviderId, Arc<dyn EventListener>>,
     everywhere: Vec<Arc<dyn EventListener>>,
+    sinks: BTreeMap<ProviderId, Arc<dyn EventSink>>,
+    sinks_everywhere: BTreeSet<ProviderId>,
+    queued: Arc<Notify>,
 }
 
 impl EventPublisher {
@@ -79,8 +85,41 @@ impl EventPublisher {
         Self { everywhere, ..self }
     }
 
-    /// Stores `event` within `tx` when the realm stores login events and lets the realm's
-    /// listeners act within `tx`. Send the returned dispatch after `tx` committed.
+    /// A sink realms may name among their listeners.
+    #[must_use]
+    pub fn with_sink(self, id: ProviderId, sink: Arc<dyn EventSink>) -> Self {
+        let sinks = self.sinks.into_iter().chain([(id, sink)]).collect();
+        Self { sinks, ..self }
+    }
+
+    /// A sink of every realm's events, whatever the realm names.
+    #[must_use]
+    pub fn with_sink_everywhere(self, id: ProviderId, sink: Arc<dyn EventSink>) -> Self {
+        let sinks_everywhere = self
+            .sinks_everywhere
+            .iter()
+            .cloned()
+            .chain([id.clone()])
+            .collect();
+        Self {
+            sinks_everywhere,
+            ..self.with_sink(id, sink)
+        }
+    }
+
+    /// The sink of `id`, which events queued for `id` go to.
+    pub fn sink(&self, id: &ProviderId) -> Option<Arc<dyn EventSink>> {
+        self.sinks.get(id).cloned()
+    }
+
+    /// Completes once a dispatch of queued events was sent since the last completion.
+    pub async fn queued(&self) {
+        self.queued.notified().await;
+    }
+
+    /// Stores `event` within `tx` when the realm stores login events, queues it for the
+    /// realm's sinks and lets the realm's listeners act within `tx`. Send the returned dispatch
+    /// after `tx` committed.
     pub async fn record_login(
         &self,
         tx: &dyn TenantTransaction,
@@ -95,10 +134,8 @@ impl EventPublisher {
             .map(Ok)
             .try_for_each(|listener| listener.within(tx, realm, &event))
             .await?;
-        Ok(Dispatch {
-            listeners,
-            event: Event::Login(event),
-        })
+        self.dispatch(tx, realm, listeners, Event::Login(event))
+            .await
     }
 
     /// Like [`EventPublisher::record_login`]; drops the representation unless the realm keeps it.
@@ -120,9 +157,40 @@ impl EventPublisher {
         if realm.events.admin_events.is_some() {
             tx.events().store_admin(event.clone()).await?;
         }
+        self.dispatch(tx, realm, self.listeners_of(realm), Event::Admin(event))
+            .await
+    }
+
+    /// Queues `event` within `tx` for the realm's sinks.
+    async fn dispatch(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        listeners: Vec<Arc<dyn EventListener>>,
+        event: Event,
+    ) -> StorageResult<Dispatch> {
+        let sinks = self.sinks_of(realm);
+        let queued: Vec<OutgoingEvent> = sinks
+            .into_iter()
+            .map(|sink| {
+                OutgoingEvent::new(
+                    OutgoingEventId::generate(),
+                    sink,
+                    event.clone(),
+                    event.time(),
+                )
+            })
+            .collect();
+        stream::iter(queued.iter().cloned())
+            .map(Ok)
+            .try_for_each(
+                |queued| async move { tx.outgoing_events().enqueue(queued).await.map(drop) },
+            )
+            .await?;
         Ok(Dispatch {
-            listeners: self.listeners_of(realm),
-            event: Event::Admin(event),
+            listeners,
+            event,
+            queued: (!queued.is_empty()).then(|| Arc::clone(&self.queued)),
         })
     }
 
@@ -139,6 +207,20 @@ impl EventPublisher {
             .cloned()
             .collect()
     }
+
+    fn sinks_of(&self, realm: &Realm) -> BTreeSet<ProviderId> {
+        self.sinks_everywhere
+            .iter()
+            .chain(
+                realm
+                    .events
+                    .listeners
+                    .iter()
+                    .filter(|id| self.sinks.contains_key(*id)),
+            )
+            .cloned()
+            .collect()
+    }
 }
 
 impl fmt::Debug for EventPublisher {
@@ -146,20 +228,18 @@ impl fmt::Debug for EventPublisher {
         f.debug_struct("EventPublisher")
             .field("listeners", &self.listeners.keys().collect::<Vec<_>>())
             .field("everywhere", &self.everywhere.len())
-            .finish()
+            .field("sinks", &self.sinks.keys().collect::<Vec<_>>())
+            .field("sinks_everywhere", &self.sinks_everywhere)
+            .finish_non_exhaustive()
     }
 }
 
-/// An event waiting to be delivered to listeners.
+/// An event waiting to be delivered to listeners, and to wake the delivery of what it queued.
 #[must_use = "events reach listeners only when sent"]
 pub struct Dispatch {
     listeners: Vec<Arc<dyn EventListener>>,
     event: Event,
-}
-
-enum Event {
-    Login(LoginEvent),
-    Admin(AdminEvent),
+    queued: Option<Arc<Notify>>,
 }
 
 impl Dispatch {
@@ -169,6 +249,9 @@ impl Dispatch {
                 Event::Login(event) => listener.on_login_event(event).await,
                 Event::Admin(event) => listener.on_admin_event(event).await,
             }
+        }
+        if let Some(queued) = self.queued {
+            queued.notify_one();
         }
     }
 }

@@ -22,6 +22,7 @@ mod names;
 mod openapi;
 mod organization;
 mod outgoing_email;
+mod outgoing_event;
 mod protocol_mapper;
 pub mod realm;
 mod required_action;
@@ -65,7 +66,9 @@ pub use credential::{
     MAX_CREDENTIAL_LABEL_CHARS, OtpCredential, OtpMode, WebAuthnCredential,
 };
 pub use error::ValidationError;
-pub use event::{AdminActor, AdminEvent, AdminOperation, AdminResource, EventKind, LoginEvent};
+pub use event::{
+    AdminActor, AdminEvent, AdminOperation, AdminResource, Event, EventKind, LoginEvent,
+};
 pub use group::Group;
 pub use identity_provider::{
     AdminRoleMapping, ClaimCondition, CustomProvider, IdentityProvider, IdentityProviderConfig,
@@ -89,6 +92,7 @@ pub use organization::{
     OrganizationAdmin, OrganizationDomain, OrganizationInvitation, OrganizationMember,
 };
 pub use outgoing_email::OutgoingEmail;
+pub use outgoing_event::OutgoingEvent;
 pub use protocol_mapper::{
     Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,
     GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer, Mapping, MappingReference,

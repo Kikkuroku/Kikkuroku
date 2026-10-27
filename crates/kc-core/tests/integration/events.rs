@@ -1,16 +1,26 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{TimeZone, Utc};
-use kc_core::{EventListener, EventPublisher, default_keys, provision_tenant};
+use kc_core::{
+    EventListener, EventPublisher, EventSink, SinkError, default_keys, provision_tenant,
+};
 use kc_model::realm::{AdminEventStorage, EventSettings, LoginEventStorage};
 use kc_model::{
-    AdminActor, AdminEvent, AdminOperation, AdminResource, EventId, EventKind, LoginEvent, Realm,
-    RealmId, Tenant, TenantId, Timestamp, UserId,
+    AdminActor, AdminEvent, AdminOperation, AdminResource, Event, EventId, EventKind, LoginEvent,
+    Realm, RealmId, Tenant, TenantId, Timestamp, UserId,
 };
 use kc_storage::{AdminEventQuery, LoginEventQuery, Page, Store};
 use kc_storage_memory::MemoryStore;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+const NAMED_SINK: &str = "named";
+const UNNAMED_SINK: &str = "unnamed";
+const GLOBAL_SINK: &str = "global";
+const ALL: usize = 10;
+const WAKE_WITHIN: Duration = Duration::from_secs(5);
 
 fn at() -> Timestamp {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
@@ -39,6 +49,15 @@ impl EventListener for Recorder {
                 event.representation.clone(),
             ))
             .unwrap();
+    }
+}
+
+struct Accepting;
+
+#[async_trait]
+impl EventSink for Accepting {
+    async fn deliver(&self, _: &Event) -> Result<(), SinkError> {
+        Ok(())
     }
 }
 
@@ -209,4 +228,40 @@ async fn listeners_of_every_realm_receive_what_no_listener_is_named_for() {
         received.recv().await,
         Some(Received::Admin(AdminOperation::Create, _))
     ));
+}
+
+#[tokio::test]
+async fn events_are_queued_for_named_sinks_and_sinks_of_every_realm() {
+    let store = MemoryStore::new();
+    let events = EventSettings {
+        listeners: [NAMED_SINK.parse().unwrap()].into(),
+        ..EventSettings::default()
+    };
+    let (tenant, realm) = realm_with(&store, events).await;
+    let publisher = EventPublisher::default()
+        .with_sink(NAMED_SINK.parse().unwrap(), Arc::new(Accepting))
+        .with_sink(UNNAMED_SINK.parse().unwrap(), Arc::new(Accepting))
+        .with_sink_everywhere(GLOBAL_SINK.parse().unwrap(), Arc::new(Accepting));
+
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let event = admin_event(&realm);
+    let dispatch = publisher
+        .record_admin(tx.as_ref(), &realm, event.clone())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    dispatch.send().await;
+    tokio::time::timeout(WAKE_WITHIN, publisher.queued())
+        .await
+        .expect("sending the dispatch wakes the delivery");
+
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let queued = tx.outgoing_events().due(at(), ALL).await.unwrap();
+    let sinks: BTreeSet<&str> = queued.iter().map(|entry| entry.sink.as_str()).collect();
+    assert_eq!(sinks, [GLOBAL_SINK, NAMED_SINK].into());
+    let recorded = Event::Admin(AdminEvent {
+        representation: None,
+        ..event
+    });
+    assert!(queued.iter().all(|entry| entry.event == recorded));
 }

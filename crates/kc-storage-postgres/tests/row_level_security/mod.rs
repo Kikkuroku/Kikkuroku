@@ -11,16 +11,16 @@ use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminPermissionId, AdminResource, AuthenticationFlow,
     AuthenticationFlowId, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
-    ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId, EventId,
-    EventKind, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider, IdentityProviderId,
-    IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute,
-    IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent, LoginFailures,
-    MembershipType, OidcProviderConfig, Organization, OrganizationDomain, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, OutgoingEmail, OutgoingEmailId, PolicyId,
-    ProviderClientAuthentication, Realm, RealmId, RealmKey, RealmKeyId, RequiredAction,
-    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
-    SingleUseEntry, Tenant, TenantDomains, TenantId, Timestamp, User, UserConsent, UserId,
-    UserOrigin, UserSession, UserSessionId,
+    ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId, Event,
+    EventId, EventKind, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider,
+    IdentityProviderId, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
+    IdpClaimToAttribute, IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent,
+    LoginFailures, MembershipType, OidcProviderConfig, Organization, OrganizationDomain,
+    OrganizationId, OrganizationInvitation, OrganizationInvitationId, OutgoingEmail,
+    OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId, ProviderClientAuthentication, Realm,
+    RealmId, RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId,
+    ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains, TenantId,
+    Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -211,6 +211,20 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             MAIL_SUBJECT,
             MAIL_TEXT,
             MAIL_HTML,
+            at(),
+        ))
+        .await
+        .unwrap();
+    tx.outgoing_events()
+        .enqueue(OutgoingEvent::new(
+            OutgoingEventId::generate(),
+            parse(SINK),
+            Event::Login(LoginEvent::new(
+                EventId::generate(),
+                context,
+                EventKind::Login,
+                at(),
+            )),
             at(),
         ))
         .await
@@ -424,6 +438,7 @@ const MAIL_TO: &str = "carol@example.com";
 const MAIL_SUBJECT: &str = "Welcome";
 const MAIL_TEXT: &str = "Welcome, Carol.";
 const MAIL_HTML: &str = "<p>Welcome, Carol.</p>";
+const SINK: &str = "webhook";
 
 const PUBLIC_SCHEMA: &str = "public";
 const MIGRATIONS_TABLE: &str = "_sqlx_migrations";

@@ -52,7 +52,8 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `http_server_request_duration_seconds` (histogram) | `method`, `route`, `status` | `http_server_requests_seconds_sum`/`_bucket` (buckets only with `http-metrics-histograms-enabled`) |
 | `kc_tokens_issued_total` | `grant_type` | — |
 | `kc_login_events_total` | `event`, `error` (+ `tenant_id`, `realm_id`) | `keycloak_user_events_total` (`realm`, `client_id`, `idp`, `event`, `error`) |
-| `kc_webhook_deliveries_total` | `outcome` = `delivered`/`rejected`/`given_up` | — |
+| `kc_event_deliveries_total` | `sink`, `outcome` = `delivered`/`retried`/`given_up` | — (listeners run once, in process) |
+| `kc_event_outbox_lag_seconds` (gauge) | — | — |
 | `kc_admin_events_total` | `operation`, `resource`, `error` (+ `tenant_id`, `realm_id`) | — (admin events are not counted) |
 | `kc_purge_runs_total` | `outcome` = `success`/`failure` | — (scheduled tasks are not measured) |
 | `kc_purge_removed_entries_total` | — | — |
@@ -138,27 +139,75 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   (no `opentelemetry-http` dependency); `outbound::traced` adds it to every outgoing request
   builder, and does nothing without the feature.
 
-## Event listeners
+## Event listeners and sinks
 
-Realms name the listeners that receive their events (`/settings/events`, `listeners`); besides
-the extensions' ones, the server has:
+Realms name what receives their events in `/settings/events` (`listeners`). A name is either a
+listener or a sink. Besides the extensions' ones, the server has:
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `jboss-logging` (on by default) | `log`: one `INFO` line per event through `tracing` (kind, realm, user, client, error; for admin events operation, resource and path). Not named by default |
-| `email` | `email` (m11-email.md) |
-| no webhook listener (extensions such as `keycloak-events`) | `webhook`, when `[event_webhook]` is configured: each event is posted as `{"type": "login"\|"admin", "event": {…}}`, the event as the admin API lists it, signed as [Standard Webhooks](https://www.standardwebhooks.com/) (`webhook-id` = event id, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256 of "id.timestamp.body">`) |
+| `jboss-logging` (on by default) | listener `log`: one `INFO` line per event through `tracing` (kind, realm, user, client, error; for admin events operation, resource and path). Not named by default |
+| `email` | listener `email` (m11-email.md) |
+| no webhook listener (extensions such as `keycloak-events`) | sink `webhook`, when `[event_webhook]` is configured: each event is posted as the payload below, signed as [Standard Webhooks](https://www.standardwebhooks.com/) (`webhook-id` = event id, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256 of "id.timestamp.body">`) |
+
+- **Listeners** (`EventListener`) run in process after the commit, once. A listener that fails
+  or a process that stops loses the event. Keycloak's listeners work the same way.
+- **Sinks** (`kc_core::EventSink`) get events through the event outbox, at least once each.
+  - The publisher queues an `OutgoingEvent` per sink in the transaction that records the event,
+    so nothing is queued for work that rolls back.
+  - Sinks are registered like listeners. `EventPublisher::with_sink` registers one that realms
+    name, and `with_sink_everywhere` one that gets every realm's events. Extensions use
+    `Extensions::with_event_sink` and `with_event_sink_everywhere`.
+  - `deliver(&Event)` makes one attempt. It answers `SinkError::retryable` (worth another
+    attempt) or `SinkError::permanent`.
+  - The event id stays the same across repeats, so receivers can drop duplicates. Order is not
+    kept: deliveries run concurrently and retries come later.
+
+### Payload (version 1)
+
+Sinks that send events on use `event_payload::EventPayload`, JSON in camelCase:
+
+```json
+{"version": 1, "tenantId": "…", "realmId": "…", "type": "login" | "admin", "event": {…}}
+```
+
+`event` is the event as the admin API lists it. Admin events include the `actor` (realm,
+client, user, IP address). `version` (`PAYLOAD_VERSION`) changes only when receivers have to
+adapt.
+
+### Event outbox
+
+- **Storage:** `OutgoingEventRepository` offers `enqueue`, `get`, `due(now, limit)` across the
+  tenant's realms (earliest first), a versioned `update`, `delete` and `oldest`. Entries
+  hold the sink id, the event, `attempts`, `next_attempt_at` and `last_error`. Deleting a realm
+  deletes its entries. In PostgreSQL the table `outgoing_events` is under row-level security,
+  with indexes on `(tenant_id, next_attempt_at, id)` and `(tenant_id, created_at)`.
+- **Job** (`jobs::EventOutboxJob`, started by `serve`): the same claim, settle and back-off as
+  the e-mail outbox (m11-email.md), configured under `[jobs.events]` with the same keys and
+  defaults as `[jobs.outbox]`.
+  - It runs every `interval_secs` and whenever a dispatch that queued events was sent after
+    its commit (`EventPublisher::queued`). Its first round, at startup, delivers what an earlier
+    process left behind. It runs in the background, so a sink that is down never delays
+    startup.
+  - Delivered: the entry is deleted.
+  - Retryable with attempts left: `last_error` is kept and the entry waits for its retry.
+  - Otherwise the entry is deleted with a warning: permanent failures, the last attempt, and
+    sinks the server no longer has. No event is recorded about it, since that event would go
+    to the same sinks.
+- **Metrics:**
+  - `kc_event_deliveries_total{sink, outcome}`;
+  - `kc_event_outbox_lag_seconds`: how long the oldest queued event had waited at the start of
+    the last round, 0 when nothing is queued.
+
+### Webhook sink
 
 - `event_webhook.secret` is a Standard Webhooks secret (`whsec_` and base64, whose bytes are
-  the key) or any other text, whose bytes are the key; a malformed one fails the
-  configuration. `url` must be `https` unless `delivery.allow_http` is set.
-- Deliveries run in the background after the transaction committed, so requests do not wait
-  for the receiver: up to `delivery.attempts` (default 5) with `delivery.timeout_secs` each,
-  retrying unreachable receivers, `429` and server errors after `delivery.backoff_millis`
-  (default 1000) doubling every time. Other answers are final. `kc_webhook_deliveries_total`
-  counts the outcomes (`delivered`, `rejected`, `given_up`).
-- Deliveries are not durable: events still being retried are lost when the instance stops.
-  The event outbox (`EventSink`, at-least-once) is a separate item.
+  the key) or any other text, whose bytes are the key. A malformed one fails the
+  configuration.
+- One attempt per delivery, within `delivery.timeout_secs` (5):
+  - `2xx` is delivered;
+  - an unreachable receiver, `429` or a server error is retryable;
+  - other answers are permanent, and so is an `http` URL without `delivery.allow_http`.
 
 ## Logs
 
@@ -168,4 +217,4 @@ the extensions' ones, the server has:
 | no request id | `X-Request-Id`: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener |
 | secrets masked case by case | `Debug` of types holding secrets prints `***`: `Secret`, `SecretHash` (its algorithm only), OAuth request parameters (`Params`: only non-secret parameters such as `client_id`, `scope`, `redirect_uri` show their values), login forms (`Form`: field names only), signed tokens and token responses, the device authorization's codes, the identity cookie and imported Keycloak password hashes. Each has a test |
 
-Not done yet: storage spans with tenant and realm attributes, the durable event outbox.
+Not done yet: storage spans with tenant and realm attributes, the Kafka sink.

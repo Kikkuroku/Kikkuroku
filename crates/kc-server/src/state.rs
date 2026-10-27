@@ -6,7 +6,7 @@ use kc_broker::{
     Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, with_first_login_steps,
     with_link_action,
 };
-use kc_core::{EventListener, EventPublisher, LoggingListener};
+use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors};
 use kc_login::LoginService;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
@@ -29,10 +29,14 @@ use crate::keys::CachedKeys;
 use crate::provider_http::ProviderHttp;
 use crate::smtp_tokens::HttpSmtpTokens;
 use crate::telemetry::EventCounter;
-use crate::webhook::{WEBHOOK_LISTENER, WebhookListener};
+use crate::webhook::{WEBHOOK_SINK, WebhookSink};
 
 /// The id realms name the logging listener by.
 pub const LOG_LISTENER: &str = "log";
+
+fn built_in_id(id: &str) -> ProviderId {
+    ProviderId::parse(id).expect("built-in listener and sink ids are valid")
+}
 
 /// Realms whose parsed keys are kept in memory.
 const KEY_RING_CAPACITY: u64 = 10_000;
@@ -62,8 +66,8 @@ pub struct OidcServices {
     pub emails: Arc<dyn EmailRenderer>,
     /// Sends them through each realm's mail settings.
     pub senders: Arc<dyn SenderSource>,
-    /// The `webhook` event listener, when configured.
-    pub webhook: Option<Arc<dyn EventListener>>,
+    /// The `webhook` event sink, when configured.
+    pub webhook: Option<Arc<dyn EventSink>>,
 }
 
 impl Default for OidcServices {
@@ -130,7 +134,7 @@ impl OidcServices {
         let webhook = config
             .event_webhook
             .clone()
-            .map(WebhookListener::new)
+            .map(WebhookSink::new)
             .transpose()?;
         let defaults = Self::default();
         let login = LoginService::new(
@@ -142,7 +146,7 @@ impl OidcServices {
             jwks: jwks.map_or(defaults.jwks.clone(), |remote| Arc::new(remote)),
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
             login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
-            webhook: webhook.map(|webhook| Arc::new(webhook) as Arc<dyn EventListener>),
+            webhook: webhook.map(|webhook| Arc::new(webhook) as Arc<dyn EventSink>),
             senders: Arc::new(SmtpSenders {
                 trust,
                 ..smtp_tokens.map_or_else(SmtpSenders::default, |tokens| SmtpSenders {
@@ -192,8 +196,8 @@ impl AppState {
         .wired()
     }
 
-    /// Every event listener realms may name: the built-in `email` listener and the
-    /// extensions' listeners.
+    /// Every event listener and sink realms may name: the built-in `email` and `log`
+    /// listeners, the `webhook` sink when configured, and the extensions' listeners and sinks.
     pub(crate) fn events(&self) -> &EventPublisher {
         &self.events
     }
@@ -202,27 +206,23 @@ impl AppState {
     fn wired(self) -> Self {
         let email = EmailEventListener::new(Arc::clone(&self.oidc.emails), self.outbox.clone());
         let counter = EventCounter::new(self.config.telemetry.clone());
-        let built_in: Vec<(&str, Arc<dyn EventListener>)> = [
-            (EMAIL_LISTENER, Arc::new(email) as Arc<dyn EventListener>),
+        let built_in: [(&str, Arc<dyn EventListener>); 2] = [
+            (EMAIL_LISTENER, Arc::new(email)),
             (LOG_LISTENER, Arc::new(LoggingListener)),
-        ]
-        .into_iter()
-        .chain(
+        ];
+        let with_listeners = built_in.into_iter().fold(
+            EventPublisher::default().with_listener_everywhere(Arc::new(counter)),
+            |events, (id, listener)| events.with_listener(built_in_id(id), listener),
+        );
+        let events = self.extensions.events(
             self.oidc
                 .webhook
                 .clone()
-                .map(|webhook| (WEBHOOK_LISTENER, webhook)),
-        )
-        .collect();
-        let events = self.extensions.events(built_in.into_iter().fold(
-            EventPublisher::default().with_listener_everywhere(Arc::new(counter)),
-            |events, (id, listener)| {
-                events.with_listener(
-                    ProviderId::parse(id).expect("built-in listener ids are valid"),
-                    listener,
-                )
-            },
-        ));
+                .into_iter()
+                .fold(with_listeners, |events, webhook| {
+                    events.with_sink(built_in_id(WEBHOOK_SINK), webhook)
+                }),
+        );
         let oidc = OidcServices {
             login: self.oidc.login.clone().with_events(events.clone()),
             ..OidcServices::clone(&self.oidc)

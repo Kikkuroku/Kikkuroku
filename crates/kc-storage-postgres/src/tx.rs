@@ -9,10 +9,10 @@ use kc_storage::{
     EventRepository, FederatedIdentityRepository, GroupRepository,
     IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
     LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
-    OrganizationRepository, OutgoingEmailRepository, PolicyRepository, RealmRepository,
-    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
-    StorageError, StorageResult, SystemTransaction, TenantRepository, TenantTransaction,
-    UserConsentRepository, UserRepository, UserSessionRepository,
+    OrganizationRepository, OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository,
+    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
+    SingleUseRepository, StorageError, StorageResult, SystemTransaction, TenantRepository,
+    TenantTransaction, UserConsentRepository, UserRepository, UserSessionRepository,
 };
 use sea_query::{Condition, SelectStatement};
 use sqlx::PgConnection;
@@ -267,6 +267,10 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn outgoing_emails(&self) -> &dyn OutgoingEmailRepository {
+        self
+    }
+
+    fn outgoing_events(&self) -> &dyn OutgoingEventRepository {
         self
     }
 

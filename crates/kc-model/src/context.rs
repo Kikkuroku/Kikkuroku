@@ -87,6 +87,7 @@ pub enum EntityKind {
     Policy,
     AdminPermission,
     OutgoingEmail,
+    OutgoingEvent,
 }
 
 impl EntityKind {
@@ -125,6 +126,7 @@ impl EntityKind {
             Self::Policy => "policy",
             Self::AdminPermission => "admin permission",
             Self::OutgoingEmail => "outgoing e-mail",
+            Self::OutgoingEvent => "outgoing event",
         }
     }
 }

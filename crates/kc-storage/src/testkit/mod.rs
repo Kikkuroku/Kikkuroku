@@ -115,6 +115,7 @@ macro_rules! conformance_tests {
             policies,
             admin_permissions,
             outgoing_emails,
+            outgoing_events,
         );
     };
     (@each (async $store:expr); $($test:ident),* $(,)?) => {$(

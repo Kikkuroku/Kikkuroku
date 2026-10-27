@@ -15,7 +15,7 @@ use kc_authn::{
 use kc_broker::{
     Connectors, CustomIdpMapper, IdentityProviderConnector, IdpMappers, Presets, ProviderPreset,
 };
-use kc_core::{EventListener, EventPublisher};
+use kc_core::{EventListener, EventPublisher, EventSink};
 use kc_model::ProviderId;
 use kc_oidc::{CustomMapper, MapperRegistry};
 use serde::de::DeserializeOwned;
@@ -101,6 +101,7 @@ pub struct Extensions {
     connectors: Vec<(ProviderId, Arc<dyn IdentityProviderConnector>)>,
     presets: Vec<(ProviderId, Arc<dyn ProviderPreset>)>,
     listeners: Vec<(ProviderId, Arc<dyn EventListener>)>,
+    sinks: Vec<(ProviderId, Sink)>,
     human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
     authorizer: Option<Arc<dyn AdminAuthorizer>>,
     routes: Vec<(String, MethodRouter<AppState>)>,
@@ -174,6 +175,24 @@ impl Extensions {
     pub fn with_event_listener(self, id: ProviderId, listener: Arc<dyn EventListener>) -> Self {
         Self {
             listeners: with(self.listeners, id, listener),
+            ..self
+        }
+    }
+
+    /// A sink realms queue their events for when they name `id` among their listeners.
+    #[must_use]
+    pub fn with_event_sink(self, id: ProviderId, sink: Arc<dyn EventSink>) -> Self {
+        Self {
+            sinks: with(self.sinks, id, Sink::Named(sink)),
+            ..self
+        }
+    }
+
+    /// A sink every realm queues its events for, whatever the realm names.
+    #[must_use]
+    pub fn with_event_sink_everywhere(self, id: ProviderId, sink: Arc<dyn EventSink>) -> Self {
+        Self {
+            sinks: with(self.sinks, id, Sink::Everywhere(sink)),
             ..self
         }
     }
@@ -284,13 +303,21 @@ impl Extensions {
             })
     }
 
-    /// `base` with the extensions' listeners, which replace those of the same id.
+    /// `base` with the extensions' listeners and sinks, which replace those of the same id.
     pub(crate) fn events(&self, base: EventPublisher) -> EventPublisher {
-        self.listeners
+        let with_listeners = self
+            .listeners
             .iter()
             .cloned()
             .fold(base, |events, (id, listener)| {
                 events.with_listener(id, listener)
+            });
+        self.sinks
+            .iter()
+            .cloned()
+            .fold(with_listeners, |events, (id, sink)| match sink {
+                Sink::Named(sink) => events.with_sink(id, sink),
+                Sink::Everywhere(sink) => events.with_sink_everywhere(id, sink),
             })
     }
 
@@ -314,6 +341,7 @@ impl fmt::Debug for Extensions {
             .field("authenticators", &ids(&self.authenticators))
             .field("presets", &ids(&self.presets))
             .field("listeners", &ids(&self.listeners))
+            .field("sinks", &ids(&self.sinks))
             .field("human_checks", &ids(&self.human_checks))
             .field("health_checks", &ids(&self.health_checks))
             .field(
@@ -326,6 +354,14 @@ impl fmt::Debug for Extensions {
 
 fn ids<T>(entries: &[(ProviderId, T)]) -> Vec<String> {
     entries.iter().map(|(id, _)| id.to_string()).collect()
+}
+
+/// An extension's event sink and the realms it receives events of.
+#[derive(Clone)]
+enum Sink {
+    /// The realms that name it.
+    Named(Arc<dyn EventSink>),
+    Everywhere(Arc<dyn EventSink>),
 }
 
 fn with<T>(entries: Vec<(ProviderId, T)>, id: ProviderId, entry: T) -> Vec<(ProviderId, T)> {
