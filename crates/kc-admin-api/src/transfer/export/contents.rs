@@ -1,18 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::BoxFuture;
+use futures::future::try_join_all;
 use futures::{TryStreamExt, stream};
 use kc_core::Administration;
 use kc_model::authz::{AdminPermission, Grant, Policy, PolicyRule, Targets};
 use kc_model::{
     Alias, AuthenticationFlowId, Client, ClientId, ClientScope, CredentialData, FederatedIdentity,
     GrantType, Group, GroupId, IdentityProvider, IdentityProviderMapper, LocalizedTexts,
-    OrganizationId, Realm, RealmContext, Role, RoleContainer, RoleId, SecretHash, User,
-    UserConsent, UserId, UserOrigin, Username,
+    Organization, OrganizationMember, Realm, RealmContext, Role, RoleContainer, RoleId, SecretHash,
+    User, UserConsent, UserId, UserOrigin, Username,
 };
 use kc_storage::{ClientQuery, Page, StorageResult, TenantTransaction, UserQuery};
 
 use super::{ExportOptions, Secrets, Users};
+use crate::transfer::snapshot::organization_groups;
 
 /// What a realm holds that its document shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,8 +37,9 @@ pub struct Contents {
     pub permissions: Vec<AdminPermission>,
     /// The users policies and permissions name, by id.
     pub usernames: BTreeMap<UserId, Username>,
-    /// The realm's organizations, which permissions may name.
-    pub organizations: BTreeMap<OrganizationId, Alias>,
+    pub organizations: Vec<Organization>,
+    /// The groups of the realm's organizations.
+    pub organization_groups: Vec<Group>,
     /// The realm's flows, which identity providers name.
     pub flows: BTreeMap<AuthenticationFlowId, Alias>,
     pub identity_providers: Vec<IdentityProvider>,
@@ -57,6 +60,7 @@ pub struct UserContents {
     /// Links to the user's accounts at identity providers.
     pub links: Vec<FederatedIdentity>,
     pub consents: Vec<UserConsent>,
+    pub memberships: Vec<OrganizationMember>,
 }
 
 impl Contents {
@@ -122,13 +126,16 @@ impl Contents {
             .try_filter_map(|user| async move { Ok(user) })
             .try_collect()
             .await?;
-        let organizations = tx
-            .organizations()
-            .search(ctx, None, Page::ALL)
-            .await?
-            .into_iter()
-            .map(|organization| (organization.id, organization.alias))
-            .collect();
+        let organizations = tx.organizations().search(ctx, None, Page::ALL).await?;
+        let organization_groups = try_join_all(
+            organizations
+                .iter()
+                .map(|organization| organization_groups(tx, ctx, organization.id)),
+        )
+        .await?
+        .into_iter()
+        .flatten()
+        .collect();
         Ok(Self {
             flows: tx
                 .authentication_flows()
@@ -144,6 +151,7 @@ impl Contents {
             permissions,
             usernames,
             organizations,
+            organization_groups,
             scopes: tx.client_scopes().list(ctx).await?,
             groups: tx.groups().search(ctx, "", Page::ALL).await?,
             clients,
@@ -294,6 +302,7 @@ impl UserContents {
                         .list_for_user(ctx, user.id)
                         .await?,
                     consents: tx.user_consents().list_for_user(ctx, user.id).await?,
+                    memberships: tx.organizations().memberships_of(ctx, user.id).await?,
                     password,
                     user,
                 })

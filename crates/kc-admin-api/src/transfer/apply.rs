@@ -2,7 +2,7 @@ use futures::{TryStreamExt, stream};
 use kc_core::{PasswordChange, change_password};
 use kc_crypto::PasswordHashing;
 use kc_model::validation::Refused;
-use kc_model::{Realm, Timestamp};
+use kc_model::{OrganizationMember, Realm, RealmContext, Timestamp};
 use kc_storage::TenantTransaction;
 
 use super::plan::Step;
@@ -65,6 +65,7 @@ impl Step {
                 tx.users().revoke_role(realm, user, role).await.map(drop)?;
             }
             Self::JoinGroup { user, group } => tx.users().join_group(realm, user, group).await?,
+            Self::JoinOrganization(member) => join_organization(tx, realm, member).await?,
             Self::LinkIdentity(link) => tx.federated_identities().create(link).await.map(drop)?,
             Self::GrantConsent(consent) => tx.user_consents().create(consent).await.map(drop)?,
             Self::PutTexts(texts) => tx.localizations().put(texts).await.map(drop)?,
@@ -92,6 +93,12 @@ impl Step {
                     .await
                     .map(drop)?;
             }
+            Self::CreateOrganization(organization) => {
+                tx.organizations().create(*organization).await.map(drop)?;
+            }
+            Self::UpdateOrganization(organization) => {
+                tx.organizations().update(*organization).await.map(drop)?;
+            }
             Self::DeleteIdentityProvider(id) => {
                 tx.identity_providers().delete(realm, id).await.map(drop)?;
             }
@@ -114,4 +121,25 @@ impl Step {
         }
         Ok(())
     }
+}
+
+/// Adds the membership, then the admin appointment it carries.
+async fn join_organization(
+    tx: &dyn TenantTransaction,
+    realm: RealmContext,
+    member: OrganizationMember,
+) -> Result<(), AdminError> {
+    let organizations = tx.organizations();
+    organizations
+        .add_member(
+            realm,
+            member.organization_id,
+            member.user_id,
+            member.membership_type,
+        )
+        .await?;
+    if member.admin.is_some() {
+        organizations.update_member(realm, member).await?;
+    }
+    Ok(())
 }

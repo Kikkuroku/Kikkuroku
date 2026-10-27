@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use kc_model::validation::{FieldPath, Refused, Validated, all};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    Alias, ClientId, ClientIdentifier, ClientScopeId, EntityKind, GroupId, GroupName, Invalid,
-    MapperName, OrganizationId, PolicyId, PolicyName, ProtocolMappers, RoleId, ScopeName, UserId,
-    Username,
+    Alias, ClientId, ClientIdentifier, ClientScopeId, EntityKind, GroupId, GroupName,
+    IdentityProviderId, Invalid, MapperName, OrganizationId, PolicyId, PolicyName, ProtocolMappers,
+    RoleId, ScopeName, UserId, Username,
 };
 
 use crate::transfer::document::{MapperDocument, RoleRef, RoleRefs};
@@ -26,8 +26,10 @@ pub(super) struct Names {
     pub(super) groups: BTreeMap<GroupPath, GroupId>,
     pub(super) users: BTreeMap<Username, UserId>,
     pub(super) organizations: BTreeMap<Alias, OrganizationId>,
+    /// The groups of the organizations a document names, by organization alias and path.
+    pub(super) organization_groups: BTreeMap<Alias, BTreeMap<GroupPath, GroupId>>,
     pub(super) policies: BTreeMap<PolicyName, PolicyId>,
-    pub(super) identity_providers: BTreeSet<Alias>,
+    pub(super) identity_providers: BTreeMap<Alias, IdentityProviderId>,
 }
 
 /// The ids `keys` name in `names`, or an error on `field` for every unknown one.
@@ -74,14 +76,60 @@ impl Names {
 
     /// `alias`, unless no provider has it.
     pub(super) fn identity_provider(&self, alias: &Alias, field: &FieldPath) -> Validated<Alias> {
-        if self.identity_providers.contains(alias) {
-            Ok(alias.clone())
-        } else {
-            Err(vec![
+        self.identity_provider_id(alias, field)
+            .map(|_| alias.clone())
+    }
+
+    /// The provider `alias` names, or an error on `field`.
+    pub(super) fn identity_provider_id(
+        &self,
+        alias: &Alias,
+        field: &FieldPath,
+    ) -> Validated<IdentityProviderId> {
+        self.identity_providers.get(alias).copied().ok_or_else(|| {
+            vec![
                 Refused::new(field, unknown(EntityKind::IdentityProvider))
                     .with_parameters([alias.to_string()]),
-            ])
-        }
+            ]
+        })
+    }
+
+    /// The organization `alias` names, or an error on `field`.
+    pub(super) fn organization(
+        &self,
+        alias: &Alias,
+        field: &FieldPath,
+    ) -> Validated<OrganizationId> {
+        self.organizations.get(alias).copied().ok_or_else(|| {
+            vec![
+                Refused::new(field, unknown(EntityKind::Organization))
+                    .with_parameters([alias.to_string()]),
+            ]
+        })
+    }
+
+    /// The group of the organization `alias` at the path `raw`, or an error on `field` when the
+    /// path is malformed or unknown.
+    pub(super) fn organization_group_at(
+        &self,
+        alias: &Alias,
+        raw: &str,
+        field: &FieldPath,
+    ) -> Validated<GroupId> {
+        parse_group_path(raw)
+            .ok_or_else(|| malformed(raw, field))
+            .and_then(|path| {
+                self.organization_groups
+                    .get(alias)
+                    .and_then(|groups| groups.get(&path))
+                    .copied()
+                    .ok_or_else(|| {
+                        vec![
+                            Refused::new(field, unknown(EntityKind::Group))
+                                .with_parameters([raw.to_owned()]),
+                        ]
+                    })
+            })
     }
 
     /// The client `client` names, or an error on `field`.
@@ -176,14 +224,7 @@ impl Names {
     /// The group at the path `raw`, or an error on `field` when it is malformed or unknown.
     pub(super) fn group_at(&self, raw: &str, field: &FieldPath) -> Validated<GroupId> {
         parse_group_path(raw)
-            .ok_or_else(|| {
-                vec![Refused::new(
-                    field,
-                    Invalid::Malformed {
-                        reason: raw.to_owned(),
-                    },
-                )]
-            })
+            .ok_or_else(|| malformed(raw, field))
             .and_then(|path| self.group(&path, raw, field))
     }
 
@@ -211,6 +252,15 @@ impl Names {
         }))
         .map(|mappers| mappers.into_iter().collect())
     }
+}
+
+fn malformed(raw: &str, field: &FieldPath) -> Vec<Refused> {
+    vec![Refused::new(
+        field,
+        Invalid::Malformed {
+            reason: raw.to_owned(),
+        },
+    )]
 }
 
 /// `/a/b` as the names from the root; `None` unless every name is valid.

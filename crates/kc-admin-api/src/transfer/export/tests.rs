@@ -1,12 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kc_core::RealmBlueprint;
 use kc_model::vocabulary::management;
 use kc_model::{
-    Group, GroupId, HardcodedRole, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
-    IdentityProviderMapperId, IdpHardcodedGroup, IdpHardcodedRole, IdpMapping, MapperContainer,
-    Mapping, OidcProviderConfig, ProtocolMapper, ProviderClientAuthentication, RealmId, RoleId,
-    Secret, TenantContext, TenantId, TokenTarget,
+    Group, GroupId, HardcodedRole, IdentityProvider, IdentityProviderId, IdentityProviderLink,
+    IdentityProviderMapper, IdentityProviderMapperId, IdpHardcodedGroup, IdpHardcodedRole,
+    IdpMapping, MapperContainer, Mapping, MembershipType, OidcProviderConfig, Organization,
+    OrganizationAdmin, OrganizationDomain, OrganizationId, OrganizationMember, ProtocolMapper,
+    ProviderClientAuthentication, RealmId, RoleId, Secret, TenantContext, TenantId, TokenTarget,
+    User, UserId,
 };
 use serde_json::{Value, json};
 
@@ -31,7 +33,8 @@ fn contents() -> Contents {
         policies: Vec::new(),
         permissions: Vec::new(),
         usernames: BTreeMap::new(),
-        organizations: BTreeMap::new(),
+        organizations: Vec::new(),
+        organization_groups: Vec::new(),
         flows: BTreeMap::new(),
         identity_providers: Vec::new(),
         idp_mappers: Vec::new(),
@@ -249,5 +252,83 @@ fn idp_mappers_name_the_groups_they_join_by_path() {
     assert_eq!(
         document["identityProviders"][0]["mappers"]["staff"]["mapping"],
         json!({"type": "hardcoded_group", "group": "/staff"})
+    );
+}
+
+#[test]
+fn organizations_name_their_providers_by_alias_and_users_carry_their_memberships() {
+    let base = contents();
+    let ctx = base.realm.context();
+    let provider = IdentityProvider::new(
+        IdentityProviderId::generate(),
+        ctx,
+        "corp".parse().unwrap(),
+        OidcProviderConfig::new(
+            "https://idp.example",
+            "shop".parse().unwrap(),
+            ProviderClientAuthentication::ClientSecretBasic {
+                secret: Secret::new("upstream"),
+            },
+        )
+        .into(),
+    );
+    let acme = Organization::new(
+        OrganizationId::generate(),
+        ctx,
+        "Acme",
+        "acme".parse().unwrap(),
+    )
+    .with_identity_provider(provider.id, IdentityProviderLink::default())
+    .with_domain(
+        "acme.example".parse().unwrap(),
+        OrganizationDomain {
+            identity_provider: Some(provider.id),
+            ..OrganizationDomain::default()
+        },
+    );
+    let staff =
+        Group::new(GroupId::generate(), ctx, "staff".parse().unwrap()).in_organization(acme.id);
+    let leads = Group::child_of(&staff, GroupId::generate(), "leads".parse().unwrap());
+    let jane = User::new(
+        UserId::generate(),
+        ctx,
+        "jane".parse().unwrap(),
+        chrono::Utc::now(),
+    );
+    let member = OrganizationMember::new(acme.id, jane.id, MembershipType::Managed)
+        .with_admin(Some(OrganizationAdmin::View));
+    let user = UserContents {
+        user: jane,
+        roles: BTreeSet::new(),
+        groups: BTreeSet::from([leads.id]),
+        password: None,
+        links: Vec::new(),
+        consents: Vec::new(),
+        memberships: vec![member],
+    };
+    let contents = Contents {
+        identity_providers: vec![provider],
+        organizations: vec![acme],
+        organization_groups: vec![staff, leads],
+        users: vec![user],
+        ..base
+    };
+    let document =
+        serde_json::to_value(export(&contents, ExportOptions::default()).unwrap()).unwrap();
+    assert_eq!(
+        document["organizations"],
+        json!([{"alias": "acme", "name": "Acme", "enabled": true, "description": null,
+                "redirectUrl": null,
+                "domains": {"acme.example": {"verified": false, "identityProvider": "corp",
+                                             "autoRedirect": false}},
+                "identityProviders": {"corp": {"autoMembership": false,
+                                               "membershipType": "unmanaged"}},
+                "groups": [{"name": "staff", "description": null,
+                            "subGroups": [{"name": "leads", "description": null}]}]}])
+    );
+    assert_eq!(document["users"][0]["groups"], json!(null));
+    assert_eq!(
+        document["users"][0]["organizations"],
+        json!({"acme": {"membershipType": "managed", "admin": "view", "groups": ["/staff/leads"]}})
     );
 }

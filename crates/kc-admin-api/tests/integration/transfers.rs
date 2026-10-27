@@ -58,9 +58,22 @@ fn document() -> Value {
 }
 
 /// `document` with policies over its user and roles and permissions they select admins for,
-/// an identity provider with a mapper granting a role, and texts.
+/// an identity provider with a mapper granting a role, an organization signing in through it
+/// with jane as a member, and texts.
 fn governed() -> Value {
     let mut governed = document();
+    governed["realm"]["organizationsEnabled"] = json!(true);
+    governed["organizations"] = json!([{
+        "alias": "acme", "name": "Acme",
+        "domains": {"acme.example": {"verified": true, "identityProvider": "corp",
+                                     "autoRedirect": true}},
+        "identityProviders": {"corp": {"autoMembership": true, "membershipType": "managed"}},
+        "groups": [{"name": "buyers", "roles": {"realm": ["reader"]},
+                    "subGroups": [{"name": "leads"}]}],
+    }]);
+    governed["users"][0]["organizations"] = json!({"acme": {
+        "membershipType": "managed", "admin": "manage", "groups": ["/buyers/leads"],
+    }});
     governed["localization"] = json!({"de": {"login-title": "Anmelden"}});
     governed["identityProviders"] = json!([{
         "alias": "corp", "displayName": "Corp", "firstBrokerLoginFlow": "browser",
@@ -502,6 +515,23 @@ async fn exported_documents_import_into_equal_realms() {
         )
     );
     assert_eq!(document["localization"], governed()["localization"]);
+    let acme = &document["organizations"][0];
+    assert_eq!(
+        (
+            &acme["domains"],
+            &acme["identityProviders"],
+            &acme["groups"][0]["roles"]
+        ),
+        (
+            &governed()["organizations"][0]["domains"],
+            &governed()["organizations"][0]["identityProviders"],
+            &governed()["organizations"][0]["groups"][0]["roles"]
+        )
+    );
+    assert_eq!(
+        document["users"][0]["organizations"],
+        governed()["users"][0]["organizations"]
+    );
     let corp = &document["identityProviders"][0];
     assert_eq!(
         (&corp["firstBrokerLoginFlow"], &corp["mappers"]),

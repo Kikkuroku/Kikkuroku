@@ -451,6 +451,7 @@ impl KcUser {
             groups,
             federated_identities: BTreeMap::new(),
             consents: BTreeMap::new(),
+            organizations: BTreeMap::new(),
         })
     }
 

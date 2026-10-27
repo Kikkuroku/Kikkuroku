@@ -1,6 +1,7 @@
 use kc_model::{ClientIdentifier, Group, Role};
 
 use super::entities::{PlannedPassword, PlannedServiceAccount, PlannedUser};
+use super::organizations::PlannedOrganization;
 use super::providers::PlannedProvider;
 use super::selection::Built;
 use super::written::{Outcome, Written};
@@ -61,6 +62,21 @@ impl Built {
                 };
                 (planned.outcome(), entry)
             }))
+            .chain(self.organizations.iter().flat_map(|planned| {
+                let alias = &planned.organization.complete.alias;
+                let entry = Entry::Organization {
+                    alias: alias.clone(),
+                };
+                [(planned.outcome(), entry)]
+                    .into_iter()
+                    .chain(planned.groups.iter().map(move |group| {
+                        let entry = Entry::OrganizationGroup {
+                            organization: alias.clone(),
+                            path: display_path(&group.path),
+                        };
+                        (group.group.outcome(), entry)
+                    }))
+            }))
             .chain(self.policies.iter().map(|written| {
                 let entry = Entry::Policy {
                     name: written.complete.name.clone(),
@@ -78,8 +94,9 @@ impl Built {
 
     /// The changes in dependency order: texts, then entities before what refers to them, roles
     /// before their composites and the scope mappings and mappers naming them, groups parents
-    /// first, identity providers before the users linked with them, policies and permissions
-    /// last, aggregates linked once every policy exists.
+    /// first, identity providers before the organizations and users linked with them,
+    /// organizations before their members, policies and permissions last, aggregates linked once
+    /// every policy exists.
     pub(super) fn steps(self) -> Vec<Step> {
         let creations = self.creations();
         let links = self.links();
@@ -88,6 +105,7 @@ impl Built {
             users,
             texts,
             identity_providers,
+            organizations,
             policies,
             permissions,
             ..
@@ -97,6 +115,7 @@ impl Built {
             .filter_map(|written| written.creation().or_else(|| written.update()))
             .map(Step::PutTexts);
         let providers = identity_providers.iter().flat_map(PlannedProvider::steps);
+        let organizations = organizations.iter().flat_map(PlannedOrganization::steps);
         let new_policies = policies
             .iter()
             .filter_map(Written::creation)
@@ -121,6 +140,7 @@ impl Built {
                     .flat_map(|planned| group_steps(&planned.group)),
             )
             .chain(providers)
+            .chain(organizations)
             .chain(users.into_iter().flat_map(user_steps))
             .chain(new_policies)
             .chain(linked_policies)
@@ -215,7 +235,7 @@ impl PlannedServiceAccount {
     }
 }
 
-fn group_steps(group: &Written<Group>) -> impl Iterator<Item = Step> {
+pub(super) fn group_steps(group: &Written<Group>) -> impl Iterator<Item = Step> + use<> {
     group
         .creation()
         .map(Step::CreateGroup)
@@ -241,6 +261,7 @@ fn user_steps(planned: PlannedUser) -> impl Iterator<Item = Step> {
                 .into_iter()
                 .map(move |role| Step::GrantRole { user, role }),
         )
+        .chain(planned.memberships.into_iter().map(Step::JoinOrganization))
         .chain(
             planned
                 .groups

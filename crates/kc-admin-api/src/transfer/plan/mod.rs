@@ -7,6 +7,7 @@ mod entities;
 mod ids;
 mod leftovers;
 mod names;
+mod organizations;
 mod providers;
 mod select;
 mod selection;
@@ -20,9 +21,9 @@ use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
     AdminPermissionId, Alias, Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId,
     Credential, FederatedIdentity, Group, GroupId, IdentityProvider, IdentityProviderId,
-    IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts, PermissionName,
-    PolicyId, PolicyName, Realm, RealmName, Role, RoleId, RoleName, ScopeName, Secret, Timestamp,
-    User, UserConsent, UserId, Username,
+    IdentityProviderMapper, IdentityProviderMapperId, Locale, LocalizedTexts, Organization,
+    OrganizationMember, PermissionName, PolicyId, PolicyName, Realm, RealmName, Role, RoleId,
+    RoleName, ScopeName, Secret, Timestamp, User, UserConsent, UserId, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -55,8 +56,8 @@ pub enum Pruning {
     #[default]
     Keep,
     /// Delete the client scopes, realm roles, clients, client roles, groups, identity providers,
-    /// policies and permissions an import created; users, localized texts and entities created
-    /// otherwise always stay.
+    /// policies and permissions an import created; users, localized texts, organizations with
+    /// their groups and entities created otherwise always stay.
     DeleteImported,
 }
 
@@ -118,10 +119,12 @@ pub enum Step {
         user: UserId,
         role: RoleId,
     },
+    /// Organizations' groups need the membership first.
     JoinGroup {
         user: UserId,
         group: GroupId,
     },
+    JoinOrganization(OrganizationMember),
     LinkIdentity(FederatedIdentity),
     GrantConsent(UserConsent),
     PutTexts(LocalizedTexts),
@@ -130,6 +133,8 @@ pub enum Step {
     DeleteIdpMapper(IdentityProviderMapperId),
     CreateIdpMapper(IdentityProviderMapper),
     UpdateIdpMapper(IdentityProviderMapper),
+    CreateOrganization(Box<Organization>),
+    UpdateOrganization(Box<Organization>),
     CreatePolicy(Policy),
     UpdatePolicy(Policy),
     CreatePermission(AdminPermission),
@@ -182,6 +187,13 @@ pub enum Entry {
     IdentityProvider {
         alias: Alias,
     },
+    Organization {
+        alias: Alias,
+    },
+    OrganizationGroup {
+        organization: Alias,
+        path: String,
+    },
     Policy {
         name: PolicyName,
     },
@@ -212,6 +224,10 @@ pub fn plan(
         snapshot,
         names: selection.names(snapshot, &leftovers),
         presets,
+        organizations_enabled: realm
+            .as_ref()
+            .map_or(&snapshot.realm, |realm| &realm.complete)
+            .organizations_enabled,
         now,
     };
     let built = selection.built(&context, &leftovers)?;

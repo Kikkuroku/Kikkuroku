@@ -587,10 +587,8 @@ logout and linking from applications are in; stored tokens and the remaining tes
 Goal: B2B realms with members, invitations, domain-based IdP routing and organization claims.
 Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
 
-- [ ] Admin API: organizations, domains (verified flag), members (managed/unmanaged), linked
+- [x] Admin API: organizations, domains (verified flag), members (managed/unmanaged), linked
       IdPs (domain, redirect on e-mail match), organization groups, export/import
-      *(organizations, domains, linked IdPs, members and organization groups done;
-      export/import open)*
 - [x] Organization admin roles (`view-`/`manage-organizations`) and organization admins:
       members appointed `view` or `manage` administer their own organization with tokens of the
       realm (groups, group members, removing members, appointing admins)
