@@ -189,7 +189,7 @@
 |----------|-------------|
 | realm attributes `client-policies.profiles` / `client-policies.policies` (JSON) | `Realm::client_policies: ClientPolicies { profiles, policies }`; admin API `GET/PUT /settings/client-policies` |
 | `ClientPolicyConditionProvider` / `ClientPolicyExecutorProvider` (SPI, configured by provider id and string maps) | typed `Condition` and `Executor` enums; `kc_oidc::client_policy` votes per condition and runs one `PolicyExecutor` per executor |
-| `ClientPolicyEvent` (register, update, authorization request, PAR, token request, …) | `PolicyEvent::{Configure, Authorize, PushedRequest, Token}`; refreshes are token requests with the refresh grant |
+| `ClientPolicyEvent` (register, update, authorization request, PAR, token request, logout request, …) | `PolicyEvent::{Configure, Authorize, PushedRequest, Token, Logout}`; refreshes are token requests with the refresh grant |
 | global profiles | built-in profiles every realm has (`built_in_profiles`); realm profiles may not take their names |
 
 - **Selection:** a policy applies to an event when it is enabled, no condition votes against it
@@ -201,7 +201,7 @@
   one of the values) and `updater_context`
   (`anonymous`, `initial_access_token`, `registration_access_token`, `administrator`; Keycloak's
   `client-updater-context`).
-- **Executors:** `pkce`, `client_authenticator`, `secure_redirect_uris` (`https`, loopback `http`
+- **Executors:** `pkce`, `client_authenticator`, `secure_client_uris` (`https`, loopback `http`
   when allowed), `pushed_requests`, `dpop`, `holder_of_key`, `request_objects`, `consent_required`,
   `full_scope_disabled`, `confidential_client`, `signed_responses` (JARM response modes),
   `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`,
@@ -210,14 +210,28 @@
   clients that are not.
 - **Where they apply:** dynamic registration and management, client creation and updates in the
   admin API, pushed requests, authorization requests (refusals go back to the client as
-  `invalid_request`) and token requests.
+  `invalid_request`), token requests, and RP-initiated logout requests naming a client
+  (refusals show the logout error page).
 - **Refusals:** a registration answers `invalid_client_metadata`, the admin API a field error on
   `oidc` (`error-client-policy`), requests `invalid_request` with the policy's reason.
 - **Holder of key** (Keycloak's `holder-of-key-enforcer`): with `autoConfigure` the client gets
   `certificate_binding: required`, without it clients lacking that setting are refused; token
   requests, refreshes included, need a TLS client certificate. Keycloak also checks the
   certificate at userinfo, logout and revocation: here userinfo refuses certificate-bound tokens
-  without their certificate anyway, and the engine has no logout or revocation events yet.
+  without their certificate anyway, logout requests carry no bound token (there is no
+  refresh-token logout endpoint), and revocation requests are not checked by client policies.
+- **Secure client URIs** (Keycloak's `secure-client-uris`): every URI of the client must use
+  `https` (loopback `http` when allowed): root and home URLs, redirect and post-logout redirect
+  URIs, front- and back-channel logout URLs, listed web origins, the `jwks_uri` of
+  `private_key_jwt` and `self_signed_tls_client_auth`, and the CIBA notification endpoint;
+  requests are held to it for their `redirect_uri` and `post_logout_redirect_uri`. Keycloak also
+  checks the logo, terms of service and policy URIs, which are not stored here.
+- **Logout requests:** an RP-initiated logout naming a client (by `client_id` or the ID token
+  hint) is a `Logout` event. `secure_client_uris` checks its `post_logout_redirect_uri` and
+  `secure_logout` refuses clients with a front-channel logout URL, which catches clients set up
+  before the policy applied. Keycloak's `secure-logout` refuses logout requests sent with `GET`
+  instead. The confidential client and client authenticator executors do not refuse logouts:
+  no client authenticates at RP-initiated logout.
 - **Secret rotation** (Keycloak's `secret-rotation`):
   - settings: `lifespanSeconds` (Keycloak's `expiration-period`, default 29 days),
     `gracePeriodSeconds` (`rotated-expiration-period`, 2 days) and `renewalWindowSeconds`
@@ -248,12 +262,12 @@
 
 | Profile | Executors |
 |---------|-----------|
-| `fapi-2-security-profile` | confidential client, `private_key_jwt` or mutual TLS (`tls_client_auth`, `self_signed_tls_client_auth`), `https` redirect URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and certificate-bound tokens |
+| `fapi-2-security-profile` | confidential client, `private_key_jwt` or mutual TLS (`tls_client_auth`, `self_signed_tls_client_auth`), `https` client URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and certificate-bound tokens |
 | `fapi-2-message-signing` | the above and auto-configured signed request objects |
 | `fapi-2-dpop-security-profile` | as `fapi-2-security-profile`, with DPoP in place of certificate-bound tokens |
 | `fapi-2-dpop-message-signing` | the above and auto-configured signed request objects |
-| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` or mutual TLS, `https` or loopback redirect URIs, auto-configured PKCE and certificate-bound tokens |
-| `oauth-2-1-for-public-client` | `https` or loopback redirect URIs, auto-configured PKCE and DPoP |
+| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` or mutual TLS, `https` or loopback client URIs, auto-configured PKCE and certificate-bound tokens |
+| `oauth-2-1-for-public-client` | `https` or loopback client URIs, auto-configured PKCE and DPoP |
 
 - **Differences to Keycloak's global profiles:**
   - Keycloak's `client-x509` covers `tls_client_auth`; `self_signed_tls_client_auth`, which

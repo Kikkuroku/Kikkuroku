@@ -174,7 +174,7 @@ pub mod client_policy {
     pub const PKCE: &str = "the client policy requires PKCE";
     pub const AUTHENTICATOR: &str =
         "the client policy does not allow the client's authentication method";
-    pub const REDIRECT_URIS: &str = "the client policy requires https redirect URIs";
+    pub const CLIENT_URIS: &str = "the client policy requires https URIs";
     pub const PUSHED: &str = "the client policy requires pushed authorization requests";
     pub const DPOP: &str = "the client policy requires DPoP-bound tokens";
     pub const HOLDER_OF_KEY: &str = "the client policy requires certificate-bound tokens";
