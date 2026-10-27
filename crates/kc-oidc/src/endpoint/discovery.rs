@@ -160,7 +160,10 @@ impl ProviderMetadata {
             frontchannel_logout_session_supported: true,
             backchannel_logout_supported: true,
             backchannel_logout_session_supported: true,
-            backchannel_token_delivery_modes_supported: vec![metadata::BACKCHANNEL_DELIVERY_POLL],
+            backchannel_token_delivery_modes_supported: vec![
+                metadata::BACKCHANNEL_DELIVERY_POLL,
+                metadata::BACKCHANNEL_DELIVERY_PING,
+            ],
             backchannel_user_code_parameter_supported: false,
         }
     }

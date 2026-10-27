@@ -8,9 +8,9 @@ use std::net::IpAddr;
 
 use kc_core::{redeem, service_account};
 use kc_crypto::{generate_secret, verify_secret};
-use kc_model::realm::{RegistrationPolicy, UpdaterContext};
+use kc_model::realm::{CibaDeliveryMode, RegistrationPolicy, UpdaterContext};
 use kc_model::{
-    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier,
+    BackchannelLogout, Client, ClientAuthentication, ClientCiba, ClientId, ClientIdentifier,
     ClientRegistration, ClientScope, ClientScopeId, ClientSecret, GrantType, InitialAccessToken,
     JwksSource, OidcSettings, REDACTED, Realm, RealmScoped, RegistrationAccessToken,
     RegistrationAuth, ScopeBinding, Secret, StoredSecret, Timestamp, UserId,
@@ -50,6 +50,9 @@ pub struct ClientMetadata {
     pub frontchannel_logout_uri: Option<String>,
     pub backchannel_logout_uri: Option<String>,
     pub require_pushed_authorization_requests: bool,
+    /// `poll` or `ping` (CIBA section 4); the realm's mode when absent.
+    pub backchannel_token_delivery_mode: Option<String>,
+    pub backchannel_client_notification_endpoint: Option<String>,
 }
 
 /// What the server registered for a client (RFC 7591 section 3.2.1, RFC 7592 section 3), with
@@ -86,6 +89,10 @@ pub struct ClientInformation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backchannel_logout_uri: Option<String>,
     pub require_pushed_authorization_requests: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backchannel_token_delivery_mode: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backchannel_client_notification_endpoint: Option<String>,
 }
 
 impl fmt::Debug for ClientInformation {
@@ -364,7 +371,22 @@ impl ClientInformation {
                 .as_ref()
                 .map(|logout| logout.url.to_string()),
             require_pushed_authorization_requests: oidc.require_par,
+            backchannel_token_delivery_mode: oidc.ciba.delivery_mode.map(delivery_mode_name),
+            backchannel_client_notification_endpoint: oidc
+                .ciba
+                .notification_endpoint
+                .as_ref()
+                .map(Url::to_string),
         }
+    }
+}
+
+const DELIVERY_MODES: [CibaDeliveryMode; 2] = [CibaDeliveryMode::Poll, CibaDeliveryMode::Ping];
+
+fn delivery_mode_name(mode: CibaDeliveryMode) -> &'static str {
+    match mode {
+        CibaDeliveryMode::Poll => metadata::BACKCHANNEL_DELIVERY_POLL,
+        CibaDeliveryMode::Ping => metadata::BACKCHANNEL_DELIVERY_PING,
     }
 }
 
@@ -403,6 +425,12 @@ impl ClientMetadata {
                 }
             }),
             require_par: self.require_pushed_authorization_requests,
+            ciba: ClientCiba {
+                delivery_mode: self.delivery_mode()?,
+                notification_endpoint: url(self
+                    .backchannel_client_notification_endpoint
+                    .as_deref())?,
+            },
             ..base_oidc
         };
         let client = Client {
@@ -416,6 +444,23 @@ impl ClientMetadata {
             .validate()
             .map_err(|err| Reason::InvalidClientMetadata(err.to_string()))?;
         Ok((client, secret))
+    }
+
+    fn delivery_mode(&self) -> OAuthResult<Option<CibaDeliveryMode>> {
+        self.backchannel_token_delivery_mode
+            .as_deref()
+            .map(|name| {
+                DELIVERY_MODES
+                    .into_iter()
+                    .find(|mode| delivery_mode_name(*mode) == name)
+                    .ok_or_else(|| {
+                        Reason::InvalidClientMetadata(
+                            [refusal::UNSUPPORTED_DELIVERY_MODE, name].concat(),
+                        )
+                        .into()
+                    })
+            })
+            .transpose()
     }
 
     fn grant_types(&self) -> OAuthResult<BTreeSet<GrantType>> {

@@ -11,8 +11,9 @@ use chrono::Utc;
 use kc_core::Dispatch;
 use kc_model::EventId;
 use kc_oidc::grant::ciba::{
-    ChannelDelivery, ChannelResponse, decide_authentication, start_authentication,
+    ChannelDelivery, ChannelResponse, Ping, decide_authentication, start_authentication,
 };
+use kc_oidc::logout::BackchannelOutcome;
 use kc_oidc::{OAuthError, OAuthResult, Reason};
 
 use super::oidc::{Protocol, bearer, form, no_store, settle};
@@ -75,7 +76,8 @@ pub(crate) async fn backchannel_authentication(
 
 /// The decision of a user's authentication device on a backchannel authentication request: a
 /// JSON object with its `status`, authenticated by the bearer token the device was handed.
-/// Approvals and refusals are recorded as login events.
+/// Approvals and refusals are recorded as login events. Once the decision is committed, a client
+/// in the ping mode is told; the device's answer does not depend on that.
 pub(crate) async fn callback(
     State(state): State<AppState>,
     request: RealmRequest,
@@ -83,7 +85,7 @@ pub(crate) async fn callback(
     body: Bytes,
 ) -> Result<impl IntoResponse, ApiError> {
     let now = Utc::now();
-    let result: OAuthResult<Dispatch> = async {
+    let result: OAuthResult<(Dispatch, Option<Ping>)> = async {
         let token = bearer(&headers)?;
         let response: ChannelResponse =
             serde_json::from_slice(&body).map_err(|_| Reason::InvalidChannelResponse)?;
@@ -91,13 +93,20 @@ pub(crate) async fn callback(
             decide_authentication(request.tx.as_ref(), &request.realm, token, response, now)
                 .await?;
         let event = decision.event(EventId::generate(), request.realm.context(), now);
-        Ok(state
+        let recorded = state
             .events()
             .record_login(request.tx.as_ref(), &request.realm, event)
-            .await?)
+            .await?;
+        Ok((recorded, decision.ping))
     }
     .await;
-    let recorded = settle(request.tx, result).await?;
+    let (recorded, ping) = settle(request.tx, result).await?;
     recorded.send().await;
+    if let Some(ping) = ping {
+        let outcome = state.oidc().client_notifier.ping(&ping).await;
+        if outcome != BackchannelOutcome::Delivered {
+            tracing::warn!(?ping, ?outcome, "the client was not told about a decision");
+        }
+    }
     Ok(no_store(StatusCode::OK))
 }

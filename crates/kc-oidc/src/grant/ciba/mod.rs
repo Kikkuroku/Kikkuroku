@@ -1,9 +1,11 @@
-//! Client-initiated backchannel authentication (OpenID Connect CIBA Core 1.0), poll mode: the
-//! client asks for a user's approval, the user's authentication device reports the decision,
-//! and the client polls the token endpoint for the outcome.
+//! Client-initiated backchannel authentication (OpenID Connect CIBA Core 1.0), poll and ping
+//! modes: the client asks for a user's approval, the user's authentication device reports the
+//! decision, and the client polls the token endpoint for the outcome, in the ping mode once
+//! told that the request was decided.
 
 mod channel;
 mod decide;
+mod ping;
 mod record;
 mod request;
 mod start;
@@ -15,6 +17,7 @@ pub use self::channel::{
     AuthenticationChannel, ChannelDelivery, ChannelRequest, Consent, NoAuthenticationChannel,
 };
 pub use self::decide::{ChannelResponse, ChannelStatus, Decision, Verdict, decide_authentication};
+pub use self::ping::{ClientNotifier, NoClientNotifier, NotificationToken, Ping};
 use self::record::{AuthenticationStatus, PendingAuthentication, request_key};
 pub use self::request::BindingMessage;
 pub use self::start::{BackchannelAuthentication, StartedAuthentication, start_authentication};

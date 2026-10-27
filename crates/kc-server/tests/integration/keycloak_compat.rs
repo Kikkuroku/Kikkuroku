@@ -1151,3 +1151,72 @@ async fn keycloak_clients_require_signed_request_objects() {
     );
     assert_eq!(native.body["oidc"]["authorizationResponseAlgorithm"], ES256);
 }
+
+const CIBA_GRANT: &str = "oidc.ciba.grant.enabled";
+const CIBA_DELIVERY_MODE: &str = "ciba.backchannel.token.delivery.mode";
+const CIBA_NOTIFICATION_ENDPOINT: &str = "ciba.backchannel.client.notification.endpoint";
+const PING: &str = "ping";
+const NOTIFICATION_ENDPOINT: &str = "https://bank.example/ciba/notify";
+const CIBA_CLIENT: &str = "bank";
+
+#[tokio::test]
+async fn keycloak_clients_choose_the_ciba_ping_mode() {
+    let server = Server::new().await;
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": CIBA_CLIENT,
+                "publicClient": false,
+                "attributes": {
+                    CIBA_GRANT: TRUE,
+                    CIBA_DELIVERY_MODE: PING,
+                    CIBA_NOTIFICATION_ENDPOINT: NOTIFICATION_ENDPOINT,
+                },
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = id_of(created.location);
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(read.body["attributes"][CIBA_GRANT], TRUE);
+    assert_eq!(read.body["attributes"][CIBA_DELIVERY_MODE], PING);
+    assert_eq!(
+        read.body["attributes"][CIBA_NOTIFICATION_ENDPOINT],
+        NOTIFICATION_ENDPOINT
+    );
+    let native = server
+        .call(Method::GET, &format!("{NATIVE}/clients/{id}"), None)
+        .await;
+    assert_eq!(
+        native.body["oidc"]["ciba"],
+        json!({"deliveryMode": PING, "notificationEndpoint": NOTIFICATION_ENDPOINT})
+    );
+    assert!(
+        native.body["oidc"]["grantTypes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("urn:openid:params:grant-type:ciba"))
+    );
+
+    let endpointless = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": "endpointless",
+                "publicClient": false,
+                "attributes": {CIBA_DELIVERY_MODE: PING, CIBA_NOTIFICATION_ENDPOINT: ""},
+            })),
+        )
+        .await;
+    assert_eq!(
+        endpointless.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        endpointless.body
+    );
+}

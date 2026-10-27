@@ -13,7 +13,8 @@ pub use self::oidc::{
     OidcSettings, PostLogoutRedirects, WebOrigins,
 };
 pub use self::oidc::{
-    ExchangedRefreshTokens, ImpersonationExchange, RequestObjectRequirement, RequestObjects,
+    ClientCiba, ExchangedRefreshTokens, ImpersonationExchange, RequestObjectRequirement,
+    RequestObjects,
 };
 pub use self::registration::{ClientRegistration, RegistrationAccessToken, RegistrationAuth};
 use crate::Timestamp;

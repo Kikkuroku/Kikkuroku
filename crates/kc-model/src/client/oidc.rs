@@ -7,12 +7,13 @@ use url::Url;
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
 use crate::names::{AcrValue, WebOrigin};
-use crate::realm::SignatureAlgorithm;
+use crate::realm::{CibaDeliveryMode, SignatureAlgorithm};
 use crate::serde_util;
 use crate::vocabulary::grant_type;
 
 const GRANT_TYPES_FIELD: &str = "grant types";
 const REDIRECT_URIS_FIELD: &str = "redirect uris";
+const NOTIFICATION_ENDPOINT_FIELD: &str = "ciba notification endpoint";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OidcSettings {
@@ -47,9 +48,20 @@ pub struct OidcSettings {
     pub exchanged_refresh_tokens: ExchangedRefreshTokens,
     #[serde(default)]
     pub request_objects: RequestObjects,
+    #[serde(default)]
+    pub ciba: ClientCiba,
     /// Signs JWT-secured authorization responses (JARM); the realm's algorithm when absent.
     #[serde(default)]
     pub authorization_response_algorithm: Option<SignatureAlgorithm>,
+}
+
+/// How the client receives the tokens of backchannel authentication requests (CIBA).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientCiba {
+    /// The realm's mode when absent.
+    pub delivery_mode: Option<CibaDeliveryMode>,
+    /// Where the ping mode tells the client that a request was decided (CIBA section 10.2).
+    pub notification_endpoint: Option<Url>,
 }
 
 /// The signed request objects (RFC 9101) the client sends authorization requests in.
@@ -131,6 +143,13 @@ impl OidcSettings {
                 REDIRECT_URIS_FIELD,
                 "redirect URIs must not contain a fragment",
             ))
+        } else if self.ciba.delivery_mode == Some(CibaDeliveryMode::Ping)
+            && self.ciba.notification_endpoint.is_none()
+        {
+            Err(ValidationError::malformed(
+                NOTIFICATION_ENDPOINT_FIELD,
+                "the ping mode needs a notification endpoint",
+            ))
         } else {
             Ok(())
         }
@@ -171,6 +190,7 @@ impl Default for OidcSettings {
             impersonation: ImpersonationExchange::Disabled,
             exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
             request_objects: RequestObjects::default(),
+            ciba: ClientCiba::default(),
             authorization_response_algorithm: None,
         }
     }

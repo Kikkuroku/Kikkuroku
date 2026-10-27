@@ -88,7 +88,8 @@ pub struct ServerConfig {
     pub telemetry: TelemetryConfig,
     /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
     pub client_jwks: Option<ClientJwksConfig>,
-    /// Delivery of logout tokens to clients; `None` sends none.
+    /// Delivery of logout tokens and backchannel authentication (CIBA) pings to clients;
+    /// `None` sends neither.
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
     /// Posting the events of realms that name the `webhook` sink; `None` leaves that
     /// sink unknown.

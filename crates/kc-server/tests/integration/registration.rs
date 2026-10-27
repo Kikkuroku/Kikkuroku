@@ -207,3 +207,46 @@ async fn discovery_names_the_registration_endpoint() {
         [ISSUER, REGISTRATIONS].concat()
     );
 }
+
+const CIBA_GRANT: &str = "urn:openid:params:grant-type:ciba";
+const PING: &str = "ping";
+const PUSH: &str = "push";
+const NOTIFICATION_ENDPOINT: &str = "https://bank.example/ciba/notify";
+const DELIVERY_MODE: &str = "backchannel_token_delivery_mode";
+const NOTIFICATION: &str = "backchannel_client_notification_endpoint";
+
+#[tokio::test]
+async fn ciba_clients_register_their_token_delivery() {
+    let collection = [REALM, REGISTRATIONS].concat();
+    let register = async |metadata: Value| {
+        let (app, initial) = server().await;
+        send(
+            &app,
+            request(
+                Method::POST,
+                &collection,
+                Some(&initial),
+                Some(metadata.to_string()),
+            ),
+        )
+        .await
+    };
+    let pinged = register(json!({
+        "grant_types": [CIBA_GRANT],
+        DELIVERY_MODE: PING,
+        NOTIFICATION: NOTIFICATION_ENDPOINT,
+    }))
+    .await;
+    assert_eq!(pinged.status, StatusCode::CREATED, "{}", pinged.body);
+    assert_eq!(pinged.body[DELIVERY_MODE], PING);
+    assert_eq!(pinged.body[NOTIFICATION], NOTIFICATION_ENDPOINT);
+
+    for refused in [
+        json!({"grant_types": [CIBA_GRANT], DELIVERY_MODE: PUSH}),
+        json!({"grant_types": [CIBA_GRANT], DELIVERY_MODE: PING}),
+    ] {
+        let answer = register(refused).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.body);
+        assert_eq!(answer.body[ERROR], INVALID_CLIENT_METADATA);
+    }
+}

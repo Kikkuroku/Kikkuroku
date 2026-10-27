@@ -2,6 +2,7 @@ use kc_crypto::hash_secret;
 use kc_model::{ClientId, RealmContext, SingleUseEntry, Timestamp, UserId, UserSessionId};
 use serde::{Deserialize, Serialize};
 
+use super::ping::Ping;
 use crate::error::{OAuthResult, Reason};
 use crate::single_use;
 use crate::vocabulary::single_use as namespace;
@@ -17,6 +18,9 @@ pub(super) struct PendingAuthentication {
     pub(super) status: AuthenticationStatus,
     /// When the client last polled while the user had not decided yet.
     pub(super) polled_at: Option<Timestamp>,
+    /// Sent once the user decided, for a client in the ping mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) ping: Option<Ping>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

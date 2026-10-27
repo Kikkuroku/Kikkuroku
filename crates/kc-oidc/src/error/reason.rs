@@ -44,7 +44,14 @@ pub enum Reason {
     InvalidRequestedExpiry,
     InvalidBindingMessage,
     /// A backchannel authentication request in, or for, the ping delivery mode.
-    PingModeUnsupported,
+    /// A ping mode request without `client_notification_token`.
+    NotificationTokenRequired,
+    /// A poll mode request with `client_notification_token`.
+    NotificationTokenInPollMode,
+    /// A ping mode client without a notification endpoint.
+    NotificationEndpointMissing,
+    /// A `client_notification_token` that is no bearer token or too long.
+    InvalidNotificationToken,
     PublicClientBackchannel,
     /// No enabled user matches the `login_hint`.
     UnknownUser,
@@ -188,7 +195,10 @@ impl Reason {
             | Self::UnsupportedUserHint
             | Self::BackchannelWithoutOpenId
             | Self::InvalidRequestedExpiry
-            | Self::PingModeUnsupported
+            | Self::NotificationTokenRequired
+            | Self::NotificationTokenInPollMode
+            | Self::NotificationEndpointMissing
+            | Self::InvalidNotificationToken
             | Self::InvalidChannelResponse => OAuthErrorKind::InvalidRequest,
             Self::InvalidBindingMessage => OAuthErrorKind::InvalidBindingMessage,
             Self::UnknownUser => OAuthErrorKind::UnknownUserId,
@@ -324,9 +334,16 @@ impl fmt::Display for Reason {
                 ciba::BINDING_MESSAGE_MAX_CHARS,
                 String::from_iter(ciba::BINDING_MESSAGE_SYMBOLS)
             ),
-            Self::PingModeUnsupported => {
-                f.write_str("only the poll token delivery mode is supported")
+            Self::NotificationTokenRequired => {
+                f.write_str("the ping mode needs a client_notification_token")
             }
+            Self::NotificationTokenInPollMode => {
+                f.write_str("client_notification_token is only for the ping mode")
+            }
+            Self::NotificationEndpointMissing => {
+                f.write_str("the client has no backchannel notification endpoint")
+            }
+            Self::InvalidNotificationToken => f.write_str("invalid client_notification_token"),
             Self::PublicClientBackchannel => {
                 f.write_str("public clients cannot use backchannel authentication")
             }

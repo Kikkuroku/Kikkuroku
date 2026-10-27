@@ -12,15 +12,18 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::hash_secret;
-use kc_model::realm::{EventSettings, LoginEventStorage};
+use kc_model::realm::{CibaDeliveryMode, EventSettings, LoginEventStorage};
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientIdentifier, ClientSecret, EventKind, GrantType,
-    LoginEvent, OidcSettings, Realm, RealmId, StoredSecret, Tenant, TenantId, User, UserId,
+    Client, ClientAuthentication, ClientCiba, ClientId, ClientIdentifier, ClientSecret, EventKind,
+    GrantType, LoginEvent, OidcSettings, Realm, RealmId, StoredSecret, Tenant, TenantId, User,
+    UserId,
 };
 use kc_oidc::OAuthErrorKind;
 use kc_oidc::grant::ciba::{
-    AuthenticationChannel, BindingMessage, ChannelDelivery, ChannelRequest, NoAuthenticationChannel,
+    AuthenticationChannel, BindingMessage, ChannelDelivery, ChannelRequest, ClientNotifier,
+    NoAuthenticationChannel, Ping,
 };
+use kc_oidc::logout::BackchannelOutcome;
 use kc_oidc::vocabulary::{ciba, metadata, param, scheme, separator};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
@@ -65,6 +68,22 @@ mod member {
     pub(super) const USER_CODE: &str = "backchannel_user_code_parameter_supported";
 }
 
+const NOTIFICATION_ENDPOINT: &str = "https://bank.example/ciba/notify";
+const NOTIFICATION_TOKEN: &str = "8d67dc78-7faa-4d41-aabd-67707b374255";
+
+/// Stands in for the clients' notification endpoints: takes every ping.
+struct RecordingNotifier {
+    pings: mpsc::UnboundedSender<Ping>,
+}
+
+#[async_trait]
+impl ClientNotifier for RecordingNotifier {
+    async fn ping(&self, ping: &Ping) -> BackchannelOutcome {
+        self.pings.send(ping.clone()).unwrap();
+        BackchannelOutcome::Delivered
+    }
+}
+
 /// Stands in for the user's authentication device: passes on every request and answers with
 /// `delivery`.
 struct RecordingChannel {
@@ -86,6 +105,7 @@ struct Setup {
     tenant: Tenant,
     realm: Realm,
     requests: Mutex<mpsc::UnboundedReceiver<ChannelRequest>>,
+    pings: Mutex<mpsc::UnboundedReceiver<Ping>>,
 }
 
 /// A realm storing login events with the bank, a confidential client with the CIBA grant, and
@@ -162,8 +182,12 @@ async fn setup_with(
         .unwrap();
     tx.commit().await.unwrap();
     let (sender, requests) = mpsc::unbounded_channel();
+    let (notifications, pings) = mpsc::unbounded_channel();
     let oidc = OidcServices {
         channel: channel(sender),
+        client_notifier: Arc::new(RecordingNotifier {
+            pings: notifications,
+        }),
         ..OidcServices::default()
     };
     Setup {
@@ -172,6 +196,7 @@ async fn setup_with(
         tenant,
         realm,
         requests: Mutex::new(requests),
+        pings: Mutex::new(pings),
     }
 }
 
@@ -259,6 +284,26 @@ impl Setup {
         self.requests.lock().await.recv().await.unwrap()
     }
 
+    /// Switches the bank to the ping mode.
+    async fn ping_mode(&self) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let bank = tx
+            .clients()
+            .get_by_client_id(self.realm.context(), &BANK.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let settings = OidcSettings {
+            ciba: ClientCiba {
+                delivery_mode: Some(CibaDeliveryMode::Ping),
+                notification_endpoint: Some(NOTIFICATION_ENDPOINT.parse().unwrap()),
+            },
+            ..bank.oidc().unwrap().clone()
+        };
+        tx.clients().update(bank.with_oidc(settings)).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
     async fn login_events(&self) -> Vec<LoginEvent> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let events = tx
@@ -272,7 +317,7 @@ impl Setup {
 }
 
 #[tokio::test]
-async fn discovery_advertises_the_poll_mode() {
+async fn discovery_advertises_both_delivery_modes() {
     let setup = setup().await;
     let metadata = setup
         .send(
@@ -288,7 +333,10 @@ async fn discovery_advertises_the_poll_mode() {
     );
     assert_eq!(
         metadata[member::DELIVERY_MODES],
-        json!([metadata::BACKCHANNEL_DELIVERY_POLL])
+        json!([
+            metadata::BACKCHANNEL_DELIVERY_POLL,
+            metadata::BACKCHANNEL_DELIVERY_PING
+        ])
     );
     assert_eq!(metadata[member::USER_CODE], false);
     assert!(
@@ -431,4 +479,42 @@ async fn requests_the_device_cannot_be_told_about_are_withdrawn() {
         .call_back(Some(token.expose()), &json!({"status": "SUCCEED"}))
         .await;
     assert_eq!(approval.error(), OAuthErrorKind::InvalidToken.code());
+}
+
+#[tokio::test]
+async fn ping_clients_are_told_once_the_device_decides() {
+    let setup = setup().await;
+    let polling = setup
+        .ask(
+            JANE,
+            &[(param::CLIENT_NOTIFICATION_TOKEN, NOTIFICATION_TOKEN)],
+        )
+        .await;
+    assert_eq!(polling.error(), OAuthErrorKind::InvalidRequest.code());
+
+    setup.ping_mode().await;
+    let tokenless = setup.ask(JANE, &[]).await;
+    assert_eq!(tokenless.status, StatusCode::BAD_REQUEST);
+    assert_eq!(tokenless.error(), OAuthErrorKind::InvalidRequest.code());
+    let asked = setup
+        .ask(
+            JANE,
+            &[(param::CLIENT_NOTIFICATION_TOKEN, NOTIFICATION_TOKEN)],
+        )
+        .await;
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    let auth_req_id = asked.auth_req_id();
+    let token = setup.recorded().await.token;
+    let approved = setup
+        .call_back(Some(token.expose()), &json!({"status": "SUCCEED"}))
+        .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.body);
+
+    let ping = setup.pings.lock().await.recv().await.unwrap();
+    assert_eq!(ping.endpoint.as_str(), NOTIFICATION_ENDPOINT);
+    assert_eq!(ping.token.expose(), NOTIFICATION_TOKEN);
+    assert_eq!(ping.auth_req_id, auth_req_id);
+    let tokens = setup.poll(&auth_req_id).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.body);
+    assert!(tokens.body[member::ACCESS_TOKEN].is_string());
 }

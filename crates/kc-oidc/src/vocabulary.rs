@@ -111,6 +111,7 @@ pub mod registration {
     pub const JWKS_URI: &str = "jwks_uri is not a URI";
     pub const KEYS_REQUIRED: &str = "private_key_jwt needs jwks_uri or a jwks object";
     pub const UNSUPPORTED_AUTH_METHOD: &str = "unsupported token_endpoint_auth_method: ";
+    pub const UNSUPPORTED_DELIVERY_MODE: &str = "unsupported backchannel_token_delivery_mode: ";
     pub const UNKNOWN_SCOPE: &str = "unknown client scope: ";
     pub const UNTRUSTED_SENDER: &str = "the request does not come from a trusted host";
     pub const UNTRUSTED_URI: &str = "the URI does not point to a trusted host: ";
@@ -139,6 +140,7 @@ pub mod metadata {
     pub const AUTH_METHOD_PRIVATE_KEY_JWT: &str = "private_key_jwt";
     /// The only backchannel token delivery mode (CIBA section 4).
     pub const BACKCHANNEL_DELIVERY_POLL: &str = "poll";
+    pub const BACKCHANNEL_DELIVERY_PING: &str = "ping";
 }
 
 /// `token_type` of issued access tokens.
@@ -308,6 +310,13 @@ pub mod ciba {
     pub const BINDING_MESSAGE_MAX_CHARS: usize = 50;
     /// Characters a binding message may hold besides ASCII letters and digits.
     pub const BINDING_MESSAGE_SYMBOLS: [char; 9] = [' ', '-', '.', '_', '+', '/', '!', '?', '#'];
+    /// The longest `client_notification_token`.
+    pub const NOTIFICATION_TOKEN_MAX_CHARS: usize = 1024;
+    /// Characters of a `client_notification_token` besides ASCII letters and digits (RFC 6750
+    /// `b64token`).
+    pub const NOTIFICATION_TOKEN_SYMBOLS: [char; 6] = ['-', '.', '_', '~', '+', '/'];
+    /// Ends a `client_notification_token` any number of times.
+    pub const NOTIFICATION_TOKEN_PADDING: char = '=';
 
     /// Errors of the failed login events that record a request turned down on the device.
     pub mod event_error {

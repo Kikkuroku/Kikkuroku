@@ -78,7 +78,7 @@
   realm's interval gets `slow_down`. Token requests roll back on errors, except
   `authorization_pending` and `slow_down`, which keep the recorded poll time.
 
-## Client-initiated backchannel authentication (CIBA), poll mode
+## Client-initiated backchannel authentication (CIBA), poll and ping modes
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
@@ -89,6 +89,8 @@
 | `CIBALoginUserResolver` (default: `login_hint` as username or e-mail) | `login_hint` only, as username or e-mail |
 | `CibaGrantType` (`urn:openid:params:grant-type:ciba`) | `CibaGrant` in `TokenEndpoint::standard()` |
 | `CibaConfig` (realm attributes `cibaExpiresIn`, `cibaInterval`, `cibaBackchannelTokenDeliveryMode`) | `CibaPolicy` (`realm.oauth.ciba`, admin settings group `oauth`) |
+| client attributes `ciba.backchannel.token.delivery.mode`, `ciba.backchannel.client.notification.endpoint` | `OidcSettings::ciba` (`ClientCiba`: `delivery_mode`, `notification_endpoint`; admin `oidc.ciba`) |
+| `BackchannelAuthenticationCallbackEndpoint.sendClientNotificationRequest` | `ClientNotifier` port (`kc-oidc`), implemented by `HttpBackchannelNotifier` (`kc-server`) |
 | `OAuth2DeviceCodeModel` and `OAuth2DeviceUserCodeModel` in the single-use store; `auth_req_id` an encrypted, signed JWT | `PendingAuthentication` in single-use entries under the hash of a random `auth_req_id`, and a link to it under the hash of the callback token |
 
 ### Backchannel authentication request
@@ -97,9 +99,14 @@
   the token endpoint or this endpoint. It must be confidential and have the CIBA grant
   (`unauthorized_client` otherwise). Public clients cannot be given the CIBA grant at all, as
   Keycloak's grant is confidential-only.
-- **Delivery mode:** only `poll`. In a realm whose `CibaPolicy` is set to `ping`, and with a
-  `client_notification_token`, requests answer `invalid_request` until ping mode exists. The
-  per-client delivery mode of Keycloak is not modelled.
+- **Delivery mode:** the client's `ciba.delivery_mode`, else the realm's (as Keycloak's
+  `CibaConfig.getBackchannelTokenDeliveryMode(client)`). In the ping mode the request must carry
+  a `client_notification_token` and the client must have a notification endpoint; in the poll
+  mode it must not carry one. Each breach is `invalid_request`. Keycloak finds a missing
+  endpoint only when it tries to ping, after the user decided; here the request is refused up
+  front. A client set to `ping` without an endpoint is refused by validation.
+- **`client_notification_token`:** an RFC 6750 bearer token (`b64token` characters) of at most
+  1024 characters, otherwise `invalid_request`. Keycloak checks only the length.
 - **Scope:** required and must contain `openid` (`invalid_request`); scopes are granted as at
   the token endpoint (`invalid_scope` for unknown ones). Keycloak adds the client's scopes shown
   on consent screens to the scope it passes on; here the channel gets the granted scopes.
@@ -165,6 +172,22 @@
   (`CANCELLED`), the errors Keycloak records.
 - The answer is 200 without a body.
 
+### Ping mode
+
+- Once the decision is committed, a client in the ping mode is told (CIBA section 10.2):
+  `POST` of `{"auth_req_id": …}` to its notification endpoint with `Authorization: Bearer
+  <client_notification_token>`. The client then fetches the tokens (or the refusal) at the
+  token endpoint as in the poll mode; polling stays allowed.
+- **Port:** `ClientNotifier::ping(&Ping) -> BackchannelOutcome`; `NoClientNotifier` by
+  default. The ping target (endpoint, token, `auth_req_id`) is stored with the request, as
+  Keycloak keeps the `auth_req_id` only for ping mode requests.
+- **HTTP adapter:** `HttpBackchannelNotifier`, shared with back-channel logout and configured
+  by `[backchannel_logout]`: only `https` unless `allow_http`, no redirects, a timeout per
+  attempt, retries with exponential backoff for unreachable clients and 5xx answers; 200 and
+  204 deliver. Keycloak sends once.
+- **Failures:** a ping that is not delivered is logged; the device's answer stays 200 (Keycloak
+  answers the device `invalid_request` after the decision was already stored).
+
 ### Token requests
 
 - `grant_type=urn:openid:params:grant-type:ciba` with `auth_req_id`.
@@ -178,8 +201,19 @@
 ### Discovery
 
 - `backchannel_authentication_endpoint`, `backchannel_token_delivery_modes_supported:
-  ["poll"]`, `backchannel_user_code_parameter_supported: false`, and the CIBA grant type in
-  `grant_types_supported`. Keycloak also lists `ping` and the request signing algorithms.
+  ["poll", "ping"]`, `backchannel_user_code_parameter_supported: false`, and the CIBA grant
+  type in `grant_types_supported`. Keycloak also lists the request signing algorithms.
+
+### Client metadata
+
+- **Admin API:** `oidc.ciba` with `deliveryMode` (`poll`, `ping`; absent: the realm's) and
+  `notificationEndpoint`.
+- **Dynamic registration:** `backchannel_token_delivery_mode` and
+  `backchannel_client_notification_endpoint` (CIBA section 4); other modes are
+  `invalid_client_metadata`.
+- **Compatibility profile:** `oidc.ciba.grant.enabled` ↔ the CIBA grant,
+  `ciba.backchannel.token.delivery.mode` and `ciba.backchannel.client.notification.endpoint` ↔
+  `oidc.ciba` (an empty value clears it).
 
 ## Impersonation
 

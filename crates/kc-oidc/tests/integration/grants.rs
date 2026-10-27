@@ -1492,3 +1492,95 @@ async fn backchannel_requests_expire_and_can_be_turned_down() {
         Reason::GrantTypeNotAllowed
     );
 }
+
+const NOTIFICATION_ENDPOINT: &str = "https://bank.example/ciba/notify";
+const NOTIFICATION_TOKEN: &str = "8d67dc78-7faa-4d41-aabd-67707b374255";
+const NOT_A_BEARER_TOKEN: &str = "not a bearer token";
+
+#[tokio::test]
+async fn ping_clients_send_notification_tokens_and_get_pinged() {
+    use kc_model::realm::CibaDeliveryMode;
+    use kc_model::{ClientCiba, ClientProtocol};
+    use kc_oidc::grant::ciba::{ChannelStatus, NotificationToken, Ping, start_authentication};
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    login(&f, now, &[]).await;
+    let bank = bank(&f).await;
+    let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
+    let with_token = |token| {
+        [
+            hinted.as_slice(),
+            &[(param::CLIENT_NOTIFICATION_TOKEN, token)],
+        ]
+        .concat()
+    };
+    assert_eq!(
+        reason(start_backchannel(&f, &bank, &with_token(NOTIFICATION_TOKEN), now).await),
+        Reason::NotificationTokenInPollMode
+    );
+
+    let endpoint: Url = NOTIFICATION_ENDPOINT.parse().unwrap();
+    let pinged = f
+        .create(async |tx| {
+            tx.clients()
+                .update(Client {
+                    protocol: ClientProtocol::OpenIdConnect(OidcSettings {
+                        ciba: ClientCiba {
+                            delivery_mode: Some(CibaDeliveryMode::Ping),
+                            notification_endpoint: Some(endpoint.clone()),
+                        },
+                        ..bank.oidc().unwrap().clone()
+                    }),
+                    ..bank.clone()
+                })
+                .await
+                .unwrap()
+        })
+        .await;
+    assert_eq!(
+        reason(start_backchannel(&f, &pinged, &hinted, now).await),
+        Reason::NotificationTokenRequired
+    );
+    assert_eq!(
+        reason(start_backchannel(&f, &pinged, &with_token(NOT_A_BEARER_TOKEN), now).await),
+        Reason::InvalidNotificationToken
+    );
+    let started = start_backchannel(&f, &pinged, &with_token(NOTIFICATION_TOKEN), now)
+        .await
+        .unwrap();
+    let decision = decide_backchannel(
+        &f,
+        started.channel.token.expose(),
+        ChannelStatus::Succeed,
+        now,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        decision.ping,
+        Some(Ping {
+            endpoint,
+            token: NotificationToken::parse(NOTIFICATION_TOKEN).unwrap(),
+            auth_req_id: started.response.auth_req_id,
+        })
+    );
+
+    let realm = Realm {
+        oauth: kc_model::realm::OAuthPolicies {
+            ciba: kc_model::realm::CibaPolicy {
+                delivery_mode: CibaDeliveryMode::Ping,
+                ..f.realm.oauth.ciba.clone()
+            },
+            ..f.realm.oauth.clone()
+        },
+        ..f.realm.clone()
+    };
+    let params = backchannel_params(&with_token(NOTIFICATION_TOKEN));
+    let unreachable = f
+        .create(async |tx| {
+            start_authentication(tx, &realm, &bank, &params, CALLBACK_URI, now).await
+        })
+        .await;
+    assert_eq!(reason(unreachable), Reason::NotificationEndpointMissing);
+}
