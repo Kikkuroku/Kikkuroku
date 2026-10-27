@@ -653,8 +653,9 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 
 **Registration**
 - [ ] RFC 7591 endpoint with initial access token or anonymous (policy-controlled); returns
-      client secret (shown once) and a hashed registration access token
-- [ ] RFC 7592 read/update/delete; registration access token rotated on update
+      client secret (shown once) and a hashed registration access token *(initial access
+      tokens done; anonymous registration waits for `RegistrationPolicy`)*
+- [x] RFC 7592 read/update/delete; registration access token rotated on update
 - [ ] `RegistrationPolicy` trait: trusted hosts, allowed scopes and mappers, client limit,
       consent required — separate anonymous and authenticated sets
 

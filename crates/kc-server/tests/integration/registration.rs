@@ -1,0 +1,207 @@
+use std::num::NonZeroU32;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::{Method, Request, StatusCode};
+use chrono::Utc;
+use http_body_util::BodyExt;
+use kc_core::{default_keys, provision_tenant};
+use kc_crypto::generate_secret;
+use kc_model::{
+    ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, RealmId, Tenant, TenantId,
+};
+use kc_server::config::{CacheConfig, StorageConfig};
+use kc_server::{AppState, ServerConfig, app, open_store};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+const TENANT: &str = "acme";
+const REALM_NAME: &str = "main";
+const REALM: &str = "/t/acme/realms/main";
+const ISSUER: &str = "http://localhost:8080/t/acme/realms/main";
+const REGISTRATIONS: &str = "/clients-registrations/openid-connect";
+const DISCOVERY: &str = "/.well-known/openid-configuration";
+const JSON: &str = "application/json";
+const BEARER: &str = "Bearer ";
+const NO_STORE: &str = "no-store";
+const REDIRECT_URI: &str = "https://app.example/callback";
+const CLIENT_NAME: &str = "Reports";
+const RENAMED: &str = "Quarterly reports";
+const NOT_JSON: &str = "redirect_uris";
+
+/// Members of client information responses.
+mod member {
+    pub(super) const CLIENT_ID: &str = "client_id";
+    pub(super) const CLIENT_SECRET: &str = "client_secret";
+    pub(super) const CLIENT_NAME: &str = "client_name";
+    pub(super) const TOKEN: &str = "registration_access_token";
+    pub(super) const MANAGED_AT: &str = "registration_client_uri";
+    pub(super) const REGISTRATION_ENDPOINT: &str = "registration_endpoint";
+}
+const SEPARATOR: &str = "/";
+const ERROR: &str = "error";
+const INVALID_CLIENT_METADATA: &str = "invalid_client_metadata";
+
+/// A server whose realm has an initial access token for one registration.
+async fn server() -> (Router, String) {
+    let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
+        .await
+        .unwrap();
+    let now = Utc::now();
+    let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), now)
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        REALM_NAME.parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    let (secret, hash) = generate_secret().unwrap();
+    let access = ClientInitialAccess::new(
+        ClientInitialAccessId::generate(),
+        realm.context(),
+        hash,
+        NonZeroU32::MIN,
+        now,
+        None,
+    );
+    let token = InitialAccessToken {
+        id: access.id,
+        secret,
+    };
+    let tx = store.begin(tenant.context()).await.unwrap();
+    tx.client_initial_access().create(access).await.unwrap();
+    tx.commit().await.unwrap();
+    (
+        app(AppState::new(store, ServerConfig::default())),
+        token.to_string(),
+    )
+}
+
+struct Answer {
+    status: StatusCode,
+    cache_control: Option<String>,
+    body: Value,
+}
+
+async fn send(app: &Router, request: Request<Body>) -> Answer {
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let cache_control = response
+        .headers()
+        .get(CACHE_CONTROL)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    Answer {
+        status,
+        cache_control,
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    }
+}
+
+fn request(method: Method, uri: &str, token: Option<&str>, body: Option<String>) -> Request<Body> {
+    let builder = Request::builder().method(method).uri(uri);
+    let builder = match token {
+        Some(token) => builder.header(AUTHORIZATION, [BEARER, token].concat()),
+        None => builder,
+    };
+    match body {
+        Some(body) => builder.header(CONTENT_TYPE, JSON).body(Body::from(body)),
+        None => builder.body(Body::empty()),
+    }
+    .unwrap()
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap()
+}
+
+#[tokio::test]
+async fn clients_register_and_manage_themselves() {
+    let (app, initial) = server().await;
+    let metadata = json!({"redirect_uris": [REDIRECT_URI], "client_name": CLIENT_NAME});
+    let collection = [REALM, REGISTRATIONS].concat();
+
+    let anonymous = send(
+        &app,
+        request(Method::POST, &collection, None, Some(metadata.to_string())),
+    )
+    .await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+
+    let created = send(
+        &app,
+        request(
+            Method::POST,
+            &collection,
+            Some(&initial),
+            Some(metadata.to_string()),
+        ),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.cache_control.as_deref(), Some(NO_STORE));
+    let client_id = text(&created.body[member::CLIENT_ID]).to_owned();
+    let managed = [ISSUER, REGISTRATIONS, SEPARATOR, &client_id].concat();
+    assert_eq!(created.body[member::MANAGED_AT], managed);
+    assert!(created.body[member::CLIENT_SECRET].is_string());
+    let path = [collection.as_str(), SEPARATOR, &client_id].concat();
+
+    let token = text(&created.body[member::TOKEN]).to_owned();
+    let read = send(&app, request(Method::GET, &path, Some(&token), None)).await;
+    assert_eq!(read.status, StatusCode::OK, "{}", read.body);
+    assert_eq!(read.body[member::CLIENT_NAME], CLIENT_NAME);
+    assert!(read.body.get(member::CLIENT_SECRET).is_none());
+    assert_eq!(read.body[member::TOKEN], token);
+    let replaced = json!({
+        "client_id": client_id,
+        "redirect_uris": [REDIRECT_URI],
+        "client_name": RENAMED,
+    });
+    let malformed = send(
+        &app,
+        request(Method::PUT, &path, Some(&token), Some(NOT_JSON.to_owned())),
+    )
+    .await;
+    assert_eq!(malformed.status, StatusCode::BAD_REQUEST);
+    assert_eq!(malformed.body[ERROR], INVALID_CLIENT_METADATA);
+    let updated = send(
+        &app,
+        request(Method::PUT, &path, Some(&token), Some(replaced.to_string())),
+    )
+    .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body[member::CLIENT_NAME], RENAMED);
+    let stale = send(&app, request(Method::GET, &path, Some(&token), None)).await;
+    assert_eq!(stale.status, StatusCode::UNAUTHORIZED);
+
+    let token = text(&updated.body[member::TOKEN]).to_owned();
+    let deleted = send(&app, request(Method::DELETE, &path, Some(&token), None)).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    let gone = send(&app, request(Method::GET, &path, Some(&token), None)).await;
+    assert_eq!(gone.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn discovery_names_the_registration_endpoint() {
+    let (app, _) = server().await;
+    let discovery = send(
+        &app,
+        Request::get([REALM, DISCOVERY].concat())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        discovery.body[member::REGISTRATION_ENDPOINT],
+        [ISSUER, REGISTRATIONS].concat()
+    );
+}

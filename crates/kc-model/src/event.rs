@@ -144,6 +144,12 @@ pub enum EventKind {
     RestartAuthentication,
     /// A client pushed an authorization request (RFC 9126).
     PushedAuthorizationRequest,
+    /// A client registered itself (RFC 7591).
+    ClientRegister,
+    /// A registered client changed its metadata (RFC 7592).
+    ClientUpdate,
+    /// A registered client removed itself (RFC 7592).
+    ClientDelete,
     /// The outbox gave up on an e-mail; recorded only as a failure.
     SendEmail,
 }

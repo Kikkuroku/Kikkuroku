@@ -38,6 +38,8 @@ pub struct Endpoints {
     pub jwks: String,
     /// RP-initiated logout.
     pub end_session: String,
+    /// Dynamic client registration (RFC 7591).
+    pub registration: String,
 }
 
 /// OpenID Provider metadata (OpenID Connect Discovery 1.0, RFC 8414).
@@ -57,6 +59,7 @@ pub struct ProviderMetadata {
     pub userinfo_endpoint: String,
     pub jwks_uri: String,
     pub end_session_endpoint: String,
+    pub registration_endpoint: String,
     pub grant_types_supported: Vec<&'static str>,
     pub response_types_supported: Vec<&'static str>,
     pub subject_types_supported: Vec<&'static str>,
@@ -101,6 +104,7 @@ impl ProviderMetadata {
             userinfo_endpoint: endpoints.userinfo,
             jwks_uri: endpoints.jwks,
             end_session_endpoint: endpoints.end_session,
+            registration_endpoint: endpoints.registration,
             grant_types_supported: grant_types.into_iter().map(GrantType::as_str).collect(),
             response_types_supported: vec![metadata::RESPONSE_TYPE_CODE],
             subject_types_supported: vec![metadata::SUBJECT_TYPE_PUBLIC],

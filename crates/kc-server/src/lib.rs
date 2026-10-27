@@ -54,7 +54,7 @@ pub use crate::keys::CachedKeys;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
-use crate::routes::{cors, login, logout, oidc};
+use crate::routes::{cors, login, logout, oidc, registration};
 pub use crate::smtp_tokens::HttpSmtpTokens;
 pub use crate::state::LOG_LISTENER;
 pub use crate::state::{AppState, OidcServices};
@@ -189,6 +189,16 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         .route(
             &protocol(paths::oidc::HEADLESS_START),
             post(login::headless_start),
+        )
+        .route(
+            &realm_route(&[paths::CLIENT_REGISTRATIONS]),
+            post(registration::create),
+        )
+        .route(
+            &realm_route(&[paths::CLIENT_REGISTRATIONS, paths::CLIENT_SEGMENT]),
+            get(registration::get)
+                .put(registration::put)
+                .delete(registration::delete),
         )
         .route(
             &protocol(paths::oidc::HEADLESS_CONTINUE),

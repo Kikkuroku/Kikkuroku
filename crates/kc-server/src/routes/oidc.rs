@@ -26,7 +26,7 @@ use super::cors::{self, with_headers};
 use super::logout;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths::{DEVICE, OIDC, oidc, param as path_param};
+use crate::paths::{CLIENT_REGISTRATIONS, DEVICE, OIDC, oidc, param as path_param};
 use crate::state::AppState;
 use crate::telemetry::{self, RealmLabels};
 
@@ -129,7 +129,10 @@ pub(crate) fn bearer(headers: &HeaderMap) -> OAuthResult<&str> {
 }
 
 /// Commits on success, rolls back otherwise.
-async fn settle<T>(tx: Box<dyn TenantTransaction>, result: OAuthResult<T>) -> Result<T, ApiError> {
+pub(crate) async fn settle<T>(
+    tx: Box<dyn TenantTransaction>,
+    result: OAuthResult<T>,
+) -> Result<T, ApiError> {
     match result {
         Ok(value) => {
             tx.commit().await?;
@@ -146,7 +149,7 @@ async fn settle<T>(tx: Box<dyn TenantTransaction>, result: OAuthResult<T>) -> Re
     }
 }
 
-fn no_store<T: IntoResponse>(body: T) -> impl IntoResponse {
+pub(crate) fn no_store<T: IntoResponse>(body: T) -> impl IntoResponse {
     (
         [
             (CACHE_CONTROL, HeaderValue::from_static(cache::NO_STORE)),
@@ -198,6 +201,7 @@ pub(crate) async fn discovery(
         userinfo: protocol.endpoint(oidc::USERINFO),
         jwks: protocol.endpoint(oidc::CERTS),
         end_session: protocol.endpoint(oidc::LOGOUT),
+        registration: [protocol.issuer.as_str(), CLIENT_REGISTRATIONS].concat(),
     };
     let acr_values = state
         .oidc()

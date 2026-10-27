@@ -46,6 +46,12 @@ pub enum Reason {
     OfflineAccessExchange,
     /// The user has not consented to all scopes the exchange grants.
     ExchangeConsentMissing,
+    /// A registration request without an initial access token.
+    AnonymousRegistration,
+    InvalidInitialAccessToken,
+    InvalidRegistrationToken,
+    InvalidClientMetadata(String),
+    InvalidRedirectUri(String),
     /// The client may not exchange tokens for other users.
     ImpersonationDisabled,
     /// The actor may not act for the requested subject, or there is no such subject.
@@ -200,7 +206,13 @@ impl Reason {
             Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) | Self::ExchangeConsentMissing => {
                 OAuthErrorKind::InvalidScope
             }
-            Self::InvalidToken | Self::MissingBearerToken => OAuthErrorKind::InvalidToken,
+            Self::InvalidClientMetadata(_) => OAuthErrorKind::InvalidClientMetadata,
+            Self::InvalidRedirectUri(_) => OAuthErrorKind::InvalidRedirectUri,
+            Self::InvalidToken
+            | Self::MissingBearerToken
+            | Self::AnonymousRegistration
+            | Self::InvalidInitialAccessToken
+            | Self::InvalidRegistrationToken => OAuthErrorKind::InvalidToken,
             Self::OpenIdScopeRequired => OAuthErrorKind::InsufficientScope,
             Self::NoSigningKey | Self::Internal => OAuthErrorKind::ServerError,
             Self::ConcurrentRequest => OAuthErrorKind::TemporarilyUnavailable,
@@ -271,6 +283,16 @@ impl fmt::Display for Reason {
             }
             Self::ExchangeConsentMissing => {
                 f.write_str("the user has not consented to the exchanged scopes")
+            }
+            Self::AnonymousRegistration => {
+                f.write_str("registering a client needs an initial access token")
+            }
+            Self::InvalidInitialAccessToken => {
+                f.write_str("unknown, expired or used up initial access token")
+            }
+            Self::InvalidRegistrationToken => f.write_str("invalid registration access token"),
+            Self::InvalidClientMetadata(reason) | Self::InvalidRedirectUri(reason) => {
+                f.write_str(reason)
             }
             Self::ImpersonationDisabled => f.write_str("the client may not act for other users"),
             Self::ImpersonationRefused => f.write_str("impersonation is not allowed"),

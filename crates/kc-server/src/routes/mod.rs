@@ -7,6 +7,7 @@ pub(crate) mod login;
 pub(crate) mod logout;
 pub(crate) mod mail;
 pub(crate) mod oidc;
+pub(crate) mod registration;
 
 use axum::extract::{FromRef, State};
 use axum::http::StatusCode;

@@ -55,7 +55,7 @@ pub use client::{
     ClientProtocol, ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings,
     PostLogoutRedirects, StoredSecret, WebOrigins,
 };
-pub use client::{ExchangedRefreshTokens, ImpersonationExchange};
+pub use client::{ExchangedRefreshTokens, ImpersonationExchange, RegistrationAccessToken};
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
 pub use component::Component;

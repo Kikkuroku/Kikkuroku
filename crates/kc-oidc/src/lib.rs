@@ -9,6 +9,7 @@ mod issue;
 pub mod logout;
 pub mod organization;
 mod params;
+pub mod registration;
 mod scope;
 pub mod single_use;
 mod token;

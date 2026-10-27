@@ -1,5 +1,6 @@
 mod authentication;
 mod oidc;
+mod registration;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +13,7 @@ pub use self::oidc::{
     OidcSettings, PostLogoutRedirects, WebOrigins,
 };
 pub use self::oidc::{ExchangedRefreshTokens, ImpersonationExchange};
+pub use self::registration::RegistrationAccessToken;
 use crate::Timestamp;
 use crate::acr::AcrLevels;
 use crate::client_scope::ScopeBinding;
@@ -21,6 +23,7 @@ use crate::ids::{AuthenticationFlowId, ClientId, ClientScopeId, RealmId, RoleId,
 use crate::names::{AcrValue, ClientIdentifier};
 use crate::protocol_mapper::{MapperContainer, ProtocolMappers, ScopeContainer};
 use crate::realm::Realm;
+use crate::secret::SecretHash;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Client {
@@ -45,6 +48,10 @@ pub struct Client {
     pub browser_flow: Option<AuthenticationFlowId>,
     /// Tokens issued to this client before this instant are rejected.
     pub revoked_before: Option<Timestamp>,
+    /// The hash of the registration access token (RFC 7592) that manages the client, when it
+    /// registered itself.
+    #[serde(default)]
+    pub registration_token: Option<SecretHash>,
 }
 
 impl Client {
@@ -70,6 +77,7 @@ impl Client {
             protocol_mappers: ProtocolMappers::new(),
             browser_flow: None,
             revoked_before: None,
+            registration_token: None,
         }
     }
 
