@@ -109,6 +109,8 @@ pub enum EventKind {
     IntrospectToken,
     RevokeToken,
     TokenExchange,
+    /// A client exchanged an identity provider's assertion for tokens (RFC 7523).
+    JwtAuthorizationGrant,
     UserInfoRequest,
     UpdatePassword,
     UpdateProfile,

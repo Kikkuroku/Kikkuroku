@@ -23,8 +23,8 @@ use axum::routing::{get, post};
 use chrono::{TimeDelta, Utc};
 use http_body_util::BodyExt;
 use kc_crypto::{
-    Jwk, JwkSet, JwsHeader, SigningKey, UnverifiedJws, from_base64, generate_key, s256_challenge,
-    sign, token_hash,
+    Jwk, JwkSet, JwsHeader, SigningKey, UnverifiedJws, from_base64, generate_key, random_token,
+    s256_challenge, sign, token_hash,
 };
 use kc_model::vocabulary::{claim, grant_type};
 use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, Secret, TenantContext, TenantId};
@@ -61,6 +61,8 @@ const ACCESS_TOKEN_PREFIX: &str = "at.";
 const TOKEN_LIFESPAN_SECS: i64 = 300;
 const SESSION_PREFIX: &str = "sid-";
 const LOGOUT_TOKEN_ID_PREFIX: &str = "lt-";
+/// Entropy of the `jti` of assertions.
+const ASSERTION_ID_BYTES: usize = 16;
 const ACCESS_DENIED: &str = "access_denied";
 const INVALID_CLIENT: &str = "invalid_client";
 const INVALID_GRANT: &str = "invalid_grant";
@@ -283,6 +285,27 @@ impl FakeIdp {
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
         signed(&self.inner.key, &claims, Some(token_type::LOGOUT))
+    }
+}
+
+impl FakeIdp {
+    /// An assertion (RFC 7523) about `subject` for `audience`, issued now, valid for five
+    /// minutes and carrying a fresh `jti`, as clients present it to the JWT bearer grant.
+    pub fn assertion(&self, subject: &str, audience: &str) -> String {
+        let now = Utc::now();
+        self.signed_claims(&json!({
+            claim::ISSUER: self.inner.issuer,
+            claim::SUBJECT: subject,
+            claim::AUDIENCE: audience,
+            claim::ISSUED_AT: now.timestamp(),
+            claim::EXPIRES_AT: (now + TimeDelta::seconds(TOKEN_LIFESPAN_SECS)).timestamp(),
+            claim::JWT_ID: random_token(ASSERTION_ID_BYTES).expect("randomness").expose(),
+        }))
+    }
+
+    /// `claims` as a JWT signed with the provider's key.
+    pub fn signed_claims(&self, claims: &Value) -> String {
+        signed(&self.inner.key, claims, None)
     }
 }
 

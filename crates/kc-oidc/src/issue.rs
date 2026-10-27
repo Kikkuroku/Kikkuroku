@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::fmt;
+use std::time::Duration;
 
 use chrono::TimeDelta;
 use kc_crypto::{KeyRing, SigningKey, token_hash};
@@ -237,12 +238,7 @@ impl Issuer<'_> {
     }
 
     fn access_token_expiry(&self, issuance: &Issuance<'_>) -> Timestamp {
-        let lifespan = issuance
-            .subject
-            .client
-            .oidc()
-            .and_then(|settings| settings.access_token_lifespan)
-            .unwrap_or(issuance.realm.tokens.access_token_lifespan);
+        let lifespan = access_token_lifespan(issuance.realm, &issuance.subject.client);
         let expiry = TimeDelta::from_std(lifespan)
             .ok()
             .and_then(|lifespan| self.now.checked_add_signed(lifespan))
@@ -270,6 +266,14 @@ impl Issuer<'_> {
             .signer(algorithm.into())
             .ok_or_else(|| OAuthError::from(Reason::NoSigningKey))
     }
+}
+
+/// How long `client`'s access tokens last: its own lifespan, else the realm's.
+pub(crate) fn access_token_lifespan(realm: &Realm, client: &Client) -> Duration {
+    client
+        .oidc()
+        .and_then(|settings| settings.access_token_lifespan)
+        .unwrap_or(realm.tokens.access_token_lifespan)
 }
 
 /// `claims` and `audiences` kept to the `requested` audiences: the others and their client

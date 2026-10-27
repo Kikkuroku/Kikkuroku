@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::assertion::AssertionGrants;
 use crate::error::ValidationError;
 use crate::names::{ClientIdentifier, ProviderId, ScopeName};
 use crate::protocol_mapper::ClaimPath;
@@ -195,6 +196,8 @@ pub struct OidcProviderConfig {
     pub prompt: ProviderPrompt,
     #[serde(default)]
     pub token_parameters: TokenParameters,
+    #[serde(default)]
+    pub assertion_grants: AssertionGrants,
 }
 
 /// How the provider answers the browser's login (OAuth 2.0 Multiple Response Type Encoding
@@ -248,6 +251,7 @@ impl OidcProviderConfig {
             response_mode: ProviderResponseMode::Query,
             prompt: ProviderPrompt::Unspecified,
             token_parameters: TokenParameters::default(),
+            assertion_grants: AssertionGrants::Refused,
         }
     }
 }

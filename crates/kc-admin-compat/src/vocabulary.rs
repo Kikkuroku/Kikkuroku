@@ -181,6 +181,7 @@ pub(crate) mod client {
     pub(crate) const REQUIRE_DPOP: &str = "requireDpop";
     pub(crate) const REQUEST_OBJECTS: &str = "requestObjects";
     pub(crate) const AUTHORIZATION_RESPONSE_ALGORITHM: &str = "authorizationResponseAlgorithm";
+    pub(crate) const ASSERTION_PROVIDERS: &str = "assertionProviders";
     pub(crate) const REQUIRED: &str = "required";
     pub(crate) const SIGNING_ALGORITHM: &str = "signingAlgorithm";
     pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
@@ -222,6 +223,10 @@ pub(crate) mod attribute {
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "access.token.lifespan";
     pub(crate) const DEVICE_GRANT: &str = "oauth2.device.authorization.grant.enabled";
     pub(crate) const TOKEN_EXCHANGE: &str = "standard.token.exchange.enabled";
+    pub(crate) const JWT_AUTHORIZATION_GRANT: &str = "oauth2.jwt.authorization.grant.enabled";
+    /// The aliases of the identity providers whose assertions the client may exchange,
+    /// separated by `LIST_SEPARATOR`.
+    pub(crate) const JWT_AUTHORIZATION_GRANT_PROVIDERS: &str = "oauth2.jwt.authorization.grant.idp";
     /// Whether token exchange issues refresh tokens: `NO` or `SAME_SESSION`.
     pub(crate) const EXCHANGED_REFRESH_TOKENS: &str =
         "standard.token.exchange.enableRefreshRequestedTokenType";

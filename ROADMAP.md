@@ -708,7 +708,9 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       *(internal exchange, audiences kept to the available ones, scope narrowing, refresh and ID
       token types and consent done; `act` delegation open)*
 - [x] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
-- [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
+- [x] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14): providers accept assertions
+      (lifetime, replay, algorithm, token expiry), clients list the providers, single-use `jti`,
+      tokens in a session of their own that expires with them, no refresh token
 - [ ] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
       client
 - [ ] Introspection enrichment for lightweight tokens (moved from M6 deferred)

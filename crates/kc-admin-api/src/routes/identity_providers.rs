@@ -1,9 +1,10 @@
 use axum::Json;
 use axum::http::StatusCode;
-use kc_model::validation::{Refused, validated};
+use kc_model::validation::{FieldPath, Refused, validated};
 use kc_model::{
     AdminResource, AuthenticationFlowId, EntityKind, IdentityProvider, IdentityProviderId, Invalid,
 };
+use kc_storage::Page;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -129,6 +130,36 @@ async fn flows_exist<P>(
     Ok(validated((), unknown.into_iter().flatten())?)
 }
 
+/// Fails with a field error when `provider` accepts assertions of an issuer whose assertions
+/// another enabled provider of the realm accepts.
+async fn issuer_unique<P>(
+    request: &AdminRequest<P>,
+    provider: &IdentityProvider,
+) -> Result<(), AdminError> {
+    let Some(trust) = provider.assertion_trust() else {
+        return Ok(());
+    };
+    let taken = request
+        .tx
+        .identity_providers()
+        .list(request.context(), None, Page::ALL)
+        .await?
+        .iter()
+        .filter(|other| other.id != provider.id)
+        .any(|other| {
+            other
+                .assertion_trust()
+                .is_some_and(|theirs| theirs.issuer == trust.issuer)
+        });
+    let refused = taken.then(|| {
+        Refused::new(
+            FieldPath::member(field::CONFIG).at(field::ISSUER),
+            Invalid::Exists,
+        )
+    });
+    Ok(validated((), refused)?)
+}
+
 /// Sorted by alias.
 async fn list(
     request: AdminRequest<ViewIdentityProviders>,
@@ -157,6 +188,7 @@ async fn create(
         request.state.presets(),
     )?;
     flows_exist(&request, &provider).await?;
+    issuer_unique(&request, &provider).await?;
     let created = request.tx.identity_providers().create(provider).await?;
     let representation = IdentityProviderRepresentation::from(&created);
     let change = Change::create(AdminResource::IdentityProvider, &provider_path(&created))
@@ -184,6 +216,7 @@ async fn update(
     precondition.check(&IdentityProviderRepresentation::from(&existing))?;
     let provider = body.apply(existing, request.state.presets())?;
     flows_exist(&request, &provider).await?;
+    issuer_unique(&request, &provider).await?;
     let updated = request.tx.identity_providers().update(provider).await?;
     let representation = IdentityProviderRepresentation::from(&updated);
     let change = Change::update(AdminResource::IdentityProvider, &provider_path(&updated))

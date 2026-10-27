@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use kc_crypto::{JwkSet, hash_secret};
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
-    AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
+    AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, Alias, AuthenticationFlowId,
     BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
     ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, PostLogoutRedirects,
     ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
@@ -156,6 +156,10 @@ pub struct OidcRepresentation {
     /// Signs JWT-secured authorization responses (JARM); `None`: the realm's algorithm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization_response_algorithm: Option<SigningAlgorithm>,
+    /// Aliases of the identity providers whose assertions the client may exchange with the JWT
+    /// bearer grant.
+    #[serde(default)]
+    pub assertion_providers: BTreeSet<Alias>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -404,6 +408,7 @@ impl From<&OidcSettings> for OidcRepresentation {
             },
             request_objects: oidc.request_objects.into(),
             authorization_response_algorithm: oidc.authorization_response_algorithm.map(Into::into),
+            assertion_providers: oidc.assertion_providers.clone(),
         }
     }
 }
@@ -480,6 +485,7 @@ impl OidcRepresentation {
             },
             request_objects: self.request_objects.into(),
             authorization_response_algorithm: self.authorization_response_algorithm.map(Into::into),
+            assertion_providers: self.assertion_providers,
         };
         validated(settings, errors)
     }

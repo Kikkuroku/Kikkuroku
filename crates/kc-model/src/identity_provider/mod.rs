@@ -1,9 +1,14 @@
+mod assertion;
 mod config;
 mod mapper;
 mod template;
 
 use serde::{Deserialize, Serialize};
 
+pub use self::assertion::{
+    AssertionGrantSettings, AssertionGrants, AssertionReplay, AssertionTokenExpiry, AssertionTrust,
+    DEFAULT_ASSERTION_LIFETIME,
+};
 pub use self::config::{
     CustomProvider, IdentityProviderConfig, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints,
     OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints, ProviderLogout,
@@ -70,6 +75,23 @@ impl IdentityProvider {
     /// Whether users can sign in with it, as opposed to only linking accounts.
     pub const fn allows_login(&self) -> bool {
         self.enabled && !matches!(self.visibility, LoginVisibility::LinkOnly)
+    }
+
+    /// What its assertions are checked against, when it is an enabled OpenID Connect provider
+    /// that accepts them.
+    pub fn assertion_trust(&self) -> Option<AssertionTrust<'_>> {
+        self.config
+            .oidc()
+            .filter(|_| self.enabled)
+            .and_then(|oidc| {
+                oidc.assertion_grants
+                    .accepted()
+                    .map(|settings| AssertionTrust {
+                        issuer: &oidc.issuer,
+                        clock_skew: oidc.clock_skew,
+                        settings,
+                    })
+            })
     }
 }
 
@@ -163,6 +185,29 @@ mod tests {
             serde_json::from_value::<IdentityProvider>(json).unwrap(),
             provider
         );
+    }
+
+    #[test]
+    fn only_enabled_providers_accepting_assertions_are_trusted() {
+        let provider = provider(LoginVisibility::Hidden);
+        assert_eq!(provider.assertion_trust(), None);
+        let settings = AssertionGrantSettings::default();
+        let accepting = IdentityProvider {
+            config: OidcProviderConfig {
+                assertion_grants: AssertionGrants::Accepted(settings),
+                ..provider.config.oidc().unwrap().clone()
+            }
+            .into(),
+            ..provider
+        };
+        let trust = accepting.assertion_trust().unwrap();
+        assert_eq!(trust.issuer, accepting.config.oidc().unwrap().issuer);
+        assert_eq!(trust.settings, &settings);
+        let disabled = IdentityProvider {
+            enabled: false,
+            ..accepting
+        };
+        assert_eq!(disabled.assertion_trust(), None);
     }
 
     #[test]

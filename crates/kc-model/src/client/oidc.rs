@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
-use crate::names::{AcrValue, WebOrigin};
+use crate::names::{AcrValue, Alias, WebOrigin};
 use crate::realm::SignatureAlgorithm;
 use crate::serde_util;
 use crate::vocabulary::grant_type;
@@ -50,6 +50,10 @@ pub struct OidcSettings {
     /// Signs JWT-secured authorization responses (JARM); the realm's algorithm when absent.
     #[serde(default)]
     pub authorization_response_algorithm: Option<SignatureAlgorithm>,
+    /// The identity providers whose assertions the client may exchange with the JWT bearer
+    /// grant (RFC 7523 section 2.1), by alias.
+    #[serde(default)]
+    pub assertion_providers: BTreeSet<Alias>,
 }
 
 /// The signed request objects (RFC 9101) the client sends authorization requests in.
@@ -103,7 +107,11 @@ impl OidcSettings {
 
     pub(crate) fn validate(&self, public_client: bool) -> Result<(), ValidationError> {
         let needs_redirect = self.grant_types.contains(&GrantType::AuthorizationCode);
-        let confidential_only = [GrantType::ClientCredentials, GrantType::TokenExchange];
+        let confidential_only = [
+            GrantType::ClientCredentials,
+            GrantType::TokenExchange,
+            GrantType::JwtBearer,
+        ];
         if public_client
             && confidential_only
                 .iter()
@@ -111,7 +119,8 @@ impl OidcSettings {
         {
             Err(ValidationError::malformed(
                 GRANT_TYPES_FIELD,
-                "public clients cannot use client credentials or token exchange",
+                "public clients cannot use client credentials, token exchange or JWT bearer \
+                 assertions",
             ))
         } else if needs_redirect && self.redirect_uris.is_empty() {
             Err(ValidationError::malformed(
@@ -168,6 +177,7 @@ impl Default for OidcSettings {
             exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
             request_objects: RequestObjects::default(),
             authorization_response_algorithm: None,
+            assertion_providers: BTreeSet::new(),
         }
     }
 }
@@ -229,16 +239,20 @@ pub enum GrantType {
     Ciba,
     #[serde(rename = "urn:ietf:params:oauth:grant-type:token-exchange")]
     TokenExchange,
+    /// An identity provider's assertion as authorization grant (RFC 7523 section 2.1).
+    #[serde(rename = "urn:ietf:params:oauth:grant-type:jwt-bearer")]
+    JwtBearer,
 }
 
 impl GrantType {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::AuthorizationCode,
         Self::RefreshToken,
         Self::ClientCredentials,
         Self::DeviceCode,
         Self::Ciba,
         Self::TokenExchange,
+        Self::JwtBearer,
     ];
 
     /// The `grant_type` parameter value.
@@ -250,6 +264,7 @@ impl GrantType {
             Self::DeviceCode => grant_type::DEVICE_CODE,
             Self::Ciba => grant_type::CIBA,
             Self::TokenExchange => grant_type::TOKEN_EXCHANGE,
+            Self::JwtBearer => grant_type::JWT_BEARER,
         }
     }
 

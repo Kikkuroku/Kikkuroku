@@ -6,12 +6,12 @@ use kc_core::{built_in_client_role, client_session_expiry, effective_roles};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::vocabulary::{claim, management, scope};
 use kc_model::{
-    Client, ClientIdentifier, ClientSession, ConsentScreen, ExchangedRefreshTokens, GrantType,
-    Impersonation, ImpersonationExchange, ProtocolMapper, SessionKind, TokenTarget, User, UserId,
-    UserSession, UserSessionId, Username,
+    Client, ClientIdentifier, ClientSession, ExchangedRefreshTokens, GrantType, Impersonation,
+    ImpersonationExchange, ProtocolMapper, SessionKind, TokenTarget, User, UserId, UserSession,
+    UserSessionId, Username,
 };
 
-use super::pipeline::{SessionTokens, load_subject, mappers, realm_scopes};
+use super::pipeline::{SessionTokens, consented, load_subject, mappers, realm_scopes};
 use super::{Grant, GrantContext};
 use crate::claims::TokenSubject;
 use crate::endpoint::{ActiveToken, EndpointContext, active};
@@ -120,7 +120,9 @@ impl Grant for TokenExchangeGrant {
         }
         let audience = requested_audience(ctx, params).await?;
         let granted = granted_within(ctx, params, &subject).await?;
-        consented(ctx, &subject.user, &granted).await?;
+        if !consented(ctx, &subject.user, &granted).await? {
+            return Err(Reason::ExchangeConsentMissing.into());
+        }
         let response = if let Some(requested_subject) = params.get(param::REQUESTED_SUBJECT) {
             if requested != Requested::Access {
                 return Err(Reason::UnsupportedTokenType.into());
@@ -177,35 +179,6 @@ async fn requested_audience(
         .try_collect()
         .await
         .map(Some)
-}
-
-/// Refused when the client asks for consent and the user has not consented to every granted
-/// scope shown on consent screens.
-async fn consented(
-    ctx: &GrantContext<'_>,
-    user: &User,
-    granted: &GrantedScopes,
-) -> OAuthResult<()> {
-    if !ctx.client.consent_required {
-        return Ok(());
-    }
-    let given = ctx
-        .tx
-        .user_consents()
-        .get(ctx.realm.context(), user.id, ctx.client.id)
-        .await?
-        .map(|consent| consent.scopes)
-        .unwrap_or_default();
-    let missing = granted
-        .scopes()
-        .iter()
-        .filter(|scope| scope.consent_screen != ConsentScreen::Hidden)
-        .any(|scope| !given.contains(&scope.id));
-    if missing {
-        Err(Reason::ExchangeConsentMissing.into())
-    } else {
-        Ok(())
-    }
 }
 
 /// The requested scopes, refused when they go beyond the subject token's.

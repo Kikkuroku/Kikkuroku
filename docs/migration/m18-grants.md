@@ -58,6 +58,87 @@
   `validateConsents` does.
 - **Session:** access tokens keep the user session (`sid`) and never outlive it.
 
+## JWT bearer grant (RFC 7523)
+
+A confidential client presents a JWT that a trusted identity provider issued about one of its
+users (`grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`, `assertion`) and gets tokens
+for the user linked to that subject.
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `JWTAuthorizationGrantType`, feature `jwt-authorization-grant` | `JwtBearerGrant` in the `TokenEndpoint` registry, advertised in `grant_types_supported` |
+| client attribute `oauth2.jwt.authorization.grant.enabled` | the grant type in `OidcSettings::grant_types`; confidential clients only |
+| client attribute `oauth2.jwt.authorization.grant.idp` | `OidcSettings::assertion_providers` (admin: `oidc.assertionProviders`), provider aliases |
+| provider config `jwtAuthorizationGrantEnabled` | `OidcProviderConfig::assertion_grants`: `AssertionGrants::Refused` (default) or `Accepted(AssertionGrantSettings)`; admin and documents: `config.assertionGrants`, `{"mode": "refused"}` or `{"mode": "accepted", …}` |
+| `jwtAuthorizationGrantMaxAllowedAssertionExpiration` (300) | `max_lifetime` (`maxLifetimeSeconds`): 300 seconds by default, 1 to 3600 |
+| `jwtAuthorizationGrantAssertionReuseAllowed` | `replay`: `refused` (default) or `allowed` |
+| `jwtAuthorizationGrantAssertionSignatureAlg` | `signature_algorithm` (`signatureAlgorithm`); any asymmetric algorithm without it |
+| `jwtAuthorizationGrantLimitAccessTokenExp` | `token_expiry`: `lifespan` (default) or `not_after_assertion` |
+| `allowedClockSkew` of the OpenID Connect provider | the provider's `clock_skew` (`clockSkewSeconds`) |
+| event `JWT_AUTHORIZATION_GRANT` | `EventKind::JwtAuthorizationGrant` (`jwt_authorization_grant`), counted per token request like the other grants |
+
+### Checks
+
+In this order; every failure answers `invalid_grant` with a description, like Keycloak, except
+where noted.
+
+- **Client:** public clients get `unauthorized_client`, and so do clients without the grant type.
+- **Provider:** the one enabled OpenID Connect provider that accepts assertions and whose issuer
+  is the assertion's `iss` (read before the signature is checked, only to find the keys). Like
+  Keycloak, issuers are unique among enabled providers accepting assertions: the admin API
+  refuses another one on `config.issuer` (`exists`). Should an import bring two, the grant
+  refuses their assertions. The providers are listed per request; there is no issuer index.
+- **Client and provider:** the client's `assertion_providers` name the provider.
+- **Signature:** an asymmetric algorithm, the provider's `signature_algorithm` when set, and a
+  key of the provider's JWK Set: the configured JWK Set URL or the discovered one. The keys come
+  through the `ProviderKeys` port, which the broker's `OidcConnector` implements with its
+  discovery cache and the server's JWK Set cache; a missing `kid` is fetched again once. Without
+  brokering configured the server uses `NoProviderKeys`, and every assertion is refused.
+- **Claims:** `iss`, a non-blank `sub`, `aud` and `exp` are required.
+- **Audience:** exactly one value, the realm's issuer or its token endpoint. Keycloak accepts
+  the same two values and refuses several audiences as well.
+- **Times**, each with the provider's clock skew: `exp` not passed, `nbf` reached, `iat` not in
+  the future and at most `max_lifetime` ago. Without `iat`, `exp` may be at most `max_lifetime`
+  away.
+- **Replay:** unless the provider allows replays, `jti` is required and exchanged once. The
+  single-use entry `grant-assertion:{provider id}:{jti}` lasts until the assertion stops being
+  accepted; a refused request rolls it back with its transaction.
+- **User:** linked to `sub` at the provider (federated identity), enabled (`user disabled or
+  deleted` otherwise) and without pending required actions.
+- **Scopes and consent:** the client's default scopes and the requested optional ones. A client
+  that asks for consent needs the user's consent to every granted scope shown on consent
+  screens, like Keycloak's `verifyConsentStillAvailable`; otherwise `invalid_scope`.
+- **Client policies:** the grant passes the token event of client policies, so grant type
+  conditions apply. Keycloak's grant-specific contexts and their executors
+  (`JWTClaimEnforcerExecutor`, `DownscopeAssertionGrantEnforcerExecutor`) are not ported.
+
+### Tokens and session
+
+- **Tokens:** an access token, and an ID token when `openid` is granted. No refresh token, like
+  Keycloak.
+- **Session:** Keycloak issues the tokens in a transient user session that is never stored.
+  Here, tokens without a session stand for the client's service account at introspection,
+  userinfo and the admin API. The grant therefore stores an online user session of its own,
+  with the client's session in it: no browser binding, the provider and subject as its broker
+  session, and it expires with the access token. The token's expiry is the client's or realm's
+  access token lifespan, bounded by the realm's session limits and, with `not_after_assertion`,
+  by the assertion's `exp`. The tokens carry its `sid`: introspection, userinfo, revocation and
+  logout treat them like other user tokens, and the provider's back-channel logout of the
+  subject ends them. The session shows among the user's sessions until it expires.
+
+### Not ported
+
+- The dedicated provider type `jwt-authorization-grant` (issuer and keys, no client): an
+  OpenID Connect provider takes its place, hidden from the login page when it only vouches for
+  assertions.
+- Validating public keys configured on the provider (`publicKeySignatureVerifier`,
+  `useJwksUrl=false`).
+- Per-client audiences per provider (`oauth2.jwt.authorization.grant.audience`) and
+  `allowClientIdAsAudience`.
+- Identity assertion JWTs (`typ` `oauth-id-jag+jwt`, feature `identity-assertion-jwt`).
+- The provider settings in the compatibility profile, which has no identity provider routes; its
+  clients map `oauth2.jwt.authorization.grant.enabled` and `oauth2.jwt.authorization.grant.idp`.
+
 ## Device authorization grant (RFC 8628)
 
 | Keycloak | keycloak-rs |

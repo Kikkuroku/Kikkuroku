@@ -154,7 +154,7 @@ pub mod role {
     pub const DEFAULT_ROLES_PREFIX: &str = "default-roles-";
 }
 
-/// `grant_type` values (RFC 6749, RFC 8628, RFC 8693, OpenID CIBA).
+/// `grant_type` values (RFC 6749, RFC 7523, RFC 8628, RFC 8693, OpenID CIBA).
 pub mod grant_type {
     pub const AUTHORIZATION_CODE: &str = "authorization_code";
     pub const REFRESH_TOKEN: &str = "refresh_token";
@@ -162,6 +162,7 @@ pub mod grant_type {
     pub const DEVICE_CODE: &str = "urn:ietf:params:oauth:grant-type:device_code";
     pub const CIBA: &str = "urn:openid:params:grant-type:ciba";
     pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
+    pub const JWT_BEARER: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 }
 
 /// OAuth 2.0 parameters of the token requests the realm sends to identity providers (RFC 6749,

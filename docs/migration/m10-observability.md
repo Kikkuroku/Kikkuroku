@@ -90,7 +90,8 @@ committed. That covers browser logins and their failures, lockouts
 (`user_disabled_by_temporary_lockout`, `user_disabled_by_permanent_lockout`), logouts,
 required actions, account and admin changes. The OIDC endpoints that do not record events are
 counted where they answer: token requests per grant (`code_to_token`, `refresh_token`,
-`client_login`, `token_exchange`; device code and CIBA have no event kind yet),
+`client_login`, `token_exchange`, `jwt_authorization_grant`; device code and CIBA have no event
+kind yet),
 `introspect_token`, `revoke_token` and `user_info_request`. Requests that do not reach a realm
 (unknown tenant or realm) are not events. `kc_tokens_issued_total` counts successful token
 responses only; failures appear as login events with their error.

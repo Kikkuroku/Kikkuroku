@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use kc_core::effective_roles;
 use kc_model::{
-    Client, ClientScope, ClientSession, ProtocolMapper, RefreshTokenState, Timestamp, User, UserId,
-    UserSession,
+    Client, ClientScope, ClientSession, ConsentScreen, ProtocolMapper, RefreshTokenState,
+    Timestamp, User, UserId, UserSession,
 };
 
 use super::GrantContext;
@@ -64,6 +64,30 @@ pub(crate) async fn load_subject(
         },
     )
     .await?)
+}
+
+/// Whether the user consented to every granted scope shown on consent screens; `true` for
+/// clients that ask for no consent.
+pub(super) async fn consented(
+    ctx: &GrantContext<'_>,
+    user: &User,
+    granted: &GrantedScopes,
+) -> OAuthResult<bool> {
+    if !ctx.client.consent_required {
+        return Ok(true);
+    }
+    let given = ctx
+        .tx
+        .user_consents()
+        .get(ctx.realm.context(), user.id, ctx.client.id)
+        .await?
+        .map(|consent| consent.scopes)
+        .unwrap_or_default();
+    Ok(granted
+        .scopes()
+        .iter()
+        .filter(|scope| scope.consent_screen != ConsentScreen::Hidden)
+        .all(|scope| given.contains(&scope.id)))
 }
 
 /// The enabled user `id`, unless tokens issued at `issued_at` were revoked for them, their

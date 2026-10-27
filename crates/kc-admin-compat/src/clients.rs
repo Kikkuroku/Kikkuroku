@@ -228,6 +228,16 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
             Some(granted(grants, GrantType::TokenExchange).to_string()),
         ),
         (
+            attribute::JWT_AUTHORIZATION_GRANT,
+            Some(granted(grants, GrantType::JwtBearer).to_string()),
+        ),
+        (
+            attribute::JWT_AUTHORIZATION_GRANT_PROVIDERS,
+            Some(strings(&oidc[client::ASSERTION_PROVIDERS]))
+                .filter(|aliases| !aliases.is_empty())
+                .map(|aliases| aliases.join(attribute::LIST_SEPARATOR)),
+        ),
+        (
             attribute::POST_LOGOUT_REDIRECT_URIS,
             Some(post_logout_attribute(oidc)),
         ),
@@ -379,10 +389,20 @@ impl KcClient {
         let response_algorithm = self
             .attribute(attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG)
             .map(Value::from);
+        let assertion_providers = self
+            .attribute(attribute::JWT_AUTHORIZATION_GRANT_PROVIDERS)
+            .map(|aliases| {
+                aliases
+                    .split(attribute::LIST_SEPARATOR)
+                    .filter(|alias| !alias.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .map(|aliases| json!(aliases));
         with_members(
             oidc,
             [
                 (client::GRANT_TYPES, Some(json!(grants))),
+                (client::ASSERTION_PROVIDERS, assertion_providers),
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (client::REQUIRE_DPOP, require_dpop),
                 (client::REQUEST_OBJECTS, request_objects),
@@ -447,6 +467,10 @@ impl KcClient {
             (
                 &[GrantType::TokenExchange][..],
                 flag(attribute::TOKEN_EXCHANGE),
+            ),
+            (
+                &[GrantType::JwtBearer][..],
+                flag(attribute::JWT_AUTHORIZATION_GRANT),
             ),
         ]
         .into_iter()
