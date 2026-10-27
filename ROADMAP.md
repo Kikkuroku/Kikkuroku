@@ -606,8 +606,9 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
       attribute, excluded logins; verified domains only), organization attribute condition,
       branding resolved from the organization over the client, membership events,
       `CustomMapper::needs()`; open decision on a typed organization hierarchy
-      *(`CustomMapper::needs()`, membership events and the organization attribute condition
-      done; hierarchy decided: flat, see open decision 20)*
+      *(`CustomMapper::needs()`, membership events, the organization attribute condition and
+      the routing options done; hierarchy decided: flat, see open decision 20; branding waits
+      for M7's branding settings, open decision 6)*
 
 ### M16 — User profile & LDAP federation
 

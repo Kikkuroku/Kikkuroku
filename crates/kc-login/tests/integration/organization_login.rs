@@ -10,13 +10,15 @@ use kc_core::{FieldErrorKind, default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Outcome};
 use kc_model::realm::{EventSettings, LoginEventStorage};
-use kc_model::vocabulary::attribute;
+use kc_model::vocabulary::authenticator::{self as auth, config};
+use kc_model::vocabulary::config_value::TRUE;
+use kc_model::vocabulary::{attribute, flow};
 use kc_model::{
-    Alias, Client, ClientId, Credential, CredentialData, CredentialId, EventKind,
-    FederatedIdentity, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink,
-    MembershipType, OidcProviderConfig, OidcSettings, Organization, OrganizationDomain,
-    OrganizationId, ProviderClientAuthentication, Realm, RealmContext, RealmId, Secret, Tenant,
-    TenantId, User, UserId,
+    Alias, AuthenticationFlow, Client, ClientId, Credential, CredentialData, CredentialId,
+    EventKind, FederatedIdentity, FlowStep, GrantType, IdentityProvider, IdentityProviderId,
+    IdentityProviderLink, MembershipType, OidcProviderConfig, OidcSettings, Organization,
+    OrganizationDomain, OrganizationId, ProviderClientAuthentication, Realm, RealmContext, RealmId,
+    Secret, StepAction, StringMap, SubFlow, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -36,7 +38,13 @@ const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const JANE: &str = "jane";
+const JANE_DOMAIN: &str = "globex.example";
 const ACME: &str = "acme";
+const MAX_EMAIL: &str = "max@acme.example";
+const NOBODY: &str = "nobody";
+const HOME_PROVIDER: &str = "home_idp";
+const JANE_SUBJECT: &str = "u-jane";
+const ACME_SCOPE: &str = "openid organization:acme";
 const ANN_SUBJECT: &str = "u-ann";
 const ANN: &str = "ann";
 const ANN_EMAIL: &str = "ann@elsewhere.example";
@@ -269,6 +277,94 @@ impl Fixture {
         tx.rollback().await.unwrap();
         membership.map(|member| member.membership_type)
     }
+}
+
+impl Fixture {
+    /// Configures the organization step of the realm's browser flow with `entries`.
+    async fn route_with(&self, entries: &[(&str, &str)]) {
+        let config: StringMap = entries
+            .iter()
+            .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+            .collect();
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let flows = tx.authentication_flows();
+        let browser = flows
+            .get_by_alias(self.realm.context(), &flow::BROWSER.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        flows
+            .update(AuthenticationFlow {
+                steps: configured(browser.steps.clone(), &config),
+                ..browser
+            })
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// Changes the user `username` with `change`.
+    async fn change_user(&self, username: &str, change: impl FnOnce(User) -> User) -> User {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let user = tx
+            .users()
+            .get_by_username(self.realm.context(), &username.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let changed = tx.users().update(change(user)).await.unwrap();
+        tx.commit().await.unwrap();
+        changed
+    }
+
+    async fn join_acme(&self, user: UserId) {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        tx.organizations()
+            .add_member(
+                self.realm.context(),
+                self.acme,
+                user,
+                MembershipType::Unmanaged,
+            )
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+}
+
+/// `steps` with `config` on the organization step.
+fn configured(steps: Vec<FlowStep>, config: &StringMap) -> Vec<FlowStep> {
+    steps
+        .into_iter()
+        .map(|step| {
+            let action = match step.action {
+                StepAction::Authenticator { provider, .. }
+                    if provider.as_str() == auth::ORGANIZATION =>
+                {
+                    StepAction::Authenticator {
+                        provider,
+                        config: Some(config.clone()),
+                    }
+                }
+                StepAction::SubFlow(sub_flow) => StepAction::SubFlow(SubFlow {
+                    steps: configured(sub_flow.steps, config),
+                    ..sub_flow
+                }),
+                other @ StepAction::Authenticator { .. } => other,
+            };
+            FlowStep { action, ..step }
+        })
+        .collect()
+}
+
+fn on_password_page(login: &Login) -> bool {
+    matches!(
+        &login.outcome,
+        Outcome::Page {
+            page: Page::Login { .. },
+            ..
+        }
+    )
 }
 
 fn upstream() -> FakeIdp {
@@ -542,4 +638,80 @@ async fn pages_after_identity_first_login_name_the_organization_it_found() {
         member.outcome
     );
     assert_eq!(member.organization, Some(ACME.parse().unwrap()));
+}
+
+#[tokio::test]
+async fn excluded_users_and_unverified_domains_are_not_routed() {
+    let f = Fixture::new().await;
+    f.route_with(&[(config::EXCLUDED_USERS, MAX_EMAIL)]).await;
+    let (_, excluded) = f.named("openid", MAX_EMAIL).await;
+    assert!(on_password_page(&excluded), "got {:?}", excluded.outcome);
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let globex = tx
+        .organizations()
+        .create(
+            Organization::new(
+                OrganizationId::generate(),
+                f.realm.context(),
+                "Globex",
+                "globex".parse().unwrap(),
+            )
+            .with_domain(JANE_DOMAIN.parse().unwrap(), OrganizationDomain::default()),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    f.route_with(&[]).await;
+    let (_, by_any_domain) = f.named("openid", JANE).await;
+    assert_eq!(by_any_domain.organization, Some(globex.alias));
+    f.route_with(&[(config::VERIFIED_DOMAINS_ONLY, TRUE)]).await;
+    let (_, by_verified_domain) = f.named("openid", JANE).await;
+    assert_eq!(by_verified_domain.organization, None);
+}
+
+#[tokio::test]
+async fn users_follow_their_attribute_or_the_organizations_only_provider() {
+    let f = Fixture::new().await;
+    let (_, unrouted) = f.named(ACME_SCOPE, NOBODY).await;
+    assert!(on_password_page(&unrouted), "got {:?}", unrouted.outcome);
+    f.route_with(&[(config::ROUTE_SINGLE_PROVIDER, TRUE)]).await;
+    let (_, single) = f.named(ACME_SCOPE, NOBODY).await;
+    to_provider(&single);
+
+    let jane = f
+        .change_user(JANE, |jane| {
+            jane.with_attribute(HOME_PROVIDER, [ALIAS.to_owned()])
+        })
+        .await;
+    f.join_acme(jane.id).await;
+    f.route_with(&[]).await;
+    let (_, with_password) = f.named("openid", JANE).await;
+    assert!(
+        on_password_page(&with_password),
+        "got {:?}",
+        with_password.outcome
+    );
+    f.route_with(&[(config::HOME_PROVIDER_ATTRIBUTE, HOME_PROVIDER)])
+        .await;
+    let (_, named) = f.named("openid", JANE).await;
+    to_provider(&named);
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    tx.federated_identities()
+        .create(FederatedIdentity::new(
+            f.realm.context(),
+            jane.id,
+            ALIAS.parse().unwrap(),
+            JANE_SUBJECT,
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    f.route_with(&[]).await;
+    let (_, linked) = f.named("openid", JANE).await;
+    assert!(on_password_page(&linked), "got {:?}", linked.outcome);
+    f.route_with(&[(config::ROUTE_LOCAL_USERS, TRUE)]).await;
+    let (_, home) = f.named("openid", JANE).await;
+    to_provider(&home);
 }

@@ -191,6 +191,20 @@ organization, and when the user is known already (single sign-on).
   same path, so the step does not tell them apart from known ones. When the step found an
   organization, the following pages are for it (session note `organization`).
 
+The step's configuration widens or narrows the routing (none of it exists in Keycloak, whose
+`organization` authenticator only has `requiresUserMembership`):
+
+| Key | Effect |
+|-----|--------|
+| `route_local_users` | users with a password or passkey also go to their home provider |
+| `home_provider_attribute` | a user attribute holding the alias of the user's home provider; it comes first, when the organization links that provider |
+| `route_single_provider` | without another destination, the organization's only provider that allows logging in (for unknown names too) |
+| `excluded_users` | usernames and e-mail addresses (`##`-separated, any case) that are never routed and get no organization, e.g. break-glass accounts |
+| `verified_domains_only` | the organization of an address is found only through a verified domain |
+
+The destination is, in order: the provider the attribute names, the user's only home provider
+the organization links, the provider a verified domain redirects to, the single provider.
+
 While the realm has organizations on, login pages offer buttons for the identity providers
 linked to no organization, and for those of the organization the login is for: the one
 identity-first login found, else the one the request names. Providers of other organizations
