@@ -214,6 +214,7 @@ pub enum AccessTokenProfile {
     KeycloakCompatible,
 }
 
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum GrantType {
     #[serde(rename = "authorization_code")]

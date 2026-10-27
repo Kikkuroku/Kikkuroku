@@ -660,13 +660,18 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       needed: registrations create no mappers)*
 
 **Client policies**
-- [ ] Model: client policies (conditions + profiles) and profiles (executors) as typed enums,
-      realm-scoped storage, admin API, export/import
+- [x] Model: client policies (conditions + profiles) and profiles (executors) as typed enums,
+      realm-scoped storage, admin API, export/import *(no export/import, like the other setting
+      groups)*
 - [ ] Engine: `PolicyCondition`/`PolicyExecutor` traits on typed events (register, update,
-      authorize, PAR, token, refresh, logout)
+      authorize, PAR, token, refresh, logout) *(register, update, authorize and token done;
+      PAR, refresh and logout as their own events open)*
 - [ ] Conditions: client access type, roles, scopes, grant type, ACR, updater source, any client
+      *(access type, scopes, grant type, updater context and any client done)*
 - [ ] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
       algorithms, holder-of-key, DPoP, PAR, consent, full scope disabled, secret rotation
+      *(PKCE, client authenticator, redirect URIs, signing algorithms, DPoP, PAR, request
+      objects, consent, full scope disabled and confidential client done)*
 - [ ] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
 
 **Protocol**

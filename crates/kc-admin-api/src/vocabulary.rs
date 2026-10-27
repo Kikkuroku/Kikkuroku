@@ -88,6 +88,7 @@ pub mod settings {
     pub const WEBAUTHN: &str = "webauthn";
     pub const OAUTH: &str = "oauth";
     pub const CLIENT_REGISTRATION: &str = "client-registration";
+    pub const CLIENT_POLICIES: &str = "client-policies";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.
@@ -257,6 +258,11 @@ pub mod field {
     pub const HOSTS: &str = "hosts";
     pub const LIMIT: &str = "limit";
     pub const SCOPES: &str = "scopes";
+    pub const PROFILES: &str = "profiles";
+    pub const POLICIES: &str = "policies";
+    pub const CONDITIONS: &str = "conditions";
+    /// Why a policy's profile is refused.
+    pub const UNKNOWN_PROFILE: &str = "no profile of the realm has this name";
 }
 
 /// What the admin API's OpenAPI document says of itself and its operations.
@@ -351,6 +357,7 @@ pub mod violation {
         pub const UNKNOWN_OPTION_LABEL: &str = "error-unknown-option-label";
         pub const INVERTED_BOUNDS: &str = "error-inverted-bounds";
         pub const MULTIVALUED_IDENTITY: &str = "error-multivalued-identity";
+        pub const CLIENT_POLICY: &str = "error-client-policy";
         pub const DEFAULT_FOR_ROOT_ATTRIBUTE: &str = "error-default-for-root-attribute";
         pub const INVALID_DEFAULT_VALUE: &str = "error-invalid-default-value";
         pub const BELOW_MIN_LENGTH: &str = "error-below-min-length";
@@ -416,6 +423,7 @@ pub mod violation {
             "labels a value the options validation does not offer";
         pub const INVERTED_BOUNDS: &str = "the minimum lies above the maximum";
         pub const MULTIVALUED_IDENTITY: &str = "username and email take one value";
+        pub const CLIENT_POLICY: &str = "a client policy refuses the client: {0}";
         pub const DEFAULT_FOR_ROOT_ATTRIBUTE: &str =
             "username, email, first and last name take no default value";
         pub const INVALID_DEFAULT_VALUE: &str =

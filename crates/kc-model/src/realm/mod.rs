@@ -1,5 +1,6 @@
 mod account;
 mod brute_force;
+mod client_policies;
 mod email;
 mod events;
 mod flows;
@@ -22,6 +23,10 @@ use serde::{Deserialize, Serialize};
 
 pub use self::account::AccountSettings;
 pub use self::brute_force::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
+pub use self::client_policies::{
+    AccessType, ClientAuthMethod, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor,
+    PolicyState, UpdaterContext,
+};
 pub use self::email::{SmtpAuth, SmtpEncryption, SmtpSettings, SmtpTokenGrant};
 pub use self::events::{AdminEventStorage, EventSettings, LoginEventStorage};
 pub use self::flows::FlowBindings;
@@ -84,6 +89,8 @@ pub struct Realm {
     /// What dynamic client registration allows.
     #[serde(default)]
     pub client_registration: RegistrationPolicies,
+    #[serde(default)]
+    pub client_policies: ClientPolicies,
 }
 
 impl Realm {
@@ -116,6 +123,7 @@ impl Realm {
             subgroup_attributes: SubgroupAttributes::default(),
             account: AccountSettings::default(),
             client_registration: RegistrationPolicies::default(),
+            client_policies: ClientPolicies::default(),
         }
     }
 

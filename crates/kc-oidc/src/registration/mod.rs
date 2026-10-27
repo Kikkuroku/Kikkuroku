@@ -8,7 +8,7 @@ use std::net::IpAddr;
 
 use kc_core::{redeem, service_account};
 use kc_crypto::{generate_secret, verify_secret};
-use kc_model::realm::RegistrationPolicy;
+use kc_model::realm::{RegistrationPolicy, UpdaterContext};
 use kc_model::{
     BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier,
     ClientRegistration, ClientScope, ClientScopeId, ClientSecret, GrantType, InitialAccessToken,
@@ -22,6 +22,7 @@ use url::Url;
 
 use self::policy::{Action, PolicyRequest};
 pub use self::policy::{HostResolver, NoHostResolution};
+use crate::client_policy;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::vocabulary::{metadata, registration as refusal};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
@@ -162,7 +163,18 @@ impl Registrar<'_> {
         let (client, secret) = metadata.applied(base, &scopes)?;
         let policies = self.realm.client_registration.of(auth);
         policy::check(policies, &self.request(Action::Register(&client))).await?;
-        let (client, token) = with_new_token(policy::registered(policies, client), auth)?;
+        let context = match auth {
+            RegistrationAuth::Anonymous => UpdaterContext::Anonymous,
+            RegistrationAuth::Authenticated => UpdaterContext::InitialAccessToken,
+        };
+        let client = client_policy::configured(
+            self.tx,
+            self.realm,
+            policy::registered(policies, client),
+            context,
+        )
+        .await?;
+        let (client, token) = with_new_token(client, auth)?;
         let client = self.tx.clients().create(client).await?;
         ensure_service_account(self.tx, self.realm, &client, now).await?;
         Ok(Registered {
@@ -225,6 +237,13 @@ impl Registrar<'_> {
             after: &after,
         };
         policy::check(self.policies(&before), &self.request(action)).await?;
+        let after = client_policy::configured(
+            self.tx,
+            self.realm,
+            after,
+            UpdaterContext::RegistrationAccessToken,
+        )
+        .await?;
         let auth = registration_auth(&before);
         let (client, token) = with_new_token(after, auth)?;
         let client = self.tx.clients().update(client).await?;

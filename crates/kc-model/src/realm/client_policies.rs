@@ -1,0 +1,170 @@
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::client::GrantType;
+use crate::names::{Alias, ScopeName};
+use crate::realm::SignatureAlgorithm;
+
+/// Client policies (Keycloak's client policies): profiles of executors, and policies applying
+/// profiles to the clients and requests their conditions select.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ClientPolicies {
+    pub profiles: Vec<ClientProfile>,
+    pub policies: Vec<ClientPolicy>,
+}
+
+/// Executors applied together.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClientProfile {
+    pub name: Alias,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub executors: Vec<Executor>,
+}
+
+/// Applies `profiles` where all `conditions` that have a say match.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClientPolicy {
+    pub name: Alias,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub state: PolicyState,
+    pub conditions: Vec<Condition>,
+    /// Names of the realm's profiles or of built-in ones.
+    pub profiles: Vec<Alias>,
+}
+
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyState {
+    #[default]
+    Enabled,
+    Disabled,
+}
+
+/// What selects the clients and requests a policy applies to.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Condition {
+    AnyClient,
+    /// Clients of these access types.
+    ClientAccessType {
+        types: BTreeSet<AccessType>,
+    },
+    /// Token requests with these grants.
+    GrantType {
+        grant_types: BTreeSet<GrantType>,
+    },
+    /// Clients bound to one of these client scopes.
+    ClientScopes {
+        scopes: BTreeSet<ScopeName>,
+    },
+    /// Registrations and updates made this way.
+    UpdaterContext {
+        contexts: BTreeSet<UpdaterContext>,
+    },
+}
+
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessType {
+    Confidential,
+    Public,
+}
+
+/// Who registers or updates a client.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdaterContext {
+    /// Dynamic registration without a token.
+    Anonymous,
+    /// Dynamic registration with an initial access token.
+    InitialAccessToken,
+    /// Dynamic client management with a registration access token.
+    RegistrationAccessToken,
+    /// The admin API.
+    Administrator,
+}
+
+/// How a client authenticates at the token endpoint.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClientAuthMethod {
+    None,
+    ClientSecret,
+    PrivateKeyJwt,
+}
+
+/// What a profile enforces. Executors with `autoConfigure` set the client up on registration
+/// and update; without it they refuse clients that are not set up.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Executor {
+    /// PKCE (`S256`) in every authorization request.
+    Pkce {
+        #[serde(default)]
+        auto_configure: bool,
+    },
+    /// Clients authenticate only in these ways.
+    ClientAuthenticator { allowed: BTreeSet<ClientAuthMethod> },
+    /// Redirect URIs use `https`; `http` only for loopback addresses when allowed.
+    SecureRedirectUris {
+        #[serde(default)]
+        allow_loopback: bool,
+    },
+    /// Authorization requests are pushed (PAR).
+    PushedRequests {
+        #[serde(default)]
+        auto_configure: bool,
+    },
+    /// Tokens are bound to a DPoP key.
+    Dpop {
+        #[serde(default)]
+        auto_configure: bool,
+    },
+    /// Authorization requests come as signed request objects.
+    RequestObjects {
+        #[serde(default)]
+        auto_configure: bool,
+    },
+    ConsentRequired {
+        #[serde(default)]
+        auto_configure: bool,
+    },
+    FullScopeDisabled {
+        #[serde(default)]
+        auto_configure: bool,
+    },
+    /// Only confidential clients.
+    ConfidentialClient,
+    /// Tokens, responses and request objects are signed only with these algorithms; with a
+    /// `default`, clients naming none get it.
+    SigningAlgorithms {
+        allowed: BTreeSet<SignatureAlgorithm>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<SignatureAlgorithm>,
+    },
+}

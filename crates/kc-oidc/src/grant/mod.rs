@@ -24,6 +24,7 @@ pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
 pub use self::token_exchange::TokenExchangeGrant;
 use crate::claims::MapperRegistry;
+use crate::client_policy::{PolicyEvent, enforce};
 use crate::dpop::Confirmation;
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuer, TokenResponse};
@@ -114,6 +115,12 @@ impl TokenEndpoint {
         if dpop_required && ctx.dpop.is_none() {
             return Err(Reason::InvalidDpopProof(dpop::MISSING).into());
         }
+        let event = PolicyEvent::Token {
+            client: ctx.client,
+            grant: grant.grant_type(),
+            dpop: ctx.dpop.is_some(),
+        };
+        enforce(ctx.tx, ctx.realm, event).await?;
         grant.exchange(ctx, params).await
     }
 }

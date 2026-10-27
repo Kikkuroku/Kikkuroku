@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use kc_model::realm::{
-    AccountSettings, BruteForceProtection, CredentialPolicies, EmailUsage, EventSettings,
-    FlowBindings, Localization, LoginSettings, OAuthPolicies, RealmDefaults, RegistrationPolicies,
-    SecurityHeaders, SessionSettings, SmtpSettings, SubgroupAttributes, TlsRequirement,
-    TokenSettings, UserProfileConfig,
+    AccountSettings, BruteForceProtection, ClientPolicies, CredentialPolicies, EmailUsage,
+    EventSettings, FlowBindings, Localization, LoginSettings, OAuthPolicies, RealmDefaults,
+    RegistrationPolicies, SecurityHeaders, SessionSettings, SmtpSettings, SubgroupAttributes,
+    TlsRequirement, TokenSettings, UserProfileConfig,
 };
 use kc_model::{AcrLevels, EntityKind, Realm, RealmContext, RealmName};
 use kc_storage::{RealmRepository, StorageError, StorageResult};
@@ -66,6 +66,8 @@ struct Settings {
     account: AccountSettings,
     #[serde(default)]
     client_registration: RegistrationPolicies,
+    #[serde(default)]
+    client_policies: ClientPolicies,
 }
 
 /// The part of [`Settings`] other repositories read.
@@ -93,6 +95,7 @@ impl From<&Realm> for Settings {
             subgroup_attributes: realm.subgroup_attributes,
             account: realm.account.clone(),
             client_registration: realm.client_registration.clone(),
+            client_policies: realm.client_policies.clone(),
         }
     }
 }
@@ -121,6 +124,7 @@ fn realm(row: &PgRow) -> OpResult<Realm> {
         subgroup_attributes: settings.subgroup_attributes,
         account: settings.account,
         client_registration: settings.client_registration,
+        client_policies: settings.client_policies,
         flows: FlowBindings {
             browser: optional_id(row, Realms::BrowserFlow)?,
             registration: optional_id(row, Realms::RegistrationFlow)?,

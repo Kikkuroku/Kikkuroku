@@ -153,6 +153,21 @@ pub mod scheme {
     pub const DPOP: &str = "DPoP";
 }
 
+/// What client policies refuse.
+pub mod client_policy {
+    pub const PKCE: &str = "the client policy requires PKCE";
+    pub const AUTHENTICATOR: &str =
+        "the client policy does not allow the client's authentication method";
+    pub const REDIRECT_URIS: &str = "the client policy requires https redirect URIs";
+    pub const PUSHED: &str = "the client policy requires pushed authorization requests";
+    pub const DPOP: &str = "the client policy requires DPoP-bound tokens";
+    pub const REQUEST_OBJECTS: &str = "the client policy requires signed request objects";
+    pub const CONSENT: &str = "the client policy requires user consent";
+    pub const FULL_SCOPE: &str = "the client policy forbids full scope";
+    pub const CONFIDENTIAL: &str = "the client policy allows only confidential clients";
+    pub const ALGORITHMS: &str = "the client policy does not allow the client's signing algorithms";
+}
+
 /// Request objects (RFC 9101): what makes one invalid.
 pub mod request_object {
     pub const MALFORMED: &str = "the request object is not a signed JWT";

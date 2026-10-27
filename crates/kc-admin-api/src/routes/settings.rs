@@ -6,12 +6,12 @@ use crate::error::AdminError;
 use crate::extract::Body;
 use crate::representation::settings::{
     AccountSettingsRepresentation, AcrLevelsRepresentation, BruteForceRepresentation,
-    ClientRegistrationRepresentation, DefaultClientScopesRepresentation,
-    DefaultGroupsRepresentation, EmailSettingsRepresentation, EventSettingsRepresentation,
-    LocaleSettingsRepresentation, LoginSettingsRepresentation, OAuthPoliciesRepresentation,
-    OtpPolicyRepresentation, PasswordPolicyRepresentation, SecurityHeadersRepresentation,
-    SessionSettingsRepresentation, SettingsGroup, TokenSettingsRepresentation,
-    UserProfileRepresentation, WebAuthnSettingsRepresentation,
+    ClientPoliciesRepresentation, ClientRegistrationRepresentation,
+    DefaultClientScopesRepresentation, DefaultGroupsRepresentation, EmailSettingsRepresentation,
+    EventSettingsRepresentation, LocaleSettingsRepresentation, LoginSettingsRepresentation,
+    OAuthPoliciesRepresentation, OtpPolicyRepresentation, PasswordPolicyRepresentation,
+    SecurityHeadersRepresentation, SessionSettingsRepresentation, SettingsGroup,
+    TokenSettingsRepresentation, UserProfileRepresentation, WebAuthnSettingsRepresentation,
 };
 use crate::request::{
     AdminRequest, Change, ManageEvents, ManageRealm, Permission, ViewEvents, ViewRealm,
@@ -39,6 +39,7 @@ pub(super) fn routes() -> Api {
         .merge(realm_group::<WebAuthnSettingsRepresentation>())
         .merge(realm_group::<OAuthPoliciesRepresentation>())
         .merge(realm_group::<ClientRegistrationRepresentation>())
+        .merge(realm_group::<ClientPoliciesRepresentation>())
 }
 
 fn realm_group<G: SettingsGroup + JsonSchema>() -> Api {

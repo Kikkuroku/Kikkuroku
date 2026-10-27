@@ -1,0 +1,478 @@
+//! Client policies: conditions select clients and requests, the executors of the selected
+//! profiles enforce what the profiles demand.
+
+use std::net::IpAddr;
+
+use kc_model::realm::{
+    AccessType, ClientAuthMethod, ClientPolicy, Condition, Executor, PolicyState,
+    SignatureAlgorithm, UpdaterContext,
+};
+use kc_model::{
+    AuthorizationRequest, Client, ClientAuthentication, ClientScope, GrantType, Realm,
+    RequestObjectRequirement, ScopeName,
+};
+use kc_storage::TenantTransaction;
+use url::{Host, Url};
+
+use crate::error::{OAuthResult, Reason};
+use crate::vocabulary::client_policy as refusal;
+
+const HTTPS: &str = "https";
+const HTTP: &str = "http";
+
+/// What a request does that client policies look at.
+#[derive(Debug, Clone, Copy)]
+pub enum PolicyEvent<'a> {
+    /// `client` about to be registered or updated, as it would be stored.
+    Configure {
+        client: &'a Client,
+        context: UpdaterContext,
+    },
+    /// An authorization request; `pushed` when it came through PAR.
+    Authorize {
+        client: &'a Client,
+        request: &'a AuthorizationRequest,
+        pushed: bool,
+    },
+    /// A token request; `dpop` when it proved a DPoP key.
+    Token {
+        client: &'a Client,
+        grant: GrantType,
+        dpop: bool,
+    },
+}
+
+impl PolicyEvent<'_> {
+    fn client(&self) -> &Client {
+        match self {
+            Self::Configure { client, .. }
+            | Self::Authorize { client, .. }
+            | Self::Token { client, .. } => client,
+        }
+    }
+}
+
+/// `client` set up as the profiles the realm's policies apply to its registration or update
+/// demand, when those profiles let it be stored.
+pub async fn configured(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    client: Client,
+    context: UpdaterContext,
+) -> OAuthResult<Client> {
+    let scopes = scopes_for(tx, realm).await?;
+    let selecting = PolicyEvent::Configure {
+        client: &client,
+        context,
+    };
+    let executors: Vec<Executor> = executors(realm, &selecting, &scopes)
+        .into_iter()
+        .cloned()
+        .collect();
+    let client = executors
+        .iter()
+        .fold(client, |client, executor| rule(executor).configured(client));
+    let event = PolicyEvent::Configure {
+        client: &client,
+        context,
+    };
+    executors
+        .iter()
+        .try_for_each(|executor| rule(executor).check(&event))
+        .map_err(|reason| Reason::InvalidClientMetadata(reason.to_owned()))?;
+    Ok(client)
+}
+
+/// Refuses `event` when a profile the realm's policies apply to it does.
+pub async fn enforce(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    event: PolicyEvent<'_>,
+) -> OAuthResult<()> {
+    if realm.client_policies.policies.is_empty() {
+        return Ok(());
+    }
+    let scopes = scopes_for(tx, realm).await?;
+    executors(realm, &event, &scopes)
+        .into_iter()
+        .try_for_each(|executor| rule(executor).check(&event))
+        .map_err(|reason| Reason::PolicyViolation(reason).into())
+}
+
+/// The realm's client scopes, when a policy selects by them.
+async fn scopes_for(tx: &dyn TenantTransaction, realm: &Realm) -> OAuthResult<Vec<ClientScope>> {
+    let needed = realm.client_policies.policies.iter().any(|policy| {
+        policy
+            .conditions
+            .iter()
+            .any(|condition| matches!(condition, Condition::ClientScopes { .. }))
+    });
+    if needed {
+        Ok(tx.client_scopes().list(realm.context()).await?)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// The executors of the profiles of the enabled policies that select `event`.
+fn executors<'a>(
+    realm: &'a Realm,
+    event: &PolicyEvent<'_>,
+    scopes: &[ClientScope],
+) -> Vec<&'a Executor> {
+    let settings = &realm.client_policies;
+    settings
+        .policies
+        .iter()
+        .filter(|policy| selects(policy, event, scopes))
+        .flat_map(|policy| &policy.profiles)
+        .filter_map(|name| {
+            settings
+                .profiles
+                .iter()
+                .find(|profile| profile.name == *name)
+        })
+        .flat_map(|profile| &profile.executors)
+        .collect()
+}
+
+/// Enabled, no condition votes against, and one votes for.
+fn selects(policy: &ClientPolicy, event: &PolicyEvent<'_>, scopes: &[ClientScope]) -> bool {
+    let votes: Vec<Vote> = policy
+        .conditions
+        .iter()
+        .map(|condition| vote(condition, event, scopes))
+        .collect();
+    policy.state == PolicyState::Enabled
+        && !votes.contains(&Vote::Against)
+        && votes.contains(&Vote::For)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Vote {
+    For,
+    Against,
+    Abstain,
+}
+
+impl From<bool> for Vote {
+    fn from(matches: bool) -> Self {
+        if matches { Self::For } else { Self::Against }
+    }
+}
+
+fn vote(condition: &Condition, event: &PolicyEvent<'_>, scopes: &[ClientScope]) -> Vote {
+    let client = event.client();
+    match condition {
+        Condition::AnyClient => Vote::For,
+        Condition::ClientAccessType { types } => types.contains(&access_type(client)).into(),
+        Condition::GrantType { grant_types } => match event {
+            PolicyEvent::Token { grant, .. } => grant_types.contains(grant).into(),
+            PolicyEvent::Configure { .. } | PolicyEvent::Authorize { .. } => Vote::Abstain,
+        },
+        Condition::ClientScopes { scopes: named } => scopes
+            .iter()
+            .filter(|scope| client.client_scopes.contains_key(&scope.id))
+            .any(|scope| named.contains::<ScopeName>(&scope.name))
+            .into(),
+        Condition::UpdaterContext { contexts } => match event {
+            PolicyEvent::Configure { context, .. } => contexts.contains(context).into(),
+            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Vote::Abstain,
+        },
+    }
+}
+
+fn access_type(client: &Client) -> AccessType {
+    if client.is_public() {
+        AccessType::Public
+    } else {
+        AccessType::Confidential
+    }
+}
+
+/// One executor: how it sets clients up, and what it refuses.
+trait PolicyExecutor {
+    fn configured(&self, client: Client) -> Client {
+        client
+    }
+
+    /// The reason `event` is refused.
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str>;
+}
+
+fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
+    match executor {
+        Executor::Pkce { auto_configure } => Box::new(Pkce(*auto_configure)),
+        Executor::ClientAuthenticator { allowed } => Box::new(Authenticators(allowed)),
+        Executor::SecureRedirectUris { allow_loopback } => {
+            Box::new(SecureRedirects(*allow_loopback))
+        }
+        Executor::PushedRequests { auto_configure } => Box::new(Pushed(*auto_configure)),
+        Executor::Dpop { auto_configure } => Box::new(Dpop(*auto_configure)),
+        Executor::RequestObjects { auto_configure } => Box::new(Objects(*auto_configure)),
+        Executor::ConsentRequired { auto_configure } => Box::new(Consent(*auto_configure)),
+        Executor::FullScopeDisabled { auto_configure } => Box::new(NoFullScope(*auto_configure)),
+        Executor::ConfidentialClient => Box::new(Confidential),
+        Executor::SigningAlgorithms { allowed, default } => Box::new(Algorithms {
+            allowed,
+            default: *default,
+        }),
+    }
+}
+
+/// `client` with its OpenID Connect settings changed by `change`.
+fn with_oidc(
+    client: Client,
+    change: impl FnOnce(kc_model::OidcSettings) -> kc_model::OidcSettings,
+) -> Client {
+    match client.oidc().cloned() {
+        Some(settings) => client.with_oidc(change(settings)),
+        None => client,
+    }
+}
+
+fn setting(client: &Client, holds: impl FnOnce(&kc_model::OidcSettings) -> bool) -> bool {
+    client.oidc().is_some_and(holds)
+}
+
+fn required(holds: bool, reason: &'static str) -> Result<(), &'static str> {
+    if holds { Ok(()) } else { Err(reason) }
+}
+
+struct Pkce(bool);
+
+impl PolicyExecutor for Pkce {
+    fn configured(&self, client: Client) -> Client {
+        if self.0 {
+            with_oidc(client, |settings| kc_model::OidcSettings {
+                require_pkce: true,
+                ..settings
+            })
+        } else {
+            client
+        }
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        match event {
+            PolicyEvent::Configure { client, .. } => required(
+                client.is_public() || setting(client, |settings| settings.require_pkce),
+                refusal::PKCE,
+            ),
+            PolicyEvent::Authorize { request, .. } => {
+                required(request.code_challenge.is_some(), refusal::PKCE)
+            }
+            PolicyEvent::Token { .. } => Ok(()),
+        }
+    }
+}
+
+struct Authenticators<'a>(&'a std::collections::BTreeSet<ClientAuthMethod>);
+
+impl PolicyExecutor for Authenticators<'_> {
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        let method = match &event.client().authentication {
+            ClientAuthentication::None => ClientAuthMethod::None,
+            ClientAuthentication::ClientSecret(_) => ClientAuthMethod::ClientSecret,
+            ClientAuthentication::PrivateKeyJwt(_) => ClientAuthMethod::PrivateKeyJwt,
+        };
+        required(self.0.contains(&method), refusal::AUTHENTICATOR)
+    }
+}
+
+struct SecureRedirects(bool);
+
+impl SecureRedirects {
+    fn secure(&self, uri: &Url) -> bool {
+        let loopback = match uri.host() {
+            Some(Host::Ipv4(address)) => IpAddr::V4(address).is_loopback(),
+            Some(Host::Ipv6(address)) => IpAddr::V6(address).is_loopback(),
+            Some(Host::Domain(_)) | None => false,
+        };
+        uri.scheme() == HTTPS || (self.0 && loopback && uri.scheme() == HTTP)
+    }
+}
+
+impl PolicyExecutor for SecureRedirects {
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        let secure = match event {
+            PolicyEvent::Configure { client, .. } => client
+                .oidc()
+                .is_none_or(|settings| settings.redirect_uris.iter().all(|uri| self.secure(uri))),
+            PolicyEvent::Authorize { request, .. } => self.secure(&request.redirect_uri),
+            PolicyEvent::Token { .. } => true,
+        };
+        required(secure, refusal::REDIRECT_URIS)
+    }
+}
+
+struct Pushed(bool);
+
+impl PolicyExecutor for Pushed {
+    fn configured(&self, client: Client) -> Client {
+        if self.0 {
+            with_oidc(client, |settings| kc_model::OidcSettings {
+                require_par: true,
+                ..settings
+            })
+        } else {
+            client
+        }
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        match event {
+            PolicyEvent::Configure { client, .. } => required(
+                setting(client, |settings| settings.require_par),
+                refusal::PUSHED,
+            ),
+            PolicyEvent::Authorize { pushed, .. } => required(*pushed, refusal::PUSHED),
+            PolicyEvent::Token { .. } => Ok(()),
+        }
+    }
+}
+
+struct Dpop(bool);
+
+impl PolicyExecutor for Dpop {
+    fn configured(&self, client: Client) -> Client {
+        if self.0 {
+            with_oidc(client, |settings| kc_model::OidcSettings {
+                require_dpop: true,
+                ..settings
+            })
+        } else {
+            client
+        }
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        match event {
+            PolicyEvent::Configure { client, .. } => required(
+                setting(client, |settings| settings.require_dpop),
+                refusal::DPOP,
+            ),
+            PolicyEvent::Token { dpop, .. } => required(*dpop, refusal::DPOP),
+            PolicyEvent::Authorize { .. } => Ok(()),
+        }
+    }
+}
+
+struct Objects(bool);
+
+impl PolicyExecutor for Objects {
+    fn configured(&self, client: Client) -> Client {
+        if self.0 {
+            with_oidc(client, |settings| kc_model::OidcSettings {
+                request_objects: kc_model::RequestObjects {
+                    requirement: RequestObjectRequirement::Required,
+                    ..settings.request_objects
+                },
+                ..settings
+            })
+        } else {
+            client
+        }
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        match event {
+            PolicyEvent::Configure { client, .. } => required(
+                setting(client, |settings| {
+                    settings.request_objects.requirement == RequestObjectRequirement::Required
+                }),
+                refusal::REQUEST_OBJECTS,
+            ),
+            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Ok(()),
+        }
+    }
+}
+
+struct Consent(bool);
+
+impl PolicyExecutor for Consent {
+    fn configured(&self, client: Client) -> Client {
+        Client {
+            consent_required: client.consent_required || self.0,
+            ..client
+        }
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        match event {
+            PolicyEvent::Configure { client, .. } => {
+                required(client.consent_required, refusal::CONSENT)
+            }
+            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Ok(()),
+        }
+    }
+}
+
+struct NoFullScope(bool);
+
+impl PolicyExecutor for NoFullScope {
+    fn configured(&self, client: Client) -> Client {
+        Client {
+            full_scope_allowed: client.full_scope_allowed && !self.0,
+            ..client
+        }
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        match event {
+            PolicyEvent::Configure { client, .. } => {
+                required(!client.full_scope_allowed, refusal::FULL_SCOPE)
+            }
+            PolicyEvent::Authorize { .. } | PolicyEvent::Token { .. } => Ok(()),
+        }
+    }
+}
+
+struct Confidential;
+
+impl PolicyExecutor for Confidential {
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        required(!event.client().is_public(), refusal::CONFIDENTIAL)
+    }
+}
+
+struct Algorithms<'a> {
+    allowed: &'a std::collections::BTreeSet<SignatureAlgorithm>,
+    default: Option<SignatureAlgorithm>,
+}
+
+impl PolicyExecutor for Algorithms<'_> {
+    fn configured(&self, client: Client) -> Client {
+        let Some(default) = self.default else {
+            return client;
+        };
+        with_oidc(client, |settings| kc_model::OidcSettings {
+            signature_algorithm: settings.signature_algorithm.or(Some(default)),
+            authorization_response_algorithm: settings
+                .authorization_response_algorithm
+                .or(Some(default)),
+            request_objects: kc_model::RequestObjects {
+                signing_algorithm: settings.request_objects.signing_algorithm.or(Some(default)),
+                ..settings.request_objects
+            },
+            ..settings
+        })
+    }
+
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        let PolicyEvent::Configure { client, .. } = event else {
+            return Ok(());
+        };
+        let allowed = client.oidc().is_none_or(|settings| {
+            [
+                settings.signature_algorithm,
+                settings.authorization_response_algorithm,
+                settings.request_objects.signing_algorithm,
+            ]
+            .into_iter()
+            .flatten()
+            .all(|algorithm| self.allowed.contains(&algorithm))
+        });
+        required(allowed, refusal::ALGORITHMS)
+    }
+}

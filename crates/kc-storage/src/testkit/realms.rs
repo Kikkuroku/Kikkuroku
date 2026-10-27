@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
 
 use kc_model::realm::{
-    AttributeDefinition, ProfileRole, RealmDefaults, RegistrationPolicies, RegistrationPolicy,
+    AttributeDefinition, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor,
+    PolicyState, ProfileRole, RealmDefaults, RegistrationPolicies, RegistrationPolicy,
     UnmanagedAttributes, UserProfileConfig, Validation,
 };
 use kc_model::{
@@ -63,6 +64,22 @@ pub async fn realm_crud_and_cascade(store: &dyn Store) {
             client_registration: RegistrationPolicies {
                 anonymous: vec![RegistrationPolicy::ClientDisabled],
                 authenticated: Vec::new(),
+            },
+            client_policies: ClientPolicies {
+                profiles: vec![ClientProfile {
+                    name: parse("strict"),
+                    description: None,
+                    executors: vec![Executor::Pkce {
+                        auto_configure: true,
+                    }],
+                }],
+                policies: vec![ClientPolicy {
+                    name: parse("everyone"),
+                    description: None,
+                    state: PolicyState::Enabled,
+                    conditions: vec![Condition::AnyClient],
+                    profiles: vec![parse("strict")],
+                }],
             },
             ..realm
         })

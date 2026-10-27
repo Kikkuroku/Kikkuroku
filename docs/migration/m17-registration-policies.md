@@ -181,3 +181,30 @@
   URI are known. Errors before that show the error page, as with the other modes.
 - **Discovery:** `response_modes_supported` lists the four modes;
   `authorization_signing_alg_values_supported` lists the realm's signing algorithms.
+
+## Client policies
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| realm attributes `client-policies.profiles` / `client-policies.policies` (JSON) | `Realm::client_policies: ClientPolicies { profiles, policies }`; admin API `GET/PUT /settings/client-policies` |
+| `ClientPolicyConditionProvider` / `ClientPolicyExecutorProvider` (SPI, configured by provider id and string maps) | typed `Condition` and `Executor` enums; `kc_oidc::client_policy` votes per condition and runs one `PolicyExecutor` per executor |
+| `ClientPolicyEvent` (register, update, authorization request, token request, …) | `PolicyEvent::{Configure, Authorize, Token}` |
+| global profiles (`fapi-2-security-profile`, …) | not yet |
+
+- **Selection:** a policy applies to an event when it is enabled, no condition votes against it
+  and at least one votes for it (conditions that do not concern the event abstain), as in
+  Keycloak.
+- **Conditions:** `any_client`, `client_access_type` (`confidential`, `public`), `grant_type`
+  (token requests), `client_scopes` (clients bound to one of the scopes) and `updater_context`
+  (`anonymous`, `initial_access_token`, `registration_access_token`, `administrator`; Keycloak's
+  `client-updater-context`).
+- **Executors:** `pkce`, `client_authenticator`, `secure_redirect_uris` (`https`, loopback `http`
+  when allowed), `pushed_requests`, `dpop`, `request_objects`, `consent_required`,
+  `full_scope_disabled`, `confidential_client`, `signing_algorithms`. Those with
+  `autoConfigure` set the client up when it is registered or updated; without it they refuse
+  clients that are not.
+- **Where they apply:** dynamic registration and management, client creation and updates in the
+  admin API, authorization requests (refusals go back to the client as `invalid_request`) and
+  token requests.
+- **Refusals:** a registration answers `invalid_client_metadata`, the admin API a field error on
+  `oidc` (`error-client-policy`), requests `invalid_request` with the policy's reason.
