@@ -16,7 +16,14 @@ const BOB_SUBJECT: &str = "bob-at-acme";
 const BOB_ACME_EMAIL: &str = "bob@acme.example";
 const BOB_GLOBEX_EMAIL: &str = "bob@globex.example";
 const MANAGED: &str = "managed";
+const UNMANAGED: &str = "unmanaged";
 const EMAIL_FIELD: &str = "email";
+const GLOBEX: &str = "Globex";
+const GLOBEX_ALIAS: &str = "globex";
+const ALICE: &str = "alice";
+const JOINED: &str = "join_organization";
+const LEFT: &str = "leave_organization";
+const ORGANIZATION_DETAIL: &str = "org_id";
 
 async fn enable_organizations(harness: &Harness, admin: &str) {
     let enabled = harness
@@ -531,4 +538,72 @@ async fn managed_members_keep_addresses_in_the_domains_bound_to_their_provider()
     assert_eq!(outside.status, StatusCode::BAD_REQUEST, "{}", outside.body);
     assert_eq!(outside.fields(), [EMAIL_FIELD]);
     assert_eq!(inside.status, StatusCode::OK, "{}", inside.body);
+}
+
+/// `(user, organization)` of the realm's login events of `kind`, newest first.
+async fn membership_events(harness: &Harness, admin: &str, kind: &str) -> Vec<(String, String)> {
+    let events = harness
+        .get(&admin_path(&format!("/events?kind={kind}")), admin)
+        .await;
+    assert_eq!(events.status, StatusCode::OK, "{}", events.body);
+    events.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| {
+            (
+                event["userId"].as_str().unwrap().to_owned(),
+                event["details"][ORGANIZATION_DETAIL]
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn joining_and_leaving_record_membership_events() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    enable_organizations(&harness, &admin).await;
+    let stored = harness
+        .put(
+            &admin_path("/settings/events"),
+            &admin,
+            json!({"loginEvents": {}}),
+        )
+        .await;
+    assert_eq!(stored.status, StatusCode::OK, "{}", stored.body);
+    let acme = organization(&harness, &admin, ACME, ACME_ALIAS).await;
+    let globex = organization(&harness, &admin, GLOBEX, GLOBEX_ALIAS).await;
+    let alice = created_id(&harness, &admin, "/users", json!({"username": ALICE})).await;
+    let bob = created_id(&harness, &admin, "/users", json!({"username": BOB})).await;
+
+    for (organization, user, membership) in [
+        (&acme, &alice, UNMANAGED),
+        (&acme, &alice, MANAGED),
+        (&globex, &bob, MANAGED),
+    ] {
+        assert_eq!(
+            join(&harness, &admin, organization, user, membership).await,
+            StatusCode::NO_CONTENT
+        );
+    }
+    let left = harness.delete(&member(&acme, &alice), &admin).await;
+    assert_eq!(left.status, StatusCode::NO_CONTENT);
+    let deleted = harness
+        .delete(&admin_path(&format!("/organizations/{globex}")), &admin)
+        .await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+
+    let pair = |user: &str, organization: &str| (user.to_owned(), organization.to_owned());
+    assert_eq!(
+        membership_events(&harness, &admin, JOINED).await,
+        [pair(&bob, &globex), pair(&alice, &acme)]
+    );
+    assert_eq!(
+        membership_events(&harness, &admin, LEFT).await,
+        [pair(&bob, &globex), pair(&alice, &acme)]
+    );
 }

@@ -11,8 +11,8 @@ use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, Reference, StoredFacts};
 use kc_model::validation::validated;
 use kc_model::{
-    AdminEvent, AdminOperation, AdminResource, EventId, FieldPath, Realm, RealmContext, RealmName,
-    Tenant, Timestamp,
+    AdminEvent, AdminOperation, AdminResource, EventId, EventKind, FieldPath, LoginEvent, Realm,
+    RealmContext, RealmName, Tenant, Timestamp, UserId,
 };
 use kc_openapi::Guard;
 use kc_storage::TenantTransaction;
@@ -568,6 +568,15 @@ impl<P> AdminRequest<P> {
         self,
         changes: impl IntoIterator<Item = Change> + Send,
     ) -> Result<(), AdminError> {
+        self.commit_with(changes, Vec::new()).await
+    }
+
+    /// Like [`AdminRequest::commit`], also recording `events` as login events of the realm.
+    pub(crate) async fn commit_with(
+        self,
+        changes: impl IntoIterator<Item = Change> + Send,
+        events: Vec<LoginEvent>,
+    ) -> Result<(), AdminError> {
         let Self {
             state,
             realm,
@@ -581,8 +590,17 @@ impl<P> AdminRequest<P> {
             actor: &actor,
             now,
         };
-        let dispatches = recording.record(tx.as_ref(), &realm, changes).await?;
-        commit_and_dispatch(tx, dispatches).await
+        let admin_events = recording.record(tx.as_ref(), &realm, changes).await?;
+        let login_events: Vec<Dispatch> = stream::iter(events)
+            .then(|event| state.events().record_login(tx.as_ref(), &realm, event))
+            .try_collect()
+            .await?;
+        commit_and_dispatch(tx, admin_events.into_iter().chain(login_events).collect()).await
+    }
+
+    /// A login event of the request's realm about `user`, happening now.
+    pub(crate) fn user_event(&self, kind: EventKind, user: UserId) -> LoginEvent {
+        LoginEvent::new(EventId::generate(), self.context(), kind, self.now).for_user(user)
     }
 
     /// Ends a request that changed nothing.

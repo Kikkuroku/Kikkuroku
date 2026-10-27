@@ -236,7 +236,7 @@ does this in the first broker login flow (`idp-add-organization-member`).
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `OrganizationMemberJoinEvent` / `OrganizationMemberLeaveEvent`, provider events for extensions | login event `join_organization` with `org_id` whenever a user joins through an invitation or a brokered login through an organization's provider with automatic membership; admin changes stay admin events (`OrganizationMembership`). No leave event yet |
+| `OrganizationMemberJoinEvent` / `OrganizationMemberLeaveEvent`, provider events for extensions fired whenever a membership is added or removed | login events `join_organization` and `leave_organization` with `org_id`, so listeners and the event store see every membership change: joining through an invitation, a brokered login with automatic membership or an administrator adding the user; leaving when an administrator or organization admin removes the member (also a managed one, who is deleted) or deletes the organization (every member leaves). Changing the membership type records none, nor do realm imports or deleting a user. The admin API records its admin events (`OrganizationMembership`) as well |
 | `GET /account/organizations` (`manage-account` or `view-profile`): `id`, `name`, `alias`, `description`, `enabled`, `domains` | `GET /realms/{realm}/account/v1/organizations`: the same, by alias, plus the user's `membershipType` and `admin` (`view`/`manage`); empty while the realm has organizations off |
 
 ## Realm documents

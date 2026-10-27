@@ -115,6 +115,12 @@ pub mod scope {
     pub const ADMIN_API: &str = "admin-api";
 }
 
+/// Details of login events shared by the crates recording them.
+pub mod event_detail {
+    /// The organization a membership event is about.
+    pub const ORGANIZATION: &str = "org_id";
+}
+
 /// Values of `kc_action_status`.
 pub mod action_status {
     pub const SUCCESS: &str = "success";

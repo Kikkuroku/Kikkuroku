@@ -134,8 +134,10 @@ pub enum EventKind {
     RevokeGrant,
     UserDisabledByTemporaryLockout,
     UserDisabledByPermanentLockout,
-    /// The user accepted an invitation into an organization.
+    /// The user became a member of an organization.
     JoinOrganization,
+    /// The user's membership in an organization ended.
+    LeaveOrganization,
     /// A login whose authentication session expired started over from its restart cookie.
     RestartAuthentication,
     /// A client pushed an authorization request (RFC 9126).
