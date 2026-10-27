@@ -35,6 +35,8 @@ const CLIENT_SECRET: &str = "upstream-secret";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const PASSWORD: &str = "correct horse battery staple";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const JANE: &str = "jane";
+const ACME: &str = "acme";
 const ANN_SUBJECT: &str = "u-ann";
 const ANN: &str = "ann";
 const ANN_EMAIL: &str = "ann@elsewhere.example";
@@ -502,4 +504,42 @@ async fn accounts_without_a_password_go_to_the_provider_of_their_organization() 
     tx.commit().await.unwrap();
     let (_, member) = f.named("openid", "sam").await;
     to_provider(&member);
+}
+
+#[tokio::test]
+async fn pages_after_identity_first_login_name_the_organization_it_found() {
+    let f = Fixture::new().await;
+    let (_, outsider) = f.named("openid", JANE).await;
+    assert_eq!(outsider.organization, None);
+
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let jane = tx
+        .users()
+        .get_by_username(f.realm.context(), &JANE.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    tx.organizations()
+        .add_member(
+            f.realm.context(),
+            f.acme,
+            jane.id,
+            MembershipType::Unmanaged,
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (_, member) = f.named("openid", JANE).await;
+    assert!(
+        matches!(
+            &member.outcome,
+            Outcome::Page {
+                page: Page::Login { .. },
+                ..
+            }
+        ),
+        "jane signs in with her password: got {:?}",
+        member.outcome
+    );
+    assert_eq!(member.organization, Some(ACME.parse().unwrap()));
 }

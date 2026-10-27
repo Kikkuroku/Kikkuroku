@@ -10,14 +10,15 @@ use kc_broker::testkit::{FakeClientCheck, FakeIdp, path as fake_path};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::s256_challenge;
 use kc_model::{
-    Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, LoginVisibility,
-    OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
-    ProviderClientAuthentication, ProviderPrompt, RealmContext, RealmId, Secret, Tenant, TenantId,
-    TokenParameters, UserClaims,
+    Client, ClientId, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink,
+    LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcProviderConfig, OidcSettings,
+    Organization, OrganizationId, ProviderClientAuthentication, ProviderPrompt, Realm,
+    RealmContext, RealmId, Secret, Tenant, TenantId, TokenParameters, UserClaims,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
+use kc_storage::TenantTransaction;
 use tokio::net::TcpListener;
 use tower::ServiceExt;
 use url::Url;
@@ -44,6 +45,12 @@ const NAME_MEMBER: &str = "name";
 const CORP_BACKCHANNEL_LOGOUT: &str = "/t/acme/realms/main/broker/corp/backchannel-logout";
 const FORM: &str = "application/x-www-form-urlencoded";
 const NOT_A_TOKEN: &str = "not-a-token";
+const OPENID: &str = "openid";
+const CORP: &str = "corp";
+const ACME: &str = "acme";
+const ACME_NAME: &str = "Acme";
+/// Requests a login for Acme.
+const ACME_SCOPE: &str = "openid organization:acme";
 
 /// A fake provider listening on a local port.
 async fn upstream() -> FakeIdp {
@@ -126,6 +133,14 @@ fn providers(idp: &FakeIdp, realm: RealmContext) -> [IdentityProvider; 3] {
 }
 
 async fn server(idp: &FakeIdp) -> Router {
+    server_with(idp, async |_, _| {}).await
+}
+
+/// The server of [`server`], with `setup` run in the transaction storing its realm.
+async fn server_with(
+    idp: &FakeIdp,
+    setup: impl AsyncFnOnce(&dyn TenantTransaction, &Realm),
+) -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -162,6 +177,7 @@ async fn server(idp: &FakeIdp) -> Router {
     for provider in providers(idp, realm.context()) {
         tx.identity_providers().create(provider).await.unwrap();
     }
+    setup(tx.as_ref(), &realm).await;
     tx.commit().await.unwrap();
     let config = ServerConfig {
         brokering: Some(BrokeringConfig {
@@ -198,13 +214,18 @@ fn location(headers: &HeaderMap) -> Url {
 
 /// The authorization request of the test client, with `extra` parameters.
 fn authorization(extra: &[(&str, &str)]) -> String {
+    authorization_for(OPENID, extra)
+}
+
+/// The authorization request of the test client for `scope`, with `extra` parameters.
+fn authorization_for(scope: &str, extra: &[(&str, &str)]) -> String {
     let challenge = s256_challenge(VERIFIER);
     url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs([
             (param::CLIENT_ID, "spa"),
             (param::RESPONSE_TYPE, response_type::CODE),
             (param::REDIRECT_URI, REDIRECT_URI),
-            (param::SCOPE, "openid"),
+            (param::SCOPE, scope),
             (param::CODE_CHALLENGE, &challenge),
             (param::CODE_CHALLENGE_METHOD, pkce::S256),
         ])
@@ -280,6 +301,62 @@ async fn login_pages_offer_buttons_for_shown_providers() {
         status,
         StatusCode::BAD_REQUEST,
         "another browser cannot use the button"
+    );
+}
+
+/// The login page of a new authorization request for `scope`, unescaped.
+async fn login_page(app: &Router, scope: &str) -> String {
+    let (status, _, page) = send(
+        app,
+        Request::get(format!("{PROTOCOL}/auth?{}", authorization_for(scope, &[])))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    page.replace(ESCAPED_SLASH, "/")
+}
+
+fn offers(page: &str, alias: &str) -> bool {
+    page.contains(&format!("/broker/{alias}/login"))
+}
+
+#[tokio::test]
+async fn organization_providers_show_only_on_pages_of_their_organization() {
+    let idp = upstream().await;
+    let app = server_with(&idp, async |tx, realm| {
+        let ctx = realm.context();
+        tx.realms()
+            .update(Realm {
+                organizations_enabled: true,
+                ..realm.clone()
+            })
+            .await
+            .unwrap();
+        let hub = tx
+            .identity_providers()
+            .get_by_alias(ctx, &HUB.parse().unwrap())
+            .await
+            .unwrap()
+            .unwrap();
+        let acme = Organization::new(
+            OrganizationId::generate(),
+            ctx,
+            ACME_NAME,
+            ACME.parse().unwrap(),
+        )
+        .with_identity_provider(hub.id, IdentityProviderLink::default());
+        tx.organizations().create(acme).await.unwrap();
+    })
+    .await;
+
+    let anyone = login_page(&app, OPENID).await;
+    let for_acme = login_page(&app, ACME_SCOPE).await;
+
+    assert!(offers(&anyone, CORP) && !offers(&anyone, HUB), "{anyone}");
+    assert!(
+        offers(&for_acme, CORP) && offers(&for_acme, HUB),
+        "{for_acme}"
     );
 }
 

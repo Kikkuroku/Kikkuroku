@@ -268,6 +268,7 @@ async fn join(service: &LoginService, ready: Ready<'_>, invited: &Invited) -> Lo
         another_way: false,
         locales: Vec::new(),
         flow: None,
+        organization: None,
         logged_out: LoggedOut::default(),
     })
 }

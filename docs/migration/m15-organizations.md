@@ -188,7 +188,17 @@ organization, and when the user is known already (single sign-on).
   Unverified domains never redirect, since they could send anybody's logins to a provider of
   the organization's choosing.
 - Anyone else goes on to the password form with their name filled in. Unknown names take the
-  same path, so the step does not tell them apart from known ones.
+  same path, so the step does not tell them apart from known ones. When the step found an
+  organization, the following pages are for it (session note `organization`).
+
+While the realm has organizations on, login pages offer buttons for the identity providers
+linked to no organization, and for those of the organization the login is for: the one
+identity-first login found, else the one the request names. Providers of other organizations
+never show. Keycloak shows every organization's public providers until an organization is
+known, unless each one is configured to hide (`kc.org.broker.public` off or "hide on login page
+when organization unknown"), and on the identity-first page of an unknown user in an
+organization with public providers only those, without the registration link; here neither
+applies.
 
 Signing in through an identity provider that organizations link with `autoMembership` makes
 the user a member of each of them (enabled ones), with the link's membership type, both for new
@@ -250,7 +260,5 @@ checked.
 ## Not done yet
 
 - Organization-owned roles.
-- Showing only the organization's identity providers on its login pages: login pages list no
-  identity providers yet.
 - An IdP linked to at most one organization is not enforced yet.
 - Wildcard organization domains (`*.example.com`).
