@@ -1,12 +1,14 @@
 use chrono::Utc;
 use kc_core::{default_keys, provision_tenant};
+use kc_crypto::JwkSet;
 use kc_model::realm::{
     AccessType, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
-    UpdaterContext,
+    SignatureAlgorithm, UpdaterContext,
 };
+use kc_model::vocabulary::client_profile;
 use kc_model::{
-    AuthorizationRequest, Client, ClientId, GrantType, OidcSettings, Realm, RealmId, Tenant,
-    TenantId,
+    AuthorizationRequest, Client, ClientAuthentication, ClientId, GrantType, JwksSource,
+    OidcSettings, Realm, RealmId, Tenant, TenantId,
 };
 use kc_oidc::client_policy::{PolicyEvent, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
@@ -287,5 +289,74 @@ async fn token_requests_are_checked_by_grant() {
             .enforce(token(GrantType::ClientCredentials, false))
             .await
             .is_ok()
+    );
+}
+
+/// The fixture with one policy applying the built-in profile `profile` where `conditions`
+/// select.
+fn built_in(f: Fixture, conditions: Vec<Condition>, profile: &str) -> Fixture {
+    Fixture {
+        realm: Realm {
+            client_policies: ClientPolicies {
+                profiles: Vec::new(),
+                policies: vec![ClientPolicy {
+                    name: POLICY.parse().unwrap(),
+                    description: None,
+                    state: PolicyState::Enabled,
+                    conditions,
+                    profiles: vec![profile.parse().unwrap()],
+                }],
+            },
+            ..f.realm
+        },
+        ..f
+    }
+}
+
+#[tokio::test]
+async fn built_in_profiles_apply_by_name() {
+    let f = built_in(
+        Fixture::new().await,
+        vec![Condition::ClientAccessType {
+            types: [AccessType::Public].into(),
+        }],
+        client_profile::OAUTH_2_1_PUBLIC,
+    );
+    let configured = f
+        .configured(f.client(LOOPBACK_REDIRECT), UpdaterContext::Administrator)
+        .await
+        .unwrap();
+    let settings = configured.oidc().unwrap();
+    assert!(settings.require_pkce && settings.require_dpop);
+    assert!(
+        f.configured(f.client(PLAIN_REDIRECT), UpdaterContext::Administrator)
+            .await
+            .is_err()
+    );
+
+    let f = built_in(
+        Fixture::new().await,
+        vec![Condition::AnyClient],
+        client_profile::FAPI_2_DPOP_SECURITY,
+    );
+    let keys = JwksSource::Inline(serde_json::to_string(&JwkSet::default()).unwrap());
+    let confidential = f
+        .client(SECURE_REDIRECT)
+        .with_authentication(ClientAuthentication::PrivateKeyJwt(keys));
+    let configured = f
+        .configured(confidential, UpdaterContext::Administrator)
+        .await
+        .unwrap();
+    let settings = configured.oidc().unwrap();
+    assert!(settings.require_par && settings.require_dpop && settings.require_pkce);
+    assert_eq!(
+        settings.signature_algorithm,
+        Some(SignatureAlgorithm::Ps256)
+    );
+    assert!(configured.consent_required && !configured.full_scope_allowed);
+    assert!(
+        f.configured(f.client(SECURE_REDIRECT), UpdaterContext::Administrator)
+            .await
+            .is_err()
     );
 }

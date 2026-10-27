@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
-use kc_model::realm::ClientPolicies;
+use kc_model::realm::{ClientPolicies, built_in_profiles};
 use kc_model::validation::{Refused, Validated, validated};
-use kc_model::{FieldPath, Invalid, Realm};
+use kc_model::{Alias, FieldPath, Invalid, Realm};
 
 use super::SettingsGroup;
 use crate::vocabulary::{field, settings};
@@ -18,13 +18,32 @@ impl SettingsGroup for ClientPolicies {
         realm.client_policies.clone()
     }
 
-    /// Profile and policy names are unique, and policies select by at least one condition and
-    /// apply profiles of the realm.
+    /// Profile names are unique and not those of built-in profiles, policy names are unique,
+    /// and policies select by at least one condition and apply the realm's or built-in
+    /// profiles.
     fn apply(self, realm: Realm) -> Validated<Realm> {
         let profiles = FieldPath::member(field::PROFILES);
         let policies = FieldPath::member(field::POLICIES);
-        let named: BTreeSet<_> = self.profiles.iter().map(|profile| &profile.name).collect();
-        let duplicates = |names: Vec<&kc_model::Alias>, at: &FieldPath| -> Vec<Refused> {
+        let built_in: BTreeSet<Alias> = built_in_profiles()
+            .into_iter()
+            .map(|profile| profile.name)
+            .collect();
+        let named: BTreeSet<&Alias> = self
+            .profiles
+            .iter()
+            .map(|profile| &profile.name)
+            .chain(&built_in)
+            .collect();
+        let reserved = self
+            .profiles
+            .iter()
+            .enumerate()
+            .filter(|(_, profile)| built_in.contains(&profile.name))
+            .map(|(index, _)| {
+                Refused::new(profiles.index(index).at(field::NAME), Invalid::Reserved)
+            })
+            .collect::<Vec<_>>();
+        let duplicates = |names: Vec<&Alias>, at: &FieldPath| -> Vec<Refused> {
             names
                 .iter()
                 .enumerate()
@@ -72,6 +91,7 @@ impl SettingsGroup for ClientPolicies {
         ))
         .chain(unknown)
         .chain(unconditional)
+        .chain(reserved)
         .collect();
         validated(
             Realm {

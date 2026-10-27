@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::client::GrantType;
 use crate::names::{Alias, ScopeName};
 use crate::realm::SignatureAlgorithm;
+use crate::vocabulary::client_profile;
 
 /// Client policies (Keycloak's client policies): profiles of executors, and policies applying
 /// profiles to the clients and requests their conditions select.
@@ -167,4 +168,114 @@ pub enum Executor {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default: Option<SignatureAlgorithm>,
     },
+}
+
+/// The algorithms FAPI 2.0 allows (FAPI 2.0 Security Profile section 5.4.1).
+const FAPI_ALGORITHMS: [SignatureAlgorithm; 3] = [
+    SignatureAlgorithm::Ps256,
+    SignatureAlgorithm::Es256,
+    SignatureAlgorithm::EdDsa,
+];
+
+impl ClientPolicies {
+    /// The realm's profile named `name`, else the built-in one.
+    #[must_use]
+    pub fn profile(&self, name: &Alias) -> Option<ClientProfile> {
+        self.profiles
+            .iter()
+            .find(|profile| profile.name == *name)
+            .cloned()
+            .or_else(|| {
+                built_in_profiles()
+                    .into_iter()
+                    .find(|profile| profile.name == *name)
+            })
+    }
+}
+
+/// The profiles every realm has (Keycloak's global profiles that do not need mutual TLS).
+#[must_use]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "the built-in profile names are aliases"
+)]
+pub fn built_in_profiles() -> Vec<ClientProfile> {
+    let auto = true;
+    let fapi = || {
+        vec![
+            Executor::ConfidentialClient,
+            Executor::ClientAuthenticator {
+                allowed: [ClientAuthMethod::PrivateKeyJwt].into(),
+            },
+            Executor::SecureRedirectUris {
+                allow_loopback: false,
+            },
+            Executor::SigningAlgorithms {
+                allowed: FAPI_ALGORITHMS.into(),
+                default: Some(SignatureAlgorithm::Ps256),
+            },
+            Executor::ConsentRequired {
+                auto_configure: auto,
+            },
+            Executor::FullScopeDisabled {
+                auto_configure: auto,
+            },
+            Executor::Pkce {
+                auto_configure: auto,
+            },
+            Executor::PushedRequests {
+                auto_configure: auto,
+            },
+            Executor::Dpop {
+                auto_configure: auto,
+            },
+        ]
+    };
+    let profile = |name: &str, executors: Vec<Executor>| ClientProfile {
+        name: Alias::parse(name).expect("built-in profile names are aliases"),
+        description: None,
+        executors,
+    };
+    vec![
+        profile(client_profile::FAPI_2_DPOP_SECURITY, fapi()),
+        profile(
+            client_profile::FAPI_2_DPOP_MESSAGE_SIGNING,
+            [
+                fapi(),
+                vec![Executor::RequestObjects {
+                    auto_configure: auto,
+                }],
+            ]
+            .concat(),
+        ),
+        profile(
+            client_profile::OAUTH_2_1_CONFIDENTIAL,
+            vec![
+                Executor::ConfidentialClient,
+                Executor::ClientAuthenticator {
+                    allowed: [ClientAuthMethod::PrivateKeyJwt].into(),
+                },
+                Executor::SecureRedirectUris {
+                    allow_loopback: true,
+                },
+                Executor::Pkce {
+                    auto_configure: auto,
+                },
+            ],
+        ),
+        profile(
+            client_profile::OAUTH_2_1_PUBLIC,
+            vec![
+                Executor::SecureRedirectUris {
+                    allow_loopback: true,
+                },
+                Executor::Pkce {
+                    auto_configure: auto,
+                },
+                Executor::Dpop {
+                    auto_configure: auto,
+                },
+            ],
+        ),
+    ]
 }

@@ -673,6 +673,9 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       *(PKCE, client authenticator, redirect URIs, signing algorithms, DPoP, PAR, request
       objects, consent, full scope disabled and confidential client done)*
 - [ ] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
+      *(the DPoP variants `fapi-2-dpop-security-profile` and `fapi-2-dpop-message-signing`,
+      `oauth-2-1-for-public-client` and `oauth-2-1-for-confidential-client` without
+      holder-of-key done; the mutual TLS ones wait for mTLS)*
 
 **Protocol**
 - [x] JAR (RFC 9101): signed request objects by value and through PAR; no remote

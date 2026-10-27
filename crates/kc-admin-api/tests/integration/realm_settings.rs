@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use kc_model::realm::{
     HostCheck, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
 };
+use kc_model::vocabulary::client_profile;
 use serde_json::json;
 
 const LOCALES: &str = "/settings/locales";
@@ -337,4 +338,25 @@ async fn client_policies_set_up_and_refuse_clients() {
         .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
     assert_eq!(refused.fields(), ["oidc"]);
+
+    let reserved = harness
+        .put(
+            &admin_path(CLIENT_POLICIES),
+            &admin,
+            json!({"profiles": [{"name": client_profile::OAUTH_2_1_PUBLIC}]}),
+        )
+        .await;
+    assert_eq!(reserved.fields(), ["profiles[0].name"]);
+    let built_in = harness
+        .put(
+            &admin_path(CLIENT_POLICIES),
+            &admin,
+            json!({"policies": [{
+                "name": PUBLIC_POLICY,
+                "conditions": [{"type": "any_client"}],
+                "profiles": [client_profile::OAUTH_2_1_PUBLIC],
+            }]}),
+        )
+        .await;
+    assert_eq!(built_in.status, StatusCode::OK, "{}", built_in.body);
 }

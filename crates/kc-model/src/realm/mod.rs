@@ -25,7 +25,7 @@ pub use self::account::AccountSettings;
 pub use self::brute_force::{Backoff, BruteForcePolicy, BruteForceProtection, Lockout};
 pub use self::client_policies::{
     AccessType, ClientAuthMethod, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor,
-    PolicyState, UpdaterContext,
+    PolicyState, UpdaterContext, built_in_profiles,
 };
 pub use self::email::{SmtpAuth, SmtpEncryption, SmtpSettings, SmtpTokenGrant};
 pub use self::events::{AdminEventStorage, EventSettings, LoginEventStorage};

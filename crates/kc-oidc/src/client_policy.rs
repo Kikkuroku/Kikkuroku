@@ -65,10 +65,7 @@ pub async fn configured(
         client: &client,
         context,
     };
-    let executors: Vec<Executor> = executors(realm, &selecting, &scopes)
-        .into_iter()
-        .cloned()
-        .collect();
+    let executors = executors(realm, &selecting, &scopes);
     let client = executors
         .iter()
         .fold(client, |client, executor| rule(executor).configured(client));
@@ -94,7 +91,7 @@ pub async fn enforce(
     }
     let scopes = scopes_for(tx, realm).await?;
     executors(realm, &event, &scopes)
-        .into_iter()
+        .iter()
         .try_for_each(|executor| rule(executor).check(&event))
         .map_err(|reason| Reason::PolicyViolation(reason).into())
 }
@@ -114,25 +111,17 @@ async fn scopes_for(tx: &dyn TenantTransaction, realm: &Realm) -> OAuthResult<Ve
     }
 }
 
-/// The executors of the profiles of the enabled policies that select `event`.
-fn executors<'a>(
-    realm: &'a Realm,
-    event: &PolicyEvent<'_>,
-    scopes: &[ClientScope],
-) -> Vec<&'a Executor> {
+/// The executors of the profiles (the realm's or built-in) of the enabled policies that select
+/// `event`.
+fn executors(realm: &Realm, event: &PolicyEvent<'_>, scopes: &[ClientScope]) -> Vec<Executor> {
     let settings = &realm.client_policies;
     settings
         .policies
         .iter()
         .filter(|policy| selects(policy, event, scopes))
         .flat_map(|policy| &policy.profiles)
-        .filter_map(|name| {
-            settings
-                .profiles
-                .iter()
-                .find(|profile| profile.name == *name)
-        })
-        .flat_map(|profile| &profile.executors)
+        .filter_map(|name| settings.profile(name))
+        .flat_map(|profile| profile.executors)
         .collect()
 }
 

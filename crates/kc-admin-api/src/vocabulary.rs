@@ -262,7 +262,7 @@ pub mod field {
     pub const POLICIES: &str = "policies";
     pub const CONDITIONS: &str = "conditions";
     /// Why a policy's profile is refused.
-    pub const UNKNOWN_PROFILE: &str = "no profile of the realm has this name";
+    pub const UNKNOWN_PROFILE: &str = "neither the realm nor the built-in profiles have this name";
 }
 
 /// What the admin API's OpenAPI document says of itself and its operations.
