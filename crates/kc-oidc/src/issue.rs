@@ -10,9 +10,10 @@ use kc_model::{
     REDACTED, Realm, Timestamp, TokenTarget,
 };
 use serde::Serialize;
+use serde_json::Value;
 use uuid::Uuid;
 
-use crate::claims::{MapperRegistry, TokenSubject};
+use crate::claims::{Claims, MapperRegistry, TokenSubject};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::scope::GrantedScopes;
 use crate::token::{
@@ -37,6 +38,9 @@ pub struct Issuance<'a> {
     pub client_session: Option<&'a ClientSession>,
     pub mappers: &'a [&'a ProtocolMapper],
     pub registry: &'a MapperRegistry,
+    /// The clients a token exchange asked for: access tokens keep only these audiences and
+    /// their roles, refresh tokens remember them.
+    pub requested_audience: Option<&'a BTreeSet<String>>,
 }
 
 /// A signed token with its claims. `Debug` redacts the token.
@@ -106,6 +110,10 @@ impl Issuer<'_> {
             .registry
             .map_claims(issuance.mappers.iter().copied(), target, subject)
             .into_parts();
+        let (claims, audiences) = match issuance.requested_audience {
+            Some(requested) => restricted(claims, &audiences, requested),
+            None => (claims, audiences),
+        };
         let compatible = subject.client.oidc().is_some_and(|settings| {
             settings.access_token_profile == AccessTokenProfile::KeycloakCompatible
         });
@@ -188,6 +196,7 @@ impl Issuer<'_> {
             client_id: issuance.subject.client.client_id.clone(),
             sid: client_session.user_session_id,
             scope,
+            requested_audience: issuance.requested_audience.cloned(),
         };
         signed(claims, key)
     }
@@ -248,6 +257,30 @@ impl Issuer<'_> {
             .signer(algorithm.into())
             .ok_or_else(|| OAuthError::from(Reason::NoSigningKey))
     }
+}
+
+/// `claims` and `audiences` kept to the `requested` audiences: the others and their client
+/// roles go.
+fn restricted(
+    claims: Claims,
+    audiences: &BTreeSet<String>,
+    requested: &BTreeSet<String>,
+) -> (Claims, BTreeSet<String>) {
+    let kept: BTreeSet<String> = audiences.intersection(requested).cloned().collect();
+    let claims = claims
+        .into_iter()
+        .map(|(name, value)| match (name.as_str(), value) {
+            (claim::RESOURCE_ACCESS, Value::Object(roles)) => {
+                let roles = roles
+                    .into_iter()
+                    .filter(|(client_id, _)| kept.contains(client_id))
+                    .collect();
+                (name, Value::Object(roles))
+            }
+            (_, value) => (name, value),
+        })
+        .collect();
+    (claims, kept)
 }
 
 pub(crate) fn signed<T: TokenClaims>(claims: T, key: &SigningKey) -> OAuthResult<Signed<T>> {

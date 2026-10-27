@@ -55,6 +55,7 @@ impl Grant for ClientCredentialsGrant {
             client_session: None,
             mappers: &mappers,
             registry: ctx.registry,
+            requested_audience: None,
         })?;
         Ok(ctx.issuer.response(access, None, None))
     }

@@ -14,7 +14,9 @@ use serde_json::{Map, Value, json};
 
 use crate::context::Ctx;
 use crate::error::CompatError;
-use crate::json::{into_members, members, present, strings, text, with_members, without};
+use crate::json::{
+    into_members, members, present, reversed, strings, text, translated, with_members, without,
+};
 use crate::native::Native;
 use crate::roles::page;
 use crate::users::{KcUser, realm_path};
@@ -173,8 +175,16 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
     let lifespan = oidc[client::ACCESS_TOKEN_LIFESPAN]
         .as_u64()
         .map(|seconds| seconds.to_string());
+    let exchanged_refresh_tokens = oidc[client::EXCHANGED_REFRESH_TOKENS]
+        .as_str()
+        .and_then(|native| translated(&reversed(&attribute::EXCHANGED_REFRESH_TOKEN_MODES), native))
+        .map(str::to_owned);
     present([
         (attribute::ACCESS_TOKEN_LIFESPAN, lifespan),
+        (
+            attribute::EXCHANGED_REFRESH_TOKENS,
+            exchanged_refresh_tokens,
+        ),
         (
             attribute::DEVICE_GRANT,
             Some(granted(grants, GrantType::DeviceCode).to_string()),
@@ -324,10 +334,15 @@ impl KcClient {
         let post_logout = self
             .attribute(attribute::POST_LOGOUT_REDIRECT_URIS)
             .map(post_logout_members);
+        let exchanged_refresh_tokens = self
+            .attribute(attribute::EXCHANGED_REFRESH_TOKENS)
+            .and_then(|keycloak| translated(&attribute::EXCHANGED_REFRESH_TOKEN_MODES, keycloak))
+            .map(Value::from);
         with_members(
             oidc,
             [
                 (client::GRANT_TYPES, Some(json!(grants))),
+                (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (
                     client::REDIRECT_URIS,
                     self.redirect_uris.clone().map(Value::from),

@@ -112,6 +112,9 @@ pub struct RefreshToken {
     pub client_id: ClientIdentifier,
     pub sid: UserSessionId,
     pub scope: String,
+    /// The audiences a token exchange asked for, which refreshed access tokens keep to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_audience: Option<BTreeSet<String>>,
 }
 
 impl TokenClaims for RefreshToken {

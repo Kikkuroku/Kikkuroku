@@ -7,11 +7,11 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub use self::authentication::{ClientAuthentication, ClientSecret, JwksSource, StoredSecret};
-pub use self::oidc::ImpersonationExchange;
 pub use self::oidc::{
     AccessTokenFormat, AccessTokenProfile, BackchannelLogout, GrantType, HeadlessLogin,
     OidcSettings, PostLogoutRedirects, WebOrigins,
 };
+pub use self::oidc::{ExchangedRefreshTokens, ImpersonationExchange};
 use crate::Timestamp;
 use crate::acr::AcrLevels;
 use crate::client_scope::ScopeBinding;

@@ -9,7 +9,7 @@ use kc_model::{
     ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
     WebOrigins,
 };
-use kc_model::{ImpersonationExchange, Invalid};
+use kc_model::{ExchangedRefreshTokens, ImpersonationExchange, Invalid};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -143,6 +143,18 @@ pub struct OidcRepresentation {
     /// tokens of the users they act for.
     #[serde(default)]
     pub impersonation: ImpersonationRepresentation,
+    /// `same_session` lets token exchange give the client refresh tokens bound to the subject
+    /// token's session.
+    #[serde(default)]
+    pub exchanged_refresh_tokens: ExchangedRefreshTokensRepresentation,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ExchangedRefreshTokensRepresentation {
+    #[default]
+    Disabled,
+    SameSession,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -343,6 +355,12 @@ impl From<&OidcSettings> for OidcRepresentation {
                 ImpersonationExchange::Disabled => ImpersonationRepresentation::Disabled,
                 ImpersonationExchange::Enabled => ImpersonationRepresentation::Enabled,
             },
+            exchanged_refresh_tokens: match oidc.exchanged_refresh_tokens {
+                ExchangedRefreshTokens::Disabled => ExchangedRefreshTokensRepresentation::Disabled,
+                ExchangedRefreshTokens::SameSession => {
+                    ExchangedRefreshTokensRepresentation::SameSession
+                }
+            },
         }
     }
 }
@@ -410,6 +428,12 @@ impl OidcRepresentation {
             impersonation: match self.impersonation {
                 ImpersonationRepresentation::Disabled => ImpersonationExchange::Disabled,
                 ImpersonationRepresentation::Enabled => ImpersonationExchange::Enabled,
+            },
+            exchanged_refresh_tokens: match self.exchanged_refresh_tokens {
+                ExchangedRefreshTokensRepresentation::Disabled => ExchangedRefreshTokens::Disabled,
+                ExchangedRefreshTokensRepresentation::SameSession => {
+                    ExchangedRefreshTokens::SameSession
+                }
             },
         };
         validated(settings, errors)

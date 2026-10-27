@@ -33,15 +33,23 @@ const SHOWN: [&str; 23] = [
     param::LOCALE,
 ];
 
-/// Request parameters, each present at most once (RFC 6749 section 3.1). Empty values count
-/// as absent. `Debug` redacts the values of parameters outside [`SHOWN`].
+/// Parameters a request may repeat (RFC 8693 section 2.1).
+const REPEATABLE: [&str; 1] = [param::AUDIENCE];
+
+/// Request parameters, each present at most once (RFC 6749 section 3.1) except the
+/// [`REPEATABLE`] ones. Empty values count as absent. `Debug` redacts the values of parameters
+/// outside [`SHOWN`].
 #[derive(Clone, Default, PartialEq, Eq)]
-pub struct Params(BTreeMap<String, String>);
+pub struct Params {
+    first: BTreeMap<String, String>,
+    /// The values of repeatable parameters after their first.
+    later: BTreeMap<String, Vec<String>>,
+}
 
 impl fmt::Debug for Params {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_map()
-            .entries(self.0.iter().map(|(name, value)| {
+            .entries(self.first.iter().map(|(name, value)| {
                 let shown = if SHOWN.contains(&name.as_str()) {
                     value.as_str()
                 } else {
@@ -55,11 +63,13 @@ impl fmt::Debug for Params {
 
 impl From<StringMap> for Params {
     fn from(map: StringMap) -> Self {
-        Self(
-            map.into_iter()
+        Self {
+            first: map
+                .into_iter()
                 .filter(|(_, value)| !value.is_empty())
                 .collect(),
-        )
+            later: BTreeMap::new(),
+        }
     }
 }
 
@@ -76,24 +86,60 @@ impl Params {
             .rev()
             .map(|(index, (name, _))| (name.as_str(), index))
             .collect();
+        let is_first = |index: usize, name: &str| first_seen.get(name) == Some(&index);
         let repeated = present
             .iter()
             .enumerate()
-            .find(|(index, (name, _))| first_seen.get(name.as_str()) != Some(index))
+            .find(|(index, (name, _))| {
+                !is_first(*index, name) && !REPEATABLE.contains(&name.as_str())
+            })
             .map(|(_, (name, _))| name.clone());
-        match repeated {
-            Some(name) => Err(Reason::RepeatedParameter(name).into()),
-            None => Ok(Self(present.into_iter().collect())),
+        if let Some(name) = repeated {
+            return Err(Reason::RepeatedParameter(name).into());
         }
+        let later = REPEATABLE
+            .iter()
+            .filter_map(|repeatable| {
+                let values: Vec<String> = present
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, (name, _))| name == repeatable && !is_first(*index, name))
+                    .map(|(_, (_, value))| value.clone())
+                    .collect();
+                (!values.is_empty()).then(|| ((*repeatable).to_owned(), values))
+            })
+            .collect();
+        let first = present
+            .iter()
+            .enumerate()
+            .filter(|(index, (name, _))| is_first(*index, name))
+            .map(|(_, pair)| pair.clone())
+            .collect();
+        Ok(Self { first, later })
     }
 
     pub fn get(&self, name: &str) -> Option<&str> {
-        self.0.get(name).map(String::as_str)
+        self.first.get(name).map(String::as_str)
     }
 
-    /// The parameters as stored with a pushed authorization request.
+    /// Every value of `name` in the order sent; only [`REPEATABLE`] parameters have several.
+    pub fn values(&self, name: &str) -> Vec<&str> {
+        self.get(name)
+            .into_iter()
+            .chain(
+                self.later
+                    .get(name)
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str),
+            )
+            .collect()
+    }
+
+    /// The parameters as stored with a pushed authorization request; repeatable ones keep
+    /// their first value.
     pub fn to_map(&self) -> StringMap {
-        self.0.clone()
+        self.first.clone()
     }
 
     pub fn require(&self, name: &'static str) -> OAuthResult<&str> {
@@ -172,5 +218,20 @@ mod tests {
         let shown = format!("{params:?}");
         assert!(shown.contains(CLIENT), "{shown}");
         assert!(!shown.contains(SECRET) && !shown.contains(CODE), "{shown}");
+    }
+
+    #[test]
+    fn audiences_may_repeat_and_keep_their_order() {
+        const FIRST: &str = "orders";
+        const SECOND: &str = "billing";
+        let params = Params::parse(pairs(&[
+            (param::AUDIENCE, FIRST),
+            (param::SCOPE, FIRST),
+            (param::AUDIENCE, SECOND),
+        ]))
+        .unwrap();
+        assert_eq!(params.values(param::AUDIENCE), [FIRST, SECOND]);
+        assert_eq!(params.get(param::AUDIENCE), Some(FIRST));
+        assert_eq!(params.values(param::SCOPE), [FIRST]);
     }
 }

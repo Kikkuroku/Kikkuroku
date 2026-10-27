@@ -36,6 +36,16 @@ pub enum Reason {
     UnsupportedTokenType,
     InvalidSubjectToken,
     SubjectTokenNotForClient,
+    /// A subject token of a delegation (`act` or `may_act`) in an exchange without an actor.
+    DelegatedSubjectToken,
+    /// Requested audiences the client's token would not have.
+    AudienceNotAvailable(Vec<String>),
+    /// A refresh token asked for without an online session to bind it to.
+    RefreshNeedsOnlineSession,
+    /// `offline_access` in an exchange for a refresh token.
+    OfflineAccessExchange,
+    /// The user has not consented to all scopes the exchange grants.
+    ExchangeConsentMissing,
     /// The client may not exchange tokens for other users.
     ImpersonationDisabled,
     /// The actor may not act for the requested subject, or there is no such subject.
@@ -125,6 +135,9 @@ impl Reason {
             | Self::PushedRequestRequired
             | Self::UnsupportedTokenType
             | Self::InvalidSubjectToken
+            | Self::DelegatedSubjectToken
+            | Self::RefreshNeedsOnlineSession
+            | Self::OfflineAccessExchange
             | Self::InvalidIdTokenHint
             | Self::InvalidAction
             | Self::InvalidLogoutToken
@@ -132,7 +145,7 @@ impl Reason {
             | Self::PostLogoutRedirectWithoutClient
             | Self::PostLogoutRedirectUriMismatch => OAuthErrorKind::InvalidRequest,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
-            Self::InvalidAudience => OAuthErrorKind::InvalidTarget,
+            Self::InvalidAudience | Self::AudienceNotAvailable(_) => OAuthErrorKind::InvalidTarget,
             Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
             Self::SlowDown => OAuthErrorKind::SlowDown,
             Self::ExpiredDeviceCode => OAuthErrorKind::ExpiredToken,
@@ -184,7 +197,9 @@ impl Reason {
             | Self::NoServiceAccount
             | Self::ImpersonationDisabled => OAuthErrorKind::UnauthorizedClient,
             Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
-            Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) => OAuthErrorKind::InvalidScope,
+            Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) | Self::ExchangeConsentMissing => {
+                OAuthErrorKind::InvalidScope
+            }
             Self::InvalidToken | Self::MissingBearerToken => OAuthErrorKind::InvalidToken,
             Self::OpenIdScopeRequired => OAuthErrorKind::InsufficientScope,
             Self::NoSigningKey | Self::Internal => OAuthErrorKind::ServerError,
@@ -240,6 +255,23 @@ impl fmt::Display for Reason {
                 f.write_str("the client is not an audience of the subject token")
             }
             Self::InvalidAudience => f.write_str("unknown or disabled audience"),
+            Self::DelegatedSubjectToken => {
+                f.write_str("subject tokens with act or may_act need an actor_token")
+            }
+            Self::AudienceNotAvailable(audiences) => write!(
+                f,
+                "requested audience not available: {}",
+                audiences.join(LIST_SEPARATOR)
+            ),
+            Self::RefreshNeedsOnlineSession => {
+                f.write_str("a refresh token needs the online session of the subject token")
+            }
+            Self::OfflineAccessExchange => {
+                f.write_str("offline_access cannot be exchanged for a refresh token")
+            }
+            Self::ExchangeConsentMissing => {
+                f.write_str("the user has not consented to the exchanged scopes")
+            }
             Self::ImpersonationDisabled => f.write_str("the client may not act for other users"),
             Self::ImpersonationRefused => f.write_str("impersonation is not allowed"),
             Self::LoginRequired => f.write_str("the user must sign in"),

@@ -43,6 +43,19 @@ pub struct OidcSettings {
     pub default_acr_values: Vec<AcrValue>,
     #[serde(default)]
     pub impersonation: ImpersonationExchange,
+    #[serde(default)]
+    pub exchanged_refresh_tokens: ExchangedRefreshTokens,
+}
+
+/// Whether token exchange gives the client refresh tokens (`requested_token_type` of a refresh
+/// token).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExchangedRefreshTokens {
+    #[default]
+    Disabled,
+    /// Bound to the subject token's session, which has to be an online one.
+    SameSession,
 }
 
 /// Whether the client may exchange a user's token for one of another user it acts for.
@@ -130,6 +143,7 @@ impl Default for OidcSettings {
             acr_levels: AcrLevels::default(),
             default_acr_values: Vec::new(),
             impersonation: ImpersonationExchange::Disabled,
+            exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
         }
     }
 }

@@ -280,6 +280,7 @@ impl Grant for DeviceCodeGrant {
             scopes: &scopes,
             acr: None,
             nonce: None,
+            requested_audience: None,
         }
         .issue(ctx)
         .await
