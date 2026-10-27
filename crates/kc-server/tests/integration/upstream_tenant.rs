@@ -1,6 +1,6 @@
 //! A second tenant of the same server as the upstream OpenID Provider of the first: the first
-//! broker login, linking an existing account at the client's request, and logging out through
-//! the provider. Browsers talk to the server in process; the broker reaches the upstream tenant
+//! broker login, linking an existing account at the client's request, logging out through the
+//! provider, and an organization of the first signing its users in at the second. Browsers talk to the server in process; the broker reaches the upstream tenant
 //! over a real port.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,12 +13,13 @@ use axum::http::{HeaderMap, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::{PasswordHashing, hash_secret, s256_challenge};
+use kc_crypto::{PasswordHashing, UnverifiedJws, hash_secret, s256_challenge};
 use kc_login::vocabulary::field;
 use kc_model::vocabulary::{action_status, required_action, separator};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, Credential, CredentialData, CredentialId,
-    Email, GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig, OidcSettings,
+    Email, GrantType, IdentityProvider, IdentityProviderId, IdentityProviderLink, MembershipType,
+    OidcProviderConfig, OidcSettings, Organization, OrganizationDomain, OrganizationId,
     ProviderClientAuthentication, ProviderLogout, Realm, RealmId, Secret, StoredSecret, Tenant,
     TenantId, User, UserId,
 };
@@ -85,6 +86,13 @@ const LAST_NAME: &str = "Doe";
 /// A downstream account that links its upstream identity.
 const JANE: &str = "jane";
 const JANE_EMAIL: &str = "jane@acme.example";
+/// A customer of the downstream realm whose users sign in at `corp`.
+const ORGANIZATION: &str = "Acme";
+const ORGANIZATION_ALIAS: &str = "acme";
+const ORGANIZATION_DOMAIN: &str = "corp.example";
+const ORGANIZATION_SCOPE: &str = "openid organization";
+const ORGANIZATION_CLAIM: &str = "organization";
+const ACCESS_TOKEN_MEMBER: &str = "access_token";
 
 struct Server {
     app: Router,
@@ -371,6 +379,23 @@ impl Browser {
         page: &Response,
         user: &str,
     ) -> Response {
+        self.answer(
+            server,
+            realm,
+            page,
+            &[(USERNAME_FIELD, user), (PASSWORD_FIELD, PASSWORD)],
+        )
+        .await
+    }
+
+    /// Answers the form of the login page `page` of the realm at `realm` with `fields`.
+    async fn answer(
+        &mut self,
+        server: &Server,
+        realm: &str,
+        page: &Response,
+        fields: &[(&str, &str)],
+    ) -> Response {
         assert_eq!(
             page.status,
             StatusCode::OK,
@@ -386,16 +411,12 @@ impl Browser {
         };
         let action = Url::parse(&value(ACTION_ATTRIBUTE).replace(ESCAPED_SLASH, SLASH)).unwrap();
         assert!(action.path().starts_with(realm));
-        self.post(
-            server,
-            action.path(),
-            &[
-                (USERNAME_FIELD, user),
-                (PASSWORD_FIELD, PASSWORD),
-                (FORM_TOKEN, value(TOKEN_VALUE)),
-            ],
-        )
-        .await
+        let fields: Vec<(&str, &str)> = fields
+            .iter()
+            .copied()
+            .chain([(FORM_TOKEN, value(TOKEN_VALUE))])
+            .collect();
+        self.post(server, action.path(), &fields).await
     }
 }
 
@@ -407,13 +428,19 @@ fn encoded(pairs: &[(&str, &str)]) -> String {
 
 /// The client's authorization request at the downstream realm, with `extra` parameters.
 fn authorization(server: &Server, extra: &[(&str, &str)]) -> Url {
+    authorization_for(server, OPENID, extra)
+}
+
+/// The client's authorization request at the downstream realm for `scope`, with `extra`
+/// parameters.
+fn authorization_for(server: &Server, scope: &str, extra: &[(&str, &str)]) -> Url {
     let challenge = s256_challenge(VERIFIER);
     let query = encoded(
         &[
             (param::CLIENT_ID, SPA),
             (param::RESPONSE_TYPE, response_type::CODE),
             (param::REDIRECT_URI, REDIRECT_URI),
-            (param::SCOPE, OPENID),
+            (param::SCOPE, scope),
             (param::CODE_CHALLENGE, challenge.as_str()),
             (param::CODE_CHALLENGE_METHOD, pkce::S256),
         ]
@@ -427,6 +454,86 @@ fn authorization(server: &Server, extra: &[(&str, &str)]) -> Url {
         .unwrap();
     url.set_query(Some(&query));
     url
+}
+
+/// The downstream realm with organizations on and Acme, whose verified domain sends its users
+/// to `corp`, which makes them managed members.
+async fn with_organization(server: &Server) -> OrganizationId {
+    let tx = server
+        .store
+        .begin(server.downstream.context())
+        .await
+        .unwrap();
+    let ctx = server.downstream_realm.context();
+    let realm = tx.realms().get(ctx).await.unwrap().unwrap();
+    tx.realms()
+        .update(Realm {
+            organizations_enabled: true,
+            ..realm
+        })
+        .await
+        .unwrap();
+    let corp = tx
+        .identity_providers()
+        .get_by_alias(ctx, &ALIAS.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let acme = Organization::new(
+        OrganizationId::generate(),
+        ctx,
+        ORGANIZATION,
+        ORGANIZATION_ALIAS.parse().unwrap(),
+    )
+    .with_identity_provider(
+        corp.id,
+        IdentityProviderLink {
+            auto_membership: true,
+            membership_type: MembershipType::Managed,
+        },
+    )
+    .with_domain(
+        ORGANIZATION_DOMAIN.parse().unwrap(),
+        OrganizationDomain {
+            verified: true,
+            identity_provider: Some(corp.id),
+            auto_redirect: true,
+        },
+    );
+    let acme = tx.organizations().create(acme).await.unwrap();
+    tx.commit().await.unwrap();
+    acme.id
+}
+
+/// How the downstream user `username` belongs to `organization`, if at all.
+async fn membership(
+    server: &Server,
+    organization: OrganizationId,
+    username: &str,
+) -> Option<MembershipType> {
+    let tx = server
+        .store
+        .begin(server.downstream.context())
+        .await
+        .unwrap();
+    let realm = server.downstream_realm.context();
+    let user = tx
+        .users()
+        .get_by_username(realm, &username.parse().unwrap())
+        .await
+        .unwrap()?;
+    tx.organizations()
+        .membership(realm, organization, user.id)
+        .await
+        .unwrap()
+        .map(|member| member.membership_type)
+}
+
+fn access_claim(tokens: &serde_json::Value, name: &str) -> serde_json::Value {
+    let token = tokens[ACCESS_TOKEN_MEMBER].as_str().unwrap();
+    let jws = UnverifiedJws::parse(token).unwrap();
+    let claims: serde_json::Value = serde_json::from_slice(jws.untrusted_payload()).unwrap();
+    claims[name].clone()
 }
 
 /// Redeems the client's code for its tokens.
@@ -606,4 +713,40 @@ async fn a_tenant_of_the_server_is_the_upstream_provider_of_another() {
         "the provider signed the browser out, so it asks for the password again"
     );
     assert!(page.body.contains(TOKEN_VALUE), "{}", page.body);
+}
+
+#[tokio::test]
+async fn an_organization_signs_its_users_in_through_its_own_provider() {
+    let server = server().await;
+    let acme = with_organization(&server).await;
+    let mut browser = Browser::default();
+
+    let asked = browser
+        .get(
+            &server,
+            &authorization_for(&server, ORGANIZATION_SCOPE, &[]),
+        )
+        .await;
+    let routed = browser
+        .answer(&server, DOWNSTREAM, &asked, &[(USERNAME_FIELD, MAX_EMAIL)])
+        .await;
+    assert_eq!(routed.status, StatusCode::FOUND, "{}", routed.body);
+    let at_provider = routed.location();
+    assert_eq!(at_provider.path(), [UPSTREAM, PROTOCOL, AUTH].concat());
+    let page = browser.get(&server, &at_provider).await;
+    let answered = browser.sign_in(&server, UPSTREAM, &page, MAX).await;
+    assert_eq!(answered.status, StatusCode::FOUND, "{}", answered.body);
+    let arrived = browser.get(&server, &answered.location()).await;
+    assert_eq!(arrived.status, StatusCode::FOUND, "{}", arrived.body);
+    let code = arrived.query(param::CODE).expect("a code for the client");
+
+    let tokens = tokens(&server, &code).await;
+    assert_eq!(
+        access_claim(&tokens, ORGANIZATION_CLAIM),
+        serde_json::json!([ORGANIZATION_ALIAS])
+    );
+    assert_eq!(
+        membership(&server, acme, MAX).await,
+        Some(MembershipType::Managed)
+    );
 }

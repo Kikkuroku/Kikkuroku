@@ -257,6 +257,26 @@ members on the organization and the linked providers as full provider representa
 No domains bound to the relevant providers means any address. Unmanaged members are not
 checked.
 
+## Tests
+
+- Storage contract: `kc-storage/src/testkit/organizations.rs` (organizations, domains and
+  links, memberships, invitations) and `groups.rs` (organization groups) run against both
+  backends.
+- Admin API (`kc-admin-api/tests/integration/`): `organizations` (CRUD, domains and providers,
+  members, managed lifecycle, member e-mail domains), `organization_groups`,
+  `organization_admins`, `invitations`; `transfers` round-trips an organization and a member
+  through realm documents.
+- Login (`kc-login/tests/integration/`): `organization_login` (identity-first routing, the
+  organization the pages are for, automatic membership, the domain check of the profile
+  review), `invitations` (registering or signing in to join, only the invited address,
+  declining, links that no longer open).
+- Server (`kc-server/tests/integration/`): `organization_scope` (the scope's forms, the
+  selection page, claim details, refreshes), `invitations` (e-mail to joining),
+  `account_api/organizations` (the list, the domain check), `brokering` (provider buttons per
+  organization), and end to end in `upstream_tenant`: a second tenant of the server is the
+  identity provider of an organization of the first, whose user is routed there by the domain
+  they typed, joins as a managed member and gets the `organization` claim.
+
 ## Not done yet
 
 - Organization-owned roles.

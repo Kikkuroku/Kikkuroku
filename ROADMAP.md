@@ -585,7 +585,7 @@ logout and linking from applications are in; stored tokens and the remaining tes
 ### M15 — Organizations
 
 Goal: B2B realms with members, invitations, domain-based IdP routing and organization claims.
-Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
+Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
 
 - [x] Admin API: organizations, domains (verified flag), members (managed/unmanaged), linked
       IdPs (domain, redirect on e-mail match), organization groups, export/import
@@ -601,7 +601,7 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: admin API.
       selection page for several memberships, `organization` claim mapper (+ group membership)
 - [x] Member e-mail domain validation in the user profile
 - [x] Account API: my organizations; organization membership events
-- [ ] Tests and `docs/migration/m15-organizations.md`
+- [x] Tests and `docs/migration/m15-organizations.md`
 - [ ] Organization extras: home IdP routing options (local credentials, single linked IdP, user
       attribute, excluded logins; verified domains only), organization attribute condition,
       branding resolved from the organization over the client, membership events,
