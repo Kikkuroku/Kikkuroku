@@ -15,6 +15,7 @@ mod token_hash;
 mod verifier;
 mod vocabulary;
 pub mod webauthn;
+pub mod x509;
 
 pub use encoding::{
     base32, base64, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem,
