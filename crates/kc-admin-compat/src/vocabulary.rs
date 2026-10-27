@@ -180,6 +180,7 @@ pub(crate) mod client {
     pub(crate) const EXCHANGED_REFRESH_TOKENS: &str = "exchangedRefreshTokens";
     pub(crate) const REQUIRE_DPOP: &str = "requireDpop";
     pub(crate) const REQUEST_OBJECTS: &str = "requestObjects";
+    pub(crate) const AUTHORIZATION_RESPONSE_ALGORITHM: &str = "authorizationResponseAlgorithm";
     pub(crate) const REQUIRED: &str = "required";
     pub(crate) const SIGNING_ALGORITHM: &str = "signingAlgorithm";
     pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
@@ -238,6 +239,8 @@ pub(crate) mod attribute {
     pub(crate) const REQUEST_OR_REQUEST_URI: &str = "request or request_uri";
     /// The algorithm request objects are signed with, `any` or `none`.
     pub(crate) const REQUEST_OBJECT_SIGNATURE_ALG: &str = "request.object.signature.alg";
+    /// The algorithm JWT-secured authorization responses are signed with.
+    pub(crate) const AUTHORIZATION_SIGNED_RESPONSE_ALG: &str = "authorization.signed.response.alg";
     pub(crate) const ANY_ALGORITHM: &str = "any";
     pub(crate) const NO_ALGORITHM: &str = "none";
     /// In `post.logout.redirect.uris`: the redirect URIs count too.

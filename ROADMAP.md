@@ -672,7 +672,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 **Protocol**
 - [x] JAR (RFC 9101): signed request objects by value and through PAR; no remote
       `request_uri` fetching
-- [ ] JARM: `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` response modes
+- [x] JARM: `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` response modes
 - [x] DPoP (RFC 9449, moved from M6): proof checks (`htm`, `htu`, `iat`, single-use `jti`,
       nonces), `cnf.jkt` tokens, DPoP-bound refresh tokens for public clients, `dpop_jkt` in PAR
       *(no server nonces, as in Keycloak; the admin and account APIs refuse bound tokens)*

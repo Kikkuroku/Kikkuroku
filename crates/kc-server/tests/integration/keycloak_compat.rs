@@ -1108,6 +1108,8 @@ const REQUEST_OR_REQUEST_URI: &str = "request or request_uri";
 const REQUEST_OBJECT_ALGORITHM: &str = "request.object.signature.alg";
 const PS256: &str = "PS256";
 const SIGNING_CLIENT: &str = "signing";
+const AUTHORIZATION_RESPONSE_ALGORITHM: &str = "authorization.signed.response.alg";
+const ES256: &str = "ES256";
 
 #[tokio::test]
 async fn keycloak_clients_require_signed_request_objects() {
@@ -1121,6 +1123,7 @@ async fn keycloak_clients_require_signed_request_objects() {
                 "attributes": {
                     REQUEST_OBJECT_REQUIRED: REQUEST_OR_REQUEST_URI,
                     REQUEST_OBJECT_ALGORITHM: PS256,
+                    AUTHORIZATION_RESPONSE_ALGORITHM: ES256,
                 },
             })),
         )
@@ -1135,6 +1138,10 @@ async fn keycloak_clients_require_signed_request_objects() {
         REQUEST_OR_REQUEST_URI
     );
     assert_eq!(read.body["attributes"][REQUEST_OBJECT_ALGORITHM], PS256);
+    assert_eq!(
+        read.body["attributes"][AUTHORIZATION_RESPONSE_ALGORITHM],
+        ES256
+    );
     let native = server
         .call(Method::GET, &format!("{NATIVE}/clients/{id}"), None)
         .await;
@@ -1142,4 +1149,5 @@ async fn keycloak_clients_require_signed_request_objects() {
         native.body["oidc"]["requestObjects"],
         json!({"required": true, "signingAlgorithm": PS256})
     );
+    assert_eq!(native.body["oidc"]["authorizationResponseAlgorithm"], ES256);
 }

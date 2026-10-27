@@ -72,6 +72,8 @@ pub struct ProviderMetadata {
     /// Only the `request_uri` of pushed requests.
     pub request_uri_parameter_supported: bool,
     pub request_object_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    /// What JWT-secured authorization responses (JARM) may be signed with: the realm's keys.
+    pub authorization_signing_alg_values_supported: Vec<KeyAlgorithm>,
     pub introspection_endpoint_auth_methods_supported: Vec<&'static str>,
     pub revocation_endpoint_auth_methods_supported: Vec<&'static str>,
     pub scopes_supported: Vec<String>,
@@ -114,7 +116,7 @@ impl ProviderMetadata {
             grant_types_supported: grant_types.into_iter().map(GrantType::as_str).collect(),
             response_types_supported: vec![metadata::RESPONSE_TYPE_CODE],
             subject_types_supported: vec![metadata::SUBJECT_TYPE_PUBLIC],
-            id_token_signing_alg_values_supported: signing,
+            id_token_signing_alg_values_supported: signing.clone(),
             token_endpoint_auth_methods_supported: AUTHENTICATED_METHODS
                 .into_iter()
                 .chain([metadata::AUTH_METHOD_NONE])
@@ -124,6 +126,7 @@ impl ProviderMetadata {
             request_parameter_supported: true,
             request_uri_parameter_supported: false,
             request_object_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
+            authorization_signing_alg_values_supported: signing,
             introspection_endpoint_auth_methods_supported: AUTHENTICATED_METHODS.to_vec(),
             revocation_endpoint_auth_methods_supported: AUTHENTICATED_METHODS
                 .into_iter()
@@ -138,6 +141,10 @@ impl ProviderMetadata {
                 response_mode::QUERY,
                 response_mode::FRAGMENT,
                 response_mode::FORM_POST,
+                response_mode::JWT,
+                response_mode::QUERY_JWT,
+                response_mode::FRAGMENT_JWT,
+                response_mode::FORM_POST_JWT,
             ],
             prompt_values_supported: vec![prompt::NONE, prompt::LOGIN, prompt::CREATE],
             acr_values_supported: Vec::new(),

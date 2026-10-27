@@ -11,7 +11,8 @@ use crate::assurance::Assurance;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::credential::CredentialKind;
 use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantId, UserId};
-use crate::names::{Alias, Locale};
+use crate::names::{Alias, ClientIdentifier, Locale};
+use crate::realm::SignatureAlgorithm;
 use crate::secret::SecretHash;
 use crate::vocabulary::{action_status, separator};
 use crate::{StringMap, Timestamp, ValidationError, serde_util};
@@ -123,6 +124,17 @@ pub struct AuthorizationRequest {
     /// The thumbprint of the DPoP key the code is bound to (`dpop_jkt`, RFC 9449 section 10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dpop_jkt: Option<String>,
+    /// Set when the response comes as a signed JWT (JARM, a `*.jwt` response mode).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_jwt: Option<ResponseSigning>,
+}
+
+/// Who a JWT-secured authorization response (JARM) is addressed to and what signs it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResponseSigning {
+    pub audience: ClientIdentifier,
+    /// The realm's algorithm when absent.
+    pub algorithm: Option<SignatureAlgorithm>,
 }
 
 /// A required action a client asks for (an application-initiated action): `kc_action=alias`,
@@ -222,6 +234,7 @@ impl AuthorizationRequest {
             action: None,
             id_token_subject: None,
             dpop_jkt: None,
+            response_jwt: None,
         }
     }
 }

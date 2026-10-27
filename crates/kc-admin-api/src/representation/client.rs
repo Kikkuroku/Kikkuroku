@@ -153,6 +153,9 @@ pub struct OidcRepresentation {
     /// Signed request objects (RFC 9101), verified with the client's `private_key_jwt` keys.
     #[serde(default)]
     pub request_objects: RequestObjectsRepresentation,
+    /// Signs JWT-secured authorization responses (JARM); `None`: the realm's algorithm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authorization_response_algorithm: Option<SigningAlgorithm>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -400,6 +403,7 @@ impl From<&OidcSettings> for OidcRepresentation {
                 }
             },
             request_objects: oidc.request_objects.into(),
+            authorization_response_algorithm: oidc.authorization_response_algorithm.map(Into::into),
         }
     }
 }
@@ -475,6 +479,7 @@ impl OidcRepresentation {
                 }
             },
             request_objects: self.request_objects.into(),
+            authorization_response_algorithm: self.authorization_response_algorithm.map(Into::into),
         };
         validated(settings, errors)
     }

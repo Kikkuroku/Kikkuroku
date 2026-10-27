@@ -107,7 +107,7 @@ impl LoginService {
                 link: None,
             }),
             (Continuation::Resume { notes }, Some(session)) => {
-                self.resume_with(browser, session, notes).await?
+                Box::pin(self.resume_with(browser, session, notes)).await?
             }
             (Continuation::Resume { .. }, None) => {
                 Login::shown(Outcome::Error(Message::SessionExpired))
