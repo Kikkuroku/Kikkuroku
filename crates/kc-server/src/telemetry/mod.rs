@@ -4,7 +4,7 @@
 pub(crate) mod http;
 mod names;
 #[cfg(feature = "otel")]
-mod otel;
+pub(crate) mod otel;
 mod prometheus;
 pub(crate) mod request_id;
 mod trace;

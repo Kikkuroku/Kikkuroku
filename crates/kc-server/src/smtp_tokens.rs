@@ -93,9 +93,7 @@ impl HttpSmtpTokens {
         if url.scheme() != HTTPS && !self.config.allow_http {
             return Err(EmailError::new(EmailErrorKind::Configuration, NOT_HTTPS));
         }
-        let response = self
-            .http
-            .post(url.clone())
+        let response = outbound::traced(self.http.post(url.clone()))
             .header(ACCEPT, JSON)
             .header(CONTENT_TYPE, FORM)
             .body(form(grant))

@@ -430,7 +430,8 @@ are in place.
 - [x] OpenTelemetry tracing: request spans (method, route, status, latency, tenant, realm), OTLP
       export behind the `otel` feature (`telemetry.otlp_endpoint`)
 - [ ] OpenTelemetry tracing: W3C trace context in and out (JWKS fetch, back-channel logout),
-      storage spans with tenant/realm attributes, sampling config
+      storage spans with tenant/realm attributes, sampling config *(trace context and sampling
+      done; storage spans open)*
 - [x] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
       enforced by types and tested
 - [ ] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
