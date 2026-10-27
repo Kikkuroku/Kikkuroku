@@ -6,6 +6,7 @@ use kc_model::{Secret, SecretHash};
 
 use crate::encoding::{base64url, from_base64url};
 use crate::error::CryptoResult;
+use crate::mac::hmac_sha256;
 use crate::random::random_token;
 use crate::vocabulary::phc;
 
@@ -44,8 +45,7 @@ pub fn verify_secret(hash: &SecretHash, candidate: &str) -> bool {
 /// The MAC of `message` under the secret `key` (HMAC-SHA256, base64url): only holders of the
 /// key can compute it.
 pub fn secret_mac(key: &str, message: &str) -> String {
-    let key = hmac::Key::new(hmac::HMAC_SHA256, key.as_bytes());
-    base64url(hmac::sign(&key, message.as_bytes()).as_ref())
+    base64url(&hmac_sha256(key.as_bytes(), message.as_bytes()))
 }
 
 /// Constant-time check of `mac` as the [`secret_mac`] of `message` under `key`.

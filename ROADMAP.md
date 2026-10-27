@@ -434,7 +434,7 @@ are in place.
       done; storage spans open)*
 - [x] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
       enforced by types and tested
-- [ ] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
+- [x] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
 - [x] Graceful shutdown: readiness flips first, configurable drain delay
 - [x] `docs/migration/m10-observability.md` (metric names vs Keycloak's)
 - [ ] Event outbox and `EventSink` port: retryable/permanent errors, at-least-once delivery with

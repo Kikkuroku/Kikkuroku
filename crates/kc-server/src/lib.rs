@@ -24,6 +24,7 @@ pub mod telemetry;
 pub mod tenancy;
 pub mod transfer;
 mod user_mails;
+pub mod webhook;
 
 use std::fmt;
 use std::sync::Arc;
@@ -54,6 +55,7 @@ use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
 use crate::routes::{cors, login, logout, oidc};
 pub use crate::smtp_tokens::HttpSmtpTokens;
+pub use crate::state::LOG_LISTENER;
 pub use crate::state::{AppState, OidcServices};
 use crate::telemetry::CacheStatistics;
 use crate::tenancy::TenantResolution;

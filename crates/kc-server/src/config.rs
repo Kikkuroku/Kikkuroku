@@ -58,6 +58,10 @@ mod defaults {
     pub(super) const BACKCHANNEL_ATTEMPTS: NonZeroU32 =
         NonZeroU32::new(3).expect("three attempts are not zero");
     pub(super) const BACKCHANNEL_BACKOFF_MILLIS: u64 = 500;
+    pub(super) const WEBHOOK_TIMEOUT_SECS: u64 = 5;
+    pub(super) const WEBHOOK_ATTEMPTS: NonZeroU32 =
+        NonZeroU32::new(5).expect("five attempts are not zero");
+    pub(super) const WEBHOOK_BACKOFF_MILLIS: u64 = 1000;
     pub(super) const SMTP_TOKENS_TIMEOUT_SECS: u64 = 10;
     pub(super) const SMTP_TOKENS_MAX_BYTES: usize = 64 * 1024;
     pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
@@ -84,6 +88,9 @@ pub struct ServerConfig {
     pub client_jwks: Option<ClientJwksConfig>,
     /// Delivery of logout tokens to clients; `None` sends none.
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
+    /// Posting the events of realms that name the `webhook` listener; `None` leaves that
+    /// listener unknown.
+    pub event_webhook: Option<WebhookConfig>,
     /// Talking to identity providers; `None` turns brokering off.
     pub brokering: Option<BrokeringConfig>,
     /// Obtaining access tokens for SMTP's `XOAUTH2`; `None` leaves such mail settings unusable.
@@ -135,6 +142,7 @@ impl Default for ServerConfig {
             telemetry: TelemetryConfig::default(),
             client_jwks: Some(ClientJwksConfig::default()),
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
+            event_webhook: None,
             brokering: Some(BrokeringConfig::default()),
             smtp_tokens: Some(SmtpTokensConfig::default()),
             smtp_trust_anchors: None,
@@ -549,6 +557,90 @@ impl From<SampleRatio> for f64 {
 
 const OUT_OF_RANGE_RATIO: &str = "a sample ratio is between 0 and 1";
 
+/// Where the `webhook` listener posts events, signed as Standard Webhooks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebhookConfig {
+    pub url: Url,
+    pub secret: WebhookSecret,
+    #[serde(default)]
+    pub delivery: WebhookDeliveryConfig,
+}
+
+/// How events are delivered: attempts are made in the background after the request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebhookDeliveryConfig {
+    /// Allows an `http` URL besides `https` (for development).
+    pub allow_http: bool,
+    /// Seconds the receiver has to answer one attempt.
+    pub timeout_secs: u64,
+    /// Attempts per event, the first included. Unreachable receivers, `429` and server errors
+    /// are retried.
+    pub attempts: NonZeroU32,
+    /// Wait before the first retry; every further retry waits twice as long.
+    pub backoff_millis: u64,
+}
+
+impl Default for WebhookDeliveryConfig {
+    fn default() -> Self {
+        Self {
+            allow_http: false,
+            timeout_secs: defaults::WEBHOOK_TIMEOUT_SECS,
+            attempts: defaults::WEBHOOK_ATTEMPTS,
+            backoff_millis: defaults::WEBHOOK_BACKOFF_MILLIS,
+        }
+    }
+}
+
+/// The key events are signed with: `whsec_` and base64, as Standard Webhooks generate secrets,
+/// or any other text, whose bytes are the key. `Debug` is redacted.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct WebhookSecret {
+    text: Secret,
+    key: Vec<u8>,
+}
+
+impl WebhookSecret {
+    pub fn key(&self) -> &[u8] {
+        &self.key
+    }
+}
+
+impl TryFrom<String> for WebhookSecret {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let key = match text.strip_prefix(WEBHOOK_SECRET_PREFIX) {
+            Some(encoded) => kc_crypto::from_base64(encoded).map_err(|err| err.to_string())?,
+            None => text.as_bytes().to_vec(),
+        };
+        if key.is_empty() {
+            return Err(EMPTY_WEBHOOK_SECRET.to_owned());
+        }
+        Ok(Self {
+            text: Secret::new(text),
+            key,
+        })
+    }
+}
+
+impl From<WebhookSecret> for String {
+    fn from(secret: WebhookSecret) -> Self {
+        secret.text.expose().to_owned()
+    }
+}
+
+impl fmt::Debug for WebhookSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("WebhookSecret").field(&self.text).finish()
+    }
+}
+
+/// Before the base64 of a Standard Webhooks secret.
+const WEBHOOK_SECRET_PREFIX: &str = "whsec_";
+const EMPTY_WEBHOOK_SECRET: &str = "a webhook secret is not empty";
+
 #[derive(Debug)]
 pub struct ConfigError(Box<figment::Error>);
 
@@ -706,5 +798,24 @@ max_entries = 10
             );
             Ok(())
         });
+    }
+
+    #[test]
+    fn webhook_secrets_are_standard_webhooks_secrets_or_plain_text() {
+        const ENCODED: &str = "whsec_c2VjcmV0LWtleS1ieXRlcw==";
+        const DECODED: &[u8] = b"secret-key-bytes";
+        const PLAIN: &str = "plain-shared-secret";
+        assert_eq!(
+            WebhookSecret::try_from(ENCODED.to_owned()).unwrap().key(),
+            DECODED
+        );
+        assert_eq!(
+            WebhookSecret::try_from(PLAIN.to_owned()).unwrap().key(),
+            PLAIN.as_bytes()
+        );
+        assert!(WebhookSecret::try_from("whsec_not base64!".to_owned()).is_err());
+        assert!(WebhookSecret::try_from(String::new()).is_err());
+        let shown = format!("{:?}", WebhookSecret::try_from(PLAIN.to_owned()).unwrap());
+        assert!(!shown.contains(PLAIN), "{shown}");
     }
 }
