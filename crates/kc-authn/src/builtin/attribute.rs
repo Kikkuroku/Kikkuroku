@@ -1,12 +1,14 @@
 use async_trait::async_trait;
+use futures::future::try_join_all;
 use kc_model::vocabulary::attribute;
 use kc_model::vocabulary::authenticator::config;
-use kc_model::{AttributeName, Email, StringMap, User};
+use kc_model::{Alias, AttributeName, Email, Organization, StringMap, User};
 use regex::Regex;
 
 use crate::config::{ConfigEntries, ConfigError, StepConfig, check_config};
 use crate::error::AuthResult;
 use crate::provider::{Condition, StepContext};
+use crate::vocabulary::note;
 
 /// Matches when one of the user's values of the attribute is the expected value, or matches it
 /// as a whole with `regex` — or, with `negate`, when none does.
@@ -28,14 +30,22 @@ impl Expected {
     }
 }
 
+/// Which attribute to look at and what it must hold.
 #[derive(Debug, Clone)]
-pub(crate) struct UserAttributeConfig {
+pub(crate) struct AttributeMatch {
     attribute: AttributeName,
     expected: Expected,
     negate: bool,
 }
 
-impl StepConfig for UserAttributeConfig {
+impl AttributeMatch {
+    /// Whether one of `values` is the expected one, or with `negate`, none is.
+    fn holds<'a>(&self, mut values: impl Iterator<Item = &'a str>) -> bool {
+        values.any(|value| self.expected.accepts(value)) != self.negate
+    }
+}
+
+impl StepConfig for AttributeMatch {
     fn parse(config: Option<&StringMap>) -> Result<Self, ConfigError> {
         let entries = ConfigEntries::of(config);
         let value = entries.required(config::EXPECTED_VALUE)?;
@@ -85,17 +95,78 @@ fn values<'a>(user: &'a User, name: &AttributeName) -> Vec<&'a str> {
 #[async_trait]
 impl Condition for UserAttribute {
     fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
-        check_config::<UserAttributeConfig>(config)
+        check_config::<AttributeMatch>(config)
     }
 
     async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
-        let config = UserAttributeConfig::parse(ctx.config)?;
+        let config = AttributeMatch::parse(ctx.config)?;
         let Some(user) = ctx.user else {
             return Ok(false);
         };
-        let found = values(user, &config.attribute)
-            .into_iter()
-            .any(|value| config.expected.accepts(value));
-        Ok(found != config.negate)
+        Ok(config.holds(values(user, &config.attribute).into_iter()))
     }
+}
+
+/// Like [`UserAttribute`], on the attributes of an organization: the one the login is for, else
+/// the user's. Matches no organization while the realm has organizations off, or when there is
+/// none to look at.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OrganizationAttribute;
+
+#[async_trait]
+impl Condition for OrganizationAttribute {
+    fn check_config(&self, config: Option<&StringMap>) -> Result<(), ConfigError> {
+        check_config::<AttributeMatch>(config)
+    }
+
+    async fn matches(&self, ctx: &StepContext<'_>) -> AuthResult<bool> {
+        let config = AttributeMatch::parse(ctx.config)?;
+        let organizations = organizations(ctx).await?;
+        Ok(organizations.iter().any(|organization| {
+            let values = organization
+                .attributes
+                .get(config.attribute.as_str())
+                .into_iter()
+                .flatten()
+                .map(String::as_str);
+            config.holds(values)
+        }))
+    }
+}
+
+/// The enabled organization the login is for, else the enabled organizations of its user.
+async fn organizations(ctx: &StepContext<'_>) -> AuthResult<Vec<Organization>> {
+    if !ctx.realm.organizations_enabled {
+        return Ok(Vec::new());
+    }
+    let realm = ctx.realm.context();
+    let repository = ctx.tx.organizations();
+    let named = [note::ORGANIZATION, note::ORGANIZATION_HINT]
+        .into_iter()
+        .find_map(|note| ctx.session.notes.get(note))
+        .and_then(|alias| Alias::parse(alias).ok());
+    let found = match (named, ctx.user) {
+        (Some(alias), _) => repository
+            .get_by_alias(realm, &alias)
+            .await?
+            .into_iter()
+            .collect(),
+        (None, Some(user)) => {
+            let memberships = repository.memberships_of(realm, user.id).await?;
+            try_join_all(
+                memberships
+                    .iter()
+                    .map(|member| repository.get(realm, member.organization_id)),
+            )
+            .await?
+            .into_iter()
+            .flatten()
+            .collect()
+        }
+        (None, None) => Vec::new(),
+    };
+    Ok(found
+        .into_iter()
+        .filter(|organization: &Organization| organization.enabled)
+        .collect())
 }

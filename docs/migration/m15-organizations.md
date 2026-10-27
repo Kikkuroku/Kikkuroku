@@ -200,6 +200,11 @@ when organization unknown"), and on the identity-first page of an unknown user i
 organization with public providers only those, without the registration link; here neither
 applies.
 
+Flows can depend on organizations through the `conditional-organization-attribute` condition
+(m7-authenticators.md): e.g. a sub-flow asking for a second factor when the login's
+organization, or one of the user's, has `mfa` set to `required`. Keycloak has no such
+condition.
+
 Signing in through an identity provider that organizations link with `autoMembership` makes
 the user a member of each of them (enabled ones), with the link's membership type, both for new
 accounts and after linking an existing one; existing memberships stay as they are. Keycloak

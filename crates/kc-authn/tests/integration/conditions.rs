@@ -1,17 +1,23 @@
 use crate::common::{Fixture, configured, step, sub_flow};
+use kc_authn::vocabulary::note;
 use kc_authn::{AuthErrorKind, AuthResult, FlowResult, Page, Run};
 use kc_model::Requirement::{Conditional, Required};
 use kc_model::vocabulary::authenticator::{self as auth, check_result, config};
 use kc_model::vocabulary::config_value::{FALSE, TRUE};
 use kc_model::vocabulary::{attribute, scope};
 use kc_model::{
-    AuthenticationSession, AuthorizationRequest, FlowStep, Role, RoleContainer, RoleId, RoleName,
-    ScopeBinding, ScopeName, User,
+    Alias, AuthenticationSession, AuthorizationRequest, FlowStep, MembershipType, Organization,
+    OrganizationId, Realm, Role, RoleContainer, RoleId, RoleName, ScopeBinding, ScopeName, User,
 };
 use kc_storage::Store;
 
 const SECOND_FACTOR: &str = "second-factor";
 const PROBE: &str = "probe";
+const TIER: &str = "tier";
+const GOLD: &str = "gold";
+const SILVER: &str = "silver";
+const ACME: &str = "acme";
+const GLOBEX: &str = "globex";
 
 /// Signs the user in from their SSO session, runs `before`, then asks for an OTP code when
 /// `condition` matches.
@@ -288,6 +294,82 @@ async fn sub_flow_condition_looks_at_earlier_sub_flows() {
             "{name} {check}, probe runs: {runs}"
         );
     }
+}
+
+/// A new organization `alias` whose `tier` is `tier`.
+fn organization(f: &Fixture, alias: &str, tier: &str) -> Organization {
+    Organization {
+        attributes: [(TIER.to_owned(), vec![tier.to_owned()])].into(),
+        ..Organization::new(
+            OrganizationId::generate(),
+            f.realm.context(),
+            alias,
+            Alias::parse(alias).unwrap(),
+        )
+    }
+}
+
+#[tokio::test]
+async fn organization_attribute_condition_looks_at_the_logins_organization_else_the_users() {
+    let f = Fixture::new(|realm| Realm {
+        organizations_enabled: true,
+        ..realm
+    })
+    .await;
+    let user = f.user(true).await;
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    tx.organizations()
+        .create(organization(&f, ACME, GOLD))
+        .await
+        .unwrap();
+    let globex = tx
+        .organizations()
+        .create(organization(&f, GLOBEX, SILVER))
+        .await
+        .unwrap();
+    tx.organizations()
+        .add_member(
+            f.realm.context(),
+            globex.id,
+            user.id,
+            MembershipType::Unmanaged,
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let tier = |value: &str, negate: &str| {
+        condition(
+            auth::CONDITIONAL_ORGANIZATION_ATTRIBUTE,
+            &[
+                (config::ATTRIBUTE, TIER),
+                (config::EXPECTED_VALUE, value),
+                (config::NEGATE, negate),
+            ],
+        )
+    };
+    let for_acme = AuthenticationSession {
+        notes: [(note::ORGANIZATION_HINT.to_owned(), ACME.to_owned())].into(),
+        ..f.session(&[])
+    };
+    let in_acme = async |value: &str| {
+        try_asks_for_otp(
+            &f,
+            &user,
+            for_acme.clone(),
+            otp_when(Vec::new(), tier(value, FALSE)),
+        )
+        .await
+        .unwrap()
+    };
+
+    assert!(
+        matches(&f, &user, tier(SILVER, FALSE)).await,
+        "a member of Globex"
+    );
+    assert!(!matches(&f, &user, tier(GOLD, FALSE)).await);
+    assert!(matches(&f, &user, tier(GOLD, TRUE)).await);
+    assert!(in_acme(GOLD).await, "the login is for Acme");
+    assert!(!in_acme(SILVER).await);
 }
 
 #[tokio::test]

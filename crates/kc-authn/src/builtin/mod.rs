@@ -26,7 +26,7 @@ use kc_model::ProviderId;
 use kc_model::vocabulary::authenticator;
 
 pub use self::access::{AllowAccess, DenyAccess};
-pub use self::attribute::UserAttribute;
+pub use self::attribute::{OrganizationAttribute, UserAttribute};
 pub use self::client_scope::ClientScopeRequested;
 pub use self::conditional::UserConfigured;
 pub use self::cookie::CookieAuthenticator;
@@ -149,6 +149,10 @@ fn conditions() -> Vec<(&'static str, Provider)> {
         (
             authenticator::CONDITIONAL_USER_ATTRIBUTE,
             Provider::Condition(Arc::new(UserAttribute)),
+        ),
+        (
+            authenticator::CONDITIONAL_ORGANIZATION_ATTRIBUTE,
+            Provider::Condition(Arc::new(OrganizationAttribute)),
         ),
         (
             authenticator::CONDITIONAL_CLIENT_SCOPE,
