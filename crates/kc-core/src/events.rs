@@ -56,17 +56,27 @@ impl EventListener for LoggingListener {
     }
 }
 
-/// Stores events as the realm configures and hands them to the realm's listeners.
+/// Stores events as the realm configures and hands them to the realm's listeners and to the
+/// listeners of every realm.
 #[derive(Clone, Default)]
 pub struct EventPublisher {
     listeners: BTreeMap<ProviderId, Arc<dyn EventListener>>,
+    everywhere: Vec<Arc<dyn EventListener>>,
 }
 
 impl EventPublisher {
+    /// A listener realms may name.
     #[must_use]
     pub fn with_listener(self, id: ProviderId, listener: Arc<dyn EventListener>) -> Self {
         let listeners = self.listeners.into_iter().chain([(id, listener)]).collect();
-        Self { listeners }
+        Self { listeners, ..self }
+    }
+
+    /// A listener of every realm's events, whatever the realm names.
+    #[must_use]
+    pub fn with_listener_everywhere(self, listener: Arc<dyn EventListener>) -> Self {
+        let everywhere = self.everywhere.into_iter().chain([listener]).collect();
+        Self { everywhere, ..self }
     }
 
     /// Stores `event` within `tx` when the realm stores login events and lets the realm's
@@ -117,11 +127,15 @@ impl EventPublisher {
     }
 
     fn listeners_of(&self, realm: &Realm) -> Vec<Arc<dyn EventListener>> {
-        realm
-            .events
-            .listeners
+        self.everywhere
             .iter()
-            .filter_map(|id| self.listeners.get(id))
+            .chain(
+                realm
+                    .events
+                    .listeners
+                    .iter()
+                    .filter_map(|id| self.listeners.get(id)),
+            )
             .cloned()
             .collect()
     }
@@ -131,6 +145,7 @@ impl fmt::Debug for EventPublisher {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("EventPublisher")
             .field("listeners", &self.listeners.keys().collect::<Vec<_>>())
+            .field("everywhere", &self.everywhere.len())
             .finish()
     }
 }

@@ -501,6 +501,8 @@ pub struct TelemetryConfig {
     pub otlp_endpoint: Option<Url>,
     /// The share of traces kept that no sampled caller started; a caller's decision is kept.
     pub sample_ratio: SampleRatio,
+    /// Label event counters with the tenant and realm id.
+    pub realm_labels: bool,
 }
 
 impl Default for TelemetryConfig {
@@ -508,6 +510,7 @@ impl Default for TelemetryConfig {
         Self {
             otlp_endpoint: None,
             sample_ratio: SampleRatio::ALL,
+            realm_labels: false,
         }
     }
 }

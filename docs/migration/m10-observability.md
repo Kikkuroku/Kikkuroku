@@ -16,7 +16,7 @@
 | `tracing-compression`, `tracing-header-*`, `tracing-resource-attributes` | not yet: no compression, headers or extra resource attributes |
 | W3C trace context in and out (Quarkus OpenTelemetry) | the same with the `otel` feature: `traceparent`/`tracestate` of a request make it a child of the caller's trace, and the JWKS fetches, back-channel logouts, identity provider calls and SMTP token requests carry the trace context of the current span |
 | `telemetry-*` (OTLP logs and metrics) | not planned: logs stay on stdout, metrics on Prometheus (decision 17) |
-| `event-metrics-user-enabled`, `event-metrics-user-tags`, `event-metrics-user-events` | always on, fixed labels `event` and `error`; tenant/realm/client labels opt-in later |
+| `event-metrics-user-enabled`, `event-metrics-user-tags`, `event-metrics-user-events` | always on, labels `event` and `error`; `[telemetry] realm_labels = true` adds `tenant_id` and `realm_id` to the event counters (ids, not names); no client or identity provider labels |
 
 ## Management listener
 
@@ -50,7 +50,8 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `http_server_requests_total` | `method`, `route`, `status` | `http_server_requests_seconds_count` (`method`, `uri`, `status`, `outcome`) |
 | `http_server_request_duration_seconds` (histogram) | `method`, `route`, `status` | `http_server_requests_seconds_sum`/`_bucket` (buckets only with `http-metrics-histograms-enabled`) |
 | `kc_tokens_issued_total` | `grant_type` | — |
-| `kc_login_events_total` | `event`, `error` | `keycloak_user_events_total` (`realm`, `client_id`, `idp`, `event`, `error`) |
+| `kc_login_events_total` | `event`, `error` (+ `tenant_id`, `realm_id`) | `keycloak_user_events_total` (`realm`, `client_id`, `idp`, `event`, `error`) |
+| `kc_admin_events_total` | `operation`, `resource`, `error` (+ `tenant_id`, `realm_id`) | — (admin events are not counted) |
 | `kc_purge_runs_total` | `outcome` = `success`/`failure` | — (scheduled tasks are not measured) |
 | `kc_purge_removed_entries_total` | — | — |
 | `kc_purge_duration_seconds` (histogram) | — | — |
@@ -71,13 +72,17 @@ Label rules — bounded cardinality, no identifiers:
   (`not_found`, `server_error`, `temporarily_unavailable`), empty on success — the empty value
   follows Keycloak.
 
-Login events are counted where Keycloak emits them on the OIDC endpoints, whether or not the
-realm stores events: token requests per grant (`code_to_token`, `refresh_token`,
+Every login and admin event a realm publishes is counted, whether or not the realm stores
+events or names any listener: the event publisher hands each one to listeners of every realm
+(`EventPublisher::with_listener_everywhere`), among them the counter, after the transaction
+committed. That covers browser logins and their failures, lockouts
+(`user_disabled_by_temporary_lockout`, `user_disabled_by_permanent_lockout`), logouts,
+required actions, account and admin changes. The OIDC endpoints that do not record events are
+counted where they answer: token requests per grant (`code_to_token`, `refresh_token`,
 `client_login`, `token_exchange`; device code and CIBA have no event kind yet),
 `introspect_token`, `revoke_token` and `user_info_request`. Requests that do not reach a realm
 (unknown tenant or realm) are not events. `kc_tokens_issued_total` counts successful token
-responses only; failures appear as login events with their error. The counters move into event
-publishing once the endpoints record `LoginEvent`s (browser login in M7, admin events in M8).
+responses only; failures appear as login events with their error.
 
 Cache statistics are the cumulative hit/miss counters of the configuration cache
 (`kc_cache::CachedStore::stats`), sampled when `/metrics` is rendered; with the cache disabled
@@ -112,4 +117,4 @@ yet. Storage metrics (latency, pool, retries) are still missing.
 | secrets masked case by case | `Debug` of types holding secrets prints `***`: `Secret`, `SecretHash` (its algorithm only), OAuth request parameters (`Params`: only non-secret parameters such as `client_id`, `scope`, `redirect_uri` show their values), login forms (`Form`: field names only), signed tokens and token responses, the device authorization's codes, the identity cookie and imported Keycloak password hashes. Each has a test |
 
 Not done yet: storage spans with tenant and realm attributes, event sinks (log and webhook
-listeners), admin event metrics, lockout counters.
+listeners).

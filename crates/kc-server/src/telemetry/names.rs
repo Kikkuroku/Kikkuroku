@@ -7,6 +7,7 @@ pub(crate) mod metric {
     pub(crate) const HTTP_REQUEST_DURATION: &str = "http_server_request_duration_seconds";
     pub(crate) const TOKENS_ISSUED: &str = "kc_tokens_issued_total";
     pub(crate) const LOGIN_EVENTS: &str = "kc_login_events_total";
+    pub(crate) const ADMIN_EVENTS: &str = "kc_admin_events_total";
     pub(crate) const PURGE_RUNS: &str = "kc_purge_runs_total";
     pub(crate) const PURGE_REMOVED: &str = "kc_purge_removed_entries_total";
     pub(crate) const PURGE_DURATION: &str = "kc_purge_duration_seconds";
@@ -26,6 +27,10 @@ pub(crate) mod label {
     pub(crate) const EVENT: &str = "event";
     pub(crate) const ERROR: &str = "error";
     pub(crate) const OUTCOME: &str = "outcome";
+    pub(crate) const OPERATION: &str = "operation";
+    pub(crate) const RESOURCE: &str = "resource";
+    pub(crate) const TENANT: &str = "tenant_id";
+    pub(crate) const REALM: &str = "realm_id";
 }
 
 pub(crate) mod value {
@@ -62,7 +67,7 @@ pub(crate) const DURATION_BUCKETS: [f64; 14] = [
     0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0,
 ];
 
-pub(crate) const COUNTERS: [(&str, &str); 8] = [
+pub(crate) const COUNTERS: [(&str, &str); 9] = [
     (
         metric::HTTP_REQUESTS,
         "HTTP requests by method, route template and status class",
@@ -74,6 +79,10 @@ pub(crate) const COUNTERS: [(&str, &str); 8] = [
     (
         metric::LOGIN_EVENTS,
         "Login events by kind and error code (empty on success)",
+    ),
+    (
+        metric::ADMIN_EVENTS,
+        "Admin events by operation, resource and error (empty on success)",
     ),
     (metric::PURGE_RUNS, "Purge job rounds by outcome"),
     (

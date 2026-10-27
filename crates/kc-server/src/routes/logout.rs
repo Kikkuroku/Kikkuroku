@@ -10,7 +10,7 @@ use kc_authn::Message;
 use kc_core::Dispatch;
 use kc_login::vocabulary::field;
 use kc_login::{Logout, LogoutOutcome};
-use kc_model::{Alias, EventKind, Realm};
+use kc_model::{Alias, Realm};
 use kc_oidc::logout::{BackchannelReport, LoggedOut, notify_backchannel};
 use kc_oidc::{Issuer, Params};
 use kc_theme::View;
@@ -23,7 +23,6 @@ use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::param as path_param;
 use crate::state::AppState;
-use crate::telemetry;
 
 /// RP-initiated logout (OpenID Connect RP-Initiated Logout 1.0) with query parameters.
 pub(crate) async fn logout_get(
@@ -150,10 +149,6 @@ async fn finish(
     request.tx.commit().await?;
     if let LogoutOutcome::LoggedOut { logged_out, .. } = &logout.outcome {
         notify(&state, &site, logged_out);
-        logged_out
-            .sessions
-            .iter()
-            .for_each(|_| telemetry::login_event(EventKind::Logout, None));
     }
     let response = render(&state, &site, &texts, &logout.outcome);
     futures::future::join_all(logout.events.into_iter().map(Dispatch::send)).await;

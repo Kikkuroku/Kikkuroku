@@ -28,7 +28,7 @@ use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{DEVICE, OIDC, oidc, param as path_param};
 use crate::state::AppState;
-use crate::telemetry;
+use crate::telemetry::{self, RealmLabels};
 
 /// Cache directives of responses carrying tokens or token information (RFC 6749 5.1).
 mod cache {
@@ -160,9 +160,22 @@ fn error_code<T>(result: &Result<T, ApiError>) -> Option<&'static str> {
     result.as_ref().err().map(ApiError::code)
 }
 
-fn counted<T>(kind: EventKind, result: Result<T, ApiError>) -> Result<T, ApiError> {
-    telemetry::login_event(kind, error_code(&result));
+fn counted<T>(
+    kind: EventKind,
+    realm: Option<RealmLabels>,
+    result: Result<T, ApiError>,
+) -> Result<T, ApiError> {
+    telemetry::login_event(kind, error_code(&result), realm);
     result
+}
+
+/// The realm labels of the request's events, if the server opts in.
+fn realm_labels(state: &AppState, request: &RealmRequest) -> Option<RealmLabels> {
+    RealmLabels::of(
+        &state.config().telemetry,
+        request.realm.tenant_id,
+        request.realm.id,
+    )
 }
 
 pub(crate) async fn discovery(
@@ -239,8 +252,9 @@ pub(crate) async fn token(
         (Some(client), response)
     }
     .await;
+    let realm = realm_labels(&state, &request);
     let settled = settle(request.tx, result).await;
-    telemetry::token_request(grant, error_code(&settled));
+    telemetry::token_request(grant, error_code(&settled), realm);
     let response = settled.map(|response| no_store(Json(response)));
     Ok(with_cors(&headers, client.as_ref(), response))
 }
@@ -356,8 +370,13 @@ pub(crate) async fn introspection(
         .await
     }
     .await;
-    counted(EventKind::IntrospectToken, settle(request.tx, result).await)
-        .map(|introspection| no_store(Json(introspection.into_json())))
+    let realm = realm_labels(&state, &request);
+    counted(
+        EventKind::IntrospectToken,
+        realm,
+        settle(request.tx, result).await,
+    )
+    .map(|introspection| no_store(Json(introspection.into_json())))
 }
 
 pub(crate) async fn revocation(
@@ -386,8 +405,13 @@ pub(crate) async fn revocation(
         (Some(client), revoked)
     }
     .await;
-    let response =
-        counted(EventKind::RevokeToken, settle(request.tx, result).await).map(|()| StatusCode::OK);
+    let realm = realm_labels(&state, &request);
+    let response = counted(
+        EventKind::RevokeToken,
+        realm,
+        settle(request.tx, result).await,
+    )
+    .map(|()| StatusCode::OK);
     Ok(with_cors(&headers, client.as_ref(), response))
 }
 
@@ -447,7 +471,12 @@ pub(crate) async fn user_info(
     }
     .await;
     let client = result.as_ref().ok().map(|info| info.client.clone());
-    let response = counted(EventKind::UserInfoRequest, settle(request.tx, result).await)
-        .map(|info| no_store(Json(Value::Object(info.claims))));
+    let realm = realm_labels(&state, &request);
+    let response = counted(
+        EventKind::UserInfoRequest,
+        realm,
+        settle(request.tx, result).await,
+    )
+    .map(|info| no_store(Json(Value::Object(info.claims))));
     Ok(with_cors(&headers, client.as_ref(), response))
 }
