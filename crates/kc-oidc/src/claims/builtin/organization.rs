@@ -6,7 +6,9 @@ use serde_json::{Map, Value, json};
 
 use crate::claims::mapped::MappedToken;
 use crate::claims::mapper::ClaimMapper;
-use crate::claims::subject::{GrantedRole, RoleOwner, SubjectOrganization, TokenSubject};
+use crate::claims::subject::{
+    GrantedRole, RoleOwner, SubjectData, SubjectOrganization, TokenSubject,
+};
 
 impl ClaimMapper for OrganizationsClaim {
     fn map(&self, token: MappedToken, subject: &TokenSubject) -> MappedToken {
@@ -33,6 +35,20 @@ impl ClaimMapper for OrganizationsClaim {
             ),
         };
         token.with_claim(&self.claim, value, false)
+    }
+
+    fn needs(&self) -> BTreeSet<SubjectData> {
+        let details = [
+            (OrganizationDetail::Groups, SubjectData::OrganizationGroups),
+            (OrganizationDetail::Roles, SubjectData::OrganizationRoles),
+        ]
+        .into_iter()
+        .filter(|(detail, _)| self.format.includes(*detail))
+        .map(|(_, data)| data);
+        [SubjectData::Organizations]
+            .into_iter()
+            .chain(details)
+            .collect()
     }
 }
 

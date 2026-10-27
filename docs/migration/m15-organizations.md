@@ -225,6 +225,8 @@ does this in the first broker login flow (`idp-add-organization-member`).
 - Removing an unmanaged member also takes the user out of the organization's groups. Removing
   a managed member deletes the user, and deleting an organization deletes its managed members,
   as in Keycloak.
+- Organizations are flat, as in Keycloak: no organization has a parent. Structure within an
+  organization comes from its groups.
 - Admin events: `Organization` (`organizations/{id}`) and `OrganizationMembership`
   (`organizations/{id}/members/{user}`, appointments below `.../administration`); users deleted
   with a managed membership or with their organization are recorded as `User` deletions in the

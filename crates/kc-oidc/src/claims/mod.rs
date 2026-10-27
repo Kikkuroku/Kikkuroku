@@ -7,5 +7,7 @@ mod value;
 pub use builtin::allowed_origins;
 pub use mapped::MappedToken;
 pub use mapper::{ClaimMapper, CustomMapper, MapperRegistry, RoleGrant, RoleMapper};
-pub use subject::{GrantedRole, RoleOwner, SubjectOrganization, SubjectRequest, TokenSubject};
+pub use subject::{
+    GrantedRole, RoleOwner, SubjectData, SubjectOrganization, SubjectRequest, TokenSubject,
+};
 pub use value::{Claims, claim_value, coerce, with_claim};

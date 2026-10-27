@@ -9,11 +9,16 @@ use super::builtin::{
     AuthTimeMapper, FullNameMapper, SubjectMapper,
 };
 use super::mapped::MappedToken;
-use super::subject::TokenSubject;
+use super::subject::{SubjectData, TokenSubject};
 
 /// Contributes claims to a token being built.
 pub trait ClaimMapper {
     fn map(&self, token: MappedToken, subject: &TokenSubject) -> MappedToken;
+
+    /// What `map` reads of the subject that is loaded only on demand.
+    fn needs(&self) -> BTreeSet<SubjectData> {
+        BTreeSet::new()
+    }
 }
 
 /// Adjusts the roles granted to a token before claims are built.
@@ -24,6 +29,12 @@ pub trait RoleMapper {
 /// A claim mapper provided outside this crate, configured per mapper instance.
 pub trait CustomMapper: Send + Sync {
     fn map(&self, config: &StringMap, token: MappedToken, subject: &TokenSubject) -> MappedToken;
+
+    /// What `map` reads of the subject that is loaded only on demand; without it, those parts
+    /// of the subject are empty.
+    fn needs(&self, _config: &StringMap) -> BTreeSet<SubjectData> {
+        BTreeSet::new()
+    }
 }
 
 /// Roles granted to a token and the names they appear under.
@@ -69,6 +80,26 @@ impl MapperRegistry {
             .into_iter()
             .filter_map(|mapper| role_mapper(&mapper.mapping))
             .fold(grant, |grant, mapper| mapper.map_roles(grant))
+    }
+
+    /// What `mappers` read of the subject that is loaded only on demand.
+    pub fn needs<'a>(
+        &self,
+        mappers: impl IntoIterator<Item = &'a ProtocolMapper>,
+    ) -> BTreeSet<SubjectData> {
+        mappers
+            .into_iter()
+            .flat_map(|mapper| match &mapper.mapping {
+                Mapping::Custom(custom) => self
+                    .custom
+                    .get(&custom.provider)
+                    .map(|implementation| implementation.needs(&custom.config))
+                    .unwrap_or_default(),
+                mapping => claim_mapper(mapping)
+                    .map(ClaimMapper::needs)
+                    .unwrap_or_default(),
+            })
+            .collect()
     }
 
     pub fn map_claims<'a>(
@@ -130,5 +161,87 @@ impl fmt::Debug for MapperRegistry {
         f.debug_struct("MapperRegistry")
             .field("custom", &self.custom.keys().collect::<Vec<_>>())
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kc_model::{
+        ClaimPath, CustomMapping, GroupsClaim, OrganizationDetail, OrganizationFormat,
+        OrganizationsClaim,
+    };
+
+    use super::*;
+
+    const GROUPS: &str = "groups";
+    const ORGANIZATION: &str = "organization";
+    const TEAMS: &str = "teams";
+    const UNKNOWN: &str = "unknown";
+
+    /// Reads the user's realm groups.
+    struct Teams;
+
+    impl CustomMapper for Teams {
+        fn map(&self, _: &StringMap, token: MappedToken, _: &TokenSubject) -> MappedToken {
+            token
+        }
+
+        fn needs(&self, _: &StringMap) -> BTreeSet<SubjectData> {
+            BTreeSet::from([SubjectData::Groups])
+        }
+    }
+
+    fn mapper(mapping: Mapping) -> ProtocolMapper {
+        ProtocolMapper::new(mapping, [TokenTarget::AccessToken])
+    }
+
+    fn custom(provider: &str) -> ProtocolMapper {
+        mapper(Mapping::Custom(CustomMapping {
+            provider: provider.parse().unwrap(),
+            config: StringMap::new(),
+        }))
+    }
+
+    fn claim(path: &str) -> ClaimPath {
+        path.parse().unwrap()
+    }
+
+    #[test]
+    fn the_subject_holds_what_built_in_and_custom_mappers_read() {
+        let registry =
+            MapperRegistry::default().with_custom(TEAMS.parse().unwrap(), Arc::new(Teams));
+        let groups = mapper(Mapping::Groups(GroupsClaim {
+            claim: claim(GROUPS),
+            full_path: true,
+        }));
+        let organizations = |format| {
+            mapper(Mapping::Organizations(OrganizationsClaim {
+                claim: claim(ORGANIZATION),
+                format,
+            }))
+        };
+        let aliases = organizations(OrganizationFormat::Aliases);
+        let with_groups = organizations(OrganizationFormat::Detailed {
+            details: BTreeSet::from([OrganizationDetail::Groups]),
+        });
+
+        assert_eq!(
+            registry.needs([&groups]),
+            BTreeSet::from([SubjectData::Groups])
+        );
+        assert_eq!(
+            registry.needs([&aliases]),
+            BTreeSet::from([SubjectData::Organizations])
+        );
+        assert_eq!(
+            registry.needs([&with_groups]),
+            BTreeSet::from([SubjectData::Organizations, SubjectData::OrganizationGroups])
+        );
+        assert_eq!(
+            registry.needs([&custom(TEAMS)]),
+            BTreeSet::from([SubjectData::Groups])
+        );
+        assert_eq!(registry.needs([&custom(UNKNOWN)]), BTreeSet::new());
+        assert_eq!(registry.needs([&mapper(Mapping::Subject)]), BTreeSet::new());
     }
 }

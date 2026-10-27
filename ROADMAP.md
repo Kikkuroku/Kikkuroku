@@ -606,6 +606,7 @@ Needs: M14 (IdP routing), M11 (invitation e-mail), M8. In progress: extras.
       attribute, excluded logins; verified domains only), organization attribute condition,
       branding resolved from the organization over the client, membership events,
       `CustomMapper::needs()`; open decision on a typed organization hierarchy
+      *(`CustomMapper::needs()` done; hierarchy decided: flat, see open decision 20)*
 
 ### M16 — User profile & LDAP federation
 
@@ -912,3 +913,6 @@ transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin an
     runtime compatibility). Proposal: after 1.0, only on demand.
 19. Rate limiting (M21): per-instance buckets vs shared state. Proposal: per instance; brute
     force (shared, in storage) remains the correctness mechanism.
+20. Organization hierarchy (M15): organizations with parent organizations (e.g. a reseller and
+    its customers) vs flat organizations as in Keycloak. Decided: flat; structure within a
+    customer comes from its organization groups.
