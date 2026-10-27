@@ -1,3 +1,4 @@
+use kc_core::user_profile::ValidatorRegistry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Utc;
@@ -70,6 +71,7 @@ fn planned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Va
         snapshot,
         policy,
         &Presets::built_in(),
+        &ValidatorRegistry::new(),
         Utc::now(),
     )
 }
@@ -84,6 +86,7 @@ fn pruned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Pla
         snapshot,
         policy,
         &Presets::built_in(),
+        &ValidatorRegistry::new(),
         Utc::now(),
     )
     .unwrap()
@@ -598,8 +601,22 @@ fn the_same_document_yields_the_same_plan() {
     let document = document(&shop());
     let policy = ImportPolicy::default();
     assert_eq!(
-        plan(&document, &snapshot, policy, &Presets::built_in(), now),
-        plan(&document, &snapshot, policy, &Presets::built_in(), now)
+        plan(
+            &document,
+            &snapshot,
+            policy,
+            &Presets::built_in(),
+            &ValidatorRegistry::new(),
+            now,
+        ),
+        plan(
+            &document,
+            &snapshot,
+            policy,
+            &Presets::built_in(),
+            &ValidatorRegistry::new(),
+            now,
+        )
     );
 }
 
@@ -968,6 +985,7 @@ fn references_to_deleted_entities_are_refused() {
         &imported,
         policy,
         &Presets::built_in(),
+        &ValidatorRegistry::new(),
         Utc::now(),
     )
     .unwrap_err();

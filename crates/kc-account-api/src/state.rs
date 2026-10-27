@@ -1,3 +1,4 @@
+use kc_core::user_profile::ValidatorRegistry;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -37,6 +38,7 @@ pub struct AccountState {
     actions: Arc<RequiredActions>,
     devices: Arc<dyn DeviceDetector>,
     backchannel: Arc<dyn BackchannelNotifier>,
+    validators: ValidatorRegistry,
 }
 
 impl AccountState {
@@ -58,7 +60,14 @@ impl AccountState {
             actions: Arc::new(RequiredActions::built_in()),
             devices: Arc::new(ProductTokens),
             backchannel: Arc::new(NoBackchannel),
+            validators: ValidatorRegistry::new(),
         }
+    }
+
+    /// Validates profiles with `validators`, custom ones included.
+    #[must_use]
+    pub fn with_validators(self, validators: ValidatorRegistry) -> Self {
+        Self { validators, ..self }
     }
 
     /// The state handing events to `events`' listeners.
@@ -133,6 +142,10 @@ impl AccountState {
 
     pub(crate) fn backchannel(&self) -> &dyn BackchannelNotifier {
         self.backchannel.as_ref()
+    }
+
+    pub(crate) fn validators(&self) -> &ValidatorRegistry {
+        &self.validators
     }
 }
 

@@ -17,6 +17,7 @@ use kc_admin_api::transfer::{
     export_realm, export_tenant, import_into, import_new, import_tenant,
 };
 use kc_broker::Presets;
+use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::PasswordHashing;
 use kc_model::{RealmName, Tenant, TenantName, Timestamp};
 use kc_storage::{StorageError, Store, TenantTransaction};
@@ -192,6 +193,23 @@ async fn tenant(store: &dyn Store, name: &str) -> Result<Tenant, TransferError> 
     found.ok_or_else(unknown)
 }
 
+/// What imports build identity providers from and check user profiles with.
+#[derive(Debug, Clone)]
+pub struct ImportProviders {
+    pub presets: Presets,
+    pub validators: ValidatorRegistry,
+}
+
+impl Default for ImportProviders {
+    /// The built-in presets and validators.
+    fn default() -> Self {
+        Self {
+            presets: Presets::built_in(),
+            validators: ValidatorRegistry::new(),
+        }
+    }
+}
+
 /// Imports `document` into the tenant `tenant_name` as `mode` says: in one transaction, or, with
 /// more than [`USERS_PER_IMPORT`] users, its configuration in one and then its users in batches
 /// of that size, each in its own; a failing batch stops the import and keeps the batches before
@@ -201,22 +219,22 @@ pub async fn import_document(
     tenant_name: &str,
     document: &RealmDocument,
     mode: ImportMode,
-    presets: &Presets,
+    providers: &ImportProviders,
     now: Timestamp,
 ) -> Result<Outcome, TransferError> {
     let tenant = tenant(store, tenant_name).await?;
     if mode.run == Run::DryRun || document.users.len() <= USERS_PER_IMPORT {
-        return import_once(store, &tenant, document, mode, presets, now).await;
+        return import_once(store, &tenant, document, mode, providers, now).await;
     }
     let (configuration, batches) = document.in_batches(USERS_PER_IMPORT);
-    let report = match import_once(store, &tenant, &configuration, mode, presets, now).await? {
+    let report = match import_once(store, &tenant, &configuration, mode, providers, now).await? {
         Outcome::Imported(report) => report,
         skipped @ Outcome::Skipped(_) => return Ok(skipped),
     };
     let tenant = &tenant;
     stream::iter(batches.iter().map(Ok))
         .try_fold(report, |report, batch| async move {
-            match import_once(store, tenant, batch, mode.for_users(), presets, now).await? {
+            match import_once(store, tenant, batch, mode.for_users(), providers, now).await? {
                 Outcome::Imported(next) => Ok(report.followed_by(next)),
                 Outcome::Skipped(_) => Ok(report),
             }
@@ -231,11 +249,11 @@ async fn import_once(
     tenant: &Tenant,
     document: &RealmDocument,
     mode: ImportMode,
-    presets: &Presets,
+    providers: &ImportProviders,
     now: Timestamp,
 ) -> Result<Outcome, TransferError> {
     let tx = store.begin(tenant.context()).await?;
-    let outcome = imported(tx.as_ref(), tenant, document, mode, presets, now).await;
+    let outcome = imported(tx.as_ref(), tenant, document, mode, providers, now).await;
     match outcome {
         Ok((outcome, true)) => {
             tx.commit().await?;
@@ -260,7 +278,7 @@ pub async fn import_tenant_document(
     config: &ServerConfig,
     document: &TenantDocument,
     mode: ImportMode,
-    presets: &Presets,
+    providers: &ImportProviders,
     now: Timestamp,
 ) -> Result<Vec<Outcome>, TransferError> {
     let name = document.tenant.name.as_str();
@@ -269,7 +287,7 @@ pub async fn import_tenant_document(
     system.rollback().await?;
     if existing.is_some() {
         return stream::iter(document.realms.iter().map(Ok))
-            .and_then(|realm| import_document(store, name, realm, mode, presets, now))
+            .and_then(|realm| import_document(store, name, realm, mode, providers, now))
             .try_collect()
             .await;
     }
@@ -288,7 +306,8 @@ pub async fn import_tenant_document(
     let import = TenantImport {
         strategy: mode.strategy,
         hashing: PasswordHashing::default(),
-        presets,
+        presets: &providers.presets,
+        validators: &providers.validators,
         now,
     };
     let tenancy = crate::admin::tenancy(config);
@@ -298,7 +317,9 @@ pub async fn import_tenant_document(
         .and_then(|(report, batches)| async move {
             stream::iter(batches.iter().map(Ok))
                 .try_fold(report, |report, batch| async move {
-                    match import_once(store, tenant, batch, mode.for_users(), presets, now).await? {
+                    match import_once(store, tenant, batch, mode.for_users(), providers, now)
+                        .await?
+                    {
                         Outcome::Imported(next) => Ok(report.followed_by(next)),
                         Outcome::Skipped(_) => Ok(report),
                     }
@@ -316,13 +337,14 @@ async fn imported(
     tenant: &Tenant,
     document: &RealmDocument,
     mode: ImportMode,
-    presets: &Presets,
+    providers: &ImportProviders,
     now: Timestamp,
 ) -> Result<(Outcome, bool), TransferError> {
     let run = ImportRun {
         run: mode.run,
         hashing: PasswordHashing::default(),
-        presets,
+        presets: &providers.presets,
+        validators: &providers.validators,
         now,
     };
     let existing = match &document.realm.name {
@@ -344,7 +366,7 @@ async fn imported(
 pub async fn import_directory(
     store: &dyn Store,
     config: &ImportConfig,
-    presets: &Presets,
+    providers: &ImportProviders,
     now: Timestamp,
 ) -> Result<Vec<(String, Outcome)>, TransferError> {
     let Some(directory) = &config.directory else {
@@ -368,7 +390,7 @@ pub async fn import_directory(
                             return Err(TransferError::Unnamed(path));
                         }
                         let outcome =
-                            import_document(store, &tenant_name, &document, mode, presets, now)
+                            import_document(store, &tenant_name, &document, mode, providers, now)
                                 .await?;
                         outcome.log(&tenant_name);
                         Ok((tenant_name, outcome))

@@ -225,6 +225,7 @@ async fn import_document(
         strategy: options.strategy,
         hashing: request.state.hashing(),
         presets: request.state.presets(),
+        validators: request.state.validators(),
         now: request.now,
     };
     let (tenant, report) = Box::pin(import_tenant(

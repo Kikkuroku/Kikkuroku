@@ -15,6 +15,7 @@ use kc_authn::{
 use kc_broker::{
     Connectors, CustomIdpMapper, IdentityProviderConnector, IdpMappers, Presets, ProviderPreset,
 };
+use kc_core::user_profile::{CustomValidator, ValidatorRegistry};
 use kc_core::{EventListener, EventPublisher, EventSink};
 use kc_model::ProviderId;
 use kc_oidc::{CustomMapper, MapperRegistry};
@@ -25,6 +26,7 @@ use crate::config::ServerConfig;
 use crate::health::HealthCheck;
 use crate::paths::{EXTENSIONS, realm_route};
 use crate::state::AppState;
+use crate::transfer::ImportProviders;
 
 /// A compiled-in extension of the server.
 pub trait Extension: Send + Sync {
@@ -102,6 +104,7 @@ pub struct Extensions {
     presets: Vec<(ProviderId, Arc<dyn ProviderPreset>)>,
     listeners: Vec<(ProviderId, Arc<dyn EventListener>)>,
     sinks: Vec<(ProviderId, Sink)>,
+    validators: Vec<(ProviderId, Arc<dyn CustomValidator>)>,
     human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
     authorizer: Option<Arc<dyn AdminAuthorizer>>,
     routes: Vec<(String, MethodRouter<AppState>)>,
@@ -193,6 +196,19 @@ impl Extensions {
     pub fn with_event_sink_everywhere(self, id: ProviderId, sink: Arc<dyn EventSink>) -> Self {
         Self {
             sinks: with(self.sinks, id, Sink::Everywhere(sink)),
+            ..self
+        }
+    }
+
+    /// A validator user profile attributes name with a `custom` validation of `id`.
+    #[must_use]
+    pub fn with_profile_validator(
+        self,
+        id: ProviderId,
+        validator: Arc<dyn CustomValidator>,
+    ) -> Self {
+        Self {
+            validators: with(self.validators, id, validator),
             ..self
         }
     }
@@ -303,6 +319,24 @@ impl Extensions {
             })
     }
 
+    /// The user profile's validators: the built-in ones and the extensions' custom ones.
+    pub fn validators(&self) -> ValidatorRegistry {
+        self.validators
+            .iter()
+            .cloned()
+            .fold(ValidatorRegistry::new(), |registry, (id, validator)| {
+                registry.with_custom(id, validator)
+            })
+    }
+
+    /// What imports build identity providers from and check user profiles with.
+    pub fn import_providers(&self) -> ImportProviders {
+        ImportProviders {
+            presets: self.presets(),
+            validators: self.validators(),
+        }
+    }
+
     /// `base` with the extensions' listeners and sinks, which replace those of the same id.
     pub(crate) fn events(&self, base: EventPublisher) -> EventPublisher {
         let with_listeners = self
@@ -342,6 +376,7 @@ impl fmt::Debug for Extensions {
             .field("presets", &ids(&self.presets))
             .field("listeners", &ids(&self.listeners))
             .field("sinks", &ids(&self.sinks))
+            .field("validators", &ids(&self.validators))
             .field("human_checks", &ids(&self.human_checks))
             .field("health_checks", &ids(&self.health_checks))
             .field(
@@ -468,5 +503,37 @@ mod tests {
                 .await;
         }
         assert_eq!(counting.0.load(Ordering::SeqCst), 1);
+    }
+
+    const VALIDATOR: &str = "anything-goes";
+    const VALUE: &str = "value";
+
+    struct Accepting;
+
+    impl CustomValidator for Accepting {
+        fn check(
+            &self,
+            _: &kc_model::StringMap,
+            _: &str,
+        ) -> Result<(), kc_core::user_profile::CustomViolation> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn profile_validators_join_the_built_in_ones_and_reach_imports() {
+        let id = ProviderId::parse(VALIDATOR).unwrap();
+        let validation = kc_model::realm::Validation::Custom {
+            validator: id.clone(),
+            config: kc_model::StringMap::new(),
+        };
+        let accepts = |registry: &ValidatorRegistry| registry.rule(&validation).keeps(VALUE);
+        let extensions = Extensions::default().with_profile_validator(id, Arc::new(Accepting));
+        assert!(accepts(&extensions.validators()));
+        assert!(accepts(&extensions.import_providers().validators));
+        assert!(
+            !accepts(&Extensions::default().validators()),
+            "unregistered validators refuse every value"
+        );
     }
 }

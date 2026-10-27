@@ -224,7 +224,12 @@ impl AppState {
                 }),
         );
         let oidc = OidcServices {
-            login: self.oidc.login.clone().with_events(events.clone()),
+            login: self
+                .oidc
+                .login
+                .clone()
+                .with_events(events.clone())
+                .with_validators(self.extensions.validators()),
             ..OidcServices::clone(&self.oidc)
         };
         Self {

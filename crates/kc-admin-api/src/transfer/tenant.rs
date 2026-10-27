@@ -1,6 +1,7 @@
 //! Whole tenants as documents, for moving tenants between installations: the tenant's settings
 //! and every realm's document.
 
+use kc_core::user_profile::ValidatorRegistry;
 use std::collections::BTreeMap;
 
 use futures::{StreamExt, TryStreamExt, stream};
@@ -40,6 +41,8 @@ pub struct TenantImport<'a> {
     pub hashing: PasswordHashing,
     /// What identity providers configured from presets become.
     pub presets: &'a Presets,
+    /// Validate the users' profiles, custom validators included.
+    pub validators: &'a ValidatorRegistry,
     pub now: Timestamp,
 }
 
@@ -213,6 +216,7 @@ async fn filled(
         run: Run::Write,
         hashing: import.hashing,
         presets: import.presets,
+        validators: import.validators,
         now: import.now,
     };
     let policy = ImportPolicy {

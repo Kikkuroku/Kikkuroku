@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta};
+use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::vocabulary::attribute;
 use kc_model::{Email, EventKind, Realm, StringMap, Timestamp, User};
@@ -40,7 +41,15 @@ impl RequiredActionProvider for UpdateEmail {
             return Ok(ActionOutcome::Completed);
         }
         let submitted = form.get(attribute::EMAIL).unwrap_or_default();
-        let user = match changed_email(ctx.flow.tx, ctx.flow.realm, ctx.user, submitted).await? {
+        let user = match changed_email(
+            ctx.flow.tx,
+            ctx.flow.realm,
+            ctx.flow.validators,
+            ctx.user,
+            submitted,
+        )
+        .await?
+        {
             Ok(user) => user,
             Err(errors) => {
                 return Ok(ActionOutcome::page(page(
@@ -88,10 +97,12 @@ impl RequiredActionProvider for UpdateEmail {
 pub async fn changed_email(
     tx: &dyn TenantTransaction,
     realm: &Realm,
+    validators: &ValidatorRegistry,
     user: &User,
     address: &str,
 ) -> AuthResult<Result<User, Vec<FormError>>> {
-    let profile = UserProfile::for_realm(realm, ProfileContext::UpdateEmail);
+    let profile =
+        UserProfile::for_realm(realm, ProfileContext::UpdateEmail).with_validators(validators);
     let changes = AttributeChanges::new().with(attribute::EMAIL, [address]);
     let update = match profile.validate(ProfileTarget::Existing(user), &changes) {
         Ok(update) => update,
@@ -145,7 +156,8 @@ fn page(
     message: Option<Message>,
     errors: Vec<FormError>,
 ) -> Page {
-    let profile = UserProfile::for_realm(ctx.flow.realm, ProfileContext::UpdateEmail);
+    let profile = UserProfile::for_realm(ctx.flow.realm, ProfileContext::UpdateEmail)
+        .with_validators(ctx.flow.validators);
     let values = AttributeChanges::new().with(attribute::EMAIL, address);
     Page::UpdateEmail {
         attributes: profile_form::fields(&profile, ProfileTarget::Existing(ctx.user), &values),

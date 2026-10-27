@@ -134,7 +134,15 @@ impl ActionKind for UpdateEmailLink {
         if current != self.old.as_ref() {
             return Ok(stale());
         }
-        let Ok(user) = changed_email(ctx.tx, ctx.realm, ctx.user, self.eml.as_str()).await? else {
+        let Ok(user) = changed_email(
+            ctx.tx,
+            ctx.realm,
+            ctx.validators,
+            ctx.user,
+            self.eml.as_str(),
+        )
+        .await?
+        else {
             return Ok(stale());
         };
         ctx.tx

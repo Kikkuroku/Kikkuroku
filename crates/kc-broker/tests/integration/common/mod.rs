@@ -8,6 +8,7 @@ use kc_broker::{
     LoginState, OidcConnector, Refusal, take_pending_login, with_first_login,
     with_first_login_steps,
 };
+use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, first_broker_login_flow, provision_tenant, requested_scopes};
 use kc_crypto::{KeyRing, hash_secret};
 use kc_model::{
@@ -272,6 +273,7 @@ impl Fixture {
             client: &self.client,
             request: &request,
             scopes: &scopes,
+            validators: &ValidatorRegistry::new(),
         };
         let flow = first_broker_login_flow(self.realm.context());
         let session = with_first_login(session, first).unwrap();

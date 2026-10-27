@@ -7,6 +7,7 @@ use kc_authn::{
     ActionsResult, ActionsRun, AuthResult, FlowContext, FlowEngine, FlowResult, Form, LoginRequest,
     Message, Page, RequiredActions, Run, builtin,
 };
+use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, provision_tenant, requested_scopes};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{PasswordHashing, from_base32};
@@ -252,6 +253,7 @@ impl Fixture {
             client: &self.client,
             request: &request,
             scopes: &scopes,
+            validators: &ValidatorRegistry::new(),
         };
         let run = self.engine.run(ctx, &self.flow, session, answer).await?;
         tx.commit().await.unwrap();
@@ -343,6 +345,7 @@ impl Fixture {
             client: &self.client,
             request: &request,
             scopes: &scopes,
+            validators: &ValidatorRegistry::new(),
         };
         let result = RequiredActions::built_in()
             .run(ctx, standing, session, user, answer)

@@ -624,7 +624,8 @@ Needs: M8, M11, M12; M7's validation engine.
 - [x] Scope-dependent attributes and the `verify-profile` required action
 - [x] `UnmanagedAttributes` policies enforced in admin and account APIs
 - [x] `Validator` trait for `Validation::Custom`; username homograph (IDN) check *(done in M7:
-      `CustomValidator`, `ValidatorRegistry`)*
+      `CustomValidator`, `ValidatorRegistry`; registered by extensions and used everywhere since
+      M16)*
 - [x] Admin API: profile configuration with consistency checks
 
 **LDAP** (`kc-federation-ldap`)

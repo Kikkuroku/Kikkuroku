@@ -1,3 +1,4 @@
+use kc_core::user_profile::ValidatorRegistry;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -62,6 +63,7 @@ pub struct AdminState {
     presets: Arc<Presets>,
     invitations: Arc<dyn InvitationDelivery>,
     user_mails: Arc<dyn UserMailDelivery>,
+    validators: ValidatorRegistry,
 }
 
 impl AdminState {
@@ -80,7 +82,18 @@ impl AdminState {
             presets: Arc::new(Presets::built_in()),
             invitations: Arc::new(NoDelivery),
             user_mails: Arc::new(NoUserMail),
+            validators: ValidatorRegistry::new(),
         }
+    }
+
+    /// Validates user profiles with `validators`, custom ones included.
+    #[must_use]
+    pub fn with_validators(self, validators: ValidatorRegistry) -> Self {
+        Self { validators, ..self }
+    }
+
+    pub(crate) fn validators(&self) -> &ValidatorRegistry {
+        &self.validators
     }
 
     /// How organization invitations reach their invitees.

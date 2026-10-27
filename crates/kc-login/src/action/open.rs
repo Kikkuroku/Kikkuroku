@@ -88,6 +88,7 @@ impl LoginService {
             .apply(LinkContext {
                 tx: browser.tx,
                 realm: browser.realm,
+                validators: self.validators(),
                 user: &user,
                 now,
                 resumable: bound,

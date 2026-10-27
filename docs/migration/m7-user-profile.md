@@ -68,7 +68,13 @@ selectors leave attributes out of the profile outside the admin context.
 - `UsernameProhibitedCharacters`, `PersonNameProhibitedCharacters`: Keycloak's character sets;
   Java's `\s`/`\h` whitespace classes become Unicode whitespace.
 - `Custom`: looked up in the `ValidatorRegistry`; an unregistered validator rejects every value
-  (`UnknownValidator`) instead of failing the request.
+  (`UnknownValidator`) instead of failing the request. Extensions register validators with
+  `Extensions::with_profile_validator(id, Arc<dyn CustomValidator>)` (Keycloak's `Validator`
+  SPI). Every place that validates profiles gets them: the login (`LoginService::with_validators`,
+  `FlowContext::validators`, e-mail change links included), the account API
+  (`AccountState::with_validators`), the admin API (`AdminState::with_validators`) and
+  imports of realm and tenant documents (`ImportProviders`). The configuration check does not
+  ask whether a custom validator is registered (Keycloak refuses unknown validators).
 
 ## Requested scopes and `verify-profile` (M16)
 
