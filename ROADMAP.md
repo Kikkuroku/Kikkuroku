@@ -242,6 +242,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
 - [x] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint
+- [x] Logout with a refresh token: `POST …/logout` with `refresh_token` and client
+      authentication ends the token's session and tells the back-channel clients (`204`)
 - [x] Back-channel logout: logout tokens (`typ=logout+jwt`, `events`, `sid`/`sub`) sent after
       commit with timeout and retry; `revoke_offline_sessions`
 - [x] Front-channel logout: page with one iframe per `frontchannel_logout_url` (`iss`, `sid`),
@@ -666,7 +668,8 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       groups)*
 - [x] Engine: `PolicyCondition`/`PolicyExecutor` traits on typed events (register, update,
       authorize, PAR, token, refresh, logout) *(refreshes as token requests with their grant;
-      logout as RP-initiated logout requests naming a client)*
+      logout as RP-initiated logout requests naming a client; also revocation, which logout
+      with a refresh token counts as)*
 - [x] Conditions: client access type, roles, scopes, grant type, ACR, updater source, any client
 - [x] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
       algorithms, holder-of-key, DPoP, PAR, consent, full scope disabled, secret rotation

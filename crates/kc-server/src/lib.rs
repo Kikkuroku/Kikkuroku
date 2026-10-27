@@ -129,7 +129,9 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
         )
         .route(
             &protocol(paths::oidc::LOGOUT),
-            get(logout::logout_get).post(logout::logout_post),
+            get(logout::logout_get)
+                .post(logout::logout_post)
+                .options(cors::preflight),
         )
         .route(
             &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::LOGOUT]),

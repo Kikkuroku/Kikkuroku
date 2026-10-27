@@ -797,3 +797,34 @@ async fn secret_rotation_expires_and_renews_secrets() {
         public
     );
 }
+
+#[tokio::test]
+async fn revocations_prove_their_binding_but_stay_open_to_every_client() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![
+            Executor::HolderOfKey {
+                auto_configure: false,
+            },
+            Executor::ConfidentialClient,
+            Executor::SecureLogout {
+                allow_frontchannel: false,
+            },
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let public = client.clone().with_oidc(OidcSettings {
+        frontchannel_logout_url: Some(Url::parse(FRONTCHANNEL).unwrap()),
+        ..client.oidc().unwrap().clone()
+    });
+    let revocation = |certificate| PolicyEvent::Revocation {
+        client: &public,
+        dpop: false,
+        certificate,
+    };
+    assert_eq!(
+        reason(f.enforce(revocation(false)).await),
+        Reason::PolicyViolation(refusal::HOLDER_OF_KEY)
+    );
+    assert!(f.enforce(revocation(true)).await.is_ok());
+}
