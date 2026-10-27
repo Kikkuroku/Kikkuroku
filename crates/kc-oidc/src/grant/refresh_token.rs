@@ -11,7 +11,7 @@ use crate::issue::TokenResponse;
 use crate::params::Params;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::token::{RefreshToken, verify};
-use crate::vocabulary::{note, param};
+use crate::vocabulary::{dpop, note, param};
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 
@@ -42,6 +42,13 @@ impl Grant for RefreshTokenGrant {
             && token.exp > now.timestamp();
         if !valid {
             return Err(invalid());
+        }
+        if token
+            .cnf
+            .as_ref()
+            .is_some_and(|bound| ctx.dpop != Some(bound))
+        {
+            return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
         }
         let session = ctx
             .tx

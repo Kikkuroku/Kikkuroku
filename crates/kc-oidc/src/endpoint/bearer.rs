@@ -2,6 +2,7 @@ use chrono::DateTime;
 use kc_model::{Client, ClientId, ClientSession, User, UserSession, UserSessionId};
 
 use super::EndpointContext;
+use crate::dpop::{ProofTarget, verify_proof};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::token::{AccessToken, verify};
 
@@ -15,11 +16,64 @@ pub struct ActiveToken {
     pub session: Option<(UserSession, ClientSession)>,
 }
 
-/// Every failure besides storage errors is `invalid_token`, without telling why.
+/// How a request presents its access token (RFC 6750, RFC 9449 section 7).
+#[derive(Debug, Clone, Copy)]
+pub enum Presented<'a> {
+    Bearer(&'a str),
+    /// With the DPoP proof sent along, for the request it came with.
+    Dpop {
+        token: &'a str,
+        proof: &'a str,
+        target: ProofTarget<'a>,
+    },
+}
+
+/// The active access token `presented`, presented as its binding requires: a token bound to a
+/// DPoP key with a proof of that key, any other as a bearer token. Every failure besides
+/// storage errors is `invalid_token`.
+pub async fn presented_access_token(
+    ctx: &EndpointContext<'_>,
+    presented: Presented<'_>,
+) -> OAuthResult<ActiveToken> {
+    let (token, proof, target) = match presented {
+        Presented::Bearer(token) => return active_access_token(ctx, token).await,
+        Presented::Dpop {
+            token,
+            proof,
+            target,
+        } => (token, proof, target),
+    };
+    let realm = ctx.realm.context();
+    let proven = verify_proof(ctx.tx, realm, proof, target, Some(token), ctx.issuer.now)
+        .await
+        .map_err(|err| match err.kind() {
+            OAuthErrorKind::InvalidDpopProof => OAuthError::from(Reason::InvalidToken),
+            _ => err,
+        })?;
+    let active = active(ctx, token).await?;
+    if active.claims.cnf.as_ref() == Some(&proven) {
+        Ok(active)
+    } else {
+        Err(Reason::InvalidToken.into())
+    }
+}
+
+/// The active access token `token` presented as a bearer token; tokens bound to a DPoP key
+/// are refused. Every failure besides storage errors is `invalid_token`, without telling why.
 pub async fn active_access_token(
     ctx: &EndpointContext<'_>,
     token: &str,
 ) -> OAuthResult<ActiveToken> {
+    let active = active(ctx, token).await?;
+    if active.claims.cnf.is_some() {
+        Err(Reason::InvalidToken.into())
+    } else {
+        Ok(active)
+    }
+}
+
+/// The active access token `token`, however it is bound.
+pub(crate) async fn active(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<ActiveToken> {
     let invalid = || OAuthError::from(Reason::InvalidToken);
     let now = ctx.issuer.now;
     let realm = ctx.realm.context();

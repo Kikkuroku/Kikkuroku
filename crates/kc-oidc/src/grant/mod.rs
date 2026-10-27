@@ -24,10 +24,11 @@ pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
 pub use self::token_exchange::TokenExchangeGrant;
 use crate::claims::MapperRegistry;
+use crate::dpop::Confirmation;
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuer, TokenResponse};
 use crate::params::Params;
-use crate::vocabulary::param;
+use crate::vocabulary::{dpop, param};
 
 /// What every grant works with: the tenant transaction, the realm, the authenticated client.
 #[derive(Clone, Copy)]
@@ -37,6 +38,8 @@ pub struct GrantContext<'a> {
     pub client: &'a Client,
     pub issuer: Issuer<'a>,
     pub registry: &'a MapperRegistry,
+    /// The DPoP key the request proved possession of.
+    pub dpop: Option<&'a Confirmation>,
 }
 
 impl fmt::Debug for GrantContext<'_> {
@@ -103,6 +106,13 @@ impl TokenEndpoint {
             .is_some_and(|settings| settings.grant_types.contains(&grant.grant_type()));
         if !allowed {
             return Err(Reason::GrantTypeNotAllowed.into());
+        }
+        let dpop_required = ctx
+            .client
+            .oidc()
+            .is_some_and(|settings| settings.require_dpop);
+        if dpop_required && ctx.dpop.is_none() {
+            return Err(Reason::InvalidDpopProof(dpop::MISSING).into());
         }
         grant.exchange(ctx, params).await
     }

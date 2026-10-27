@@ -364,6 +364,7 @@ impl Fixture {
                         now: Utc::now(),
                     },
                     registry: &registry,
+                    dpop: None,
                 },
                 &params,
             )

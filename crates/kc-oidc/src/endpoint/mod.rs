@@ -9,7 +9,8 @@ use std::fmt;
 use kc_model::{Client, Realm};
 use kc_storage::TenantTransaction;
 
-pub use self::bearer::{ActiveToken, active_access_token};
+pub(crate) use self::bearer::active;
+pub use self::bearer::{ActiveToken, Presented, active_access_token, presented_access_token};
 pub use self::discovery::{Endpoints, ProviderMetadata};
 pub use self::introspection::{Introspection, introspect};
 pub use self::revocation::revoke;
@@ -36,6 +37,7 @@ impl<'a> EndpointContext<'a> {
             client,
             issuer: self.issuer,
             registry: self.registry,
+            dpop: None,
         }
     }
 }

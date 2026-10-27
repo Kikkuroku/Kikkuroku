@@ -14,13 +14,13 @@ use kc_model::{
 use super::pipeline::{SessionTokens, load_subject, mappers, realm_scopes};
 use super::{Grant, GrantContext};
 use crate::claims::TokenSubject;
-use crate::endpoint::{ActiveToken, EndpointContext, active_access_token};
+use crate::endpoint::{ActiveToken, EndpointContext, active};
 use crate::error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
 use crate::scope::{GrantedScopes, ScopeRequest};
-use crate::vocabulary::{NOT_APPLICABLE, exchanged_token_type, note, param};
+use crate::vocabulary::{NOT_APPLICABLE, dpop, exchanged_token_type, note, param};
 
 /// Internal token exchange (RFC 8693): a confidential client in the audience of a user's access
 /// token gets tokens of its own for the same user and session: an access token by default,
@@ -95,7 +95,7 @@ impl Grant for TokenExchangeGrant {
             issuer: ctx.issuer,
             registry: ctx.registry,
         };
-        let subject = active_access_token(&endpoint, params.require(param::SUBJECT_TOKEN)?)
+        let subject = active(&endpoint, params.require(param::SUBJECT_TOKEN)?)
             .await
             .map_err(|err| {
                 if err.kind() == OAuthErrorKind::InvalidToken {
@@ -106,6 +106,14 @@ impl Grant for TokenExchangeGrant {
             })?;
         if subject.claims.act.is_some() || subject.claims.claims.contains_key(claim::MAY_ACT) {
             return Err(Reason::DelegatedSubjectToken.into());
+        }
+        if let Some(bound) = &subject.claims.cnf {
+            if subject.claims.client_id != ctx.client.client_id {
+                return Err(Reason::ForeignBoundSubjectToken.into());
+            }
+            if ctx.dpop != Some(bound) {
+                return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
+            }
         }
         if !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
             return Err(Reason::SubjectTokenNotForClient.into());
@@ -395,6 +403,7 @@ impl Exchange<'_> {
             mappers: &mappers,
             registry: ctx.registry,
             requested_audience: self.audience,
+            confirmation: ctx.dpop,
         })?;
         Ok(ctx.issuer.response(access, None, None))
     }
@@ -413,6 +422,7 @@ impl Exchange<'_> {
                 mappers: &mappers,
                 registry: ctx.registry,
                 requested_audience: self.audience,
+                confirmation: ctx.dpop,
             },
             None,
             None,

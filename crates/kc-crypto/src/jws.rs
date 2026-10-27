@@ -3,8 +3,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::encoding::{base64url, from_base64url};
 use crate::error::{CryptoError, CryptoResult};
+use crate::jwk::Jwk;
 use crate::key::SigningKey;
-use crate::vocabulary::jws::{CRITICAL, SEPARATOR};
+use crate::vocabulary::jwk::PRIVATE_MEMBERS;
+use crate::vocabulary::jws::{CRITICAL, JWK, SEPARATOR};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JwsHeader {
@@ -13,6 +15,9 @@ pub struct JwsHeader {
     pub kid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typ: Option<String>,
+    /// The public key the JWS was signed with; trusted only where a protocol says so (DPoP).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jwk: Option<Jwk>,
 }
 
 impl JwsHeader {
@@ -22,6 +27,15 @@ impl JwsHeader {
             alg: key.algorithm(),
             kid: Some(key.kid().to_owned()),
             typ: None,
+            jwk: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_jwk(self, jwk: Jwk) -> Self {
+        Self {
+            jwk: Some(jwk),
+            ..self
         }
     }
 
@@ -67,8 +81,8 @@ pub struct UnverifiedJws {
 }
 
 impl UnverifiedJws {
-    /// Rejects anything but three parts, unknown algorithms (including `none`) and critical
-    /// header extensions.
+    /// Rejects anything but three parts, unknown algorithms (including `none`), critical
+    /// header extensions and a `jwk` header with private key material.
     pub fn parse(compact: &str) -> CryptoResult<Self> {
         let parts: Vec<&str> = compact.split(SEPARATOR).collect();
         let [header, payload, signature] = parts.as_slice() else {
@@ -80,6 +94,19 @@ impl UnverifiedJws {
         if raw.get(CRITICAL).is_some() {
             return Err(CryptoError::malformed(
                 "critical header extensions are not supported",
+            ));
+        }
+        let private_jwk = raw
+            .get(JWK)
+            .and_then(serde_json::Value::as_object)
+            .is_some_and(|jwk| {
+                PRIVATE_MEMBERS
+                    .iter()
+                    .any(|member| jwk.contains_key(*member))
+            });
+        if private_jwk {
+            return Err(CryptoError::malformed(
+                "the jwk header must not hold private key material",
             ));
         }
         Ok(Self {

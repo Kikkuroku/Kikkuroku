@@ -14,12 +14,13 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::claims::{Claims, MapperRegistry, TokenSubject};
+use crate::dpop::Confirmation;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::scope::GrantedScopes;
 use crate::token::{
     AccessToken, Actor, IdToken, RefreshToken, TokenClaims, TokenUse, sign, unreserved,
 };
-use crate::vocabulary::BEARER;
+use crate::vocabulary::{BEARER, dpop};
 
 /// Signs the tokens of one response: the issuer identifier, the realm's keys and the time.
 #[derive(Debug, Clone, Copy)]
@@ -41,6 +42,9 @@ pub struct Issuance<'a> {
     /// The clients a token exchange asked for: access tokens keep only these audiences and
     /// their roles, refresh tokens remember them.
     pub requested_audience: Option<&'a BTreeSet<String>>,
+    /// The DPoP key the request proved possession of: access tokens are bound to it, and so
+    /// are the refresh tokens of public clients.
+    pub confirmation: Option<&'a Confirmation>,
 }
 
 /// A signed token with its claims. `Debug` redacts the token.
@@ -135,6 +139,7 @@ impl Issuer<'_> {
                 .map(|impersonation| Actor {
                     sub: impersonation.actor,
                 }),
+            cnf: issuance.confirmation.cloned(),
             claims: unreserved(claims, &[]),
         };
         signed(claims, self.signing_key(issuance)?)
@@ -197,6 +202,10 @@ impl Issuer<'_> {
             sid: client_session.user_session_id,
             scope,
             requested_audience: issuance.requested_audience.cloned(),
+            cnf: issuance
+                .confirmation
+                .filter(|_| issuance.subject.client.is_public())
+                .cloned(),
         };
         signed(claims, key)
     }
@@ -212,8 +221,12 @@ impl Issuer<'_> {
         TokenResponse {
             expires_in: seconds_left(access_token.claims.exp),
             scope: access_token.claims.scope,
+            token_type: if access_token.claims.cnf.is_some() {
+                dpop::TOKEN_TYPE
+            } else {
+                BEARER
+            },
             access_token: access_token.token,
-            token_type: BEARER,
             refresh_expires_in: refresh_token
                 .as_ref()
                 .map(|token| seconds_left(token.claims.exp)),

@@ -2,11 +2,11 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::EndpointContext;
-use super::bearer::{active_access_token, unless_invalid};
+use super::bearer::{active, unless_invalid};
 use crate::claims::Claims;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::token::{RefreshToken, verify};
-use crate::vocabulary::{BEARER, introspection, token_type_hint};
+use crate::vocabulary::{BEARER, dpop, introspection, token_type_hint};
 use kc_model::Client;
 
 /// An introspection response (RFC 7662).
@@ -57,14 +57,19 @@ pub async fn introspect(
 }
 
 async fn access(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Option<Claims>> {
-    unless_invalid(active_access_token(ctx, token).await)?
+    unless_invalid(active(ctx, token).await)?
         .map(|active| {
+            let token_type = if active.claims.cnf.is_some() {
+                dpop::TOKEN_TYPE
+            } else {
+                BEARER
+            };
             to_claims(&active.claims).map(|claims| {
                 claims
                     .into_iter()
                     .chain([(
                         introspection::TOKEN_TYPE.to_owned(),
-                        Value::String(BEARER.to_owned()),
+                        Value::String(token_type.to_owned()),
                     )])
                     .collect()
             })

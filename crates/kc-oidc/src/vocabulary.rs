@@ -37,6 +37,8 @@ pub mod param {
     pub const SUBJECT_TOKEN_TYPE: &str = "subject_token_type";
     pub const REQUESTED_TOKEN_TYPE: &str = "requested_token_type";
     pub const AUDIENCE: &str = "audience";
+    /// The thumbprint of the DPoP key the authorization code is bound to (RFC 9449 section 10).
+    pub const DPOP_JKT: &str = "dpop_jkt";
     /// The user a token exchange impersonates (as in Keycloak): an id or a username.
     pub const REQUESTED_SUBJECT: &str = "requested_subject";
     pub const DEVICE_CODE: &str = "device_code";
@@ -141,6 +143,30 @@ pub mod token_type {
 pub mod scheme {
     pub const BASIC: &str = "Basic";
     pub const BEARER: &str = "Bearer";
+    pub const DPOP: &str = "DPoP";
+}
+
+/// DPoP (RFC 9449).
+pub mod dpop {
+    /// The request header carrying a proof.
+    pub const HEADER: &str = "DPoP";
+    /// The `typ` of proofs.
+    pub const PROOF_TYPE: &str = "dpop+jwt";
+    /// The `token_type` of bound access tokens.
+    pub const TOKEN_TYPE: &str = "DPoP";
+    pub const MALFORMED: &str = "the DPoP proof is not a signed JWT";
+    pub const WRONG_TYPE: &str = "the DPoP proof's typ must be dpop+jwt";
+    pub const SYMMETRIC: &str = "the DPoP proof must be signed with an asymmetric algorithm";
+    pub const NO_KEY: &str = "the DPoP proof's header has no jwk";
+    pub const SIGNATURE: &str = "the DPoP proof's signature does not verify with its jwk";
+    pub const CLAIMS: &str = "the DPoP proof lacks jti, htm, htu or iat";
+    pub const METHOD: &str = "the DPoP proof's htm differs from the request's method";
+    pub const URL: &str = "the DPoP proof's htu differs from the request's URL";
+    pub const STALE: &str = "the DPoP proof was not issued just now";
+    pub const TOKEN_HASH: &str = "the DPoP proof's ath does not match the access token";
+    pub const REPLAYED: &str = "the DPoP proof was used before";
+    pub const MISSING: &str = "the client requires a DPoP proof";
+    pub const KEY_MISMATCH: &str = "the DPoP proof's key is not the one the grant is bound to";
 }
 
 /// Client session notes.
@@ -167,6 +193,7 @@ pub mod single_use {
     pub const DEVICE_CODE: &str = "device";
     pub const USER_CODE: &str = "device-user";
     pub const CLIENT_ASSERTION: &str = "client-assertion";
+    pub const DPOP_PROOF: &str = "dpop";
     /// The value key that holds an entry's serialized record.
     pub const RECORD: &str = "record";
 }

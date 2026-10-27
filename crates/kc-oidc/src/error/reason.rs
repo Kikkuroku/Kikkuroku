@@ -48,6 +48,9 @@ pub enum Reason {
     ExchangeConsentMissing,
     /// A registration policy refuses the request.
     RegistrationRefused(String),
+    InvalidDpopProof(&'static str),
+    /// A subject token bound to a key of another client.
+    ForeignBoundSubjectToken,
     InvalidInitialAccessToken,
     InvalidRegistrationToken,
     InvalidClientMetadata(String),
@@ -142,6 +145,7 @@ impl Reason {
             | Self::UnsupportedTokenType
             | Self::InvalidSubjectToken
             | Self::DelegatedSubjectToken
+            | Self::ForeignBoundSubjectToken
             | Self::RefreshNeedsOnlineSession
             | Self::OfflineAccessExchange
             | Self::InvalidIdTokenHint
@@ -207,6 +211,7 @@ impl Reason {
                 OAuthErrorKind::InvalidScope
             }
             Self::InvalidClientMetadata(_) => OAuthErrorKind::InvalidClientMetadata,
+            Self::InvalidDpopProof(_) => OAuthErrorKind::InvalidDpopProof,
             Self::InvalidRedirectUri(_) => OAuthErrorKind::InvalidRedirectUri,
             Self::InvalidToken
             | Self::MissingBearerToken
@@ -271,6 +276,9 @@ impl fmt::Display for Reason {
             Self::DelegatedSubjectToken => {
                 f.write_str("subject tokens with act or may_act need an actor_token")
             }
+            Self::ForeignBoundSubjectToken => {
+                f.write_str("the sender-constrained subject token was issued to another client")
+            }
             Self::AudienceNotAvailable(audiences) => write!(
                 f,
                 "requested audience not available: {}",
@@ -292,6 +300,7 @@ impl fmt::Display for Reason {
             Self::InvalidClientMetadata(reason)
             | Self::InvalidRedirectUri(reason)
             | Self::RegistrationRefused(reason) => f.write_str(reason),
+            Self::InvalidDpopProof(reason) => f.write_str(reason),
             Self::ImpersonationDisabled => f.write_str("the client may not act for other users"),
             Self::ImpersonationRefused => f.write_str("impersonation is not allowed"),
             Self::LoginRequired => f.write_str("the user must sign in"),

@@ -13,8 +13,9 @@ use kc_model::{
     Tenant, TenantId, Timestamp, User, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
+use kc_oidc::dpop::Confirmation;
 use kc_oidc::grant::{AuthorizationCode, GrantContext, TokenEndpoint};
-use kc_oidc::vocabulary::param;
+use kc_oidc::vocabulary::{dpop, param};
 use kc_oidc::{
     AccessToken, IdToken, KeySource, MapperRegistry, OAuthResult, Params, Reason, RefreshToken,
     StoredKeys, TokenResponse, TokenUse, verify,
@@ -134,6 +135,17 @@ impl Fixture {
         params: &[(&str, &str)],
         now: Timestamp,
     ) -> OAuthResult<TokenResponse> {
+        self.bound_token(client, params, None, now).await
+    }
+
+    /// A token request whose DPoP proof showed the client holds the key of `dpop`.
+    async fn bound_token(
+        &self,
+        client: &Client,
+        params: &[(&str, &str)],
+        dpop: Option<&Confirmation>,
+        now: Timestamp,
+    ) -> OAuthResult<TokenResponse> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = tx
             .realms()
@@ -156,6 +168,7 @@ impl Fixture {
                 now,
             },
             registry: &registry,
+            dpop,
         };
         let params = Params::parse(
             params
@@ -413,6 +426,16 @@ async fn login(f: &Fixture, now: Timestamp, extra_scopes: &[&str]) -> Login {
 }
 
 async fn issue_code(f: &Fixture, login: &Login, now: Timestamp) -> String {
+    issue_bound_code(f, login, None, now).await
+}
+
+/// A code the token request has to prove the DPoP key `dpop_jkt` for.
+async fn issue_bound_code(
+    f: &Fixture,
+    login: &Login,
+    dpop_jkt: Option<&str>,
+    now: Timestamp,
+) -> String {
     f.create(async |tx| {
         AuthorizationCode {
             client_id: login.client.id,
@@ -422,6 +445,7 @@ async fn issue_code(f: &Fixture, login: &Login, now: Timestamp) -> String {
             nonce: Some("n-0S6_WzA2Mj".to_owned()),
             code_challenge: Some(s256_challenge(VERIFIER)),
             acr: Some("1".to_owned()),
+            dpop_jkt: dpop_jkt.map(str::to_owned),
         }
         .store(tx, f.realm.context(), now + TimeDelta::minutes(1), now)
         .await
@@ -640,6 +664,24 @@ async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audienc
     assert_eq!(
         reason(f.token(&backend, &refs, now).await),
         Reason::InvalidSubjectToken
+    );
+
+    let key = dpop_key(DPOP_KEY);
+    let code = issue_code(&f, &login, now).await;
+    let bound = f
+        .bound_token(
+            &login.client,
+            &code_params(&code, VERIFIER),
+            Some(&key),
+            now,
+        )
+        .await
+        .unwrap();
+    let params = exchange(&bound.access_token);
+    let refs: Vec<(&str, &str)> = params.iter().map(|(n, v)| (*n, v.as_str())).collect();
+    assert_eq!(
+        reason(f.bound_token(&backend, &refs, Some(&key), now).await),
+        Reason::ForeignBoundSubjectToken
     );
 }
 
@@ -1092,4 +1134,122 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
     })
     .await;
     assert!(!f.active(&again.access_token, now).await);
+}
+
+const DPOP_KEY: &str = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
+const OTHER_DPOP_KEY: &str = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs";
+
+fn dpop_key(jkt: &str) -> Confirmation {
+    Confirmation {
+        jkt: jkt.to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn dpop_binds_tokens_of_public_clients_to_the_proven_key() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let key = dpop_key(DPOP_KEY);
+    let other = dpop_key(OTHER_DPOP_KEY);
+    let login = login(&f, now, &[]).await;
+    let code = issue_code(&f, &login, now).await;
+    let response = f
+        .bound_token(
+            &login.client,
+            &code_params(&code, VERIFIER),
+            Some(&key),
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.token_type, dpop::TOKEN_TYPE);
+    let keys = f.keys().await;
+    let access: AccessToken = verify(&response.access_token, &keys).unwrap();
+    let refresh_token = response.refresh_token.unwrap();
+    let refresh: RefreshToken = verify(&refresh_token, &keys).unwrap();
+    assert_eq!(access.cnf.as_ref(), Some(&key));
+    assert_eq!(refresh.cnf.as_ref(), Some(&key));
+    assert!(!f.active(&response.access_token, now).await);
+
+    let refreshing = [
+        (param::GRANT_TYPE, GrantType::RefreshToken.as_str()),
+        (param::REFRESH_TOKEN, refresh_token.as_str()),
+    ];
+    for proven in [None, Some(&other)] {
+        assert_eq!(
+            reason(f.bound_token(&login.client, &refreshing, proven, now).await),
+            Reason::InvalidDpopProof(dpop::KEY_MISMATCH)
+        );
+    }
+    let refreshed = f
+        .bound_token(&login.client, &refreshing, Some(&key), now)
+        .await
+        .unwrap();
+    assert_eq!(refreshed.token_type, dpop::TOKEN_TYPE);
+}
+
+#[tokio::test]
+async fn codes_with_dpop_jkt_need_a_proof_of_that_key() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    for proven in [None, Some(dpop_key(OTHER_DPOP_KEY))] {
+        let code = issue_bound_code(&f, &login, Some(DPOP_KEY), now).await;
+        assert_eq!(
+            reason(
+                f.bound_token(
+                    &login.client,
+                    &code_params(&code, VERIFIER),
+                    proven.as_ref(),
+                    now
+                )
+                .await
+            ),
+            Reason::InvalidDpopProof(dpop::KEY_MISMATCH)
+        );
+    }
+    let code = issue_bound_code(&f, &login, Some(DPOP_KEY), now).await;
+    let response = f
+        .bound_token(
+            &login.client,
+            &code_params(&code, VERIFIER),
+            Some(&dpop_key(DPOP_KEY)),
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.token_type, dpop::TOKEN_TYPE);
+}
+
+#[tokio::test]
+async fn clients_requiring_dpop_get_no_bearer_tokens() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    let client = f
+        .create(async |tx| {
+            let oidc = client.oidc().cloned().unwrap();
+            tx.clients()
+                .update(client.with_oidc(OidcSettings {
+                    require_dpop: true,
+                    ..oidc
+                }))
+                .await
+                .unwrap()
+        })
+        .await;
+    let params = [(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())];
+    assert_eq!(
+        reason(f.token(&client, &params, now).await),
+        Reason::InvalidDpopProof(dpop::MISSING)
+    );
+    let key = dpop_key(DPOP_KEY);
+    let response = f
+        .bound_token(&client, &params, Some(&key), now)
+        .await
+        .unwrap();
+    assert_eq!(response.token_type, dpop::TOKEN_TYPE);
+    let keys = f.keys().await;
+    let access: AccessToken = verify(&response.access_token, &keys).unwrap();
+    assert_eq!(access.cnf, Some(key));
 }

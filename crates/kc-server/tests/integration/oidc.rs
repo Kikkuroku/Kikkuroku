@@ -12,7 +12,7 @@ use kc_model::{
     OidcSettings, RealmId, RealmKeyId, StoredSecret, Tenant, TenantContext, TenantId, User, UserId,
     UserOrigin,
 };
-use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, param};
+use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, dpop, param, scheme, separator};
 use kc_server::config::ClientJwksConfig;
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
@@ -344,4 +344,112 @@ async fn private_key_jwt_clients_authenticate_with_remote_keys() {
     )
     .await;
     assert_eq!(rejected.status, StatusCode::UNAUTHORIZED);
+}
+
+const ORIGIN: &str = "http://localhost:8080";
+const POST: &str = "POST";
+const GET: &str = "GET";
+const TOKEN_PATH: &str = "/token";
+const USERINFO_PATH: &str = "/userinfo";
+const INTROSPECT_PATH: &str = "/token/introspect";
+const INVALID_DPOP_PROOF: &str = "invalid_dpop_proof";
+const INSUFFICIENT_SCOPE: &str = "insufficient_scope";
+const JTI_BYTES: usize = 16;
+
+/// A DPoP proof for `method` at `path` below the protocol, hashing `access_token` when given.
+fn dpop_proof(key: &SigningKey, method: &str, path: &str, access_token: Option<&str>) -> String {
+    let htu = [ORIGIN, PROTOCOL, path].concat();
+    let claims = serde_json::json!({
+        "jti": kc_crypto::random_token(JTI_BYTES).unwrap().expose(),
+        "htm": method,
+        "htu": htu,
+        "iat": Utc::now().timestamp(),
+        "ath": access_token.map(|token| kc_crypto::fingerprint(token.as_bytes())),
+    });
+    let header = JwsHeader::for_key(key)
+        .with_typ(dpop::PROOF_TYPE)
+        .with_jwk(key.public_jwk().unwrap());
+    sign(&header, claims.to_string().as_bytes(), key).unwrap()
+}
+
+fn proven(request: Request<Body>, proof: &str) -> Request<Body> {
+    let (parts, body) = request.into_parts();
+    let mut request = Request::from_parts(parts, body);
+    request
+        .headers_mut()
+        .insert(dpop::HEADER, proof.parse().unwrap());
+    request
+}
+
+#[tokio::test]
+async fn dpop_bound_tokens_need_a_proof_of_their_key() {
+    let app = server().await;
+    let stored = generate_key(
+        RealmKeyId::generate(),
+        TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+        KeyAlgorithm::Es256,
+        Utc::now(),
+    )
+    .unwrap();
+    let key = SigningKey::load(&stored).unwrap();
+    let grant = authenticated(&[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())]);
+    let proof = dpop_proof(&key, POST, TOKEN_PATH, None);
+    let issued = send(&app, proven(form(TOKEN_PATH, &grant), &proof)).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    assert_eq!(issued.body["token_type"], dpop::TOKEN_TYPE);
+    let token = issued.body["access_token"].as_str().unwrap().to_owned();
+
+    let replayed = send(&app, proven(form(TOKEN_PATH, &grant), &proof)).await;
+    assert_eq!(replayed.status, StatusCode::BAD_REQUEST);
+    assert_eq!(replayed.body["error"], INVALID_DPOP_PROOF);
+
+    let introspected = send(
+        &app,
+        form(INTROSPECT_PATH, &authenticated(&[(param::TOKEN, &token)])),
+    )
+    .await;
+    assert_eq!(introspected.body["active"], true);
+    assert_eq!(introspected.body["token_type"], dpop::TOKEN_TYPE);
+    assert_eq!(
+        introspected.body["cnf"]["jkt"],
+        key.public_jwk().unwrap().thumbprint()
+    );
+
+    let userinfo = |scheme: &str| {
+        Request::get([PROTOCOL, USERINFO_PATH].concat())
+            .header(
+                AUTHORIZATION,
+                format!("{scheme}{}{token}", separator::SCHEME),
+            )
+            .body(Body::empty())
+            .unwrap()
+    };
+    let as_bearer = send(&app, userinfo(scheme::BEARER)).await;
+    assert_eq!(as_bearer.status, StatusCode::UNAUTHORIZED);
+    let without_proof = send(&app, userinfo(scheme::DPOP)).await;
+    assert_eq!(without_proof.status, StatusCode::UNAUTHORIZED);
+    let resource_proof = dpop_proof(&key, GET, USERINFO_PATH, Some(&token));
+    let with_proof = send(&app, proven(userinfo(scheme::DPOP), &resource_proof)).await;
+    assert_eq!(
+        with_proof.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        with_proof.body
+    );
+    assert_eq!(with_proof.body["error"], INSUFFICIENT_SCOPE);
+
+    let discovery = send(
+        &app,
+        Request::get(format!("{REALM}/.well-known/openid-configuration"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(
+        discovery.body["dpop_signing_alg_values_supported"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|alg| *alg == serde_json::json!(KeyAlgorithm::Es256))
+    );
 }

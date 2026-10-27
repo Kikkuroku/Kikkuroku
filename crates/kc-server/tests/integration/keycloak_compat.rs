@@ -494,6 +494,32 @@ async fn keycloak_clients_let_exchanges_issue_refresh_tokens() {
     assert_eq!(read.body["attributes"][EXCHANGED_REFRESH], SAME_SESSION);
 }
 
+const DPOP_BOUND: &str = "dpop.bound.access.tokens";
+const TRUE: &str = "true";
+const DPOP_CLIENT: &str = "bound";
+
+#[tokio::test]
+async fn keycloak_clients_require_dpop_bound_tokens() {
+    let server = Server::new().await;
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({"clientId": DPOP_CLIENT, "attributes": {DPOP_BOUND: TRUE}})),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = id_of(created.location);
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(read.body["attributes"][DPOP_BOUND], TRUE);
+    let native = server
+        .call(Method::GET, &format!("{NATIVE}/clients/{id}"), None)
+        .await;
+    assert_eq!(native.body["oidc"]["requireDpop"], true);
+}
+
 #[tokio::test]
 async fn keycloak_clients_manage_clients_and_read_admin_events() {
     let server = Server::new().await;

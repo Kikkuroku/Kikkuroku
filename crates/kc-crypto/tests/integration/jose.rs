@@ -133,6 +133,29 @@ fn unsigned_and_extended_tokens_are_rejected() {
 }
 
 #[test]
+fn embedded_keys_carry_no_private_material() {
+    let signer = SigningKey::load(&key(KeyAlgorithm::Es256)).unwrap();
+    let jwk = signer.public_jwk().unwrap();
+    let header = JwsHeader::for_key(&signer).with_jwk(jwk.clone());
+    let token = sign(&header, b"p", &signer).unwrap();
+    let parsed = UnverifiedJws::parse(&token).unwrap();
+    assert_eq!(parsed.header().jwk.as_ref(), Some(&jwk));
+    assert!(parsed.verify(&jwk).is_ok());
+
+    let private = format!(
+        "{}.{}.c2ln",
+        base64url(
+            br#"{"alg":"ES256","jwk":{"kty":"EC","crv":"P-256","x":"eA","y":"eQ","d":"ZA"}}"#
+        ),
+        base64url(b"p")
+    );
+    assert_eq!(
+        UnverifiedJws::parse(&private).unwrap_err().kind(),
+        CryptoErrorKind::Malformed
+    );
+}
+
+#[test]
 fn key_ring_picks_signers_and_publishes_public_keys() {
     let newest = key(KeyAlgorithm::Rs256).with_priority(100);
     let older = key(KeyAlgorithm::Rs256).with_priority(50);

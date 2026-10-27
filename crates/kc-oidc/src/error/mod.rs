@@ -49,6 +49,8 @@ pub enum OAuthErrorKind {
     InvalidClientMetadata,
     /// A registration request's redirect URIs are refused (RFC 7591 section 3.2.2).
     InvalidRedirectUri,
+    /// The DPoP proof is invalid, or a required one is missing (RFC 9449 section 5).
+    InvalidDpopProof,
 }
 
 impl OAuthErrorKind {
@@ -86,6 +88,7 @@ impl OAuthErrorKind {
             Self::TemporarilyUnavailable => "temporarily_unavailable",
             Self::InvalidClientMetadata => "invalid_client_metadata",
             Self::InvalidRedirectUri => "invalid_redirect_uri",
+            Self::InvalidDpopProof => "invalid_dpop_proof",
         }
     }
 }

@@ -181,6 +181,7 @@ pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
         nonce: request.nonce.clone(),
         code_challenge: request.code_challenge.clone(),
         acr: completion.acr.map(str::to_owned),
+        dpop_jkt: request.dpop_jkt.clone(),
     }
     .store(tx, context, code_expires_at, now)
     .await?;

@@ -89,3 +89,42 @@
     change it.
 - **Not in realm documents:** like the other setting groups, the policies are not part of
   exports and imports.
+
+## DPoP (RFC 9449)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `DPoPUtil`, a transient protocol mapper adding `cnf` | `kc_oidc::dpop::verify_proof`; `Issuance::confirmation` binds the tokens being signed |
+| client attribute `dpop.bound.access.tokens` | `OidcSettings::require_dpop` (compatibility profile: the same attribute) |
+
+- **Proofs** (the `DPoP` header, exactly one):
+  - `typ` `dpop+jwt`;
+  - an asymmetric algorithm (`dpop_signing_alg_values_supported` in discovery);
+  - a `jwk` header without private key members;
+  - `htm` the request's method and `htu` its URL (query and fragment ignored);
+  - `iat` at most 10 seconds old, allowing 15 seconds of clock skew, as Keycloak's defaults;
+  - `jti` used once per `htu` until the proof expires.
+  - Server-provided nonces (`DPoP-Nonce`) are not issued, as in Keycloak.
+- **Token endpoint:**
+  - a request with a valid proof gets access tokens with `cnf.jkt` and `token_type: DPoP`;
+  - public clients' refresh tokens are bound too, and their refreshes need a proof of the same
+    key;
+  - confidential clients' refresh tokens stay unbound, and each refresh binds the new access
+    token to the key it proves;
+  - clients with `require_dpop` get no tokens without a proof.
+- **Refusals:** an invalid, replayed or missing proof, or the wrong key, answers
+  `invalid_dpop_proof` (400, RFC 9449 section 5). Keycloak answers `invalid_request` for invalid
+  proofs.
+- **`dpop_jkt`:**
+  - an authorization request may name the key the code is bound to;
+  - a pushed request with a proof binds it to the proof's key (a different `dpop_jkt` is
+    refused);
+  - the code's token request then needs a proof of that key.
+- **Resource side:**
+  - userinfo accepts `Authorization: DPoP <token>` with a proof carrying `ath`;
+  - a bound token presented as a bearer token is refused there and everywhere else; the admin
+    and account APIs do not accept DPoP yet;
+  - token exchange takes a bound subject token, as Keycloak does, only from the client it was
+    issued to and with a proof of its key (`invalid_request` otherwise);
+  - such failures answer `invalid_token` (401), without a `DPoP` challenge.
+- **Introspection** reports bound tokens with `token_type: DPoP` and their `cnf`.
