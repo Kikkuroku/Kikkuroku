@@ -1253,3 +1253,242 @@ async fn clients_requiring_dpop_get_no_bearer_tokens() {
     let access: AccessToken = verify(&response.access_token, &keys).unwrap();
     assert_eq!(access.cnf, Some(key));
 }
+
+const BANK: &str = "bank";
+const OTHER_BANK: &str = "other-bank";
+const OPENID: &str = "openid";
+const JANE: &str = "jane";
+const JANE_EMAIL: &str = "jane@example.com";
+const NOBODY_HINT: &str = "nobody@example.com";
+const CALLBACK_URI: &str =
+    "https://idp.example/realms/main/protocol/openid-connect/ext/ciba/auth/callback";
+const SHORT_EXPIRY_SECONDS: i64 = 30;
+
+/// A confidential client with the CIBA grant that asks for consent.
+async fn bank(f: &Fixture) -> Client {
+    let client = Client {
+        consent_required: true,
+        ..f.client(BANK, [GrantType::Ciba, GrantType::RefreshToken])
+            .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+                StoredSecret {
+                    hash: hash_secret(SECRET),
+                    expires_at: None,
+                },
+            )))
+    };
+    f.create(async |tx| tx.clients().create(client).await.unwrap())
+        .await
+}
+
+fn backchannel_params(pairs: &[(&str, &str)]) -> Params {
+    Params::parse(
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned())),
+    )
+    .unwrap()
+}
+
+async fn start_backchannel(
+    f: &Fixture,
+    client: &Client,
+    pairs: &[(&str, &str)],
+    now: Timestamp,
+) -> OAuthResult<kc_oidc::grant::ciba::StartedAuthentication> {
+    let realm = f.realm.clone();
+    let params = backchannel_params(pairs);
+    f.create(async |tx| {
+        kc_oidc::grant::ciba::start_authentication(tx, &realm, client, &params, CALLBACK_URI, now)
+            .await
+    })
+    .await
+}
+
+async fn decide_backchannel(
+    f: &Fixture,
+    token: &str,
+    status: kc_oidc::grant::ciba::ChannelStatus,
+    now: Timestamp,
+) -> OAuthResult<kc_oidc::grant::ciba::Decision> {
+    let realm = f.realm.clone();
+    let response = kc_oidc::grant::ciba::ChannelResponse { status };
+    f.create(async |tx| {
+        kc_oidc::grant::ciba::decide_authentication(tx, &realm, token, response, now).await
+    })
+    .await
+}
+
+#[tokio::test]
+async fn backchannel_requests_poll_until_the_device_decides() {
+    use kc_oidc::grant::ciba::{ChannelStatus, Consent, Verdict};
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    let bank = bank(&f).await;
+    let started = start_backchannel(
+        &f,
+        &bank,
+        &[(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE_EMAIL)],
+        now,
+    )
+    .await
+    .unwrap();
+    assert_eq!(started.channel.login_hint, login.user.username);
+    assert_eq!(started.channel.consent, Consent::Required);
+    assert_eq!(started.channel.callback_uri, CALLBACK_URI);
+    let policy = &f.realm.oauth.ciba;
+    assert_eq!(
+        started.response.expires_in,
+        i64::try_from(policy.expires_in.as_secs()).unwrap()
+    );
+    assert_eq!(started.response.interval, policy.interval.as_secs());
+    let poll = [
+        (param::GRANT_TYPE, GrantType::Ciba.as_str()),
+        (param::AUTH_REQ_ID, started.response.auth_req_id.as_str()),
+    ];
+    assert_eq!(
+        reason(f.token(&bank, &poll, now).await),
+        Reason::AuthorizationPending
+    );
+
+    let token = started.channel.token.expose();
+    let decision = decide_backchannel(&f, token, ChannelStatus::Succeed, now)
+        .await
+        .unwrap();
+    let Verdict::Approved { session } = decision.verdict else {
+        panic!("approved: {decision:?}");
+    };
+    assert_eq!(decision.user_id, login.user.id);
+    assert_eq!(
+        reason(decide_backchannel(&f, token, ChannelStatus::Cancelled, now).await),
+        Reason::InvalidToken,
+        "callback tokens are used once"
+    );
+
+    let tokens = f.token(&bank, &poll, now).await.unwrap();
+    assert!(tokens.refresh_token.is_some());
+    let keys = f.keys().await;
+    let id: IdToken = verify(tokens.id_token.as_deref().unwrap(), &keys).unwrap();
+    assert_eq!(id.sub, login.user.id);
+    let access: AccessToken = verify(&tokens.access_token, &keys).unwrap();
+    assert_eq!(access.client_id, bank.client_id);
+    assert_eq!(access.sid, Some(session));
+    assert_eq!(
+        reason(f.token(&bank, &poll, now).await),
+        Reason::ExpiredAuthenticationRequest
+    );
+    let consent = f
+        .create(async |tx| {
+            tx.user_consents()
+                .get(f.realm.context(), login.user.id, bank.id)
+                .await
+                .unwrap()
+        })
+        .await;
+    assert!(consent.is_some_and(|consent| !consent.scopes.is_empty()));
+}
+
+#[tokio::test]
+async fn backchannel_requests_expire_and_can_be_turned_down() {
+    use kc_oidc::grant::ciba::{ChannelStatus, Verdict};
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    let bank = bank(&f).await;
+    let hinted = [(param::SCOPE, OPENID), (param::LOGIN_HINT, JANE)];
+    let poll = |auth_req_id: &str| {
+        [
+            (param::GRANT_TYPE, GrantType::Ciba.as_str().to_owned()),
+            (param::AUTH_REQ_ID, auth_req_id.to_owned()),
+        ]
+    };
+    let polled = async |client: &Client, auth_req_id: &str, at: Timestamp| {
+        let params = poll(auth_req_id);
+        let params: Vec<(&str, &str)> = params
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        f.token(client, &params, at).await
+    };
+
+    let expiry = SHORT_EXPIRY_SECONDS.to_string();
+    let short = start_backchannel(
+        &f,
+        &bank,
+        &[hinted.as_slice(), &[(param::REQUESTED_EXPIRY, &expiry)]].concat(),
+        now,
+    )
+    .await
+    .unwrap();
+    assert_eq!(short.response.expires_in, SHORT_EXPIRY_SECONDS);
+    let expired = now + TimeDelta::seconds(SHORT_EXPIRY_SECONDS + 1);
+    assert_eq!(
+        reason(polled(&bank, &short.response.auth_req_id, expired).await),
+        Reason::ExpiredAuthenticationRequest
+    );
+
+    let refused = start_backchannel(&f, &bank, &hinted, now).await.unwrap();
+    let other = f
+        .create(async |tx| {
+            tx.clients()
+                .create(Client {
+                    id: kc_model::ClientId::generate(),
+                    client_id: OTHER_BANK.parse().unwrap(),
+                    ..bank.clone()
+                })
+                .await
+                .unwrap()
+        })
+        .await;
+    assert_eq!(
+        reason(polled(&other, &refused.response.auth_req_id, now).await),
+        Reason::AuthenticationRequestClientMismatch
+    );
+    let decision = decide_backchannel(
+        &f,
+        refused.channel.token.expose(),
+        ChannelStatus::Unauthorized,
+        now,
+    )
+    .await
+    .unwrap();
+    assert_eq!(decision.verdict, Verdict::Unauthorized);
+    assert_eq!(decision.user_id, login.user.id);
+    assert_eq!(
+        reason(polled(&bank, &refused.response.auth_req_id, now).await),
+        Reason::AccessDenied
+    );
+
+    assert_eq!(
+        reason(
+            start_backchannel(
+                &f,
+                &bank,
+                &[(param::SCOPE, OPENID), (param::LOGIN_HINT, NOBODY_HINT)],
+                now
+            )
+            .await
+        ),
+        Reason::UnknownUser
+    );
+    let without_grant = f
+        .create(async |tx| {
+            tx.clients()
+                .update(Client {
+                    protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+                        grant_types: [GrantType::RefreshToken].into(),
+                        ..bank.oidc().unwrap().clone()
+                    }),
+                    ..bank.clone()
+                })
+                .await
+                .unwrap()
+        })
+        .await;
+    assert_eq!(
+        reason(start_backchannel(&f, &without_grant, &hinted, now).await),
+        Reason::GrantTypeNotAllowed
+    );
+}

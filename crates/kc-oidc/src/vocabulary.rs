@@ -45,6 +45,12 @@ pub mod param {
     pub const REQUESTED_SUBJECT: &str = "requested_subject";
     pub const DEVICE_CODE: &str = "device_code";
     pub const USER_CODE: &str = "user_code";
+    /// The handle of a backchannel authentication request (CIBA section 7.3).
+    pub const AUTH_REQ_ID: &str = "auth_req_id";
+    pub const LOGIN_HINT_TOKEN: &str = "login_hint_token";
+    pub const BINDING_MESSAGE: &str = "binding_message";
+    pub const REQUESTED_EXPIRY: &str = "requested_expiry";
+    pub const CLIENT_NOTIFICATION_TOKEN: &str = "client_notification_token";
     /// The form parameter carrying a logout token to a client's back-channel logout URL.
     pub const LOGOUT_TOKEN: &str = "logout_token";
     /// The alias of the identity provider to sign in with.
@@ -131,6 +137,8 @@ pub mod metadata {
     pub const AUTH_METHOD_CLIENT_SECRET_BASIC: &str = "client_secret_basic";
     pub const AUTH_METHOD_CLIENT_SECRET_POST: &str = "client_secret_post";
     pub const AUTH_METHOD_PRIVATE_KEY_JWT: &str = "private_key_jwt";
+    /// The only backchannel token delivery mode (CIBA section 4).
+    pub const BACKCHANNEL_DELIVERY_POLL: &str = "poll";
 }
 
 /// `token_type` of issued access tokens.
@@ -235,6 +243,8 @@ pub mod single_use {
     pub const PUSHED_REQUEST: &str = "par";
     pub const DEVICE_CODE: &str = "device";
     pub const USER_CODE: &str = "device-user";
+    pub const BACKCHANNEL_REQUEST: &str = "ciba";
+    pub const BACKCHANNEL_CALLBACK: &str = "ciba-callback";
     pub const CLIENT_ASSERTION: &str = "client-assertion";
     pub const DPOP_PROOF: &str = "dpop";
     /// The value key that holds an entry's serialized record.
@@ -287,6 +297,26 @@ pub mod user_code {
 
 /// Random bytes in a device code.
 pub const DEVICE_CODE_BYTES: usize = 32;
+
+/// Client-initiated backchannel authentication (OpenID Connect CIBA Core 1.0).
+pub mod ciba {
+    /// Random bytes in an `auth_req_id`.
+    pub const AUTH_REQ_ID_BYTES: usize = 32;
+    /// Random bytes in the token the authentication device calls back with.
+    pub const CALLBACK_TOKEN_BYTES: usize = 32;
+    /// The longest binding message, in characters.
+    pub const BINDING_MESSAGE_MAX_CHARS: usize = 50;
+    /// Characters a binding message may hold besides ASCII letters and digits.
+    pub const BINDING_MESSAGE_SYMBOLS: [char; 9] = [' ', '-', '.', '_', '+', '/', '!', '?', '#'];
+
+    /// Errors of the failed login events that record a request turned down on the device.
+    pub mod event_error {
+        /// The user did not approve the request.
+        pub const CONSENT_DENIED: &str = "consent_denied";
+        /// The request was cancelled on the device.
+        pub const NOT_ALLOWED: &str = "not_allowed";
+    }
+}
 
 /// Random bytes in a pushed request's `request_uri`.
 pub const PUSHED_REQUEST_BYTES: usize = 32;

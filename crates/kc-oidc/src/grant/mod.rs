@@ -1,4 +1,5 @@
 mod authorization_code;
+pub mod ciba;
 mod client_credentials;
 mod device;
 pub(crate) mod pipeline;
@@ -15,6 +16,7 @@ use kc_model::{Client, GrantType, Realm};
 use kc_storage::TenantTransaction;
 
 pub use self::authorization_code::{AuthorizationCode, AuthorizationCodeGrant};
+pub use self::ciba::CibaGrant;
 pub use self::client_credentials::ClientCredentialsGrant;
 pub use self::device::{
     DeviceAuthorization, DeviceCodeGrant, DeviceStatus, PendingDevice, authorize_device,
@@ -68,7 +70,8 @@ pub struct TokenEndpoint {
 }
 
 impl TokenEndpoint {
-    /// Authorization code, refresh token and client credentials.
+    /// Authorization code, refresh token, client credentials, token exchange, device code and
+    /// CIBA.
     pub fn standard() -> Self {
         Self::default()
             .with_grant(Arc::new(AuthorizationCodeGrant))
@@ -76,6 +79,7 @@ impl TokenEndpoint {
             .with_grant(Arc::new(ClientCredentialsGrant))
             .with_grant(Arc::new(TokenExchangeGrant))
             .with_grant(Arc::new(DeviceCodeGrant))
+            .with_grant(Arc::new(CibaGrant))
     }
 
     #[must_use]

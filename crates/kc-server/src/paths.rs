@@ -48,6 +48,10 @@ pub(crate) mod oidc {
     pub(crate) const AUTH: &str = "/auth";
     pub(crate) const PUSHED_REQUEST: &str = "/ext/par/request";
     pub(crate) const DEVICE_AUTHORIZATION: &str = "/auth/device";
+    /// CIBA: where clients ask for a user's approval, and where the authentication device
+    /// reports it.
+    pub(crate) const BACKCHANNEL_AUTHENTICATION: &str = "/ext/ciba/auth";
+    pub(crate) const BACKCHANNEL_CALLBACK: &str = "/ext/ciba/auth/callback";
     pub(crate) const HEADLESS_START: &str = "/headless/start";
     pub(crate) const HEADLESS_CONTINUE: &str = "/headless/continue";
     pub(crate) const LOGOUT: &str = "/logout";

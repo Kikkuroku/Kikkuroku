@@ -103,7 +103,11 @@ impl OidcSettings {
 
     pub(crate) fn validate(&self, public_client: bool) -> Result<(), ValidationError> {
         let needs_redirect = self.grant_types.contains(&GrantType::AuthorizationCode);
-        let confidential_only = [GrantType::ClientCredentials, GrantType::TokenExchange];
+        let confidential_only = [
+            GrantType::ClientCredentials,
+            GrantType::TokenExchange,
+            GrantType::Ciba,
+        ];
         if public_client
             && confidential_only
                 .iter()
@@ -111,7 +115,7 @@ impl OidcSettings {
         {
             Err(ValidationError::malformed(
                 GRANT_TYPES_FIELD,
-                "public clients cannot use client credentials or token exchange",
+                "public clients cannot use client credentials, token exchange or CIBA",
             ))
         } else if needs_redirect && self.redirect_uris.is_empty() {
             Err(ValidationError::malformed(

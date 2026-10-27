@@ -38,14 +38,14 @@ mod cache {
 }
 
 /// What a request to a realm's protocol endpoints resolves to.
-struct Protocol {
+pub(super) struct Protocol {
     issuer: String,
     keys: std::sync::Arc<KeyRing>,
-    now: Timestamp,
+    pub(super) now: Timestamp,
 }
 
 impl Protocol {
-    async fn load(state: &AppState, request: &RealmRequest) -> Result<Self, ApiError> {
+    pub(super) async fn load(state: &AppState, request: &RealmRequest) -> Result<Self, ApiError> {
         let keys = state
             .oidc()
             .keys
@@ -58,7 +58,7 @@ impl Protocol {
         })
     }
 
-    fn endpoint(&self, path: &str) -> String {
+    pub(super) fn endpoint(&self, path: &str) -> String {
         [self.issuer.as_str(), OIDC, path].concat()
     }
 
@@ -112,7 +112,7 @@ impl Protocol {
 
     /// The client authenticated by the request; assertions may name the issuer, the token
     /// endpoint or the endpoint called as audience.
-    async fn client(
+    pub(super) async fn client(
         &self,
         state: &AppState,
         request: &RealmRequest,
@@ -141,7 +141,7 @@ impl Protocol {
     }
 }
 
-fn form(body: Result<RawForm, RawFormRejection>) -> OAuthResult<Params> {
+pub(super) fn form(body: Result<RawForm, RawFormRejection>) -> OAuthResult<Params> {
     let RawForm(bytes) = body.map_err(|_| Reason::MalformedForm)?;
     Params::parse(url::form_urlencoded::parse(&bytes).into_owned())
 }
@@ -262,6 +262,7 @@ pub(crate) async fn discovery(
         revocation: protocol.endpoint(oidc::REVOKE),
         pushed_authorization_request: protocol.endpoint(oidc::PUSHED_REQUEST),
         device_authorization: protocol.endpoint(oidc::DEVICE_AUTHORIZATION),
+        backchannel_authentication: protocol.endpoint(oidc::BACKCHANNEL_AUTHENTICATION),
         userinfo: protocol.endpoint(oidc::USERINFO),
         jwks: protocol.endpoint(oidc::CERTS),
         end_session: protocol.endpoint(oidc::LOGOUT),
