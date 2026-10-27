@@ -32,6 +32,8 @@ mod defaults {
     pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
     pub(super) const PORT: u16 = 8080;
     pub(super) const MANAGEMENT_PORT: u16 = 9000;
+    pub(super) const SHUTDOWN_DELAY_SECS: u64 = 1;
+    pub(super) const SHUTDOWN_TIMEOUT_SECS: u64 = 10;
     pub(super) const PUBLIC_URL: &str = "http://localhost:8080";
     pub(super) const SYSTEM_TENANT: &str = "system";
     pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
@@ -70,6 +72,7 @@ mod defaults {
 pub struct ServerConfig {
     pub http: HttpConfig,
     pub management: ManagementConfig,
+    pub shutdown: ShutdownConfig,
     pub tenancy: TenancyConfig,
     pub storage: StorageConfig,
     pub cache: Option<CacheConfig>,
@@ -122,6 +125,7 @@ impl Default for ServerConfig {
         Self {
             http: HttpConfig::default(),
             management: ManagementConfig::default(),
+            shutdown: ShutdownConfig::default(),
             tenancy: TenancyConfig::default(),
             storage: StorageConfig::Memory,
             cache: Some(CacheConfig::default()),
@@ -182,6 +186,26 @@ pub struct ManagementConfig {
     pub bind: SocketAddr,
     /// Also serves the health endpoints on the public port.
     pub health_on_public_port: bool,
+}
+
+/// How the server stops on `SIGTERM` or Ctrl-C.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShutdownConfig {
+    /// How long readiness fails while requests are still served, so that load balancers stop
+    /// sending new ones.
+    pub delay_secs: u64,
+    /// How long requests in flight may take to finish once the listeners stop accepting.
+    pub timeout_secs: u64,
+}
+
+impl Default for ShutdownConfig {
+    fn default() -> Self {
+        Self {
+            delay_secs: defaults::SHUTDOWN_DELAY_SECS,
+            timeout_secs: defaults::SHUTDOWN_TIMEOUT_SECS,
+        }
+    }
 }
 
 impl Default for ManagementConfig {

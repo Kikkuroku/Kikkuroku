@@ -419,7 +419,7 @@ are in place.
 
 - [x] Management listener (`management.bind`, default port 9000): health and metrics move
       there; `management.health_on_public_port` keeps health on the public port
-- [ ] Health: liveness, readiness (storage, migrations, key rings), startup; `HealthCheck` trait
+- [x] Health: liveness, readiness (storage, migrations, key rings), startup; `HealthCheck` trait
       for later dependencies (SMTP, LDAP)
 - [x] Metrics (decision 17): HTTP (route template, status class, latency), cache (hits, misses),
       purge runs
@@ -434,7 +434,7 @@ are in place.
 - [ ] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
       enforced by types and tested
 - [ ] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
-- [ ] Graceful shutdown: readiness flips first, configurable drain delay
+- [x] Graceful shutdown: readiness flips first, configurable drain delay
 - [x] `docs/migration/m10-observability.md` (metric names vs Keycloak's)
 - [ ] Event outbox and `EventSink` port: retryable/permanent errors, at-least-once delivery with
       the event id as idempotency key, versioned payload with tenant, realm and admin actor; Kafka

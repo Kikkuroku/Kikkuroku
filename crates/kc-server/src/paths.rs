@@ -1,6 +1,8 @@
 //! Route paths and URL pieces.
 
+pub(crate) const HEALTH: &str = "/health";
 pub(crate) const HEALTH_LIVE: &str = "/health/live";
+pub(crate) const HEALTH_STARTED: &str = "/health/started";
 pub(crate) const HEALTH_READY: &str = "/health/ready";
 pub(crate) const METRICS: &str = "/metrics";
 
