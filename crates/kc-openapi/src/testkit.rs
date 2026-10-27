@@ -1,13 +1,12 @@
-//! Answers checked against an OpenAPI document: every status an operation answers with is
-//! documented, and every body matches its schema. The checker knows the subset of JSON Schema
-//! the documents are generated with.
+//! Answers checked against an OpenAPI document, for the subset of JSON Schema schemars
+//! writes.
 
 use axum::http::{Method, StatusCode};
 use serde_json::{Map, Value};
 
 use crate::vocabulary::{openapi, path as syntax, schema_keyword as keyword};
 
-/// Members of a document the checker reads besides the schema keywords.
+/// Document members besides the schema keywords.
 mod member {
     pub(super) const PATHS: &str = "paths";
     pub(super) const RESPONSES: &str = "responses";
@@ -44,9 +43,8 @@ impl Contract {
         Self { document }
     }
 
-    /// Panics unless `status` and `body`, answering `method` at `path` (relative to the
-    /// document's servers, query allowed), are what the document describes; `empty` says the
-    /// body was empty. Paths the document does not describe are not checked.
+    /// Checks the answer to `method` at `path` (below the servers, query allowed); paths the
+    /// document lacks pass. `empty`: the body was empty.
     ///
     /// # Panics
     ///
@@ -93,7 +91,7 @@ impl Contract {
         );
     }
 
-    /// The operations of the document, as (method, path template, operation).
+    /// The documented operations: method, path template, operation.
     pub fn operations(&self) -> Vec<(Method, &str, &Value)> {
         self.document[member::PATHS]
             .as_object()
@@ -234,8 +232,7 @@ impl Contract {
     }
 }
 
-/// Whether the concrete `path` fits `template`, whose captures match any segment and whose
-/// rest capture matches the rest.
+/// Whether the concrete `path` fits `template`.
 fn matches(template: &str, path: &str) -> bool {
     let mut actual = path.split(syntax::SEPARATOR);
     for expected in template.split(syntax::SEPARATOR) {

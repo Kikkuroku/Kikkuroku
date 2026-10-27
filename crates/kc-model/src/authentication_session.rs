@@ -38,7 +38,7 @@ pub struct AuthenticationSession {
     /// Required actions the user still has to complete in this session.
     pub required_actions: BTreeSet<Alias>,
     pub notes: StringMap,
-    /// Notes the user session the login ends in takes, e.g. from identity provider mappers.
+    /// Notes the user session the login ends in takes.
     #[serde(default)]
     pub user_session_notes: StringMap,
     pub created_at: Timestamp,

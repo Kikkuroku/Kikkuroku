@@ -139,8 +139,7 @@ impl CredentialKind {
         !matches!(self, Self::Password | Self::PasswordHistory)
     }
 
-    /// How credentials of this kind take part in signing in; `None` for kinds nobody signs in
-    /// with.
+    /// `None` for kinds nobody signs in with.
     pub const fn category(self) -> Option<CredentialCategory> {
         match self {
             Self::Password => Some(CredentialCategory::BasicAuthentication),

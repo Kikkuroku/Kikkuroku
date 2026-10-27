@@ -82,8 +82,7 @@ fn sample<'a>(exposition: &'a str, metric: &str, labels: &[&str]) -> Option<&'a 
     samples(exposition, metric, labels).into_iter().next()
 }
 
-/// Every sample of `metric` whose labels contain all of `labels`. The recorder is the
-/// process's, so samples recorded by other tests in this binary show up too.
+/// Every sample of `metric` with all of `labels`, other tests' samples included.
 fn samples<'a>(exposition: &'a str, metric: &str, labels: &[&str]) -> Vec<&'a str> {
     exposition
         .lines()

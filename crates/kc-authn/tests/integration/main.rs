@@ -1,5 +1,3 @@
-//! The crate's integration tests in one binary, so that it is linked once.
-
 mod access;
 mod action_events;
 mod another_way;

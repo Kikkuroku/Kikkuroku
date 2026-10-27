@@ -67,7 +67,7 @@ impl AccountState {
         Self { events, ..self }
     }
 
-    /// The flow steps the realms' flows run, telling which kinds of credentials they check.
+    /// The flow steps the realms' flows run.
     #[must_use]
     pub fn with_authenticators(self, authenticators: Registry) -> Self {
         Self {
@@ -90,7 +90,7 @@ impl AccountState {
         }
     }
 
-    /// The required actions clients may ask users to go through to change their credentials.
+    /// The required actions clients may ask for.
     #[must_use]
     pub fn with_required_actions(self, actions: RequiredActions) -> Self {
         Self {

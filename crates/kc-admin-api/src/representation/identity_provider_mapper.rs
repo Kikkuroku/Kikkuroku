@@ -157,8 +157,7 @@ impl<R, G> IdpMappingRepresentation<R, G> {
         }
     }
 
-    /// What makes the mapping at `at` unusable: a group mapping without conditions, a pattern
-    /// that does not compile, a session note without a name.
+    /// The field errors of an unusable mapping at `at`.
     pub fn refusals(&self, at: &FieldPath) -> Vec<Refused> {
         if let Self::HardcodedSessionNote { note, .. } = self {
             return note

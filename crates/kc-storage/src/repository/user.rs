@@ -146,9 +146,8 @@ pub trait UserRepository: Send + Sync {
     ) -> StorageResult<Vec<User>>;
 }
 
-/// WebAuthn credential ids are unique within a realm (WebAuthn section 7.1 refuses registering
-/// one any user has): creating or updating a credential whose `webauthn_id` another credential
-/// of the realm has fails with `Duplicate`.
+/// WebAuthn credential ids are unique within a realm: creating or updating a credential with a
+/// taken one fails with `Duplicate`.
 #[async_trait]
 pub trait CredentialRepository: Send + Sync {
     async fn create(&self, credential: Credential) -> StorageResult<Credential>;

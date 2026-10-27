@@ -117,8 +117,7 @@ async fn mappers_grant_admin_roles_only_when_the_provider_allows_it() {
     );
 }
 
-/// A plain group, a group whose members get `realm-admin`, and a subgroup of it, each joined
-/// by a mapper.
+/// A plain group, a group conferring `realm-admin` and its subgroup, each joined by a mapper.
 async fn joining_groups(f: &Fixture) -> [GroupId; 3] {
     let realm = f.realm.context();
     let realm_admin = built_in_client_role(f.realm.id, management::CLIENT_ID, role::REALM_ADMIN);

@@ -6,8 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::device::{Device, DeviceDetector};
 
-/// One of the user's sessions: where and with what they signed in, and the applications using
-/// it.
+/// One of the user's sessions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionRepresentation {
@@ -20,7 +19,7 @@ pub struct SessionRepresentation {
     pub expires_at: Timestamp,
     /// The session the request's token belongs to.
     pub current: bool,
-    /// What the browser's user agent says; absent when the session was not started in a browser.
+    /// Absent when the session was not started in a browser.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<Device>,
     pub clients: Vec<SessionClientRepresentation>,
@@ -38,7 +37,6 @@ pub struct SessionClientRepresentation {
 }
 
 impl SessionRepresentation {
-    /// `session` with the parts of `clients` in it.
     pub(crate) fn of(
         session: &UserSession,
         current: bool,

@@ -120,8 +120,7 @@ pub mod event_detail {
 
 /// Keys of required actions' configurations.
 pub mod action_config {
-    /// `configure-recovery-codes`: fewer unused codes than this are running low (Keycloak's
-    /// name).
+    /// `configure-recovery-codes`: fewer unused codes than this are running low.
     pub const WARNING_THRESHOLD: &str = "warning_threshold";
 }
 

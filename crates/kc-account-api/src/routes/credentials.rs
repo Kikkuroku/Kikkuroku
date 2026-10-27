@@ -62,8 +62,7 @@ pub(super) fn routes() -> Api {
         )
 }
 
-/// The kinds the realm's flows check or the user holds, each with the user's credentials of
-/// it; kinds the user neither holds nor can set up are left out.
+/// The kinds the realm's flows check or the user holds.
 async fn list(
     request: AccountRequest<ViewProfile>,
     State(state): State<AccountState>,
@@ -96,8 +95,7 @@ async fn list(
     ))
 }
 
-/// Removes a credential of a kind users may remove. Besides the step-up, the token's session
-/// must have reached the level the client's browser flow checks that kind at.
+/// Requires the session to have reached the level the client's browser flow checks the kind at.
 async fn remove(
     request: AccountRequest<RemoveCredential>,
     State(state): State<AccountState>,
@@ -127,7 +125,6 @@ async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Renames a credential, so that the user can tell two authenticators apart.
 async fn relabel(
     request: AccountRequest<ManageAccount>,
     State(state): State<AccountState>,
@@ -155,8 +152,7 @@ async fn relabel(
     Ok(Json(representation))
 }
 
-/// The user's credential `id`; the password history is part of the password, not a credential
-/// of its own.
+/// The user's credential `id`, the password history excluded.
 async fn find<P>(
     request: &AccountRequest<P>,
     id: CredentialId,
@@ -171,8 +167,7 @@ async fn find<P>(
         .ok_or_else(AccountError::not_found)
 }
 
-/// The level the browser flow of the token's client checks credentials of `kind` at, when a
-/// guarded sub-flow checks them.
+/// The level the client's browser flow checks credentials of `kind` at.
 async fn checked_at<P>(
     request: &AccountRequest<P>,
     state: &AccountState,

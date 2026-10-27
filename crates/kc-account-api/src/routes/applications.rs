@@ -60,8 +60,7 @@ pub(super) fn routes() -> Api {
         )
 }
 
-/// The applications with a part in the user's online or offline sessions or a consent of the
-/// user, by client id; deleted clients are left out.
+/// The applications the user uses or consented to, by client id.
 async fn list(
     request: AccountRequest<ViewProfile>,
 ) -> Result<Json<Vec<ApplicationRepresentation>>, AccountError> {
@@ -101,8 +100,7 @@ async fn list(
     Ok(Json(applications.into_values().collect()))
 }
 
-/// Revokes the user's consent to the application, and with it its offline access: its part of
-/// the user's offline sessions ends, as do offline sessions left without applications.
+/// Revokes the consent and the application's offline access.
 async fn revoke_consent(
     request: AccountRequest<ManageAccount>,
     State(state): State<AccountState>,
@@ -125,9 +123,7 @@ async fn revoke_consent(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Ends the application's part of the user's online and offline sessions, recording a logout
-/// for each; sessions left without applications end. An unknown application is answered the
-/// same way, so that the endpoint tells nothing about which clients exist.
+/// Ends the application's part of the user's sessions; an unknown application answers 204 too.
 async fn revoke_sessions(
     request: AccountRequest<ManageAccount>,
     State(state): State<AccountState>,

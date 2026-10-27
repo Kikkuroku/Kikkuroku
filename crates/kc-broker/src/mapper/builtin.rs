@@ -84,14 +84,13 @@ impl IdpMapper for IdpUsernameTemplate {
     }
 }
 
-/// Patterns match whole values, as Java's `Pattern.matches` does.
+/// Patterns match whole values.
 const PATTERN_START: &str = "^(?:";
 const PATTERN_END: &str = ")$";
 /// Bounds what a configured pattern may compile to.
 const PATTERN_SIZE_LIMIT: usize = 1 << 20;
 
-/// Whether `condition`'s claim, or one of its values, matches; an invalid pattern matches
-/// nothing.
+/// An invalid pattern matches nothing.
 fn holds(condition: &ClaimCondition, identity: &BrokeredIdentity) -> bool {
     let Some(claim) = identity.claim(&condition.claim) else {
         return false;

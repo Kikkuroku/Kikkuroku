@@ -51,9 +51,7 @@ pub(super) fn routes() -> Api {
         )
 }
 
-/// The enabled providers the user is linked to, then, by alias, those they may link to: shown
-/// on the login page or for linking only, not bound to an organization, and none for managed
-/// members of an organization signing in through its providers.
+/// The enabled providers the user is linked to, then those they may link to.
 async fn list(
     request: AccountRequest<ViewProfile>,
     State(state): State<AccountState>,
@@ -109,8 +107,7 @@ async fn list(
     ))
 }
 
-/// Unlinks the account from the provider, unless the user's organization signs them in through
-/// it or the user would be left without a password, a passkey or another link to sign in with.
+/// Refused for the user's organization's provider and for the user's last way to sign in.
 async fn unlink(
     request: AccountRequest<ManageAccount>,
     Ids(path): Ids<ProviderPath>,
@@ -160,7 +157,7 @@ async fn unlink(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The providers of the organizations the user is a managed member of, which sign them in.
+/// The providers of the organizations the user is a managed member of.
 async fn home_providers<P>(
     request: &AccountRequest<P>,
 ) -> Result<BTreeSet<IdentityProviderId>, AccountError> {

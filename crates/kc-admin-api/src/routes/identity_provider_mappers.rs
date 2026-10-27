@@ -99,8 +99,8 @@ async fn find<P>(
         .ok_or_else(AdminError::not_found)
 }
 
-/// Fails unless the mapping is usable, the role it grants and the group it joins exist, and
-/// the actor may hand out what they give.
+/// Fails unless the mapping is usable, its role and group exist and the actor may hand them
+/// out.
 async fn grantable<P: Sync>(
     request: &AdminRequest<P>,
     body: &IdentityProviderMapperRepresentation,

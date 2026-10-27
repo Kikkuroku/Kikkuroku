@@ -71,14 +71,12 @@ pub async fn log_out_user(
 pub struct ClientLoggedOut {
     /// The sessions the client had a part in.
     pub parts: Vec<UserSessionId>,
-    /// The sessions left without clients, which ended too, and the client to tell about each
-    /// part it lost.
+    /// The sessions left without clients, and the client's logout targets.
     pub logged_out: LoggedOut,
 }
 
-/// Ends `client`'s part of the user's sessions in `scope`, e.g. when the user revokes its
-/// access; a session left without clients ends too. The client is to be told after the
-/// transaction committed.
+/// Ends `client`'s part of the user's sessions in `scope`, and the sessions left without
+/// clients; tell the client after the commit.
 pub async fn log_out_client(
     ctx: &EndpointContext<'_>,
     user: UserId,

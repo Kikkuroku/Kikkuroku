@@ -13,7 +13,7 @@ use crate::vocabulary::{CONFIG_LIST_SEPARATOR, action_config, field, note};
 
 /// Codes generated at a time.
 const RECOVERY_CODE_COUNT: usize = 12;
-/// Fewer unused codes than this are running low, unless the action says otherwise.
+/// Fewer unused codes than this are running low.
 pub const DEFAULT_WARNING_THRESHOLD: usize = 4;
 
 /// Shows a new set of recovery codes once and stores their hashes when the user confirms
@@ -23,8 +23,7 @@ pub const DEFAULT_WARNING_THRESHOLD: usize = 4;
 pub struct ConfigureRecoveryCodes;
 
 impl ConfigureRecoveryCodes {
-    /// How few unused codes are running low, as `action`'s `warning_threshold` says; the
-    /// default when it is unset or not a number.
+    /// `action`'s `warning_threshold`, else [`DEFAULT_WARNING_THRESHOLD`].
     pub fn warning_threshold(action: &RequiredAction) -> usize {
         action
             .config

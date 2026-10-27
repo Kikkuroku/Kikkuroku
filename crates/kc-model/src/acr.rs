@@ -51,8 +51,7 @@ impl AcrLevels {
             .map_or_else(|| AcrValue::from(level), |(_, acr)| acr.clone())
     }
 
-    /// The `acr` value to ask for an authentication at `level` or above: the mapped one
-    /// standing for the lowest such level, else the level as a number.
+    /// The `acr` value of the lowest mapped level at or above `level`, else the level itself.
     pub fn reaching(&self, level: AuthenticationLevel) -> AcrValue {
         self.0
             .iter()

@@ -188,8 +188,8 @@ impl<P> AccountRequest<P> {
         Ok(self.tx.rollback().await?)
     }
 
-    /// Fails unless the token's session reached `level` within the realm's reauthentication
-    /// time; the challenge asks for that level, or for the realm's when it is higher.
+    /// Fails with a step-up challenge unless the token's session reached `level` within the
+    /// realm's reauthentication time.
     pub(crate) fn require_level(&self, level: AuthenticationLevel) -> Result<(), AccountError> {
         let realm = &self.realm;
         let max_age = realm.account.reauthentication;
@@ -208,7 +208,7 @@ impl<P> AccountRequest<P> {
         ))
     }
 
-    /// The OpenID endpoints' view of the request's realm, e.g. to end sessions.
+    /// The OpenID endpoints' view of the request's realm.
     pub(crate) fn endpoint<'a>(&'a self, mappers: &'a MapperRegistry) -> EndpointContext<'a> {
         EndpointContext {
             tx: self.tx.as_ref(),

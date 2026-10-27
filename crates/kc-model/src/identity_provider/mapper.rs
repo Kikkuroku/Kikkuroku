@@ -131,8 +131,7 @@ pub enum ValueMatching {
     Pattern,
 }
 
-/// Sets the note `note` of the user session to `value` on every login through the provider,
-/// whatever the sync mode; protocol mappers may put it into tokens.
+/// Sets the user session note `note` to `value` on every login, whatever the sync mode.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IdpHardcodedSessionNote {
     pub note: String,
