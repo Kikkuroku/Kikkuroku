@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use kc_model::realm::{
-    AttributeDefinition, ProfileRole, RealmDefaults, UnmanagedAttributes, UserProfileConfig,
-    Validation,
+    AttributeDefinition, ProfileRole, RealmDefaults, RegistrationPolicies, RegistrationPolicy,
+    UnmanagedAttributes, UserProfileConfig, Validation,
 };
 use kc_model::{
     AcrLevels, AcrValue, AuthenticationLevel, GroupId, Locale, LocalizedTexts, OidcSettings, Realm,
@@ -60,10 +60,15 @@ pub async fn realm_crud_and_cascade(store: &dyn Store) {
                 group_ids: BTreeSet::from([group.id]),
                 ..RealmDefaults::default()
             },
+            client_registration: RegistrationPolicies {
+                anonymous: vec![RegistrationPolicy::ClientDisabled],
+                authenticated: Vec::new(),
+            },
             ..realm
         })
         .await
         .unwrap();
+    assert_eq!(realms.get(f.realm).await.unwrap().as_ref(), Some(&wired));
     let foreign = tx
         .roles()
         .create(Role::realm_role(

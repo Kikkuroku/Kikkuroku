@@ -1,10 +1,33 @@
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ids::ClientId;
-use crate::secret::Secret;
+use crate::secret::{Secret, SecretHash};
 
 /// Between the client's id and the secret of a registration access token.
 const TOKEN_SEPARATOR: char = '.';
+
+/// How a request to the registration endpoint is authorized; each way has its own registration
+/// policies.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RegistrationAuth {
+    /// Without a token.
+    Anonymous,
+    /// With an initial access token.
+    Authenticated,
+}
+
+/// A client's own registration: what manages it and the policies that apply to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientRegistration {
+    /// The hash of the current registration access token's secret.
+    pub token: SecretHash,
+    /// How the client was registered.
+    pub auth: RegistrationAuth,
+}
 
 /// A registration access token (RFC 7592) as a client presents it: `{client id}.{secret}`.
 /// The client keeps only the secret's hash.

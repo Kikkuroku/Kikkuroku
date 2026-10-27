@@ -1,16 +1,22 @@
+use std::collections::BTreeMap;
+use std::net::IpAddr;
 use std::num::NonZeroU32;
 
+use async_trait::async_trait;
 use chrono::Utc;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::generate_secret;
+use kc_model::realm::{
+    AllowedScopes, HostCheck, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
+};
 use kc_model::vocabulary::scope;
 use kc_model::{
-    ClientAuthentication, ClientInitialAccess, ClientInitialAccessId, GrantType,
-    InitialAccessToken, Realm, RealmId, ScopeBinding, Tenant, TenantId,
+    ClientAuthentication, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
+    DomainName, GrantType, InitialAccessToken, Realm, RealmId, RegistrationAuth, ScopeBinding,
+    Tenant, TenantId,
 };
 use kc_oidc::registration::{
-    ClientInformation, ClientMetadata, Registered, admitted, authorized, register, unregister,
-    update,
+    ClientInformation, ClientMetadata, HostResolver, Registered, Registrar,
 };
 use kc_oidc::vocabulary::metadata;
 use kc_oidc::{OAuthResult, Reason};
@@ -20,16 +26,42 @@ use serde_json::json;
 
 const REDIRECT_URI: &str = "https://app.example/callback";
 const FRAGMENT_URI: &str = "https://app.example/callback#section";
+const FOREIGN_URI: &str = "https://elsewhere.example/callback";
 const CLIENT_NAME: &str = "Reports";
 const RENAMED: &str = "Quarterly reports";
 const UNKNOWN: &str = "unknown";
 const IMPLICIT: &str = "token";
+const INTERNAL_SCOPE: &str = "internal";
 const MANAGED_AT: &str = "https://idp.example/realms/main/clients-registrations/openid-connect/";
+const APP_HOST: &str = "app.example";
+const GATEWAY: &str = "gateway.example";
+const TRUSTED_ADDRESS: &str = "192.0.2.1";
+const GATEWAY_ADDRESS: &str = "198.51.100.7";
+const OTHER_ADDRESS: &str = "203.0.113.9";
+
+/// Resolves the gateway's name only.
+struct KnownHosts;
+
+#[async_trait]
+impl HostResolver for KnownHosts {
+    async fn addresses(&self, name: &DomainName) -> Vec<IpAddr> {
+        BTreeMap::from([(GATEWAY, address(GATEWAY_ADDRESS))])
+            .get(name.as_str())
+            .copied()
+            .into_iter()
+            .collect()
+    }
+}
+
+fn address(raw: &str) -> IpAddr {
+    raw.parse().unwrap()
+}
 
 struct Fixture {
     store: MemoryStore,
     tenant: Tenant,
     realm: Realm,
+    sender: Option<IpAddr>,
 }
 
 impl Fixture {
@@ -49,6 +81,24 @@ impl Fixture {
             store,
             tenant,
             realm,
+            sender: None,
+        }
+    }
+
+    fn with_policies(self, client_registration: RegistrationPolicies) -> Self {
+        Self {
+            realm: Realm {
+                client_registration,
+                ..self.realm
+            },
+            ..self
+        }
+    }
+
+    fn sent_from(self, sender: &str) -> Self {
+        Self {
+            sender: Some(address(sender)),
+            ..self
         }
     }
 
@@ -57,6 +107,15 @@ impl Fixture {
         let done = f(tx.as_ref()).await;
         tx.commit().await.unwrap();
         done
+    }
+
+    fn registrar<'a>(&'a self, tx: &'a dyn TenantTransaction) -> Registrar<'a> {
+        Registrar {
+            tx,
+            realm: &self.realm,
+            sender: self.sender,
+            resolver: &KnownHosts,
+        }
     }
 
     /// An initial access token allowing `count` registrations.
@@ -84,8 +143,9 @@ impl Fixture {
     ) -> OAuthResult<Registered> {
         let now = Utc::now();
         self.within(async |tx| {
-            admitted(tx, &self.realm, token, now).await?;
-            register(tx, &self.realm, metadata, now).await
+            let registrar = self.registrar(tx);
+            let auth = registrar.admitted(token, now).await?;
+            registrar.register(auth, metadata, now).await
         })
         .await
     }
@@ -103,10 +163,15 @@ impl Fixture {
         ClientInformation::of(registered, &scopes, MANAGED_AT.to_owned())
     }
 
+    /// `registered` as read with `token`.
     async fn authorized(&self, registered: &Registered, token: &str) -> OAuthResult<Registered> {
         let client_id = registered.client.client_id.as_str();
-        self.within(async |tx| authorized(tx, &self.realm, client_id, token).await)
-            .await
+        self.within(async |tx| {
+            let registrar = self.registrar(tx);
+            let found = registrar.authorized(client_id, token).await?;
+            registrar.read(found).await
+        })
+        .await
     }
 
     async fn update(
@@ -114,9 +179,29 @@ impl Fixture {
         registered: &Registered,
         metadata: ClientMetadata,
     ) -> OAuthResult<Registered> {
-        let client = registered.client.clone();
-        self.within(async |tx| update(tx, &self.realm, client, metadata, Utc::now()).await)
+        let registered = registered.clone();
+        self.within(async |tx| {
+            self.registrar(tx)
+                .update(registered, metadata, Utc::now())
+                .await
+        })
+        .await
+    }
+
+    async fn unregister(&self, registered: &Registered) -> OAuthResult<()> {
+        self.within(async |tx| self.registrar(tx).unregister(registered).await)
             .await
+    }
+
+    async fn scope(&self, name: &str) -> ClientScope {
+        let scope = ClientScope::new(
+            ClientScopeId::generate(),
+            self.realm.context(),
+            name.parse().unwrap(),
+        );
+        self.within(async |tx| tx.client_scopes().create(scope).await)
+            .await
+            .unwrap()
     }
 }
 
@@ -135,10 +220,10 @@ fn refused<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
 #[tokio::test]
 async fn registrations_need_an_initial_access_token() {
     let f = Fixture::new().await;
-    assert_eq!(
+    assert!(matches!(
         refused(f.register(None, web_app()).await),
-        Reason::AnonymousRegistration
-    );
+        Reason::RegistrationRefused(_)
+    ));
     assert_eq!(
         refused(f.register(Some(UNKNOWN), web_app()).await),
         Reason::InvalidInitialAccessToken
@@ -278,9 +363,7 @@ async fn unregistered_clients_are_gone() {
     let registered = f.registered(web_app()).await;
     let token = registered.token.to_string();
     let client = registered.client.clone();
-    f.within(async |tx| unregister(tx, &client).await)
-        .await
-        .unwrap();
+    f.unregister(&registered).await.unwrap();
     let gone = f
         .within(async |tx| tx.clients().get(f.realm.context(), client.id).await)
         .await
@@ -398,4 +481,163 @@ async fn invalid_metadata_is_refused() {
         .unwrap();
     assert!(keyed.secret.is_none());
     assert_eq!(f.information(&keyed).await.jwks, Some(json!({"keys": []})));
+}
+
+fn trusting(hosts: &[&str]) -> RegistrationPolicy {
+    RegistrationPolicy::TrustedHosts(TrustedHosts {
+        hosts: hosts
+            .iter()
+            .map(|host| TrustedHost::parse(host).unwrap())
+            .collect(),
+        checks: [HostCheck::Sender, HostCheck::ClientUris].into(),
+    })
+}
+
+fn anonymous(policies: Vec<RegistrationPolicy>) -> RegistrationPolicies {
+    RegistrationPolicies {
+        anonymous: policies,
+        ..RegistrationPolicies::default()
+    }
+}
+
+fn authenticated(policies: Vec<RegistrationPolicy>) -> RegistrationPolicies {
+    RegistrationPolicies {
+        authenticated: policies,
+        ..RegistrationPolicies::default()
+    }
+}
+
+fn is_refused<T: std::fmt::Debug>(result: OAuthResult<T>) -> bool {
+    matches!(refused(result), Reason::RegistrationRefused(_))
+}
+
+#[tokio::test]
+async fn anonymous_registrations_come_from_trusted_hosts() {
+    let f = Fixture::new().await.sent_from(TRUSTED_ADDRESS);
+    assert!(is_refused(f.register(None, web_app()).await));
+
+    let policies = RegistrationPolicies::default()
+        .anonymous
+        .into_iter()
+        .map(|policy| match policy {
+            RegistrationPolicy::TrustedHosts(_) => trusting(&[TRUSTED_ADDRESS, GATEWAY, APP_HOST]),
+            other => other,
+        })
+        .collect();
+    let f = f.with_policies(anonymous(policies));
+    let registered = f.register(None, web_app()).await.unwrap();
+    let client = &registered.client;
+    assert!(client.consent_required);
+    assert!(!client.full_scope_allowed);
+    assert_eq!(
+        client
+            .registration
+            .as_ref()
+            .map(|registration| registration.auth),
+        Some(RegistrationAuth::Anonymous)
+    );
+    let token = registered.token.to_string();
+    assert!(f.authorized(&registered, &token).await.is_ok());
+
+    let foreign = ClientMetadata {
+        redirect_uris: vec![FOREIGN_URI.to_owned()],
+        ..web_app()
+    };
+    assert!(is_refused(f.register(None, foreign).await));
+
+    let f = f.sent_from(GATEWAY_ADDRESS);
+    assert!(f.register(None, web_app()).await.is_ok());
+    let f = f.sent_from(OTHER_ADDRESS);
+    assert!(is_refused(f.register(None, web_app()).await));
+    assert!(is_refused(f.authorized(&registered, &token).await));
+    assert!(is_refused(f.unregister(&registered).await));
+}
+
+#[tokio::test]
+async fn subdomains_are_trusted_for_client_uris() {
+    let f = Fixture::new()
+        .await
+        .sent_from(TRUSTED_ADDRESS)
+        .with_policies(anonymous(vec![RegistrationPolicy::TrustedHosts(
+            TrustedHosts {
+                hosts: [TrustedHost::parse(&["*.", "example"].concat()).unwrap()].into(),
+                checks: [HostCheck::ClientUris].into(),
+            },
+        )]));
+    assert!(f.register(None, web_app()).await.is_ok());
+    let foreign = ClientMetadata {
+        redirect_uris: vec![REDIRECT_URI.replace(APP_HOST, GATEWAY_ADDRESS)],
+        ..web_app()
+    };
+    assert!(is_refused(f.register(None, foreign).await));
+}
+
+#[tokio::test]
+async fn registrations_stop_at_the_client_limit() {
+    let f = Fixture::new().await;
+    let count = f
+        .within(async |tx| tx.clients().count(f.realm.context()).await)
+        .await
+        .unwrap();
+    let limit = NonZeroU32::new(u32::try_from(count).unwrap() + 1).unwrap();
+    let f = f.with_policies(authenticated(vec![RegistrationPolicy::MaxClients {
+        limit,
+    }]));
+    let registered = f.registered(web_app()).await;
+    let token = f.initial_access(1).await;
+    assert!(is_refused(f.register(Some(&token), web_app()).await));
+    let renamed = ClientMetadata {
+        client_id: Some(registered.client.client_id.to_string()),
+        client_name: Some(RENAMED.to_owned()),
+        ..web_app()
+    };
+    assert!(f.update(&registered, renamed).await.is_ok());
+}
+
+#[tokio::test]
+async fn registered_clients_keep_to_allowed_scopes() {
+    let f = Fixture::new().await;
+    let internal = f.scope(INTERNAL_SCOPE).await;
+    let asking = |scopes: &str| ClientMetadata {
+        scope: Some(scopes.to_owned()),
+        ..web_app()
+    };
+    let token = f.initial_access(1).await;
+    assert!(is_refused(
+        f.register(Some(&token), asking(INTERNAL_SCOPE)).await
+    ));
+    let registered = f.registered(asking(scope::PHONE)).await;
+    let widened = ClientMetadata {
+        client_id: Some(registered.client.client_id.to_string()),
+        ..asking(INTERNAL_SCOPE)
+    };
+    assert!(is_refused(f.update(&registered, widened.clone()).await));
+
+    let f = f.with_policies(authenticated(vec![RegistrationPolicy::AllowedScopes(
+        AllowedScopes {
+            scopes: [internal.name.clone()].into(),
+            realm_defaults: true,
+        },
+    )]));
+    let widened = f.update(&registered, widened).await.unwrap();
+    assert_eq!(
+        widened.client.client_scopes.get(&internal.id),
+        Some(&ScopeBinding::Optional)
+    );
+}
+
+#[tokio::test]
+async fn disabled_registrations_wait_for_an_administrator() {
+    let f = Fixture::new()
+        .await
+        .with_policies(authenticated(vec![RegistrationPolicy::ClientDisabled]));
+    let registered = f.registered(web_app()).await;
+    assert!(!registered.client.enabled);
+    assert_eq!(
+        refused(
+            f.authorized(&registered, &registered.token.to_string())
+                .await
+        ),
+        Reason::InvalidRegistrationToken
+    );
 }

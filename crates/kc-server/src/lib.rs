@@ -10,6 +10,7 @@ mod error;
 pub mod event_payload;
 pub mod extension;
 pub mod health;
+mod hosts;
 mod invitations;
 pub mod jobs;
 mod jwks;

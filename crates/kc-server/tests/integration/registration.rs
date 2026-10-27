@@ -42,6 +42,7 @@ mod member {
 const SEPARATOR: &str = "/";
 const ERROR: &str = "error";
 const INVALID_CLIENT_METADATA: &str = "invalid_client_metadata";
+const INSUFFICIENT_SCOPE: &str = "insufficient_scope";
 
 /// A server whose realm has an initial access token for one registration.
 async fn server() -> (Router, String) {
@@ -135,7 +136,8 @@ async fn clients_register_and_manage_themselves() {
         request(Method::POST, &collection, None, Some(metadata.to_string())),
     )
     .await;
-    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(anonymous.status, StatusCode::FORBIDDEN);
+    assert_eq!(anonymous.body[ERROR], INSUFFICIENT_SCOPE);
 
     let created = send(
         &app,

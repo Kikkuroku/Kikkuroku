@@ -10,10 +10,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use kc_core::Dispatch;
 use kc_model::{Client, EventId, EventKind, LoginEvent, Timestamp};
-use kc_oidc::registration::{
-    ClientInformation, ClientMetadata, Registered, admitted, authorized, register, unregister,
-    update,
-};
+use kc_oidc::registration::{ClientInformation, ClientMetadata, Registered, Registrar};
 use kc_oidc::{OAuthResult, Reason};
 use kc_storage::TenantTransaction;
 
@@ -37,9 +34,9 @@ pub(crate) async fn create(
     let issuer = state.issuer(&request.tenant, &request.realm);
     let result = async {
         let Json(metadata) = body.map_err(|_| malformed())?;
-        let tx = request.tx.as_ref();
-        admitted(tx, &request.realm, bearer(&headers).ok(), now).await?;
-        let registered = register(tx, &request.realm, metadata, now).await?;
+        let registrar = registrar(&state, &request);
+        let auth = registrar.admitted(bearer(&headers).ok(), now).await?;
+        let registered = registrar.register(auth, metadata, now).await?;
         answered(
             &state,
             &request,
@@ -65,7 +62,9 @@ pub(crate) async fn get(
 ) -> Result<Response, ApiError> {
     let issuer = state.issuer(&request.tenant, &request.realm);
     let result = async {
-        let registered = managed(&request, &path, &headers).await?;
+        let registrar = registrar(&state, &request);
+        let registered = managed(&registrar, &path, &headers).await?;
+        let registered = registrar.read(registered).await?;
         let scopes = request
             .tx
             .client_scopes()
@@ -93,9 +92,10 @@ pub(crate) async fn put(
     let now = Utc::now();
     let issuer = state.issuer(&request.tenant, &request.realm);
     let result = async {
-        let Registered { client, .. } = managed(&request, &path, &headers).await?;
+        let registrar = registrar(&state, &request);
+        let registered = managed(&registrar, &path, &headers).await?;
         let Json(metadata) = body.map_err(|_| malformed())?;
-        let registered = update(request.tx.as_ref(), &request.realm, client, metadata, now).await?;
+        let registered = registrar.update(registered, metadata, now).await?;
         answered(
             &state,
             &request,
@@ -121,13 +121,14 @@ pub(crate) async fn delete(
 ) -> Result<Response, ApiError> {
     let now = Utc::now();
     let result = async {
-        let Registered { client, .. } = managed(&request, &path, &headers).await?;
-        unregister(request.tx.as_ref(), &client).await?;
+        let registrar = registrar(&state, &request);
+        let registered = managed(&registrar, &path, &headers).await?;
+        registrar.unregister(&registered).await?;
         recorded(
             &state,
             request.tx.as_ref(),
             &request,
-            &client,
+            &registered.client,
             EventKind::ClientDelete,
             now,
         )
@@ -139,9 +140,18 @@ pub(crate) async fn delete(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+fn registrar<'a>(state: &'a AppState, request: &'a RealmRequest) -> Registrar<'a> {
+    Registrar {
+        tx: request.tx.as_ref(),
+        realm: &request.realm,
+        sender: request.ip_address,
+        resolver: state.oidc().hosts.as_ref(),
+    }
+}
+
 /// The client the path names, when the request carries its registration access token.
 async fn managed(
-    request: &RealmRequest,
+    registrar: &Registrar<'_>,
     path: &BTreeMap<String, String>,
     headers: &HeaderMap,
 ) -> OAuthResult<Registered> {
@@ -149,7 +159,7 @@ async fn managed(
         .get(param::CLIENT)
         .ok_or(Reason::InvalidRegistrationToken)?;
     let token = bearer(headers).map_err(|_| Reason::InvalidRegistrationToken)?;
-    authorized(request.tx.as_ref(), &request.realm, client_id, token).await
+    registrar.authorized(client_id, token).await
 }
 
 /// The information on `registered`, with the event of `kind` recorded.

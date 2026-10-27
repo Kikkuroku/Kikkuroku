@@ -1,21 +1,27 @@
 //! Dynamic client registration (RFC 7591) and its management protocol (RFC 7592).
 
+mod policy;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::net::IpAddr;
 
 use kc_core::{redeem, service_account};
 use kc_crypto::{generate_secret, verify_secret};
+use kc_model::realm::RegistrationPolicy;
 use kc_model::{
-    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScope,
-    ClientScopeId, ClientSecret, GrantType, InitialAccessToken, JwksSource, OidcSettings, REDACTED,
-    Realm, RealmScoped, RegistrationAccessToken, ScopeBinding, Secret, StoredSecret, Timestamp,
-    UserId,
+    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier,
+    ClientRegistration, ClientScope, ClientScopeId, ClientSecret, GrantType, InitialAccessToken,
+    JwksSource, OidcSettings, REDACTED, Realm, RealmScoped, RegistrationAccessToken,
+    RegistrationAuth, ScopeBinding, Secret, StoredSecret, Timestamp, UserId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
+use self::policy::{Action, PolicyRequest};
+pub use self::policy::{HostResolver, NoHostResolution};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::vocabulary::{metadata, registration as refusal};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
@@ -104,111 +110,175 @@ pub struct Registered {
     pub token: RegistrationAccessToken,
 }
 
-/// Lets a registration in: the request has to carry a valid initial access token, of which it
-/// uses up one registration.
-pub async fn admitted(
-    tx: &dyn TenantTransaction,
-    realm: &Realm,
-    bearer: Option<&str>,
-    now: Timestamp,
-) -> OAuthResult<()> {
-    let token = bearer.ok_or(Reason::AnonymousRegistration)?;
-    let token = InitialAccessToken::parse(token).ok_or(Reason::InvalidInitialAccessToken)?;
-    redeem(tx, realm.context(), &token, now)
-        .await?
-        .map(drop)
-        .ok_or_else(|| Reason::InvalidInitialAccessToken.into())
+/// The registration endpoint's work for one request.
+#[derive(Clone, Copy)]
+pub struct Registrar<'a> {
+    pub tx: &'a dyn TenantTransaction,
+    pub realm: &'a Realm,
+    /// The address the request came from.
+    pub sender: Option<IpAddr>,
+    pub resolver: &'a dyn HostResolver,
 }
 
-/// Registers a new client of `realm` with `metadata`: the realm's default client scopes, a
-/// generated client id, a secret when it authenticates with one, and a service account when it
-/// uses the client credentials grant.
-pub async fn register(
-    tx: &dyn TenantTransaction,
-    realm: &Realm,
-    metadata: ClientMetadata,
-    now: Timestamp,
-) -> OAuthResult<Registered> {
-    if metadata.client_id.is_some() {
-        return Err(Reason::InvalidClientMetadata(refusal::CLIENT_ID_ASSIGNED.to_owned()).into());
+impl Registrar<'_> {
+    /// How a registration request with `bearer` is authorized: anonymous without a token, or
+    /// authenticated by a valid initial access token, of which it uses up one registration.
+    pub async fn admitted(
+        &self,
+        bearer: Option<&str>,
+        now: Timestamp,
+    ) -> OAuthResult<RegistrationAuth> {
+        let Some(bearer) = bearer else {
+            return Ok(RegistrationAuth::Anonymous);
+        };
+        let token = InitialAccessToken::parse(bearer).ok_or(Reason::InvalidInitialAccessToken)?;
+        redeem(self.tx, self.realm.context(), &token, now)
+            .await?
+            .map(|_| RegistrationAuth::Authenticated)
+            .ok_or_else(|| Reason::InvalidInitialAccessToken.into())
     }
-    let id = ClientId::generate();
-    let client_id = ClientIdentifier::parse(&id.to_string()).map_err(|_| Reason::Internal)?;
-    let base = realm.defaults.client_scopes.iter().fold(
-        Client::new(id, realm.context(), client_id),
-        |client, (scope, binding)| client.with_scope(*scope, *binding),
-    );
-    let scopes = tx.client_scopes().list(realm.context()).await?;
-    let (client, secret) = metadata.applied(base, &scopes)?;
-    let (client, token) = with_new_token(client)?;
-    let client = tx.clients().create(client).await?;
-    ensure_service_account(tx, realm, &client, now).await?;
-    Ok(Registered {
-        client,
-        secret,
-        token,
-    })
-}
 
-/// The client of `realm` whose `client_id` the request addresses, with `bearer` as its
-/// registration access token.
-pub async fn authorized(
-    tx: &dyn TenantTransaction,
-    realm: &Realm,
-    client_id: &str,
-    bearer: &str,
-) -> OAuthResult<Registered> {
-    let refused = || OAuthError::from(Reason::InvalidRegistrationToken);
-    let token = RegistrationAccessToken::parse(bearer).ok_or_else(refused)?;
-    let client = tx
-        .clients()
-        .get(realm.context(), token.client)
-        .await?
-        .filter(|client| client.client_id == client_id)
-        .filter(|client| {
-            client
-                .registration_token
-                .as_ref()
-                .is_some_and(|hash| verify_secret(hash, token.secret.expose()))
+    /// Registers a new client with `metadata` under the realm's policies for `auth`: the
+    /// realm's default client scopes, a generated client id, a secret when it authenticates
+    /// with one, and a service account when it uses the client credentials grant.
+    pub async fn register(
+        &self,
+        auth: RegistrationAuth,
+        metadata: ClientMetadata,
+        now: Timestamp,
+    ) -> OAuthResult<Registered> {
+        if metadata.client_id.is_some() {
+            return Err(
+                Reason::InvalidClientMetadata(refusal::CLIENT_ID_ASSIGNED.to_owned()).into(),
+            );
+        }
+        let id = ClientId::generate();
+        let client_id = ClientIdentifier::parse(&id.to_string()).map_err(|_| Reason::Internal)?;
+        let base = self.realm.defaults.client_scopes.iter().fold(
+            Client::new(id, self.realm.context(), client_id),
+            |client, (scope, binding)| client.with_scope(*scope, *binding),
+        );
+        let scopes = self.tx.client_scopes().list(self.realm.context()).await?;
+        let (client, secret) = metadata.applied(base, &scopes)?;
+        let policies = self.realm.client_registration.of(auth);
+        policy::check(policies, &self.request(Action::Register(&client))).await?;
+        let (client, token) = with_new_token(policy::registered(policies, client), auth)?;
+        let client = self.tx.clients().create(client).await?;
+        ensure_service_account(self.tx, self.realm, &client, now).await?;
+        Ok(Registered {
+            client,
+            secret,
+            token,
         })
-        .ok_or_else(refused)?;
-    Ok(Registered {
-        client,
-        secret: None,
-        token,
-    })
-}
-
-/// `client` with `metadata` in place of its registered metadata; a client that now
-/// authenticates with a secret it did not have gets a new one.
-pub async fn update(
-    tx: &dyn TenantTransaction,
-    realm: &Realm,
-    client: Client,
-    metadata: ClientMetadata,
-    now: Timestamp,
-) -> OAuthResult<Registered> {
-    if metadata.client_id.as_deref() != Some(client.client_id.as_str()) {
-        return Err(Reason::InvalidClientMetadata(refusal::CLIENT_ID_MISMATCH.to_owned()).into());
     }
-    let scopes = tx.client_scopes().list(realm.context()).await?;
-    let (client, secret) = metadata.applied(client, &scopes)?;
-    let (client, token) = with_new_token(client)?;
-    let client = tx.clients().update(client).await?;
-    ensure_service_account(tx, realm, &client, now).await?;
-    Ok(Registered {
-        client,
-        secret,
-        token,
-    })
+
+    /// The enabled client of the realm whose `client_id` the request addresses, with `bearer`
+    /// as its registration access token.
+    pub async fn authorized(&self, client_id: &str, bearer: &str) -> OAuthResult<Registered> {
+        let refused = || OAuthError::from(Reason::InvalidRegistrationToken);
+        let token = RegistrationAccessToken::parse(bearer).ok_or_else(refused)?;
+        let client = self
+            .tx
+            .clients()
+            .get(self.realm.context(), token.client)
+            .await?
+            .filter(|client| client.enabled && client.client_id == client_id)
+            .filter(|client| {
+                client.registration.as_ref().is_some_and(|registration| {
+                    verify_secret(&registration.token, token.secret.expose())
+                })
+            })
+            .ok_or_else(refused)?;
+        Ok(Registered {
+            client,
+            secret: None,
+            token,
+        })
+    }
+
+    /// `registered` as RFC 7592 reads it, when its policies let the request see it.
+    pub async fn read(&self, registered: Registered) -> OAuthResult<Registered> {
+        let policies = self.policies(&registered.client);
+        policy::check(policies, &self.request(Action::View)).await?;
+        Ok(registered)
+    }
+
+    /// `registered` with `metadata` in place of its registered metadata and a new registration
+    /// access token; a client that now authenticates with a secret it did not have gets a new
+    /// one.
+    pub async fn update(
+        &self,
+        registered: Registered,
+        metadata: ClientMetadata,
+        now: Timestamp,
+    ) -> OAuthResult<Registered> {
+        let before = registered.client;
+        if metadata.client_id.as_deref() != Some(before.client_id.as_str()) {
+            return Err(
+                Reason::InvalidClientMetadata(refusal::CLIENT_ID_MISMATCH.to_owned()).into(),
+            );
+        }
+        let scopes = self.tx.client_scopes().list(self.realm.context()).await?;
+        let (after, secret) = metadata.applied(before.clone(), &scopes)?;
+        let action = Action::Update {
+            before: &before,
+            after: &after,
+        };
+        policy::check(self.policies(&before), &self.request(action)).await?;
+        let auth = registration_auth(&before);
+        let (client, token) = with_new_token(after, auth)?;
+        let client = self.tx.clients().update(client).await?;
+        ensure_service_account(self.tx, self.realm, &client, now).await?;
+        Ok(Registered {
+            client,
+            secret,
+            token,
+        })
+    }
+
+    /// Removes `registered` (RFC 7592 section 2.3), when its policies let the request.
+    pub async fn unregister(&self, registered: &Registered) -> OAuthResult<()> {
+        let client = &registered.client;
+        policy::check(self.policies(client), &self.request(Action::Delete)).await?;
+        self.tx
+            .clients()
+            .delete(client.realm_context(), client.id)
+            .await?;
+        Ok(())
+    }
+
+    fn policies(&self, client: &Client) -> &[RegistrationPolicy] {
+        self.realm.client_registration.of(registration_auth(client))
+    }
+
+    fn request<'b>(&'b self, action: Action<'b>) -> PolicyRequest<'b> {
+        PolicyRequest {
+            tx: self.tx,
+            realm: self.realm,
+            sender: self.sender,
+            resolver: self.resolver,
+            action,
+        }
+    }
 }
 
-/// Removes `client` (RFC 7592 section 2.3).
-pub async fn unregister(tx: &dyn TenantTransaction, client: &Client) -> OAuthResult<()> {
-    tx.clients()
-        .delete(client.realm_context(), client.id)
-        .await?;
-    Ok(())
+impl fmt::Debug for Registrar<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Registrar")
+            .field("realm", &self.realm.name)
+            .field("sender", &self.sender)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How `client` was registered; the endpoint only manages clients that registered themselves.
+fn registration_auth(client: &Client) -> RegistrationAuth {
+    client
+        .registration
+        .as_ref()
+        .map_or(RegistrationAuth::Authenticated, |registration| {
+            registration.auth
+        })
 }
 
 impl ClientInformation {
@@ -463,7 +533,10 @@ const fn auth_method(authentication: &ClientAuthentication) -> &'static str {
     }
 }
 
-fn with_new_token(client: Client) -> OAuthResult<(Client, RegistrationAccessToken)> {
+fn with_new_token(
+    client: Client,
+    auth: RegistrationAuth,
+) -> OAuthResult<(Client, RegistrationAccessToken)> {
     let (secret, hash) = generate_secret()?;
     let token = RegistrationAccessToken {
         client: client.id,
@@ -471,7 +544,7 @@ fn with_new_token(client: Client) -> OAuthResult<(Client, RegistrationAccessToke
     };
     Ok((
         Client {
-            registration_token: Some(hash),
+            registration: Some(ClientRegistration { token: hash, auth }),
             ..client
         },
         token,
