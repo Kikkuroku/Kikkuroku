@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
+use std::fmt;
 
 use data_encoding::BASE64_NOPAD;
-use kc_model::SecretHash;
+use kc_model::{REDACTED, SecretHash};
 
 use crate::encoding::from_base64;
 use crate::error::{CryptoError, CryptoResult};
@@ -12,14 +13,26 @@ const UNSUPPORTED: &str = "not a supported Keycloak password credential";
 
 /// A password credential as Keycloak stores it: the `algorithm`, `hashIterations` and
 /// `additionalParameters` of its credential data, and the base64 `salt` and `value` of its
-/// secret data.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// secret data. `Debug` redacts the secret data.
+#[derive(Clone, PartialEq, Eq)]
 pub struct KeycloakPassword {
     pub algorithm: String,
     pub iterations: u32,
     pub parameters: BTreeMap<String, Vec<String>>,
     pub salt: String,
     pub value: String,
+}
+
+impl fmt::Debug for KeycloakPassword {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("KeycloakPassword")
+            .field("algorithm", &self.algorithm)
+            .field("iterations", &self.iterations)
+            .field("parameters", &self.parameters)
+            .field("salt", &REDACTED)
+            .field("value", &REDACTED)
+            .finish()
+    }
 }
 
 impl KeycloakPassword {
@@ -209,5 +222,20 @@ mod tests {
         ] {
             assert!(refused.to_phc().is_err(), "{refused:?}");
         }
+    }
+
+    #[test]
+    fn debug_redacts_the_secret_data() {
+        const SALT: &str = "c2FsdC1vZi10aGUtcGFzc3dvcmQ";
+        const HASH: &str = "aGFzaC1vZi10aGUtcGFzc3dvcmQ";
+        let password = KeycloakPassword {
+            algorithm: phc::PBKDF2_SHA256.to_owned(),
+            iterations: 27_500,
+            parameters: BTreeMap::new(),
+            salt: SALT.to_owned(),
+            value: HASH.to_owned(),
+        };
+        let shown = format!("{password:?}");
+        assert!(!shown.contains(SALT) && !shown.contains(HASH), "{shown}");
     }
 }

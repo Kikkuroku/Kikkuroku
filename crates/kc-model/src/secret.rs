@@ -6,7 +6,8 @@ use crate::error::ValidationError;
 use crate::validation::{Length, Range, Rule};
 use crate::vocabulary::separator::PHC_FIELD;
 
-const REDACTED: &str = "***";
+/// What `Debug` shows in place of a secret.
+pub const REDACTED: &str = "***";
 const PROVIDED_SECRET: &str = "secret";
 
 /// The fewest characters of a client secret chosen instead of generated.

@@ -431,7 +431,7 @@ are in place.
       export behind the `otel` feature (`telemetry.otlp_endpoint`)
 - [ ] OpenTelemetry tracing: W3C trace context in and out (JWKS fetch, back-channel logout),
       storage spans with tenant/realm attributes, sampling config
-- [ ] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
+- [x] Logs: trace and request ids in JSON logs; redaction of tokens, passwords and codes
       enforced by types and tested
 - [ ] Event sinks: log listener and HTTP webhook listener (signed payloads, retries, after commit)
 - [x] Graceful shutdown: readiness flips first, configurable drain delay

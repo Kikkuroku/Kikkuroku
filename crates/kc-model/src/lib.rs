@@ -100,7 +100,7 @@ pub use realm::Realm;
 pub use required_action::RequiredAction;
 pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
-pub use secret::{MIN_PROVIDED_SECRET_CHARS, ProvidedSecret, Secret, SecretHash};
+pub use secret::{MIN_PROVIDED_SECRET_CHARS, ProvidedSecret, REDACTED, Secret, SecretHash};
 pub use session::{
     BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, PresentedToken,
     RefreshTokenState, SessionKind, SignIn, UserAgent, UserSession,

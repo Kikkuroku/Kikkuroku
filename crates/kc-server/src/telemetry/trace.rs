@@ -14,6 +14,7 @@ use super::TelemetryError;
 use super::names::value;
 #[cfg(feature = "otel")]
 use super::otel;
+use super::request_id::RequestId;
 use crate::config::{LogConfig, LogFormat, TelemetryConfig};
 
 const REQUEST_SPAN: &str = "request";
@@ -26,6 +27,9 @@ pub(crate) mod field {
     pub(crate) const LATENCY_MS: &str = "latency_ms";
     pub(crate) const TENANT: &str = "tenant";
     pub(crate) const REALM: &str = "realm";
+    pub(crate) const REQUEST_ID: &str = "request_id";
+    /// The OpenTelemetry trace id; recorded only when spans are exported.
+    pub(crate) const TRACE_ID: &str = "trace_id";
     /// Read by `tracing-opentelemetry`; recorded only when spans are exported.
     pub(crate) const OTEL_NAME: &str = "otel.name";
     pub(crate) const OTEL_KIND: &str = "otel.kind";
@@ -46,12 +50,16 @@ pub(crate) fn request_span(request: &Request) -> Span {
         { field::LATENCY_MS } = Empty,
         { field::TENANT } = Empty,
         { field::REALM } = Empty,
+        { field::REQUEST_ID } = request.extensions().get::<RequestId>().map(RequestId::as_str),
+        { field::TRACE_ID } = Empty,
         { field::OTEL_NAME } = Empty,
         { field::OTEL_KIND } = Empty,
         { field::OTEL_STATUS } = Empty,
     );
     #[cfg(feature = "otel")]
     otel::name(&span, request.method(), route);
+    #[cfg(feature = "otel")]
+    otel::trace_id(&span);
     span
 }
 

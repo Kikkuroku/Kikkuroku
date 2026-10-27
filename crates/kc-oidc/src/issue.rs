@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt;
 
 use chrono::TimeDelta;
 use kc_crypto::{KeyRing, SigningKey, token_hash};
@@ -6,7 +7,7 @@ use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::claim;
 use kc_model::{
     AccessTokenFormat, AccessTokenProfile, Client, ClientSession, KeyAlgorithm, ProtocolMapper,
-    Realm, Timestamp, TokenTarget,
+    REDACTED, Realm, Timestamp, TokenTarget,
 };
 use serde::Serialize;
 use uuid::Uuid;
@@ -38,15 +39,25 @@ pub struct Issuance<'a> {
     pub registry: &'a MapperRegistry,
 }
 
-/// A signed token with its claims.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A signed token with its claims. `Debug` redacts the token.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Signed<T> {
     pub token: String,
     pub claims: T,
 }
 
-/// The tokens of a successful token response (RFC 6749 section 5.1).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+impl<T: fmt::Debug> fmt::Debug for Signed<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Signed")
+            .field("token", &REDACTED)
+            .field("claims", &self.claims)
+            .finish()
+    }
+}
+
+/// The tokens of a successful token response (RFC 6749 section 5.1). `Debug` redacts the
+/// tokens.
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct TokenResponse {
     pub access_token: String,
     pub token_type: &'static str,
@@ -62,6 +73,22 @@ pub struct TokenResponse {
     /// The type of the issued token, for token exchange (RFC 8693 section 2.2.1).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issued_token_type: Option<&'static str>,
+}
+
+impl fmt::Debug for TokenResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let redacted = |token: Option<&String>| token.map(|_| REDACTED);
+        f.debug_struct("TokenResponse")
+            .field("access_token", &REDACTED)
+            .field("token_type", &self.token_type)
+            .field("expires_in", &self.expires_in)
+            .field("refresh_token", &redacted(self.refresh_token.as_ref()))
+            .field("refresh_expires_in", &self.refresh_expires_in)
+            .field("id_token", &redacted(self.id_token.as_ref()))
+            .field("scope", &self.scope)
+            .field("issued_token_type", &self.issued_token_type)
+            .finish()
+    }
 }
 
 impl Issuer<'_> {
@@ -229,4 +256,39 @@ pub(crate) fn signed<T: TokenClaims>(claims: T, key: &SigningKey) -> OAuthResult
 
 pub(crate) fn new_jti() -> String {
     Uuid::now_v7().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ACCESS: &str = "access-token-value";
+    const REFRESH: &str = "refresh-token-value";
+    const ID: &str = "id-token-value";
+
+    #[test]
+    fn debug_redacts_tokens() {
+        let response = TokenResponse {
+            access_token: ACCESS.to_owned(),
+            token_type: "Bearer",
+            expires_in: 300,
+            refresh_token: Some(REFRESH.to_owned()),
+            refresh_expires_in: Some(1800),
+            id_token: Some(ID.to_owned()),
+            scope: "openid".to_owned(),
+            issued_token_type: None,
+        };
+        let signed = Signed {
+            token: ACCESS.to_owned(),
+            claims: (),
+        };
+        for shown in [format!("{response:?}"), format!("{signed:?}")] {
+            assert!(
+                [ACCESS, REFRESH, ID]
+                    .iter()
+                    .all(|token| !shown.contains(token)),
+                "{shown}"
+            );
+        }
+    }
 }

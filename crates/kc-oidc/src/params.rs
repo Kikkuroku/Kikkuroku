@@ -1,13 +1,57 @@
 use std::collections::BTreeMap;
+use std::fmt;
 
-use kc_model::StringMap;
+use kc_model::{REDACTED, StringMap};
 
 use crate::error::{OAuthResult, Reason};
+use crate::vocabulary::param;
+
+/// Parameters whose values `Debug` shows.
+const SHOWN: [&str; 23] = [
+    param::GRANT_TYPE,
+    param::SCOPE,
+    param::CLIENT_ID,
+    param::CLIENT_ASSERTION_TYPE,
+    param::REDIRECT_URI,
+    param::TOKEN_TYPE_HINT,
+    param::RESPONSE_TYPE,
+    param::RESPONSE_MODE,
+    param::CODE_CHALLENGE_METHOD,
+    param::PROMPT,
+    param::MAX_AGE,
+    param::ACR_VALUES,
+    param::UI_LOCALES,
+    param::ERROR,
+    param::ERROR_DESCRIPTION,
+    param::ISSUER,
+    param::POST_LOGOUT_REDIRECT_URI,
+    param::SUBJECT_TOKEN_TYPE,
+    param::REQUESTED_TOKEN_TYPE,
+    param::AUDIENCE,
+    param::IDP_HINT,
+    param::ACTION,
+    param::LOCALE,
+];
 
 /// Request parameters, each present at most once (RFC 6749 section 3.1). Empty values count
-/// as absent.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// as absent. `Debug` redacts the values of parameters outside [`SHOWN`].
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Params(BTreeMap<String, String>);
+
+impl fmt::Debug for Params {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map()
+            .entries(self.0.iter().map(|(name, value)| {
+                let shown = if SHOWN.contains(&name.as_str()) {
+                    value.as_str()
+                } else {
+                    REDACTED
+                };
+                (name, shown)
+            }))
+            .finish()
+    }
+}
 
 impl From<StringMap> for Params {
     fn from(map: StringMap) -> Self {
@@ -109,5 +153,24 @@ mod tests {
         assert_eq!(params.get(param::SCOPE), Some("a"));
         assert_eq!(params.get(param::CODE), None);
         assert!(params.require(param::CODE).is_err());
+    }
+
+    #[test]
+    fn debug_shows_only_values_that_carry_no_secret() {
+        const CLIENT: &str = "spa";
+        const SECRET: &str = "client-secret-value";
+        const CODE: &str = "authorization-code-value";
+        let params = Params::parse(
+            [
+                (param::CLIENT_ID, CLIENT),
+                (param::CLIENT_SECRET, SECRET),
+                (param::CODE, CODE),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+        .unwrap();
+        let shown = format!("{params:?}");
+        assert!(shown.contains(CLIENT), "{shown}");
+        assert!(!shown.contains(SECRET) && !shown.contains(CODE), "{shown}");
     }
 }

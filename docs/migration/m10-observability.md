@@ -98,6 +98,14 @@ yet. Storage metrics (latency, pool, retries) are still missing.
   endpoint only produces a warning.
 - The `tracing` filter (`log.filter`) also decides which spans are exported.
 
+## Logs
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `log-console-include-trace` (trace and span ids in log lines when tracing is on) | the request span carries `request_id` always and `trace_id` when spans are exported; JSON logs (`log.format = "json"`) show the fields of the current span on every line |
+| no request id | `X-Request-Id`: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener |
+| secrets masked case by case | `Debug` of types holding secrets prints `***`: `Secret`, `SecretHash` (its algorithm only), OAuth request parameters (`Params`: only non-secret parameters such as `client_id`, `scope`, `redirect_uri` show their values), login forms (`Form`: field names only), signed tokens and token responses, the device authorization's codes, the identity cookie and imported Keycloak password hashes. Each has a test |
+
 Not done yet: W3C trace context propagation (incoming `traceparent`, outgoing JWKS fetches and
-back-channel calls), storage spans, sampling configuration, trace and request ids in JSON logs,
-event sinks (log and webhook listeners), admin event metrics, lockout counters.
+back-channel calls), storage spans, sampling configuration, event sinks (log and webhook
+listeners), admin event metrics, lockout counters.
