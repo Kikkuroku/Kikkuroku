@@ -3,14 +3,17 @@
 
 use std::collections::BTreeSet;
 use std::net::IpAddr;
+use std::time::Duration;
 
+use chrono::TimeDelta;
 use kc_model::realm::{
     AccessType, ClientAuthMethod, ClientPolicy, Condition, Executor, PolicyState,
     SignatureAlgorithm, UpdaterContext,
 };
 use kc_model::{
-    AuthorizationRequest, CertificateBinding, Client, ClientAuthentication, ClientScope, GrantType,
-    Realm, RequestObjectRequirement, RoleContainer, RoleName, ScopeName,
+    AuthorizationRequest, CertificateBinding, Client, ClientAuthentication, ClientScope,
+    ClientSecret, GrantType, Realm, RequestObjectRequirement, RoleContainer, RoleName, ScopeName,
+    SecretHash, StoredSecret, Timestamp,
 };
 use kc_storage::{Page, TenantTransaction};
 use url::{Host, Url};
@@ -69,26 +72,35 @@ impl PolicyEvent<'_> {
     }
 }
 
+/// A registration or update as executors set its client up.
+#[derive(Debug, Clone, Copy)]
+pub struct Setup<'a> {
+    pub context: UpdaterContext,
+    pub now: Timestamp,
+    /// A secret executors may give the client in place of its own.
+    pub fresh_secret: &'a SecretHash,
+}
+
 /// `client` set up as the profiles the realm's policies apply to its registration or update
 /// demand, when those profiles let it be stored.
 pub async fn configured(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     client: Client,
-    context: UpdaterContext,
+    setup: Setup<'_>,
 ) -> OAuthResult<Client> {
     let facts = facts(tx, realm, &client).await?;
     let selecting = PolicyEvent::Configure {
         client: &client,
-        context,
+        context: setup.context,
     };
     let executors = executors(realm, &selecting, &facts);
-    let client = executors
-        .iter()
-        .fold(client, |client, executor| rule(executor).configured(client));
+    let client = executors.iter().fold(client, |client, executor| {
+        rule(executor).configured(client, &setup)
+    });
     let event = PolicyEvent::Configure {
         client: &client,
-        context,
+        context: setup.context,
     };
     executors
         .iter()
@@ -248,7 +260,7 @@ fn access_type(client: &Client) -> AccessType {
 
 /// One executor: how it sets clients up, and what it refuses.
 trait PolicyExecutor {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _setup: &Setup<'_>) -> Client {
         client
     }
 
@@ -274,6 +286,15 @@ fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
         Executor::SecureLogout { allow_frontchannel } => {
             Box::new(SecureLogout(*allow_frontchannel))
         }
+        Executor::SecretRotation {
+            lifespan,
+            grace_period,
+            renewal_window,
+        } => Box::new(SecretRotation {
+            lifespan: *lifespan,
+            grace_period: *grace_period,
+            renewal_window: *renewal_window,
+        }),
         Executor::SigningAlgorithms { allowed, default } => Box::new(Algorithms {
             allowed,
             default: *default,
@@ -303,7 +324,7 @@ fn required(holds: bool, reason: &'static str) -> Result<(), &'static str> {
 struct Pkce(bool);
 
 impl PolicyExecutor for Pkce {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         if self.0 {
             with_oidc(client, |settings| kc_model::OidcSettings {
                 require_pkce: true,
@@ -376,7 +397,7 @@ impl PolicyExecutor for SecureRedirects {
 struct Pushed(bool);
 
 impl PolicyExecutor for Pushed {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         if self.0 {
             with_oidc(client, |settings| kc_model::OidcSettings {
                 require_par: true,
@@ -402,7 +423,7 @@ impl PolicyExecutor for Pushed {
 struct Dpop(bool);
 
 impl PolicyExecutor for Dpop {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         if self.0 {
             with_oidc(client, |settings| kc_model::OidcSettings {
                 require_dpop: true,
@@ -428,7 +449,7 @@ impl PolicyExecutor for Dpop {
 struct HolderOfKey(bool);
 
 impl PolicyExecutor for HolderOfKey {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         if self.0 {
             with_oidc(client, |settings| kc_model::OidcSettings {
                 certificate_binding: CertificateBinding::Required,
@@ -458,7 +479,7 @@ impl PolicyExecutor for HolderOfKey {
 struct Objects(bool);
 
 impl PolicyExecutor for Objects {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         if self.0 {
             with_oidc(client, |settings| kc_model::OidcSettings {
                 request_objects: kc_model::RequestObjects {
@@ -490,7 +511,7 @@ impl PolicyExecutor for Objects {
 struct Consent(bool);
 
 impl PolicyExecutor for Consent {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         Client {
             consent_required: client.consent_required || self.0,
             ..client
@@ -512,7 +533,7 @@ impl PolicyExecutor for Consent {
 struct NoFullScope(bool);
 
 impl PolicyExecutor for NoFullScope {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         Client {
             full_scope_allowed: client.full_scope_allowed && !self.0,
             ..client
@@ -545,7 +566,7 @@ struct Algorithms<'a> {
 }
 
 impl PolicyExecutor for Algorithms<'_> {
-    fn configured(&self, client: Client) -> Client {
+    fn configured(&self, client: Client, _: &Setup<'_>) -> Client {
         let Some(default) = self.default else {
             return client;
         };
@@ -605,4 +626,77 @@ impl PolicyExecutor for SecureLogout {
             refusal::FRONTCHANNEL_LOGOUT,
         )
     }
+}
+
+struct SecretRotation {
+    lifespan: Duration,
+    grace_period: Duration,
+    renewal_window: Duration,
+}
+
+impl SecretRotation {
+    /// `secret` with an expiry, or replaced by `setup`'s fresh secret when it has expired or,
+    /// in dynamic client updates, expires within the renewal window. Unchanged when the periods
+    /// overflow timestamps.
+    fn renewed(&self, secret: ClientSecret, setup: &Setup<'_>) -> ClientSecret {
+        let now = setup.now;
+        let renewing = setup.context == UpdaterContext::RegistrationAccessToken;
+        let Some(expiry) = later(now, self.lifespan) else {
+            return secret;
+        };
+        let fresh = StoredSecret {
+            hash: setup.fresh_secret.clone(),
+            expires_at: Some(expiry),
+        };
+        match secret.current.expires_at {
+            None => ClientSecret {
+                current: StoredSecret {
+                    expires_at: Some(expiry),
+                    ..secret.current
+                },
+                ..secret
+            },
+            Some(expires_at) if expires_at <= now => ClientSecret {
+                current: fresh,
+                ..secret
+            },
+            Some(expires_at)
+                if renewing
+                    && earlier(expires_at, self.renewal_window).is_some_and(|at| at <= now) =>
+            {
+                match later(now, self.grace_period) {
+                    Some(grace_until) => secret.rotate(fresh, grace_until),
+                    None => secret,
+                }
+            }
+            Some(_) => secret,
+        }
+    }
+}
+
+impl PolicyExecutor for SecretRotation {
+    fn configured(&self, client: Client, setup: &Setup<'_>) -> Client {
+        match client.authentication.clone() {
+            ClientAuthentication::ClientSecret(secret) => client.with_authentication(
+                ClientAuthentication::ClientSecret(self.renewed(secret, setup)),
+            ),
+            _ => client,
+        }
+    }
+
+    fn check(&self, _: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        Ok(())
+    }
+}
+
+fn later(at: Timestamp, period: Duration) -> Option<Timestamp> {
+    TimeDelta::from_std(period)
+        .ok()
+        .and_then(|period| at.checked_add_signed(period))
+}
+
+fn earlier(at: Timestamp, period: Duration) -> Option<Timestamp> {
+    TimeDelta::from_std(period)
+        .ok()
+        .and_then(|period| at.checked_sub_signed(period))
 }

@@ -259,6 +259,9 @@ pub mod field {
     pub const LIMIT: &str = "limit";
     pub const SCOPES: &str = "scopes";
     pub const PROFILES: &str = "profiles";
+    pub const EXECUTORS: &str = "executors";
+    pub const SECRET_LIFESPAN: &str = "lifespanSeconds";
+    pub const RENEWAL_WINDOW: &str = "renewalWindowSeconds";
     pub const IDENTITY: &str = "identity";
     /// Why a certificate subject is refused.
     pub const SUBJECT_DN_SYNTAX: &str = "not an RFC 4514 distinguished name";

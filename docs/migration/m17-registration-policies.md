@@ -34,8 +34,9 @@
     ignored and not stored.
 - **Responses:** `201` on registration, `200` on read and update, `204` on delete, all with
   `Cache-Control: no-store`. `client_secret` appears only in the response that issued it, with
-  `client_secret_expires_at: 0`: secrets are stored hashed and cannot be shown again (Keycloak
-  returns the secret on every read). `token_endpoint_auth_method` is reported as
+  `client_secret_expires_at` set to its expiry under a secret rotation policy and `0` otherwise:
+  secrets are stored hashed and cannot be shown again (Keycloak returns the secret on every
+  read). `token_endpoint_auth_method` is reported as
   `client_secret_basic` for every secret client.
 - **Registration access tokens:**
   - every registration and update issues a new one and invalidates the previous one;
@@ -45,7 +46,7 @@
     `invalid_token` (401).
 - **Updates (`PUT`)** replace the registered metadata, repeat the `client_id` (else
   `invalid_client_metadata`), and issue a secret only when the client switches to secret
-  authentication. Settings not described by RFC 7591 (roles, mappers, flows) stay as they were.
+  authentication or a secret rotation policy replaces its secret. Settings not described by RFC 7591 (roles, mappers, flows) stay as they were.
 - **Events:** `client_register`, `client_update` and `client_delete` login events. Reads are not
   recorded (Keycloak records `CLIENT_INFO`), nor are refused requests.
 
@@ -203,7 +204,8 @@
 - **Executors:** `pkce`, `client_authenticator`, `secure_redirect_uris` (`https`, loopback `http`
   when allowed), `pushed_requests`, `dpop`, `holder_of_key`, `request_objects`, `consent_required`,
   `full_scope_disabled`, `confidential_client`, `signed_responses` (JARM response modes),
-  `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`. Those with
+  `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`,
+  `secret_rotation`. Those with
   `autoConfigure` set the client up when it is registered or updated; without it they refuse
   clients that are not.
 - **Where they apply:** dynamic registration and management, client creation and updates in the
@@ -216,6 +218,31 @@
   requests, refreshes included, need a TLS client certificate. Keycloak also checks the
   certificate at userinfo, logout and revocation: here userinfo refuses certificate-bound tokens
   without their certificate anyway, and the engine has no logout or revocation events yet.
+- **Secret rotation** (Keycloak's `secret-rotation`):
+  - settings: `lifespanSeconds` (Keycloak's `expiration-period`, default 29 days),
+    `gracePeriodSeconds` (`rotated-expiration-period`, 2 days) and `renewalWindowSeconds`
+    (`remaining-rotation-period`, 10 days); the lifespan is positive and the other two are not
+    longer, as in Keycloak;
+  - registrations and updates, in the admin API and dynamic registration, give a secret
+    without an expiry one `lifespan` from then, and replace an expired secret;
+  - dynamic client updates also replace a secret expiring within the renewal window, and the
+    replaced secret stays valid for the grace period;
+  - a replaced secret is answered once, like any issued secret: `secret` in the admin API,
+    `client_secret` with its `client_secret_expires_at` in dynamic registration;
+  - the admin API's secret rotation (`POST /clients/{id}/secret`) gives the new secret the
+    policy's expiry; the old one stays valid for the request's `gracePeriodSeconds`, where
+    Keycloak takes the policy's grace period;
+  - token requests refuse an expired secret whether or not the policy still applies.
+- **Secret rotation, differences to Keycloak:**
+  - Keycloak also sets the expiry on a client's first authorization or token request under the
+    policy; here only registrations, updates and secret rotations do, so the secret of a client
+    not changed since the policy applies does not expire;
+  - an expired secret is replaced without becoming the grace-period secret (Keycloak keeps it
+    valid for the grace period after replacing it);
+  - an expiry stays with its secret when the policy stops applying (Keycloak removes it on the
+    next update);
+  - Keycloak's endpoints reading and invalidating the rotated secret are not needed: secrets
+    are stored hashed, and a rotation without grace period drops the previous one.
 
 ### Built-in profiles
 
@@ -233,7 +260,8 @@
     RFC 8705 and FAPI 2.0 allow as well, is allowed here too;
   - the FAPI profiles require PAR outright, where Keycloak checks the content of pushed requests
     (`secure-par-content`);
-  - `reject-implicit-grant` and `reject-ropc-grant` are not needed: neither grant exists here;
+  - `reject-implicit-grant` and `reject-ropc-grant` are not needed: neither grant exists here,
+    nor is `secure-response-type`: `code` is the only response type;
   - private-use URI schemes are not allowed as redirect URIs.
 
 ## Mutual TLS (RFC 8705)

@@ -274,6 +274,7 @@ impl ClientAuthenticationDocument {
         match self.clone() {
             Self::Public => ClientAuthenticationRepresentation::Public,
             Self::ClientSecret { secret } => ClientAuthenticationRepresentation::ClientSecret {
+                secret_expires_at: None,
                 previous_secret_expires_at: None,
                 secret: match secret {
                     Some(SecretDocument::Plain(secret)) => Some(secret),

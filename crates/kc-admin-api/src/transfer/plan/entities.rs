@@ -235,8 +235,8 @@ impl Context<'_> {
             representation
                 .apply(base, hash)
                 .map(|applied| match hash {
-                    Some(hash) => applied.client.with_authentication(stored_secret(hash)),
-                    None => applied.client,
+                    Some(hash) => applied.with_authentication(stored_secret(hash)),
+                    None => applied,
                 })
                 .map_err(|errors| within(field, errors))
         });
