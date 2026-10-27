@@ -132,6 +132,7 @@ pub mod token_type_hint {
 pub mod introspection {
     pub const ACTIVE: &str = "active";
     pub const TOKEN_TYPE: &str = "token_type";
+    pub const USERNAME: &str = "username";
 }
 
 /// Values advertised in provider metadata.

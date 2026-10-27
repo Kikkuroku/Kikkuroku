@@ -298,3 +298,9 @@ Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token e
   them at once, on every endpoint that checks tokens (userinfo, introspection, exchange, admin
   API).
 
+## Introspection of lightweight access tokens
+
+Introspection responses of access tokens are rebuilt from the mappers targeting
+`introspection`, so lightweight access tokens are complete there; see the introspection notes
+in `m6-oidc.md`.
+
