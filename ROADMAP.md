@@ -736,7 +736,8 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
 - [x] XML signatures: enveloped sign/verify with RSA-SHA256/512 and ECDSA, SHA-1 rejected,
       signature-wrapping defences (verify exactly the element consumed)
       *(also RSA-PSS and Ed25519; SHA-384 and SHA-512 digests)*
-- [ ] XML encryption of assertions: AES-GCM with RSA-OAEP
+- [x] XML encryption of assertions: AES-GCM with RSA-OAEP *(element encryption and decryption
+      in `kc-xmlsec`; realm encryption keys come with the SAML client model)*
 - [ ] Model: `ClientProtocol::Saml` with typed settings (entity id, ACS/SLO endpoints per
       binding, name ID format, signing and encryption requirements, certificates); typed SAML
       mappers (user field/attribute, roles, groups, hardcoded, organization)

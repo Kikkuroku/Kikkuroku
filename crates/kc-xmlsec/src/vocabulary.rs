@@ -9,6 +9,10 @@ pub const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
 pub const DSIG_NAMESPACE: &str = "http://www.w3.org/2000/09/xmldsig#";
 /// Exclusive canonicalization without comments, also the namespace of `InclusiveNamespaces`.
 pub const EXC_C14N: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
+/// The namespace of XML encryption (XML Encryption Syntax and Processing).
+pub const XENC_NAMESPACE: &str = "http://www.w3.org/2001/04/xmlenc#";
+/// The namespace of XML Encryption 1.1 additions (`MGF`).
+pub const XENC11_NAMESPACE: &str = "http://www.w3.org/2009/xmlenc11#";
 /// The ID attribute SAML elements are signed by (unqualified).
 pub const SAML_ID: &str = "ID";
 
@@ -21,6 +25,22 @@ pub(crate) mod prefix {
     pub(crate) const DSIG: &str = "ds";
     /// Stands for the default namespace in an `InclusiveNamespaces` `PrefixList`.
     pub(crate) const DEFAULT_TOKEN: &str = "#default";
+}
+
+/// Elements and attributes of XML encryption.
+pub(crate) mod xenc {
+    pub(crate) const ENCRYPTED_DATA: &str = "EncryptedData";
+    pub(crate) const ENCRYPTED_KEY: &str = "EncryptedKey";
+    pub(crate) const ENCRYPTION_METHOD: &str = "EncryptionMethod";
+    pub(crate) const CIPHER_DATA: &str = "CipherData";
+    pub(crate) const CIPHER_VALUE: &str = "CipherValue";
+    pub(crate) const MGF: &str = "MGF";
+    pub(crate) const TYPE: &str = "Type";
+    /// `Type` of encrypted data that is an element.
+    pub(crate) const ELEMENT_TYPE: &str = "http://www.w3.org/2001/04/xmlenc#Element";
+    /// Prefixes of the elements this crate writes.
+    pub(crate) const PREFIX: &str = "xenc";
+    pub(crate) const PREFIX_11: &str = "xenc11";
 }
 
 /// Elements and attributes of XML signatures.

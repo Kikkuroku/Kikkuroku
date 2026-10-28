@@ -73,6 +73,11 @@ impl Attribute {
         Self { name, value }
     }
 
+    /// An attribute in no namespace.
+    pub(crate) fn unqualified(local: &str, value: &str) -> Self {
+        Self::new(Name::new(None, None, local.to_owned()), value.to_owned())
+    }
+
     pub fn name(&self) -> &Name {
         &self.name
     }
