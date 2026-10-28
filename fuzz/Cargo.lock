@@ -1166,6 +1166,9 @@ dependencies = [
 name = "kc-xmlsec"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "kc-crypto",
+ "kc-model",
  "quick-xml",
 ]
 

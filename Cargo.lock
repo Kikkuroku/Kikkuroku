@@ -2279,6 +2279,10 @@ dependencies = [
 name = "kc-xmlsec"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "chrono",
+ "kc-crypto",
+ "kc-model",
  "proptest",
  "quick-xml",
 ]

@@ -18,6 +18,13 @@ impl Document {
     pub fn root(&self) -> &Element {
         &self.root
     }
+
+    /// Whether `element` is one of this document's elements (the same one, not an equal one).
+    pub fn holds(&self, element: &Element) -> bool {
+        self.root
+            .descendants()
+            .any(|candidate| std::ptr::eq(candidate, element))
+    }
 }
 
 /// The name of an element or attribute, with the namespace its prefix is bound to.
@@ -152,6 +159,45 @@ impl Element {
             Node::Element(element) => Some(element),
             Node::Text(_) => None,
         })
+    }
+
+    /// This element and every element inside it, in document order.
+    pub fn descendants(&self) -> impl Iterator<Item = &Element> {
+        let mut pending = vec![self];
+        std::iter::from_fn(move || {
+            let next = pending.pop()?;
+            pending.extend(next.child_elements().collect::<Vec<_>>().into_iter().rev());
+            Some(next)
+        })
+    }
+
+    /// This element without its child `removed` (the same one, not an equal one).
+    pub(crate) fn without_child(&self, removed: &Element) -> Element {
+        Self {
+            children: self
+                .children
+                .iter()
+                .filter(
+                    |node| !matches!(node, Node::Element(child) if std::ptr::eq(child, removed)),
+                )
+                .cloned()
+                .collect(),
+            ..self.clone()
+        }
+    }
+
+    /// This element with `child` inserted among its children at `index`.
+    pub(crate) fn with_child_at(&self, index: usize, child: Element) -> Element {
+        let index = index.min(self.children.len());
+        Self {
+            children: self.children[..index]
+                .iter()
+                .cloned()
+                .chain([Node::Element(child)])
+                .chain(self.children[index..].iter().cloned())
+                .collect(),
+            ..self.clone()
+        }
     }
 
     /// The text directly inside this element, without that of child elements.
