@@ -1,12 +1,12 @@
 use chrono::Utc;
-use kc_crypto::{SigningKey, base64, generate_key};
+use kc_crypto::{KeyRing, SigningKey, base64, generate_key};
 use kc_model::{
     AssertionCipher, AssertionEncryption, KeyAlgorithm, NameIdFormat, NameIdPolicy, RealmId,
     RealmKeyId, RequestSigning, SamlEndpoints, SignedParts, TenantContext, TenantId,
     X509Certificate,
 };
-use kc_saml::{SamlErrorKind, ServiceProvider};
-use kc_xmlsec::{Limits, parse};
+use kc_saml::{RealmServiceProvider, SamlErrorKind, ServiceProvider};
+use kc_xmlsec::{Limits, parse, serialize};
 use url::Url;
 
 const MD: &str = "urn:oasis:names:tc:SAML:2.0:metadata";
@@ -276,4 +276,72 @@ fn metadata_the_realm_cannot_serve_is_refused() {
     for (xml, kind) in cases {
         assert_eq!(read(&xml).map(|_| ()), Err(kind), "{xml}");
     }
+}
+
+#[test]
+fn the_realms_service_provider_metadata_imports_as_a_provider() {
+    let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+    let stored = generate_key(
+        RealmKeyId::generate(),
+        realm,
+        KeyAlgorithm::Rs256,
+        Utc::now(),
+    )
+    .unwrap();
+    let keys = KeyRing::load(&[stored]).unwrap();
+    let endpoint = "https://auth.example/realms/main/broker/corp/endpoint";
+    let described = |signs_requests, wants_signed_assertions, name_id| {
+        let sp = RealmServiceProvider {
+            entity_id: "https://auth.example/realms/main",
+            endpoint,
+            keys: &keys,
+            signs_requests,
+            wants_signed_assertions,
+            name_id,
+        };
+        read(&serialize(&sp.descriptor())).unwrap()
+    };
+
+    let strict = described(true, true, Some(NameIdFormat::Persistent));
+    assert_eq!(
+        strict.entity_id.as_str(),
+        "https://auth.example/realms/main"
+    );
+    let settings = strict.settings;
+    assert_eq!(
+        settings.assertion_consumers,
+        SamlEndpoints {
+            post: Some(url(endpoint)),
+            redirect: None,
+        }
+    );
+    assert_eq!(
+        settings.logout,
+        SamlEndpoints {
+            post: Some(url(endpoint)),
+            redirect: Some(url(endpoint)),
+        }
+    );
+    assert_eq!(
+        settings.name_id,
+        NameIdPolicy::Requested {
+            default: NameIdFormat::Persistent
+        }
+    );
+    assert_eq!(settings.signed, SignedParts::ResponseAndAssertions);
+    let certificate = keys
+        .signer(KeyAlgorithm::Rs256)
+        .and_then(|key| key.certificate())
+        .map(|certificate| X509Certificate::new(base64(certificate.der())))
+        .unwrap();
+    assert_eq!(
+        settings.requests,
+        RequestSigning::Required {
+            certificates: vec![certificate]
+        }
+    );
+
+    let lenient = described(false, false, None).settings;
+    assert_eq!(lenient.requests, RequestSigning::Optional);
+    assert_eq!(lenient.signed, SignedParts::default());
 }

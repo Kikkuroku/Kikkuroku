@@ -33,6 +33,7 @@ pub(crate) mod md {
     pub(crate) const BINDING: &str = "Binding";
     pub(crate) const LOCATION: &str = "Location";
     pub(crate) const IS_DEFAULT: &str = "isDefault";
+    pub(crate) const INDEX: &str = "index";
     pub(crate) const ALGORITHM: &str = "Algorithm";
     /// `use` of keys that sign.
     pub(crate) const SIGNING: &str = "signing";
@@ -42,6 +43,8 @@ pub(crate) mod md {
 
 /// `xs:boolean` true as this crate writes it.
 pub(crate) const WRITTEN_TRUE: &str = "true";
+/// `xs:boolean` false as this crate writes it.
+pub(crate) const WRITTEN_FALSE: &str = "false";
 
 /// The lexical forms of `xs:boolean` true (XML Schema Part 2 section 3.2.2).
 pub(crate) const TRUE: [&str; 2] = ["true", "1"];

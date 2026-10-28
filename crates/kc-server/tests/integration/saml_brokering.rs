@@ -20,11 +20,11 @@ use kc_model::{
     SignedRequests, Tenant, TenantId, TokenTarget, User, UserField, UserId, X509Certificate,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
-use kc_saml::{Received, SamlMessage};
+use kc_saml::{Received, SamlMessage, ServiceProvider};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use kc_storage::{Store, TenantTransaction};
-use kc_xmlsec::Limits;
+use kc_xmlsec::{Limits, parse};
 use miniz_oxide::deflate::compress_to_vec;
 use tower::ServiceExt;
 use url::Url;
@@ -54,6 +54,7 @@ const SAML_REQUEST: &str = "SAMLRequest";
 const PROTOCOL_NS: &str = "urn:oasis:names:tc:SAML:2.0:protocol";
 const ASSERTION_NS: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
 const DEFLATE_LEVEL: u8 = 6;
+const DESCRIPTOR: &str = "/descriptor";
 /// The attributes the provider's assertions carry, and the profile fields they fill.
 const PROFILE: [(&str, UserField, &str); 3] = [
     ("mail", UserField::Email, "email"),
@@ -621,4 +622,37 @@ async fn unsigned_logout_requests_of_providers_are_refused() {
     let still = authorized(&app, &[], &main).await;
     assert_eq!(still.status, StatusCode::FOUND, "{}", still.body);
     assert!(still.location.unwrap().as_str().starts_with(REDIRECT_URI));
+}
+
+#[tokio::test]
+async fn the_realm_describes_itself_to_its_providers() {
+    let app = server().await;
+    let described = get(
+        &app,
+        &Url::parse(&[ORIGIN, &endpoint(), DESCRIPTOR].concat()).unwrap(),
+        &[],
+    )
+    .await;
+    assert_eq!(described.status, StatusCode::OK, "{}", described.body);
+    let metadata = parse(described.body.as_bytes(), &Limits::default()).unwrap();
+    let provider = ServiceProvider::from_metadata(&metadata).unwrap();
+    assert_eq!(provider.entity_id.as_str(), [ORIGIN, MAIN].concat());
+    let endpoint = Url::parse(&[ORIGIN, &endpoint()].concat()).unwrap();
+    assert_eq!(
+        provider.settings.assertion_consumers.post.as_ref(),
+        Some(&endpoint)
+    );
+    assert_eq!(provider.settings.logout.redirect.as_ref(), Some(&endpoint));
+    assert!(matches!(
+        provider.settings.requests,
+        RequestSigning::Required { .. }
+    ));
+
+    let unknown = get(
+        &app,
+        &Url::parse(&[ORIGIN, MAIN, "/broker/nobody/endpoint", DESCRIPTOR].concat()).unwrap(),
+        &[],
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
 }

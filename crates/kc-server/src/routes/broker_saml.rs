@@ -1,20 +1,60 @@
+use std::collections::BTreeMap;
+
+use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use axum::response::Response;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::{IntoResponse, Response};
 use kc_authn::Message;
-use kc_broker::endpoint_url;
+use kc_broker::{SamlConnector, endpoint_url};
 use kc_login::{Login, Logout};
 use kc_model::{Alias, SamlBinding};
 use kc_oidc::Params;
 use kc_oidc::authorize::AuthorizationResponse;
-use kc_saml::vocabulary::parameter;
+use kc_saml::vocabulary::{METADATA_MEDIA_TYPE, parameter};
 use kc_saml::{Received, SamlMessage, SamlResult};
+use kc_xmlsec::serialize;
 
 use super::login::{Site, respond};
 use super::logout::finish;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths;
+use crate::paths::{self, param as path_param};
 use crate::state::AppState;
+
+/// The realm's metadata as the service provider of the enabled SAML provider the path's alias
+/// names; not found for other providers.
+pub(crate) async fn descriptor(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+) -> Result<Response, ApiError> {
+    let alias = path
+        .get(path_param::ALIAS)
+        .and_then(|alias| Alias::parse(alias).ok())
+        .ok_or_else(ApiError::not_found)?;
+    let provider = request
+        .tx
+        .identity_providers()
+        .get_by_alias(request.realm.context(), &alias)
+        .await?
+        .filter(|provider| provider.enabled && provider.config.saml().is_some())
+        .ok_or_else(ApiError::not_found)?;
+    let keys = state
+        .oidc()
+        .keys
+        .key_ring(request.tx.as_ref(), request.realm.context())
+        .await?;
+    let issuer = state.issuer(&request.tenant, &request.realm);
+    let descriptor = SamlConnector::descriptor(&provider, &issuer, &keys).map_err(|err| {
+        tracing::error!(error = %err, "service provider metadata not built");
+        ApiError::internal()
+    })?;
+    Ok((
+        [(CONTENT_TYPE, METADATA_MEDIA_TYPE)],
+        serialize(&descriptor),
+    )
+        .into_response())
+}
 
 /// Whether the parameters `pairs` carry a SAML message.
 pub(super) fn carries_message(pairs: &[(String, String)]) -> bool {

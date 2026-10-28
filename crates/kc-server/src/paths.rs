@@ -67,7 +67,8 @@ pub(crate) const SAML: &str = "/protocol/saml";
 
 /// Relative to [`SAML`].
 pub(crate) mod saml {
-    /// The realm's identity provider metadata.
+    /// The realm's identity provider metadata; after a broker endpoint, its service provider
+    /// metadata for the provider.
     pub(crate) const DESCRIPTOR: &str = "/descriptor";
     /// Below it, by [`super::CLIENT_SEGMENT`], the IdP-initiated logins of providers.
     pub(crate) const CLIENTS: &str = "/clients";

@@ -760,7 +760,8 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       `InResponseTo` single use), attribute mappers, SLO with the IdP
       *(provider configuration: `IdentityProviderConfig::Saml`, admin API, storage; attributes
       are claims for the generic claim mappers; SLO both ways over front-channel bindings;
-      encrypted assertions from providers and the realm's SP metadata not yet)*
+      SP metadata at `…/broker/{alias}/endpoint/descriptor`; encrypted assertions from
+      providers not yet)*
 - [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
 - [ ] `docs/migration/m19-saml.md`
