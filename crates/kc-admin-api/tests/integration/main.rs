@@ -25,6 +25,7 @@ mod realm;
 mod realm_settings;
 mod realms;
 mod roles;
+mod saml_metadata;
 mod server_info;
 mod sessions;
 mod subgroup_attributes;

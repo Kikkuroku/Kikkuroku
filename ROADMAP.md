@@ -744,8 +744,9 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       mappers (user field/attribute, roles, groups, hardcoded, organization)
       *(also session notes; mappers are `Mapping::SamlAttribute` with the `SamlAssertion`
       target)*
-- [ ] IdP metadata endpoint; SP metadata import into client settings (admin API)
-      *(IdP metadata at `/protocol/saml/descriptor` done)*
+- [x] IdP metadata endpoint; SP metadata import into client settings (admin API)
+      *(`/protocol/saml/descriptor`; `POST …/clients/saml-metadata` describes the client without
+      storing it)*
 - [ ] Web Browser SSO: AuthnRequest over HTTP-Redirect and HTTP-POST, signed responses and
       assertions, name ID formats (persistent pairwise, transient, e-mail, username),
       `RelayState`, `ForceAuthn`/`IsPassive` ↔ `prompt`, `RequestedAuthnContext` ↔ levels

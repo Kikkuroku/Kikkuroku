@@ -11,15 +11,16 @@ use kc_model::{
     StoredSecret, UserId,
 };
 use kc_oidc::client_policy::{self, Setup};
+use kc_saml::ServiceProvider;
 use kc_storage::ClientQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
-use crate::api::{Api, Doc, get, post};
+use crate::api::{Api, Doc, SAML_METADATA, get, post};
 use crate::auth::bearer::management_client_id;
 use crate::error::AdminError;
-use crate::extract::{Body, Ids, Params};
+use crate::extract::{Body, Ids, Params, Xml};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
     ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
@@ -57,6 +58,10 @@ pub(super) fn routes() -> Api {
                 .post(create, Doc::new("Create a client; a generated secret is answered once").body::<ClientRepresentation>().created::<ClientResponse>()),
         )
         .route(
+            &realm_route(&[segment::CLIENTS, segment::SAML_METADATA]),
+            post(describe, Doc::new("Describe a SAML service provider as a client from its metadata, without creating it").body_in::<String>(SAML_METADATA).ok::<ClientRepresentation>()),
+        )
+        .route(
             &realm_route(&[segment::CLIENTS, capture::CLIENT]),
             get(read, Doc::new("Read a client").ok::<ClientRepresentation>().versioned())
                 .put(update, Doc::new("Update a client; a generated secret is answered once").body::<ClientRepresentation>().ok::<ClientResponse>().versioned())
@@ -70,6 +75,24 @@ pub(super) fn routes() -> Api {
             &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::SERVICE_ACCOUNT_USER]),
             get(service_account_user, Doc::new("Read the client's service account").ok::<UserRepresentation>()),
         )
+}
+
+/// The client the metadata describes, ready to create (`clientScopes` unset: the realm's
+/// defaults); refused as an invalid request when the realm cannot serve the provider.
+async fn describe(
+    request: AdminRequest<ManageClients>,
+    Xml(metadata): Xml,
+) -> Result<Json<ClientRepresentation>, AdminError> {
+    let provider = ServiceProvider::from_metadata(&metadata)
+        .map_err(|err| AdminError::invalid_request(err.to_string()))?;
+    let client = Client::new(ClientId::generate(), request.context(), provider.entity_id)
+        .with_saml(provider.settings);
+    request.close().await?;
+    Ok(Json(ClientRepresentation {
+        id: None,
+        client_scopes: None,
+        ..ClientRepresentation::from(&client)
+    }))
 }
 
 /// The user acting for the client in the client credentials grant; not found while the client

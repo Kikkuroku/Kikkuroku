@@ -7,6 +7,7 @@ pub mod segment {
     pub const REALMS: &str = "realms";
     pub const SETTINGS: &str = "settings";
     pub const CLIENTS: &str = "clients";
+    pub const SAML_METADATA: &str = "saml-metadata";
     pub const SECRET: &str = "secret";
     pub const CLIENT_SCOPES: &str = "client-scopes";
     pub const PROTOCOL_MAPPERS: &str = "protocol-mappers";
@@ -623,6 +624,9 @@ pub mod media_type {
     pub const FULL_QUALITY: f32 = 1.0;
     /// RFC 9457.
     pub const PROBLEM_JSON: &str = "application/problem+json";
+    pub const SAML_METADATA: &str = kc_saml::vocabulary::METADATA_MEDIA_TYPE;
+    /// Generic XML, also taken for SAML metadata.
+    pub const XML: [&str; 2] = ["application/xml", "text/xml"];
     /// Before the parameters of a media type, e.g. `; charset=utf-8`.
     pub const PARAMETERS: char = ';';
 }
