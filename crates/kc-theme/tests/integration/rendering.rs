@@ -7,7 +7,7 @@ use kc_model::realm::{InputKind, WebAuthnPolicy};
 use kc_model::{
     CredentialId, FlowStepId, Locale, Realm, RealmId, Secret, StringMap, TenantContext, TenantId,
 };
-use kc_theme::{Audience, Links, PageRenderer, Theme, View, WEBAUTHN_SCRIPT};
+use kc_theme::{Audience, Links, Next, PageRenderer, Theme, View, WEBAUTHN_SCRIPT};
 use url::Url;
 
 const ACTION: &str = "/t/acme/realms/main/login-actions/authenticate?session=1";
@@ -148,7 +148,7 @@ fn frontchannel_logout_loads_every_client_then_continues() {
     let html = render(
         View::FrontchannelLogout {
             urls: &urls,
-            redirect: Some(&redirect),
+            next: Some(Next::Redirect(&redirect)),
         },
         "en",
         &StringMap::new(),
@@ -161,10 +161,30 @@ fn frontchannel_logout_loads_every_client_then_continues() {
         kc_theme::FRONTCHANNEL_LOGOUT_SCRIPT
     )));
 
+    let fields = [("SAMLResponse".to_owned(), "PHA+".to_owned())];
+    let posting = render(
+        View::FrontchannelLogout {
+            urls: &urls,
+            next: Some(Next::Post {
+                action: &redirect,
+                fields: &fields,
+            }),
+        },
+        "en",
+        &StringMap::new(),
+    );
+    assert!(posting.contains(r#"<form method="post" action="https://web.example/bye?state=s">"#));
+    assert!(posting.contains(r#"<input type="hidden" name="SAMLResponse" value="PHA+">"#));
+    assert!(!posting.contains(r#"id="next""#));
+    assert!(posting.contains(&format!(
+        "{NONCED_SCRIPT}{}</script>",
+        kc_theme::FRONTCHANNEL_LOGOUT_FORM_SCRIPT
+    )));
+
     let done = render(
         View::FrontchannelLogout {
             urls: &urls,
-            redirect: None,
+            next: None,
         },
         "en",
         &StringMap::new(),

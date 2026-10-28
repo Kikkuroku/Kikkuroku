@@ -8,7 +8,7 @@ use miniz_oxide::inflate::decompress_to_vec_with_limit;
 use percent_encoding::percent_decode_str;
 
 use crate::error::{SamlError, SamlResult};
-use crate::vocabulary::{parameter, query};
+use crate::vocabulary::{PROTOCOL_NAMESPACE, parameter, query, samlp};
 
 /// What a binding carries, named by the parameter carrying it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -28,6 +28,14 @@ impl MessageKind {
             Self::Response => parameter::SAML_RESPONSE,
         }
     }
+}
+
+/// The protocol messages the realm takes at its SAML endpoint, by their document element.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SamlMessage {
+    AuthnRequest,
+    LogoutRequest,
+    LogoutResponse,
 }
 
 /// A SAML message received over a binding, its signature not yet checked.
@@ -130,6 +138,31 @@ impl Received {
 
     pub fn kind(&self) -> MessageKind {
         self.kind
+    }
+
+    /// Which message this is, when it is one the realm takes.
+    pub fn message(&self) -> Option<SamlMessage> {
+        let root = self.document.root().name();
+        [
+            (
+                MessageKind::Request,
+                samlp::AUTHN_REQUEST,
+                SamlMessage::AuthnRequest,
+            ),
+            (
+                MessageKind::Request,
+                samlp::LOGOUT_REQUEST,
+                SamlMessage::LogoutRequest,
+            ),
+            (
+                MessageKind::Response,
+                samlp::LOGOUT_RESPONSE,
+                SamlMessage::LogoutResponse,
+            ),
+        ]
+        .into_iter()
+        .find(|(kind, local, _)| *kind == self.kind && root.is(Some(PROTOCOL_NAMESPACE), local))
+        .map(|(_, _, message)| message)
     }
 
     pub fn binding(&self) -> SamlBinding {

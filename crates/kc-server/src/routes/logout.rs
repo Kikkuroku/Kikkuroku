@@ -11,10 +11,11 @@ use kc_core::Dispatch;
 use kc_login::vocabulary::field;
 use kc_login::{Logout, LogoutOutcome, saml};
 use kc_model::{Alias, Realm};
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::logout::{BackchannelReport, LoggedOut, notify_backchannel};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
-use kc_theme::View;
+use kc_theme::{Next, View};
 use tracing::Instrument;
 use url::{Url, form_urlencoded};
 
@@ -144,7 +145,7 @@ pub(crate) async fn confirm(
 }
 
 /// Commits the logout, then tells the clients and answers the browser.
-async fn finish(
+pub(super) async fn finish(
     state: AppState,
     site: Site,
     request: RealmRequest,
@@ -204,26 +205,27 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
                 },
             )
         }
-        LogoutOutcome::LoggedOut {
-            logged_out,
-            redirect: location,
-        } => {
+        LogoutOutcome::LoggedOut { logged_out, then } => {
             let issuer = site.issuer();
             let urls: Vec<Url> = logged_out
                 .frontchannel_urls(issuer.url)
                 .into_iter()
                 .chain(saml::logout_urls(&issuer, site.realm(), logged_out))
                 .collect();
-            let response = match (urls.is_empty(), &location) {
-                (false, _) => page(
+            let next = then.as_ref().map(|then| match then {
+                AuthorizationResponse::Redirect(location) => Next::Redirect(location),
+                AuthorizationResponse::FormPost { action, fields } => Next::Post { action, fields },
+            });
+            let response = match (urls.is_empty(), next) {
+                (false, next) => page(
                     StatusCode::OK,
-                    View::FrontchannelLogout {
-                        urls: &urls,
-                        redirect: location.as_ref(),
-                    },
+                    View::FrontchannelLogout { urls: &urls, next },
                 ),
-                (true, Some(location)) => {
+                (true, Some(Next::Redirect(location))) => {
                     with_headers(redirect(location), page_headers(site.realm()))
+                }
+                (true, Some(Next::Post { action, fields })) => {
+                    page(StatusCode::OK, View::FormPost { action, fields })
                 }
                 (true, None) => page(StatusCode::OK, View::LoggedOut),
             };

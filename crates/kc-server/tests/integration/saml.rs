@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
@@ -137,6 +137,7 @@ async fn setup() -> Setup {
 struct Answer {
     status: StatusCode,
     cookies: Vec<String>,
+    location: Option<String>,
     body: String,
 }
 
@@ -151,10 +152,16 @@ async fn send(app: &Router, request: Request<Body>) -> Answer {
         .filter_map(|value| value.split(';').next())
         .map(str::to_owned)
         .collect();
+    let location = response
+        .headers()
+        .get(LOCATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     Answer {
         status,
         cookies,
+        location,
         body: String::from_utf8_lossy(&bytes).into_owned(),
     }
 }
@@ -479,6 +486,89 @@ async fn logouts_tell_saml_providers_through_the_browser() {
     assert_eq!(request.name_id, "jane");
     assert_eq!(request.session_indexes, [session_index]);
     assert_eq!(request.destination.as_deref(), Some(SLO));
+}
+
+/// A logout request of the provider for `name_id`'s session `index`, over HTTP-Redirect.
+async fn logout_requested(app: &Router, name_id: &str, index: &str, cookies: &str) -> Answer {
+    let xml = format!(
+        "<samlp:LogoutRequest xmlns:samlp=\"{PROTOCOL}\" xmlns:saml=\"{ASSERTION}\" \
+         ID=\"_logout\" Version=\"2.0\" IssueInstant=\"2026-10-28T12:00:00Z\">\
+         <saml:Issuer>{ENTITY}</saml:Issuer><saml:NameID>{name_id}</saml:NameID>\
+         <samlp:SessionIndex>{index}</samlp:SessionIndex></samlp:LogoutRequest>"
+    );
+    let message = base64(&compress_to_vec(xml.as_bytes(), DEFLATE_LEVEL));
+    let query = encoded(&[("SAMLRequest", &message), ("RelayState", "back")]);
+    send(
+        app,
+        Request::get(format!("{ENDPOINT}?{query}"))
+            .header(COOKIE, cookies)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn providers_log_their_users_out() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let page = redirected(app, &request("_login", ""), &[]).await;
+    let answer = signed_in(app, &page).await;
+    let (received, _) = posted(&answer, &setup.keys);
+    let index = child(
+        child(received.document().root(), ASSERTION, "Assertion"),
+        ASSERTION,
+        "AuthnStatement",
+    )
+    .attribute(None, "SessionIndex")
+    .unwrap()
+    .to_owned();
+    let jar: Vec<String> = page
+        .cookies
+        .iter()
+        .chain(&answer.cookies)
+        .cloned()
+        .collect();
+
+    let foreign = logout_requested(app, "bob", &index, &jar.join("; ")).await;
+    assert!(foreign.location.is_some(), "{}", foreign.body);
+    let still = redirected(app, &request("_still", ""), &jar).await;
+    assert!(still.body.contains("SAMLResponse"), "{}", still.body);
+
+    let logged_out = logout_requested(app, "jane", &index, &jar.join("; ")).await;
+    let location = Url::parse(logged_out.location.as_deref().unwrap()).unwrap();
+    assert!(location.as_str().starts_with(SLO));
+    assert!(
+        logged_out
+            .cookies
+            .iter()
+            .any(|cookie| cookie.starts_with("KC_IDENTITY=") && cookie.ends_with('='))
+    );
+    let response = Received::from_redirect(location.query().unwrap(), &Limits::default()).unwrap();
+    assert_eq!(response.relay_state(), Some("back"));
+    let certificate = setup
+        .keys
+        .signer(KeyAlgorithm::Rs256)
+        .and_then(|key| key.certificate())
+        .unwrap()
+        .clone();
+    let root = response
+        .verified(&[&certificate as &dyn VerificationKey])
+        .unwrap();
+    assert!(root.name().is(Some(PROTOCOL), "LogoutResponse"));
+    assert_eq!(root.attribute(None, "InResponseTo"), Some("_logout"));
+    assert_eq!(status(root), ["Success"]);
+    let again = redirected(app, &request("_again", ""), &jar).await;
+    assert!(again.body.contains("form_token"), "{}", again.body);
+
+    let acknowledged = send(
+        app,
+        Request::get(format!("{ENDPOINT}?{}", location.query().unwrap()))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(acknowledged.status, StatusCode::OK, "{}", acknowledged.body);
 }
 
 #[tokio::test]

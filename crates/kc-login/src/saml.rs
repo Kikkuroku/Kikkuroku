@@ -1,12 +1,13 @@
 //! Logins of SAML authentication requests: the request a login answers, and the response.
 
 use chrono::TimeDelta;
+use futures::{StreamExt, TryStreamExt, stream};
 use kc_authn::Message;
-use kc_crypto::random_token;
+use kc_crypto::{SigningKey, random_token};
 use kc_model::{
     Alias, AuthnContextComparison, AuthorizationRequest, Client, ClientIdentifier, Mapping,
     NameIdFormat, Prompt, ProtocolMapper, Realm, RequestedAcr, SamlAuthnRequest, SamlBinding,
-    SamlSettings, StringMap, TokenTarget, User,
+    SamlSettings, StringMap, TokenTarget, User, UserSessionId,
 };
 use kc_oidc::authorize::{AuthorizationResponse, SignedIn};
 use kc_oidc::grant::{GrantContext, load_subject, mappers};
@@ -15,13 +16,15 @@ use kc_oidc::organization::OrganizationSelection;
 use kc_oidc::{Issuer, MapperRegistry, Reason};
 use kc_saml::vocabulary::{ID_PREFIX, UNSPECIFIED_CONTEXT, note};
 use kc_saml::{
-    Assertion, Authentication, AuthnRequest, LogoutNotice, NameId, Outgoing, Protection, Received,
-    Response, SamlError, Status, StatusCode, StatusDetail, Subject, mapped_attributes, unsolicited,
+    Assertion, Authentication, AuthnRequest, LogoutNotice, LogoutRequest, NameId, Outgoing,
+    Protection, Received, Response, SamlError, Status, StatusCode, StatusDetail, Subject,
+    mapped_attributes, unsolicited,
 };
 use kc_storage::{ClientQuery, Page};
 use url::Url;
 
 use crate::error::{LoginError, LoginResult};
+use crate::identity::sso_session;
 use crate::service::{Browser, Outcome};
 
 /// Random bytes of message IDs and transient name IDs.
@@ -300,6 +303,128 @@ pub fn logout_urls(issuer: &Issuer<'_>, realm: &Realm, logged_out: &LoggedOut) -
         .collect()
 }
 
+/// The logout request `received` carries for the realm's SAML `endpoint`, validated against
+/// the settings of its enabled provider, with the provider's client; none when it is refused.
+pub(crate) async fn logout_request(
+    browser: Browser<'_>,
+    received: &Received,
+    endpoint: &str,
+) -> LoginResult<Option<(Client, LogoutRequest)>> {
+    let request = match LogoutRequest::read(received) {
+        Ok(request) => request,
+        Err(err) => {
+            tracing::debug!(error = %err, "SAML logout request refused");
+            return Ok(None);
+        }
+    };
+    let client = match ClientIdentifier::parse(&request.issuer) {
+        Ok(issuer) => {
+            browser
+                .tx
+                .clients()
+                .get_by_client_id(browser.realm.context(), &issuer)
+                .await?
+        }
+        Err(_) => None,
+    };
+    let Some(client) = client.filter(|client| client.enabled) else {
+        return Ok(None);
+    };
+    let Some(settings) = client.saml() else {
+        return Ok(None);
+    };
+    match request.validate(received, settings, endpoint, browser.issuer.now) {
+        Ok(request) => Ok(Some((client, request))),
+        Err(err) => {
+            tracing::debug!(error = %err, "SAML logout request refused");
+            Ok(None)
+        }
+    }
+}
+
+/// The sessions `request` of `client` ends: those its session indexes name, else the
+/// browser's single sign-on session; of them, those the provider has a part in under the name
+/// the request gives.
+pub(crate) async fn logout_sessions(
+    browser: Browser<'_>,
+    client: &Client,
+    request: &LogoutRequest,
+) -> LoginResult<Vec<UserSessionId>> {
+    let named: Vec<UserSessionId> = request
+        .session_indexes
+        .iter()
+        .filter_map(|index| index.parse().ok())
+        .collect();
+    let candidates = if named.is_empty() {
+        sso_session(
+            browser.tx,
+            browser.realm,
+            browser.issuer.now,
+            browser.identity,
+        )
+        .await?
+        .map(|(session, _)| session.id)
+        .into_iter()
+        .collect()
+    } else {
+        named
+    };
+    let realm = browser.realm.context();
+    let parts = stream::iter(candidates)
+        .then(|session| async move {
+            browser
+                .tx
+                .client_sessions()
+                .get(realm, session, client.id, browser.issuer.now)
+                .await
+        })
+        .try_collect::<Vec<_>>()
+        .await?;
+    Ok(parts
+        .into_iter()
+        .flatten()
+        .filter(|part| part.notes.get(note::NAME_ID) == Some(&request.name_id))
+        .map(|part| part.user_session_id)
+        .collect())
+}
+
+/// The provider's signed answer to `request`: a `LogoutResponse` at its logout endpoint of
+/// `binding`, else at its other one, with `relay_state`; none without a logout endpoint.
+pub(crate) fn logout_response(
+    browser: Browser<'_>,
+    client: &Client,
+    request: &LogoutRequest,
+    binding: SamlBinding,
+    relay_state: Option<&str>,
+) -> LoginResult<Option<AuthorizationResponse>> {
+    let Some(settings) = client.saml() else {
+        return Ok(None);
+    };
+    let Some((binding, destination)) = [binding]
+        .into_iter()
+        .chain(SamlBinding::ALL)
+        .find_map(|binding| settings.logout.of(binding).map(|url| (binding, url)))
+    else {
+        return Ok(None);
+    };
+    let id = message_id()?;
+    let response = Response {
+        id: &id,
+        issuer: browser.issuer.url,
+        destination,
+        in_response_to: Some(&request.id),
+        issued_at: browser.issuer.now,
+        status: &Status::Success,
+    };
+    match response.send_logout(Some(signer(browser, settings)?), binding, relay_state) {
+        Ok(outgoing) => Ok(Some(answered(outgoing))),
+        Err(err) => {
+            tracing::error!(error = %err, "SAML logout response not built");
+            Ok(None)
+        }
+    }
+}
+
 /// The failure response refusing `request` of `client` for `reason`.
 pub(crate) fn refusal(
     browser: Browser<'_>,
@@ -345,14 +470,7 @@ fn send(
     status: &Status,
     assertion: Option<&Assertion<'_>>,
 ) -> LoginResult<Outcome> {
-    let algorithm = settings
-        .signature_algorithm
-        .unwrap_or(browser.realm.tokens.signature_algorithm);
-    let key = browser
-        .issuer
-        .keys
-        .signer(algorithm.into())
-        .ok_or_else(|| LoginError::internal("no realm key signs SAML responses"))?;
+    let key = signer(browser, settings)?;
     let id = message_id()?;
     let response = Response {
         id: &id,
@@ -374,24 +492,39 @@ fn send(
             request.binding,
             request.relay_state.as_deref(),
         ) {
-            Ok(Outgoing::Post { action, fields }) => {
-                Outcome::Respond(AuthorizationResponse::FormPost {
-                    action,
-                    fields: fields
-                        .into_iter()
-                        .map(|(name, value)| (name.to_owned(), value))
-                        .collect(),
-                })
-            }
-            Ok(Outgoing::Redirect { location }) => {
-                Outcome::Respond(AuthorizationResponse::Redirect(location))
-            }
+            Ok(outgoing) => Outcome::Respond(answered(outgoing)),
             Err(err) => {
                 tracing::error!(error = %err, "SAML response not built");
                 Outcome::Error(Message::InvalidRequest)
             }
         },
     )
+}
+
+/// The realm's key of the provider's signature algorithm, else of the realm's.
+fn signer<'a>(browser: Browser<'a>, settings: &SamlSettings) -> LoginResult<&'a SigningKey> {
+    let algorithm = settings
+        .signature_algorithm
+        .unwrap_or(browser.realm.tokens.signature_algorithm);
+    browser
+        .issuer
+        .keys
+        .signer(algorithm.into())
+        .ok_or_else(|| LoginError::internal("no realm key signs SAML messages"))
+}
+
+/// How the browser takes `outgoing` to the provider.
+fn answered(outgoing: Outgoing) -> AuthorizationResponse {
+    match outgoing {
+        Outgoing::Post { action, fields } => AuthorizationResponse::FormPost {
+            action,
+            fields: fields
+                .into_iter()
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect(),
+        },
+        Outgoing::Redirect { location } => AuthorizationResponse::Redirect(location),
+    }
 }
 
 /// A fresh `xs:ID`.
