@@ -1,4 +1,4 @@
-use kc_model::{Client, UserSession, UserSessionId};
+use kc_model::{Client, StringMap, UserSession, UserSessionId};
 use url::Url;
 
 use super::session::LoggedOut;
@@ -37,6 +37,29 @@ impl FrontchannelTarget {
                 (frontchannel::SESSION_ID, &self.session.to_string()),
             ],
         )
+    }
+}
+
+/// A SAML provider to tell through the browser that a session it had a part in ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SamlParticipant {
+    pub client: Client,
+    pub session: UserSessionId,
+    /// The notes of the provider's client session, the name it knows the user by among them.
+    pub notes: StringMap,
+}
+
+impl SamlParticipant {
+    /// `None` unless `client` is a SAML provider with a logout endpoint.
+    pub(super) fn of(client: &Client, session: &UserSession, notes: &StringMap) -> Option<Self> {
+        client
+            .saml()
+            .filter(|settings| !settings.logout.is_empty())
+            .map(|_| Self {
+                client: client.clone(),
+                session: session.id,
+                notes: notes.clone(),
+            })
     }
 }
 

@@ -753,7 +753,8 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       *(cross-site HTTP-POST requests do not carry the `SameSite=Lax` SSO cookie)*
 - [x] IdP-initiated SSO (opt-in per client)
 - [ ] Single logout over front-channel bindings across SAML and OIDC sessions
-      *(logout requests read and validated; logout requests and responses sent)*
+      *(logout requests read and validated; logout requests and responses sent; SAML
+      providers told of ended sessions over HTTP-Redirect in the logout page's iframes)*
 - [ ] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,
       `InResponseTo` single use), attribute mappers, SLO with the IdP
 - [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;

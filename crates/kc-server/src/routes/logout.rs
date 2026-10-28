@@ -9,14 +9,14 @@ use axum::response::Response;
 use kc_authn::Message;
 use kc_core::Dispatch;
 use kc_login::vocabulary::field;
-use kc_login::{Logout, LogoutOutcome};
+use kc_login::{Logout, LogoutOutcome, saml};
 use kc_model::{Alias, Realm};
 use kc_oidc::logout::{BackchannelReport, LoggedOut, notify_backchannel};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
 use kc_theme::View;
 use tracing::Instrument;
-use url::form_urlencoded;
+use url::{Url, form_urlencoded};
 
 use super::cors::with_headers;
 use super::login::{Site, Texts, html, page_headers, redirect, texts};
@@ -208,7 +208,12 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
             logged_out,
             redirect: location,
         } => {
-            let urls = logged_out.frontchannel_urls(site.issuer().url);
+            let issuer = site.issuer();
+            let urls: Vec<Url> = logged_out
+                .frontchannel_urls(issuer.url)
+                .into_iter()
+                .chain(saml::logout_urls(&issuer, site.realm(), logged_out))
+                .collect();
             let response = match (urls.is_empty(), &location) {
                 (false, _) => page(
                     StatusCode::OK,

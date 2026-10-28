@@ -12,7 +12,7 @@ mod mail;
 mod membership;
 mod question;
 mod restart;
-mod saml;
+pub mod saml;
 mod service;
 mod step;
 mod upstream;
