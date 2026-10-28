@@ -6,7 +6,7 @@ use kc_model::vocabulary::authenticator::{self as auth, check_result, config};
 use kc_model::vocabulary::config_value::{FALSE, TRUE};
 use kc_model::vocabulary::{attribute, scope};
 use kc_model::{
-    Alias, AuthenticationSession, AuthorizationRequest, FlowStep, MembershipType, Organization,
+    Alias, AuthenticationSession, FlowStep, MembershipType, OidcRequest, Organization,
     OrganizationId, Realm, Role, RoleContainer, RoleId, RoleName, ScopeBinding, ScopeName, User,
 };
 use kc_storage::Store;
@@ -71,10 +71,10 @@ async fn setup() -> (Fixture, User) {
 
 fn requesting(session: AuthenticationSession, scope: &str) -> AuthenticationSession {
     AuthenticationSession {
-        request: AuthorizationRequest {
+        request: session.request.clone().with_oidc(|oidc| OidcRequest {
             scope: Some(scope.to_owned()),
-            ..session.request.clone()
-        },
+            ..oidc
+        }),
         ..session
     }
 }

@@ -22,9 +22,9 @@ use kc_model::vocabulary::attribute;
 use kc_model::{
     AcrValue, Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
-    ClientScope, EventId, EventKind, Locale, LoginEvent, OrganizationId, Prompt, REDACTED, Realm,
-    Secret, SecretHash, StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession,
-    UserSessionId,
+    ClientScope, EventId, EventKind, Locale, LoginEvent, OidcRequest, OrganizationId, Prompt,
+    ProtocolRequest, REDACTED, Realm, Secret, SecretHash, StepStatus, StringMap, Timestamp, User,
+    UserAgent, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, RequestObjectContext, Responder,
@@ -36,7 +36,9 @@ use kc_oidc::grant::{decide_device, pending_device};
 use kc_oidc::logout::{LoggedOut, log_out_session};
 use kc_oidc::organization::OrganizationScope;
 use kc_oidc::vocabulary::param;
-use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, OAuthResult, Params, Reason, ScopeRequest};
+use kc_oidc::{
+    GrantedScopes, Issuer, MapperRegistry, OAuthError, OAuthResult, Params, Reason, ScopeRequest,
+};
 use kc_storage::TenantTransaction;
 use url::Url;
 
@@ -84,6 +86,32 @@ impl<'a> Browser<'a> {
 }
 
 /// The client's authorization response, or the error page when signing it failed.
+/// The refusal of `request` that a client policy did not allow.
+fn policy_refusal(request: &AuthorizationRequest, error: OAuthError) -> AuthorizeError {
+    match request.oidc() {
+        Some(oidc) => AuthorizeError::Redirect {
+            target: Box::new(ResponseTarget::of(oidc)),
+            error,
+        },
+        None => AuthorizeError::Show(error),
+    }
+}
+
+/// The client's answer to `request` refusing it for `reason`: the OpenID Connect error
+/// response; an error page for other protocols.
+pub(crate) fn refusal_of(
+    browser: Browser<'_>,
+    request: &AuthorizationRequest,
+    reason: Reason,
+) -> Outcome {
+    match request.oidc() {
+        Some(oidc) => {
+            responded(ResponseTarget::of(oidc).error(&browser.responder(), &reason.into()))
+        }
+        None => Outcome::Error(Message::InvalidRequest),
+    }
+}
+
 pub(crate) fn responded(response: OAuthResult<AuthorizationResponse>) -> Outcome {
     response.map_or_else(
         |error| {
@@ -623,19 +651,18 @@ impl LoginService {
             pushed,
         };
         if let Err(error) = enforce(browser.tx, browser.realm, event).await {
-            let target = Box::new(ResponseTarget::of(&request));
-            return Ok(refused(browser, AuthorizeError::Redirect { target, error }));
+            return Ok(refused(browser, policy_refusal(&request, error)));
         }
         let acr = request.acr.clone().or_defaults(client.default_acr_values());
         let requested_level = match acr.level(client.acr_levels(browser.realm)) {
             Ok(level) => level,
             Err(unknown) => {
                 tracing::debug!(acr = %unknown, "essential acr value without a level");
-                let target = ResponseTarget::of(&request);
-                return Ok(Login::shown(responded(target.error(
-                    &browser.responder(),
-                    &Reason::UnmetAuthenticationRequirements.into(),
-                ))));
+                return Ok(Login::shown(refusal_of(
+                    browser,
+                    &request,
+                    Reason::UnmetAuthenticationRequirements,
+                )));
             }
         };
         let request = AuthorizationRequest { acr, ..request };
@@ -711,10 +738,10 @@ impl LoginService {
         let verification = Url::parse(browser.issuer.url)
             .map_err(|_| LoginError::internal("the issuer is not a URL"))?;
         let expires_at = browser.login_expiry();
-        let request = AuthorizationRequest {
+        let request = AuthorizationRequest::new(ProtocolRequest::OpenIdConnect(OidcRequest {
             scope: device.scope.clone(),
-            ..AuthorizationRequest::new(verification)
-        };
+            ..OidcRequest::new(verification)
+        }));
         let session = AuthenticationSession::new(
             AuthenticationSessionId::generate(),
             context,
@@ -1002,7 +1029,7 @@ impl LoginService {
             browser.tx,
             browser.realm.context(),
             client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await?;
         let flow_context = FlowContext {
@@ -1344,12 +1371,8 @@ impl LoginService {
         session: AuthenticationSession,
         sso: Option<(UserSession, User)>,
     ) -> LoginResult<Login> {
-        let target = ResponseTarget::of(&session.request);
-        let refuse = |reason: Reason| {
-            Login::shown(responded(
-                target.error(&browser.responder(), &reason.into()),
-            ))
-        };
+        let request = session.request.clone();
+        let refuse = |reason: Reason| Login::shown(refusal_of(browser, &request, reason));
         let Some((sso, user)) = sso else {
             return Ok(refuse(Reason::LoginRequired));
         };
@@ -1409,11 +1432,11 @@ impl LoginService {
                 event_error::UNMET_AUTHENTICATION_REQUIREMENTS,
             )
             .await?;
-        let target = ResponseTarget::of(&session.request);
-        Ok(Login::shown(responded(target.error(
-            &browser.responder(),
-            &Reason::UnmetAuthenticationRequirements.into(),
-        )))
+        Ok(Login::shown(refusal_of(
+            browser,
+            &session.request,
+            Reason::UnmetAuthenticationRequirements,
+        ))
         .with_event(Some(event)))
     }
 

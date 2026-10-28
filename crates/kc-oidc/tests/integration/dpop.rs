@@ -293,7 +293,10 @@ impl Fixture {
         Ok(validate(Some(client), scopes, &resolved)
             .ok()
             .unwrap()
-            .dpop_jkt)
+            .oidc()
+            .unwrap()
+            .dpop_jkt
+            .clone())
     }
 }
 

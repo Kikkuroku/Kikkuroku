@@ -13,12 +13,13 @@ use crate::credential::CredentialKind;
 use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantId, UserId};
 use crate::names::{Alias, ClientIdentifier, Locale};
 use crate::realm::SignatureAlgorithm;
+use crate::saml_request::SamlAuthnRequest;
 use crate::secret::SecretHash;
 use crate::vocabulary::{action_status, separator};
 use crate::{StringMap, Timestamp, ValidationError, serde_util};
 
-/// A login in progress: one authorization request in one browser, until it yields an
-/// authorization code or expires. Storage treats it as missing once `expires_at` passed.
+/// A login in progress: one client's request in one browser, until it yields the client's
+/// answer or expires. Storage treats it as missing once `expires_at` passed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthenticationSession {
     pub id: AuthenticationSessionId,
@@ -94,17 +95,11 @@ impl AuthenticationSession {
 
 impl_realm_scoped!(AuthenticationSession => AuthenticationSession);
 
-/// A validated authorization request (RFC 6749 4.1.1, OpenID Connect Core 3.1.2.1).
+/// A client's validated request to sign a user in: what the login asks of the user, and what
+/// the protocol of the request asks of the answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthorizationRequest {
-    pub redirect_uri: Url,
-    /// The `scope` parameter as sent.
-    pub scope: Option<String>,
-    pub state: Option<String>,
-    pub nonce: Option<String>,
-    /// PKCE `S256` challenge.
-    pub code_challenge: Option<String>,
-    pub response_mode: ResponseMode,
+    pub protocol: ProtocolRequest,
     pub prompt: BTreeSet<Prompt>,
     #[serde(with = "serde_util::option_secs")]
     pub max_age: Option<Duration>,
@@ -121,6 +116,28 @@ pub struct AuthorizationRequest {
     /// The user the client's `id_token_hint` names: the one it believes is signed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token_subject: Option<UserId>,
+}
+
+/// What a request asks of the answer, by its protocol.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProtocolRequest {
+    OpenIdConnect(OidcRequest),
+    Saml(SamlAuthnRequest),
+}
+
+/// A validated authorization request (RFC 6749 4.1.1, OpenID Connect Core 3.1.2.1): where and
+/// how the authorization response goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OidcRequest {
+    pub redirect_uri: Url,
+    /// The `scope` parameter as sent.
+    pub scope: Option<String>,
+    pub state: Option<String>,
+    pub nonce: Option<String>,
+    /// PKCE `S256` challenge.
+    pub code_challenge: Option<String>,
+    pub response_mode: ResponseMode,
     /// The thumbprint of the DPoP key the code is bound to (`dpop_jkt`, RFC 9449 section 10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dpop_jkt: Option<String>,
@@ -216,6 +233,88 @@ impl ActionStatus {
 }
 
 impl AuthorizationRequest {
+    /// A request of `protocol` that asks nothing of the login.
+    #[must_use]
+    pub fn new(protocol: ProtocolRequest) -> Self {
+        Self {
+            protocol,
+            prompt: BTreeSet::new(),
+            max_age: None,
+            login_hint: None,
+            acr: RequestedAcr::Unspecified,
+            ui_locales: Vec::new(),
+            idp_hint: None,
+            action: None,
+            id_token_subject: None,
+        }
+    }
+
+    /// An OpenID Connect request answered at `redirect_uri` that asks nothing else.
+    #[must_use]
+    pub fn openid_connect(redirect_uri: Url) -> Self {
+        Self::new(ProtocolRequest::OpenIdConnect(OidcRequest::new(
+            redirect_uri,
+        )))
+    }
+
+    /// The OpenID Connect part of an OpenID Connect request.
+    pub fn oidc(&self) -> Option<&OidcRequest> {
+        match &self.protocol {
+            ProtocolRequest::OpenIdConnect(oidc) => Some(oidc),
+            ProtocolRequest::Saml(_) => None,
+        }
+    }
+
+    /// The SAML part of a SAML request.
+    pub fn saml(&self) -> Option<&SamlAuthnRequest> {
+        match &self.protocol {
+            ProtocolRequest::Saml(saml) => Some(saml),
+            ProtocolRequest::OpenIdConnect(_) => None,
+        }
+    }
+
+    /// This request with its OpenID Connect part changed by `change`; requests of other
+    /// protocols stay as they are.
+    #[must_use]
+    pub fn with_oidc(self, change: impl FnOnce(OidcRequest) -> OidcRequest) -> Self {
+        Self {
+            protocol: match self.protocol {
+                ProtocolRequest::OpenIdConnect(oidc) => {
+                    ProtocolRequest::OpenIdConnect(change(oidc))
+                }
+                other @ ProtocolRequest::Saml(_) => other,
+            },
+            ..self
+        }
+    }
+
+    /// The OpenID Connect `scope` as sent; none for other protocols.
+    pub fn scope(&self) -> Option<&str> {
+        self.oidc().and_then(|oidc| oidc.scope.as_deref())
+    }
+
+    /// Where the login leads back to the client: the redirect URI or the assertion consumer.
+    pub fn return_url(&self) -> &Url {
+        match &self.protocol {
+            ProtocolRequest::OpenIdConnect(oidc) => &oidc.redirect_uri,
+            ProtocolRequest::Saml(saml) => &saml.consumer,
+        }
+    }
+}
+
+impl From<OidcRequest> for AuthorizationRequest {
+    fn from(request: OidcRequest) -> Self {
+        Self::new(ProtocolRequest::OpenIdConnect(request))
+    }
+}
+
+impl From<SamlAuthnRequest> for AuthorizationRequest {
+    fn from(request: SamlAuthnRequest) -> Self {
+        Self::new(ProtocolRequest::Saml(request))
+    }
+}
+
+impl OidcRequest {
     #[must_use]
     pub fn new(redirect_uri: Url) -> Self {
         Self {
@@ -225,14 +324,6 @@ impl AuthorizationRequest {
             nonce: None,
             code_challenge: None,
             response_mode: ResponseMode::default(),
-            prompt: BTreeSet::new(),
-            max_age: None,
-            login_hint: None,
-            acr: RequestedAcr::Unspecified,
-            ui_locales: Vec::new(),
-            idp_hint: None,
-            action: None,
-            id_token_subject: None,
             dpop_jkt: None,
             response_jwt: None,
         }

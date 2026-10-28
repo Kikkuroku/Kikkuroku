@@ -191,14 +191,16 @@ impl Fixture {
         AuthenticationSession {
             request: AuthorizationRequest {
                 prompt: prompt.iter().copied().collect(),
-                ..AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap())
+                ..AuthorizationRequest::openid_connect(
+                    Url::parse("https://app.example/cb").unwrap(),
+                )
             },
             ..AuthenticationSession::new(
                 AuthenticationSessionId::generate(),
                 self.realm.context(),
                 SecretHash::from_phc(BROWSER_BINDING).unwrap(),
                 self.client.id,
-                AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+                AuthorizationRequest::openid_connect(Url::parse("https://app.example/cb").unwrap()),
                 now,
                 now + TimeDelta::minutes(30),
             )
@@ -247,7 +249,7 @@ impl Fixture {
             tx.as_ref(),
             realm.context(),
             &self.client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await
         .unwrap();
@@ -340,7 +342,7 @@ impl Fixture {
             tx.as_ref(),
             realm.context(),
             &self.client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await
         .unwrap();

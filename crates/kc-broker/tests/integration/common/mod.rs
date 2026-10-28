@@ -184,7 +184,7 @@ impl Fixture {
                 self.realm.context(),
                 hash_secret("binding"),
                 self.client.id,
-                AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+                AuthorizationRequest::openid_connect(Url::parse("https://app.example/cb").unwrap()),
                 now,
                 now + TimeDelta::minutes(30),
             ))
@@ -264,7 +264,7 @@ impl Fixture {
             tx,
             self.realm.context(),
             &self.client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await
         .unwrap();

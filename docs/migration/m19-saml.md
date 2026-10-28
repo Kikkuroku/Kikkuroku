@@ -135,6 +135,18 @@ as Keycloak does for these.
 | `RequestedAuthnContext` class references mapped to levels (step-up feature) | comparison and class references carried as `RequestedAuthnContext` for the login; declaration references refused as `Unsupported` |
 | Version, `ID`, `IssueInstant` checked by the parser | the same; only SAML 2.0 |
 
+## Logins of SAML requests
+
+An authentication session holds its client's request as an `AuthorizationRequest`: what the
+login asks of the user (`prompt`, `max_age`, `login_hint`, `acr`, `ui_locales`, `idp_hint`,
+`action`, `id_token_subject`) and, in `protocol`, what the answer needs:
+`ProtocolRequest::OpenIdConnect(OidcRequest)` (redirect URI, scope, state, nonce, PKCE,
+response mode, DPoP key, JARM) or `ProtocolRequest::Saml(SamlAuthnRequest)`. Keycloak keeps
+both in the authentication session's client notes, keyed by protocol. The login reads the
+OpenID Connect part only where the OpenID Connect answer needs it (`oidc()`, `scope()`);
+`return_url()` is the redirect URI or the assertion consumer. Refusals during a login of a SAML
+request show an error page for now; SAML error responses come with the SAML endpoint.
+
 ## Responses
 
 `kc_saml::Response::send` builds a response (`ID`, `Version`, `IssueInstant`, `Destination`,

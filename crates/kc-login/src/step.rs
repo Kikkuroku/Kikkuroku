@@ -129,7 +129,7 @@ mod tests {
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             hash_secret(binding),
             ClientId::generate(),
-            AuthorizationRequest::new(Url::parse(REDIRECT_URI).unwrap()),
+            AuthorizationRequest::openid_connect(Url::parse(REDIRECT_URI).unwrap()),
             now,
             now,
         )

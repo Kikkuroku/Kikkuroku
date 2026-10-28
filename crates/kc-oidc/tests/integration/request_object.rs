@@ -181,7 +181,7 @@ async fn only_the_request_object_counts() {
     let opened = unpacked(&context(now), &client, &params).await.unwrap();
     assert_eq!(opened.get(kc_oidc::vocabulary::param::REQUEST), None);
     let request = validate(Some(&client), Vec::new(), &opened).unwrap();
-    assert_eq!(request.state.as_deref(), Some(SIGNED_STATE));
+    assert_eq!(request.oidc().unwrap().state.as_deref(), Some(SIGNED_STATE));
     assert_eq!(request.max_age.map(|age| age.as_secs()), Some(300));
 
     let plain = query(&[(kc_oidc::vocabulary::param::STATE, QUERY_STATE)]);

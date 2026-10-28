@@ -362,7 +362,12 @@ impl PolicyExecutor for Pkce {
                 refusal::PKCE,
             ),
             PolicyEvent::Authorize { request, .. } | PolicyEvent::PushedRequest { request, .. } => {
-                required(request.code_challenge.is_some(), refusal::PKCE)
+                required(
+                    request
+                        .oidc()
+                        .is_some_and(|oidc| oidc.code_challenge.is_some()),
+                    refusal::PKCE,
+                )
             }
             PolicyEvent::Token { .. }
             | PolicyEvent::Logout { .. }
@@ -411,7 +416,9 @@ impl PolicyExecutor for SecureUris {
                 client_uris(client).iter().all(|uri| self.secure(uri))
             }
             PolicyEvent::Authorize { request, .. } | PolicyEvent::PushedRequest { request, .. } => {
-                self.secure(&request.redirect_uri)
+                request
+                    .oidc()
+                    .is_none_or(|oidc| self.secure(&oidc.redirect_uri))
             }
             PolicyEvent::Logout { redirect, .. } => redirect.is_none_or(|uri| self.secure(uri)),
             PolicyEvent::Token { .. } | PolicyEvent::Revocation { .. } => true,
@@ -691,7 +698,12 @@ struct SignedResponses;
 impl PolicyExecutor for SignedResponses {
     fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
         event.authorization_request().map_or(Ok(()), |request| {
-            required(request.response_jwt.is_some(), refusal::SIGNED_RESPONSES)
+            required(
+                request
+                    .oidc()
+                    .is_some_and(|oidc| oidc.response_jwt.is_some()),
+                refusal::SIGNED_RESPONSES,
+            )
         })
     }
 }

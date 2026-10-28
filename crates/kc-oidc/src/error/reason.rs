@@ -18,6 +18,8 @@ pub enum Reason {
     MalformedForm,
     MissingBearerToken,
     UnregisteredRedirectUri,
+    /// The login answers a request of another protocol.
+    NotOpenIdConnect,
     UnsupportedResponseMode,
     MissingCodeChallenge,
     UnsupportedChallengeMethod,
@@ -190,6 +192,7 @@ impl Reason {
             | Self::UnsupportedAssertionType
             | Self::MalformedForm
             | Self::UnregisteredRedirectUri
+            | Self::NotOpenIdConnect
             | Self::UnsupportedResponseMode
             | Self::MissingCodeChallenge
             | Self::UnsupportedChallengeMethod
@@ -332,6 +335,7 @@ impl fmt::Display for Reason {
             }
             Self::MissingBearerToken => f.write_str("bearer token required"),
             Self::UnregisteredRedirectUri => f.write_str("redirect_uri is not registered"),
+            Self::NotOpenIdConnect => f.write_str("not an OpenID Connect request"),
             Self::UnsupportedResponseMode => f.write_str("unsupported response_mode"),
             Self::MissingCodeChallenge => f.write_str("PKCE code_challenge is required"),
             Self::UnsupportedChallengeMethod => f.write_str("code_challenge_method must be S256"),
