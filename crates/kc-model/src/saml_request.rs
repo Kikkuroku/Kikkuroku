@@ -25,11 +25,12 @@ pub struct SamlAuthnRequest {
     pub requested_context: Option<RequestedAuthnContext>,
 }
 
-/// The authentication contexts a request asks for (`RequestedAuthnContext`).
+/// The authentication contexts a request asks for (`RequestedAuthnContext`); requests asking
+/// for none are refused when read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestedAuthnContext {
     pub comparison: AuthnContextComparison,
-    /// `AuthnContextClassRef`s, in the order of preference; never empty.
+    /// `AuthnContextClassRef`s, in the order of preference.
     pub class_refs: Vec<AcrValue>,
 }
 
