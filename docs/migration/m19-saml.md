@@ -113,6 +113,28 @@ Messages with one of `SAMLRequest` and `SAMLResponse` exactly, each parameter at
 not checked: the binding signs the query. The `saml_binding` fuzz harness reads arbitrary input
 both ways and checks that nothing verifies with a key it never signed with.
 
+## Authentication requests
+
+`kc_saml::AuthnRequest::read` reads the request a binding carried without trusting it (the
+server finds the client by its `Issuer`); `validate` checks it against the provider's settings
+and gives the `SamlAuthnRequest` the login answers (`kc-model`). Refusals are `SamlError`s
+(`Malformed`, `Unsupported`, `Signature`), shown to the user rather than sent to the provider,
+as Keycloak does for these.
+
+| Keycloak (`SamlService.loginRequest`) | keycloak-rs |
+|----------|-------------|
+| signature checked when the client requires signed requests | the same, with the provider's certificates; a signed request of a provider that does not require signatures is not checked |
+| `Destination` checked when present; required when the client requires signatures | checked when present; required when the request is signed (SAML Bindings 3.4.5.2, 3.5.5.2) |
+| `AssertionConsumerServiceURL` checked against the valid redirect URIs (wildcards); else the client's URL of the binding, then its management URL | must be one of the provider's assertion consumers; else the provider's of the response binding, then its other one |
+| `AssertionConsumerServiceIndex` ignored | ignored |
+| `ProtocolBinding` artifact or anything else taken as Redirect | HTTP-POST or HTTP-Redirect; others refused as `Unsupported` |
+| forced POST binding | `ResponseBinding::Post`; `Requested` takes the requested binding, else that of the named consumer, else POST |
+| `NameIDPolicy` format unsupported: error page; forced format wins | the same; the unspecified format means the provider's default; `AllowCreate` ignored |
+| `Subject`'s `NameID` as login hint | the same (`login_hint`) |
+| `ForceAuthn`, `IsPassive` | carried as `force_authn`, `is_passive` for the login |
+| `RequestedAuthnContext` class references mapped to levels (step-up feature) | comparison and class references carried as `RequestedAuthnContext` for the login; declaration references refused as `Unsupported` |
+| Version, `ID`, `IssueInstant` checked by the parser | the same; only SAML 2.0 |
+
 ## Realm signing certificates
 
 Metadata and signatures name the realm's signing keys by X.509 certificates: every generated

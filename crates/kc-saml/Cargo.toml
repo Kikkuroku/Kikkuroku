@@ -7,15 +7,13 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+chrono.workspace = true
 kc-crypto.workspace = true
 kc-model.workspace = true
 kc-xmlsec.workspace = true
 miniz_oxide.workspace = true
 percent-encoding.workspace = true
 url.workspace = true
-
-[dev-dependencies]
-chrono.workspace = true
 
 [lints]
 workspace = true

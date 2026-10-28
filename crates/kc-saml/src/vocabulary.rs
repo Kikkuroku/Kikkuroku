@@ -4,6 +4,10 @@
 pub const METADATA_NAMESPACE: &str = "urn:oasis:names:tc:SAML:2.0:metadata";
 /// The namespace of SAML 2.0 protocol messages; `protocolSupportEnumeration` names it.
 pub const PROTOCOL_NAMESPACE: &str = "urn:oasis:names:tc:SAML:2.0:protocol";
+/// The namespace of SAML 2.0 assertions.
+pub const ASSERTION_NAMESPACE: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
+/// The only SAML version messages may have.
+pub const VERSION: &str = "2.0";
 /// The media type of SAML metadata documents.
 pub const METADATA_MEDIA_TYPE: &str = "application/samlmetadata+xml";
 
@@ -54,4 +58,37 @@ pub(crate) mod query {
     pub(crate) const NAME_VALUE: &str = "=";
     /// A space in a form-encoded value.
     pub(crate) const SPACE: &str = "+";
+}
+
+/// Elements and attributes of protocol messages (SAML Core 3).
+pub(crate) mod samlp {
+    pub(crate) const AUTHN_REQUEST: &str = "AuthnRequest";
+    pub(crate) const NAME_ID_POLICY: &str = "NameIDPolicy";
+    pub(crate) const REQUESTED_AUTHN_CONTEXT: &str = "RequestedAuthnContext";
+    pub(crate) const ID: &str = "ID";
+    pub(crate) const VERSION: &str = "Version";
+    pub(crate) const ISSUE_INSTANT: &str = "IssueInstant";
+    pub(crate) const DESTINATION: &str = "Destination";
+    pub(crate) const ASSERTION_CONSUMER_SERVICE_URL: &str = "AssertionConsumerServiceURL";
+    pub(crate) const PROTOCOL_BINDING: &str = "ProtocolBinding";
+    pub(crate) const FORCE_AUTHN: &str = "ForceAuthn";
+    pub(crate) const IS_PASSIVE: &str = "IsPassive";
+    pub(crate) const FORMAT: &str = "Format";
+    pub(crate) const COMPARISON: &str = "Comparison";
+}
+
+/// Elements of assertions (SAML Core 2).
+pub(crate) mod saml {
+    pub(crate) const ISSUER: &str = "Issuer";
+    pub(crate) const SUBJECT: &str = "Subject";
+    pub(crate) const NAME_ID: &str = "NameID";
+    pub(crate) const AUTHN_CONTEXT_CLASS_REF: &str = "AuthnContextClassRef";
+}
+
+/// `Comparison` values of `RequestedAuthnContext` (SAML Core 3.3.2.2.1).
+pub(crate) mod comparison {
+    pub(crate) const EXACT: &str = "exact";
+    pub(crate) const MINIMUM: &str = "minimum";
+    pub(crate) const MAXIMUM: &str = "maximum";
+    pub(crate) const BETTER: &str = "better";
 }
