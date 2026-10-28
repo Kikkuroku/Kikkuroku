@@ -145,7 +145,42 @@ response mode, DPoP key, JARM) or `ProtocolRequest::Saml(SamlAuthnRequest)`. Key
 both in the authentication session's client notes, keyed by protocol. The login reads the
 OpenID Connect part only where the OpenID Connect answer needs it (`oidc()`, `scope()`);
 `return_url()` is the redirect URI or the assertion consumer. Refusals during a login of a SAML
-request show an error page for now; SAML error responses come with the SAML endpoint.
+request are SAML failure responses (see Web Browser SSO).
+
+## Web Browser SSO
+
+`GET` (HTTP-Redirect) and `POST` (HTTP-POST) `/realms/{realm}/protocol/saml` take
+authentication requests (Keycloak: `SamlService` at the same path). The server reads the
+binding (`Received`), `kc_login::LoginService::authorize_saml` reads and validates the request
+against the provider whose entity ID is its `Issuer` (an enabled SAML client) and starts the
+same login as OpenID Connect requests:
+
+| SAML request | the login |
+|--------------|-----------|
+| `ForceAuthn` | `prompt=login`: the user authenticates again |
+| `IsPassive` | `prompt=none`: the single sign-on session or nothing |
+| `Subject`'s `NameID` | the login hint |
+| `RequestedAuthnContext`, `exact` or `minimum` | its class references as essential `acr` values: the login reaches the level of one of them or fails |
+| `RequestedAuthnContext`, `better` or `maximum` | its class references as voluntary `acr` values |
+
+Once the user is signed in, the user session and the provider's client session (at the
+assertion consumer, with the default client scopes) are created as for OpenID Connect
+(`kc_oidc::authorize::sign_in`), and the response goes back by the request's binding: a form
+posting `SAMLResponse` and `RelayState`, or a redirect. The assertion names the user in the
+format the request validated to, carries the attributes of the SAML mappers of the client and
+its default scopes (`SamlAssertion` target; role mappers of that target adjust the roles first), the reached
+`acr` as `AuthnContextClassRef`, and is signed with the realm's key of the provider's algorithm
+(the realm's default without one), its certificate in `KeyInfo`.
+
+Refusals before the provider is known and trusted (unreadable messages, unknown or disabled
+providers, failed validation) show the error page. Refusals during the login answer the
+provider: `Responder` with `NoPassive` (a passive request needing the user),
+`NoAuthnContext` (an unreachable context), `InvalidNameIDPolicy` (a user the format cannot
+name, e.g. without an e-mail address), else `RequestDenied`.
+
+**Known limit:** the browser's cookies are `SameSite=Lax`; a cross-site HTTP-POST request does
+not carry the single sign-on cookie, so such requests sign the user in again. HTTP-Redirect
+requests, top-level `GET`s, carry it. Keycloak sets `SameSite=None`.
 
 ## Name IDs
 

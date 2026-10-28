@@ -130,13 +130,19 @@ fn without_note(session: AuthenticationSession, key: &str) -> AuthenticationSess
 }
 
 /// The client's error response for `reason`.
-fn refusal(browser: Browser<'_>, session: &AuthenticationSession, reason: Reason) -> Login {
-    Login::shown(refusal_of(browser, &session.request, reason))
+fn refusal(
+    browser: Browser<'_>,
+    client: &Client,
+    session: &AuthenticationSession,
+    reason: Reason,
+) -> Login {
+    Login::shown(refusal_of(browser, client, &session.request, reason))
 }
 
 /// Ends the login with the client's error response for `reason`.
 async fn refused(
     browser: Browser<'_>,
+    client: &Client,
     session: &AuthenticationSession,
     reason: Reason,
 ) -> LoginResult<Asked> {
@@ -145,7 +151,7 @@ async fn refused(
         .authentication_sessions()
         .delete(browser.realm.context(), session.id)
         .await?;
-    Ok(Asked::ended(refusal(browser, session, reason)))
+    Ok(Asked::ended(refusal(browser, client, session, reason)))
 }
 
 fn silent(session: &AuthenticationSession) -> bool {
@@ -180,7 +186,15 @@ impl Question for OrganizationChoice {
         };
         match scope.resolve(memberships(asking).await?) {
             Resolution::Chosen(organizations) => Ok(Asked::settled(chose(session, &organizations))),
-            Resolution::Refused(_) => refused(asking.browser, &session, Reason::AccessDenied).await,
+            Resolution::Refused(_) => {
+                refused(
+                    asking.browser,
+                    asking.client,
+                    &session,
+                    Reason::AccessDenied,
+                )
+                .await
+            }
             Resolution::Choose(organizations) => {
                 let chosen = answer
                     .and_then(|form| form.get(field::ORGANIZATION))
@@ -189,6 +203,7 @@ impl Question for OrganizationChoice {
                     Some(organization) => Ok(Asked::settled(chose(session, [organization]))),
                     None if silent(&session) => Ok(Asked::ended(refusal(
                         asking.browser,
+                        asking.client,
                         &session,
                         Reason::InteractionRequired,
                     ))),
@@ -265,7 +280,13 @@ impl Question for DelegationChoice {
                 ..session
             })),
             Err(err) if err.kind() == OAuthErrorKind::InvalidScope => {
-                refused(asking.browser, &session, err.reason().clone()).await
+                refused(
+                    asking.browser,
+                    asking.client,
+                    &session,
+                    err.reason().clone(),
+                )
+                .await
             }
             Err(err) => Err(err.into()),
         }
@@ -385,9 +406,10 @@ impl Question for Consent {
                     .await?;
                 Ok(Asked::settled(session).with_events(events))
             }
-            Some(false) => refused(browser, &session, Reason::AccessDenied).await,
+            Some(false) => refused(browser, client, &session, Reason::AccessDenied).await,
             None if silent(&session) => Ok(Asked::ended(refusal(
                 browser,
+                client,
                 &session,
                 Reason::ConsentRequired,
             ))),

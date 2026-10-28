@@ -1,14 +1,81 @@
-use axum::extract::State;
+use axum::extract::rejection::RawFormRejection;
+use axum::extract::{RawForm, RawQuery, State};
+use axum::http::HeaderMap;
 use axum::http::header::CONTENT_TYPE;
-use axum::response::IntoResponse;
-use kc_saml::IdentityProvider;
+use axum::response::{IntoResponse, Response};
+use kc_authn::Message;
+use kc_login::Login;
 use kc_saml::vocabulary::METADATA_MEDIA_TYPE;
-use kc_xmlsec::serialize;
+use kc_saml::{IdentityProvider, Received, SamlResult};
+use kc_xmlsec::{Limits, serialize};
+use url::form_urlencoded;
 
+use super::login::{Site, respond};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::SAML;
 use crate::state::AppState;
+
+/// A message of the HTTP-Redirect binding to the realm's SAML endpoint.
+pub(crate) async fn endpoint_get(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiError> {
+    let received =
+        Received::from_redirect(query.as_deref().unwrap_or_default(), &Limits::default());
+    Box::pin(endpoint(state, request, headers, received)).await
+}
+
+/// A message of the HTTP-POST binding to the realm's SAML endpoint.
+pub(crate) async fn endpoint_post(
+    State(state): State<AppState>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    body: Result<RawForm, RawFormRejection>,
+) -> Result<Response, ApiError> {
+    let pairs: Vec<(String, String)> = body
+        .map(|RawForm(bytes)| form_urlencoded::parse(&bytes).into_owned().collect())
+        .unwrap_or_default();
+    let received = Received::from_post(
+        pairs
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str())),
+        &Limits::default(),
+    );
+    Box::pin(endpoint(state, request, headers, received)).await
+}
+
+/// Starts the login an authentication request asks for; anything else is an invalid request.
+async fn endpoint(
+    state: AppState,
+    request: RealmRequest,
+    headers: HeaderMap,
+    received: SamlResult<Received>,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let cookies = site.cookies(&headers);
+    let endpoint = [site.issuer().url, SAML].concat();
+    let login = match received {
+        Ok(received) => {
+            state
+                .oidc()
+                .login
+                .authorize_saml(
+                    site.browser(request.tx.as_ref(), &cookies),
+                    &received,
+                    &endpoint,
+                )
+                .await?
+        }
+        Err(err) => {
+            tracing::debug!(error = %err, "unreadable SAML message");
+            Login::error(Message::InvalidRequest)
+        }
+    };
+    respond(&state, request, &headers, &site, login).await
+}
 
 /// The realm's SAML identity provider metadata; requests and responses of every binding go to
 /// the realm's SAML endpoint.

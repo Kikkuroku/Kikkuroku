@@ -678,7 +678,7 @@ fn query_value(query: Option<&str>, name: &str) -> Option<String> {
 
 /// Queues `login`'s e-mails, commits the request, renders `login`, then hands its events to
 /// listeners and wakes the outbox job.
-async fn respond(
+pub(super) async fn respond(
     state: &AppState,
     request: RealmRequest,
     headers: &HeaderMap,

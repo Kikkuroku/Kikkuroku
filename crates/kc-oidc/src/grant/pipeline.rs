@@ -17,10 +17,7 @@ use crate::organization::OrganizationSelection;
 use crate::scope::{GrantedScopes, ScopeRequest};
 
 /// Mappers of the granted scopes, then the client's own.
-pub(crate) fn mappers<'a>(
-    client: &'a Client,
-    scopes: &'a GrantedScopes,
-) -> Vec<&'a ProtocolMapper> {
+pub fn mappers<'a>(client: &'a Client, scopes: &'a GrantedScopes) -> Vec<&'a ProtocolMapper> {
     scopes
         .scopes()
         .iter()
@@ -35,7 +32,7 @@ pub(crate) async fn realm_scopes(ctx: &GrantContext<'_>) -> OAuthResult<Vec<Clie
 
 /// The token subject for `user`: roles granted through the client and scopes, adjusted by
 /// role mappers, and whatever the mappers read.
-pub(crate) async fn load_subject(
+pub async fn load_subject(
     ctx: &GrantContext<'_>,
     user: &User,
     session: Option<&UserSession>,

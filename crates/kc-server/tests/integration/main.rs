@@ -19,6 +19,7 @@ mod oidc;
 mod organization_scope;
 mod outbox;
 mod registration;
+mod saml;
 mod storage;
 mod transfer;
 mod upstream_tenant;
