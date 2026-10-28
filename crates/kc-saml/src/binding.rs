@@ -30,10 +30,12 @@ impl MessageKind {
     }
 }
 
-/// The protocol messages the realm takes at its SAML endpoint, by their document element.
+/// The protocol messages the realm takes, by their document element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SamlMessage {
     AuthnRequest,
+    /// A response to an authentication request.
+    Response,
     LogoutRequest,
     LogoutResponse,
 }
@@ -148,6 +150,11 @@ impl Received {
                 MessageKind::Request,
                 samlp::AUTHN_REQUEST,
                 SamlMessage::AuthnRequest,
+            ),
+            (
+                MessageKind::Response,
+                samlp::RESPONSE,
+                SamlMessage::Response,
             ),
             (
                 MessageKind::Request,

@@ -303,6 +303,16 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
 - **Repost:** the provider's page posts cross-site, without the browser's `SameSite=Lax`
   cookies. A response without the login's binding cookie gets a page that posts it again to
   the endpoint from the realm's origin, marked `kc_reposted`; that post carries the cookies.
+- **Logout:** the `NameID` of the assertion (format and qualifiers included) stays in the user
+  session's notes (`kc_saml::vocabulary::broker_note`; connectors give notes as
+  `BrokeredIdentity::session_notes`). When the user logs out of the realm, a provider with a
+  `single_logout` service gets a `LogoutRequest` (`kc_saml::LogoutNotice`) with that name and
+  the session's `SessionIndex`, over its binding, signed as login requests are, with the
+  logout's `state` (as for OpenID Connect providers) as `RelayState`. Connectors answer
+  `logout_request` with a redirect or a form (`logout_url` is gone). The provider's
+  `LogoutResponse` comes to the broker endpoint, the realm's single logout service, over either
+  binding; its `RelayState` says where the logout goes on to, as `state` does at
+  `…/logout-response`.
 
 | Keycloak (`SAMLIdentityProvider`, `SAMLEndpoint`) | keycloak-rs |
 |----------|-------------|
@@ -312,7 +322,9 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
 | `Conditions` and `AudienceRestriction` checked when present; the response's `Destination` counts as an audience too | both required; the audience is the realm's issuer |
 | attributes reach users through the SAML attribute importer (by name or friendly name) | attributes are claims by `Name`, read by the generic claim mappers; friendly names only name the principal |
 | `InResponseTo` compared with the request ID stored in the authentication session | the same, the ID derived from the pending login's nonce |
-| SLO with the provider; the realm's service provider metadata | not yet |
+| logout `RelayState` is the user session ID; the `LogoutResponse` is checked as configured for signatures | `RelayState` is the signed logout state; the `LogoutResponse` only resumes the logout, nothing in it is taken |
+| back-channel (SOAP) logout at the provider | not ported |
+| logout requests of the provider; the realm's service provider metadata | not yet |
 
 ## Name IDs
 

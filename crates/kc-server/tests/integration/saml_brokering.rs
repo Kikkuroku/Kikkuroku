@@ -16,13 +16,15 @@ use kc_model::{
     IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping,
     KeyAlgorithm, MapperContainer, Mapping, OidcSettings, ProtocolMapper, ProviderSignatures,
     Realm, RealmId, RequestSigning, SamlAttribute, SamlAttributeMapping, SamlBinding,
-    SamlPrincipal, SamlProviderConfig, SamlService, SamlSettings, SamlValue, SignedRequests,
-    Tenant, TenantId, TokenTarget, User, UserField, UserId, X509Certificate,
+    SamlEndpoints, SamlPrincipal, SamlProviderConfig, SamlService, SamlSettings, SamlValue,
+    SignedRequests, Tenant, TenantId, TokenTarget, User, UserField, UserId, X509Certificate,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_saml::{Received, SamlMessage};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use kc_storage::{Store, TenantTransaction};
+use kc_xmlsec::Limits;
 use tower::ServiceExt;
 use url::Url;
 
@@ -43,6 +45,10 @@ const ESCAPED_AMPERSAND: &str = "&amp;";
 const SAML_RESPONSE: &str = "SAMLResponse";
 const RELAY_STATE: &str = "RelayState";
 const REPOSTED: &str = "kc_reposted";
+const LOGOUT: &str = "/protocol/openid-connect/logout";
+const CONFIRM: &str = "/login-actions/logout";
+/// The title of the logged-out page.
+const SIGNED_OUT: &str = "Signed out";
 /// The attributes the provider's assertions carry, and the profile fields they fill.
 const PROFILE: [(&str, UserField, &str); 3] = [
     ("mail", UserField::Email, "email"),
@@ -65,8 +71,9 @@ fn certificate(keys: &KeyRing) -> X509Certificate {
 }
 
 /// The realm `idp` with the user jane, its service provider the realm `main`, which signs its
-/// requests; `main` with a client and the provider `upstream`, whose attributes fill the
-/// profiles of its users.
+/// requests and takes logout responses at its broker endpoint; `main` with a client and the
+/// provider `upstream`, whose attributes fill the profiles of its users and which logs them
+/// out.
 async fn server() -> Router {
     let store: Arc<dyn Store> = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
@@ -132,6 +139,10 @@ async fn provider_realm(
             requests: RequestSigning::Required {
                 certificates: vec![certificate(main_keys)],
             },
+            logout: SamlEndpoints {
+                post: None,
+                redirect: Some(Url::parse(&[ORIGIN, &endpoint()].concat()).unwrap()),
+            },
             ..SamlSettings::new(Url::parse(&[ORIGIN, &endpoint()].concat()).unwrap())
         }),
         |client, (name, field, _)| {
@@ -194,7 +205,10 @@ async fn consumer_realm(tx: &dyn TenantTransaction, main: &Realm, idp_keys: &Key
             url: Url::parse(&[ORIGIN, IDP, SAML].concat()).unwrap(),
             binding: SamlBinding::HttpRedirect,
         },
-        single_logout: None,
+        single_logout: Some(SamlService {
+            url: Url::parse(&[ORIGIN, IDP, SAML].concat()).unwrap(),
+            binding: SamlBinding::HttpRedirect,
+        }),
         certificates: vec![certificate(idp_keys)],
         signatures: ProviderSignatures::default(),
         requests: SignedRequests::Signed { algorithm: None },
@@ -348,9 +362,16 @@ async fn signed_in(app: &Router, page: &Answer) -> Answer {
     .await
 }
 
-/// The client's login through the provider up to its response, which the provider's page
-/// posts to the realm; with the cookies the realm gave the browser.
-async fn answered(app: &Router) -> (Vec<(String, String)>, Vec<String>) {
+/// A login through the provider up to its response, posted to the realm by the provider's
+/// page: the response's fields, with the cookies the realm and the provider gave the browser.
+struct Answered {
+    response: Vec<(String, String)>,
+    main: Vec<String>,
+    idp: Vec<String>,
+}
+
+/// The client's login through the provider up to the provider's response.
+async fn answered(app: &Router) -> Answered {
     let challenge = s256_challenge(VERIFIER);
     let query = encoded([
         (param::CLIENT_ID, "spa"),
@@ -379,16 +400,21 @@ async fn answered(app: &Router) -> (Vec<(String, String)>, Vec<String>) {
     let page = get(app, &at_provider, &[]).await;
     assert!(page.body.contains("form_token"), "{}", page.body);
     let answer = signed_in(app, &page).await;
-    (
-        posted_to_endpoint(&answer, &[SAML_RESPONSE, RELAY_STATE]),
-        started.cookies,
-    )
+    Answered {
+        response: posted_to_endpoint(&answer, &[SAML_RESPONSE, RELAY_STATE]),
+        main: started.cookies,
+        idp: page.cookies.into_iter().chain(answer.cookies).collect(),
+    }
 }
 
 #[tokio::test]
 async fn browsers_sign_in_through_a_saml_provider() {
     let app = server().await;
-    let (response, jar) = answered(&app).await;
+    let Answered {
+        response,
+        main: jar,
+        ..
+    } = answered(&app).await;
 
     let crossed = post(&app, &endpoint(), &response, &[]).await;
     let reposted = posted_to_endpoint(&crossed, &[SAML_RESPONSE, RELAY_STATE, REPOSTED]);
@@ -412,8 +438,105 @@ async fn browsers_sign_in_through_a_saml_provider() {
 #[tokio::test]
 async fn responses_posted_with_the_cookies_are_taken_at_once() {
     let app = server().await;
-    let (response, jar) = answered(&app).await;
-    let done = post(&app, &endpoint(), &response, &jar).await;
+    let answered = answered(&app).await;
+    let done = post(&app, &endpoint(), &answered.response, &answered.main).await;
     assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
     assert!(done.location.unwrap().as_str().starts_with(REDIRECT_URI));
+}
+
+/// Whether the cookie `name` is cleared among `cookies`.
+fn cleared(cookies: &[String], name: &str) -> bool {
+    cookies
+        .iter()
+        .any(|cookie| cookie.strip_prefix(name) == Some("="))
+}
+
+#[tokio::test]
+async fn logouts_end_the_session_at_the_saml_provider() {
+    let app = server().await;
+    let answered = answered(&app).await;
+    let done = post(&app, &endpoint(), &answered.response, &answered.main).await;
+    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    let jar: Vec<String> = answered.main.into_iter().chain(done.cookies).collect();
+
+    let asked = get(
+        &app,
+        &Url::parse(&[ORIGIN, MAIN, LOGOUT].concat()).unwrap(),
+        &jar,
+    )
+    .await;
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    let confirmation = field(&asked.body, "confirmation");
+    let confirmed = send(
+        &app,
+        Request::post([MAIN, CONFIRM].concat())
+            .header(CONTENT_TYPE, FORM)
+            .header("origin", ORIGIN)
+            .header(COOKIE, jar.join("; "))
+            .body(Body::from(encoded([(
+                "confirmation",
+                confirmation.as_str(),
+            )])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(confirmed.status, StatusCode::FOUND, "{}", confirmed.body);
+    assert!(cleared(&confirmed.cookies, "KC_IDENTITY"));
+    let at_provider = confirmed.location.unwrap();
+    assert_eq!(at_provider.path(), [IDP, SAML].concat());
+    let request =
+        Received::from_redirect(at_provider.query().unwrap(), &Limits::default()).unwrap();
+    assert_eq!(request.message(), Some(SamlMessage::LogoutRequest));
+    assert!(request.is_signed());
+
+    let answered_logout = get(&app, &at_provider, &answered.idp).await;
+    assert_eq!(
+        answered_logout.status,
+        StatusCode::FOUND,
+        "{}",
+        answered_logout.body
+    );
+    assert!(cleared(&answered_logout.cookies, "KC_IDENTITY"));
+    let back = answered_logout.location.unwrap();
+    assert_eq!(back.path(), endpoint());
+
+    let forged = back.query_pairs().into_owned().map(|(name, value)| {
+        if name == RELAY_STATE {
+            (name, "forged".to_owned())
+        } else {
+            (name, value)
+        }
+    });
+    let forged_back = Url::parse_with_params(&[ORIGIN, back.path()].concat(), forged).unwrap();
+    let refused = get(&app, &forged_back, &jar).await;
+    assert!(!refused.body.contains(SIGNED_OUT), "{}", refused.body);
+
+    let finished = get(&app, &back, &jar).await;
+    assert_eq!(finished.status, StatusCode::OK, "{}", finished.body);
+    assert!(finished.body.contains(SIGNED_OUT), "{}", finished.body);
+
+    let again = answered_again(&app, &answered.idp).await;
+    assert!(again.body.contains("form_token"), "{}", again.body);
+}
+
+/// The provider's page for a new login of the client, with the provider's cookies `idp`.
+async fn answered_again(app: &Router, idp: &[String]) -> Answer {
+    let challenge = s256_challenge(VERIFIER);
+    let query = encoded([
+        (param::CLIENT_ID, "spa"),
+        (param::RESPONSE_TYPE, response_type::CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::SCOPE, "openid"),
+        (param::CODE_CHALLENGE, challenge.as_str()),
+        (param::CODE_CHALLENGE_METHOD, pkce::S256),
+        (param::IDP_HINT, ALIAS),
+    ]);
+    let started = send(
+        app,
+        Request::get(format!("{MAIN}/protocol/openid-connect/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    get(app, &started.location.unwrap(), idp).await
 }

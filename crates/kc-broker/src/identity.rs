@@ -1,5 +1,5 @@
 use kc_model::vocabulary::claim;
-use kc_model::{Alias, BrokerSession, ClaimPath, ClaimType, Email};
+use kc_model::{Alias, BrokerSession, ClaimPath, ClaimType, Email, StringMap};
 use kc_oidc::Claims;
 use kc_oidc::vocabulary::separator::NAME_PARTS;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,9 @@ pub struct BrokeredIdentity {
     pub session_id: Option<String>,
     /// Every claim the provider sent.
     pub claims: Claims,
+    /// What the user session keeps for logging out at the provider.
+    #[serde(default)]
+    pub session_notes: StringMap,
 }
 
 impl BrokeredIdentity {
@@ -49,6 +52,7 @@ impl BrokeredIdentity {
             last_name,
             session_id: text(claim::SESSION_ID),
             claims,
+            session_notes: StringMap::new(),
         })
     }
 

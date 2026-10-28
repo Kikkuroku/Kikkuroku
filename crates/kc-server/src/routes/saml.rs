@@ -83,7 +83,8 @@ pub(crate) async fn initiated(
 
 /// Starts the login an authentication request asks for, or ends the sessions a logout request
 /// names; a provider's answer to the realm's logout request is taken and gets the logged-out
-/// page; anything else is an invalid request.
+/// page; anything else, a response to an authentication request among them, is an invalid
+/// request.
 async fn endpoint(
     state: AppState,
     request: RealmRequest,
@@ -118,6 +119,10 @@ async fn endpoint(
         Some(SamlMessage::LogoutResponse) => {
             let logout = Logout::ended_with(LoggedOut::default());
             finish(state, site, request, headers, logout).await
+        }
+        Some(SamlMessage::Response) => {
+            let login = Login::error(Message::InvalidRequest);
+            respond(&state, request, &headers, &site, login).await
         }
         Some(SamlMessage::AuthnRequest) | None => {
             let login = state

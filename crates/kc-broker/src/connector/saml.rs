@@ -1,27 +1,30 @@
 use async_trait::async_trait;
 use chrono::TimeDelta;
+use kc_crypto::SigningKey;
 use kc_crypto::x509::Certificate;
+use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
     Email, IdentityProvider, NameIdFormat, Prompt, SamlPrincipal, SamlProviderConfig,
     SignedRequests,
 };
-use kc_oidc::Claims;
 use kc_oidc::authorize::AuthorizationResponse;
+use kc_oidc::{Claims, Issuer};
 use kc_saml::vocabulary::{ID_PREFIX, parameter};
 use kc_saml::{
-    AssertedAttribute, AssertedUser, ExpectedResponse, Outgoing, Received, SamlErrorKind,
-    SignOnRequest,
+    AssertedAttribute, AssertedName, AssertedUser, ExpectedResponse, LogoutNotice, Outgoing,
+    Received, SamlErrorKind, SignOnRequest,
 };
 use kc_xmlsec::Limits;
 use serde_json::Value;
 
-use super::{IdentityProviderConnector, LoginCallback, LoginStart};
+use super::{IdentityProviderConnector, LoginCallback, LoginStart, LogoutStart};
 use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
 
 /// SAML 2.0 identity providers: Web Browser SSO with the realm as their service provider, the
-/// request by the provider's binding, the response posted back. The login's `state` travels
-/// as `RelayState`; its `nonce` makes the request's `ID`.
+/// request by the provider's binding, the response posted back; single logout over the
+/// provider's binding. The `state` of logins and logouts travels as `RelayState`; their
+/// `nonce` makes the request's `ID`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SamlConnector;
 
@@ -31,9 +34,40 @@ fn config(provider: &IdentityProvider) -> BrokerResult<&SamlProviderConfig> {
     })
 }
 
-/// The `ID` of the request of the login with `nonce`.
+/// The `ID` of the request with `nonce`.
 fn request_id(nonce: &str) -> String {
     [ID_PREFIX, nonce].concat()
+}
+
+/// The realm's key signing requests as `requests` says, of the realm's `algorithm` unless
+/// they name one.
+fn signer<'a>(
+    requests: SignedRequests,
+    realm: &Issuer<'a>,
+    algorithm: SignatureAlgorithm,
+) -> BrokerResult<Option<&'a SigningKey>> {
+    match requests {
+        SignedRequests::Unsigned => Ok(None),
+        SignedRequests::Signed { algorithm: own } => realm
+            .keys
+            .signer(own.unwrap_or(algorithm).into())
+            .map(Some)
+            .ok_or_else(|| BrokerError::misconfigured("no realm key signs SAML requests")),
+    }
+}
+
+/// How the browser takes `outgoing` to the provider.
+fn going(outgoing: Outgoing) -> AuthorizationResponse {
+    match outgoing {
+        Outgoing::Redirect { location } => AuthorizationResponse::Redirect(location),
+        Outgoing::Post { action, fields } => AuthorizationResponse::FormPost {
+            action,
+            fields: fields
+                .into_iter()
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect(),
+        },
+    }
 }
 
 #[async_trait]
@@ -46,18 +80,7 @@ impl IdentityProviderConnector for SamlConnector {
                 start.provider.alias
             )));
         }
-        let signer = match config.requests {
-            SignedRequests::Unsigned => None,
-            SignedRequests::Signed { algorithm } => Some(
-                start
-                    .realm
-                    .keys
-                    .signer(algorithm.unwrap_or(start.algorithm).into())
-                    .ok_or_else(|| {
-                        BrokerError::misconfigured("no realm key signs SAML requests")
-                    })?,
-            ),
-        };
+        let signer = signer(config.requests, &start.realm, start.algorithm)?;
         let id = request_id(start.nonce);
         let request = SignOnRequest {
             id: &id,
@@ -68,17 +91,39 @@ impl IdentityProviderConnector for SamlConnector {
             name_id: config.name_id,
             force_authn: config.force_authn || start.prompt.contains(&Prompt::Login),
         };
-        match request.send(signer, config.single_sign_on.binding, Some(start.state)) {
-            Ok(Outgoing::Redirect { location }) => Ok(AuthorizationResponse::Redirect(location)),
-            Ok(Outgoing::Post { action, fields }) => Ok(AuthorizationResponse::FormPost {
-                action,
-                fields: fields
-                    .into_iter()
-                    .map(|(name, value)| (name.to_owned(), value))
-                    .collect(),
-            }),
-            Err(err) => Err(BrokerError::internal(err)),
-        }
+        request
+            .send(signer, config.single_sign_on.binding, Some(start.state))
+            .map(going)
+            .map_err(BrokerError::internal)
+    }
+
+    /// A `LogoutRequest` for the name the provider gave the user in the session, signed as
+    /// login requests are; none without the provider's logout service or the name.
+    async fn logout_request(
+        &self,
+        logout: &LogoutStart<'_>,
+    ) -> BrokerResult<Option<AuthorizationResponse>> {
+        let config = config(logout.provider)?;
+        let (Some(service), Some(name_id)) = (
+            &config.single_logout,
+            AssertedName::from_notes(logout.notes),
+        ) else {
+            return Ok(None);
+        };
+        let signer = signer(config.requests, &logout.realm, logout.algorithm)?;
+        let id = request_id(logout.nonce);
+        let notice = LogoutNotice {
+            id: &id,
+            issuer: logout.realm.url,
+            destination: &service.url,
+            issued_at: logout.realm.now,
+            name_id: &name_id,
+            session_index: logout.session.session_id.as_deref(),
+        };
+        notice
+            .send(signer, service.binding, Some(logout.state))
+            .map(|outgoing| Some(going(outgoing)))
+            .map_err(BrokerError::internal)
     }
 
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity> {
@@ -178,6 +223,7 @@ fn identity(
         last_name: None,
         session_id: user.session_index,
         claims,
+        session_notes: user.name_id.iter().flat_map(AssertedName::notes).collect(),
     })
 }
 
@@ -189,7 +235,6 @@ mod tests {
         IdentityProviderId, ProviderSignatures, RealmId, SamlBinding, SamlService, TenantContext,
         TenantId,
     };
-    use kc_saml::AssertedName;
     use url::Url;
 
     use super::*;
@@ -228,6 +273,8 @@ mod tests {
         AssertedUser {
             name_id: name_id.map(|(format, value)| AssertedName {
                 format: Some(format.uri().to_owned()),
+                name_qualifier: None,
+                sp_name_qualifier: None,
                 value: value.to_owned(),
             }),
             session_index: Some("idp-session".to_owned()),

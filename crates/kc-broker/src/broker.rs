@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kc_crypto::{random_token, s256_challenge};
 use kc_model::{
-    AdminRoleMapping, Alias, AuthenticationSession, BrokerSession, IdentityProvider,
-    IdentityProviderMapper, Realm, StringMap, SyncMode, User,
+    AdminRoleMapping, Alias, AuthenticationSession, IdentityProvider, IdentityProviderMapper,
+    Realm, StringMap, SyncMode, User, UserSession,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::client_auth::NoRemoteJwks;
@@ -58,10 +58,10 @@ pub struct Started {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arrival {
     /// Signed in as this user, whose account is linked to the identity.
-    SignedIn(User),
+    SignedIn(Box<User>),
     /// No account is linked to the identity yet: the first broker login flow creates or finds
     /// one, and [`Broker::complete`] ends it.
-    FirstLogin(FirstLogin),
+    FirstLogin(Box<FirstLogin>),
     Refused(Refusal),
 }
 
@@ -190,7 +190,7 @@ impl Broker {
                 accounts::refresh_link(ctx.tx, ctx.realm, identity, &user).await?;
                 self.synchronize(ctx, provider, &mappers, identity, user)
                     .await
-                    .map(Arrival::SignedIn)
+                    .map(|user| Arrival::SignedIn(Box::new(user)))
             }
             None => {
                 let profile = self
@@ -203,10 +203,10 @@ impl Broker {
                         identity,
                     )
                     .await?;
-                Ok(Arrival::FirstLogin(FirstLogin::new(
+                Ok(Arrival::FirstLogin(Box::new(FirstLogin::new(
                     identity.clone(),
                     profile,
-                )))
+                ))))
             }
         }
     }
@@ -265,23 +265,30 @@ impl Broker {
             .await
     }
 
-    /// Where the browser logs out of `session` at `provider` before it comes back to the
-    /// realm (`…/broker/{alias}/logout-response`) with `state`; `None` when the provider is
-    /// not to be told.
-    pub async fn logout_url(
+    /// How the browser logs out at `provider`, the user `session` came from, before it comes
+    /// back to the realm with `state`; `None` when the provider is not to be told.
+    pub async fn logout_request(
         &self,
         ctx: BrokerContext<'_>,
         provider: &IdentityProvider,
-        session: &BrokerSession,
+        session: &UserSession,
         state: &str,
-    ) -> BrokerResult<Option<Url>> {
+    ) -> BrokerResult<Option<AuthorizationResponse>> {
+        let Some(broker) = &session.broker else {
+            return Ok(None);
+        };
         let redirect_uri = logout_response_url(ctx.issuer.url, &provider.alias)?;
+        let nonce = random_token(NONCE_BYTES)?;
         self.connector(provider)?
-            .logout_url(&LogoutStart {
+            .logout_request(&LogoutStart {
                 provider,
-                session,
+                session: broker,
+                notes: &session.notes,
                 redirect_uri: &redirect_uri,
                 state,
+                nonce: nonce.expose(),
+                realm: ctx.issuer,
+                algorithm: ctx.realm.tokens.signature_algorithm,
             })
             .await
     }

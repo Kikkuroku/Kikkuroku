@@ -1,7 +1,7 @@
 use chrono::TimeDelta;
 use kc_crypto::VerificationKey;
 use kc_crypto::x509::Certificate;
-use kc_model::{ProviderSignatures, Timestamp};
+use kc_model::{ProviderSignatures, StringMap, Timestamp};
 use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, dsig};
 use kc_xmlsec::{Element, verify_enveloped};
 
@@ -9,7 +9,10 @@ use crate::binding::{MessageKind, Received};
 use crate::element::{child, children};
 use crate::error::{SamlError, SamlResult};
 use crate::request::instant;
-use crate::vocabulary::{ASSERTION_NAMESPACE, PROTOCOL_NAMESPACE, VERSION, saml, samlp, status};
+use crate::response::NameId;
+use crate::vocabulary::{
+    ASSERTION_NAMESPACE, PROTOCOL_NAMESPACE, VERSION, broker_note, saml, samlp, status,
+};
 
 /// What a provider's response to the realm's authentication request must be (SAML Profiles
 /// 4.1.4.3).
@@ -45,7 +48,48 @@ pub struct AssertedUser {
 pub struct AssertedName {
     /// The format's URI, as sent.
     pub format: Option<String>,
+    pub name_qualifier: Option<String>,
+    pub sp_name_qualifier: Option<String>,
     pub value: String,
+}
+
+impl AssertedName {
+    /// The user session notes keeping this name.
+    pub fn notes(&self) -> impl Iterator<Item = (String, String)> + '_ {
+        [
+            (broker_note::NAME_ID, Some(&self.value)),
+            (broker_note::NAME_ID_FORMAT, self.format.as_ref()),
+            (broker_note::NAME_QUALIFIER, self.name_qualifier.as_ref()),
+            (
+                broker_note::SP_NAME_QUALIFIER,
+                self.sp_name_qualifier.as_ref(),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(note, value)| Some((note.to_owned(), value?.clone())))
+    }
+
+    /// The name the user session `notes` keep, when they keep one.
+    pub fn from_notes(notes: &StringMap) -> Option<Self> {
+        let note = |name: &str| notes.get(name).cloned();
+        Some(Self {
+            format: note(broker_note::NAME_ID_FORMAT),
+            name_qualifier: note(broker_note::NAME_QUALIFIER),
+            sp_name_qualifier: note(broker_note::SP_NAME_QUALIFIER),
+            value: note(broker_note::NAME_ID)?,
+        })
+    }
+}
+
+impl From<&NameId> for AssertedName {
+    fn from(name_id: &NameId) -> Self {
+        Self {
+            format: Some(name_id.format.uri().to_owned()),
+            name_qualifier: None,
+            sp_name_qualifier: None,
+            value: name_id.value.clone(),
+        }
+    }
 }
 
 /// An attribute of the assertion with its values.
@@ -215,8 +259,11 @@ impl ExpectedResponse<'_> {
         }
         Ok(AssertedUser {
             name_id: child(subject, ASSERTION_NAMESPACE, saml::NAME_ID).map(|name_id| {
+                let attribute = |name| name_id.attribute(None, name).map(str::to_owned);
                 AssertedName {
-                    format: name_id.attribute(None, saml::FORMAT).map(str::to_owned),
+                    format: attribute(saml::FORMAT),
+                    name_qualifier: attribute(saml::NAME_QUALIFIER),
+                    sp_name_qualifier: attribute(saml::SP_NAME_QUALIFIER),
                     value: name_id.text().trim().to_owned(),
                 }
             }),

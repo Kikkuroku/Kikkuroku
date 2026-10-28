@@ -12,7 +12,8 @@ use async_trait::async_trait;
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::separator;
 use kc_model::{
-    BrokerSession, IdentityProvider, IdentityProviderConfig, ProviderId, Secret, Timestamp,
+    BrokerSession, IdentityProvider, IdentityProviderConfig, ProviderId, Secret, StringMap,
+    Timestamp,
 };
 use kc_model::{Prompt, ProviderPrompt};
 use kc_oidc::authorize::AuthorizationResponse;
@@ -91,9 +92,17 @@ pub struct LogoutStart<'a> {
     pub provider: &'a IdentityProvider,
     /// The provider session the user session came from.
     pub session: &'a BrokerSession,
-    /// Where the provider sends the browser back to.
+    /// The notes of the ended user session.
+    pub notes: &'a StringMap,
+    /// Where the provider sends the browser back to, when the request names it.
     pub redirect_uri: &'a Url,
     pub state: &'a str,
+    /// A fresh random value, for the request's ID.
+    pub nonce: &'a str,
+    /// The realm, for signed requests: its issuer, keys and the time.
+    pub realm: Issuer<'a>,
+    /// The realm's signature algorithm, for signed requests without one of their own.
+    pub algorithm: SignatureAlgorithm,
 }
 
 /// A back-channel logout request a provider sent.
@@ -114,9 +123,12 @@ pub trait IdentityProviderConnector: Send + Sync {
     /// The identity the provider vouches for in its answer.
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity>;
 
-    /// Where the browser logs out at the provider before it comes back; `None` when logging
-    /// out of the realm leaves the provider's session alone.
-    async fn logout_url(&self, _logout: &LogoutStart<'_>) -> BrokerResult<Option<Url>> {
+    /// How the browser logs out at the provider before it comes back: redirected, or posting
+    /// a form; `None` when logging out of the realm leaves the provider's session alone.
+    async fn logout_request(
+        &self,
+        _logout: &LogoutStart<'_>,
+    ) -> BrokerResult<Option<AuthorizationResponse>> {
         Ok(None)
     }
 
