@@ -11,7 +11,7 @@ pub trait KeyRepository: Send + Sync {
     async fn get_by_kid(&self, realm: RealmContext, kid: &str) -> StorageResult<Option<RealmKey>>;
     /// Sorted by priority (highest first), then creation time (newest first).
     async fn list(&self, realm: RealmContext) -> StorageResult<Vec<RealmKey>>;
-    /// Changing `material`, `algorithm` or `kid` is a `Constraint` violation.
+    /// Changing `material`, `certificate`, `algorithm` or `kid` is a `Constraint` violation.
     async fn update(&self, key: RealmKey) -> StorageResult<RealmKey>;
     async fn delete(&self, realm: RealmContext, id: RealmKeyId) -> StorageResult<bool>;
 }

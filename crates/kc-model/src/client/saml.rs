@@ -3,6 +3,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::certificate::X509Certificate;
 use crate::error::ValidationError;
 use crate::names::Alias;
 use crate::realm::SignatureAlgorithm;
@@ -267,22 +268,6 @@ pub enum IdpInitiatedSso {
         #[serde(default)]
         relay_state: Option<String>,
     },
-}
-
-/// An X.509 certificate as the standard base64 of its DER, the way SAML metadata carries it.
-/// What it holds is checked where it is read.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct X509Certificate(String);
-
-impl X509Certificate {
-    pub fn new(base64: impl Into<String>) -> Self {
-        Self(base64.into())
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
 }
 
 #[cfg(test)]

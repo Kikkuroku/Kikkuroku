@@ -37,12 +37,13 @@ impl TenantState {
         let stored = existing(&self.keys, key.realm_id, &key.id)?;
         ensure(
             stored.material == key.material
+                && stored.certificate == key.certificate
                 && stored.algorithm == key.algorithm
                 && stored.kid == key.kid,
             || {
                 StorageError::constraint(
                     EntityKind::RealmKey,
-                    "material, algorithm and kid of a key cannot change",
+                    "material, certificate, algorithm and kid of a key cannot change",
                 )
             },
         )?;

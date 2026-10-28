@@ -66,6 +66,12 @@
 - **Not ported:** the JavaScript mapper and the audience mappers (assertions name their
   service provider as audience).
 
+## Realm signing certificates
+
+Metadata and signatures name the realm's signing keys by X.509 certificates: every generated
+asymmetric realm key carries a self-signed one (`RealmKey::certificate`, `CN=<kid>`), see
+[M3](m3-crypto.md#realm-key-certificates-m19).
+
 ## XML security (`kc-xmlsec`)
 
 | Keycloak | keycloak-rs |
