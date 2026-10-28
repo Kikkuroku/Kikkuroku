@@ -3,28 +3,33 @@ use std::future::Future;
 use kc_crypto::{CryptoResult, generate_key, random_token};
 use kc_model::vocabulary::management;
 use kc_model::{
-    Credential, KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey, RealmKeyId, RealmName,
-    Tenant, Timestamp, User,
+    Credential, EncryptionAlgorithm, KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey,
+    RealmKeyAlgorithm, RealmKeyId, RealmName, Tenant, Timestamp, User,
 };
 use kc_storage::{StorageError, StorageResult, Store, TenantTransaction};
 
 use crate::blueprint::{RealmBlueprint, built_in_client_role};
 use crate::keys::DEFAULT_KEY_PRIORITY;
 
-/// Fresh signing keys for a new realm: RS256 for tokens, HS512 for internal tokens. Key
-/// generation is CPU-bound and runs on the blocking thread pool.
+/// Fresh keys for a new realm: RS256 for tokens, HS512 for internal tokens, RSA-OAEP for what
+/// is encrypted for the realm. Key generation is CPU-bound and runs on the blocking thread
+/// pool.
 pub async fn default_keys(
     realm: RealmContext,
     created_at: Timestamp,
 ) -> CryptoResult<Vec<RealmKey>> {
     tokio::task::spawn_blocking(move || {
-        [KeyAlgorithm::Rs256, KeyAlgorithm::Hs512]
-            .into_iter()
-            .map(|algorithm| {
-                generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
-                    .map(|key| key.with_priority(DEFAULT_KEY_PRIORITY))
-            })
-            .collect()
+        [
+            KeyAlgorithm::Rs256.into(),
+            KeyAlgorithm::Hs512.into(),
+            EncryptionAlgorithm::RsaOaep.into(),
+        ]
+        .into_iter()
+        .map(|algorithm: RealmKeyAlgorithm| {
+            generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
+                .map(|key| key.with_priority(DEFAULT_KEY_PRIORITY))
+        })
+        .collect()
     })
     .await
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))

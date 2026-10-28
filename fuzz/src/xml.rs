@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use chrono::DateTime;
-use kc_crypto::{Jwk, from_base64url, generate_key};
+use kc_crypto::{DecryptionKey, Jwk, from_base64url, generate_key};
 use kc_model::{KeyAlgorithm, KeyMaterial, RealmId, RealmKeyId, TenantContext, TenantId};
-use kc_xmlsec::{DecryptionKey, Limits, canonicalize, decrypt_element, parse, verify_enveloped};
+use kc_xmlsec::{Limits, canonicalize, decrypt_element, parse, verify_enveloped};
 
 pub(crate) static KEY: LazyLock<Jwk> = LazyLock::new(|| {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());

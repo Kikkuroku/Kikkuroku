@@ -1,8 +1,5 @@
-use std::fmt;
-
 use aws_lc_rs::aead::{Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
-use aws_lc_rs::rsa::{OaepPrivateDecryptingKey, PrivateDecryptingKey};
-use kc_crypto::from_base64;
+use kc_crypto::{DecryptionKey, from_base64};
 
 use super::algorithm::{DataEncryption, KeyTransport, OaepHash};
 use crate::error::{XmlError, XmlResult};
@@ -10,26 +7,6 @@ use crate::limits::Limits;
 use crate::parse::parse;
 use crate::tree::{Document, Element};
 use crate::vocabulary::{DSIG_NAMESPACE, XENC_NAMESPACE, XENC11_NAMESPACE, dsig, xenc};
-
-/// An RSA private key encrypted keys are decrypted with.
-pub struct DecryptionKey(OaepPrivateDecryptingKey);
-
-impl DecryptionKey {
-    /// The RSA key in the PKCS #8 DER `pkcs8`.
-    pub fn from_pkcs8(pkcs8: &[u8]) -> XmlResult<Self> {
-        PrivateDecryptingKey::from_pkcs8(pkcs8)
-            .ok()
-            .and_then(|key| OaepPrivateDecryptingKey::new(key).ok())
-            .map(Self)
-            .ok_or_else(|| XmlError::unsupported_algorithm("decrypting with keys other than RSA"))
-    }
-}
-
-impl fmt::Debug for DecryptionKey {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("DecryptionKey").finish_non_exhaustive()
-    }
-}
 
 /// A data key encrypted for one recipient.
 struct EncryptedKey {
@@ -94,22 +71,13 @@ fn opened(
     encrypted: &EncryptedKey,
     key: &DecryptionKey,
 ) -> Option<Vec<u8>> {
-    let mut buffer = vec![0; key.0.min_output_size()];
-    let data_key = key
-        .0
-        .decrypt(
-            encrypted.hash.algorithm(),
-            &encrypted.value,
-            &mut buffer,
-            None,
-        )
-        .ok()?;
+    let data_key = key.decrypt(encrypted.hash.of_crypto(), &encrypted.value)?;
     let algorithm = method.algorithm();
     if data_key.len() != algorithm.key_len() || sealed.len() < NONCE_LEN {
         return None;
     }
     let (nonce, ciphertext) = sealed.split_at(NONCE_LEN);
-    let opening = LessSafeKey::new(UnboundKey::new(algorithm, data_key).ok()?);
+    let opening = LessSafeKey::new(UnboundKey::new(algorithm, &data_key).ok()?);
     let mut in_out = ciphertext.to_vec();
     let plaintext = opening
         .open_in_place(

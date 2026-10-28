@@ -1,3 +1,4 @@
+mod decryption;
 mod encoding;
 mod error;
 mod jwk;
@@ -17,6 +18,7 @@ mod vocabulary;
 pub mod webauthn;
 pub mod x509;
 
+pub use decryption::{DecryptionKey, OaepHash};
 pub use encoding::{
     base32, base64, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem,
 };

@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 
+use kc_crypto::DecryptionKey;
 use kc_crypto::x509::Certificate;
 use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, XENC_NAMESPACE};
 use kc_xmlsec::{
-    DataEncryption, DecryptionKey, Document, Element, Limits, XmlErrorKind, canonicalize,
-    decrypt_element, encrypt_element, parse,
+    DataEncryption, Document, Element, Limits, XmlErrorKind, canonicalize, decrypt_element,
+    encrypt_element, parse,
 };
 use rcgen::{CertificateParams, KeyPair};
 

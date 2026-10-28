@@ -24,6 +24,7 @@ Decisions:
   happens at the edge, the realm blueprint stays pure.
 
 Not done yet: encryption of key material at rest (envelope encryption / KMS), JWE, key import.
+Encryption keys arrived with M19, see below.
 X.509 certificates arrived with M17 and realm key certificates with M19, see below.
 
 ## Realm key certificates (M19)
@@ -48,6 +49,36 @@ Decisions:
   parse or holds another key (`InvalidKey`); `SigningKey::certificate` gives it to SAML.
 - **No backfill.** Keys stored before the certificate column have none; rotating the algorithm
   gives one.
+
+## Realm encryption keys (M19)
+
+Identity providers encrypt SAML assertions for the realm, so realms have encryption keys
+besides signing keys: `RealmKey::algorithm` is a `RealmKeyAlgorithm`, either
+`Signing(KeyAlgorithm)` (the JWS algorithms, unchanged) or `Encryption(EncryptionAlgorithm)`
+with `RsaOaep` (`"RSA-OAEP"`). Both serialize as the plain JOSE name, so stored algorithms keep
+their values. New realms get an RSA-OAEP key besides RS256 and HS512 (Keycloak:
+`rsa-enc-generated`, use `ENC`).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `rsa-enc-generated` key provider, `KeyUse.ENC`, algorithm `RSA-OAEP` (or `RSA-OAEP-256`) | `EncryptionAlgorithm::RsaOaep`: an RSA key of 2048 bits; the OAEP digest is the encrypting party's to name |
+| encryption keys in the JWKS with `use: enc` | not in the JWKS: nothing the realm takes over OpenID Connect is encrypted (no JWE) |
+| `KeysMetadataRepresentation` lists them with `use` | `GET /keys` lists them with algorithm `RSA-OAEP`, their public key with `use: enc` |
+
+Decisions:
+
+- **Separate keys.** A key decrypts or signs, never both: `SigningKey::load` refuses
+  encryption keys and `kc_crypto::DecryptionKey::load` refuses signing keys. `KeyRing` loads
+  both kinds; `decryption()` gives the active and passive encryption keys, `encrypted_for()`
+  the preferred active one, whose certificate SAML metadata publishes. `DecryptionKey` moved
+  from `kc-xmlsec` to `kc-crypto`.
+- **Certificates.** Encryption keys get a self-signed certificate like signing keys, signed by
+  the key itself with SHA-256; `DecryptionKey::load` checks it holds the key.
+- **Rotation and status** work as for signing keys: an active key is encrypted for and
+  decrypts, a passive one only decrypts; the admin API refuses to leave an algorithm, RSA-OAEP
+  included, without an active key (`kc_core::active_keys_lost`, formerly `signers_lost`).
+- **No backfill.** Realms created before have no encryption key; `POST /keys` with
+  `"algorithm": "RSA-OAEP"` adds one.
 
 ## Password rehashing
 

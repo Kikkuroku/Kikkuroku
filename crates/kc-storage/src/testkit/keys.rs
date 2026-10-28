@@ -1,6 +1,7 @@
 use chrono::Duration;
 use kc_model::{
-    KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyId, Secret, X509Certificate,
+    EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyId, Secret,
+    X509Certificate,
 };
 
 use super::{Fixture, assert_kind, at};
@@ -90,7 +91,7 @@ pub async fn realm_keys(store: &dyn Store) {
     );
     assert_kind(
         keys.update(RealmKey {
-            algorithm: KeyAlgorithm::Rs512,
+            algorithm: KeyAlgorithm::Rs512.into(),
             ..passive.clone()
         })
         .await,
@@ -100,4 +101,23 @@ pub async fn realm_keys(store: &dyn Store) {
 
     assert!(keys.delete(f.realm, second.id).await.unwrap());
     assert!(!keys.delete(f.realm, second.id).await.unwrap());
+
+    let encryption = keys
+        .create(
+            RealmKey::new(
+                RealmKeyId::generate(),
+                f.realm,
+                "enc-1",
+                EncryptionAlgorithm::RsaOaep,
+                KeyMaterial::Pkcs8(Secret::new("pkcs8-enc-1")),
+                at(),
+            )
+            .with_certificate(X509Certificate::new("certificate-enc-1")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        keys.get_by_kid(f.realm, "enc-1").await.unwrap(),
+        Some(encryption)
+    );
 }

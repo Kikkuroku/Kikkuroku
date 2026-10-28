@@ -90,7 +90,9 @@ pub use identity_provider::{
     Transformation, UserClaims, UsernameTemplate, ValueMatching,
 };
 pub use ids::*;
-pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
+pub use key::{
+    EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyAlgorithm,
+};
 pub use localized_texts::LocalizedTexts;
 pub use names::{
     AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
