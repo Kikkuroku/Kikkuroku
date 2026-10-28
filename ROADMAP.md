@@ -738,10 +738,11 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       *(also RSA-PSS and Ed25519; SHA-384 and SHA-512 digests)*
 - [x] XML encryption of assertions: AES-GCM with RSA-OAEP *(element encryption and decryption
       in `kc-xmlsec`; realm encryption keys come with the SAML client model)*
-- [ ] Model: `ClientProtocol::Saml` with typed settings (entity id, ACS/SLO endpoints per
+- [x] Model: `ClientProtocol::Saml` with typed settings (entity id, ACS/SLO endpoints per
       binding, name ID format, signing and encryption requirements, certificates); typed SAML
       mappers (user field/attribute, roles, groups, hardcoded, organization)
-      *(settings done: model, storage contract, admin API, documents; mappers open)*
+      *(also session notes; mappers are `Mapping::SamlAttribute` with the `SamlAssertion`
+      target)*
 - [ ] IdP metadata endpoint; SP metadata import into client settings (admin API)
 - [ ] Web Browser SSO: AuthnRequest over HTTP-Redirect and HTTP-POST, signed responses and
       assertions, name ID formats (persistent pairwise, transient, e-mail, username),

@@ -168,6 +168,13 @@ pub mod saml {
         pub const HTTP_REDIRECT: &str = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect";
     }
 
+    /// How attribute names are read (`NameFormat`).
+    pub mod attribute_format {
+        pub const BASIC: &str = "urn:oasis:names:tc:SAML:2.0:attrname-format:basic";
+        pub const URI: &str = "urn:oasis:names:tc:SAML:2.0:attrname-format:uri";
+        pub const UNSPECIFIED: &str = "urn:oasis:names:tc:SAML:2.0:attrname-format:unspecified";
+    }
+
     pub mod name_id {
         pub const UNSPECIFIED: &str = "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified";
         pub const EMAIL_ADDRESS: &str = "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress";

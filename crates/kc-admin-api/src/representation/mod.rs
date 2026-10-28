@@ -22,6 +22,7 @@ mod protocol_mapper;
 mod realm;
 mod role;
 mod saml;
+mod saml_mapper;
 mod server_info;
 mod session;
 pub mod settings;
@@ -91,6 +92,7 @@ pub use self::saml::{
     AssertionEncryptionRepresentation, IdpInitiatedRepresentation, NameIdPolicyRepresentation,
     RequestSigningRepresentation, SamlEndpointsRepresentation, SamlRepresentation,
 };
+pub use self::saml_mapper::{SamlAttributeRepresentation, SamlValueRepresentation};
 pub use self::server_info::ServerInfoRepresentation;
 pub use self::session::{
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,

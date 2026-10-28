@@ -100,10 +100,11 @@ pub use organization::{
 pub use outgoing_email::OutgoingEmail;
 pub use outgoing_event::OutgoingEvent;
 pub use protocol_mapper::{
-    Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,
-    GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer, Mapping, MappingReference,
-    OrganizationDetail, OrganizationFormat, OrganizationsClaim, ProtocolMapper, ProtocolMappers,
-    RealmRolesClaim, RoleRename, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim,
+    AttributeNameFormat, AttributeValues, Audience, AudienceClaim, Claim, ClaimPath, ClaimType,
+    ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer,
+    Mapping, MappingReference, OrganizationDetail, OrganizationFormat, OrganizationsClaim,
+    ProtocolMapper, ProtocolMappers, RealmRolesClaim, RoleRename, SamlAttribute,
+    SamlAttributeMapping, SamlValue, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim,
     UserField,
 };
 pub use realm::Realm;
