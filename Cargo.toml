@@ -30,6 +30,7 @@ kc-server = { path = "crates/kc-server" }
 kc-storage = { path = "crates/kc-storage" }
 kc-storage-memory = { path = "crates/kc-storage-memory" }
 kc-storage-postgres = { path = "crates/kc-storage-postgres" }
+kc-xmlsec = { path = "crates/kc-xmlsec" }
 
 arc-swap = "1.9"
 argon2 = "0.6"
@@ -54,6 +55,7 @@ opentelemetry-otlp = { version = "0.33", default-features = false, features = ["
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"] }
 percent-encoding = "2.3"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+quick-xml = "0.42"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 regex = "1.11"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }

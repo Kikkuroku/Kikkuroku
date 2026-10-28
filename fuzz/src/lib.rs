@@ -10,6 +10,7 @@ mod jws;
 mod realm_document;
 mod token;
 mod webauthn;
+mod xml;
 
 pub use authorization_request::authorization_request;
 pub use claim_path::claim_path;
@@ -19,3 +20,4 @@ pub use jws::jws;
 pub use realm_document::{realm_document, realm_document_yaml};
 pub use token::token;
 pub use webauthn::webauthn;
+pub use xml::xml;

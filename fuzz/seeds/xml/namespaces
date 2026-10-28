@@ -1,0 +1,1 @@
+<a xmlns="urn:a" xmlns:b="urn:b"><!-- c --><b:c b:x="1&#10;2" y="&lt;"><![CDATA[<x>]]>t&amp;u</b:c><d xmlns=""/></a>

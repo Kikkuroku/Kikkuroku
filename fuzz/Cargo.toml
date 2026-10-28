@@ -24,6 +24,7 @@ kc-model = { path = "../crates/kc-model" }
 kc-oidc = { path = "../crates/kc-oidc" }
 kc-storage = { path = "../crates/kc-storage" }
 kc-storage-memory = { path = "../crates/kc-storage-memory" }
+kc-xmlsec = { path = "../crates/kc-xmlsec" }
 libfuzzer-sys = "0.4"
 serde_json = "1"
 tokio = { version = "1", features = ["rt"] }
@@ -101,6 +102,13 @@ bench = false
 [[bin]]
 name = "cookies"
 path = "fuzz_targets/cookies.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xml"
+path = "fuzz_targets/xml.rs"
 test = false
 doc = false
 bench = false
