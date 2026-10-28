@@ -20,25 +20,25 @@ const ACS: &str = "https://auth.example/realms/main/broker/saml/endpoint";
 const SSO: &str = "https://idp.example/sso";
 const REQUEST_ID: &str = "ID_request";
 
-fn issued_at() -> DateTime<Utc> {
+pub(crate) fn issued_at() -> DateTime<Utc> {
     DateTime::parse_from_rfc3339("2026-10-28T12:00:00Z")
         .unwrap()
         .to_utc()
 }
 
-struct Idp {
+pub(crate) struct Idp {
     key: SigningKey,
     trusted: Certificate,
 }
 
-fn idp() -> Idp {
+pub(crate) fn idp() -> Idp {
     let key = signing_key();
     let trusted = certificate(&key);
     Idp { key, trusted }
 }
 
 /// The provider's response to the realm's request, signed as `signed` says.
-fn answered(
+pub(crate) fn answered(
     idp: &Idp,
     signed: SignedParts,
     status: &Status,
@@ -103,7 +103,11 @@ fn answered(
     Received::from_post([("SAMLResponse", changed.as_str())], &Limits::default()).unwrap()
 }
 
-fn expected(idp: &Idp, signatures: ProviderSignatures, now: DateTime<Utc>) -> ExpectedResponse<'_> {
+pub(crate) fn expected(
+    idp: &Idp,
+    signatures: ProviderSignatures,
+    now: DateTime<Utc>,
+) -> ExpectedResponse<'_> {
     ExpectedResponse {
         issuer: IDP,
         audience: REALM,

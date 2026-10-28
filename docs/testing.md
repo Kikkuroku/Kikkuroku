@@ -96,6 +96,9 @@ harness panics only when an oracle is violated:
 | `realm_document_yaml` | realm document YAML | parsing never panics (the parser's budgets bound aliases and nesting); a parsed document reads back the same from its YAML and its JSON |
 | `authorization_request` | authorization request query | for a public client, a request passes only with a registered redirect URI, `response_type=code`, an `S256` challenge, `prompt=none` alone and no request object; errors that go back to the client go to a registered redirect URI |
 | `cookies` | `Cookie` header | single sign-on cookies, steps and locales read back the same from their text; nothing panics |
+| `xml` | XML (seeds: signed and encrypted SAML documents) | a parsed document canonicalizes to a document that parses and canonicalizes to the same text; no element verifies or decrypts with keys nothing was signed or encrypted for |
+| `saml_binding` | HTTP-Redirect query or HTTP-POST message field (seeds: authentication and logout requests, a response) | reading requests does not panic; nothing verifies with a key it was not signed with, asserts a user for a provider signing with such a key, or passes as that provider's logout request |
+| `saml_metadata` | service provider metadata | metadata the import takes gives an assertion consumer and certificates that parse |
 
 Seeds live in `fuzz/seeds/<target>/` and are committed; the working corpus (`fuzz/corpus/`),
 crashes (`fuzz/artifacts/`) and coverage are git-ignored.
