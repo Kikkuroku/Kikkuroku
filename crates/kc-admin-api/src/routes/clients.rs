@@ -4,15 +4,15 @@ use chrono::TimeDelta;
 use kc_core::service_account;
 use kc_crypto::generate_secret;
 use kc_model::realm::UpdaterContext;
-use kc_model::validation::Refused;
+use kc_model::validation::{FieldPath, Refused};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
-    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, SecretHash,
-    StoredSecret, UserId,
+    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, Invalid,
+    SamlSettings, SecretHash, StoredSecret, UserId,
 };
 use kc_oidc::client_policy::{self, Setup};
 use kc_saml::ServiceProvider;
-use kc_storage::ClientQuery;
+use kc_storage::{ClientQuery, Page};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -138,6 +138,7 @@ async fn list(
     let paging = page.paging()?;
     let query = ClientQuery {
         client_id: filter.client_id,
+        ..ClientQuery::default()
     };
     let clients = request
         .tx
@@ -165,6 +166,7 @@ async fn create(
     );
     let applied = body.apply(base, Some(&hash))?;
     let configured = by_policies(&request, applied, &hash).await?;
+    unique_idp_initiated(&request, &configured).await?;
     let client = request.tx.clients().create(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
@@ -181,10 +183,8 @@ async fn create(
     ))
 }
 
-/// `client` as the realm's client policies set it up for an administrator; a policy refusing
-/// it is a field error on `oidc`.
-/// `client` set up as the realm's client policies demand; they may replace its secret with
-/// `fresh_secret`.
+/// `client` set up as the realm's client policies demand for an administrator; they may
+/// replace its secret with `fresh_secret`. A policy refusing it is a field error on `oidc`.
 async fn by_policies<P>(
     request: &AdminRequest<P>,
     client: Client,
@@ -211,6 +211,38 @@ async fn by_policies<P>(
     })
 }
 
+/// Refused at `saml.idpInitiated.name` when another client's IdP-initiated logins go by the
+/// name `client`'s do.
+async fn unique_idp_initiated<P>(
+    request: &AdminRequest<P>,
+    client: &Client,
+) -> Result<(), AdminError> {
+    let Some(name) = client.saml().and_then(SamlSettings::idp_initiated_name) else {
+        return Ok(());
+    };
+    let query = ClientQuery {
+        idp_initiated: Some(name.clone()),
+        ..ClientQuery::default()
+    };
+    let taken = request
+        .tx
+        .clients()
+        .search(request.context(), &query, Page::ALL)
+        .await?
+        .iter()
+        .any(|other| other.id != client.id);
+    if taken {
+        Err(AdminError::validation(vec![Refused::new(
+            FieldPath::member(field::SAML)
+                .at(field::IDP_INITIATED)
+                .at(field::NAME),
+            Invalid::Duplicate,
+        )]))
+    } else {
+        Ok(())
+    }
+}
+
 async fn read(
     request: AdminRequest<ViewClient>,
     Ids(path): Ids<ClientPath>,
@@ -234,6 +266,7 @@ async fn update(
     let (secret, hash) = generate_secret()?;
     let applied = body.apply(existing, Some(&hash))?;
     let configured = by_policies(&request, applied, &hash).await?;
+    unique_idp_initiated(&request, &configured).await?;
     let client = request.tx.clients().update(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);

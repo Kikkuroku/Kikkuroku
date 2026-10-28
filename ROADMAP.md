@@ -751,7 +751,7 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       assertions, name ID formats (persistent pairwise, transient, e-mail, username),
       `RelayState`, `ForceAuthn`/`IsPassive` ↔ `prompt`, `RequestedAuthnContext` ↔ levels
       *(cross-site HTTP-POST requests do not carry the `SameSite=Lax` SSO cookie)*
-- [ ] IdP-initiated SSO (opt-in per client)
+- [x] IdP-initiated SSO (opt-in per client)
 - [ ] Single logout over front-channel bindings across SAML and OIDC sessions
 - [ ] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,
       `InResponseTo` single use), attribute mappers, SLO with the IdP

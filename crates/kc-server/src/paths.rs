@@ -64,6 +64,8 @@ pub(crate) const SAML: &str = "/protocol/saml";
 pub(crate) mod saml {
     /// The realm's identity provider metadata.
     pub(crate) const DESCRIPTOR: &str = "/descriptor";
+    /// Below it, by [`super::CLIENT_SEGMENT`], the IdP-initiated logins of providers.
+    pub(crate) const CLIENTS: &str = "/clients";
 }
 
 /// Relative to a realm: dynamic client registration (RFC 7591, RFC 7592).

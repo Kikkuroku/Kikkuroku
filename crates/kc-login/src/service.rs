@@ -630,6 +630,22 @@ impl LoginService {
         }
     }
 
+    /// Starts an IdP-initiated login of the SAML provider whose such logins go by `name`, with
+    /// `relay_state` for the provider; an error page without such a provider.
+    pub async fn authorize_unsolicited(
+        &self,
+        browser: Browser<'_>,
+        name: &Alias,
+        relay_state: Option<String>,
+    ) -> LoginResult<Login> {
+        match saml::unsolicited_request(browser, name, relay_state).await? {
+            Some((client, request)) => {
+                Box::pin(self.begin(browser, client, request, None, None)).await
+            }
+            None => Ok(Login::error(Message::InvalidRequest)),
+        }
+    }
+
     /// Starts a login for the authorization request in `params`.
     pub async fn authorize(&self, browser: Browser<'_>, params: &Params) -> LoginResult<Login> {
         Box::pin(self.start(browser, params)).await

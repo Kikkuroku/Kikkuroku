@@ -4,6 +4,7 @@ use kc_model::{
     EntityKind, ProtocolMappers, RealmContext, Timestamp,
 };
 use kc_storage::{ClientQuery, ClientRepository, Page, StorageError, StorageResult};
+use sea_query::extension::postgres::PgExpr;
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -19,6 +20,7 @@ use crate::sql::{
     update,
 };
 use crate::tx::{PgTenantTransaction, Scope};
+use crate::vocabulary::client_settings;
 
 const KIND: EntityKind = EntityKind::Client;
 
@@ -196,12 +198,21 @@ impl ClientRepository for PgTenantTransaction {
         page: Page,
     ) -> StorageResult<Vec<Client>> {
         let scope = self.scope(realm, KIND)?;
-        let condition = scoped::<Clients>(scope).add_option(
-            query
-                .client_id
-                .as_deref()
-                .map(|needle| contains_ignoring_case(col(Clients::ClientId), needle)),
-        );
+        let condition = scoped::<Clients>(scope)
+            .add_option(
+                query
+                    .client_id
+                    .as_deref()
+                    .map(|needle| contains_ignoring_case(col(Clients::ClientId), needle)),
+            )
+            .add_option(query.idp_initiated.as_ref().map(|name| {
+                col(Clients::Settings)
+                    .get_json_field(client_settings::PROTOCOL)
+                    .get_json_field(client_settings::SAML)
+                    .get_json_field(client_settings::IDP_INITIATED)
+                    .cast_json_field(client_settings::NAME)
+                    .eq(name.as_str())
+            }));
         self.find_all(
             KIND,
             self::query(condition)

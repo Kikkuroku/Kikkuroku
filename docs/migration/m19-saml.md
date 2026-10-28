@@ -182,6 +182,20 @@ name, e.g. without an e-mail address), else `RequestDenied`.
 not carry the single sign-on cookie, so such requests sign the user in again. HTTP-Redirect
 requests, top-level `GET`s, carry it. Keycloak sets `SameSite=None`.
 
+## IdP-initiated SSO
+
+`GET /realms/{realm}/protocol/saml/clients/{name}` signs the user in for the enabled provider
+whose `IdpInitiatedSso::Enabled { name, relay_state }` has that name (Keycloak: the same path
+and the client attribute `saml_idp_initiated_sso_url_name`). `kc_saml::unsolicited` gives the
+login's request: no request `ID`, so neither the response nor the subject confirmation names
+one; the HTTP-POST assertion consumer by HTTP-POST, else the HTTP-Redirect one; the query's
+`RelayState`, else the provider's; the provider's default or forced name ID format.
+
+Clients are found by `ClientQuery::idp_initiated` (storage contract; PostgreSQL reads the name
+from the client settings JSON). The admin API refuses a name another client of the realm has
+(`saml.idpInitiated.name`, `duplicate`); Keycloak takes the first client it finds. Documents
+are not checked for that yet.
+
 ## Name IDs
 
 `kc_saml::Subject::name_id(format)` names the user of a response.
