@@ -176,6 +176,31 @@ impl Element {
         })
     }
 
+    /// This element below an element with `outer` in scope: each element of it keeps its own
+    /// bindings and gains those of `outer` for prefixes it does not bind.
+    pub(crate) fn within(&self, outer: &Namespaces) -> Element {
+        let namespaces: Arc<Namespaces> = Arc::new(
+            outer
+                .iter()
+                .chain(self.namespaces.iter())
+                .map(|(bound, namespace)| (bound.clone(), namespace.clone()))
+                .collect(),
+        );
+        Self {
+            name: self.name.clone(),
+            attributes: self.attributes.clone(),
+            children: self
+                .children
+                .iter()
+                .map(|node| match node {
+                    Node::Element(child) => Node::Element(child.within(&namespaces)),
+                    Node::Text(text) => Node::Text(text.clone()),
+                })
+                .collect(),
+            namespaces,
+        }
+    }
+
     /// This element without its child `removed` (the same one, not an equal one).
     pub(crate) fn without_child(&self, removed: &Element) -> Element {
         Self {

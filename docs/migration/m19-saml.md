@@ -135,6 +135,40 @@ as Keycloak does for these.
 | `RequestedAuthnContext` class references mapped to levels (step-up feature) | comparison and class references carried as `RequestedAuthnContext` for the login; declaration references refused as `Unsupported` |
 | Version, `ID`, `IssueInstant` checked by the parser | the same; only SAML 2.0 |
 
+## Responses
+
+`kc_saml::Response::send` builds a response (`ID`, `Version`, `IssueInstant`, `Destination`,
+`InResponseTo` unless no request asked, `Issuer`, `Status`) with an optional
+`kc_saml::Assertion`, protects it as the provider's settings say (`Protection`) and delivers it
+by its binding (`Outgoing::Post { action, fields }` for the form the server renders,
+`Outgoing::Redirect { location }`). The parts, in schema order:
+
+- **Assertion:** `Issuer`, its signature, `Subject` (`NameID` with its format; a bearer
+  `SubjectConfirmation` whose data names the request, the recipient and when it expires),
+  `Conditions` (`NotBefore` the issue instant, `NotOnOrAfter` after the assertion lifespan,
+  the provider as `Audience`, `OneTimeUse` when the provider wants it), `AuthnStatement`
+  (`AuthnInstant`, the user session as `SessionIndex`, `SessionNotOnOrAfter`, the context
+  class reached, by default the unspecified one) unless the provider turns it off, and
+  `AttributeStatement` when mappers give values.
+- **Protection:** the assertion is signed (after its `Issuer`), then encrypted for the
+  provider into `EncryptedAssertion`; the response is signed enveloped over HTTP-POST and in
+  the query over HTTP-Redirect, where the XML carries no response signature. Signatures carry
+  the key's certificate in `KeyInfo`.
+- **Failures:** `Status::Failure { code, detail, message }`: a top-level code (`Requester`,
+  `Responder`, `VersionMismatch`), a second-level one (`AuthnFailed`, `NoPassive`,
+  `NoAuthnContext`, ...) and a `StatusMessage`; no assertion.
+
+`kc_saml::mapped_attributes` evaluates SAML mappers against the `TokenSubject` the OpenID
+Connect side loads (`kc-oidc`): user fields and attributes, role names (each once), groups by
+path or name, hardcoded values, session notes, organization aliases; one attribute with every
+value or one per value; mappers without values add no attribute.
+
+| Keycloak (`SAML2LoginResponseBuilder`, `BaseWriter`) | keycloak-rs |
+|----------|-------------|
+| `AttributeValue`s typed `xsi:type="xs:string"`, `xs` and `xsi` declared on each | untyped (`anyType`, SAML Core 2.7.3.1.1): no QName in content for exclusive canonicalization to lose |
+| `KeyInfo` with a `KeyName` from a configurable transformer (the kid by default) | `KeyInfo` with the certificate, no `KeyName` |
+| encryption key transport and data algorithms configurable | AES-GCM with RSA-OAEP (SHA-256) only (`kc-xmlsec`) |
+
 ## Realm signing certificates
 
 Metadata and signatures name the realm's signing keys by X.509 certificates: every generated

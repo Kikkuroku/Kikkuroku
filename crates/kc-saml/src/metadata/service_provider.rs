@@ -8,6 +8,7 @@ use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, dsig};
 use kc_xmlsec::{DataEncryption, Document, Element};
 use url::Url;
 
+use crate::cipher::assertion_cipher;
 use crate::element::{children, flag};
 use crate::error::{SamlError, SamlResult};
 use crate::vocabulary::{METADATA_NAMESPACE, PROTOCOL_NAMESPACE, md};
@@ -246,11 +247,7 @@ fn cipher(descriptor: &Element) -> AssertionCipher {
     children(descriptor, METADATA_NAMESPACE, md::ENCRYPTION_METHOD)
         .filter_map(|method| method.attribute(None, md::ALGORITHM))
         .find_map(DataEncryption::parse)
-        .map_or_else(AssertionCipher::default, |method| match method {
-            DataEncryption::Aes128Gcm => AssertionCipher::Aes128Gcm,
-            DataEncryption::Aes192Gcm => AssertionCipher::Aes192Gcm,
-            DataEncryption::Aes256Gcm => AssertionCipher::Aes256Gcm,
-        })
+        .map_or_else(AssertionCipher::default, assertion_cipher)
 }
 
 /// `text` without whitespace, as base64 in XML often is wrapped.

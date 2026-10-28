@@ -208,6 +208,16 @@ pub enum SignedParts {
     ResponseAndAssertions,
 }
 
+impl SignedParts {
+    pub const fn signs_response(self) -> bool {
+        matches!(self, Self::Response | Self::ResponseAndAssertions)
+    }
+
+    pub const fn signs_assertions(self) -> bool {
+        matches!(self, Self::Assertions | Self::ResponseAndAssertions)
+    }
+}
+
 /// Whether the provider's authentication and logout requests must be signed.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "requirement", rename_all = "snake_case")]
