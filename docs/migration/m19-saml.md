@@ -313,6 +313,14 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   `LogoutResponse` comes to the broker endpoint, the realm's single logout service, over either
   binding; its `RelayState` says where the logout goes on to, as `state` does at
   `…/logout-response`.
+- **Logout requests of the provider** (`kc_login::LoginService::saml_provider_logout`) come to
+  the broker endpoint over either binding, signed with one of the provider's keys, for the
+  endpoint, issued by the provider and not expired (`SamlConnector::logout_requested`). They
+  end the provider's sessions their `SessionIndex`es name, else those of the user their
+  `NameID` names and the browser's, each only when noted with that `NameID`. The sessions'
+  other clients are told as in any logout; the provider gets a `LogoutResponse` (Success, its
+  `RelayState`) at its logout service, signed as login requests are
+  (`SamlConnector::logout_answer`), else the logged-out page.
 
 | Keycloak (`SAMLIdentityProvider`, `SAMLEndpoint`) | keycloak-rs |
 |----------|-------------|
@@ -324,7 +332,8 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
 | `InResponseTo` compared with the request ID stored in the authentication session | the same, the ID derived from the pending login's nonce |
 | logout `RelayState` is the user session ID; the `LogoutResponse` is checked as configured for signatures | `RelayState` is the signed logout state; the `LogoutResponse` only resumes the logout, nothing in it is taken |
 | back-channel (SOAP) logout at the provider | not ported |
-| logout requests of the provider; the realm's service provider metadata | not yet |
+| logout requests of the provider: the session of the `SessionIndex`, else the sessions of the broker user the `NameID` names; signatures checked as configured | the same sessions, and without `SessionIndex` also the browser's, each only when noted with the request's `NameID`; always signed |
+| the realm's service provider metadata | not yet |
 
 ## Name IDs
 

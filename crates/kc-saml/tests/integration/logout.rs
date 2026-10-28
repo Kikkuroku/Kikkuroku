@@ -93,7 +93,7 @@ fn logout_requests_are_checked_like_authentication_requests() {
         let received =
             Received::from_redirect(&redirect(&xml, None, signer), &Limits::default()).unwrap();
         LogoutRequest::read(&received)
-            .and_then(|request| request.validate(&received, &settings, ENDPOINT, now))
+            .and_then(|request| request.validate(&received, &settings.requests, ENDPOINT, now))
             .map(drop)
             .map_err(|err| err.kind())
     };

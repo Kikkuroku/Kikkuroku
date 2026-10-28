@@ -24,8 +24,8 @@ pub(super) fn carries_message(pairs: &[(String, String)]) -> bool {
 }
 
 /// The SAML message `received`, of the parameters `pairs`, to the broker endpoint of `alias`:
-/// a provider's response to the realm's login, posted, or its answer to the realm's logout
-/// request; anything else is an invalid request.
+/// a provider's response to the realm's login, posted; its logout request; or its answer to
+/// the realm's logout request. Anything else is an invalid request.
 pub(super) async fn answered(
     state: AppState,
     request: RealmRequest,
@@ -35,14 +35,35 @@ pub(super) async fn answered(
     pairs: Vec<(String, String)>,
     received: SamlResult<Received>,
 ) -> Result<Response, ApiError> {
+    let received = received.ok();
     let message = received
-        .ok()
+        .as_ref()
         .and_then(|received| Some((received.binding(), received.message()?)));
-    match (alias, message) {
-        (Some(alias), Some((SamlBinding::HttpPost, SamlMessage::Response))) => {
+    match (alias, message, received) {
+        (Some(alias), Some((SamlBinding::HttpPost, SamlMessage::Response)), _) => {
             Box::pin(signed_in(state, request, headers, site, alias, pairs)).await
         }
-        (Some(alias), Some((_, SamlMessage::LogoutResponse))) => {
+        (Some(alias), Some((_, SamlMessage::LogoutRequest)), Some(received)) => {
+            let cookies = site.cookies(&headers);
+            let logout = match endpoint_url(site.issuer().url, &alias) {
+                Ok(endpoint) => {
+                    state
+                        .oidc()
+                        .login
+                        .saml_provider_logout(
+                            site.browser(request.tx.as_ref(), &cookies),
+                            &state.oidc().mappers,
+                            &alias,
+                            &received,
+                            endpoint.as_str(),
+                        )
+                        .await?
+                }
+                Err(_) => Logout::error(Message::InvalidRequest),
+            };
+            finish(state, site, request, headers, logout).await
+        }
+        (Some(alias), Some((_, SamlMessage::LogoutResponse)), _) => {
             let cookies = site.cookies(&headers);
             let logout = match Params::parse(pairs) {
                 Ok(params) => state.oidc().login.broker_logged_out(

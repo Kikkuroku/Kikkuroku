@@ -6,10 +6,10 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Request, StatusCode};
-use chrono::Utc;
+use chrono::{SecondsFormat, Utc};
 use http_body_util::BodyExt;
 use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
-use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
+use kc_crypto::{KeyRing, PasswordHashing, base64, s256_challenge};
 use kc_model::{
     AttributeName, AttributeNameFormat, AttributeValues, Client, ClientId, Credential,
     CredentialData, CredentialId, GrantType, IdentityProvider, IdentityProviderId,
@@ -25,6 +25,7 @@ use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use kc_storage::{Store, TenantTransaction};
 use kc_xmlsec::Limits;
+use miniz_oxide::deflate::compress_to_vec;
 use tower::ServiceExt;
 use url::Url;
 
@@ -49,6 +50,10 @@ const LOGOUT: &str = "/protocol/openid-connect/logout";
 const CONFIRM: &str = "/login-actions/logout";
 /// The title of the logged-out page.
 const SIGNED_OUT: &str = "Signed out";
+const SAML_REQUEST: &str = "SAMLRequest";
+const PROTOCOL_NS: &str = "urn:oasis:names:tc:SAML:2.0:protocol";
+const ASSERTION_NS: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
+const DEFLATE_LEVEL: u8 = 6;
 /// The attributes the provider's assertions carry, and the profile fields they fill.
 const PROFILE: [(&str, UserField, &str); 3] = [
     ("mail", UserField::Email, "email"),
@@ -372,23 +377,7 @@ struct Answered {
 
 /// The client's login through the provider up to the provider's response.
 async fn answered(app: &Router) -> Answered {
-    let challenge = s256_challenge(VERIFIER);
-    let query = encoded([
-        (param::CLIENT_ID, "spa"),
-        (param::RESPONSE_TYPE, response_type::CODE),
-        (param::REDIRECT_URI, REDIRECT_URI),
-        (param::SCOPE, "openid"),
-        (param::CODE_CHALLENGE, challenge.as_str()),
-        (param::CODE_CHALLENGE_METHOD, pkce::S256),
-        (param::IDP_HINT, ALIAS),
-    ]);
-    let started = send(
-        app,
-        Request::get(format!("{MAIN}/protocol/openid-connect/auth?{query}"))
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
+    let started = authorized(app, &[(param::IDP_HINT, ALIAS)], &[]).await;
     assert_eq!(started.status, StatusCode::FOUND, "{}", started.body);
     let at_provider = started.location.unwrap();
     assert_eq!(at_provider.path(), [IDP, SAML].concat());
@@ -521,22 +510,115 @@ async fn logouts_end_the_session_at_the_saml_provider() {
 
 /// The provider's page for a new login of the client, with the provider's cookies `idp`.
 async fn answered_again(app: &Router, idp: &[String]) -> Answer {
+    let started = authorized(app, &[(param::IDP_HINT, ALIAS)], &[]).await;
+    get(app, &started.location.unwrap(), idp).await
+}
+
+/// The client's authorization request at the realm with `extra` parameters and `cookies`.
+async fn authorized(app: &Router, extra: &[(&str, &str)], cookies: &[String]) -> Answer {
     let challenge = s256_challenge(VERIFIER);
-    let query = encoded([
-        (param::CLIENT_ID, "spa"),
-        (param::RESPONSE_TYPE, response_type::CODE),
-        (param::REDIRECT_URI, REDIRECT_URI),
-        (param::SCOPE, "openid"),
-        (param::CODE_CHALLENGE, challenge.as_str()),
-        (param::CODE_CHALLENGE_METHOD, pkce::S256),
-        (param::IDP_HINT, ALIAS),
-    ]);
-    let started = send(
+    let query = encoded(
+        [
+            (param::CLIENT_ID, "spa"),
+            (param::RESPONSE_TYPE, response_type::CODE),
+            (param::REDIRECT_URI, REDIRECT_URI),
+            (param::SCOPE, "openid"),
+            (param::CODE_CHALLENGE, challenge.as_str()),
+            (param::CODE_CHALLENGE_METHOD, pkce::S256),
+        ]
+        .into_iter()
+        .chain(extra.iter().copied()),
+    );
+    send(
         app,
         Request::get(format!("{MAIN}/protocol/openid-connect/auth?{query}"))
+            .header(COOKIE, cookies.join("; "))
             .body(Body::empty())
             .unwrap(),
     )
+    .await
+}
+
+/// Signs in at the client through the provider: the cookies of the realm and of the provider.
+async fn signed_in_through_provider(app: &Router) -> (Vec<String>, Vec<String>) {
+    let answered = answered(app).await;
+    let done = post(app, &endpoint(), &answered.response, &answered.main).await;
+    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    (
+        answered.main.into_iter().chain(done.cookies).collect(),
+        answered.idp,
+    )
+}
+
+/// Logs out of `realm` through its confirmation page, with `cookies`.
+async fn logged_out_at(app: &Router, realm: &str, cookies: &[String]) -> Answer {
+    let asked = get(
+        app,
+        &Url::parse(&[ORIGIN, realm, LOGOUT].concat()).unwrap(),
+        cookies,
+    )
     .await;
-    get(app, &started.location.unwrap(), idp).await
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    let confirmation = field(&asked.body, "confirmation");
+    send(
+        app,
+        Request::post([realm, CONFIRM].concat())
+            .header(CONTENT_TYPE, FORM)
+            .header("origin", ORIGIN)
+            .header(COOKIE, cookies.join("; "))
+            .body(Body::from(encoded([(
+                "confirmation",
+                confirmation.as_str(),
+            )])))
+            .unwrap(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn providers_end_the_sessions_they_started() {
+    let app = server().await;
+    let (main, idp) = signed_in_through_provider(&app).await;
+
+    let at_provider = logged_out_at(&app, IDP, &idp).await;
+    assert_eq!(at_provider.status, StatusCode::OK, "{}", at_provider.body);
+    let notice = Url::parse(&attribute_after(&at_provider.body, "<iframe src=\"")).unwrap();
+    assert_eq!(notice.path(), endpoint());
+
+    let answer = get(&app, &notice, &[]).await;
+    assert_eq!(answer.status, StatusCode::FOUND, "{}", answer.body);
+    let back = answer.location.unwrap();
+    assert_eq!(back.path(), [IDP, SAML].concat());
+    let response = Received::from_redirect(back.query().unwrap(), &Limits::default()).unwrap();
+    assert_eq!(response.message(), Some(SamlMessage::LogoutResponse));
+    assert!(response.is_signed());
+
+    let again = authorized(&app, &[], &main).await;
+    assert_ne!(again.status, StatusCode::FOUND, "{:?}", again.location);
+    assert!(again.body.contains("form_token"), "{}", again.body);
+}
+
+#[tokio::test]
+async fn unsigned_logout_requests_of_providers_are_refused() {
+    let app = server().await;
+    let (main, _) = signed_in_through_provider(&app).await;
+    let xml = format!(
+        "<samlp:LogoutRequest xmlns:samlp=\"{PROTOCOL_NS}\" xmlns:saml=\"{ASSERTION_NS}\" \
+         ID=\"_forged\" Version=\"2.0\" IssueInstant=\"{}\">\
+         <saml:Issuer>{ORIGIN}{IDP}</saml:Issuer><saml:NameID>jane</saml:NameID>\
+         </samlp:LogoutRequest>",
+        Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
+    );
+    let message = base64(&compress_to_vec(xml.as_bytes(), DEFLATE_LEVEL));
+    let forged = Url::parse_with_params(
+        &[ORIGIN, &endpoint()].concat(),
+        [(SAML_REQUEST, message.as_str())],
+    )
+    .unwrap();
+    let refused = get(&app, &forged, &main).await;
+    assert_ne!(refused.status, StatusCode::FOUND, "{:?}", refused.location);
+
+    let still = authorized(&app, &[], &main).await;
+    assert_eq!(still.status, StatusCode::FOUND, "{}", still.body);
+    assert!(still.location.unwrap().as_str().starts_with(REDIRECT_URI));
 }
