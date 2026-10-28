@@ -11,6 +11,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::vocabulary::{scope, separator};
 use kc_model::{IdentityProvider, OidcProviderConfig, ProviderLogout, ProviderResponseMode};
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::vocabulary::{param, pkce, response_mode, response_type};
 use kc_storage::BrokerMatch;
@@ -71,7 +72,7 @@ fn scope(config: &OidcProviderConfig) -> String {
 
 #[async_trait]
 impl IdentityProviderConnector for OidcConnector {
-    async fn authorization_url(&self, start: &LoginStart<'_>) -> BrokerResult<Url> {
+    async fn login_request(&self, start: &LoginStart<'_>) -> BrokerResult<AuthorizationResponse> {
         let config = config(start.provider)?;
         let endpoints = self
             .discovered
@@ -108,7 +109,10 @@ impl IdentityProviderConnector for OidcConnector {
                 .login_hint
                 .map(|hint| (param::LOGIN_HINT, Cow::Borrowed(hint))),
         );
-        Ok(with_params(endpoints.authorization.clone(), params))
+        Ok(AuthorizationResponse::Redirect(with_params(
+            endpoints.authorization.clone(),
+            params,
+        )))
     }
 
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity> {

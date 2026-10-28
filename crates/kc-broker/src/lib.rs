@@ -21,7 +21,7 @@ pub use broker::{
 };
 pub use connector::{
     Connectors, IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart,
-    OAuth2Connector, OidcConnector,
+    OAuth2Connector, OidcConnector, SamlConnector,
 };
 pub use error::{BrokerError, BrokerErrorKind, BrokerResult};
 pub use first_login::{

@@ -20,6 +20,7 @@ mod organization_scope;
 mod outbox;
 mod registration;
 mod saml;
+mod saml_brokering;
 mod storage;
 mod transfer;
 mod upstream_tenant;

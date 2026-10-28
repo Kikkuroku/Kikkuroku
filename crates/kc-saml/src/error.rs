@@ -19,6 +19,8 @@ pub enum SamlErrorKind {
     Signature,
     /// The cryptographic library failed, e.g. without randomness.
     Internal,
+    /// The other party answered that the request failed.
+    Denied,
 }
 
 impl SamlError {
@@ -46,6 +48,13 @@ impl SamlError {
     pub(crate) fn internal(message: impl Into<String>) -> Self {
         Self {
             kind: SamlErrorKind::Internal,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn denied(message: impl Into<String>) -> Self {
+        Self {
+            kind: SamlErrorKind::Denied,
             message: message.into(),
         }
     }
