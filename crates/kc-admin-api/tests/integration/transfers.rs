@@ -665,3 +665,34 @@ async fn users_export_in_pages_and_import_in_bounded_documents() {
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
     assert_eq!(refused.fields(), ["users"]);
 }
+
+#[tokio::test]
+async fn saml_clients_travel_in_documents() {
+    let harness = Harness::new().await;
+    let admin = tenant_admin(&harness).await;
+    let saml = json!({
+        "assertionConsumers": {"post": "https://sp.example/acs"},
+        "logout": {"redirect": "https://sp.example/slo"},
+        "nameId": {"policy": "forced", "format": "transient"},
+        "signed": "assertions",
+        "binding": "requested",
+        "authnStatement": true,
+        "oneTimeUse": true,
+        "assertionLifespanSeconds": 60,
+        "idpInitiated": {"state": "enabled", "name": "portal"},
+        "requests": {"requirement": "optional"},
+        "encryption": {"state": "disabled"},
+    });
+    let document = json!({
+        "version": 1,
+        "realm": {"name": "shop"},
+        "clients": [{"clientId": "https://sp.example/metadata", "saml": saml}],
+    });
+    let created = harness.post(&imports(""), &admin, document).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let exported = harness.get(&shop("/document"), &admin).await;
+    assert_eq!(exported.status, StatusCode::OK, "{}", exported.body);
+    let client = &exported.body["clients"][0];
+    assert_eq!(client["saml"], saml);
+    assert!(client.get("oidc").is_none());
+}

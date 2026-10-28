@@ -51,9 +51,11 @@ pub use authentication_session::{
     RequestedAction, ResponseMode, ResponseSigning, StepStatus,
 };
 pub use client::{
-    AccessTokenFormat, AccessTokenProfile, BackchannelLogout, CertificateIdentity, Client,
-    ClientAuthentication, ClientProtocol, ClientSecret, GrantType, HeadlessLogin, JwksSource,
-    OidcSettings, PostLogoutRedirects, StoredSecret, WebOrigins,
+    AccessTokenFormat, AccessTokenProfile, AssertionCipher, AssertionEncryption, BackchannelLogout,
+    CertificateIdentity, Client, ClientAuthentication, ClientProtocol, ClientSecret, GrantType,
+    HeadlessLogin, IdpInitiatedSso, JwksSource, NameIdFormat, NameIdPolicy, OidcSettings,
+    PostLogoutRedirects, RequestSigning, ResponseBinding, SamlBinding, SamlEndpoints, SamlSettings,
+    SignedParts, StoredSecret, WebOrigins, X509Certificate,
 };
 pub use client::{
     CertificateBinding, ClientCiba, ClientRegistration, ExchangedRefreshTokens,

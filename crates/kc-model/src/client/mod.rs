@@ -1,6 +1,7 @@
 mod authentication;
 mod oidc;
 mod registration;
+mod saml;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,6 +20,11 @@ pub use self::oidc::{
     RequestObjectRequirement, RequestObjects,
 };
 pub use self::registration::{ClientRegistration, RegistrationAccessToken, RegistrationAuth};
+pub use self::saml::{
+    AssertionCipher, AssertionEncryption, IdpInitiatedSso, NameIdFormat, NameIdPolicy,
+    RequestSigning, ResponseBinding, SamlBinding, SamlEndpoints, SamlSettings, SignedParts,
+    X509Certificate,
+};
 use crate::Timestamp;
 use crate::acr::AcrLevels;
 use crate::client_scope::ScopeBinding;
@@ -70,7 +76,7 @@ impl Client {
             description: None,
             enabled: true,
             authentication: ClientAuthentication::None,
-            protocol: ClientProtocol::OpenIdConnect(OidcSettings::default()),
+            protocol: ClientProtocol::OpenIdConnect(Box::default()),
             root_url: None,
             home_url: None,
             consent_required: false,
@@ -95,7 +101,16 @@ impl Client {
     #[must_use]
     pub fn with_oidc(self, settings: OidcSettings) -> Self {
         Self {
-            protocol: ClientProtocol::OpenIdConnect(settings),
+            protocol: ClientProtocol::OpenIdConnect(Box::new(settings)),
+            ..self
+        }
+    }
+
+    /// The client as a SAML service provider.
+    #[must_use]
+    pub fn with_saml(self, settings: SamlSettings) -> Self {
+        Self {
+            protocol: ClientProtocol::Saml(Box::new(settings)),
             ..self
         }
     }
@@ -119,7 +134,15 @@ impl Client {
 
     pub fn oidc(&self) -> Option<&OidcSettings> {
         match &self.protocol {
-            ClientProtocol::OpenIdConnect(settings) => Some(settings),
+            ClientProtocol::OpenIdConnect(settings) => Some(settings.as_ref()),
+            ClientProtocol::Saml(_) => None,
+        }
+    }
+
+    pub fn saml(&self) -> Option<&SamlSettings> {
+        match &self.protocol {
+            ClientProtocol::Saml(settings) => Some(settings.as_ref()),
+            ClientProtocol::OpenIdConnect(_) => None,
         }
     }
 
@@ -150,8 +173,10 @@ impl Client {
     /// Checks invariants spanning several fields (e.g. public clients cannot use the client
     /// credentials grant).
     pub fn validate(&self) -> Result<(), ValidationError> {
-        self.oidc()
-            .map_or(Ok(()), |oidc| oidc.validate(self.is_public()))
+        match &self.protocol {
+            ClientProtocol::OpenIdConnect(oidc) => oidc.validate(self.is_public()),
+            ClientProtocol::Saml(saml) => saml.validate(self.is_public()),
+        }
     }
 }
 
@@ -186,7 +211,9 @@ impl ScopeContainer for Client {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClientProtocol {
-    OpenIdConnect(OidcSettings),
+    OpenIdConnect(Box<OidcSettings>),
+    /// A SAML 2.0 service provider.
+    Saml(Box<SamlSettings>),
 }
 
 #[cfg(test)]

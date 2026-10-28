@@ -124,8 +124,20 @@ async fn scopes(native: &Native) -> Result<BTreeMap<String, String>, CompatError
         .collect())
 }
 
-/// Keycloak's view of a native client.
+/// Keycloak's view of a native client; SAML clients show their protocol and no OpenID
+/// Connect settings.
 fn to_keycloak(native: &Value, scope_names: &BTreeMap<String, String>) -> KcClient {
+    if native[client::SAML].is_object() {
+        return KcClient {
+            id: text(&native[client::ID]),
+            client_id: text(&native[param::CLIENT_ID]),
+            name: text(&native[client::NAME]),
+            description: text(&native[client::DESCRIPTION]),
+            enabled: native[client::ENABLED].as_bool(),
+            protocol: Some(client::SAML_PROTOCOL.to_owned()),
+            ..KcClient::default()
+        };
+    }
     let oidc = &native[client::OIDC];
     let grants = strings(&oidc[client::GRANT_TYPES]);
     let has = |grant: GrantType| granted(&grants, grant);
@@ -320,6 +332,17 @@ impl KcClient {
         self.client_id.as_deref()
     }
 
+    /// Refused unless the client speaks OpenID Connect: SAML clients are not mapped yet.
+    pub(crate) fn openid_connect(&self) -> Result<(), CompatError> {
+        match self.protocol.as_deref() {
+            None | Some(client::OPENID_CONNECT) => Ok(()),
+            Some(_) => Err(CompatError::status(
+                StatusCode::BAD_REQUEST,
+                client::OPENID_CONNECT_ONLY,
+            )),
+        }
+    }
+
     /// The client as a realm document holds it, with its `roles` and the roles of its service
     /// account; client scopes are named, not resolved.
     pub(crate) fn into_document(
@@ -327,6 +350,7 @@ impl KcClient {
         roles: Vec<RoleDocument>,
         service_account_roles: RoleRefs,
     ) -> Result<ClientDocument, CompatError> {
+        self.openid_connect()?;
         let scope_names = self
             .default_client_scopes
             .iter()
@@ -588,6 +612,7 @@ async fn create(Ctx(native): Ctx, Json(body): Json<KcClient>) -> Result<Response
 
 /// Creates the client `body` describes; its internal id.
 pub(crate) async fn create_client(native: &Native, body: KcClient) -> Result<String, CompatError> {
+    body.openid_connect()?;
     let names = scopes(native).await?;
     let fresh = body.onto(Value::Object(Map::new()), &inverted(&names));
     let created: Value = native
@@ -602,6 +627,7 @@ async fn update(
     Path(params): Path<BTreeMap<String, String>>,
     Json(body): Json<KcClient>,
 ) -> Result<StatusCode, CompatError> {
+    body.openid_connect()?;
     let path = [segment::CLIENTS, client_of(&params)];
     let read = native.read::<Value>(&path).await?;
     let current = Value::Object(without(

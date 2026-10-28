@@ -407,6 +407,7 @@ impl Keys {
             enabled: representation.enabled,
             authentication: authentication(client, representation.authentication, secrets),
             oidc: representation.oidc,
+            saml: representation.saml,
             root_url: representation.root_url,
             home_url: representation.home_url,
             consent_required: representation.consent_required,

@@ -273,13 +273,13 @@ async fn request_objects_are_signed_by_the_client() {
     }
 
     let pinned = Client {
-        protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+        protocol: kc_model::ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
             request_objects: RequestObjects {
                 signing_algorithm: Some(SignatureAlgorithm::Rs256),
                 ..RequestObjects::default()
             },
             ..client.oidc().unwrap().clone()
-        }),
+        })),
         ..client.clone()
     };
     let params = query(&[(

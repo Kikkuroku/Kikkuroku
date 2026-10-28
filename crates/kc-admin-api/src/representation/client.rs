@@ -12,15 +12,15 @@ use kc_model::{
     StoredSecret, Timestamp, WebOrigin, WebOrigins,
 };
 use kc_model::{
-    ClientCiba, ExchangedRefreshTokens, ImpersonationExchange, Invalid, RequestObjectRequirement,
-    RequestObjects,
+    ClientCiba, ClientProtocol, ExchangedRefreshTokens, ImpersonationExchange, Invalid,
+    RequestObjectRequirement, RequestObjects,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
 
-use super::{SigningAlgorithm, from_seconds, positive, seconds, yes};
+use super::{SamlRepresentation, SigningAlgorithm, from_seconds, positive, seconds, yes};
 use crate::violation::Refusal;
 use crate::vocabulary::field;
 
@@ -41,8 +41,12 @@ pub struct ClientRepresentation {
     pub enabled: bool,
     #[serde(default)]
     pub authentication: ClientAuthenticationRepresentation,
-    #[serde(default)]
-    pub oidc: OidcRepresentation,
+    /// OpenID Connect settings; unset for a SAML client, defaults for a new OpenID Connect one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oidc: Option<OidcRepresentation>,
+    /// Makes the client a SAML 2.0 service provider; it then has no `oidc` settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saml: Option<SamlRepresentation>,
     #[serde(default)]
     pub root_url: Option<Url>,
     #[serde(default)]
@@ -329,10 +333,8 @@ impl From<&Client> for ClientRepresentation {
             description: client.description.clone(),
             enabled: client.enabled,
             authentication: (&client.authentication).into(),
-            oidc: client
-                .oidc()
-                .map(OidcRepresentation::from)
-                .unwrap_or_default(),
+            oidc: client.oidc().map(OidcRepresentation::from),
+            saml: client.saml().map(SamlRepresentation::from),
             root_url: client.root_url.clone(),
             home_url: client.home_url.clone(),
             consent_required: client.consent_required,
@@ -641,16 +643,34 @@ impl ClientRepresentation {
         let authentication = self
             .authentication
             .authentication(base.authentication.clone(), fresh_secret);
-        let oidc = self.oidc.settings();
-        let (authentication, oidc) = match (authentication, oidc) {
-            (Ok(authentication), Ok(oidc)) => (authentication, oidc),
-            (authentication, oidc) => {
+        let protocol = match (self.saml, self.oidc) {
+            (Some(_), Some(_)) => Err(vec![Refused::new(
+                field::SAML,
+                Invalid::Malformed {
+                    reason: field::ONE_PROTOCOL.to_owned(),
+                },
+            )]),
+            (Some(saml), None) => saml
+                .settings()
+                .map(|saml| ClientProtocol::Saml(Box::new(saml))),
+            (None, oidc) => oidc
+                .unwrap_or_default()
+                .settings()
+                .map(|oidc| ClientProtocol::OpenIdConnect(Box::new(oidc))),
+        };
+        let (authentication, protocol) = match (authentication, protocol) {
+            (Ok(authentication), Ok(protocol)) => (authentication, protocol),
+            (authentication, protocol) => {
                 return Err(authentication
                     .err()
                     .into_iter()
-                    .chain(oidc.err().into_iter().flatten())
+                    .chain(protocol.err().into_iter().flatten())
                     .collect());
             }
+        };
+        let protocol_field = match protocol {
+            ClientProtocol::OpenIdConnect(_) => field::OIDC,
+            ClientProtocol::Saml(_) => field::SAML,
         };
         let client = Client {
             client_id: self.client_id,
@@ -670,12 +690,12 @@ impl ClientRepresentation {
             browser_flow: self.browser_flow,
             revoked_before: self.revoked_before,
             authentication,
+            protocol,
             ..base
-        }
-        .with_oidc(oidc);
+        };
         client
             .validate()
-            .map_err(|err| vec![Refused::new(field::OIDC, err)])
+            .map_err(|err| vec![Refused::new(protocol_field, err)])
             .map(|()| client)
     }
 }

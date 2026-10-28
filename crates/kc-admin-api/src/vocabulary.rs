@@ -161,6 +161,14 @@ pub mod field {
     pub const EXPIRES_IN_SECONDS: &str = "expiresInSeconds";
     pub const CLIENT_ID: &str = "clientId";
     pub const OIDC: &str = "oidc";
+    pub const SAML: &str = "saml";
+    /// Why a client with both `oidc` and `saml` settings is refused.
+    pub const ONE_PROTOCOL: &str = "a client speaks either OpenID Connect or SAML";
+    pub const REQUESTS: &str = "requests";
+    pub const CERTIFICATES: &str = "certificates";
+    pub const ENCRYPTION: &str = "encryption";
+    pub const CERTIFICATE: &str = "certificate";
+    pub const ASSERTION_LIFESPAN: &str = "assertionLifespanSeconds";
     pub const GRANT_TYPES: &str = "grantTypes";
     pub const AUTHENTICATION: &str = "authentication";
     pub const JWKS: &str = "jwks";

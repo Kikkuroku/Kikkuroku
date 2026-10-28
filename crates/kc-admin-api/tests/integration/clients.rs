@@ -570,3 +570,101 @@ async fn client_scopes_are_managed_with_the_realm() {
         StatusCode::FORBIDDEN
     );
 }
+
+const SERVICE_PROVIDER: &str = "https://sp.example/metadata";
+const ACS: &str = "https://sp.example/acs";
+
+/// The standard base64 DER of a fresh self-signed certificate for a key of `algorithm`.
+fn certificate(algorithm: &'static rcgen::SignatureAlgorithm) -> String {
+    let key = rcgen::KeyPair::generate_for(algorithm).unwrap();
+    let issued = rcgen::CertificateParams::new(vec!["sp.example".to_owned()])
+        .unwrap()
+        .self_signed(&key)
+        .unwrap();
+    data_encoding::BASE64.encode(issued.der())
+}
+
+#[tokio::test]
+async fn saml_clients_are_service_providers() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let rsa = certificate(&rcgen::PKCS_RSA_SHA256);
+    let ec = certificate(&rcgen::PKCS_ECDSA_P256_SHA256);
+    let saml = |extra: Value| {
+        let mut client = json!({
+            "clientId": SERVICE_PROVIDER,
+            "saml": {
+                "assertionConsumers": {"post": ACS},
+                "nameId": {"policy": "forced", "format": "persistent"},
+                "signed": "response_and_assertions",
+                "requests": {"requirement": "required", "certificates": [ec]},
+                "encryption": {"state": "enabled", "certificate": rsa},
+                "idpInitiated": {"state": "enabled", "name": "portal", "relayState": "/home"},
+            },
+        });
+        extra
+            .as_object()
+            .unwrap()
+            .iter()
+            .for_each(|(name, value)| client[name] = value.clone());
+        client
+    };
+    let created = harness
+        .post(&admin_path("/clients"), &admin, saml(json!({})))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert!(created.body.get("oidc").is_none());
+    assert_eq!(
+        created.body["saml"]["encryption"],
+        json!({"state": "enabled", "certificate": rsa, "method": "aes256_gcm"})
+    );
+    assert_eq!(created.body["saml"]["binding"], "post");
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let stored = stored_client(&harness, &id).await;
+    assert!(
+        stored
+            .saml()
+            .is_some_and(|settings| settings.assertion_consumers.post.is_some())
+    );
+
+    let mut renamed = created.body.clone();
+    renamed["saml"]["nameId"] = json!({"policy": "requested", "default": "email_address"});
+    renamed["name"] = json!("Portal");
+    let updated = harness
+        .put(&admin_path(&format!("/clients/{id}")), &admin, renamed)
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(
+        updated.body["saml"]["nameId"],
+        json!({"policy": "requested", "default": "email_address"})
+    );
+
+    for (extra, field) in [
+        (json!({"clientId": "both", "oidc": {}}), "saml"),
+        (
+            json!({"clientId": "no-consumer", "saml": {"assertionConsumers": {}}}),
+            "saml",
+        ),
+        (
+            json!({"clientId": "secret", "authentication": {"method": "client_secret"}}),
+            "saml",
+        ),
+    ] {
+        let refused = harness
+            .post(&admin_path("/clients"), &admin, saml(extra.clone()))
+            .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{extra}");
+        assert_eq!(refused.fields(), [field], "{extra}");
+    }
+    let mut broken = saml(json!({"clientId": "broken"}));
+    broken["saml"]["requests"]["certificates"] = json!(["not a certificate"]);
+    broken["saml"]["encryption"]["certificate"] = json!(ec);
+    let refused = harness.post(&admin_path("/clients"), &admin, broken).await;
+    assert_eq!(
+        refused.fields(),
+        [
+            "saml.requests.certificates[0]",
+            "saml.encryption.certificate"
+        ]
+    );
+}

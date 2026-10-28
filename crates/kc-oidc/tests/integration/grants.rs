@@ -654,10 +654,10 @@ async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audienc
         .create(async |tx| {
             tx.clients()
                 .update(Client {
-                    protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+                    protocol: kc_model::ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
                         grant_types: [GrantType::TokenExchange].into(),
                         ..backend.oidc().unwrap().clone()
-                    }),
+                    })),
                     ..backend.clone()
                 })
                 .await
@@ -789,11 +789,11 @@ async fn exchanges_keep_to_available_audiences_and_issue_the_requested_token_typ
     };
     let (backend, _) = backend(&f, now).await;
     let exchanging = |refresh: ExchangedRefreshTokens| Client {
-        protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+        protocol: kc_model::ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
             grant_types: [GrantType::TokenExchange, GrantType::RefreshToken].into(),
             exchanged_refresh_tokens: refresh,
             ..backend.oidc().unwrap().clone()
-        }),
+        })),
         ..backend
             .clone()
             .with_mapper(ORDERS_AUDIENCE.parse().unwrap(), audience_of(&orders))
@@ -1035,11 +1035,11 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
     let now = Utc::now();
     let (backend, _) = backend(&f, now).await;
     let allowing = |client: &Client, impersonation| Client {
-        protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+        protocol: kc_model::ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
             grant_types: [GrantType::TokenExchange].into(),
             impersonation,
             ..client.oidc().unwrap().clone()
-        }),
+        })),
         ..client.clone()
     };
     let backend = f
@@ -1638,10 +1638,10 @@ async fn backchannel_requests_expire_and_can_be_turned_down() {
         .create(async |tx| {
             tx.clients()
                 .update(Client {
-                    protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+                    protocol: kc_model::ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
                         grant_types: [GrantType::RefreshToken].into(),
                         ..bank.oidc().unwrap().clone()
-                    }),
+                    })),
                     ..bank.clone()
                 })
                 .await
@@ -1686,13 +1686,13 @@ async fn ping_clients_send_notification_tokens_and_get_pinged() {
         .create(async |tx| {
             tx.clients()
                 .update(Client {
-                    protocol: ClientProtocol::OpenIdConnect(OidcSettings {
+                    protocol: ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
                         ciba: ClientCiba {
                             delivery_mode: Some(CibaDeliveryMode::Ping),
                             notification_endpoint: Some(endpoint.clone()),
                         },
                         ..bank.oidc().unwrap().clone()
-                    }),
+                    })),
                     ..bank.clone()
                 })
                 .await
