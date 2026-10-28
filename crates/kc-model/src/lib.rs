@@ -85,7 +85,8 @@ pub use identity_provider::{
     IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpHardcodedSessionNote,
     IdpMapping, IdpUsernameTemplate, LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig,
     OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints,
-    ProviderLogout, ProviderPrompt, ProviderResponseMode, SyncMode, TemplatePart, TokenParameters,
+    ProviderLogout, ProviderPrompt, ProviderResponseMode, ProviderSignatures, SamlPrincipal,
+    SamlProviderConfig, SamlService, SignedRequests, SyncMode, TemplatePart, TokenParameters,
     Transformation, UserClaims, UsernameTemplate, ValueMatching,
 };
 pub use ids::*;

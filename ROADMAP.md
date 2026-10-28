@@ -758,6 +758,7 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       not; no SOAP)*
 - [ ] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,
       `InResponseTo` single use), attribute mappers, SLO with the IdP
+      *(provider configuration: `IdentityProviderConfig::Saml`, admin API, storage)*
 - [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
 - [ ] `docs/migration/m19-saml.md`

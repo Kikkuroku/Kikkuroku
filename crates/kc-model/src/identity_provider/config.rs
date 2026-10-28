@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::saml::SamlProviderConfig;
 use crate::error::ValidationError;
 use crate::names::{ClientIdentifier, ProviderId, ScopeName};
 use crate::protocol_mapper::ClaimPath;
@@ -20,6 +21,8 @@ pub enum IdentityProviderConfig {
     /// A provider speaking OAuth 2.0 alone: who signed in comes from its user endpoint.
     #[serde(rename = "oauth2")]
     OAuth2(Box<OAuth2ProviderConfig>),
+    /// A SAML 2.0 identity provider.
+    Saml(Box<SamlProviderConfig>),
     /// Handled by the connector registered as `provider`.
     Custom(CustomProvider),
 }
@@ -28,14 +31,21 @@ impl IdentityProviderConfig {
     pub fn oidc(&self) -> Option<&OidcProviderConfig> {
         match self {
             Self::Oidc(config) => Some(config),
-            Self::OAuth2(_) | Self::Custom(_) => None,
+            Self::OAuth2(_) | Self::Saml(_) | Self::Custom(_) => None,
         }
     }
 
     pub fn oauth2(&self) -> Option<&OAuth2ProviderConfig> {
         match self {
             Self::OAuth2(config) => Some(config),
-            Self::Oidc(_) | Self::Custom(_) => None,
+            Self::Oidc(_) | Self::Saml(_) | Self::Custom(_) => None,
+        }
+    }
+
+    pub fn saml(&self) -> Option<&SamlProviderConfig> {
+        match self {
+            Self::Saml(config) => Some(config),
+            Self::Oidc(_) | Self::OAuth2(_) | Self::Custom(_) => None,
         }
     }
 
@@ -45,7 +55,7 @@ impl IdentityProviderConfig {
         match self {
             Self::Oidc(config) => Some(&config.client_authentication),
             Self::OAuth2(config) => Some(&config.client_authentication),
-            Self::Custom(_) => None,
+            Self::Saml(_) | Self::Custom(_) => None,
         }
     }
 }

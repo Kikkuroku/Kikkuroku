@@ -134,12 +134,13 @@ fn refusal(callback: &LoginCallback<'_>) -> Option<BrokerError> {
     })
 }
 
-/// The connector of each kind of provider: OpenID Connect, OAuth 2.0 and registered custom
-/// ones.
+/// The connector of each kind of provider: OpenID Connect, OAuth 2.0, SAML 2.0 and registered
+/// custom ones.
 #[derive(Clone)]
 pub struct Connectors {
     oidc: Arc<dyn IdentityProviderConnector>,
     oauth2: Option<Arc<dyn IdentityProviderConnector>>,
+    saml: Option<Arc<dyn IdentityProviderConnector>>,
     custom: BTreeMap<ProviderId, Arc<dyn IdentityProviderConnector>>,
 }
 
@@ -148,7 +149,17 @@ impl Connectors {
         Self {
             oidc,
             oauth2: None,
+            saml: None,
             custom: BTreeMap::new(),
+        }
+    }
+
+    /// Signs users in through SAML 2.0 providers with `connector`.
+    #[must_use]
+    pub fn with_saml(self, connector: Arc<dyn IdentityProviderConnector>) -> Self {
+        Self {
+            saml: Some(connector),
+            ..self
         }
     }
 
@@ -182,6 +193,7 @@ impl Connectors {
         match &provider.config {
             IdentityProviderConfig::Oidc(_) => Some(self.oidc.as_ref()),
             IdentityProviderConfig::OAuth2(_) => self.oauth2.as_deref(),
+            IdentityProviderConfig::Saml(_) => self.saml.as_deref(),
             IdentityProviderConfig::Custom(custom) => {
                 self.custom.get(&custom.provider).map(AsRef::as_ref)
             }

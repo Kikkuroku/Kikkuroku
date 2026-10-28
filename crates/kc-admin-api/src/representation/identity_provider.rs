@@ -17,6 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::saml_provider::SamlProviderRepresentation;
 use super::yes;
 use crate::vocabulary::field;
 use crate::vocabulary::limit::CLOCK_SKEW_SECONDS;
@@ -68,6 +69,8 @@ pub enum ProviderConfigRepresentation<A = ProviderAuthenticationRepresentation> 
     /// A provider speaking OAuth 2.0 alone; who signed in comes from its user endpoint.
     #[serde(rename = "oauth2")]
     OAuth2(Box<OAuth2ProviderRepresentation<A>>),
+    /// A SAML 2.0 identity provider.
+    Saml(Box<SamlProviderRepresentation>),
     /// A well-known provider, configured from the preset of that name: written only, read
     /// back as the OpenID Connect or OAuth 2.0 configuration it stands for.
     #[serde(rename_all = "camelCase")]
@@ -354,6 +357,9 @@ impl<A> ProviderConfigRepresentation<A> {
                     token_parameters: oauth2.token_parameters.clone(),
                 }))
             }
+            IdentityProviderConfig::Saml(saml) => {
+                Self::Saml(Box::new(SamlProviderRepresentation::from(saml.as_ref())))
+            }
             IdentityProviderConfig::Custom(custom) => Self::Custom {
                 provider: custom.provider.clone(),
                 config: custom.config.clone(),
@@ -430,6 +436,7 @@ impl<A> ProviderConfigRepresentation<A> {
                 client_authentication: authentication(client_authentication),
                 parameters,
             },
+            Self::Saml(saml) => ProviderConfigRepresentation::Saml(saml),
             Self::Custom { provider, config } => {
                 ProviderConfigRepresentation::Custom { provider, config }
             }
@@ -573,6 +580,9 @@ impl IdentityProviderRepresentation {
                     .configure(&preset, client, &parameters)
                     .map_err(|error| vec![preset_refusal(&at, error)])?
             }
+            ProviderConfigRepresentation::Saml(saml) => saml
+                .settings(&at)
+                .map(|config| IdentityProviderConfig::Saml(Box::new(config)))?,
             ProviderConfigRepresentation::Custom { provider, config } => {
                 IdentityProviderConfig::Custom(CustomProvider { provider, config })
             }
