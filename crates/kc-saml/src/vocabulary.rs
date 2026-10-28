@@ -38,3 +38,20 @@ pub(crate) mod md {
 
 /// The lexical forms of `xs:boolean` true (XML Schema Part 2 section 3.2.2).
 pub(crate) const TRUE: [&str; 2] = ["true", "1"];
+
+/// Parameters of the HTTP-Redirect and HTTP-POST bindings (SAML Bindings 3.4.4, 3.5.4).
+pub mod parameter {
+    pub const SAML_REQUEST: &str = "SAMLRequest";
+    pub const SAML_RESPONSE: &str = "SAMLResponse";
+    pub const RELAY_STATE: &str = "RelayState";
+    pub const SIG_ALG: &str = "SigAlg";
+    pub const SIGNATURE: &str = "Signature";
+}
+
+/// Separators of URL query strings.
+pub(crate) mod query {
+    pub(crate) const PAIRS: &str = "&";
+    pub(crate) const NAME_VALUE: &str = "=";
+    /// A space in a form-encoded value.
+    pub(crate) const SPACE: &str = "+";
+}

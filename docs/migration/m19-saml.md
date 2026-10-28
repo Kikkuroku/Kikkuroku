@@ -93,6 +93,26 @@ that do not parse, keys given other than as X.509 certificates, signed requests 
 signing keys, a non-RSA encryption key, and no assertion consumer over HTTP-POST or
 HTTP-Redirect.
 
+## Bindings
+
+`kc_saml::Received` takes messages of the HTTP-Redirect binding from the raw query string
+(`from_redirect`) and of the HTTP-POST binding from the form fields (`from_post`); SOAP and the
+artifact binding are not supported.
+
+| Keycloak (`SAMLRequestParser`, `SamlProtocolUtils.verifyRedirectSignature`) | keycloak-rs |
+|----------|-------------|
+| Redirect messages inflated to at most 128 KiB (`DeflateUtil`) | inflated to at most the parse limit the caller passes (`Limits::max_bytes`), then parsed strictly |
+| `SigAlg` any of Keycloak's signature algorithms, SHA-1 and DSA included | one of the `SignatureMethod`s (RSA, RSA-PSS, ECDSA with SHA-2, Ed25519); others are `Unsupported` |
+| POST signatures checked against the document | the enveloped signature of the document element, by `verify_enveloped` (signature-wrapping defences) |
+
+As in Keycloak, the signed octets of a Redirect query are its parameters as sent (SAML
+Bindings 3.4.4.1), in the order message, `RelayState`, `SigAlg`, whatever order they came in.
+
+Messages with one of `SAMLRequest` and `SAMLResponse` exactly, each parameter at most once;
+`SigAlg` and `Signature` together or not at all. A signature in the XML of a Redirect message is
+not checked: the binding signs the query. The `saml_binding` fuzz harness reads arbitrary input
+both ways and checks that nothing verifies with a key it never signed with.
+
 ## Realm signing certificates
 
 Metadata and signatures name the realm's signing keys by X.509 certificates: every generated
