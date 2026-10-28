@@ -173,6 +173,10 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route(&protocol(paths::oidc::CERTS), get(routes::certs))
         .route(
+            &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
+            get(routes::saml::descriptor),
+        )
+        .route(
             &protocol(paths::oidc::TOKEN),
             post(oidc::token).options(cors::preflight),
         )

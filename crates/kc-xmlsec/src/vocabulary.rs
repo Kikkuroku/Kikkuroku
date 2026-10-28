@@ -56,6 +56,7 @@ pub(crate) mod dsig {
     pub(crate) const DIGEST_VALUE: &str = "DigestValue";
     pub(crate) const SIGNATURE_VALUE: &str = "SignatureValue";
     pub(crate) const KEY_INFO: &str = "KeyInfo";
+    pub(crate) const KEY_NAME: &str = "KeyName";
     pub(crate) const X509_DATA: &str = "X509Data";
     pub(crate) const X509_CERTIFICATE: &str = "X509Certificate";
     pub(crate) const INCLUSIVE_NAMESPACES: &str = "InclusiveNamespaces";

@@ -57,6 +57,15 @@ pub(crate) mod oidc {
     pub(crate) const LOGOUT: &str = "/logout";
 }
 
+/// Relative to a realm: where service providers send SAML requests and responses.
+pub(crate) const SAML: &str = "/protocol/saml";
+
+/// Relative to [`SAML`].
+pub(crate) mod saml {
+    /// The realm's identity provider metadata.
+    pub(crate) const DESCRIPTOR: &str = "/descriptor";
+}
+
 /// Relative to a realm: dynamic client registration (RFC 7591, RFC 7592).
 pub(crate) const CLIENT_REGISTRATIONS: &str = "/clients-registrations/openid-connect";
 /// Relative to [`CLIENT_REGISTRATIONS`]: one registered client.

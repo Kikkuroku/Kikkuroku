@@ -1,0 +1,18 @@
+[package]
+name = "kc-saml"
+description = "SAML 2.0 identity provider: metadata"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kc-crypto.workspace = true
+kc-model.workspace = true
+kc-xmlsec.workspace = true
+
+[dev-dependencies]
+chrono.workspace = true
+
+[lints]
+workspace = true

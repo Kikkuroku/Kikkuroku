@@ -32,6 +32,17 @@ impl KeyRing {
         self.keys.iter().find(|key| key.kid() == kid)
     }
 
+    /// The keys with a certificate: the active ones, then the passive ones, each in priority
+    /// order.
+    pub fn certified(&self) -> impl Iterator<Item = &SigningKey> {
+        let with = |status| {
+            self.keys
+                .iter()
+                .filter(move |key| key.status() == status && key.certificate().is_some())
+        };
+        with(KeyStatus::Active).chain(with(KeyStatus::Passive))
+    }
+
     /// Public keys of all active and passive asymmetric keys.
     pub fn jwks(&self) -> JwkSet {
         JwkSet {

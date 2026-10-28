@@ -72,6 +72,27 @@ Metadata and signatures name the realm's signing keys by X.509 certificates: eve
 asymmetric realm key carries a self-signed one (`RealmKey::certificate`, `CN=<kid>`), see
 [M3](m3-crypto.md#realm-key-certificates-m19).
 
+## Identity provider metadata
+
+`GET /realms/{realm}/protocol/saml/descriptor` (`kc-saml`, `IdentityProvider::descriptor`)
+serves `application/samlmetadata+xml`: an `md:EntityDescriptor` with one
+`md:IDPSSODescriptor`.
+
+| Keycloak (`SamlService.getDescriptor`, `IDPMetadataDescriptor`) | keycloak-rs |
+|----------|-------------|
+| `entityID`: the realm URL | the realm's issuer, as in OpenID Connect discovery |
+| `KeyDescriptor use="signing"` of RS256 keys, active then passive, with `ds:KeyName` and the certificate | the same for every asymmetric key with a certificate, any algorithm |
+| SSO and SLO over HTTP-POST, HTTP-Redirect, SOAP and artifact; artifact resolution service | SSO and SLO over HTTP-POST and HTTP-Redirect, all at `/protocol/saml` |
+| `WantAuthnRequestsSigned="true"` whatever the clients require | left out (false): whether requests must be signed is a setting of each provider (`RequestSigning`) |
+| NameID formats persistent, transient, unspecified, email | the same four |
+| signed when the realm sets `saml.signature.algorithm`; `cacheDuration` from `saml.descriptor.cache.seconds` | unsigned, no `cacheDuration`: served over HTTPS |
+| `application/xml` | `application/samlmetadata+xml` |
+
+`kc-xmlsec` writes documents with `ElementBuilder` (names from vocabulary constants, each
+element's prefix declared where its namespace changes) and `serialize`, the exclusive
+canonical form with the namespaces in scope declared at the top. `key_info` builds
+`ds:KeyInfo` with `ds:KeyName` and `ds:X509Data`.
+
 ## XML security (`kc-xmlsec`)
 
 | Keycloak | keycloak-rs |
