@@ -196,6 +196,20 @@ from the client settings JSON). The admin API refuses a name another client of t
 (`saml.idpInitiated.name`, `duplicate`); Keycloak takes the first client it finds. Documents
 are not checked for that yet.
 
+## Single logout messages
+
+`kc_saml::LogoutRequest::read` reads a provider's logout request (SAML Core 3.7.1): `ID`,
+`IssueInstant`, `Issuer`, `Destination`, `NotOnOrAfter`, the `NameID`'s value and the
+`SessionIndex`es; `validate` checks it like an authentication request (signature when the
+provider's requests must be signed, destination) and refuses it once expired. Encrypted
+(`EncryptedID`) and other identifiers are refused as `Unsupported`; Keycloak decrypts
+`EncryptedID`s with the realm's encryption keys.
+
+`kc_saml::LogoutNotice::send` is the realm's logout request to a provider, always signed (SAML
+Profiles 4.4.4.1 requires it), with the user's name ID, the ended session as `SessionIndex` and
+the `user` logout reason. `Response::send_logout` answers a provider's logout request
+(`LogoutResponse`).
+
 ## Name IDs
 
 `kc_saml::Subject::name_id(format)` names the user of a response.

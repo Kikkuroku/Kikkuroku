@@ -1,19 +1,15 @@
-use chrono::DateTime;
-use kc_crypto::VerificationKey;
-use kc_crypto::x509::Certificate;
 use kc_model::{
-    AcrValue, AuthnContextComparison, IdpInitiatedSso, NameIdFormat, NameIdPolicy, RequestSigning,
+    AcrValue, AuthnContextComparison, IdpInitiatedSso, NameIdFormat, NameIdPolicy,
     RequestedAuthnContext, ResponseBinding, SamlAuthnRequest, SamlBinding, SamlSettings, Timestamp,
 };
 use kc_xmlsec::Element;
 use url::Url;
 
-use crate::binding::{MessageKind, Received};
+use crate::binding::Received;
 use crate::element::{child, flag};
 use crate::error::{SamlError, SamlResult};
-use crate::vocabulary::{
-    ASSERTION_NAMESPACE, PROTOCOL_NAMESPACE, VERSION, comparison, saml, samlp,
-};
+use crate::request::{header, trusted};
+use crate::vocabulary::{ASSERTION_NAMESPACE, PROTOCOL_NAMESPACE, comparison, saml, samlp};
 
 /// An authentication request as its provider sent it (SAML Core 3.4.1), not yet validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,36 +37,12 @@ impl AuthnRequest {
     /// for a `ProtocolBinding` other than HTTP-POST or HTTP-Redirect, and a
     /// `RequestedAuthnContext` without class references.
     pub fn read(received: &Received) -> SamlResult<Self> {
-        let request = received.document().root();
-        if received.kind() != MessageKind::Request
-            || !request
-                .name()
-                .is(Some(PROTOCOL_NAMESPACE), samlp::AUTHN_REQUEST)
-        {
-            return Err(SamlError::malformed("not an authentication request"));
-        }
-        if request.attribute(None, samlp::VERSION) != Some(VERSION) {
-            return Err(SamlError::malformed("only SAML 2.0 requests are taken"));
-        }
-        let required = |name: &str| {
-            request
-                .attribute(None, name)
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| SamlError::malformed(format!("the request has no {name}")))
-        };
-        let issued_at = DateTime::parse_from_rfc3339(required(samlp::ISSUE_INSTANT)?)
-            .map_err(|err| SamlError::malformed(format!("IssueInstant: {err}")))?
-            .to_utc();
+        let (request, header) = header(received, samlp::AUTHN_REQUEST)?;
         Ok(Self {
-            id: required(samlp::ID)?.to_owned(),
-            issued_at,
-            issuer: child(request, ASSERTION_NAMESPACE, saml::ISSUER)
-                .map(|issuer| issuer.text().trim().to_owned())
-                .filter(|issuer| !issuer.is_empty())
-                .ok_or_else(|| SamlError::malformed("the request has no Issuer"))?,
-            destination: request
-                .attribute(None, samlp::DESTINATION)
-                .map(str::to_owned),
+            id: header.id,
+            issued_at: header.issued_at,
+            issuer: header.issuer,
+            destination: header.destination,
             consumer: request
                 .attribute(None, samlp::ASSERTION_CONSUMER_SERVICE_URL)
                 .map(|url| {
@@ -121,16 +93,7 @@ impl AuthnRequest {
         settings: &SamlSettings,
         endpoint: &str,
     ) -> SamlResult<SamlAuthnRequest> {
-        signature(received, &settings.requests)?;
-        match (self.destination.as_deref(), received.is_signed()) {
-            (Some(destination), _) if destination != endpoint => Err(SamlError::malformed(
-                "the request is for another destination",
-            )),
-            (None, true) => Err(SamlError::malformed(
-                "a signed request names its destination",
-            )),
-            _ => Ok(()),
-        }?;
+        trusted(received, settings, self.destination.as_deref(), endpoint)?;
         let binding = match settings.binding {
             ResponseBinding::Post => SamlBinding::HttpPost,
             ResponseBinding::Requested => self
@@ -211,23 +174,6 @@ pub fn unsolicited(
         login_hint: None,
         requested_context: None,
     })
-}
-
-fn signature(received: &Received, requests: &RequestSigning) -> SamlResult<()> {
-    match requests {
-        RequestSigning::Optional => Ok(()),
-        RequestSigning::Required { certificates } => {
-            let trusted: Vec<Certificate> = certificates
-                .iter()
-                .filter_map(|certificate| Certificate::from_base64(certificate.as_str()).ok())
-                .collect();
-            let keys: Vec<&dyn VerificationKey> = trusted
-                .iter()
-                .map(|certificate| certificate as &dyn VerificationKey)
-                .collect();
-            received.verified(&keys).map(drop)
-        }
-    }
 }
 
 fn name_id(requested: Option<&str>, policy: NameIdPolicy) -> SamlResult<NameIdFormat> {
