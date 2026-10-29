@@ -494,3 +494,50 @@ async fn read_only_providers_keep_their_users_profile_and_password() {
         .await;
     assert_eq!(password.status, StatusCode::CONFLICT, "{}", password.body);
 }
+
+#[tokio::test]
+async fn imported_users_are_removed_or_unlinked_on_demand() {
+    let harness = Harness::configured(|state| {
+        state.with_federations(
+            Federations::default().with(
+                component::LDAP,
+                Arc::new(
+                    FakeFederation::default()
+                        .with_user(FederatedUser::new("1", "jane".parse().unwrap()), "secret")
+                        .with_user(FederatedUser::new("2", "john".parse().unwrap()), "secret"),
+                ),
+            ),
+        )
+    })
+    .await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "other"))
+        .await;
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let synced = harness
+        .post(
+            &path(&format!("/{id}/syncs")),
+            &admin,
+            json!({"mode": "full"}),
+        )
+        .await;
+    assert_eq!(synced.body["added"], 2);
+
+    let unlinked = harness
+        .post(&path(&format!("/{id}/unlinks")), &admin, json!({}))
+        .await;
+    assert_eq!(unlinked.status, StatusCode::OK, "{}", unlinked.body);
+    assert_eq!(unlinked.body, json!({"count": 2}));
+    let local = harness
+        .get(
+            &admin_path("/users?origin=local&username=jane&exact=true"),
+            &admin,
+        )
+        .await;
+    assert_eq!(local.body["items"].as_array().unwrap().len(), 1);
+
+    let removed = harness.delete(&path(&format!("/{id}/users")), &admin).await;
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
+    assert_eq!(removed.body, json!({"count": 0}));
+}

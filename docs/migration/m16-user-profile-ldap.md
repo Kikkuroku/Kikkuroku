@@ -232,6 +232,8 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 | `GET /components?parent={id}&type=…LDAPStorageMapper`, `POST /components` | `GET/POST /user-federation/{federationProvider}/mappers`: `LdapMapperRepresentation` with a typed `mapper` (`attribute`, `full_name`, `hardcoded_attribute`, `hardcoded_role`, `hardcoded_group`, `membership`, `account_control`, `custom` for extensions' kinds) |
 | `GET/PUT/DELETE /components/{id}` (mappers) | `GET/PUT/DELETE /user-federation/{federationProvider}/mappers/{federationMapper}` |
 | `POST /user-storage/{id}/sync?action=triggerFullSync\|triggerChangedUsersSync` | `POST /user-federation/{federationProvider}/syncs` with `{"mode": "full"}` or `{"mode": "changed", "since"?}` (by default the last day); answers `{"added", "refreshed", "removed", "failed"}`, 502 when the directory cannot be reached, 400 for a disabled provider |
+| `POST /user-storage/{id}/remove-imported-users` | `DELETE /user-federation/{federationProvider}/users`: `{"count"}` deleted |
+| `POST /user-storage/{id}/unlink-users` | `POST /user-federation/{federationProvider}/unlinks`: the imported users become local users, keeping profile, grants (still owned by the provider) and local credentials; `{"count"}` |
 | `POST /testLDAPConnection` (`testConnection`, `testAuthentication`) with unsaved settings | `POST /user-federation/{federationProvider}/checks` on the saved provider: connects and binds as the realm; `{"outcome": "reachable" \| "unavailable" \| "misconfigured" \| "refused", "message"?}` |
 
 - **Permissions:** `view-realm` reads, `manage-realm` writes and checks, as in Keycloak. Writes to
@@ -247,8 +249,9 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   compile and zero timeouts are refused with the body.
 - **Events:** admin events record providers and mappers as `COMPONENT` resources under
   `user-federation/{id}` and `user-federation/{id}/mappers/{id}`.
-- **Not yet:** checks of unsaved settings and of a user's credentials, and removing or
-  unlinking imported users.
+- **Removing and unlinking** go a page of users per transaction after the request's own one
+  closed; for a provider that may grant admin roles they take a realm admin.
+- **Not yet:** checks of unsaved settings and of a user's credentials.
 
 ## Sync
 

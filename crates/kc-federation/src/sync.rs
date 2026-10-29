@@ -129,9 +129,58 @@ async fn removed_absent(
         .iter()
         .map(|user| user.external_id.as_str())
         .collect();
+    handled(store, realm, provider, |user| match &user.origin {
+        UserOrigin::Federated(link) if !present.contains(link.external_id.as_str()) => {
+            Handling::Delete
+        }
+        _ => Handling::Keep,
+    })
+    .await
+}
+
+/// Deletes every user imported from `provider`; returns how many.
+///
+/// # Errors
+/// Storage failures; the users of the pages handled before stay deleted.
+pub async fn remove_imported(
+    store: &dyn Store,
+    realm: &Realm,
+    provider: ComponentId,
+) -> FederationResult<u64> {
+    handled(store, realm, provider, |_| Handling::Delete).await
+}
+
+/// Makes every user imported from `provider` a local user of the realm, who keeps their
+/// profile, grants and local credentials; returns how many.
+///
+/// # Errors
+/// Storage failures; the users of the pages handled before stay unlinked.
+pub async fn unlink_imported(
+    store: &dyn Store,
+    realm: &Realm,
+    provider: ComponentId,
+) -> FederationResult<u64> {
+    handled(store, realm, provider, |_| Handling::Unlink).await
+}
+
+/// What happens to one imported user.
+enum Handling {
+    Keep,
+    Delete,
+    Unlink,
+}
+
+/// Goes through the users imported from `provider`, a page per transaction, deleting or
+/// unlinking those `handle` says; returns how many it changed.
+async fn handled(
+    store: &dyn Store,
+    realm: &Realm,
+    provider: ComponentId,
+    handle: impl Fn(&User) -> Handling,
+) -> FederationResult<u64> {
     let tenant = realm.context().tenant();
     let mut after = None;
-    let mut removed = 0;
+    let mut changed = 0;
     loop {
         let tx = store.begin(tenant).await?;
         let query = UserQuery {
@@ -145,20 +194,26 @@ async fn removed_absent(
             .await?;
         let Some(last) = page.last() else {
             tx.rollback().await?;
-            return Ok(removed);
+            return Ok(changed);
         };
         after = Some(last.username.clone());
-        let absent: Vec<&User> = page
-            .iter()
-            .filter(|user| match &user.origin {
-                UserOrigin::Federated(link) => !present.contains(link.external_id.as_str()),
-                _ => false,
-            })
-            .collect();
-        for user in &absent {
-            tx.users().delete(realm.context(), user.id).await?;
+        for user in &page {
+            match handle(user) {
+                Handling::Keep => continue,
+                Handling::Delete => {
+                    tx.users().delete(realm.context(), user.id).await?;
+                }
+                Handling::Unlink => {
+                    tx.users()
+                        .update(User {
+                            origin: UserOrigin::Local,
+                            ..user.clone()
+                        })
+                        .await?;
+                }
+            }
+            changed += 1;
         }
         tx.commit().await?;
-        removed += u64::try_from(absent.len()).unwrap_or(u64::MAX);
     }
 }

@@ -15,4 +15,4 @@ pub use federations::{Federations, Locked};
 pub use provider::{
     FederatedUser, FederationProvider, GroupRef, Lookup, ProviderSettings, RoleRef, UserFederation,
 };
-pub use sync::{SyncMode, SyncOutcome};
+pub use sync::{SyncMode, SyncOutcome, remove_imported, unlink_imported};
