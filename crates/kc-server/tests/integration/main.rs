@@ -11,6 +11,7 @@ mod extensions;
 mod http;
 mod invitations;
 mod journeys;
+mod jwt_bearer;
 mod keycloak_compat;
 mod logout;
 mod mail_flows;

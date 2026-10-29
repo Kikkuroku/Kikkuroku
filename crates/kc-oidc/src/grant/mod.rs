@@ -2,6 +2,7 @@ mod authorization_code;
 pub mod ciba;
 mod client_credentials;
 mod device;
+mod jwt_bearer;
 pub(crate) mod pipeline;
 mod refresh_token;
 mod rotation;
@@ -22,6 +23,7 @@ pub use self::device::{
     DeviceAuthorization, DeviceCodeGrant, DeviceStatus, PendingDevice, authorize_device,
     decide_device, pending_device,
 };
+pub use self::jwt_bearer::{JwtBearerGrant, NoProviderKeys, ProviderKeys};
 pub use self::pipeline::{load_subject, mappers};
 pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
@@ -110,8 +112,8 @@ pub struct TokenEndpoint {
 }
 
 impl TokenEndpoint {
-    /// Authorization code, refresh token, client credentials, token exchange, device code and
-    /// CIBA.
+    /// Authorization code, refresh token, client credentials, token exchange, device code, CIBA,
+    /// and the JWT bearer grant without keys of identity providers.
     pub fn standard() -> Self {
         Self::default()
             .with_grant(Arc::new(AuthorizationCodeGrant))
@@ -120,8 +122,10 @@ impl TokenEndpoint {
             .with_grant(Arc::new(TokenExchangeGrant))
             .with_grant(Arc::new(DeviceCodeGrant))
             .with_grant(Arc::new(CibaGrant))
+            .with_grant(Arc::new(JwtBearerGrant::default()))
     }
 
+    /// The endpoint with `grant`, replacing a grant of the same type.
     #[must_use]
     pub fn with_grant(self, grant: Arc<dyn Grant>) -> Self {
         Self {

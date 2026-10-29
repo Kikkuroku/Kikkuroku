@@ -182,6 +182,7 @@ pub(crate) mod client {
     pub(crate) const REQUIRE_CERTIFICATE_BINDING: &str = "requireCertificateBinding";
     pub(crate) const REQUEST_OBJECTS: &str = "requestObjects";
     pub(crate) const AUTHORIZATION_RESPONSE_ALGORITHM: &str = "authorizationResponseAlgorithm";
+    pub(crate) const ASSERTION_PROVIDERS: &str = "assertionProviders";
     pub(crate) const REQUIRED: &str = "required";
     pub(crate) const SIGNING_ALGORITHM: &str = "signingAlgorithm";
     pub(crate) const CIBA: &str = "ciba";
@@ -233,6 +234,10 @@ pub(crate) mod attribute {
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "access.token.lifespan";
     pub(crate) const DEVICE_GRANT: &str = "oauth2.device.authorization.grant.enabled";
     pub(crate) const TOKEN_EXCHANGE: &str = "standard.token.exchange.enabled";
+    pub(crate) const JWT_AUTHORIZATION_GRANT: &str = "oauth2.jwt.authorization.grant.enabled";
+    /// The aliases of the identity providers whose assertions the client may exchange,
+    /// separated by `LIST_SEPARATOR`.
+    pub(crate) const JWT_AUTHORIZATION_GRANT_PROVIDERS: &str = "oauth2.jwt.authorization.grant.idp";
     pub(crate) const CIBA_GRANT: &str = "oidc.ciba.grant.enabled";
     /// `poll` or `ping`, as natively.
     pub(crate) const CIBA_DELIVERY_MODE: &str = "ciba.backchannel.token.delivery.mode";

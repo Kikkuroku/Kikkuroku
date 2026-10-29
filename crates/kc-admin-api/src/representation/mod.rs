@@ -4,6 +4,7 @@
 //! sent back unchanged and are ignored; write-only values (secrets, passwords) never appear in
 //! responses except where documented.
 
+mod assertion_grants;
 mod authentication;
 mod authz;
 mod client;
@@ -40,6 +41,7 @@ use kc_model::validation::Refused;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use self::assertion_grants::AssertionGrantsRepresentation;
 pub use self::authentication::{
     FlowBindingsRepresentation, FlowCopy, FlowKindRepresentation, FlowRepresentation,
     ProviderKindRepresentation, ProviderRepresentation, RequiredActionChange,

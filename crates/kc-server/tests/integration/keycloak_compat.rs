@@ -9,7 +9,7 @@ use http_body_util::BodyExt;
 use std::sync::Arc;
 
 use kc_crypto::verify_password;
-use kc_model::{CredentialData, ProvidedSecret, Realm, SecretHash, Tenant};
+use kc_model::{CredentialData, GrantType, ProvidedSecret, Realm, SecretHash, Tenant};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{AdminClientConfig, BootstrapConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -518,6 +518,51 @@ async fn keycloak_clients_require_dpop_bound_tokens() {
         .call(Method::GET, &format!("{NATIVE}/clients/{id}"), None)
         .await;
     assert_eq!(native.body["oidc"]["requireDpop"], true);
+}
+
+const JWT_GRANT: &str = "oauth2.jwt.authorization.grant.enabled";
+const JWT_GRANT_PROVIDERS: &str = "oauth2.jwt.authorization.grant.idp";
+const ASSERTING_CLIENT: &str = "asserting";
+const CORP_IDP: &str = "corp";
+const PARTNER_IDP: &str = "partner";
+/// Between the values of Keycloak's multivalued attributes.
+const VALUE_SEPARATOR: &str = "##";
+
+#[tokio::test]
+async fn keycloak_clients_exchange_assertions_of_listed_providers() {
+    let server = Server::new().await;
+    let providers = [CORP_IDP, PARTNER_IDP].join(VALUE_SEPARATOR);
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": ASSERTING_CLIENT,
+                "publicClient": false,
+                "attributes": {JWT_GRANT: TRUE, JWT_GRANT_PROVIDERS: providers},
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = id_of(created.location);
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(read.body["attributes"][JWT_GRANT], TRUE);
+    assert_eq!(read.body["attributes"][JWT_GRANT_PROVIDERS], providers);
+    let native = server
+        .call(Method::GET, &format!("{NATIVE}/clients/{id}"), None)
+        .await;
+    assert_eq!(
+        native.body["oidc"]["assertionProviders"],
+        json!([CORP_IDP, PARTNER_IDP])
+    );
+    assert!(
+        native.body["oidc"]["grantTypes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(GrantType::JwtBearer.as_str()))
+    );
 }
 
 #[tokio::test]

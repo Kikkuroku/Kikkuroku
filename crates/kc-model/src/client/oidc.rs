@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
-use crate::names::{AcrValue, ResourceIndicator, WebOrigin};
+use crate::names::{AcrValue, Alias, ResourceIndicator, WebOrigin};
 use crate::realm::{CibaDeliveryMode, SignatureAlgorithm};
 use crate::serde_util;
 use crate::vocabulary::grant_type;
@@ -58,6 +58,10 @@ pub struct OidcSettings {
     /// The resources (RFC 8707) the client may ask tokens for, compared exactly.
     #[serde(default)]
     pub allowed_resources: BTreeSet<ResourceIndicator>,
+    /// The identity providers whose assertions the client may exchange with the JWT bearer
+    /// grant (RFC 7523 section 2.1), by alias.
+    #[serde(default)]
+    pub assertion_providers: BTreeSet<Alias>,
 }
 
 /// How the client receives the tokens of backchannel authentication requests (CIBA).
@@ -135,6 +139,7 @@ impl OidcSettings {
             GrantType::ClientCredentials,
             GrantType::TokenExchange,
             GrantType::Ciba,
+            GrantType::JwtBearer,
         ];
         if public_client
             && confidential_only
@@ -143,7 +148,8 @@ impl OidcSettings {
         {
             Err(ValidationError::malformed(
                 GRANT_TYPES_FIELD,
-                "public clients cannot use client credentials, token exchange or CIBA",
+                "public clients cannot use client credentials, token exchange, CIBA or JWT bearer \
+                 assertions",
             ))
         } else if needs_redirect && self.redirect_uris.is_empty() {
             Err(ValidationError::malformed(
@@ -210,6 +216,7 @@ impl Default for OidcSettings {
             ciba: ClientCiba::default(),
             authorization_response_algorithm: None,
             allowed_resources: BTreeSet::new(),
+            assertion_providers: BTreeSet::new(),
         }
     }
 }
@@ -271,16 +278,20 @@ pub enum GrantType {
     Ciba,
     #[serde(rename = "urn:ietf:params:oauth:grant-type:token-exchange")]
     TokenExchange,
+    /// An identity provider's assertion as authorization grant (RFC 7523 section 2.1).
+    #[serde(rename = "urn:ietf:params:oauth:grant-type:jwt-bearer")]
+    JwtBearer,
 }
 
 impl GrantType {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::AuthorizationCode,
         Self::RefreshToken,
         Self::ClientCredentials,
         Self::DeviceCode,
         Self::Ciba,
         Self::TokenExchange,
+        Self::JwtBearer,
     ];
 
     /// The `grant_type` parameter value.
@@ -292,6 +303,7 @@ impl GrantType {
             Self::DeviceCode => grant_type::DEVICE_CODE,
             Self::Ciba => grant_type::CIBA,
             Self::TokenExchange => grant_type::TOKEN_EXCHANGE,
+            Self::JwtBearer => grant_type::JWT_BEARER,
         }
     }
 

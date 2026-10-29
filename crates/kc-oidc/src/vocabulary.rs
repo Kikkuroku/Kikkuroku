@@ -50,6 +50,8 @@ pub mod param {
     pub const REQUESTED_SUBJECT: &str = "requested_subject";
     pub const DEVICE_CODE: &str = "device_code";
     pub const USER_CODE: &str = "user_code";
+    /// The JWT a JWT bearer grant presents (RFC 7523 section 2.1).
+    pub const ASSERTION: &str = "assertion";
     /// The handle of a backchannel authentication request (CIBA section 7.3).
     pub const AUTH_REQ_ID: &str = "auth_req_id";
     pub const LOGIN_HINT_TOKEN: &str = "login_hint_token";
@@ -191,6 +193,34 @@ pub mod client_policy {
     pub const ALGORITHMS: &str = "the client policy does not allow the client's signing algorithms";
 }
 
+/// Assertions presented as authorization grants (RFC 7523 section 2.1): what makes one invalid.
+pub mod grant_assertion {
+    pub const MALFORMED: &str = "the assertion is not a signed JWT";
+    pub const CLAIMS: &str = "the assertion lacks iss, sub, aud or exp";
+    pub const UNKNOWN_ISSUER: &str = "no identity provider accepts assertions of the issuer";
+    pub const AMBIGUOUS_ISSUER: &str =
+        "more than one identity provider accepts assertions of the issuer";
+    pub const PROVIDER_NOT_ALLOWED: &str =
+        "the client may not exchange assertions of the identity provider";
+    pub const ALGORITHM: &str =
+        "the assertion is signed with an algorithm the identity provider may not use";
+    pub const KEYS_UNAVAILABLE: &str = "the identity provider's keys are unavailable";
+    pub const SIGNATURE: &str =
+        "the assertion's signature does not verify with the identity provider's keys";
+    pub const AUDIENCE: &str =
+        "the assertion's aud must name this server's issuer or token endpoint, and nothing else";
+    pub const EXPIRED: &str = "the assertion expired";
+    pub const NOT_YET_VALID: &str = "the assertion is not valid yet";
+    pub const ISSUED_IN_FUTURE: &str = "the assertion was issued in the future";
+    pub const TOO_OLD: &str = "the assertion was issued too long ago";
+    pub const LIFETIME: &str =
+        "the assertion has no iat and is valid for longer than the identity provider allows";
+    pub const NO_ID: &str = "the assertion lacks jti";
+    pub const REPLAYED: &str = "the assertion was used before";
+    pub const UNLINKED_SUBJECT: &str = "no user is linked to the assertion's subject";
+    pub const ACCOUNT_NOT_SET_UP: &str = "the user has required actions pending";
+}
+
 /// Request objects (RFC 9101): what makes one invalid.
 pub mod request_object {
     pub const MALFORMED: &str = "the request object is not a signed JWT";
@@ -262,6 +292,8 @@ pub mod single_use {
     pub const BACKCHANNEL_REQUEST: &str = "ciba";
     pub const BACKCHANNEL_CALLBACK: &str = "ciba-callback";
     pub const CLIENT_ASSERTION: &str = "client-assertion";
+    /// Assertions of identity providers exchanged with the JWT bearer grant.
+    pub const GRANT_ASSERTION: &str = "grant-assertion";
     pub const DPOP_PROOF: &str = "dpop";
     /// The value key that holds an entry's serialized record.
     pub const RECORD: &str = "record";

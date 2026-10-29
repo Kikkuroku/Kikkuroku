@@ -11,10 +11,10 @@ use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAn
 use kc_login::LoginService;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
-use kc_oidc::grant::TokenEndpoint;
 use kc_oidc::grant::ciba::{
     AuthenticationChannel, ClientNotifier, NoAuthenticationChannel, NoClientNotifier,
 };
+use kc_oidc::grant::{Grant, JwtBearerGrant, NoProviderKeys, ProviderKeys, TokenEndpoint};
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::registration::HostResolver;
 use kc_oidc::{KeySource, MapperRegistry};
@@ -33,6 +33,7 @@ use crate::hosts::SystemHosts;
 use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
+use crate::paths::{OIDC, oidc};
 use crate::provider_http::ProviderHttp;
 use crate::smtp_tokens::HttpSmtpTokens;
 use crate::telemetry::EventCounter;
@@ -89,7 +90,7 @@ pub struct OidcServices {
 impl Default for OidcServices {
     fn default() -> Self {
         Self {
-            tokens: TokenEndpoint::standard(),
+            tokens: TokenEndpoint::standard().with_grant(jwt_bearer(Arc::new(NoProviderKeys))),
             mappers: MapperRegistry::default(),
             keys: Arc::new(CachedKeys::new(KEY_RING_CAPACITY)),
             jwks: Arc::new(NoRemoteJwks),
@@ -171,6 +172,11 @@ impl OidcServices {
         )
         .with_client_keys(Arc::clone(&jwks));
         Ok(Self {
+            tokens: broker
+                .as_ref()
+                .map_or(defaults.tokens.clone(), |(_, keys)| {
+                    defaults.tokens.clone().with_grant(jwt_bearer(keys.clone()))
+                }),
             mappers: extensions.protocol_mappers(defaults.mappers.clone()),
             jwks,
             client_notifier: backchannel
@@ -178,7 +184,7 @@ impl OidcServices {
                 .map_or(defaults.client_notifier.clone(), |http| Arc::new(http)),
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
             channel: channel.map_or(defaults.channel.clone(), |http| Arc::new(http)),
-            login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
+            login: broker.map_or(login.clone(), |(broker, _)| login.with_broker(broker)),
             webhook: webhook.map(|webhook| Arc::new(webhook) as Arc<dyn EventSink>),
             senders: Arc::new(SmtpSenders {
                 trust,
@@ -193,15 +199,28 @@ impl OidcServices {
 }
 
 /// Identity providers over HTTP, their keys cached like clients' keys, with the extensions'
-/// connectors and mappers.
-fn broker(config: &BrokeringConfig, extensions: &Extensions) -> reqwest::Result<Broker> {
+/// connectors and mappers; and the keys of OpenID Connect providers for their assertions.
+fn broker(
+    config: &BrokeringConfig,
+    extensions: &Extensions,
+) -> reqwest::Result<(Broker, Arc<dyn ProviderKeys>)> {
     let http = Arc::new(ProviderHttp::new(config.clone())?);
-    let oidc = OidcConnector::new(http.clone(), Arc::new(HttpJwks::new(config.jwks())?));
-    let connectors = Connectors::new(Arc::new(oidc))
+    let oidc = Arc::new(OidcConnector::new(
+        http.clone(),
+        Arc::new(HttpJwks::new(config.jwks())?),
+    ));
+    let connectors = Connectors::new(oidc.clone())
         .with_oauth2(Arc::new(OAuth2Connector::new(http)))
         .with_saml(Arc::new(SamlConnector));
-    Ok(Broker::new(extensions.connectors(connectors))
-        .with_mappers(extensions.idp_mappers(IdpMappers::default())))
+    let broker = Broker::new(extensions.connectors(connectors))
+        .with_mappers(extensions.idp_mappers(IdpMappers::default()));
+    Ok((broker, oidc))
+}
+
+/// The JWT bearer grant verifying assertions with `keys`; they may name the issuer or the token
+/// endpoint as audience.
+fn jwt_bearer(keys: Arc<dyn ProviderKeys>) -> Arc<dyn Grant> {
+    Arc::new(JwtBearerGrant::new(keys).with_audience_path([OIDC, oidc::TOKEN].concat()))
 }
 
 impl AppState {

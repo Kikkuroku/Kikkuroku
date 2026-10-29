@@ -716,7 +716,9 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       *(internal exchange; delegation as in Keycloak 26.8: `delegation:user`/`delegation:client`
       scopes consented at every login, FGAP `delegate`, `may_act`, `actor_token` → `act`)*
 - [x] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
-- [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
+- [x] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14): providers accept assertions
+      (lifetime, replay, algorithm, token expiry), clients list the providers, single-use `jti`,
+      tokens in a session of their own that expires with them, no refresh token
 - [x] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
       client
 - [x] Introspection enrichment for lightweight tokens (moved from M6 deferred)

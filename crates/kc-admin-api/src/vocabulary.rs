@@ -146,6 +146,8 @@ pub mod field {
     pub const PARAMETERS: &str = "parameters";
     pub const PROVIDER_SECRET: &str = "secret";
     pub const CLOCK_SKEW_SECONDS: &str = "clockSkewSeconds";
+    pub const ASSERTION_GRANTS: &str = "assertionGrants";
+    pub const MAX_LIFETIME_SECONDS: &str = "maxLifetimeSeconds";
     pub const FIRST_BROKER_LOGIN_FLOW: &str = "firstBrokerLoginFlow";
     pub const USER_ID: &str = "userId";
     pub const POST_BROKER_LOGIN_FLOW: &str = "postBrokerLoginFlow";
@@ -606,6 +608,13 @@ pub mod limit {
     /// Longest clock difference tolerated with an identity provider.
     pub const MAX_CLOCK_SKEW_SECONDS: u64 = 300;
     pub const CLOCK_SKEW_SECONDS: Range<u64> = Range::at_most(MAX_CLOCK_SKEW_SECONDS);
+    /// Bounds of how long an identity provider's assertions may be accepted.
+    pub const MIN_ASSERTION_LIFETIME_SECONDS: u64 = 1;
+    pub const MAX_ASSERTION_LIFETIME_SECONDS: u64 = 3_600;
+    pub const ASSERTION_LIFETIME_SECONDS: Range<u64> = Range::between(
+        MIN_ASSERTION_LIFETIME_SECONDS,
+        MAX_ASSERTION_LIFETIME_SECONDS,
+    );
     /// Keys of localized texts.
     pub const MESSAGE_KEY: Length = Length::new(Range::at_most(MAX_MESSAGE_KEY_CHARS));
     pub const MESSAGE_TEXT: Length = Length::new(Range::at_most(MAX_MESSAGE_TEXT_CHARS));

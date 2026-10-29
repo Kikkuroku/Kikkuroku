@@ -9,12 +9,16 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use kc_crypto::JwkSet;
 use kc_model::vocabulary::{scope, separator};
 use kc_model::{IdentityProvider, OidcProviderConfig, ProviderLogout, ProviderResponseMode};
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::client_auth::JwksResolver;
-use kc_oidc::vocabulary::{param, pkce, response_mode, response_type};
+use kc_oidc::grant::ProviderKeys;
+use kc_oidc::vocabulary::{grant_assertion, param, pkce, response_mode, response_type};
+use kc_oidc::{OAuthError, OAuthResult, Reason};
 use kc_storage::BrokerMatch;
+use url::Url;
 
 use self::endpoints::Discovered;
 use self::id_token::Expected;
@@ -30,7 +34,7 @@ use crate::query::with_params;
 
 /// OpenID Connect providers: the authorization code flow with PKCE and a nonce, a verified ID
 /// token, optionally the userinfo endpoint. Discovery documents are cached; provider keys come
-/// from the [`JwksResolver`].
+/// from the [`JwksResolver`], also for the assertions the JWT bearer grant verifies.
 #[derive(Clone)]
 pub struct OidcConnector {
     http: Arc<dyn HttpClient>,
@@ -232,6 +236,35 @@ impl IdentityProviderConnector for OidcConnector {
             },
         )
         .await
+    }
+}
+
+impl OidcConnector {
+    /// Where the provider publishes its keys: the configured or the discovered JWK Set URL.
+    async fn jwks_url(&self, provider: &IdentityProvider) -> OAuthResult<Url> {
+        let unavailable = |_: BrokerError| {
+            OAuthError::from(Reason::InvalidGrantAssertion(
+                grant_assertion::KEYS_UNAVAILABLE,
+            ))
+        };
+        let config = config(provider).map_err(unavailable)?;
+        self.discovered
+            .endpoints(self.http.as_ref(), config)
+            .await
+            .map(|endpoints| endpoints.jwks.clone())
+            .map_err(unavailable)
+    }
+}
+
+/// The keys at the provider's JWK Set URL, for the assertions it issues.
+#[async_trait]
+impl ProviderKeys for OidcConnector {
+    async fn resolve(&self, provider: &IdentityProvider) -> OAuthResult<JwkSet> {
+        self.jwks.resolve(&self.jwks_url(provider).await?).await
+    }
+
+    async fn refresh(&self, provider: &IdentityProvider) -> OAuthResult<JwkSet> {
+        self.jwks.refresh(&self.jwks_url(provider).await?).await
     }
 }
 

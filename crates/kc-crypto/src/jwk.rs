@@ -11,7 +11,7 @@ use crate::encoding::{base64url, from_base64url};
 use crate::error::{CryptoError, CryptoResult};
 use crate::jws::VerificationKey;
 use crate::vocabulary::jwk::{
-    CURVE, EC, ED25519, EXPONENT, KEY_TYPE, MODULUS, OKP, P256, P384, P521, RSA,
+    CURVE, EC, ED25519, ENCRYPTION_USE, EXPONENT, KEY_TYPE, MODULUS, OKP, P256, P384, P521, RSA,
     UNCOMPRESSED_POINT, X, Y,
 };
 use crate::x509::{CertificateChain, X509Error, X509ErrorKind, X509Result};
@@ -83,6 +83,22 @@ pub struct JwkSet {
 impl JwkSet {
     pub fn find(&self, kid: &str) -> Option<&Jwk> {
         self.keys.iter().find(|key| key.kid.as_deref() == Some(kid))
+    }
+
+    /// The key named `kid` that is not for encryption; without `kid`, the only such key.
+    pub fn signing_key(&self, kid: Option<&str>) -> Option<&Jwk> {
+        let signing: Vec<&Jwk> = self
+            .keys
+            .iter()
+            .filter(|key| key.usage.as_deref() != Some(ENCRYPTION_USE))
+            .collect();
+        match (kid, signing.as_slice()) {
+            (Some(kid), _) => signing
+                .into_iter()
+                .find(|key| key.kid.as_deref() == Some(kid)),
+            (None, [only]) => Some(only),
+            (None, _) => None,
+        }
     }
 }
 
@@ -276,6 +292,7 @@ pub(crate) fn ec_verification(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vocabulary::jwk::SIGNATURE_USE;
 
     #[test]
     fn rfc_7638_thumbprint() {
@@ -300,5 +317,35 @@ mod tests {
         );
         let reparsed: JwkSet = serde_json::from_str(&serde_json::to_string(&set).unwrap()).unwrap();
         assert_eq!(reparsed, set);
+    }
+
+    #[test]
+    fn signing_keys_skip_encryption_keys() {
+        const SIGNING: &str = "sig-key";
+        const ENCRYPTING: &str = "enc-key";
+        let key = |kid: &str, usage: &str| Jwk {
+            params: JwkParams::Okp {
+                crv: OkpCurve::Ed25519,
+                x: kid.to_owned(),
+            },
+            kid: Some(kid.to_owned()),
+            alg: None,
+            usage: Some(usage.to_owned()),
+            x5c: None,
+        };
+        let set = JwkSet {
+            keys: vec![key(SIGNING, SIGNATURE_USE), key(ENCRYPTING, ENCRYPTION_USE)],
+        };
+        let kid = |found: Option<&Jwk>| found.and_then(|key| key.kid.clone());
+        assert_eq!(
+            kid(set.signing_key(Some(SIGNING))).as_deref(),
+            Some(SIGNING)
+        );
+        assert_eq!(kid(set.signing_key(None)).as_deref(), Some(SIGNING));
+        assert_eq!(set.signing_key(Some(ENCRYPTING)), None);
+        let two = JwkSet {
+            keys: vec![key(SIGNING, SIGNATURE_USE), key(ENCRYPTING, SIGNATURE_USE)],
+        };
+        assert_eq!(two.signing_key(None), None);
     }
 }

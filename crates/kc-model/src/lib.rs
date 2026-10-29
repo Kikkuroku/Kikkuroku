@@ -80,14 +80,16 @@ pub use event::{
 };
 pub use group::Group;
 pub use identity_provider::{
-    AdminRoleMapping, ClaimCondition, CustomProvider, IdentityProvider, IdentityProviderConfig,
-    IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup,
-    IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpHardcodedSessionNote,
-    IdpMapping, IdpUsernameTemplate, LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig,
-    OidcEndpoints, OidcProviderConfig, ProviderClientAuthentication, ProviderEndpoints,
-    ProviderLogout, ProviderPrompt, ProviderResponseMode, ProviderSignatures, SamlPrincipal,
-    SamlProviderConfig, SamlService, SignedRequests, SyncMode, TemplatePart, TokenParameters,
-    Transformation, UserClaims, UsernameTemplate, ValueMatching,
+    AdminRoleMapping, AssertionGrantSettings, AssertionGrants, AssertionReplay,
+    AssertionTokenExpiry, AssertionTrust, ClaimCondition, CustomProvider,
+    DEFAULT_ASSERTION_LIFETIME, IdentityProvider, IdentityProviderConfig, IdentityProviderMapper,
+    IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup, IdpHardcodedAttribute,
+    IdpHardcodedGroup, IdpHardcodedRole, IdpHardcodedSessionNote, IdpMapping, IdpUsernameTemplate,
+    LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
+    ProviderClientAuthentication, ProviderEndpoints, ProviderLogout, ProviderPrompt,
+    ProviderResponseMode, ProviderSignatures, SamlPrincipal, SamlProviderConfig, SamlService,
+    SignedRequests, SyncMode, TemplatePart, TokenParameters, Transformation, UserClaims,
+    UsernameTemplate, ValueMatching,
 };
 pub use ids::*;
 pub use key::{

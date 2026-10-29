@@ -162,6 +162,7 @@ const fn grant_event(grant: GrantType) -> Option<EventKind> {
         GrantType::RefreshToken => Some(EventKind::RefreshToken),
         GrantType::ClientCredentials => Some(EventKind::ClientLogin),
         GrantType::TokenExchange => Some(EventKind::TokenExchange),
+        GrantType::JwtBearer => Some(EventKind::JwtAuthorizationGrant),
         GrantType::DeviceCode | GrantType::Ciba => None,
     }
 }

@@ -89,6 +89,12 @@ pub enum Reason {
     OfflineAccessExchange,
     /// The user has not consented to all scopes the exchange grants.
     ExchangeConsentMissing,
+    /// The user has not consented to all scopes an assertion grant asks for.
+    AssertionConsentMissing,
+    /// An assertion presented as authorization grant (RFC 7523) that the realm does not take.
+    InvalidGrantAssertion(&'static str),
+    /// A public client asked for a grant only confidential clients use.
+    PublicClientGrant,
     /// A registration policy refuses the request.
     RegistrationRefused(String),
     InvalidDpopProof(&'static str),
@@ -292,9 +298,11 @@ impl Reason {
             | Self::PkceRequired
             | Self::MissingCodeVerifier
             | Self::InvalidCodeVerifier
-            | Self::UnexpectedCodeVerifier => OAuthErrorKind::InvalidGrant,
+            | Self::UnexpectedCodeVerifier
+            | Self::InvalidGrantAssertion(_) => OAuthErrorKind::InvalidGrant,
             Self::GrantTypeNotAllowed
             | Self::PublicClientCredentialsGrant
+            | Self::PublicClientGrant
             | Self::PublicClientIntrospection
             | Self::TokenNotIssuedToClient
             | Self::NoServiceAccount
@@ -304,6 +312,7 @@ impl Reason {
             Self::UnknownScopes(_)
             | Self::ScopesOutsideGrant(_)
             | Self::ExchangeConsentMissing
+            | Self::AssertionConsentMissing
             | Self::InvalidDelegation
             | Self::DelegationWithoutConsent
             | Self::DelegateRefused => OAuthErrorKind::InvalidScope,
@@ -458,6 +467,10 @@ impl fmt::Display for Reason {
             Self::ExchangeConsentMissing => {
                 f.write_str("the user has not consented to the exchanged scopes")
             }
+            Self::AssertionConsentMissing => {
+                f.write_str("the user has not consented to the requested scopes")
+            }
+            Self::PublicClientGrant => f.write_str("public clients cannot use this grant"),
             Self::InvalidInitialAccessToken => {
                 f.write_str("unknown, expired or used up initial access token")
             }
@@ -467,6 +480,7 @@ impl fmt::Display for Reason {
             | Self::RegistrationRefused(reason) => f.write_str(reason),
             Self::InvalidDpopProof(reason)
             | Self::InvalidRequestObject(reason)
+            | Self::InvalidGrantAssertion(reason)
             | Self::PolicyViolation(reason) => f.write_str(reason),
             Self::RequestObjectRequired => {
                 f.write_str("the client sends authorization requests as request objects only")

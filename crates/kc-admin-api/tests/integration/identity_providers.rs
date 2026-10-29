@@ -179,6 +179,68 @@ async fn invalid_providers_are_field_errors_and_aliases_are_unique() {
     );
 }
 
+const PARTNER: &str = "partner";
+const LIFETIME_SECONDS: u64 = 120;
+
+/// The OpenID Connect provider `alias` at `ISSUER` with `assertion_grants`.
+fn asserting(alias: &str, assertion_grants: &Value) -> Value {
+    json!({
+        "alias": alias,
+        "config": {"type": "oidc", "issuer": ISSUER, "clientId": CLIENT_ID,
+                   "clientAuthentication": {"method": PRIVATE_KEY_JWT, "algorithm": RS256},
+                   "assertionGrants": assertion_grants},
+    })
+}
+
+#[tokio::test]
+async fn providers_accepting_assertions_need_an_issuer_of_their_own() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let settings = json!({"mode": "accepted", "maxLifetimeSeconds": LIFETIME_SECONDS,
+                          "replay": "allowed", "signatureAlgorithm": RS256,
+                          "tokenExpiry": "not_after_assertion"});
+    let created = harness
+        .post(&providers(""), &admin, asserting(CORP, &settings))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["config"]["assertionGrants"], settings);
+
+    let accepted = json!({"mode": "accepted"});
+    let taken = harness
+        .post(&providers(""), &admin, asserting(PARTNER, &accepted))
+        .await;
+    assert_eq!(taken.status, StatusCode::BAD_REQUEST, "{}", taken.body);
+    assert_eq!(taken.fields(), ["config.issuer"]);
+    let refusing = harness
+        .post(
+            &providers(""),
+            &admin,
+            asserting(PARTNER, &json!({"mode": "refused"})),
+        )
+        .await;
+    assert_eq!(refusing.status, StatusCode::CREATED, "{}", refusing.body);
+    let partner = providers(&format!("/{}", refusing.body["id"].as_str().unwrap()));
+    let accepting = harness
+        .put(&partner, &admin, asserting(PARTNER, &accepted))
+        .await;
+    assert_eq!(accepting.fields(), ["config.issuer"]);
+
+    let endless = harness
+        .put(
+            &partner,
+            &admin,
+            asserting(
+                PARTNER,
+                &json!({"mode": "accepted", "maxLifetimeSeconds": 0}),
+            ),
+        )
+        .await;
+    assert_eq!(
+        endless.fields(),
+        ["config.assertionGrants.maxLifetimeSeconds"]
+    );
+}
+
 #[tokio::test]
 async fn identity_provider_roles_guard_the_providers() {
     let harness = Harness::new().await;

@@ -57,9 +57,6 @@ pub mod assertion {
 /// How long after it was issued a logout token from a provider is accepted.
 pub const LOGOUT_TOKEN_MAX_AGE_SECS: i64 = 300;
 
-/// `use` of JWKs that only encrypt; they never verify ID tokens.
-pub const KEY_USE_ENCRYPTION: &str = "enc";
-
 /// HTTP status codes counted as success.
 pub const SUCCESS_STATUSES: std::ops::RangeInclusive<u16> = 200..=299;
 /// Lowest status of server errors.

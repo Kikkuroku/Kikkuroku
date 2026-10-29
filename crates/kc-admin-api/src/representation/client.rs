@@ -5,7 +5,7 @@ use kc_crypto::{JwkSet, hash_secret};
 use kc_model::realm::CibaDeliveryMode;
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
-    AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
+    AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, Alias, AuthenticationFlowId,
     BackchannelLogout, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
     ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType, HeadlessLogin, JwksSource,
     OidcSettings, PostLogoutRedirects, ProvidedSecret, ResourceIndicator, ScopeBinding, Secret,
@@ -186,6 +186,10 @@ pub struct OidcRepresentation {
     /// compared exactly.
     #[serde(default)]
     pub allowed_resources: BTreeSet<ResourceIndicator>,
+    /// Aliases of the identity providers whose assertions the client may exchange with the JWT
+    /// bearer grant.
+    #[serde(default)]
+    pub assertion_providers: BTreeSet<Alias>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -474,6 +478,7 @@ impl From<&OidcSettings> for OidcRepresentation {
             ciba: (&oidc.ciba).into(),
             authorization_response_algorithm: oidc.authorization_response_algorithm.map(Into::into),
             allowed_resources: oidc.allowed_resources.clone(),
+            assertion_providers: oidc.assertion_providers.clone(),
         }
     }
 }
@@ -557,6 +562,7 @@ impl OidcRepresentation {
             ciba: self.ciba.into(),
             authorization_response_algorithm: self.authorization_response_algorithm.map(Into::into),
             allowed_resources: self.allowed_resources,
+            assertion_providers: self.assertion_providers,
         };
         validated(settings, errors)
     }

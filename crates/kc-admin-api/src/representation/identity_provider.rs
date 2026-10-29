@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::saml_provider::SamlProviderRepresentation;
-use super::yes;
+use super::{AssertionGrantsRepresentation, yes};
 use crate::vocabulary::field;
 use crate::vocabulary::limit::CLOCK_SKEW_SECONDS;
 
@@ -215,6 +215,9 @@ pub struct OidcProviderRepresentation<A = ProviderAuthenticationRepresentation> 
     /// Added to the token requests; the token request's own parameters are reserved.
     #[serde(default)]
     pub token_parameters: TokenParameters,
+    /// Whether clients may exchange the provider's assertions for tokens (JWT bearer grant).
+    #[serde(default)]
+    pub assertion_grants: AssertionGrantsRepresentation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -339,6 +342,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     response_mode: oidc.response_mode,
                     prompt: oidc.prompt.clone(),
                     token_parameters: oidc.token_parameters.clone(),
+                    assertion_grants: AssertionGrantsRepresentation::from(&oidc.assertion_grants),
                 }))
             }
             IdentityProviderConfig::OAuth2(oauth2) => {
@@ -387,6 +391,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     response_mode,
                     prompt,
                     token_parameters,
+                    assertion_grants,
                 } = *oidc;
                 ProviderConfigRepresentation::Oidc(Box::new(OidcProviderRepresentation {
                     issuer,
@@ -401,6 +406,7 @@ impl<A> ProviderConfigRepresentation<A> {
                     response_mode,
                     prompt,
                     token_parameters,
+                    assertion_grants,
                 }))
             }
             Self::OAuth2(oauth2) => {
@@ -640,10 +646,12 @@ impl OidcProviderRepresentation {
             },
         );
         let authentication = client_authentication(self.client_authentication, current, at);
+        let assertion_grants = self.assertion_grants.settings(at);
         let refusals = issuer
             .into_iter()
             .chain(skew)
-            .chain(authentication.as_ref().err().cloned());
+            .chain(authentication.as_ref().err().cloned())
+            .chain(assertion_grants.as_ref().err().cloned());
         let refusals: Vec<Refused> = refusals.collect();
         let config = authentication.map(|client_authentication| OidcProviderConfig {
             issuer: self.issuer,
@@ -668,6 +676,7 @@ impl OidcProviderRepresentation {
             response_mode: self.response_mode,
             prompt: self.prompt,
             token_parameters: self.token_parameters,
+            assertion_grants: assertion_grants.unwrap_or_default(),
         });
         match config {
             Ok(config) => validated(config, refusals),
