@@ -8,6 +8,7 @@ use kc_model::{
     SessionKind, SignIn, StringMap, Timestamp, User, UserAgent, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
+use url::Url;
 
 use super::response::ResponseTarget;
 use crate::error::{OAuthError, OAuthResult, Reason};
@@ -124,31 +125,32 @@ fn merged(notes: &StringMap, over: &StringMap) -> StringMap {
         .collect()
 }
 
-/// Turns an authenticated session into a user session (or refreshes the reused SSO session),
-/// the client's session with the granted scopes, and a single-use authorization code. The
-/// authentication session is deleted.
-pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
+/// The user session and the client's session in it after a login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedIn {
+    pub user_session: UserSession,
+    /// The scopes the client was granted for `scope`.
+    pub scopes: GrantedScopes,
+}
+
+/// Turns an authenticated session into a user session (or refreshes the reused SSO session) and
+/// the client's session in it, leading back to `back_to`, with the scopes `scope` asks for
+/// granted. The login's ACR is noted on the client session.
+pub async fn sign_in(
+    completion: &Completion<'_>,
+    back_to: &Url,
+    scope: Option<&str>,
+) -> OAuthResult<SignedIn> {
     let Completion {
         tx,
         realm,
         client,
-        session,
         now,
         ..
-    } = completion;
-    let context = realm.context();
-    let settings = &realm.sessions;
-    let user_session = establish_session(&completion).await?;
-    let request = session
-        .request
-        .oidc()
-        .ok_or_else(|| OAuthError::from(Reason::NotOpenIdConnect))?;
-    let realm_scopes = tx.client_scopes().list(context).await?;
-    let scopes = GrantedScopes::grant(
-        client,
-        realm_scopes,
-        &ScopeRequest::parse(request.scope.as_deref()),
-    )?;
+    } = *completion;
+    let user_session = establish_session(completion).await?;
+    let realm_scopes = tx.client_scopes().list(realm.context()).await?;
+    let scopes = GrantedScopes::grant(client, realm_scopes, &ScopeRequest::parse(scope))?;
     let notes: StringMap = completion
         .notes
         .clone()
@@ -161,17 +163,43 @@ pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
         .collect();
     tx.client_sessions()
         .put(ClientSession {
-            redirect_uri: Some(request.redirect_uri.clone()),
+            redirect_uri: Some(back_to.clone()),
             scopes: scopes.ids(),
             notes,
             ..ClientSession::new(
                 &user_session,
                 client.id,
                 now,
-                client_session_expiry(settings, &user_session, now, now),
+                client_session_expiry(&realm.sessions, &user_session, now, now),
             )
         })
         .await?;
+    Ok(SignedIn {
+        user_session,
+        scopes,
+    })
+}
+
+/// Signs the user in for the client's OpenID Connect request ([`sign_in`]) and issues a
+/// single-use authorization code. The authentication session is deleted.
+pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
+    let Completion {
+        tx,
+        realm,
+        client,
+        session,
+        now,
+        ..
+    } = completion;
+    let context = realm.context();
+    let request = session
+        .request
+        .oidc()
+        .ok_or_else(|| OAuthError::from(Reason::NotOpenIdConnect))?;
+    let SignedIn {
+        user_session,
+        scopes,
+    } = sign_in(&completion, &request.redirect_uri, request.scope.as_deref()).await?;
     let code_expires_at = TimeDelta::from_std(realm.tokens.authorization_code_lifespan)
         .ok()
         .and_then(|lifespan| now.checked_add_signed(lifespan))

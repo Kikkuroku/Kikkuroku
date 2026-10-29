@@ -127,6 +127,9 @@ pub(crate) mod saml {
     pub(crate) const BEARER: &str = "urn:oasis:names:tc:SAML:2.0:cm:bearer";
 }
 
+/// Starts the IDs of messages and assertions, which are `xs:ID`s.
+pub const ID_PREFIX: &str = "ID_";
+
 /// The authentication context class of a login that reached no requested one.
 pub const UNSPECIFIED_CONTEXT: &str = "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified";
 

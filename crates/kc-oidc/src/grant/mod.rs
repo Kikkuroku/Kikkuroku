@@ -22,6 +22,7 @@ pub use self::device::{
     DeviceAuthorization, DeviceCodeGrant, DeviceStatus, PendingDevice, authorize_device,
     decide_device, pending_device,
 };
+pub use self::pipeline::{load_subject, mappers};
 pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
 pub use self::token_exchange::TokenExchangeGrant;

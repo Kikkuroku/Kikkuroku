@@ -106,6 +106,10 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             &protocol(paths::oidc::AUTH),
             get(login::authorize_get).post(login::authorize_post),
         )
+        .route(
+            &realm_route(&[paths::SAML]),
+            get(routes::saml::endpoint_get).post(routes::saml::endpoint_post),
+        )
         .route(&session_route(&[]), get(login::current))
         .route(
             &session_route(&[paths::login_actions::STEP_SEGMENT]),

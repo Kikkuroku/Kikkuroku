@@ -67,6 +67,7 @@ otel = [
 ]
 
 [dev-dependencies]
+miniz_oxide.workspace = true
 rcgen.workspace = true
 kc-broker = { workspace = true, features = ["testkit"] }
 figment = { workspace = true, features = ["test"] }
