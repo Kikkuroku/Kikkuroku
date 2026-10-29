@@ -1963,6 +1963,7 @@ dependencies = [
  "futures",
  "kc-core",
  "kc-crypto",
+ "kc-federation",
  "kc-model",
  "kc-storage",
  "kc-storage-memory",
@@ -1997,6 +1998,7 @@ dependencies = [
  "kc-broker",
  "kc-core",
  "kc-crypto",
+ "kc-federation",
  "kc-model",
  "kc-oidc",
  "kc-saml",
@@ -2093,13 +2095,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-federation"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "kc-federation",
+ "kc-model",
+ "kc-storage",
+ "kc-storage-memory",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "kc-federation-ldap"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "kc-crypto",
+ "kc-federation",
  "kc-model",
  "ldap3",
+ "moka",
  "rcgen",
  "rustls",
  "rustls-pki-types",
@@ -2131,6 +2149,7 @@ dependencies = [
  "kc-core",
  "kc-crypto",
  "kc-email",
+ "kc-federation",
  "kc-model",
  "kc-oidc",
  "kc-saml",
@@ -2226,6 +2245,8 @@ dependencies = [
  "kc-core",
  "kc-crypto",
  "kc-email",
+ "kc-federation",
+ "kc-federation-ldap",
  "kc-login",
  "kc-model",
  "kc-oidc",

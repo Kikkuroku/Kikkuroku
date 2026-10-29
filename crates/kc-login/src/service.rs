@@ -17,6 +17,7 @@ use kc_broker::{Broker, broker_session, first_login, post_login};
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Dispatch, EventPublisher, requested_scopes};
 use kc_crypto::{hash_secret, random_token, verify_secret};
+use kc_federation::Federations;
 use kc_model::realm::RememberMe;
 use kc_model::vocabulary::attribute;
 use kc_model::{
@@ -359,6 +360,7 @@ pub struct LoginService {
     pub(crate) links: ActionTokens,
     pub(crate) broker: Broker,
     validators: ValidatorRegistry,
+    federations: Federations,
     client_keys: ClientKeys,
 }
 
@@ -370,6 +372,18 @@ impl Default for ClientKeys {
     fn default() -> Self {
         Self(Arc::new(NoRemoteJwks))
     }
+}
+
+/// What the flows learn of `browser`'s request.
+fn login_request(browser: Browser<'_>, sso: Option<&UserSession>) -> LoginResult<LoginRequest> {
+    Ok(LoginRequest {
+        now: browser.issuer.now,
+        ip_address: browser.ip_address,
+        sso: sso.cloned(),
+        issuer: Url::parse(browser.issuer.url)
+            .map_err(|_| LoginError::internal("the issuer is not a URL"))?,
+        client_certificate: browser.client_certificate.cloned(),
+    })
 }
 
 impl fmt::Debug for ClientKeys {
@@ -398,6 +412,7 @@ impl LoginService {
             links: ActionTokens::built_in(),
             broker: Broker::default(),
             validators: ValidatorRegistry::new(),
+            federations: Federations::default(),
             client_keys: ClientKeys::default(),
         }
     }
@@ -430,6 +445,15 @@ impl LoginService {
 
     pub(crate) fn validators(&self) -> &ValidatorRegistry {
         &self.validators
+    }
+
+    /// Finds and checks users in the realms' user federation providers through `federations`.
+    #[must_use]
+    pub fn with_federations(self, federations: Federations) -> Self {
+        Self {
+            federations,
+            ..self
+        }
     }
 
     #[must_use]
@@ -1075,14 +1099,7 @@ impl LoginService {
         sso: Option<(UserSession, User)>,
         answer: Option<Form>,
     ) -> LoginResult<Login> {
-        let request = LoginRequest {
-            now: browser.issuer.now,
-            ip_address: browser.ip_address,
-            sso: sso.as_ref().map(|(session, _)| session.clone()),
-            issuer: Url::parse(browser.issuer.url)
-                .map_err(|_| LoginError::internal("the issuer is not a URL"))?,
-            client_certificate: browser.client_certificate.cloned(),
-        };
+        let request = login_request(browser, sso.as_ref().map(|(session, _)| session))?;
         let scopes = requested_scopes(
             browser.tx,
             browser.realm.context(),
@@ -1097,6 +1114,7 @@ impl LoginService {
             request: &request,
             scopes: &scopes,
             validators: &self.validators,
+            federation: &self.federations,
         };
         let Identified {
             session,

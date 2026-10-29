@@ -2,8 +2,8 @@
 
 The user profile parts of M16 (requested scopes and `verify-profile`, groups and input hints,
 configuration checks and unmanaged attributes) are described with the rest of the user profile
-in [m7-user-profile.md](m7-user-profile.md). This document covers LDAP federation
-(`kc-federation-ldap`).
+in [m7-user-profile.md](m7-user-profile.md). This document covers user federation
+(`kc-federation`) and LDAP (`kc-federation-ldap`).
 
 ## Directory connection
 
@@ -78,3 +78,56 @@ in `LDAP_ENTRY_DN`; the DN is not kept here, entries are found again by their UU
   `federation_component_id`, both set or both empty (migration `0025_federation_links`).
 - **Admin API:** a user's `origin` is `{"type": "federated", "component", "externalId"}`.
 
+
+## Import mode
+
+`kc-federation` holds the `UserFederation` port (find a user by username or e-mail, get one by
+their external id, check a password, check the connection) and `Federations`, the kinds of
+provider the server knows by provider id. The server registers
+`kc_federation_ldap::LdapUserFederation` as `ldap`; logins reach the registry through the flow
+context (`LoginService::with_federations`).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `UserStorageProvider`, `UserLookupProvider`, `CredentialInputValidator` | `UserFederation` (`find`, `get`, `authenticate`, `check`) |
+| `UserStorageManager` asking providers by priority | `Federations::import`, enabled providers in ascending priority |
+| `importValidation` / `LDAPStorageProvider.validate` on each lookup | `Federations::refresh` at each login |
+| `LDAPIdentityStore` per component, rebuilt on update | one pooled `LdapDirectory` per provider, made again when its connection settings change |
+
+- **Lookup at login:** the username form, identity-first, organization identification and
+  reset credentials look a name up locally first. A name the realm does not know is looked up
+  at its enabled providers by priority, by username and then by e-mail where the realm allows
+  logging in with it; the first match is imported, with `UserOrigin::Federated`, or the copy
+  already linked to that entry is refreshed.
+- **Refresh:** an imported user found locally is read from their provider again: username,
+  e-mail and names follow the entry. A user whose entry is gone is deleted, as Keycloak does.
+  Users of a disabled provider stay as they are.
+- **Passwords** of imported users are checked by their provider (LDAP: a bind as the entry,
+  found again by its UUID). Failures count towards brute-force protection like local ones;
+  expiry and rehashing are the directory's. Users of a disabled or deleted provider have no
+  valid password, so they get the invalid-credentials answer where Keycloak reports a disabled
+  account. Users of an unsynced provider who have a local password are checked against it
+  alone; Keycloak tries the provider first, then the local credential.
+- **Unreachable providers** are passed over with a warning: lookups go on at the next provider,
+  an imported user keeps their copy, and their password is refused as invalid without counting
+  as a failure. A provider's user whose username or e-mail clashes with another user of the
+  realm is passed over the same way. Keycloak fails the login with an error page in both cases.
+- **Profile:** until mappers configure them, LDAP providers read the e-mail from `mail` and the
+  names from `givenName` and `sn`. Keycloak's default mappers read `mail` and `sn` too, but the
+  first name from `cn` unless `cn` names the entries. The e-mail counts as verified with
+  `trust_email`, or when it is the address the user had verified.
+- **Searches** join the user object classes, the configured filter and the condition with
+  AND; several matching entries refuse the lookup, as Keycloak's `getFirstResult` does.
+- **Active Directory:** with the `ActiveDirectory` vendor and `objectGUID` as the UUID
+  attribute, the GUID is read as bytes and written the way Keycloak and Windows write it (the
+  first three groups byte-reversed); entries are found again by those bytes, escaped in the
+  filter.
+- **Other lookups** (admin user searches, CIBA login hints, token exchange subjects, X.509 user
+  mapping) see users already imported; Keycloak also asks the providers there. Sync jobs fill
+  the realm ahead of logins.
+- **Not yet:** read-only enforcement (profile edits, password changes and resets of users of
+  read-only providers are not refused yet), writable mode, mappers and sync jobs.
+- **Tests:** `Federations` against the in-memory store with `kc_federation::testkit`'s
+  `FakeFederation` (`kc-federation/tests/integration`); logins of federated users in
+  `kc-authn/tests/integration/federation.rs`; `LdapUserFederation` against the OpenLDAP
+  container.

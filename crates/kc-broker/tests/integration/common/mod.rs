@@ -11,6 +11,7 @@ use kc_broker::{
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, first_broker_login_flow, provision_tenant, requested_scopes};
 use kc_crypto::{KeyRing, hash_secret};
+use kc_federation::Federations;
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientId,
     IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId,
@@ -279,6 +280,7 @@ impl Fixture {
             request: &request,
             scopes: &scopes,
             validators: &ValidatorRegistry::new(),
+            federation: &Federations::default(),
         };
         let flow = first_broker_login_flow(self.realm.context());
         let session = with_first_login(session, first).unwrap();

@@ -11,6 +11,7 @@ use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, provision_tenant, requested_scopes};
 use kc_crypto::otp::{hotp, totp_step};
 use kc_crypto::{PasswordHashing, from_base32};
+use kc_federation::Federations;
 use kc_model::realm::{AttributeDefinition, OtpAlgorithm, OtpDigits, UserProfileConfig};
 use kc_model::vocabulary::attribute;
 use kc_model::{
@@ -91,6 +92,7 @@ pub(crate) struct Fixture {
     pub(crate) engine: FlowEngine,
     /// The browser's TLS client certificate.
     pub(crate) certificate: Option<kc_crypto::x509::Certificate>,
+    pub(crate) federations: Federations,
 }
 
 impl Fixture {
@@ -132,6 +134,7 @@ impl Fixture {
             flow,
             engine: FlowEngine::new(builtin::built_in()),
             certificate: None,
+            federations: Federations::default(),
         }
     }
 
@@ -260,6 +263,7 @@ impl Fixture {
             request: &request,
             scopes: &scopes,
             validators: &ValidatorRegistry::new(),
+            federation: &self.federations,
         };
         let run = self.engine.run(ctx, &self.flow, session, answer).await?;
         tx.commit().await.unwrap();
@@ -353,6 +357,7 @@ impl Fixture {
             request: &request,
             scopes: &scopes,
             validators: &ValidatorRegistry::new(),
+            federation: &self.federations,
         };
         let result = RequiredActions::built_in()
             .run(ctx, standing, session, user, answer)

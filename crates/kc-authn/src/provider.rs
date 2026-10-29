@@ -6,6 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::x509::Certificate;
+use kc_federation::Federations;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId, Realm,
     Requirement, ScopeName, StepAction, StringMap, Timestamp, User, UserSession,
@@ -45,6 +46,8 @@ pub struct StepContext<'a> {
     pub scopes: &'a BTreeSet<ScopeName>,
     /// The user profile's validators, custom ones included.
     pub validators: &'a ValidatorRegistry,
+    /// The kinds of user federation provider, which users may come from.
+    pub federation: &'a Federations,
     /// The top-level flow being run.
     pub flow: &'a AuthenticationFlow,
     pub session: &'a AuthenticationSession,

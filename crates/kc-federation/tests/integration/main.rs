@@ -1,0 +1,416 @@
+use std::sync::Arc;
+
+use chrono::Utc;
+use kc_federation::testkit::{FakeFederation, settings};
+use kc_federation::{FederatedUser, FederationErrorKind, Federations, Lookup};
+use kc_model::vocabulary::component;
+use kc_model::{
+    Component, ComponentId, Email, FederationEditMode, FederationLink, LdapFederation, Realm,
+    RealmId, Tenant, TenantId, User, UserId, UserOrigin, Username,
+};
+use kc_storage::{Store, TenantTransaction};
+use kc_storage_memory::MemoryStore;
+
+const PASSWORD: &str = "directory password";
+
+struct Fixture {
+    store: MemoryStore,
+    tenant: Tenant,
+    realm: Realm,
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let store = MemoryStore::new();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), Utc::now());
+        let sys = store.begin_system().await.unwrap();
+        let tenant = sys.tenants().create(tenant).await.unwrap();
+        sys.commit().await.unwrap();
+        let tx = store.begin(tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .create(Realm::new(
+                RealmId::generate(),
+                tenant.context(),
+                "main".parse().unwrap(),
+            ))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        Self {
+            store,
+            tenant,
+            realm,
+        }
+    }
+
+    async fn tx(&self) -> Box<dyn TenantTransaction> {
+        self.store.begin(self.tenant.context()).await.unwrap()
+    }
+
+    async fn provider(
+        &self,
+        name: &str,
+        change: impl FnOnce(LdapFederation) -> LdapFederation,
+    ) -> Component {
+        let tx = self.tx().await;
+        let component = tx
+            .components()
+            .create(Component::new(
+                ComponentId::generate(),
+                self.realm.context(),
+                name,
+                change(settings()),
+            ))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        component
+    }
+}
+
+fn person(external_id: &str, username: &str) -> FederatedUser {
+    FederatedUser {
+        external_id: external_id.to_owned(),
+        username: username.parse().unwrap(),
+        email: Some(format!("{username}@example.org").parse().unwrap()),
+        first_name: Some("Jane".to_owned()),
+        last_name: Some("Doe".to_owned()),
+    }
+}
+
+fn federations(kind: FakeFederation) -> Federations {
+    Federations::default().with(component::LDAP, Arc::new(kind))
+}
+
+fn username(name: &str) -> Username {
+    name.parse().unwrap()
+}
+
+fn link(user: &User) -> &FederationLink {
+    match &user.origin {
+        UserOrigin::Federated(link) => link,
+        origin => panic!("{origin:?} is no federation link"),
+    }
+}
+
+#[tokio::test]
+async fn users_found_at_a_provider_are_imported_once() {
+    let fixture = Fixture::new().await;
+    let provider = fixture.provider("directory", |settings| settings).await;
+    let federations =
+        federations(FakeFederation::default().with_user(person("1", "jane"), PASSWORD));
+    let tx = fixture.tx().await;
+    let jane = username("jane");
+    let imported = federations
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(imported.username, jane);
+    assert_eq!(link(&imported).provider, provider.id);
+    assert_eq!(link(&imported).external_id, "1");
+    assert!(imported.email.as_ref().is_some_and(|email| !email.verified));
+    assert_eq!(imported.first_name.as_deref(), Some("Jane"));
+
+    let email: Email = "jane@example.org".parse().unwrap();
+    let again = federations
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Email(&email)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(again.id, imported.id);
+    let stored = tx
+        .users()
+        .get_by_username(fixture.realm.context(), &jane)
+        .await
+        .unwrap();
+    assert_eq!(stored.map(|user| user.id), Some(imported.id));
+
+    let nobody = username("nobody");
+    assert!(
+        federations
+            .import(
+                tx.as_ref(),
+                &fixture.realm,
+                &[Lookup::Username(&nobody)],
+                Utc::now()
+            )
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn providers_are_asked_by_priority_passing_over_unavailable_and_disabled_ones() {
+    let fixture = Fixture::new().await;
+    let unreachable = fixture
+        .provider("unreachable", |settings| LdapFederation {
+            priority: 0,
+            ..settings
+        })
+        .await;
+    let disabled = fixture
+        .provider("disabled", |settings| LdapFederation {
+            enabled: false,
+            priority: 1,
+            ..settings
+        })
+        .await;
+    let second = fixture
+        .provider("second", |settings| LdapFederation {
+            priority: 3,
+            ..settings
+        })
+        .await;
+    let first = fixture
+        .provider("first", |settings| LdapFederation {
+            priority: 2,
+            ..settings
+        })
+        .await;
+    let federations = federations(
+        FakeFederation::default()
+            .with_user(person("1", "jane"), PASSWORD)
+            .unavailable("unreachable"),
+    );
+    let tx = fixture.tx().await;
+    let jane = username("jane");
+    let imported = federations
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let provider = link(&imported).provider;
+    assert_eq!(provider, first.id);
+    assert!(![second.id, disabled.id, unreachable.id].contains(&provider));
+}
+
+#[tokio::test]
+async fn imported_users_are_refreshed_and_removed_with_their_entries() {
+    let fixture = Fixture::new().await;
+    let provider = fixture
+        .provider("directory", |settings| LdapFederation {
+            trust_email: true,
+            ..settings
+        })
+        .await;
+    let directory = FakeFederation::default().with_user(person("1", "jane"), PASSWORD);
+    let tx = fixture.tx().await;
+    let jane = username("jane");
+    let imported = federations(directory.clone())
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(imported.email.as_ref().is_some_and(|email| email.verified));
+
+    let renamed = FederatedUser {
+        username: username("jane.doe"),
+        last_name: Some("Roe".to_owned()),
+        ..person("1", "jane")
+    };
+    let refreshed = federations(directory.clone().with_user(renamed, PASSWORD))
+        .refresh(tx.as_ref(), &fixture.realm, imported.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(refreshed.id, imported.id);
+    assert_eq!(refreshed.username, username("jane.doe"));
+    assert_eq!(refreshed.last_name.as_deref(), Some("Roe"));
+
+    let unchanged = federations(directory.clone().unavailable("directory"))
+        .refresh(tx.as_ref(), &fixture.realm, refreshed.clone())
+        .await;
+    assert_eq!(
+        unchanged.err().map(|err| err.kind()),
+        Some(FederationErrorKind::Unavailable)
+    );
+
+    let local = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            fixture.realm.context(),
+            username("local"),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    let gone = federations(FakeFederation::default());
+    assert_eq!(
+        gone.refresh(tx.as_ref(), &fixture.realm, local.clone())
+            .await
+            .unwrap(),
+        Some(local)
+    );
+    assert_eq!(
+        gone.refresh(tx.as_ref(), &fixture.realm, refreshed.clone())
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        tx.users()
+            .get(fixture.realm.context(), refreshed.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(link(&imported).provider, provider.id);
+}
+
+#[tokio::test]
+async fn users_of_disabled_providers_stay_but_have_no_valid_password() {
+    let fixture = Fixture::new().await;
+    let provider = fixture.provider("directory", |settings| settings).await;
+    let federations =
+        federations(FakeFederation::default().with_user(person("1", "jane"), PASSWORD));
+    let tx = fixture.tx().await;
+    let jane = username("jane");
+    let imported = federations
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let password = |password| (password, false);
+    assert_eq!(
+        federations
+            .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
+            .await
+            .unwrap(),
+        Some(true)
+    );
+    assert_eq!(
+        federations
+            .authenticate(tx.as_ref(), &fixture.realm, &imported, password("wrong"))
+            .await
+            .unwrap(),
+        Some(false)
+    );
+
+    let settings = provider.config.ldap_federation().unwrap().clone();
+    let disabled = tx
+        .components()
+        .update(Component::new(
+            provider.id,
+            fixture.realm.context(),
+            provider.name.clone(),
+            LdapFederation {
+                enabled: false,
+                ..settings.clone()
+            },
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        federations
+            .refresh(tx.as_ref(), &fixture.realm, imported.clone())
+            .await
+            .unwrap(),
+        Some(imported.clone())
+    );
+    assert_eq!(
+        federations
+            .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
+            .await
+            .unwrap(),
+        Some(false)
+    );
+
+    tx.components()
+        .update(Component::new(
+            disabled.id,
+            fixture.realm.context(),
+            disabled.name.clone(),
+            LdapFederation {
+                edit_mode: FederationEditMode::Unsynced,
+                ..settings
+            },
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        federations
+            .authenticate(tx.as_ref(), &fixture.realm, &imported, (PASSWORD, true))
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        federations
+            .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
+            .await
+            .unwrap(),
+        Some(true)
+    );
+
+    tx.components()
+        .delete(fixture.realm.context(), provider.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        federations
+            .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
+            .await
+            .unwrap(),
+        Some(false)
+    );
+}
+
+#[tokio::test]
+async fn users_clashing_with_local_ones_are_conflicts() {
+    let fixture = Fixture::new().await;
+    fixture.provider("directory", |settings| settings).await;
+    let federations =
+        federations(FakeFederation::default().with_user(person("1", "jane"), PASSWORD));
+    let tx = fixture.tx().await;
+    tx.users()
+        .create(User::new(
+            UserId::generate(),
+            fixture.realm.context(),
+            username("jane"),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    let jane = username("jane");
+    let clash = federations
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await;
+    assert_eq!(
+        clash.err().map(|err| err.kind()),
+        Some(FederationErrorKind::Conflict)
+    );
+}

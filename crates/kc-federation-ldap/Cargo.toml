@@ -9,8 +9,10 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 kc-crypto.workspace = true
+kc-federation.workspace = true
 kc-model.workspace = true
 ldap3.workspace = true
+moka.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true
 rustls-webpki.workspace = true

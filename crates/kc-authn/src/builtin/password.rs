@@ -3,6 +3,7 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_core::{Factor, Verdict, after_success, password_expired, record_failure};
 use kc_crypto::{PasswordHashing, verify_password};
+use kc_federation::{FederationError, FederationErrorKind, Lookup};
 use kc_model::realm::BruteForceProtection;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
@@ -140,19 +141,69 @@ pub(super) fn submitted_password(form: &Form) -> Option<&str> {
 }
 
 /// The user called `name`, or with that e-mail when the realm allows logging in with it.
+/// Imported users are refreshed from their federation provider; a name the realm does not know
+/// is looked up at its providers, and the user found there imported.
 pub(super) async fn find_user(ctx: &StepContext<'_>, name: &str) -> AuthResult<Option<User>> {
+    let username = Username::parse(name).ok();
+    let email = Email::parse(name)
+        .ok()
+        .filter(|_| ctx.realm.login.email.allows_login_with_email());
+    if let Some(user) = local_user(ctx, username.as_ref(), email.as_ref()).await? {
+        match ctx
+            .federation
+            .refresh(ctx.tx, ctx.realm, user.clone())
+            .await
+        {
+            Ok(refreshed) => Ok(refreshed),
+            Err(err) if passes_over(&err) => Ok(Some(user)),
+            Err(err) => Err(err.into()),
+        }
+    } else {
+        let lookups: Vec<Lookup<'_>> = username
+            .iter()
+            .map(Lookup::Username)
+            .chain(email.iter().map(Lookup::Email))
+            .collect();
+        match ctx
+            .federation
+            .import(ctx.tx, ctx.realm, &lookups, ctx.request.now)
+            .await
+        {
+            Ok(imported) => Ok(imported),
+            Err(err) if passes_over(&err) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+}
+
+async fn local_user(
+    ctx: &StepContext<'_>,
+    username: Option<&Username>,
+    email: Option<&Email>,
+) -> AuthResult<Option<User>> {
     let realm = ctx.realm.context();
-    let by_name = match Username::parse(name) {
-        Ok(username) => ctx.tx.users().get_by_username(realm, &username).await?,
-        Err(_) => None,
+    let by_name = match username {
+        Some(username) => ctx.tx.users().get_by_username(realm, username).await?,
+        None => None,
     };
-    if by_name.is_some() || !ctx.realm.login.email.allows_login_with_email() {
-        return Ok(by_name);
+    match (by_name, email) {
+        (Some(user), _) => Ok(Some(user)),
+        (None, Some(email)) => Ok(ctx.tx.users().get_by_email(realm, email).await?),
+        (None, None) => Ok(None),
     }
-    match Email::parse(name) {
-        Ok(email) => Ok(ctx.tx.users().get_by_email(realm, &email).await?),
-        Err(_) => Ok(None),
+}
+
+/// Whether a login goes on without the provider that failed with `err`: an unreachable one, or
+/// one whose user clashes with another of the realm. Logged as a warning.
+fn passes_over(err: &FederationError) -> bool {
+    let passed = matches!(
+        err.kind(),
+        FederationErrorKind::Unavailable | FederationErrorKind::Conflict
+    );
+    if passed {
+        tracing::warn!(error = %err, "user federation provider passed over");
     }
+    passed
 }
 
 pub(super) async fn password_credential(
@@ -200,6 +251,22 @@ pub(super) async fn check_password(
         ));
     }
     let credential = password_credential(ctx, &user).await?;
+    let federated = match ctx
+        .federation
+        .authenticate(ctx.tx, ctx.realm, &user, (password, credential.is_some()))
+        .await
+    {
+        Ok(federated) => federated,
+        Err(err) if passes_over(&err) => {
+            return Ok(Err(
+                Refusal::from(Message::InvalidCredentials).for_user(&user)
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    };
+    if let Some(valid) = federated {
+        return federated_password(ctx, user, failures, valid).await;
+    }
     let hash = match credential.as_ref().and_then(password_of) {
         Some(hash) => hash.clone(),
         None => decoy()?,
@@ -229,6 +296,30 @@ pub(super) async fn check_password(
     }) {
         rehash(ctx, outdated, password).await?;
     }
+    Ok(Ok(user))
+}
+
+/// The answer to a password the federation provider of `user` found `valid` or not: failures
+/// count towards brute-force protection as for local passwords; expiry and rehashing are the
+/// provider's.
+async fn federated_password(
+    ctx: &StepContext<'_>,
+    user: User,
+    failures: Option<LoginFailures>,
+    valid: bool,
+) -> AuthResult<Result<User, Refusal>> {
+    if !valid {
+        let lockout = record(ctx, &user, failures, Factor::First).await?;
+        return Ok(Err(Refusal {
+            message: Message::InvalidCredentials,
+            lockout,
+            user: Some(user.id),
+        }));
+    }
+    if !user.enabled {
+        return Ok(Err(Message::AccountDisabled.into()));
+    }
+    succeeded(ctx, &user, failures, Factor::First).await?;
     Ok(Ok(user))
 }
 

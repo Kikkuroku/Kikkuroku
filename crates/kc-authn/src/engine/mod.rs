@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use futures::{StreamExt, stream};
 use kc_core::user_profile::ValidatorRegistry;
+use kc_federation::Federations;
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
     CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, ScopeName, StepAction,
@@ -38,6 +39,8 @@ pub struct FlowContext<'a> {
     pub scopes: &'a BTreeSet<ScopeName>,
     /// The user profile's validators, custom ones included.
     pub validators: &'a ValidatorRegistry,
+    /// The kinds of user federation provider, which users may come from.
+    pub federation: &'a Federations,
 }
 
 impl fmt::Debug for FlowContext<'_> {
@@ -775,6 +778,7 @@ impl FlowEngine {
             request: ctx.outer.request,
             scopes: ctx.outer.scopes,
             validators: ctx.outer.validators,
+            federation: ctx.outer.federation,
             flow: ctx.flow,
             session: &state.session,
             user: state.user.as_ref(),

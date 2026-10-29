@@ -54,6 +54,10 @@ pub(crate) fn person(index: usize) -> (String, String, String) {
     (uid, dn, format!("password-{index}"))
 }
 
+pub(crate) fn email(index: usize) -> String {
+    format!("user{index}@example.org")
+}
+
 /// Parameters of the test CA's certificate.
 fn authority() -> CertificateParams {
     let mut params = CertificateParams::default();
@@ -138,6 +142,8 @@ async fn seed(url: &LdapUrl) {
                 ("uid".to_owned(), values(&uid)),
                 ("cn".to_owned(), values(&format!("Person {index}"))),
                 ("sn".to_owned(), values("Person")),
+                ("givenName".to_owned(), values(&format!("Given {index}"))),
+                ("mail".to_owned(), values(&email(index))),
                 ("userPassword".to_owned(), values(&password)),
             ],
         )

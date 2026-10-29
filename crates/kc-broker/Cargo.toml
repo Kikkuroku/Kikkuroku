@@ -33,6 +33,7 @@ url.workspace = true
 
 [dev-dependencies]
 kc-broker = { workspace = true, features = ["testkit"] }
+kc-federation.workspace = true
 kc-storage-memory.workspace = true
 tokio.workspace = true
 
