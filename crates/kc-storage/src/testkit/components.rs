@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use kc_model::{
     Component, ComponentId, CustomComponent, FederationEditMode, FederationLink, GrantOwner,
     LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper,
-    LdapScope, LdapUrl, LdapUsers, RoleId, Secret, UserId, UserOrigin,
+    LdapMembership, LdapScope, LdapUrl, LdapUsers, MembershipTarget, NamePattern, NameRule, RoleId,
+    Secret, Selection, UserId, UserOrigin,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -85,6 +86,44 @@ pub async fn components(store: &dyn Store) {
         components.get(f.realm, mapper.id).await.unwrap().as_ref(),
         Some(&mapper)
     );
+    let membership = components
+        .create(
+            Component::new(
+                ComponentId::generate(),
+                f.realm,
+                "roles",
+                LdapMapper::Membership(Box::new(LdapMembership {
+                    membership_attribute: LdapAttribute::parse("memberOf").unwrap(),
+                    name_attribute: LdapAttribute::parse("cn").unwrap(),
+                    rules: vec![
+                        NameRule::Exact {
+                            name: "APP_keyusers_GS".to_owned(),
+                            target: "KeyUser".to_owned(),
+                        },
+                        NameRule::Pattern {
+                            pattern: NamePattern::parse(r"APP_(?P<role>\w+)_GS").unwrap(),
+                            template: "${role}".to_owned(),
+                        },
+                    ],
+                    target: MembershipTarget::ClientRole {
+                        client: parse("app"),
+                    },
+                    selection: Selection::First,
+                })),
+            )
+            .child_of(ldap.id),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        components
+            .get(f.realm, membership.id)
+            .await
+            .unwrap()
+            .as_ref(),
+        Some(&membership)
+    );
+    components.delete(f.realm, membership.id).await.unwrap();
     assert_kind(
         components
             .create(component("orphan", "keys", "rsa").child_of(ComponentId::generate()))

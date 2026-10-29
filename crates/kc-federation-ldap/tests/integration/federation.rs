@@ -1,18 +1,18 @@
 use std::sync::Arc;
 
 use kc_federation::{
-    FederatedUser, FederationErrorKind, FederationProvider, FederationResult, Lookup,
-    UserFederation,
+    FederatedUser, FederationErrorKind, FederationProvider, FederationResult, GroupRef, Lookup,
+    RoleRef, UserFederation,
 };
 use kc_federation_ldap::{Entry, EntryMapper, LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
     Component, ComponentId, CustomComponent, LdapAttribute, LdapConnection, LdapDn, LdapFederation,
-    LdapMapper, LdapScope, LdapUrl, LdapUsers, RealmContext, RealmId, RoleId, TenantContext,
-    TenantId,
+    LdapMapper, LdapMembership, LdapScope, LdapUrl, LdapUsers, MembershipTarget, NamePattern,
+    NameRule, RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId,
 };
 
-use crate::common::{PEOPLE, PERSON_CLASS, Server, email, person, server};
+use crate::common::{PEOPLE, PERSON_CLASS, Server, add_group, email, person, server};
 
 const CLOSED: &str = "ldap://127.0.0.1:1";
 /// The provider id of the extension's mapper.
@@ -127,7 +127,7 @@ async fn users_are_found_by_name_or_address_read_by_mappers_and_checked_by_bindi
     assert_eq!(found.attributes[attribute::EMAIL], [email(1)]);
     assert_eq!(found.attributes[attribute::FIRST_NAME], ["Given 1"]);
     assert_eq!(found.attributes[attribute::LAST_NAME], ["Person"]);
-    assert!(found.roles.contains(&role));
+    assert!(found.roles.contains(&role.into()));
     assert_ne!(found.external_id, "");
 
     let address = email(1).parse().unwrap();
@@ -312,5 +312,142 @@ async fn changed_connections_are_used_at_once() {
     assert_eq!(
         kind(check(&custom).await),
         Some(FederationErrorKind::Misconfigured)
+    );
+}
+
+fn membership(rules: Vec<NameRule>, target: MembershipTarget, selection: Selection) -> LdapMapper {
+    LdapMapper::Membership(Box::new(LdapMembership {
+        membership_attribute: attribute("memberOf"),
+        name_attribute: attribute("cn"),
+        rules,
+        target,
+        selection,
+    }))
+}
+
+fn exact(name: &str, target: &str) -> NameRule {
+    NameRule::Exact {
+        name: name.to_owned(),
+        target: target.to_owned(),
+    }
+}
+
+/// The members of `APP_Admin_GS` (person 1), `APP_keyusers_GS` (1 and 2), `APP_Meters_GS` (2)
+/// and `Other_GS` (3), as the filter admitting the members of the first three.
+async fn groups(server: &Server) -> String {
+    let (alice, bob, carol) = (person(1).1, person(2).1, person(3).1);
+    let admins = add_group(&server.plain, "APP_Admin_GS", std::slice::from_ref(&alice)).await;
+    let key_users = add_group(&server.plain, "APP_keyusers_GS", &[alice, bob.clone()]).await;
+    let meters = add_group(&server.plain, "APP_Meters_GS", std::slice::from_ref(&bob)).await;
+    add_group(&server.plain, "Other_GS", &[carol]).await;
+    let members: String = [admins, key_users, meters]
+        .iter()
+        .map(|group| ["(memberOf=", group, ")"].concat())
+        .collect();
+    ["(|", &members, ")"].concat()
+}
+
+/// Client roles from every known group, and a group and a `domain` attribute from the earliest
+/// rule's, and `locale` for everyone, below `directory`.
+fn translating(directory: &Component) -> Vec<Component> {
+    let child = |name: &str, mapper: LdapMapper| {
+        Component::new(ComponentId::generate(), realm(), name, mapper).child_of(directory.id)
+    };
+    let domains = || {
+        vec![
+            exact("APP_Admin_GS", "/root"),
+            exact("APP_keyusers_GS", "/root"),
+            exact("APP_Meters_GS", "/root/metering/readers"),
+        ]
+    };
+    let roles = vec![
+        exact("APP_keyusers_GS", "KeyUser"),
+        NameRule::Pattern {
+            pattern: NamePattern::parse("APP_(.+)_GS").unwrap(),
+            template: "$1".to_owned(),
+        },
+    ];
+    let app = MembershipTarget::ClientRole {
+        client: "app".parse().unwrap(),
+    };
+    let domain = MembershipTarget::Attribute {
+        attribute: "domain".parse().unwrap(),
+    };
+    vec![
+        child("roles", membership(roles, app, Selection::All)),
+        child(
+            "domain group",
+            membership(domains(), MembershipTarget::Group, Selection::First),
+        ),
+        child("domain", membership(domains(), domain, Selection::First)),
+        child(
+            "locale",
+            LdapMapper::HardcodedAttribute {
+                attribute: "locale".parse().unwrap(),
+                value: "pl".to_owned(),
+            },
+        ),
+    ]
+}
+
+/// One provider in place of one per directory group: the groups a user is in translate to
+/// client roles (all of them), a group and a `domain` attribute (the first rule's), and the
+/// filter admits the members of the groups the realm knows.
+#[tokio::test]
+async fn one_provider_translates_directory_groups_into_roles_groups_and_attributes() {
+    let server = server().await;
+    let filter = groups(&server).await;
+    let directory = component(
+        ComponentId::generate(),
+        LdapFederation {
+            users: LdapUsers {
+                filter: Some(filter),
+                ..settings(&server).users
+            },
+            ..settings(&server)
+        },
+    );
+    let mappers = mappers(&directory, translating(&directory));
+    let provider = FederationProvider {
+        component: &directory,
+        mappers: &mappers,
+    };
+    let federation = LdapUserFederation::default();
+    let find = |index: usize| {
+        let federation = &federation;
+        async move {
+            let username = person(index).0.parse().unwrap();
+            federation
+                .find(provider, Lookup::Username(&username))
+                .await
+                .unwrap()
+        }
+    };
+    let client_role = |role: &str| RoleRef::Client {
+        client: "app".parse().unwrap(),
+        role: role.to_owned(),
+    };
+
+    let alice = find(1).await.unwrap();
+    assert_eq!(
+        alice.roles,
+        [client_role("Admin"), client_role("KeyUser")].into()
+    );
+    assert_eq!(alice.groups, [GroupRef::Path("/root".to_owned())].into());
+    assert_eq!(alice.attributes["domain"], ["/root"]);
+    assert_eq!(alice.attributes["locale"], ["pl"]);
+
+    let bob = find(2).await.unwrap();
+    assert_eq!(
+        bob.roles,
+        [client_role("KeyUser"), client_role("Meters")].into()
+    );
+    assert_eq!(bob.attributes["domain"], ["/root"]);
+    assert_eq!(bob.attributes[attribute::LAST_NAME], ["Person"]);
+
+    assert_eq!(
+        find(3).await,
+        None,
+        "members of no known group are not users"
     );
 }

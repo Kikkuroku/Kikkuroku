@@ -2119,6 +2119,7 @@ dependencies = [
  "ldap3",
  "moka",
  "rcgen",
+ "regex",
  "rustls",
  "rustls-pki-types",
  "rustls-webpki",
@@ -2168,6 +2169,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "proptest",
+ "regex",
  "schemars 1.2.3",
  "serde",
  "serde_json",

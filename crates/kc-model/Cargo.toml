@@ -12,6 +12,7 @@ openapi = ["dep:schemars"]
 
 [dependencies]
 chrono.workspace = true
+regex.workspace = true
 schemars = { workspace = true, optional = true }
 serde.workspace = true
 unicode-properties.workspace = true

@@ -147,6 +147,7 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
 | `hardcoded-attribute-mapper` (`user.model.attribute`, `attribute.value`) | `HardcodedAttribute { attribute, value }`, `hardcoded-attribute` |
 | `hardcoded-ldap-role-mapper` (`role` as `name` or `clientId.name`) | `HardcodedRole { role }` by `RoleId`, `hardcoded-role` |
 | `hardcoded-ldap-group-mapper` (`group` as a path) | `HardcodedGroup { group }` by `GroupId`, `hardcoded-group` |
+| `group-ldap-mapper`, `role-ldap-mapper` (LDAP groups imported as groups or roles of the same name) | `Membership(LdapMembership)`, `membership`: the names of the user's groups translated into existing roles, groups or attribute values (see below); groups and roles are not created from the directory |
 | `read.only`, `always.read.value.from.ldap`, `is.mandatory.in.ldap`, `attribute.default.value`, `is.binary.attribute`, `write.only` | not ported: they concern writes (writable mode) or no-import providers; binary attributes are not mapped |
 | `hardcoded-ldap-attribute-mapper`, `certificate-ldap-mapper`, `kerberos-principal-attribute-mapper` | not ported yet: writable mode and X.509/Kerberos lookups |
 
@@ -174,3 +175,39 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
   installed fails the lookup as misconfigured, so no grants are taken away unseen. Kinds of
   federation provider come from extensions the same way (`Extensions::with_user_federation`),
   each reading its providers' settings (`UserFederation::settings`).
+
+### Membership translation
+
+`LdapMembership` reads the groups a user is in from an attribute of their entry
+(`membership_attribute`, e.g. `memberOf`), takes each group's name from the first relative name
+of its distinguished name (`name_attribute`, e.g. `cn`, escapes resolved; a value that is no
+distinguished name is the name itself) and translates it by the first of its `rules` that
+matches:
+
+- `Exact { name, target }`: the group called exactly `name`;
+- `Pattern { pattern, template }`: a name the whole pattern matches (it is anchored at both
+  ends), translated to `template` with `$1`, `${1}`, `$name` or `${name}` filled from the
+  captures (`$$` is a `$`; write `${1}` when letters, digits or `_` follow, since `$1_x` names
+  the capture `1_x`). A capture that matched nothing fills in empty, and an empty translation
+  is none. Patterns use the `regex` crate, which runs in linear time.
+
+The `target` says what the translations name: `RealmRole` and `ClientRole { client }` by role
+name, `Group` by path (`/parent/child`), or `Attribute { attribute }` values. With the
+`selection` `All` the user gets every translation; with `First` only that of the earliest
+rule matching one of their groups (among the names that rule matches, the first by name).
+Roles and groups that do not exist are passed over with a warning; the grants are the
+provider's, so a user leaving a directory group loses what it gave them at their next login.
+
+Keycloak's group and role mappers import directory groups under their own names (creating them),
+and translating names takes one provider per group with a filter and hardcoded mappers each,
+the provider's priority deciding between them. Here one provider does it: its filter admits the
+members of the groups the realm knows (`(|(memberOf=…)(memberOf=…))`), one membership mapper
+grants the translated roles (`All`), others put the user in the group and set the attribute of
+the earliest rule (`First`, the rules' order standing in for the providers' priority).
+
+- **Ranges:** Active Directory sends large multi-valued attributes in ranges
+  (`memberOf;range=0-1499`); the mapper reads the first range and warns. Values whose first
+  relative name lacks `name_attribute` are passed over with a warning.
+- **Not ported:** creating groups or roles from the directory, nested groups (Keycloak's
+  `LOAD_GROUPS_BY_MEMBER_ATTRIBUTE_RECURSIVELY`), loading memberships from group entries
+  (`member`, `memberUid`) and writing memberships back.

@@ -645,16 +645,18 @@ Needs: M8, M11, M12; M7's validation engine.
       refresh, password by bind, unsynced local passwords done; read-only enforcement open)*
 - [ ] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
       `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
-      and group done, with provider-owned grants and `MapperKind` for extensions; membership and
-      AD account controls open)*
+      and group, and membership translation from `memberOf` done, with provider-owned grants and
+      `MapperKind` for extensions; nested groups, group-entry memberships and AD account
+      controls open)*
 - [ ] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
       lock or an advisory lock)
 - [ ] Writable mode: create and update users, password changes, group membership
 - [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
 - [ ] Tests against an OpenLDAP container
 - [ ] `docs/migration/m16-user-profile-ldap.md`
-- [ ] Membership mapper name translation: exact table, anchored pattern + template; realm role,
-      client role or group as target
+- [x] Membership mapper name translation: exact table, anchored pattern + template; realm role,
+      client role or group as target *(`LdapMembership`: ordered exact and pattern rules, user
+      attributes as a fourth target, all or the first rule's translation)*
 
 ### M17 — Client registration, client policies & FAPI 2.0
 

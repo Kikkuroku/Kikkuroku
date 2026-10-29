@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use kc_federation::testkit::{FakeFederation, settings};
-use kc_federation::{FederatedUser, FederationErrorKind, Federations, Lookup};
+use kc_federation::{FederatedUser, FederationErrorKind, Federations, GroupRef, Lookup, RoleRef};
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
-    Component, ComponentId, Email, FederationEditMode, FederationLink, Group, GroupId,
-    LdapFederation, Realm, RealmId, Role, RoleId, Tenant, TenantId, User, UserId, UserOrigin,
-    Username,
+    Client, ClientId, Component, ComponentId, Email, FederationEditMode, FederationLink, Group,
+    GroupId, LdapFederation, Realm, RealmId, Role, RoleId, Tenant, TenantId, User, UserId,
+    UserOrigin, Username,
 };
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -473,7 +473,7 @@ async fn providers_set_attributes_and_own_the_grants_they_make() {
     );
 
     let narrowed = FederatedUser {
-        roles: BTreeSet::from([reader, admin]),
+        roles: BTreeSet::from([reader.into(), admin.into()]),
         groups: BTreeSet::new(),
         ..jane.with_attribute("department", Vec::new())
     };
@@ -494,5 +494,101 @@ async fn providers_set_attributes_and_own_the_grants_they_make() {
             .await
             .unwrap(),
         BTreeSet::new()
+    );
+}
+
+#[tokio::test]
+async fn roles_and_groups_are_also_named_by_name_and_path() {
+    let fixture = Fixture::new().await;
+    fixture.provider("directory", |settings| settings).await;
+    let tx = fixture.tx().await;
+    let realm = fixture.realm.context();
+    let app = tx
+        .clients()
+        .create(Client::new(
+            ClientId::generate(),
+            realm,
+            "app".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    let operator = tx
+        .roles()
+        .create(Role::client_role(
+            RoleId::generate(),
+            realm,
+            app.id,
+            "Operator".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let auditor = tx
+        .roles()
+        .create(Role::realm_role(
+            RoleId::generate(),
+            realm,
+            "auditor".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let root = tx
+        .groups()
+        .create(Group::new(
+            GroupId::generate(),
+            realm,
+            "root".parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    let meters = tx
+        .groups()
+        .create(Group::child_of(
+            &root,
+            GroupId::generate(),
+            "meters".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let jane = person("1", "jane")
+        .with_role(RoleRef::Client {
+            client: "app".parse().unwrap(),
+            role: "Operator".to_owned(),
+        })
+        .with_role(RoleRef::Client {
+            client: "app".parse().unwrap(),
+            role: "Missing".to_owned(),
+        })
+        .with_role(RoleRef::Client {
+            client: "other".parse().unwrap(),
+            role: "Operator".to_owned(),
+        })
+        .with_role(RoleRef::Realm("auditor".to_owned()))
+        .with_role(RoleRef::Realm("not a valid role name ".to_owned()))
+        .with_group(GroupRef::Path("/root/meters".to_owned()))
+        .with_group(GroupRef::Path("/root/missing".to_owned()));
+    let name = username("jane");
+    let imported = federations(FakeFederation::default().with_user(jane, PASSWORD))
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&name)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        tx.users().role_mappings(realm, imported.id).await.unwrap(),
+        BTreeSet::from([operator, auditor])
+    );
+    assert_eq!(
+        tx.users()
+            .group_memberships(realm, imported.id)
+            .await
+            .unwrap(),
+        BTreeSet::from([meters])
     );
 }

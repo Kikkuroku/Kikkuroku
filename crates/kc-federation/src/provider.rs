@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_model::{
-    Attributes, Component, Email, FederationEditMode, GroupId, LdapFederation, RoleId, Username,
+    Attributes, ClientIdentifier, Component, Email, FederationEditMode, GroupId, LdapFederation,
+    RoleId, Username,
 };
 
 use crate::error::FederationResult;
@@ -17,9 +18,39 @@ pub struct FederatedUser {
     /// one. `email`, `firstName` and `lastName` set the user's e-mail and names.
     pub attributes: Attributes,
     /// The roles the provider grants the user, in place of those it granted before.
-    pub roles: BTreeSet<RoleId>,
+    pub roles: BTreeSet<RoleRef>,
     /// The groups the provider makes the user a member of, in place of those it did before.
-    pub groups: BTreeSet<GroupId>,
+    pub groups: BTreeSet<GroupRef>,
+}
+
+/// A role a provider grants: by id, or by name among the realm's or a client's roles.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum RoleRef {
+    Id(RoleId),
+    Realm(String),
+    Client {
+        client: ClientIdentifier,
+        role: String,
+    },
+}
+
+impl From<RoleId> for RoleRef {
+    fn from(id: RoleId) -> Self {
+        Self::Id(id)
+    }
+}
+
+/// A group a provider makes the user a member of: by id, or by path (`/parent/child`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum GroupRef {
+    Id(GroupId),
+    Path(String),
+}
+
+impl From<GroupId> for GroupRef {
+    fn from(id: GroupId) -> Self {
+        Self::Id(id)
+    }
 }
 
 impl FederatedUser {
@@ -48,17 +79,17 @@ impl FederatedUser {
     }
 
     #[must_use]
-    pub fn with_role(self, role: RoleId) -> Self {
+    pub fn with_role(self, role: impl Into<RoleRef>) -> Self {
         Self {
-            roles: self.roles.into_iter().chain([role]).collect(),
+            roles: self.roles.into_iter().chain([role.into()]).collect(),
             ..self
         }
     }
 
     #[must_use]
-    pub fn with_group(self, group: GroupId) -> Self {
+    pub fn with_group(self, group: impl Into<GroupRef>) -> Self {
         Self {
-            groups: self.groups.into_iter().chain([group]).collect(),
+            groups: self.groups.into_iter().chain([group.into()]).collect(),
             ..self
         }
     }

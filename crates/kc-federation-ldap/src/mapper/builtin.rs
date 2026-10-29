@@ -2,6 +2,7 @@ use kc_federation::{FederatedUser, FederationError, FederationErrorKind, Federat
 use kc_model::vocabulary::attribute;
 use kc_model::{Component, GroupId, LdapMapper, RoleId};
 
+use super::membership::MembershipMapper;
 use super::{EntryMapper, MapperKind};
 use crate::entry::Entry;
 use crate::vocabulary::user::FULL_NAME_SEPARATOR;
@@ -37,6 +38,7 @@ impl MapperKind for BuiltIn {
             }
             LdapMapper::HardcodedRole { role } => Box::new(HardcodedRoleMapper(role)),
             LdapMapper::HardcodedGroup { group } => Box::new(HardcodedGroupMapper(group)),
+            LdapMapper::Membership(membership) => Box::new(MembershipMapper::from(*membership)),
         })
     }
 }
@@ -224,7 +226,7 @@ mod tests {
             |user, mapper| mapper.map(&entry(&[]), user),
         );
         assert_eq!(found.attributes["locale"], ["pl"]);
-        assert!(found.roles.contains(&role));
-        assert!(found.groups.contains(&group));
+        assert!(found.roles.contains(&role.into()));
+        assert!(found.groups.contains(&group.into()));
     }
 }

@@ -6,6 +6,21 @@ pub(crate) const HEX_RADIX: u32 = 16;
 /// Hex digits a byte is written with.
 pub(crate) const BYTE_DIGITS: usize = 2;
 
+/// The string form of distinguished names (RFC 4514).
+pub(crate) mod dn {
+    pub(crate) const ESCAPE: char = '\\';
+    pub(crate) const RDN_SEPARATOR: char = ',';
+    /// Joins the values of a multi-valued relative name.
+    pub(crate) const VALUE_SEPARATOR: char = '+';
+    pub(crate) const TYPE_VALUE_SEPARATOR: char = '=';
+    /// Hex digits after an escape that write one byte.
+    pub(crate) const HEX_ESCAPE_DIGITS: usize = 2;
+}
+
+/// Attribute descriptions with options (RFC 4512 section 2.5): Active Directory sends large
+/// multi-valued attributes in ranges, as `member;range=0-1499`.
+pub(crate) const RANGE_OPTION: &str = ";range=";
+
 /// Result codes (RFC 4511 section 4.1.9).
 pub(crate) mod result {
     pub(crate) const SUCCESS: u32 = 0;
