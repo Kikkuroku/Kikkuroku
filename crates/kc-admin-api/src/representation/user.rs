@@ -1,3 +1,4 @@
+use kc_core::user_profile::ValidatorRegistry;
 use std::collections::BTreeSet;
 
 use kc_core::user_profile::{Access, AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
@@ -188,8 +189,10 @@ impl UserRepresentation {
         target: ProfileTarget<'_>,
         realm: &Realm,
         actions: &BTreeSet<Alias>,
+        validators: &ValidatorRegistry,
     ) -> Validated<User> {
         let profile = UserProfile::for_realm(realm, ProfileContext::Admin)
+            .with_validators(validators)
             .validate(target, &self.changes())
             .map_err(|errors| errors.iter().map(profile_error).collect::<Refusals>());
         let own_errors: Refusals = (self.email_verified && self.email.is_none())
@@ -299,12 +302,22 @@ mod tests {
             "requiredActions": ["fly"],
         }));
         assert_eq!(
-            fields(invalid.apply(new_user(&realm), &realm, &BTreeSet::new())),
+            fields(invalid.apply(
+                new_user(&realm),
+                &realm,
+                &BTreeSet::new(),
+                &ValidatorRegistry::new()
+            )),
             ["username", "email", "requiredActions"]
         );
         let missing = representation(json!({"firstName": "Jane"}));
         let errors = missing
-            .apply(new_user(&realm), &realm, &BTreeSet::new())
+            .apply(
+                new_user(&realm),
+                &realm,
+                &BTreeSet::new(),
+                &ValidatorRegistry::new(),
+            )
             .unwrap_err();
         assert_eq!(errors[0].at().to_string(), "username");
         assert_ne!(errors[0].text(), "");
@@ -315,13 +328,23 @@ mod tests {
         let realm = realm(EmailUsage::default());
         let unverifiable = representation(json!({"username": "jane", "emailVerified": true}));
         assert_eq!(
-            fields(unverifiable.apply(new_user(&realm), &realm, &BTreeSet::new())),
+            fields(unverifiable.apply(
+                new_user(&realm),
+                &realm,
+                &BTreeSet::new(),
+                &ValidatorRegistry::new()
+            )),
             ["emailVerified"]
         );
         let verified = representation(
             json!({"username": "jane", "email": "Jane@Example.com", "emailVerified": true}),
         )
-        .apply(new_user(&realm), &realm, &BTreeSet::new())
+        .apply(
+            new_user(&realm),
+            &realm,
+            &BTreeSet::new(),
+            &ValidatorRegistry::new(),
+        )
         .unwrap();
         assert_eq!(
             verified.email,
@@ -336,12 +359,22 @@ mod tests {
     fn usernames_follow_emails_where_emails_are_usernames() {
         let realm = realm(EmailUsage::AsUsername);
         let user = representation(json!({"email": "jane@example.com"}))
-            .apply(new_user(&realm), &realm, &BTreeSet::new())
+            .apply(
+                new_user(&realm),
+                &realm,
+                &BTreeSet::new(),
+                &ValidatorRegistry::new(),
+            )
             .unwrap();
         assert_eq!(user.username, "jane@example.com");
         let other = representation(json!({"username": "jane", "email": "jane@example.com"}));
         assert_eq!(
-            fields(other.apply(new_user(&realm), &realm, &BTreeSet::new())),
+            fields(other.apply(
+                new_user(&realm),
+                &realm,
+                &BTreeSet::new(),
+                &ValidatorRegistry::new()
+            )),
             ["username"]
         );
     }
@@ -352,11 +385,12 @@ mod tests {
         let with_attribute =
             representation(json!({"username": "jane", "attributes": {"department": ["it"]}}));
         assert_eq!(
-            fields(
-                with_attribute
-                    .clone()
-                    .apply(new_user(&strict), &strict, &BTreeSet::new())
-            ),
+            fields(with_attribute.clone().apply(
+                new_user(&strict),
+                &strict,
+                &BTreeSet::new(),
+                &ValidatorRegistry::new()
+            )),
             ["attributes.department"]
         );
         let lenient = Realm {
@@ -367,7 +401,12 @@ mod tests {
             ..strict
         };
         let user = with_attribute
-            .apply(new_user(&lenient), &lenient, &BTreeSet::new())
+            .apply(
+                new_user(&lenient),
+                &lenient,
+                &BTreeSet::new(),
+                &ValidatorRegistry::new(),
+            )
             .unwrap();
         assert_eq!(user.attribute("department"), Some("it"));
     }
@@ -387,7 +426,12 @@ mod tests {
         assert_eq!(representation.origin, Some(UserOriginRepresentation::Local));
         assert_eq!(
             representation
-                .apply(ProfileTarget::Existing(&user), &realm, &BTreeSet::new())
+                .apply(
+                    ProfileTarget::Existing(&user),
+                    &realm,
+                    &BTreeSet::new(),
+                    &ValidatorRegistry::new(),
+                )
                 .unwrap(),
             user
         );

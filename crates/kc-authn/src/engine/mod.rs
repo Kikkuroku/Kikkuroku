@@ -5,6 +5,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use futures::{StreamExt, stream};
+use kc_core::user_profile::ValidatorRegistry;
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
     CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, ScopeName, StepAction,
@@ -35,6 +36,8 @@ pub struct FlowContext<'a> {
     pub request: &'a LoginRequest,
     /// The client scopes the login requests (`kc_core::requested_scopes`).
     pub scopes: &'a BTreeSet<ScopeName>,
+    /// The user profile's validators, custom ones included.
+    pub validators: &'a ValidatorRegistry,
 }
 
 impl fmt::Debug for FlowContext<'_> {
@@ -771,6 +774,7 @@ impl FlowEngine {
             client: ctx.outer.client,
             request: ctx.outer.request,
             scopes: ctx.outer.scopes,
+            validators: ctx.outer.validators,
             flow: ctx.flow,
             session: &state.session,
             user: state.user.as_ref(),

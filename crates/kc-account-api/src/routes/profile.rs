@@ -1,4 +1,5 @@
 use axum::Json;
+use axum::extract::State;
 use axum::http::StatusCode;
 use kc_core::{
     FieldError, MemberDomains, ProfileContext, ProfileTarget, UserProfile, taken_identities,
@@ -12,6 +13,7 @@ use crate::extract::Body;
 use crate::openapi::Api;
 use crate::representation::{AccountRepresentation, ProfileRepresentation};
 use crate::request::{AccountRequest, DeleteAccount, ManageAccount, ViewProfile};
+use crate::state::AccountState;
 use crate::vocabulary::{EVENT_DETAIL_LIST_SEPARATOR, event_detail, field, tag};
 
 pub(super) fn routes() -> Api {
@@ -59,9 +61,10 @@ async fn read(
 /// conflicts. A changed e-mail address is no longer verified.
 async fn replace(
     request: AccountRequest<ManageAccount>,
+    State(state): State<AccountState>,
     Body(body): Body<ProfileRepresentation>,
 ) -> Result<Json<AccountRepresentation>, AccountError> {
-    let profile = profile(&request.realm);
+    let profile = profile(&request.realm).with_validators(state.validators());
     let submitted = body.changes(&profile, &request.user);
     let update = profile
         .validate(ProfileTarget::Existing(&request.user), &submitted)

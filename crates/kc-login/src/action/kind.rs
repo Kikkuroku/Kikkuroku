@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use kc_authn::Message;
+use kc_core::user_profile::ValidatorRegistry;
 use kc_model::{Alias, EventKind, Realm, StringMap, Timestamp, User};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -36,6 +37,8 @@ pub trait ActionKind: Serialize + DeserializeOwned + Send + Sync + 'static {
 pub struct LinkContext<'a> {
     pub tx: &'a dyn TenantTransaction,
     pub realm: &'a Realm,
+    /// The user profile's validators, custom ones included.
+    pub validators: &'a ValidatorRegistry,
     pub user: &'a User,
     pub now: Timestamp,
     /// The login the link was sent from goes on in this browser.

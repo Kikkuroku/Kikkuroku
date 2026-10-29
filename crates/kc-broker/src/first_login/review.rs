@@ -127,6 +127,7 @@ async fn outside_domains(
 fn user_profile<'a>(ctx: &StepContext<'a>) -> UserProfile<'a> {
     UserProfile::for_realm(ctx.realm, ProfileContext::IdentityProviderFirstLogin)
         .with_requested_scopes(ctx.scopes)
+        .with_validators(ctx.validators)
 }
 
 /// The account the profile is for; its id follows from the authentication session.

@@ -5,14 +5,14 @@ use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportStrategy, RealmDocument, Run, TenantDocument,
     USERS_PER_IMPORT,
 };
-use kc_broker::Presets;
 use kc_model::{RealmName, RoleContainer, TenantId};
 use kc_server::ServerConfig;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{ExistingRealms, ImportConfig};
 use kc_server::transfer::{
-    Existing, ImportMode, Outcome, TransferError, export_document, export_tenant_document,
-    import_directory, import_document, import_tenant_document, read_document, write_document,
+    Existing, ImportMode, ImportProviders, Outcome, TransferError, export_document,
+    export_tenant_document, import_directory, import_document, import_tenant_document,
+    read_document, write_document,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -85,9 +85,14 @@ impl Setup {
             directory: Some(self.directory.clone()),
             existing,
         };
-        import_directory(&self.store, &config, &Presets::built_in(), Utc::now())
-            .await
-            .unwrap()
+        import_directory(
+            &self.store,
+            &config,
+            &ImportProviders::default(),
+            Utc::now(),
+        )
+        .await
+        .unwrap()
     }
 
     async fn has_role(&self, realm: &str, role: &str) -> bool {
@@ -201,7 +206,7 @@ async fn exported_documents_import_as_equal_realms() {
         setup.tenant(),
         &renamed,
         mode,
-        &Presets::built_in(),
+        &ImportProviders::default(),
         Utc::now(),
     )
     .await
@@ -222,7 +227,7 @@ async fn exported_documents_import_as_equal_realms() {
         NOWHERE,
         &renamed,
         dry,
-        &Presets::built_in(),
+        &ImportProviders::default(),
         Utc::now(),
     )
     .await;
@@ -278,7 +283,7 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
             &setup.config,
             &moved,
             dry,
-            &Presets::built_in(),
+            &ImportProviders::default(),
             Utc::now()
         )
         .await,
@@ -289,7 +294,7 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
         &setup.config,
         &moved,
         mode,
-        &Presets::built_in(),
+        &ImportProviders::default(),
         Utc::now(),
     )
     .await
@@ -306,7 +311,7 @@ async fn tenant_documents_create_tenants_or_import_into_existing_ones() {
         &setup.config,
         &moved,
         mode,
-        &Presets::built_in(),
+        &ImportProviders::default(),
         Utc::now(),
     )
     .await
@@ -392,7 +397,7 @@ async fn large_documents_import_their_users_in_batches() {
         setup.tenant(),
         &populated(SHOP, count, None),
         mode,
-        &Presets::built_in(),
+        &ImportProviders::default(),
         Utc::now(),
     )
     .await
@@ -430,7 +435,7 @@ async fn large_documents_import_their_users_in_batches() {
         setup.tenant(),
         &populated(OUTLET, count, Some(USERS_PER_IMPORT + 1)),
         mode,
-        &Presets::built_in(),
+        &ImportProviders::default(),
         Utc::now(),
     )
     .await;

@@ -229,6 +229,7 @@ async fn import_realm(
         run: options.run(),
         hashing: request.state.hashing(),
         presets: request.state.presets(),
+        validators: request.state.validators(),
         now: request.now,
     };
     let imported = import_new(
@@ -262,6 +263,7 @@ async fn import(
         run: options.run(),
         hashing: request.state.hashing(),
         presets: request.state.presets(),
+        validators: request.state.validators(),
         now: request.now,
     };
     let imported = import_into(

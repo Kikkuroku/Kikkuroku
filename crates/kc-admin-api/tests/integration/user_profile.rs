@@ -1,5 +1,9 @@
+use std::sync::Arc;
+
 use crate::common::{Harness, REALM, TENANT, admin_path, created_id};
 use axum::http::StatusCode;
+use kc_core::user_profile::{CustomValidator, CustomViolation, ValidatorRegistry};
+use kc_model::{ProviderId, StringMap};
 use serde_json::{Value, json};
 
 fn names(attributes: &Value) -> Vec<&str> {
@@ -258,4 +262,69 @@ async fn admins_see_the_attributes_the_profile_and_the_policy_show_them() {
         json!({DEPARTMENT: ["it"]}),
         "hidden attributes are kept"
     );
+}
+
+const EVEN_LENGTH: &str = "even-length";
+const ODD_LENGTH: &str = "oddLength";
+const CODE: &str = "code";
+
+/// Accepts values of an even number of characters.
+struct EvenLength;
+
+impl CustomValidator for EvenLength {
+    fn check(&self, _: &StringMap, value: &str) -> Result<(), CustomViolation> {
+        if value.chars().count().is_multiple_of(2) {
+            Ok(())
+        } else {
+            Err(CustomViolation::new(ODD_LENGTH))
+        }
+    }
+}
+
+#[tokio::test]
+async fn custom_validators_of_the_state_check_user_attributes() {
+    let validators = ValidatorRegistry::new().with_custom(
+        ProviderId::parse(EVEN_LENGTH).unwrap(),
+        Arc::new(EvenLength),
+    );
+    let harness = Harness::configured(|state| state.with_validators(validators)).await;
+    let admin = harness.admin().await;
+    let path = admin_path("/settings/user-profile");
+    let current = harness.get(&path, &admin).await;
+    let attributes: Vec<Value> = current.body["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .chain([json!({
+            "name": CODE,
+            "validations": [{"type": "custom", "validator": EVEN_LENGTH}],
+        })])
+        .collect();
+    let configured = harness
+        .put(
+            &path,
+            &admin,
+            json!({"attributes": attributes, "groups": current.body["groups"]}),
+        )
+        .await;
+    assert_eq!(configured.status, StatusCode::OK, "{}", configured.body);
+
+    let odd = harness
+        .post(
+            &admin_path("/users"),
+            &admin,
+            json!({"username": "jane", "attributes": {CODE: ["abc"]}}),
+        )
+        .await;
+    assert_eq!(odd.fields(), ["attributes.code"]);
+    assert_eq!(odd.body["errors"][0]["code"], ODD_LENGTH);
+    let even = harness
+        .post(
+            &admin_path("/users"),
+            &admin,
+            json!({"username": "jane", "attributes": {CODE: ["abcd"]}}),
+        )
+        .await;
+    assert_eq!(even.status, StatusCode::CREATED, "{}", even.body);
 }

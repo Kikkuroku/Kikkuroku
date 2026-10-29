@@ -17,7 +17,6 @@ use kc_admin_api::transfer::{
     DocumentFormat, ExportOptions, ImportPolicy, ImportReport, ImportStrategy, Pruning,
     RealmDocument, Run, Secrets, TenantDocument, Users, document_schema,
 };
-use kc_broker::Presets;
 use kc_email::TrustAnchors;
 use serde::Serialize;
 use tokio::io::AsyncWriteExt;
@@ -29,7 +28,7 @@ use crate::bootstrap::bootstrap;
 use crate::extension::{self, Extension, Extensions};
 use crate::health::Draining;
 use crate::telemetry::{Metrics, init_tracing};
-use crate::transfer::{self, Existing, ImportMode, Outcome};
+use crate::transfer::{self, Existing, ImportMode, ImportProviders, Outcome};
 use crate::{AppState, OidcServices, ServerConfig, app, jobs, management_app, open_storage};
 
 type BoxError = Box<dyn Error + Send + Sync>;
@@ -231,14 +230,20 @@ async fn run_command(
 ) -> Result<(), BoxError> {
     match command {
         Command::Serve => Box::pin(serve(config, extensions)).await,
-        Command::Import(args) => Box::pin(import(config, args, &extensions.presets())).await,
+        Command::Import(args) => {
+            Box::pin(import(config, args, &extensions.import_providers())).await
+        }
         Command::Export(args) => export(config, args).await,
         Command::Schema => print(&document_schema()).await,
     }
 }
 
 /// Imports one document, then prints the report.
-async fn import(config: ServerConfig, args: ImportArgs, presets: &Presets) -> Result<(), BoxError> {
+async fn import(
+    config: ServerConfig,
+    args: ImportArgs,
+    providers: &ImportProviders,
+) -> Result<(), BoxError> {
     let storage = open_storage(&config.storage, config.cache).await?;
     bootstrap(
         storage.store.as_ref(),
@@ -255,7 +260,7 @@ async fn import(config: ServerConfig, args: ImportArgs, presets: &Presets) -> Re
             &config,
             &document,
             args.mode(),
-            presets,
+            providers,
             Utc::now(),
         )
         .await?;
@@ -270,7 +275,7 @@ async fn import(config: ServerConfig, args: ImportArgs, presets: &Presets) -> Re
     };
     let document: RealmDocument = transfer::read_document(&args.file).await?;
     let outcome =
-        transfer::import_document(store, tenant, &document, args.mode(), presets, Utc::now())
+        transfer::import_document(store, tenant, &document, args.mode(), providers, Utc::now())
             .await?;
     match outcome {
         Outcome::Imported(report) => print(&report).await,
@@ -332,7 +337,7 @@ async fn serve(config: ServerConfig, extensions: Extensions) -> Result<(), BoxEr
     transfer::import_directory(
         storage.store.as_ref(),
         &config.import,
-        &extensions.presets(),
+        &extensions.import_providers(),
         Utc::now(),
     )
     .await?;

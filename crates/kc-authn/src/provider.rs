@@ -4,6 +4,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use kc_core::user_profile::ValidatorRegistry;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId, Realm,
     Requirement, ScopeName, StepAction, StringMap, Timestamp, User, UserSession,
@@ -38,6 +39,8 @@ pub struct StepContext<'a> {
     pub request: &'a LoginRequest,
     /// The client scopes the login requests.
     pub scopes: &'a BTreeSet<ScopeName>,
+    /// The user profile's validators, custom ones included.
+    pub validators: &'a ValidatorRegistry,
     /// The top-level flow being run.
     pub flow: &'a AuthenticationFlow,
     pub session: &'a AuthenticationSession,

@@ -1,3 +1,4 @@
+use kc_core::user_profile::ValidatorRegistry;
 use std::collections::BTreeSet;
 
 use kc_broker::Presets;
@@ -35,6 +36,7 @@ pub(super) struct Context<'a> {
     pub(super) snapshot: &'a Snapshot,
     pub(super) names: Names,
     pub(super) presets: &'a Presets,
+    pub(super) validators: &'a ValidatorRegistry,
     /// Whether the realm has organizations on once the import is done.
     pub(super) organizations_enabled: bool,
     pub(super) now: Timestamp,
@@ -385,6 +387,7 @@ impl Context<'_> {
             }),
             &self.snapshot.realm,
             &self.snapshot.enabled_actions,
+            self.validators,
         )
         .map_err(|errors| within(field, errors));
         let password_field = field.at(member::PASSWORD);

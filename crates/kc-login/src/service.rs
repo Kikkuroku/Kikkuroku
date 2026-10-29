@@ -11,6 +11,7 @@ use kc_authn::{
     requested_action_shown, requested_action_status,
 };
 use kc_broker::{Broker, broker_session, first_login, post_login};
+use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Dispatch, EventPublisher, requested_scopes};
 use kc_crypto::{hash_secret, random_token, verify_secret};
 use kc_model::realm::RememberMe;
@@ -292,6 +293,7 @@ pub struct LoginService {
     events: EventPublisher,
     pub(crate) links: ActionTokens,
     pub(crate) broker: Broker,
+    validators: ValidatorRegistry,
 }
 
 impl LoginService {
@@ -313,6 +315,7 @@ impl LoginService {
             events: EventPublisher::default(),
             links: ActionTokens::built_in(),
             broker: Broker::default(),
+            validators: ValidatorRegistry::new(),
         }
     }
 
@@ -325,6 +328,16 @@ impl LoginService {
     #[must_use]
     pub fn with_events(self, events: EventPublisher) -> Self {
         Self { events, ..self }
+    }
+
+    /// Validates user profiles with `validators`, custom ones included.
+    #[must_use]
+    pub fn with_validators(self, validators: ValidatorRegistry) -> Self {
+        Self { validators, ..self }
+    }
+
+    pub(crate) fn validators(&self) -> &ValidatorRegistry {
+        &self.validators
     }
 
     #[must_use]
@@ -920,6 +933,7 @@ impl LoginService {
             client,
             request: &request,
             scopes: &scopes,
+            validators: &self.validators,
         };
         let Identified {
             session,

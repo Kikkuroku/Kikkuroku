@@ -103,6 +103,7 @@ async fn update(ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcom
 fn user_profile<'a>(ctx: &ActionContext<'a>) -> UserProfile<'a> {
     UserProfile::for_realm(ctx.flow.realm, ProfileContext::UpdateProfile)
         .with_requested_scopes(ctx.flow.scopes)
+        .with_validators(ctx.flow.validators)
 }
 
 /// The attributes `errors` are about, each once, in the order of the errors.

@@ -2,6 +2,7 @@
 //! endpoints and the server's command line.
 
 use kc_broker::Presets;
+use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
 use kc_crypto::PasswordHashing;
 use kc_model::validation::Refused;
@@ -43,6 +44,8 @@ pub struct ImportRun<'a> {
     pub hashing: PasswordHashing,
     /// What identity providers configured from presets become.
     pub presets: &'a Presets,
+    /// Validate the users' profiles, custom validators included.
+    pub validators: &'a ValidatorRegistry,
     pub now: Timestamp,
 }
 
@@ -55,7 +58,14 @@ pub async fn import_into(
     run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
     let snapshot = Snapshot::load(tx, realm, document).await?;
-    let planned = plan(document, &snapshot, policy, run.presets, run.now)?;
+    let planned = plan(
+        document,
+        &snapshot,
+        policy,
+        run.presets,
+        run.validators,
+        run.now,
+    )?;
     performed(tx, planned, run).await
 }
 
