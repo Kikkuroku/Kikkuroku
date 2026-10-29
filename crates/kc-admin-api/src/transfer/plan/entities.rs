@@ -223,6 +223,7 @@ impl Context<'_> {
             enabled: document.enabled,
             authentication: document.authentication.representation(),
             oidc: document.oidc.clone(),
+            saml: document.saml.clone(),
             root_url: document.root_url.clone(),
             home_url: document.home_url.clone(),
             consent_required: document.consent_required,
@@ -235,8 +236,8 @@ impl Context<'_> {
             representation
                 .apply(base, hash)
                 .map(|applied| match hash {
-                    Some(hash) => applied.client.with_authentication(stored_secret(hash)),
-                    None => applied.client,
+                    Some(hash) => applied.with_authentication(stored_secret(hash)),
+                    None => applied,
                 })
                 .map_err(|errors| within(field, errors))
         });

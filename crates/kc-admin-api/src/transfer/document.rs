@@ -6,9 +6,9 @@ use kc_model::authz::{
 };
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
-    AdminRoleMapping, Alias, Attributes, ClientIdentifier, DomainName, GroupName, Locale,
-    LoginVisibility, MapperName, PermissionName, PolicyName, ProvidedSecret, RoleName, ScopeName,
-    Secret, SecretHash, StringMap, SyncMode, Username,
+    AdminRoleMapping, Alias, Attributes, CertificateIdentity, ClientIdentifier, DomainName,
+    GroupName, Locale, LoginVisibility, MapperName, PermissionName, PolicyName, ProvidedSecret,
+    RoleName, ScopeName, Secret, SecretHash, StringMap, SyncMode, Username,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,8 @@ use crate::representation::{
     IdpMappingRepresentation, MembershipTypeRepresentation, OidcRepresentation,
     OrganizationAdminRepresentation, ProtocolMapperRepresentation,
     ProviderAuthenticationRepresentation, ProviderConfigRepresentation, RealmRepresentation,
-    ScopeBindingRepresentation, ScopeParameterRepresentation, TenantRepresentation, yes,
+    SamlRepresentation, ScopeBindingRepresentation, ScopeParameterRepresentation,
+    TenantRepresentation, yes,
 };
 
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
@@ -194,8 +195,12 @@ pub struct ClientDocument {
     pub enabled: bool,
     #[serde(default)]
     pub authentication: ClientAuthenticationDocument,
-    #[serde(default)]
-    pub oidc: OidcRepresentation,
+    /// OpenID Connect settings; unset for a SAML client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oidc: Option<OidcRepresentation>,
+    /// Makes the client a SAML 2.0 service provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saml: Option<SamlRepresentation>,
     #[serde(default)]
     pub root_url: Option<Url>,
     #[serde(default)]
@@ -242,6 +247,15 @@ pub enum ClientAuthenticationDocument {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jwks: Option<Value>,
     },
+    TlsClientAuth {
+        identity: CertificateIdentity,
+    },
+    SelfSignedTlsClientAuth {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks_uri: Option<Url>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks: Option<Value>,
+    },
 }
 
 /// A client secret: at least 32 characters in plain text, or `{"hash"}` as exported.
@@ -265,6 +279,7 @@ impl ClientAuthenticationDocument {
         match self.clone() {
             Self::Public => ClientAuthenticationRepresentation::Public,
             Self::ClientSecret { secret } => ClientAuthenticationRepresentation::ClientSecret {
+                secret_expires_at: None,
                 previous_secret_expires_at: None,
                 secret: match secret {
                     Some(SecretDocument::Plain(secret)) => Some(secret),
@@ -273,6 +288,12 @@ impl ClientAuthenticationDocument {
             },
             Self::PrivateKeyJwt { jwks_uri, jwks } => {
                 ClientAuthenticationRepresentation::PrivateKeyJwt { jwks_uri, jwks }
+            }
+            Self::TlsClientAuth { identity } => {
+                ClientAuthenticationRepresentation::TlsClientAuth { identity }
+            }
+            Self::SelfSignedTlsClientAuth { jwks_uri, jwks } => {
+                ClientAuthenticationRepresentation::SelfSignedTlsClientAuth { jwks_uri, jwks }
             }
         }
     }

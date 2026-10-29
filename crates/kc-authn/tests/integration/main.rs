@@ -21,3 +21,4 @@ mod update_profile;
 mod verify_email;
 mod verify_profile;
 mod webauthn;
+mod x509;

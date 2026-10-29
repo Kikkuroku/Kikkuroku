@@ -12,7 +12,7 @@ use kc_model::{
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
 
-use super::pipeline::{SessionTokens, active_user, realm_scopes};
+use super::pipeline::{approved_tokens, pending_answer};
 use super::{Grant, GrantContext};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::TokenResponse;
@@ -254,47 +254,21 @@ impl Grant for DeviceCodeGrant {
         if record.client_id != ctx.client.id {
             return Err(Reason::DeviceClientMismatch.into());
         }
-        let user_session_id = match record.status {
-            DeviceStatus::Pending => {
-                return Err(pending(ctx, entry, record).await?.into());
+        match record.status {
+            DeviceStatus::Pending => Err(pending(ctx, entry, record).await?.into()),
+            DeviceStatus::Denied => Err(Reason::AccessDenied.into()),
+            DeviceStatus::Approved { user_session_id } => {
+                let granted = AudienceRestriction::of_resources(record.resources);
+                approved_tokens(
+                    ctx,
+                    params,
+                    user_session_id,
+                    record.scope.as_deref(),
+                    granted,
+                )
+                .await
             }
-            DeviceStatus::Denied => return Err(Reason::AccessDenied.into()),
-            DeviceStatus::Approved { user_session_id } => user_session_id,
-        };
-        let granted = AudienceRestriction::of_resources(record.resources);
-        let restriction = granted.narrowed(requested_resources(params)?, ctx.client)?;
-        let session = ctx
-            .tx
-            .user_sessions()
-            .get(context, user_session_id, now)
-            .await?
-            .ok_or(Reason::SessionExpired)?;
-        let user = active_user(ctx, session.user_id, None).await?;
-        let client_session = ctx
-            .tx
-            .client_sessions()
-            .get(context, session.id, ctx.client.id, now)
-            .await?
-            .ok_or(Reason::SessionExpired)?;
-        let request = ScopeRequest::parse(record.scope.as_deref());
-        let scopes = GrantedScopes::restore(
-            request.openid(),
-            &client_session.scopes,
-            realm_scopes(ctx).await?,
-        );
-        SessionTokens {
-            user: &user,
-            session: &session,
-            client_session,
-            refresh_scope: scopes.scope_claim(),
-            scopes: &scopes,
-            acr: None,
-            nonce: None,
-            restriction,
-            refresh_restriction: granted,
         }
-        .issue(ctx)
-        .await
     }
 }
 
@@ -305,11 +279,11 @@ async fn pending(
     record: PendingDevice,
 ) -> OAuthResult<Reason> {
     let now = ctx.issuer.now;
-    let interval = TimeDelta::from_std(ctx.realm.oauth.device.polling_interval)
-        .map_err(|_| OAuthError::from(Reason::Internal))?;
-    let early = record
-        .polled_at
-        .is_some_and(|polled_at| now - polled_at < interval);
+    let answer = pending_answer(
+        record.polled_at,
+        ctx.realm.oauth.device.polling_interval,
+        now,
+    )?;
     let polled = PendingDevice {
         polled_at: Some(now),
         ..record
@@ -319,11 +293,7 @@ async fn pending(
         .single_use()
         .put_if_absent(entry.with(namespace::RECORD, value), now)
         .await?;
-    Ok(if early {
-        Reason::SlowDown
-    } else {
-        Reason::AuthorizationPending
-    })
+    Ok(answer)
 }
 
 async fn realm_scopes_of(

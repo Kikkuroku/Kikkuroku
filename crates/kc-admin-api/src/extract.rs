@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 
 use kc_model::Invalid;
 use kc_model::validation::Refused;
+use kc_xmlsec::Limits;
 
 use crate::error::AdminError;
 use crate::transfer::{DocumentError, DocumentFormat};
@@ -44,13 +45,43 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Document<T> {
     }
 }
 
+/// An XML request body, SAML metadata or generic XML as its `Content-Type` says, parsed within
+/// the default [`Limits`]; a document that does not parse is an invalid request.
+#[derive(Debug)]
+pub(crate) struct Xml(pub(crate) kc_xmlsec::Document);
+
+impl<S: Send + Sync> FromRequest<S> for Xml {
+    type Rejection = AdminError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let xml = media_type(request.headers()).is_some_and(|media| {
+            [media_type::SAML_METADATA]
+                .iter()
+                .chain(&media_type::XML)
+                .any(|accepted| media.eq_ignore_ascii_case(accepted))
+        });
+        if !xml {
+            return Err(AdminError::unsupported_media_type());
+        }
+        let bytes = body_bytes(request, state).await?;
+        kc_xmlsec::parse(&bytes, &Limits::default())
+            .map(Self)
+            .map_err(|err| AdminError::invalid_request(err.to_string()))
+    }
+}
+
 /// The document format the `Content-Type` names, if any.
 fn content_format(headers: &HeaderMap) -> Option<DocumentFormat> {
+    media_type(headers).and_then(DocumentFormat::of_media_type)
+}
+
+/// The media type of the `Content-Type`, without parameters.
+fn media_type(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.split(media_type::PARAMETERS).next())
-        .and_then(DocumentFormat::of_media_type)
+        .map(str::trim)
 }
 
 async fn body_bytes<S: Send + Sync>(request: Request, state: &S) -> Result<Bytes, AdminError> {

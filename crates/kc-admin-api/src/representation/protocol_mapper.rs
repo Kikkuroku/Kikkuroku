@@ -11,6 +11,9 @@ use kc_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::saml_mapper::{
+    SamlAttributeRepresentation, SamlValueRepresentation, saml_mapping, saml_representation,
+};
 use crate::vocabulary::field;
 
 /// A protocol mapper of a client or client scope, named by the last segment of its path. Roles
@@ -27,9 +30,11 @@ pub struct ProtocolMapperRepresentation<R = RoleId, C = ClientId> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<MapperName>,
     pub mapping: MappingRepresentation<R, C>,
-    /// The tokens receiving the claim; role mappings change the roles of every token.
-    #[serde(default = "default_targets")]
-    pub targets: BTreeSet<TokenTargetRepresentation>,
+    /// The tokens receiving the claim; role mappings change the roles of every token. Unset:
+    /// `saml_assertion` for SAML attributes, the ID and access tokens, userinfo and
+    /// introspection for claims.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targets: Option<BTreeSet<TokenTargetRepresentation>>,
 }
 
 /// What a mapper contributes, tagged by `type`.
@@ -110,6 +115,11 @@ pub enum MappingRepresentation<R = RoleId, C = ClientId> {
         provider: ProviderId,
         #[serde(default)]
         config: StringMap,
+    },
+    /// An attribute of SAML assertions; its mapper targets `saml_assertion` alone.
+    SamlAttribute {
+        value: SamlValueRepresentation,
+        attribute: SamlAttributeRepresentation,
     },
 }
 
@@ -212,6 +222,8 @@ pub enum TokenTargetRepresentation {
     LightweightAccessToken,
     UserInfo,
     Introspection,
+    /// Assertions sent to SAML service providers.
+    SamlAssertion,
 }
 
 const DEFAULT_TARGETS: [TokenTargetRepresentation; 4] = [
@@ -221,8 +233,12 @@ const DEFAULT_TARGETS: [TokenTargetRepresentation; 4] = [
     TokenTargetRepresentation::Introspection,
 ];
 
-fn default_targets() -> BTreeSet<TokenTargetRepresentation> {
-    DEFAULT_TARGETS.into()
+/// The targets of a mapper that names none: SAML assertions for SAML attributes.
+fn default_targets(mapping: &Mapping) -> BTreeSet<TokenTarget> {
+    match mapping {
+        Mapping::SamlAttribute(_) => BTreeSet::from([TokenTarget::SamlAssertion]),
+        _ => DEFAULT_TARGETS.into_iter().map(Into::into).collect(),
+    }
 }
 
 impl ProtocolMapperRepresentation {
@@ -231,19 +247,31 @@ impl ProtocolMapperRepresentation {
         Self {
             name: Some(name.clone()),
             mapping: MappingRepresentation::from(&mapper.mapping),
-            targets: mapper.targets.iter().copied().map(Into::into).collect(),
+            targets: Some(mapper.targets.iter().copied().map(Into::into).collect()),
         }
     }
 
-    /// The mapper; references to roles and clients are not checked here.
+    /// The mapper; references to roles and clients are not checked here. SAML attributes
+    /// target SAML assertions alone, claims anything else.
     pub fn apply(self) -> Validated<ProtocolMapper> {
         if let Some(error) = self.mapping.empty_member() {
             return Err(vec![error]);
         }
-        Ok(ProtocolMapper::new(
-            self.mapping.into(),
-            self.targets.into_iter().map(Into::into),
-        ))
+        let mapping: Mapping = self.mapping.into();
+        let targets = self.targets.map_or_else(
+            || default_targets(&mapping),
+            |targets| targets.into_iter().map(Into::into).collect(),
+        );
+        if targets.iter().all(|target| mapping.fits(*target)) {
+            Ok(ProtocolMapper::new(mapping, targets))
+        } else {
+            Err(vec![Refused::new(
+                field::MAPPER_TARGETS,
+                Invalid::Malformed {
+                    reason: field::SAML_TARGETS.to_owned(),
+                },
+            )])
+        }
     }
 }
 
@@ -310,6 +338,7 @@ impl<R, C> MappingRepresentation<R, C> {
                 name,
             },
             M::Custom { provider, config } => M::Custom { provider, config },
+            M::SamlAttribute { value, attribute } => M::SamlAttribute { value, attribute },
         })
     }
 
@@ -322,6 +351,13 @@ impl<R, C> MappingRepresentation<R, C> {
             Self::CustomAudience { audience } if audience.is_empty() => {
                 Some(Refused::new(field::MAPPING_AUDIENCE, Invalid::Empty))
             }
+            Self::SamlAttribute { attribute, .. } if attribute.name.is_empty() => {
+                Some(Refused::new(field::MAPPING_ATTRIBUTE_NAME, Invalid::Empty))
+            }
+            Self::SamlAttribute {
+                value: SamlValueRepresentation::SessionNote { note },
+                ..
+            } if note.is_empty() => Some(Refused::new(field::MAPPING_VALUE_NOTE, Invalid::Empty)),
             _ => None,
         }
     }
@@ -378,32 +414,44 @@ impl From<&Mapping> for MappingRepresentation {
                 provider: provider.clone(),
                 config: config.clone(),
             },
+            Mapping::SamlAttribute(saml) => {
+                let (value, attribute) = saml_representation(saml);
+                Self::SamlAttribute { value, attribute }
+            }
         }
     }
 }
 
 fn user_mapping(UserClaim { field, claim }: &UserClaim) -> MappingRepresentation {
     let claim = claim.into();
-    match field {
-        UserField::Attribute(attribute) => MappingRepresentation::UserAttribute {
-            attribute: attribute.clone(),
-            claim,
-        },
-        UserField::Id => user_property(UserPropertyRepresentation::Id, claim),
-        UserField::Username => user_property(UserPropertyRepresentation::Username, claim),
-        UserField::Email => user_property(UserPropertyRepresentation::Email, claim),
-        UserField::EmailVerified => user_property(UserPropertyRepresentation::EmailVerified, claim),
-        UserField::FirstName => user_property(UserPropertyRepresentation::FirstName, claim),
-        UserField::LastName => user_property(UserPropertyRepresentation::LastName, claim),
-        UserField::CreatedAt => user_property(UserPropertyRepresentation::CreatedAt, claim),
+    match UserSource::of(field) {
+        UserSource::Attribute(attribute) => {
+            MappingRepresentation::UserAttribute { attribute, claim }
+        }
+        UserSource::Property(property) => MappingRepresentation::UserProperty { property, claim },
     }
 }
 
-fn user_property(
-    property: UserPropertyRepresentation,
-    claim: ClaimRepresentation,
-) -> MappingRepresentation {
-    MappingRepresentation::UserProperty { property, claim }
+/// A field of the user as representations name it.
+pub(crate) enum UserSource {
+    Property(UserPropertyRepresentation),
+    Attribute(AttributeName),
+}
+
+impl UserSource {
+    pub(crate) fn of(field: &UserField) -> Self {
+        let property = |property| Self::Property(property);
+        match field {
+            UserField::Attribute(attribute) => Self::Attribute(attribute.clone()),
+            UserField::Id => property(UserPropertyRepresentation::Id),
+            UserField::Username => property(UserPropertyRepresentation::Username),
+            UserField::Email => property(UserPropertyRepresentation::Email),
+            UserField::EmailVerified => property(UserPropertyRepresentation::EmailVerified),
+            UserField::FirstName => property(UserPropertyRepresentation::FirstName),
+            UserField::LastName => property(UserPropertyRepresentation::LastName),
+            UserField::CreatedAt => property(UserPropertyRepresentation::CreatedAt),
+        }
+    }
 }
 
 fn audience_mapping(audience: &Audience) -> MappingRepresentation {
@@ -467,6 +515,9 @@ impl From<MappingRepresentation> for Mapping {
             M::HardcodedRole { role } => Self::HardcodedRole(HardcodedRole { role }),
             M::RoleRename { role, name } => Self::RoleRename(RoleRename { role, name }),
             M::Custom { provider, config } => Self::Custom(CustomMapping { provider, config }),
+            M::SamlAttribute { value, attribute } => {
+                Self::SamlAttribute(saml_mapping(value, attribute))
+            }
         }
     }
 }
@@ -559,6 +610,7 @@ impl From<TokenTarget> for TokenTargetRepresentation {
             TokenTarget::LightweightAccessToken => Self::LightweightAccessToken,
             TokenTarget::UserInfo => Self::UserInfo,
             TokenTarget::Introspection => Self::Introspection,
+            TokenTarget::SamlAssertion => Self::SamlAssertion,
         }
     }
 }
@@ -571,6 +623,7 @@ impl From<TokenTargetRepresentation> for TokenTarget {
             TokenTargetRepresentation::LightweightAccessToken => Self::LightweightAccessToken,
             TokenTargetRepresentation::UserInfo => Self::UserInfo,
             TokenTargetRepresentation::Introspection => Self::Introspection,
+            TokenTargetRepresentation::SamlAssertion => Self::SamlAssertion,
         }
     }
 }

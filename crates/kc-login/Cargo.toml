@@ -17,6 +17,7 @@ kc-crypto.workspace = true
 kc-email.workspace = true
 kc-model.workspace = true
 kc-oidc.workspace = true
+kc-saml.workspace = true
 kc-storage.workspace = true
 serde.workspace = true
 tracing.workspace = true

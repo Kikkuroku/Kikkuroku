@@ -1,24 +1,29 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Timestamp;
+use crate::certificate::X509Certificate;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{RealmId, RealmKeyId, TenantId};
 use crate::realm::SignatureAlgorithm;
 use crate::secret::Secret;
 
-/// A realm's signing key. `kid` is unique within the realm and is what tokens reference.
+/// A realm's key, which signs or which content is encrypted for. `kid` is unique within the
+/// realm and is what tokens and encrypted content reference.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RealmKey {
     pub id: RealmKeyId,
     pub tenant_id: TenantId,
     pub realm_id: RealmId,
     pub kid: String,
-    pub algorithm: KeyAlgorithm,
+    pub algorithm: RealmKeyAlgorithm,
     pub status: KeyStatus,
     /// Among active keys of an algorithm the highest priority signs.
     pub priority: i32,
     /// Immutable once stored.
     pub material: KeyMaterial,
+    /// A certificate of the public key of an asymmetric key; immutable once stored.
+    #[serde(default)]
+    pub certificate: Option<X509Certificate>,
     pub created_at: Timestamp,
 }
 
@@ -28,7 +33,7 @@ impl RealmKey {
         id: RealmKeyId,
         realm: RealmContext,
         kid: impl Into<String>,
-        algorithm: KeyAlgorithm,
+        algorithm: impl Into<RealmKeyAlgorithm>,
         material: KeyMaterial,
         created_at: Timestamp,
     ) -> Self {
@@ -37,11 +42,20 @@ impl RealmKey {
             tenant_id: realm.tenant_id(),
             realm_id: realm.realm_id(),
             kid: kid.into(),
-            algorithm,
+            algorithm: algorithm.into(),
             status: KeyStatus::Active,
             priority: 0,
             material,
+            certificate: None,
             created_at,
+        }
+    }
+
+    #[must_use]
+    pub fn with_certificate(self, certificate: X509Certificate) -> Self {
+        Self {
+            certificate: Some(certificate),
+            ..self
         }
     }
 
@@ -138,14 +152,59 @@ impl From<SignatureAlgorithm> for KeyAlgorithm {
     }
 }
 
+/// Algorithms content is encrypted for keys with, serialized with their JOSE names.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum EncryptionAlgorithm {
+    /// RSA-OAEP key transport; the digest is the encrypting party's to name.
+    #[serde(rename = "RSA-OAEP")]
+    RsaOaep,
+}
+
+impl EncryptionAlgorithm {
+    pub const ALL: [Self; 1] = [Self::RsaOaep];
+}
+
+/// What a realm key does, serialized with the JOSE name of its algorithm.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RealmKeyAlgorithm {
+    /// Signs with the algorithm.
+    Signing(KeyAlgorithm),
+    /// Content is encrypted for the key with the algorithm.
+    Encryption(EncryptionAlgorithm),
+}
+
+impl RealmKeyAlgorithm {
+    pub const fn signing(self) -> Option<KeyAlgorithm> {
+        match self {
+            Self::Signing(algorithm) => Some(algorithm),
+            Self::Encryption(_) => None,
+        }
+    }
+}
+
+impl From<KeyAlgorithm> for RealmKeyAlgorithm {
+    fn from(algorithm: KeyAlgorithm) -> Self {
+        Self::Signing(algorithm)
+    }
+}
+
+impl From<EncryptionAlgorithm> for RealmKeyAlgorithm {
+    fn from(algorithm: EncryptionAlgorithm) -> Self {
+        Self::Encryption(algorithm)
+    }
+}
+
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyStatus {
-    /// Signs and verifies.
+    /// Signs and verifies; an encryption key is encrypted for and decrypts.
     #[default]
     Active,
-    /// Only verifies tokens signed before rotation.
+    /// Only verifies tokens signed before rotation; an encryption key only decrypts.
     Passive,
     Disabled,
 }

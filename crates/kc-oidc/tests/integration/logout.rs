@@ -5,6 +5,9 @@ use async_trait::async_trait;
 use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, generate_key};
+use kc_model::realm::{
+    ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
+};
 use kc_model::{
     BackchannelLogout, Client, ClientId, ClientSession, KeyAlgorithm, OidcSettings, Realm, RealmId,
     RealmKeyId, RealmScoped, SessionKind, Tenant, TenantId, Timestamp, User, UserId, UserSession,
@@ -15,7 +18,7 @@ use kc_oidc::logout::{
     BackchannelNotifier, BackchannelOutcome, LoggedOut, LogoutDecision, LogoutRequest,
     SessionScope, log_out_session, log_out_user, notify_backchannel,
 };
-use kc_oidc::vocabulary::{LOGOUT_TOKEN_LIFESPAN_SECS, param};
+use kc_oidc::vocabulary::{LOGOUT_TOKEN_LIFESPAN_SECS, client_policy as refusal, param};
 use kc_oidc::{
     AccessToken, Claims, IdToken, Issuer, KeySource, LogoutToken, MapperRegistry, OAuthResult,
     Params, Reason, StoredKeys, TokenClaims, sign, verify,
@@ -30,6 +33,8 @@ const LOGGED_OUT: &str = "https://app.example/logged-out";
 const BACKCHANNEL_URL: &str = "https://api.example/backchannel-logout";
 const FRONTCHANNEL_URL: &str = "https://web.example/frontchannel-logout";
 const STATE: &str = "af0ifjsldkj";
+const PLAIN_LOGGED_OUT: &str = "http://app.example/logged-out";
+const SECURE_URIS: &str = "secure-uris";
 const REJECTED: u16 = 400;
 
 struct Fixture {
@@ -316,6 +321,7 @@ async fn hints_must_be_id_tokens_of_this_issuer() {
         sid: Some(login.session.id),
         scope: String::new(),
         act: None,
+        may_act: None,
         cnf: None,
         claims: Claims::new(),
     };
@@ -433,6 +439,55 @@ async fn client_and_redirect_uri_are_checked() {
         without_hint.decide(Some(login.session.id)),
         LogoutDecision::Confirm(login.session.id)
     );
+}
+
+#[tokio::test]
+async fn client_policies_check_logout_requests() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let logged_out = [LOGGED_OUT, PLAIN_LOGGED_OUT].map(|uri| Url::parse(uri).unwrap());
+    f.client(
+        "web",
+        OidcSettings {
+            post_logout_redirect_uris: logged_out.into(),
+            ..OidcSettings::default()
+        },
+    )
+    .await;
+    let client_policies = ClientPolicies {
+        profiles: vec![ClientProfile {
+            name: SECURE_URIS.parse().unwrap(),
+            description: None,
+            executors: vec![Executor::SecureClientUris {
+                allow_loopback: false,
+            }],
+        }],
+        policies: vec![ClientPolicy {
+            name: SECURE_URIS.parse().unwrap(),
+            description: None,
+            state: PolicyState::Enabled,
+            conditions: vec![Condition::AnyClient],
+            profiles: vec![SECURE_URIS.parse().unwrap()],
+        }],
+    };
+    let realm = Realm {
+        client_policies,
+        ..f.realm.clone()
+    };
+    f.create(async |tx| tx.realms().update(realm).await.unwrap())
+        .await;
+
+    let leaving = |uri| {
+        [
+            (param::CLIENT_ID, "web"),
+            (param::POST_LOGOUT_REDIRECT_URI, uri),
+        ]
+    };
+    assert_eq!(
+        reason(f.validate(&leaving(PLAIN_LOGGED_OUT), now).await),
+        Reason::PolicyViolation(refusal::CLIENT_URIS)
+    );
+    assert!(f.validate(&leaving(LOGGED_OUT), now).await.is_ok());
 }
 
 /// Accepts logout tokens it can verify with the realm's keys.

@@ -510,3 +510,90 @@ async fn token_requests_repeat_resource_and_get_tokens_for_those_resources() {
     assert_eq!(refused.status, StatusCode::BAD_REQUEST);
     assert_eq!(refused.body["error"], INVALID_TARGET);
 }
+
+const CLIENT_CERT: &str = "client-cert";
+const CERTIFIED_CLIENT: &str = "certified";
+const CERTIFIED_HOST: &str = "certified.example.com";
+const PROXY: [u8; 4] = [127, 0, 0, 1];
+const PROXY_PORT: u16 = 4443;
+const STRANGER: [u8; 4] = [192, 0, 2, 7];
+const BYTE_SEQUENCE: &str = ":";
+const TLS_CLIENT_AUTH: &str = "tls_client_auth";
+
+/// A certificate naming `CERTIFIED_HOST`, as the `Client-Cert` header carries it (RFC 9440).
+fn client_cert_header() -> String {
+    let mut params = rcgen::CertificateParams::default();
+    params.subject_alt_names = vec![rcgen::SanType::DnsName(CERTIFIED_HOST.try_into().unwrap())];
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+    let issued = params.self_signed(&key).unwrap();
+    let certificate = kc_crypto::x509::Certificate::from_der(issued.der()).unwrap();
+    [BYTE_SEQUENCE, &certificate.to_base64(), BYTE_SEQUENCE].concat()
+}
+
+fn from_peer(request: Request<Body>, peer: [u8; 4]) -> Request<Body> {
+    let (parts, body) = request.into_parts();
+    let mut request = Request::from_parts(parts, body);
+    request
+        .extensions_mut()
+        .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+            peer, PROXY_PORT,
+        ))));
+    request
+}
+
+#[tokio::test]
+async fn clients_authenticate_with_certificates_from_trusted_proxies() {
+    let certificates = kc_server::client_certificates::ClientCertificates::new(
+        kc_server::config::CertificateHeader::Rfc9440,
+        [std::net::IpAddr::from(PROXY)].into(),
+        None,
+    );
+    let app = server_with(
+        CERTIFIED_CLIENT,
+        ClientAuthentication::TlsClientAuth(kc_model::CertificateIdentity::SanDns(
+            CERTIFIED_HOST.to_owned(),
+        )),
+        OidcServices {
+            client_certificates: Some(std::sync::Arc::new(certificates)),
+            ..OidcServices::default()
+        },
+    )
+    .await;
+    let grant = [
+        (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+        (param::CLIENT_ID, CERTIFIED_CLIENT),
+    ];
+    let header = client_cert_header();
+    let certified = |peer| {
+        let request = form(TOKEN_PATH, &grant);
+        let (parts, body) = request.into_parts();
+        let mut request = Request::from_parts(parts, body);
+        request
+            .headers_mut()
+            .insert(CLIENT_CERT, header.parse().unwrap());
+        from_peer(request, peer)
+    };
+    let issued = send(&app, certified(PROXY)).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    let untrusted = send(&app, certified(STRANGER)).await;
+    assert_eq!(untrusted.status, StatusCode::UNAUTHORIZED);
+
+    let discovery = send(
+        &app,
+        Request::get(format!("{REALM}/.well-known/openid-configuration"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        discovery.body["tls_client_certificate_bound_access_tokens"],
+        true
+    );
+    assert!(
+        discovery.body["token_endpoint_auth_methods_supported"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|method| method == TLS_CLIENT_AUTH)
+    );
+}

@@ -7,7 +7,7 @@ use kc_model::{
 };
 use kc_oidc::authorize::{RequestObjectContext, push, resolve, validate};
 use kc_oidc::client_auth::NoRemoteJwks;
-use kc_oidc::dpop::{Confirmation, ProofTarget, verify_proof};
+use kc_oidc::dpop::{DpopKey, ProofTarget, verify_proof};
 use kc_oidc::vocabulary::pkce::S256;
 use kc_oidc::vocabulary::response_type::CODE;
 use kc_oidc::vocabulary::{dpop, param};
@@ -60,7 +60,7 @@ impl Fixture {
         target: ProofTarget<'_>,
         access_token: Option<&str>,
         now: Timestamp,
-    ) -> OAuthResult<Confirmation> {
+    ) -> OAuthResult<DpopKey> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let verified = verify_proof(
             tx.as_ref(),
@@ -119,7 +119,7 @@ fn token_target() -> ProofTarget<'static> {
     }
 }
 
-fn refused(result: OAuthResult<Confirmation>) -> Reason {
+fn refused(result: OAuthResult<DpopKey>) -> Reason {
     result.unwrap_err().reason().clone()
 }
 
@@ -265,7 +265,7 @@ impl Fixture {
         &self,
         client: &Client,
         params: &[(&str, &str)],
-        dpop: Option<&Confirmation>,
+        dpop: Option<&DpopKey>,
     ) -> OAuthResult<Option<String>> {
         let now = Utc::now();
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
@@ -293,7 +293,10 @@ impl Fixture {
         Ok(validate(Some(client), scopes, &resolved)
             .ok()
             .unwrap()
-            .dpop_jkt)
+            .oidc()
+            .unwrap()
+            .dpop_jkt
+            .clone())
     }
 }
 
@@ -307,7 +310,7 @@ async fn pushed_requests_bind_the_code_to_the_proven_key() {
         (param::CODE_CHALLENGE, CHALLENGE),
         (param::CODE_CHALLENGE_METHOD, S256),
     ];
-    let proven = Confirmation { jkt: f.jkt() };
+    let proven = DpopKey { jkt: f.jkt() };
     assert_eq!(
         f.pushed_jkt(&client, &request, Some(&proven))
             .await

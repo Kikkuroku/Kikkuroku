@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
 use kc_broker::{
-    Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, with_first_login_steps,
-    with_link_action,
+    Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector,
+    with_first_login_steps, with_link_action,
 };
 use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors};
@@ -12,13 +12,18 @@ use kc_login::LoginService;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
+use kc_oidc::grant::ciba::{
+    AuthenticationChannel, ClientNotifier, NoAuthenticationChannel, NoClientNotifier,
+};
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::registration::HostResolver;
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
 use kc_theme::{PageRenderer, Theme};
 
+use crate::authentication_channel::HttpAuthenticationChannel;
 use crate::backchannel::HttpBackchannelNotifier;
+use crate::client_certificates::ClientCertificates;
 use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
@@ -64,6 +69,11 @@ pub struct OidcServices {
     pub login: LoginService,
     pub theme: Arc<dyn PageRenderer>,
     pub backchannel: Arc<dyn BackchannelNotifier>,
+    /// Tells users' authentication devices about backchannel authentication requests.
+    pub channel: Arc<dyn AuthenticationChannel>,
+    /// Tells clients in the ping mode that their backchannel authentication requests were
+    /// decided.
+    pub client_notifier: Arc<dyn ClientNotifier>,
     /// Renders the e-mails logins send.
     pub emails: Arc<dyn EmailRenderer>,
     /// Sends them through each realm's mail settings.
@@ -72,6 +82,8 @@ pub struct OidcServices {
     pub webhook: Option<Arc<dyn EventSink>>,
     /// Resolves the trusted hosts of client registration policies.
     pub hosts: Arc<dyn HostResolver>,
+    /// TLS client certificates from a trusted proxy; `None` takes none.
+    pub client_certificates: Option<Arc<ClientCertificates>>,
 }
 
 impl Default for OidcServices {
@@ -90,19 +102,23 @@ impl Default for OidcServices {
             ),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
             backchannel: Arc::new(NoBackchannel),
+            channel: Arc::new(NoAuthenticationChannel),
+            client_notifier: Arc::new(NoClientNotifier),
             emails: Arc::new(
                 EmailTemplates::built_in().expect("the built-in e-mail templates are valid"),
             ),
             senders: Arc::new(SmtpSenders::default()),
             webhook: None,
             hosts: Arc::new(SystemHosts),
+            client_certificates: None,
         }
     }
 }
 
 impl OidcServices {
     /// The defaults, with remote client JWK Sets fetched, logout tokens sent, identity
-    /// providers reached and SMTP access tokens obtained over HTTP when configured.
+    /// providers and authentication devices reached and SMTP access tokens obtained over HTTP
+    /// when configured.
     pub fn for_config(config: &ServerConfig) -> reqwest::Result<Self> {
         Self::extended(config, &Extensions::default())
     }
@@ -125,6 +141,11 @@ impl OidcServices {
             .backchannel_logout
             .clone()
             .map(HttpBackchannelNotifier::new)
+            .transpose()?;
+        let channel = config
+            .authentication_channel
+            .clone()
+            .map(HttpAuthenticationChannel::new)
             .transpose()?;
         let broker = config
             .brokering
@@ -152,7 +173,11 @@ impl OidcServices {
         Ok(Self {
             mappers: extensions.protocol_mappers(defaults.mappers.clone()),
             jwks,
+            client_notifier: backchannel
+                .clone()
+                .map_or(defaults.client_notifier.clone(), |http| Arc::new(http)),
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
+            channel: channel.map_or(defaults.channel.clone(), |http| Arc::new(http)),
             login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
             webhook: webhook.map(|webhook| Arc::new(webhook) as Arc<dyn EventSink>),
             senders: Arc::new(SmtpSenders {
@@ -172,8 +197,9 @@ impl OidcServices {
 fn broker(config: &BrokeringConfig, extensions: &Extensions) -> reqwest::Result<Broker> {
     let http = Arc::new(ProviderHttp::new(config.clone())?);
     let oidc = OidcConnector::new(http.clone(), Arc::new(HttpJwks::new(config.jwks())?));
-    let connectors =
-        Connectors::new(Arc::new(oidc)).with_oauth2(Arc::new(OAuth2Connector::new(http)));
+    let connectors = Connectors::new(Arc::new(oidc))
+        .with_oauth2(Arc::new(OAuth2Connector::new(http)))
+        .with_saml(Arc::new(SamlConnector));
     Ok(Broker::new(extensions.connectors(connectors))
         .with_mappers(extensions.idp_mappers(IdpMappers::default())))
 }

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
+use std::time::Duration;
 
-use kc_model::realm::{ClientPolicies, built_in_profiles};
+use kc_model::realm::{ClientPolicies, Executor, built_in_profiles};
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{Alias, FieldPath, Invalid, Realm};
 
@@ -19,8 +20,9 @@ impl SettingsGroup for ClientPolicies {
     }
 
     /// Profile names are unique and not those of built-in profiles, policy names are unique,
-    /// and policies select by at least one condition and apply the realm's or built-in
-    /// profiles.
+    /// policies select by at least one condition and apply the realm's or built-in profiles,
+    /// and secrets rotate with a positive lifespan no shorter than their grace period and
+    /// renewal window.
     fn apply(self, realm: Realm) -> Validated<Realm> {
         let profiles = FieldPath::member(field::PROFILES);
         let policies = FieldPath::member(field::POLICIES);
@@ -80,6 +82,18 @@ impl SettingsGroup for ClientPolicies {
             .map(|(index, _)| {
                 Refused::new(policies.index(index).at(field::CONDITIONS), Invalid::Empty)
             });
+        let rotations = self
+            .profiles
+            .iter()
+            .enumerate()
+            .flat_map(|(index, profile)| {
+                let at = profiles.index(index).at(field::EXECUTORS);
+                profile
+                    .executors
+                    .iter()
+                    .enumerate()
+                    .flat_map(move |(position, executor)| rotation(executor, &at.index(position)))
+            });
         let errors: Vec<Refused> = duplicates(
             self.profiles.iter().map(|profile| &profile.name).collect(),
             &profiles,
@@ -92,6 +106,7 @@ impl SettingsGroup for ClientPolicies {
         .chain(unknown)
         .chain(unconditional)
         .chain(reserved)
+        .chain(rotations)
         .collect();
         validated(
             Realm {
@@ -101,4 +116,34 @@ impl SettingsGroup for ClientPolicies {
             errors,
         )
     }
+}
+
+/// What a secret rotation executor at `at` is refused for.
+fn rotation(executor: &Executor, at: &FieldPath) -> Vec<Refused> {
+    let Executor::SecretRotation {
+        lifespan,
+        grace_period,
+        renewal_window,
+    } = executor
+    else {
+        return Vec::new();
+    };
+    let within = |period: &Duration, name: &str| {
+        (period > lifespan).then(|| {
+            Refused::new(
+                at.at(name),
+                Invalid::OutOfRange {
+                    min: 0,
+                    max: lifespan.as_secs(),
+                },
+            )
+        })
+    };
+    lifespan
+        .is_zero()
+        .then(|| Refused::new(at.at(field::SECRET_LIFESPAN), Invalid::NotPositive))
+        .into_iter()
+        .chain(within(grace_period, field::GRACE_PERIOD))
+        .chain(within(renewal_window, field::RENEWAL_WINDOW))
+        .collect()
 }

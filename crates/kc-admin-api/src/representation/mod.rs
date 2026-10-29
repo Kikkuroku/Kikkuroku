@@ -21,6 +21,9 @@ mod organization;
 mod protocol_mapper;
 mod realm;
 mod role;
+mod saml;
+mod saml_mapper;
+mod saml_provider;
 mod server_info;
 mod session;
 pub mod settings;
@@ -44,10 +47,10 @@ pub use self::authentication::{
 };
 pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggregate_members};
 pub use self::client::{
-    AccessTokenFormatRepresentation, AccessTokenProfileRepresentation, AppliedClient,
-    BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientRepresentation,
-    ClientResponse, ClientSecretResponse, OidcRepresentation, PostLogoutRedirectsRepresentation,
-    RequestObjectsRepresentation, ScopeBindingRepresentation,
+    AccessTokenFormatRepresentation, AccessTokenProfileRepresentation,
+    BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientCibaRepresentation,
+    ClientRepresentation, ClientResponse, ClientSecretResponse, OidcRepresentation,
+    PostLogoutRedirectsRepresentation, RequestObjectsRepresentation, ScopeBindingRepresentation,
 };
 pub use self::client_scope::{
     ClientScopeRepresentation, ConsentRepresentation, ScopeParameterRepresentation,
@@ -86,6 +89,15 @@ pub use self::protocol_mapper::{
 };
 pub use self::realm::{RealmRepresentation, TlsRequired};
 pub use self::role::RoleRepresentation;
+pub use self::saml::{
+    AssertionEncryptionRepresentation, IdpInitiatedRepresentation, NameIdPolicyRepresentation,
+    RequestSigningRepresentation, SamlEndpointsRepresentation, SamlRepresentation,
+};
+pub use self::saml_mapper::{SamlAttributeRepresentation, SamlValueRepresentation};
+pub use self::saml_provider::{
+    SamlPrincipalRepresentation, SamlProviderRepresentation, SamlServiceRepresentation,
+    SignedRequestsRepresentation,
+};
 pub use self::server_info::ServerInfoRepresentation;
 pub use self::session::{
     SessionKindRepresentation, UserConsentRepresentation, UserSessionRepresentation,

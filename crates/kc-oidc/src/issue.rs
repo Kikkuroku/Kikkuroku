@@ -13,8 +13,9 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::binding::Confirmation;
 use crate::claims::{Claims, MapperRegistry, TokenSubject};
-use crate::dpop::Confirmation;
+use crate::delegation::Delegate;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::restriction::AudienceRestriction;
 use crate::scope::GrantedScopes;
@@ -46,6 +47,21 @@ pub struct Issuance<'a> {
     /// The DPoP key the request proved possession of: access tokens are bound to it, and so
     /// are the refresh tokens of public clients.
     pub confirmation: Option<&'a Confirmation>,
+    /// Who acts for the subject in a delegation's access token; impersonation sessions name
+    /// their actor themselves.
+    pub actor: Option<&'a Actor>,
+}
+
+/// The delegate the client session keeps, while the token is issued for a delegation scope.
+fn delegate(issuance: &Issuance<'_>) -> Option<Delegate> {
+    issuance
+        .scopes
+        .scopes()
+        .iter()
+        .any(|scope| scope.parameter.delegates())
+        .then_some(issuance.client_session)
+        .flatten()
+        .and_then(|client_session| Delegate::of(&client_session.notes))
 }
 
 /// A signed token with its claims. `Debug` redacts the token.
@@ -115,6 +131,16 @@ impl Issuer<'_> {
             .registry
             .map_claims(issuance.mappers.iter().copied(), target, subject)
             .into_parts();
+        let delegate = delegate(issuance);
+        let audiences = audiences
+            .into_iter()
+            .chain(
+                delegate
+                    .as_ref()
+                    .and_then(|delegate| delegate.client.as_ref())
+                    .map(ToString::to_string),
+            )
+            .collect();
         let restriction = issuance.requested_audience;
         let (claims, audiences) = if restriction.is_unrestricted() {
             (claims, audiences)
@@ -135,13 +161,18 @@ impl Issuer<'_> {
             typ: compatible.then_some(TokenUse::Bearer),
             sid: subject.session.as_ref().map(|session| session.id),
             scope: issuance.scopes.scope_claim(),
-            act: subject
-                .session
-                .as_ref()
-                .and_then(|session| session.impersonated_by)
-                .map(|impersonation| Actor {
-                    sub: impersonation.actor,
-                }),
+            act: issuance.actor.cloned().or_else(|| {
+                subject
+                    .session
+                    .as_ref()
+                    .and_then(|session| session.impersonated_by)
+                    .map(|impersonation| Actor {
+                        sub: impersonation.actor,
+                        client_id: None,
+                        act: None,
+                    })
+            }),
+            may_act: delegate.as_ref().map(Delegate::may_act),
             cnf: issuance.confirmation.cloned(),
             claims: unreserved(claims, &[]),
         };
@@ -226,7 +257,12 @@ impl Issuer<'_> {
         TokenResponse {
             expires_in: seconds_left(access_token.claims.exp),
             scope: access_token.claims.scope,
-            token_type: if access_token.claims.cnf.is_some() {
+            token_type: if access_token
+                .claims
+                .cnf
+                .as_ref()
+                .is_some_and(|cnf| cnf.jkt.is_some())
+            {
                 dpop::TOKEN_TYPE
             } else {
                 BEARER

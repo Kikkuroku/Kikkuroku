@@ -44,8 +44,11 @@ pub fn authorization_request(data: &[u8]) {
     };
     match validate(Some(client), Vec::new(), &params) {
         Ok(request) => {
+            let oidc = request
+                .oidc()
+                .expect("an authorization request is an OpenID Connect request");
             assert!(
-                registered(&request.redirect_uri),
+                registered(&oidc.redirect_uri),
                 "an unregistered redirect URI passed"
             );
             assert_eq!(
@@ -54,7 +57,7 @@ pub fn authorization_request(data: &[u8]) {
                 "a response type other than code passed"
             );
             assert!(
-                request.code_challenge.is_some()
+                oidc.code_challenge.is_some()
                     && params.get(param::CODE_CHALLENGE_METHOD) == Some(pkce::S256),
                 "a public client passed without an S256 challenge"
             );
@@ -67,8 +70,7 @@ pub fn authorization_request(data: &[u8]) {
                 "a request object passed"
             );
             assert!(
-                request
-                    .resources
+                oidc.resources
                     .iter()
                     .all(|resource| resource.as_str() == RESOURCE),
                 "a resource the client may not ask for passed"

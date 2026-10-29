@@ -22,6 +22,7 @@ kc-core = { path = "crates/kc-core" }
 kc-model = { path = "crates/kc-model" }
 kc-oidc = { path = "crates/kc-oidc" }
 kc-openapi = { path = "crates/kc-openapi" }
+kc-saml = { path = "crates/kc-saml" }
 kc-theme = { path = "crates/kc-theme" }
 kc-authn = { path = "crates/kc-authn" }
 kc-authz = { path = "crates/kc-authz" }
@@ -30,6 +31,7 @@ kc-server = { path = "crates/kc-server" }
 kc-storage = { path = "crates/kc-storage" }
 kc-storage-memory = { path = "crates/kc-storage-memory" }
 kc-storage-postgres = { path = "crates/kc-storage-postgres" }
+kc-xmlsec = { path = "crates/kc-xmlsec" }
 
 arc-swap = "1.9"
 argon2 = "0.6"
@@ -48,12 +50,14 @@ lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", 
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
 minijinja = { version = "3.0", features = ["serde"] }
+miniz_oxide = "0.8"
 moka = { version = "0.12", features = ["sync"] }
 opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["grpc-tonic", "trace"] }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"] }
 percent-encoding = "2.3"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+quick-xml = "0.42"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 regex = "1.11"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "pem"] }
@@ -69,6 +73,7 @@ serde_path_to_error = "0.1"
 serde-saphyr = { version = "2.0", default-features = false, features = ["serialize", "deserialize"] }
 sqlx = { version = "0.9", default-features = false }
 testcontainers-modules = { version = "0.15", default-features = false }
+time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1"
 tokio-util = "0.7"
@@ -81,6 +86,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 unicode-properties = { version = "0.1.4", default-features = false, features = ["general-category"] }
 url = { version = "2.5", features = ["serde"] }
 uuid = { version = "1", features = ["v5", "v7", "serde"] }
+x509-parser = { version = "0.18", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -49,6 +49,8 @@ impl Default for Page {
 pub struct ClientQuery {
     /// Case-insensitive substring of the OAuth `client_id`.
     pub client_id: Option<String>,
+    /// The SAML providers whose IdP-initiated logins go by this name.
+    pub idp_initiated: Option<Alias>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

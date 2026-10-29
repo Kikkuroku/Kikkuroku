@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1912,8 +1918,11 @@ dependencies = [
  "kc-model",
  "kc-oidc",
  "kc-openapi",
+ "kc-saml",
  "kc-storage",
  "kc-storage-memory",
+ "kc-xmlsec",
+ "rcgen",
  "regex",
  "schemars 1.2.3",
  "serde",
@@ -1957,6 +1966,7 @@ dependencies = [
  "kc-model",
  "kc-storage",
  "kc-storage-memory",
+ "rcgen",
  "regex",
  "serde_json",
  "tokio",
@@ -1989,8 +1999,10 @@ dependencies = [
  "kc-crypto",
  "kc-model",
  "kc-oidc",
+ "kc-saml",
  "kc-storage",
  "kc-storage-memory",
+ "kc-xmlsec",
  "moka",
  "regex",
  "serde",
@@ -2047,12 +2059,15 @@ dependencies = [
  "data-encoding",
  "kc-model",
  "proptest",
+ "rcgen",
  "rustls-pki-types",
  "rustls-webpki",
  "serde",
  "serde_json",
+ "time",
  "url",
  "uuid",
+ "x509-parser",
 ]
 
 [[package]]
@@ -2100,6 +2115,7 @@ dependencies = [
  "kc-email",
  "kc-model",
  "kc-oidc",
+ "kc-saml",
  "kc-storage",
  "kc-storage-memory",
  "serde",
@@ -2138,6 +2154,7 @@ dependencies = [
  "kc-storage-memory",
  "percent-encoding",
  "proptest",
+ "rcgen",
  "serde",
  "serde_json",
  "tokio",
@@ -2154,6 +2171,20 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "kc-saml"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kc-crypto",
+ "kc-model",
+ "kc-oidc",
+ "kc-xmlsec",
+ "miniz_oxide",
+ "percent-encoding",
+ "url",
 ]
 
 [[package]]
@@ -2181,17 +2212,22 @@ dependencies = [
  "kc-model",
  "kc-oidc",
  "kc-openapi",
+ "kc-saml",
  "kc-storage",
  "kc-storage-memory",
  "kc-storage-postgres",
  "kc-theme",
+ "kc-xmlsec",
  "metrics",
  "metrics-exporter-prometheus",
+ "miniz_oxide",
  "moka",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
+ "percent-encoding",
  "proptest",
+ "rcgen",
  "reqwest",
  "serde",
  "serde_json",
@@ -2267,6 +2303,19 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "kc-xmlsec"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "chrono",
+ "kc-crypto",
+ "kc-model",
+ "proptest",
+ "quick-xml",
+ "rcgen",
 ]
 
 [[package]]
@@ -2468,6 +2517,15 @@ name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
+
+[[package]]
+name = "miniz_oxide"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
+dependencies = [
+ "adler2",
+]
 
 [[package]]
 name = "mio"
@@ -2975,6 +3033,15 @@ dependencies = [
  "wasi",
  "web-sys",
  "winapi",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.42.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

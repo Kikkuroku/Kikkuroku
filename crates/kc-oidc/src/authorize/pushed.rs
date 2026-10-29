@@ -6,7 +6,8 @@ use serde::Serialize;
 
 use super::object::{RequestObjectContext, unpacked};
 use super::request::{AuthorizeError, validate};
-use crate::dpop::Confirmation;
+use crate::client_policy::{PolicyEvent, enforce};
+use crate::dpop::DpopKey;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
 use crate::single_use;
@@ -29,7 +30,7 @@ pub async fn push(
     realm: &Realm,
     client: &Client,
     params: &Params,
-    dpop: Option<&Confirmation>,
+    dpop: Option<&DpopKey>,
     objects: &RequestObjectContext<'_>,
 ) -> OAuthResult<PushedRequest> {
     if params.get(param::REQUEST_URI).is_some() {
@@ -53,9 +54,14 @@ pub async fn push(
         Some(proven) => params.with(param::DPOP_JKT, proven.jkt.as_str()),
         None => params,
     };
-    validate(Some(client), realm_scopes, &params).map_err(|err| match err {
+    let request = validate(Some(client), realm_scopes, &params).map_err(|err| match err {
         AuthorizeError::Show(error) | AuthorizeError::Redirect { error, .. } => error,
     })?;
+    let event = PolicyEvent::PushedRequest {
+        client,
+        request: &request,
+    };
+    enforce(tx, realm, event).await?;
     let lifespan = TimeDelta::from_std(realm.oauth.par.request_uri_lifespan)
         .map_err(|_| OAuthError::from(Reason::Internal))?;
     let request_uri = [

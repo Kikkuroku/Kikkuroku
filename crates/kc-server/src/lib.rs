@@ -1,8 +1,10 @@
 mod account;
 mod admin;
+mod authentication_channel;
 mod backchannel;
 pub mod bootstrap;
 pub mod cli;
+pub mod client_certificates;
 pub mod config;
 mod context;
 mod email_events;
@@ -42,6 +44,7 @@ use kc_storage_memory::MemoryStore;
 use kc_storage_postgres::{PgInvalidationBus, PgStore};
 use tower_http::trace::TraceLayer;
 
+pub use crate::authentication_channel::HttpAuthenticationChannel;
 pub use crate::backchannel::HttpBackchannelNotifier;
 pub use crate::config::ServerConfig;
 use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
@@ -55,7 +58,7 @@ pub use crate::keys::CachedKeys;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
-use crate::routes::{cors, login, logout, oidc, registration};
+use crate::routes::{ciba, cors, login, logout, oidc, registration};
 pub use crate::smtp_tokens::HttpSmtpTokens;
 pub use crate::state::LOG_LISTENER;
 pub use crate::state::{AppState, OidcServices};
@@ -103,6 +106,14 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             &protocol(paths::oidc::AUTH),
             get(login::authorize_get).post(login::authorize_post),
         )
+        .route(
+            &realm_route(&[paths::SAML]),
+            get(routes::saml::endpoint_get).post(routes::saml::endpoint_post),
+        )
+        .route(
+            &realm_route(&[paths::SAML, paths::saml::CLIENTS, paths::CLIENT_SEGMENT]),
+            get(routes::saml::initiated),
+        )
         .route(&session_route(&[]), get(login::current))
         .route(
             &session_route(&[paths::login_actions::STEP_SEGMENT]),
@@ -126,7 +137,9 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
         )
         .route(
             &protocol(paths::oidc::LOGOUT),
-            get(logout::logout_get).post(logout::logout_post),
+            get(logout::logout_get)
+                .post(logout::logout_post)
+                .options(cors::preflight),
         )
         .route(
             &realm_route(&[paths::LOGIN_ACTIONS, paths::login_actions::LOGOUT]),
@@ -168,6 +181,19 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
     Router::new()
         .route(&protocol(paths::oidc::CERTS), get(routes::certs))
         .route(
+            &realm_route(&[paths::SAML, paths::saml::DESCRIPTOR]),
+            get(routes::saml::descriptor),
+        )
+        .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::ENDPOINT,
+                paths::saml::DESCRIPTOR,
+            ]),
+            get(routes::broker_saml::descriptor),
+        )
+        .route(
             &protocol(paths::oidc::TOKEN),
             post(oidc::token).options(cors::preflight),
         )
@@ -186,6 +212,14 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         .route(
             &protocol(paths::oidc::DEVICE_AUTHORIZATION),
             post(oidc::device_authorization),
+        )
+        .route(
+            &protocol(paths::oidc::BACKCHANNEL_AUTHENTICATION),
+            post(ciba::backchannel_authentication),
+        )
+        .route(
+            &protocol(paths::oidc::BACKCHANNEL_CALLBACK),
+            post(ciba::callback),
         )
         .route(
             &protocol(paths::oidc::HEADLESS_START),

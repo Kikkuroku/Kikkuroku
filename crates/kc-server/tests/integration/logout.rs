@@ -6,7 +6,10 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::State;
-use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
+use axum::http::header::{
+    ACCESS_CONTROL_ALLOW_ORIGIN, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, LOCATION,
+    ORIGIN as ORIGIN_HEADER, SET_COOKIE,
+};
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::post;
 use chrono::Utc;
@@ -48,6 +51,7 @@ const CONFIRMATION_MARKER: &str = r#"name="confirmation" value=""#;
 const CLEARED_IDENTITY: &str = "KC_IDENTITY=;";
 const EXPIRED: &str = "Max-Age=0";
 const DELIVERY_TIMEOUT: Duration = Duration::from_secs(10);
+const APP_ORIGIN: &str = "https://app.example";
 
 /// A realm with the user `jane` and the client `spa`, whose logout settings `logout` adds.
 async fn server(logout: OidcSettings, config: ServerConfig) -> Router {
@@ -486,4 +490,68 @@ async fn backchannel_clients_receive_a_logout_token() {
     assert_eq!(claims["sid"], browser.sid());
     assert!(claims["events"][logout_event::BACKCHANNEL_LOGOUT].is_object());
     assert!(claims.get("nonce").is_none());
+}
+
+/// Logs out with `refresh_token` as the client `spa`, from the client's origin.
+async fn log_out_with(app: &Router, refresh_token: &str) -> Response {
+    send(
+        app,
+        Request::post(format!("{PROTOCOL}/logout"))
+            .header(CONTENT_TYPE, FORM)
+            .header(ORIGIN_HEADER, APP_ORIGIN)
+            .body(Body::from(encoded(&[
+                (param::CLIENT_ID, "spa"),
+                (param::REFRESH_TOKEN, refresh_token),
+            ])))
+            .unwrap(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn refresh_tokens_log_their_session_out() {
+    let (url, mut received) = backchannel_client().await;
+    let config = ServerConfig {
+        backchannel_logout: Some(BackchannelLogoutConfig {
+            allow_http: true,
+            ..BackchannelLogoutConfig::default()
+        }),
+        ..ServerConfig::default()
+    };
+    let app = server(
+        OidcSettings {
+            backchannel_logout: Some(BackchannelLogout {
+                url,
+                session_required: true,
+                revoke_offline_sessions: false,
+            }),
+            ..OidcSettings::default()
+        },
+        config,
+    )
+    .await;
+    let browser = sign_in(&app).await;
+
+    let invalid = log_out_with(&app, &browser.id_token).await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST, "{}", invalid.body);
+    assert_eq!(
+        serde_json::from_str::<Value>(&invalid.body).unwrap()["error"],
+        "invalid_grant"
+    );
+
+    let response = log_out_with(&app, &browser.refresh_token).await;
+    assert_eq!(response.status, StatusCode::NO_CONTENT, "{}", response.body);
+    assert_eq!(
+        header_values(&response, ACCESS_CONTROL_ALLOW_ORIGIN.as_str()),
+        [APP_ORIGIN]
+    );
+    let body = tokio::time::timeout(DELIVERY_TIMEOUT, received.recv())
+        .await
+        .expect("the client is told in time")
+        .unwrap();
+    assert!(body.starts_with(param::LOGOUT_TOKEN));
+    assert_eq!(refresh(&app, &browser).await, StatusCode::BAD_REQUEST);
+
+    let again = log_out_with(&app, &browser.refresh_token).await;
+    assert_eq!(again.status, StatusCode::NO_CONTENT, "{}", again.body);
 }

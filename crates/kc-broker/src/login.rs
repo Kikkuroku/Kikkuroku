@@ -6,6 +6,7 @@ use kc_model::{
 };
 use kc_oidc::Params;
 use kc_oidc::vocabulary::param;
+use kc_saml::vocabulary::parameter;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -63,9 +64,12 @@ impl LoginState {
         Self { session, secret }
     }
 
-    /// The state of the provider's answer.
+    /// The state of the provider's answer: its `state`, or the `RelayState` of a SAML one.
     pub fn of(params: &Params) -> Option<Self> {
-        let (session, secret) = params.get(param::STATE)?.split_once(STATE_SEPARATOR)?;
+        let (session, secret) = params
+            .get(param::STATE)
+            .or_else(|| params.get(parameter::RELAY_STATE))?
+            .split_once(STATE_SEPARATOR)?;
         Some(Self {
             session: AuthenticationSessionId::from_str(session).ok()?,
             secret: Secret::new(secret),
@@ -188,7 +192,7 @@ mod tests {
             TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
             hash_secret("binding"),
             ClientId::generate(),
-            AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+            AuthorizationRequest::openid_connect(Url::parse("https://app.example/cb").unwrap()),
             now,
             now,
         )

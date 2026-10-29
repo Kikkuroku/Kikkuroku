@@ -11,10 +11,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::vocabulary::{scope, separator};
 use kc_model::{IdentityProvider, OidcProviderConfig, ProviderLogout, ProviderResponseMode};
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::vocabulary::{param, pkce, response_mode, response_type};
 use kc_storage::BrokerMatch;
-use url::Url;
 
 use self::endpoints::Discovered;
 use self::id_token::Expected;
@@ -71,7 +71,7 @@ fn scope(config: &OidcProviderConfig) -> String {
 
 #[async_trait]
 impl IdentityProviderConnector for OidcConnector {
-    async fn authorization_url(&self, start: &LoginStart<'_>) -> BrokerResult<Url> {
+    async fn login_request(&self, start: &LoginStart<'_>) -> BrokerResult<AuthorizationResponse> {
         let config = config(start.provider)?;
         let endpoints = self
             .discovered
@@ -108,7 +108,10 @@ impl IdentityProviderConnector for OidcConnector {
                 .login_hint
                 .map(|hint| (param::LOGIN_HINT, Cow::Borrowed(hint))),
         );
-        Ok(with_params(endpoints.authorization.clone(), params))
+        Ok(AuthorizationResponse::Redirect(with_params(
+            endpoints.authorization.clone(),
+            params,
+        )))
     }
 
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity> {
@@ -184,7 +187,10 @@ impl IdentityProviderConnector for OidcConnector {
 
     /// The provider's end-session endpoint with the realm's client id, where to come back and
     /// the `state`; `None` without one, or unless the provider logs browsers out.
-    async fn logout_url(&self, logout: &LogoutStart<'_>) -> BrokerResult<Option<Url>> {
+    async fn logout_request(
+        &self,
+        logout: &LogoutStart<'_>,
+    ) -> BrokerResult<Option<AuthorizationResponse>> {
         let config = config(logout.provider)?;
         if config.logout != ProviderLogout::Browser {
             return Ok(None);
@@ -194,7 +200,7 @@ impl IdentityProviderConnector for OidcConnector {
             .endpoints(self.http.as_ref(), config)
             .await?;
         Ok(endpoints.end_session.clone().map(|end_session| {
-            with_params(
+            AuthorizationResponse::Redirect(with_params(
                 end_session,
                 [
                     (param::CLIENT_ID, config.client_id.as_str()),
@@ -204,7 +210,7 @@ impl IdentityProviderConnector for OidcConnector {
                     ),
                     (param::STATE, logout.state),
                 ],
-            )
+            ))
         }))
     }
 

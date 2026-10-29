@@ -1,16 +1,19 @@
-use chrono::Utc;
+use chrono::{TimeDelta, TimeZone, Utc};
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::JwkSet;
+use kc_crypto::{JwkSet, hash_secret};
+use kc_model::duration::days;
 use kc_model::realm::{
     AccessType, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
     SignatureAlgorithm, UpdaterContext,
 };
 use kc_model::vocabulary::client_profile;
 use kc_model::{
-    AuthorizationRequest, Client, ClientAuthentication, ClientId, GrantType, JwksSource,
-    OidcSettings, Realm, RealmId, Tenant, TenantId,
+    AuthorizationRequest, BackchannelLogout, CertificateBinding, CertificateIdentity, Client,
+    ClientAuthentication, ClientCiba, ClientId, ClientSecret, GrantType, JwksSource, OidcRequest,
+    OidcSettings, Realm, RealmId, RequestObjectRequirement, RequestedAcr, ResponseSigning, Role,
+    RoleId, SecretHash, StoredSecret, Tenant, TenantId, Timestamp, WebOrigin, WebOrigins,
 };
-use kc_oidc::client_policy::{PolicyEvent, configured, enforce};
+use kc_oidc::client_policy::{PolicyEvent, Setup, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
 use kc_oidc::{OAuthResult, Reason};
 use kc_storage::Store;
@@ -24,6 +27,8 @@ const CLIENT_ID: &str = "app";
 const PROFILE: &str = "strict";
 const POLICY: &str = "everyone";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+const FRESH_SECRET: &str = "fresh secret";
+const ISSUED_SECRET: &str = "issued secret";
 
 struct Fixture {
     store: MemoryStore,
@@ -77,8 +82,20 @@ impl Fixture {
     }
 
     async fn configured(&self, client: Client, context: UpdaterContext) -> OAuthResult<Client> {
+        self.set_up(
+            client,
+            Setup {
+                context,
+                now: Utc::now(),
+                fresh_secret: &hash_secret(FRESH_SECRET),
+            },
+        )
+        .await
+    }
+
+    async fn set_up(&self, client: Client, setup: Setup<'_>) -> OAuthResult<Client> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
-        let configured = configured(tx.as_ref(), &self.realm, client, context).await;
+        let configured = configured(tx.as_ref(), &self.realm, client, setup).await;
         tx.rollback().await.unwrap();
         configured
     }
@@ -152,7 +169,7 @@ async fn refusing_executors_keep_clients_out() {
         }],
         vec![
             Executor::ConfidentialClient,
-            Executor::SecureRedirectUris {
+            Executor::SecureClientUris {
                 allow_loopback: true,
             },
         ],
@@ -165,7 +182,7 @@ async fn refusing_executors_keep_clients_out() {
 
     let f = Fixture::new().await.with(
         vec![Condition::AnyClient],
-        vec![Executor::SecureRedirectUris {
+        vec![Executor::SecureClientUris {
             allow_loopback: true,
         }],
     );
@@ -195,7 +212,7 @@ async fn requests_are_checked_where_policies_select_them() {
         ],
     );
     let client = f.client(SECURE_REDIRECT);
-    let request = AuthorizationRequest::new(Url::parse(SECURE_REDIRECT).unwrap());
+    let request = AuthorizationRequest::openid_connect(Url::parse(SECURE_REDIRECT).unwrap());
     assert_eq!(
         reason(
             f.enforce(PolicyEvent::Authorize {
@@ -207,10 +224,10 @@ async fn requests_are_checked_where_policies_select_them() {
         ),
         Reason::PolicyViolation(refusal::PKCE)
     );
-    let with_pkce = AuthorizationRequest {
+    let with_pkce = request.with_oidc(|oidc| OidcRequest {
         code_challenge: Some(CHALLENGE.to_owned()),
-        ..request
-    };
+        ..oidc
+    });
     assert_eq!(
         reason(
             f.enforce(PolicyEvent::Authorize {
@@ -248,6 +265,7 @@ async fn token_requests_are_checked_by_grant() {
         client: &client,
         grant,
         dpop,
+        certificate: false,
     };
     assert_eq!(
         reason(f.enforce(token(GrantType::ClientCredentials, false)).await),
@@ -359,4 +377,454 @@ async fn built_in_profiles_apply_by_name() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn holder_of_key_binds_tokens_to_certificates() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::HolderOfKey {
+            auto_configure: true,
+        }],
+    );
+    let configured = f
+        .configured(f.client(SECURE_REDIRECT), UpdaterContext::Administrator)
+        .await
+        .unwrap();
+    assert_eq!(
+        configured.oidc().unwrap().certificate_binding,
+        CertificateBinding::Required
+    );
+    let manual = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::HolderOfKey {
+            auto_configure: false,
+        }],
+    );
+    assert_eq!(
+        reason(
+            manual
+                .configured(
+                    manual.client(SECURE_REDIRECT),
+                    UpdaterContext::Administrator
+                )
+                .await
+        ),
+        Reason::InvalidClientMetadata(refusal::HOLDER_OF_KEY.to_owned())
+    );
+    let token = |grant, certificate| PolicyEvent::Token {
+        client: &configured,
+        grant,
+        dpop: false,
+        certificate,
+    };
+    for grant in [GrantType::AuthorizationCode, GrantType::RefreshToken] {
+        assert_eq!(
+            reason(f.enforce(token(grant, false)).await),
+            Reason::PolicyViolation(refusal::HOLDER_OF_KEY)
+        );
+        assert!(f.enforce(token(grant, true)).await.is_ok());
+    }
+}
+
+#[tokio::test]
+async fn the_mutual_tls_profiles_bind_tokens_to_certificates() {
+    let identity =
+        ClientAuthentication::TlsClientAuth(CertificateIdentity::SanDns("app.example".to_owned()));
+    for profile in [
+        client_profile::FAPI_2_SECURITY,
+        client_profile::FAPI_2_MESSAGE_SIGNING,
+        client_profile::OAUTH_2_1_CONFIDENTIAL,
+    ] {
+        let f = built_in(Fixture::new().await, vec![Condition::AnyClient], profile);
+        let client = f
+            .client(SECURE_REDIRECT)
+            .with_authentication(identity.clone());
+        let configured = f
+            .configured(client, UpdaterContext::Administrator)
+            .await
+            .unwrap_or_else(|err| panic!("{profile}: {err}"));
+        let settings = configured.oidc().unwrap();
+        assert_eq!(
+            settings.certificate_binding,
+            CertificateBinding::Required,
+            "{profile}"
+        );
+        assert!(settings.require_pkce && !settings.require_dpop, "{profile}");
+        assert_eq!(
+            reason(
+                f.enforce(PolicyEvent::Token {
+                    client: &configured,
+                    grant: GrantType::AuthorizationCode,
+                    dpop: false,
+                    certificate: false,
+                })
+                .await
+            ),
+            Reason::PolicyViolation(refusal::HOLDER_OF_KEY),
+            "{profile}"
+        );
+    }
+    let f = built_in(
+        Fixture::new().await,
+        vec![Condition::AnyClient],
+        client_profile::FAPI_2_MESSAGE_SIGNING,
+    );
+    let signing = f
+        .configured(
+            f.client(SECURE_REDIRECT).with_authentication(identity),
+            UpdaterContext::Administrator,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        signing.oidc().unwrap().request_objects.requirement,
+        RequestObjectRequirement::Required
+    );
+}
+
+const PREMIUM: &str = "premium";
+
+#[tokio::test]
+async fn client_roles_select_clients_holding_them() {
+    let f = Fixture::new().await.with(
+        vec![Condition::ClientRoles {
+            roles: [PREMIUM.parse().unwrap()].into(),
+        }],
+        vec![Executor::Dpop {
+            auto_configure: false,
+        }],
+    );
+    let premium = f.client(SECURE_REDIRECT);
+    let plain = Client::new(
+        ClientId::generate(),
+        f.realm.context(),
+        PROFILE.parse().unwrap(),
+    );
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let premium = tx.clients().create(premium).await.unwrap();
+    let plain = tx.clients().create(plain).await.unwrap();
+    tx.roles()
+        .create(Role::client_role(
+            RoleId::generate(),
+            f.realm.context(),
+            premium.id,
+            PREMIUM.parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let token = |client| PolicyEvent::Token {
+        client,
+        grant: GrantType::ClientCredentials,
+        dpop: false,
+        certificate: false,
+    };
+    assert_eq!(
+        reason(f.enforce(token(&premium)).await),
+        Reason::PolicyViolation(refusal::DPOP)
+    );
+    assert!(f.enforce(token(&plain)).await.is_ok());
+}
+
+#[tokio::test]
+async fn pushed_and_signed_responses_are_checked() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![
+            Executor::Pkce {
+                auto_configure: false,
+            },
+            Executor::SignedResponses,
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let request = AuthorizationRequest::openid_connect(Url::parse(SECURE_REDIRECT).unwrap());
+    assert_eq!(
+        reason(
+            f.enforce(PolicyEvent::PushedRequest {
+                client: &client,
+                request: &request,
+            })
+            .await
+        ),
+        Reason::PolicyViolation(refusal::PKCE)
+    );
+    let unsigned = request.with_oidc(|oidc| OidcRequest {
+        code_challenge: Some(CHALLENGE.to_owned()),
+        ..oidc
+    });
+    assert_eq!(
+        reason(
+            f.enforce(PolicyEvent::PushedRequest {
+                client: &client,
+                request: &unsigned,
+            })
+            .await
+        ),
+        Reason::PolicyViolation(refusal::SIGNED_RESPONSES)
+    );
+    let signed = unsigned.clone().with_oidc(|oidc| OidcRequest {
+        response_jwt: Some(ResponseSigning {
+            audience: client.client_id.clone(),
+            algorithm: None,
+        }),
+        ..oidc
+    });
+    assert!(
+        f.enforce(PolicyEvent::Authorize {
+            client: &client,
+            request: &signed,
+            pushed: true,
+        })
+        .await
+        .is_ok()
+    );
+}
+
+const GOLD: &str = "gold";
+const SILVER: &str = "silver";
+const FRONTCHANNEL: &str = "https://app.example/logout";
+
+#[tokio::test]
+async fn acr_conditions_select_requests_asking_for_them() {
+    let f = Fixture::new().await.with(
+        vec![Condition::Acr {
+            values: [GOLD.parse().unwrap()].into(),
+        }],
+        vec![Executor::PushedRequests {
+            auto_configure: false,
+        }],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let asking = |acr: &str| AuthorizationRequest {
+        acr: RequestedAcr::voluntary(vec![acr.parse().unwrap()]),
+        ..AuthorizationRequest::openid_connect(Url::parse(SECURE_REDIRECT).unwrap())
+    };
+    let authorize = |request| PolicyEvent::Authorize {
+        client: &client,
+        request,
+        pushed: false,
+    };
+    let gold = asking(GOLD);
+    let silver = asking(SILVER);
+    assert_eq!(
+        reason(f.enforce(authorize(&gold)).await),
+        Reason::PolicyViolation(refusal::PUSHED)
+    );
+    assert!(f.enforce(authorize(&silver)).await.is_ok());
+}
+
+#[tokio::test]
+async fn secure_logout_refuses_front_channel_logout() {
+    for (allowed, accepted) in [(false, false), (true, true)] {
+        let f = Fixture::new().await.with(
+            vec![Condition::AnyClient],
+            vec![Executor::SecureLogout {
+                allow_frontchannel: allowed,
+            }],
+        );
+        let client = f.client(SECURE_REDIRECT);
+        let with_frontchannel = client.clone().with_oidc(OidcSettings {
+            frontchannel_logout_url: Some(Url::parse(FRONTCHANNEL).unwrap()),
+            ..client.oidc().unwrap().clone()
+        });
+        let outcome = f
+            .configured(with_frontchannel.clone(), UpdaterContext::Administrator)
+            .await;
+        assert_eq!(outcome.is_ok(), accepted);
+        assert!(
+            f.configured(client, UpdaterContext::Administrator)
+                .await
+                .is_ok()
+        );
+        let logout = PolicyEvent::Logout {
+            client: &with_frontchannel,
+            redirect: None,
+        };
+        assert_eq!(f.enforce(logout).await.is_ok(), accepted);
+    }
+}
+
+#[tokio::test]
+async fn secure_client_uris_cover_every_uri_of_the_client() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![
+            Executor::SecureClientUris {
+                allow_loopback: false,
+            },
+            Executor::ConfidentialClient,
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let settings = client.oidc().unwrap().clone();
+    let plain = || Url::parse(PLAIN_REDIRECT).unwrap();
+    let with = |settings: OidcSettings| client.clone().with_oidc(settings);
+    let insecure = [
+        Client {
+            home_url: Some(plain()),
+            ..client.clone()
+        },
+        client
+            .clone()
+            .with_authentication(ClientAuthentication::PrivateKeyJwt(
+                JwksSource::Url(plain()),
+            )),
+        with(OidcSettings {
+            post_logout_redirect_uris: [plain()].into(),
+            ..settings.clone()
+        }),
+        with(OidcSettings {
+            backchannel_logout: Some(BackchannelLogout {
+                url: plain(),
+                session_required: true,
+                revoke_offline_sessions: false,
+            }),
+            ..settings.clone()
+        }),
+        with(OidcSettings {
+            ciba: ClientCiba {
+                delivery_mode: None,
+                notification_endpoint: Some(plain()),
+            },
+            ..settings.clone()
+        }),
+        with(OidcSettings {
+            web_origins: WebOrigins::Listed([WebOrigin::of(&plain()).unwrap()].into()),
+            ..settings.clone()
+        }),
+    ];
+    for client in insecure {
+        assert_eq!(
+            reason(f.configured(client, UpdaterContext::Administrator).await),
+            Reason::InvalidClientMetadata(refusal::CLIENT_URIS.to_owned())
+        );
+    }
+
+    let secure = Url::parse(SECURE_REDIRECT).unwrap();
+    let insecure = plain();
+    let logout = |redirect| PolicyEvent::Logout {
+        client: &client,
+        redirect,
+    };
+    assert_eq!(
+        reason(f.enforce(logout(Some(&insecure))).await),
+        Reason::PolicyViolation(refusal::CLIENT_URIS)
+    );
+    assert!(f.enforce(logout(Some(&secure))).await.is_ok());
+    assert!(f.enforce(logout(None)).await.is_ok());
+}
+
+#[tokio::test]
+async fn secret_rotation_expires_and_renews_secrets() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::SecretRotation {
+            lifespan: days(30),
+            grace_period: days(2),
+            renewal_window: days(10),
+        }],
+    );
+    let start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let day = |n| start + TimeDelta::days(n);
+    let issued = hash_secret(ISSUED_SECRET);
+    let fresh = hash_secret(FRESH_SECRET);
+    let stored = |hash: &SecretHash, expires_at: Option<Timestamp>| StoredSecret {
+        hash: hash.clone(),
+        expires_at,
+    };
+    let secret = |client: &Client| match &client.authentication {
+        ClientAuthentication::ClientSecret(secret) => secret.clone(),
+        _ => panic!("expected secret authentication"),
+    };
+    let set_up = async |client: Client, context, now| {
+        f.set_up(
+            client,
+            Setup {
+                context,
+                now,
+                fresh_secret: &fresh,
+            },
+        )
+        .await
+        .unwrap()
+    };
+    let client = f
+        .client(SECURE_REDIRECT)
+        .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+            stored(&issued, None),
+        )));
+
+    let expiring = set_up(client, UpdaterContext::Administrator, day(0)).await;
+    assert_eq!(
+        secret(&expiring),
+        ClientSecret::new(stored(&issued, Some(day(30))))
+    );
+    let administered = set_up(expiring.clone(), UpdaterContext::Administrator, day(25)).await;
+    assert_eq!(administered, expiring);
+
+    let renewed = set_up(
+        expiring.clone(),
+        UpdaterContext::RegistrationAccessToken,
+        day(25),
+    )
+    .await;
+    assert_eq!(
+        secret(&renewed),
+        ClientSecret {
+            current: stored(&fresh, Some(day(55))),
+            previous: Some(stored(&issued, Some(day(27)))),
+        }
+    );
+    let early = set_up(
+        expiring.clone(),
+        UpdaterContext::RegistrationAccessToken,
+        day(15),
+    )
+    .await;
+    assert_eq!(early, expiring);
+
+    let replaced = set_up(expiring, UpdaterContext::Administrator, day(31)).await;
+    assert_eq!(
+        secret(&replaced),
+        ClientSecret::new(stored(&fresh, Some(day(61))))
+    );
+
+    let public = f.client(SECURE_REDIRECT);
+    assert_eq!(
+        set_up(public.clone(), UpdaterContext::Administrator, day(0)).await,
+        public
+    );
+}
+
+#[tokio::test]
+async fn revocations_prove_their_binding_but_stay_open_to_every_client() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![
+            Executor::HolderOfKey {
+                auto_configure: false,
+            },
+            Executor::ConfidentialClient,
+            Executor::SecureLogout {
+                allow_frontchannel: false,
+            },
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let public = client.clone().with_oidc(OidcSettings {
+        frontchannel_logout_url: Some(Url::parse(FRONTCHANNEL).unwrap()),
+        ..client.oidc().unwrap().clone()
+    });
+    let revocation = |certificate| PolicyEvent::Revocation {
+        client: &public,
+        dpop: false,
+        certificate,
+    };
+    assert_eq!(
+        reason(f.enforce(revocation(false)).await),
+        Reason::PolicyViolation(refusal::HOLDER_OF_KEY)
+    );
+    assert!(f.enforce(revocation(true)).await.is_ok());
 }

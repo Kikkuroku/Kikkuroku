@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_core::user_profile::ValidatorRegistry;
+use kc_crypto::x509::Certificate;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId, Realm,
     Requirement, ScopeName, StepAction, StringMap, Timestamp, User, UserSession,
@@ -28,6 +29,9 @@ pub struct LoginRequest {
     pub sso: Option<UserSession>,
     /// The realm's issuer; WebAuthn takes the origin and the default relying party id from it.
     pub issuer: Url,
+    /// The browser's TLS client certificate, from a trusted proxy and, when the server trusts
+    /// authorities, chaining to one of them.
+    pub client_certificate: Option<Certificate>,
 }
 
 /// What a step works with.

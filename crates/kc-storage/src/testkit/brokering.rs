@@ -1,10 +1,14 @@
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use kc_model::{
-    AdminRoleMapping, Alias, FederatedIdentity, IdentityProvider, IdentityProviderLink,
-    IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping,
-    MembershipType, OrganizationDomain, Secret, UserId,
+    AdminRoleMapping, Alias, FederatedIdentity, IdentityProvider, IdentityProviderConfig,
+    IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute,
+    IdpMapping, MembershipType, NameIdFormat, OrganizationDomain, ProviderSignatures, SamlBinding,
+    SamlPrincipal, SamlProviderConfig, SamlService, Secret, SignedRequests, UserId,
+    X509Certificate,
 };
+use url::Url;
 
 use super::{Fixture, assert_kind, parse};
 use crate::{ErrorKind, Page, Store};
@@ -30,6 +34,38 @@ pub async fn identity_providers_and_federated_identities(store: &dyn Store) {
         Some(google.clone())
     );
     providers.create(f.provider("github")).await.unwrap();
+    let saml = providers
+        .create(IdentityProvider {
+            config: IdentityProviderConfig::Saml(Box::new(SamlProviderConfig {
+                entity_id: "https://idp.example/saml".to_owned(),
+                single_sign_on: SamlService {
+                    url: Url::parse("https://idp.example/sso").unwrap(),
+                    binding: SamlBinding::HttpPost,
+                },
+                single_logout: Some(SamlService {
+                    url: Url::parse("https://idp.example/slo").unwrap(),
+                    binding: SamlBinding::HttpRedirect,
+                }),
+                certificates: vec![X509Certificate::new("MIIB")],
+                signatures: ProviderSignatures::ResponseAndAssertion,
+                requests: SignedRequests::Signed { algorithm: None },
+                encrypted_assertions: true,
+                name_id: Some(NameIdFormat::Persistent),
+                principal: SamlPrincipal::Attribute {
+                    name: "uid".to_owned(),
+                },
+                force_authn: true,
+                clock_skew: Duration::from_secs(30),
+            })),
+            ..f.provider("saml")
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        providers.get(f.realm, saml.id).await.unwrap(),
+        Some(saml.clone())
+    );
+    assert!(providers.delete(f.realm, saml.id).await.unwrap());
     assert_kind(
         providers.create(f.provider("google")).await,
         ErrorKind::Duplicate,

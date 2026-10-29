@@ -7,13 +7,15 @@ use std::fmt;
 use std::net::IpAddr;
 
 use kc_core::{redeem, service_account};
+use kc_crypto::x509::DistinguishedName;
 use kc_crypto::{generate_secret, verify_secret};
-use kc_model::realm::{RegistrationPolicy, UpdaterContext};
+use kc_model::realm::{CibaDeliveryMode, RegistrationPolicy, UpdaterContext};
 use kc_model::{
-    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier,
-    ClientRegistration, ClientScope, ClientScopeId, ClientSecret, GrantType, InitialAccessToken,
-    JwksSource, OidcSettings, REDACTED, Realm, RealmScoped, RegistrationAccessToken,
-    RegistrationAuth, ScopeBinding, Secret, StoredSecret, Timestamp, UserId,
+    BackchannelLogout, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
+    ClientCiba, ClientId, ClientIdentifier, ClientRegistration, ClientScope, ClientScopeId,
+    ClientSecret, GrantType, InitialAccessToken, JwksSource, OidcSettings, REDACTED, Realm,
+    RealmScoped, RegistrationAccessToken, RegistrationAuth, ScopeBinding, Secret, SecretHash,
+    StoredSecret, Timestamp, UserId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -22,10 +24,13 @@ use url::Url;
 
 use self::policy::{Action, PolicyRequest};
 pub use self::policy::{HostResolver, NoHostResolution};
-use crate::client_policy;
+use crate::client_policy::{self, Setup};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::vocabulary::{metadata, registration as refusal};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
+
+/// `client_secret_expires_at` of a secret that does not expire (RFC 7591 section 3.2.1).
+const NEVER_EXPIRES: i64 = 0;
 
 /// Client metadata a client registers with (RFC 7591 section 2, OpenID Connect Dynamic Client
 /// Registration 1.0 section 2). Unknown members are ignored.
@@ -50,6 +55,17 @@ pub struct ClientMetadata {
     pub frontchannel_logout_uri: Option<String>,
     pub backchannel_logout_uri: Option<String>,
     pub require_pushed_authorization_requests: bool,
+    /// `poll` or `ping` (CIBA section 4); the realm's mode when absent.
+    pub backchannel_token_delivery_mode: Option<String>,
+    pub backchannel_client_notification_endpoint: Option<String>,
+    /// How a `tls_client_auth` certificate names the client: exactly one of these.
+    pub tls_client_auth_subject_dn: Option<String>,
+    pub tls_client_auth_san_dns: Option<String>,
+    pub tls_client_auth_san_uri: Option<String>,
+    pub tls_client_auth_san_ip: Option<String>,
+    pub tls_client_auth_san_email: Option<String>,
+    /// Tokens are bound to the TLS client certificate (RFC 8705 section 3.4).
+    pub tls_client_certificate_bound_access_tokens: bool,
 }
 
 /// What the server registered for a client (RFC 7591 section 3.2.1, RFC 7592 section 3), with
@@ -60,7 +76,7 @@ pub struct ClientInformation {
     /// Only when a secret was issued by this request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_secret: Option<String>,
-    /// `0` with a secret: it does not expire.
+    /// With a secret: when it expires, in seconds since the epoch; `0`: it does not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_secret_expires_at: Option<i64>,
     pub registration_access_token: String,
@@ -86,6 +102,21 @@ pub struct ClientInformation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backchannel_logout_uri: Option<String>,
     pub require_pushed_authorization_requests: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backchannel_token_delivery_mode: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backchannel_client_notification_endpoint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_subject_dn: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_dns: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_uri: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_ip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_client_auth_san_email: Option<String>,
+    pub tls_client_certificate_bound_access_tokens: bool,
 }
 
 impl fmt::Debug for ClientInformation {
@@ -160,7 +191,8 @@ impl Registrar<'_> {
             |client, (scope, binding)| client.with_scope(*scope, *binding),
         );
         let scopes = self.tx.client_scopes().list(self.realm.context()).await?;
-        let (client, secret) = metadata.applied(base, &scopes)?;
+        let (secret, fresh_secret) = generate_secret()?;
+        let client = metadata.applied(base, &scopes, &fresh_secret)?;
         let policies = self.realm.client_registration.of(auth);
         policy::check(policies, &self.request(Action::Register(&client))).await?;
         let context = match auth {
@@ -171,15 +203,22 @@ impl Registrar<'_> {
             self.tx,
             self.realm,
             policy::registered(policies, client),
-            context,
+            Setup {
+                context,
+                now,
+                fresh_secret: &fresh_secret,
+            },
         )
         .await?;
         let (client, token) = with_new_token(client, auth)?;
         let client = self.tx.clients().create(client).await?;
         ensure_service_account(self.tx, self.realm, &client, now).await?;
         Ok(Registered {
+            secret: client
+                .authentication
+                .uses_secret(&fresh_secret)
+                .then_some(secret),
             client,
-            secret,
             token,
         })
     }
@@ -216,8 +255,8 @@ impl Registrar<'_> {
     }
 
     /// `registered` with `metadata` in place of its registered metadata and a new registration
-    /// access token; a client that now authenticates with a secret it did not have gets a new
-    /// one.
+    /// access token; a client that now authenticates with a secret it did not have, or whose
+    /// secret the realm's policies renew, gets a new one.
     pub async fn update(
         &self,
         registered: Registered,
@@ -231,7 +270,8 @@ impl Registrar<'_> {
             );
         }
         let scopes = self.tx.client_scopes().list(self.realm.context()).await?;
-        let (after, secret) = metadata.applied(before.clone(), &scopes)?;
+        let (secret, fresh_secret) = generate_secret()?;
+        let after = metadata.applied(before.clone(), &scopes, &fresh_secret)?;
         let action = Action::Update {
             before: &before,
             after: &after,
@@ -241,7 +281,11 @@ impl Registrar<'_> {
             self.tx,
             self.realm,
             after,
-            UpdaterContext::RegistrationAccessToken,
+            Setup {
+                context: UpdaterContext::RegistrationAccessToken,
+                now,
+                fresh_secret: &fresh_secret,
+            },
         )
         .await?;
         let auth = registration_auth(&before);
@@ -249,8 +293,11 @@ impl Registrar<'_> {
         let client = self.tx.clients().update(client).await?;
         ensure_service_account(self.tx, self.realm, &client, now).await?;
         Ok(Registered {
+            secret: client
+                .authentication
+                .uses_secret(&fresh_secret)
+                .then_some(secret),
             client,
-            secret,
             token,
         })
     }
@@ -319,21 +366,31 @@ impl ClientInformation {
             .filter_map(|id| names.get(&id).copied())
             .collect();
         let (jwks_uri, jwks) = match &client.authentication {
-            ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url)) => {
+            ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url))
+            | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Url(url)) => {
                 (Some(url.to_string()), None)
             }
-            ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(document)) => {
+            ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(document))
+            | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Inline(document)) => {
                 (None, serde_json::from_str(document).ok())
             }
-            ClientAuthentication::None | ClientAuthentication::ClientSecret(_) => (None, None),
+            ClientAuthentication::None
+            | ClientAuthentication::ClientSecret(_)
+            | ClientAuthentication::TlsClientAuth(_) => (None, None),
         };
+        let identity = match &client.authentication {
+            ClientAuthentication::TlsClientAuth(identity) => Some(identity),
+            _ => None,
+        };
+        let identity_value =
+            |pick: fn(&CertificateIdentity) -> Option<String>| identity.and_then(pick);
         Self {
             client_id: client.client_id.to_string(),
             client_secret: registered
                 .secret
                 .as_ref()
                 .map(|secret| secret.expose().to_owned()),
-            client_secret_expires_at: registered.secret.as_ref().map(|_| 0),
+            client_secret_expires_at: registered.secret.as_ref().map(|_| secret_expiry(client)),
             registration_access_token: registered.token.to_string(),
             registration_client_uri,
             redirect_uris: oidc.redirect_uris.iter().map(Url::to_string).collect(),
@@ -364,18 +421,56 @@ impl ClientInformation {
                 .as_ref()
                 .map(|logout| logout.url.to_string()),
             require_pushed_authorization_requests: oidc.require_par,
+            backchannel_token_delivery_mode: oidc.ciba.delivery_mode.map(delivery_mode_name),
+            backchannel_client_notification_endpoint: oidc
+                .ciba
+                .notification_endpoint
+                .as_ref()
+                .map(Url::to_string),
+            tls_client_auth_subject_dn: identity_value(|identity| match identity {
+                CertificateIdentity::SubjectDn(subject) => Some(subject.clone()),
+                _ => None,
+            }),
+            tls_client_auth_san_dns: identity_value(|identity| match identity {
+                CertificateIdentity::SanDns(name) => Some(name.clone()),
+                _ => None,
+            }),
+            tls_client_auth_san_uri: identity_value(|identity| match identity {
+                CertificateIdentity::SanUri(uri) => Some(uri.to_string()),
+                _ => None,
+            }),
+            tls_client_auth_san_ip: identity_value(|identity| match identity {
+                CertificateIdentity::SanIp(address) => Some(address.to_string()),
+                _ => None,
+            }),
+            tls_client_auth_san_email: identity_value(|identity| match identity {
+                CertificateIdentity::SanEmail(email) => Some(email.clone()),
+                _ => None,
+            }),
+            tls_client_certificate_bound_access_tokens: oidc.certificate_binding
+                == CertificateBinding::Required,
         }
     }
 }
 
+const DELIVERY_MODES: [CibaDeliveryMode; 2] = [CibaDeliveryMode::Poll, CibaDeliveryMode::Ping];
+
+fn delivery_mode_name(mode: CibaDeliveryMode) -> &'static str {
+    match mode {
+        CibaDeliveryMode::Poll => metadata::BACKCHANNEL_DELIVERY_POLL,
+        CibaDeliveryMode::Ping => metadata::BACKCHANNEL_DELIVERY_PING,
+    }
+}
+
 impl ClientMetadata {
-    /// `base` with this metadata, and the secret issued when it now authenticates with one it
-    /// did not have.
+    /// `base` with this metadata; a client that now authenticates with a secret it did not
+    /// have gets `fresh_secret`.
     fn applied(
         self,
         base: Client,
         scopes: &[ClientScope],
-    ) -> OAuthResult<(Client, Option<Secret>)> {
+        fresh_secret: &SecretHash,
+    ) -> OAuthResult<Client> {
         let grant_types = self.grant_types()?;
         self.check_response_types(&grant_types)?;
         let redirect_uris = urls(&self.redirect_uris, Reason::InvalidRedirectUri)?;
@@ -384,7 +479,7 @@ impl ClientMetadata {
         {
             return Err(Reason::InvalidRedirectUri(refusal::REDIRECT_URIS.to_owned()).into());
         }
-        let (authentication, secret) = self.authentication(&base.authentication)?;
+        let authentication = self.authentication(&base.authentication, fresh_secret)?;
         let client_scopes = self.client_scopes(&base, scopes)?;
         let base_oidc = base.oidc().cloned().unwrap_or_default();
         let oidc = OidcSettings {
@@ -403,6 +498,17 @@ impl ClientMetadata {
                 }
             }),
             require_par: self.require_pushed_authorization_requests,
+            ciba: ClientCiba {
+                delivery_mode: self.delivery_mode()?,
+                notification_endpoint: url(self
+                    .backchannel_client_notification_endpoint
+                    .as_deref())?,
+            },
+            certificate_binding: if self.tls_client_certificate_bound_access_tokens {
+                CertificateBinding::Required
+            } else {
+                CertificateBinding::Disabled
+            },
             ..base_oidc
         };
         let client = Client {
@@ -415,7 +521,24 @@ impl ClientMetadata {
         client
             .validate()
             .map_err(|err| Reason::InvalidClientMetadata(err.to_string()))?;
-        Ok((client, secret))
+        Ok(client)
+    }
+
+    fn delivery_mode(&self) -> OAuthResult<Option<CibaDeliveryMode>> {
+        self.backchannel_token_delivery_mode
+            .as_deref()
+            .map(|name| {
+                DELIVERY_MODES
+                    .into_iter()
+                    .find(|mode| delivery_mode_name(*mode) == name)
+                    .ok_or_else(|| {
+                        Reason::InvalidClientMetadata(
+                            [refusal::UNSUPPORTED_DELIVERY_MODE, name].concat(),
+                        )
+                        .into()
+                    })
+            })
+            .transpose()
     }
 
     fn grant_types(&self) -> OAuthResult<BTreeSet<GrantType>> {
@@ -458,50 +581,101 @@ impl ClientMetadata {
         }
     }
 
-    /// The client authentication the metadata asks for; an existing secret stays.
+    /// The client authentication the metadata asks for; an existing secret stays, a client
+    /// switching to secrets gets `fresh_secret`.
     fn authentication(
         &self,
         current: &ClientAuthentication,
-    ) -> OAuthResult<(ClientAuthentication, Option<Secret>)> {
+        fresh_secret: &SecretHash,
+    ) -> OAuthResult<ClientAuthentication> {
         match self
             .token_endpoint_auth_method
             .as_deref()
             .unwrap_or(metadata::AUTH_METHOD_CLIENT_SECRET_BASIC)
         {
-            metadata::AUTH_METHOD_NONE => Ok((ClientAuthentication::None, None)),
+            metadata::AUTH_METHOD_NONE => Ok(ClientAuthentication::None),
             metadata::AUTH_METHOD_CLIENT_SECRET_BASIC
-            | metadata::AUTH_METHOD_CLIENT_SECRET_POST => match current {
-                ClientAuthentication::ClientSecret(_) => Ok((current.clone(), None)),
-                ClientAuthentication::None | ClientAuthentication::PrivateKeyJwt(_) => {
-                    let (secret, hash) = generate_secret()?;
-                    let stored = ClientSecret::new(StoredSecret {
-                        hash,
-                        expires_at: None,
-                    });
-                    Ok((ClientAuthentication::ClientSecret(stored), Some(secret)))
+            | metadata::AUTH_METHOD_CLIENT_SECRET_POST => {
+                if let ClientAuthentication::ClientSecret(_) = current {
+                    Ok(current.clone())
+                } else {
+                    Ok(ClientAuthentication::ClientSecret(ClientSecret::new(
+                        StoredSecret {
+                            hash: fresh_secret.clone(),
+                            expires_at: None,
+                        },
+                    )))
                 }
-            },
-            metadata::AUTH_METHOD_PRIVATE_KEY_JWT => {
-                let source = match (&self.jwks_uri, &self.jwks) {
-                    (Some(uri), _) => JwksSource::Url(Url::parse(uri).map_err(|_| {
-                        Reason::InvalidClientMetadata(refusal::JWKS_URI.to_owned())
-                    })?),
-                    (None, Some(Value::Object(document))) => {
-                        JwksSource::Inline(Value::Object(document.clone()).to_string())
-                    }
-                    (None, _) => {
-                        return Err(Reason::InvalidClientMetadata(
-                            refusal::KEYS_REQUIRED.to_owned(),
-                        )
-                        .into());
-                    }
-                };
-                Ok((ClientAuthentication::PrivateKeyJwt(source), None))
             }
+            metadata::AUTH_METHOD_PRIVATE_KEY_JWT => {
+                Ok(ClientAuthentication::PrivateKeyJwt(self.keys()?))
+            }
+            metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH => {
+                Ok(ClientAuthentication::SelfSignedTlsClientAuth(self.keys()?))
+            }
+            metadata::AUTH_METHOD_TLS_CLIENT_AUTH => Ok(ClientAuthentication::TlsClientAuth(
+                self.certificate_identity()?,
+            )),
             other => Err(Reason::InvalidClientMetadata(
                 [refusal::UNSUPPORTED_AUTH_METHOD, other].concat(),
             )
             .into()),
+        }
+    }
+
+    /// The client's keys from `jwks_uri` or `jwks`.
+    fn keys(&self) -> OAuthResult<JwksSource> {
+        match (&self.jwks_uri, &self.jwks) {
+            (Some(uri), _) => Url::parse(uri)
+                .map(JwksSource::Url)
+                .map_err(|_| Reason::InvalidClientMetadata(refusal::JWKS_URI.to_owned()).into()),
+            (None, Some(Value::Object(document))) => Ok(JwksSource::Inline(
+                Value::Object(document.clone()).to_string(),
+            )),
+            (None, _) => {
+                Err(Reason::InvalidClientMetadata(refusal::KEYS_REQUIRED.to_owned()).into())
+            }
+        }
+    }
+
+    /// The one way the client's `tls_client_auth` certificate names it.
+    fn certificate_identity(&self) -> OAuthResult<CertificateIdentity> {
+        let invalid = || {
+            OAuthError::from(Reason::InvalidClientMetadata(
+                refusal::TLS_IDENTITY.to_owned(),
+            ))
+        };
+        let named: Vec<OAuthResult<CertificateIdentity>> = [
+            self.tls_client_auth_subject_dn.as_ref().map(|subject| {
+                subject
+                    .parse::<DistinguishedName>()
+                    .map(|_| CertificateIdentity::SubjectDn(subject.clone()))
+                    .map_err(|_| invalid())
+            }),
+            self.tls_client_auth_san_dns
+                .as_ref()
+                .map(|name| Ok(CertificateIdentity::SanDns(name.clone()))),
+            self.tls_client_auth_san_uri.as_ref().map(|uri| {
+                Url::parse(uri)
+                    .map(CertificateIdentity::SanUri)
+                    .map_err(|_| invalid())
+            }),
+            self.tls_client_auth_san_ip.as_ref().map(|address| {
+                address
+                    .parse()
+                    .map(CertificateIdentity::SanIp)
+                    .map_err(|_| invalid())
+            }),
+            self.tls_client_auth_san_email
+                .as_ref()
+                .map(|email| Ok(CertificateIdentity::SanEmail(email.clone()))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        match named.as_slice() {
+            [_] => named.into_iter().next().unwrap_or_else(|| Err(invalid())),
+            _ => Err(invalid()),
         }
     }
 
@@ -549,7 +723,20 @@ const fn auth_method(authentication: &ClientAuthentication) -> &'static str {
         ClientAuthentication::None => metadata::AUTH_METHOD_NONE,
         ClientAuthentication::ClientSecret(_) => metadata::AUTH_METHOD_CLIENT_SECRET_BASIC,
         ClientAuthentication::PrivateKeyJwt(_) => metadata::AUTH_METHOD_PRIVATE_KEY_JWT,
+        ClientAuthentication::TlsClientAuth(_) => metadata::AUTH_METHOD_TLS_CLIENT_AUTH,
+        ClientAuthentication::SelfSignedTlsClientAuth(_) => {
+            metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH
+        }
     }
+}
+
+/// `client_secret_expires_at` of the client's current secret.
+fn secret_expiry(client: &Client) -> i64 {
+    client
+        .authentication
+        .current_secret()
+        .and_then(|secret| secret.expires_at)
+        .map_or(NEVER_EXPIRES, |expires_at| expires_at.timestamp())
 }
 
 fn with_new_token(

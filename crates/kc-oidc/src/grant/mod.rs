@@ -1,4 +1,5 @@
 mod authorization_code;
+pub mod ciba;
 mod client_credentials;
 mod device;
 pub(crate) mod pipeline;
@@ -15,21 +16,26 @@ use kc_model::{Client, GrantType, Realm};
 use kc_storage::TenantTransaction;
 
 pub use self::authorization_code::{AuthorizationCode, AuthorizationCodeGrant};
+pub use self::ciba::CibaGrant;
 pub use self::client_credentials::ClientCredentialsGrant;
 pub use self::device::{
     DeviceAuthorization, DeviceCodeGrant, DeviceStatus, PendingDevice, authorize_device,
     decide_device, pending_device,
 };
+pub use self::pipeline::{load_subject, mappers};
 pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
 pub use self::token_exchange::TokenExchangeGrant;
+use crate::binding::Confirmation;
 use crate::claims::MapperRegistry;
 use crate::client_policy::{PolicyEvent, enforce};
-use crate::dpop::Confirmation;
+use crate::dpop::DpopKey;
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuer, TokenResponse};
 use crate::params::Params;
 use crate::vocabulary::{dpop, param};
+use kc_crypto::x509::CertificateThumbprint;
+use kc_model::CertificateBinding;
 
 /// What every grant works with: the tenant transaction, the realm, the authenticated client.
 #[derive(Clone, Copy)]
@@ -40,7 +46,43 @@ pub struct GrantContext<'a> {
     pub issuer: Issuer<'a>,
     pub registry: &'a MapperRegistry,
     /// The DPoP key the request proved possession of.
-    pub dpop: Option<&'a Confirmation>,
+    pub dpop: Option<&'a DpopKey>,
+    /// The thumbprint of the request's TLS client certificate.
+    pub certificate: Option<&'a CertificateThumbprint>,
+}
+
+impl GrantContext<'_> {
+    /// What the request's tokens are bound to: the DPoP key it proved, and its TLS client
+    /// certificate when the client asks for certificate-bound tokens.
+    pub fn confirmation(&self) -> Option<Confirmation> {
+        let certificate = self.certificate.filter(|_| {
+            self.client.oidc().is_some_and(|settings| {
+                settings.certificate_binding == CertificateBinding::Required
+            })
+        });
+        Confirmation::of(self.dpop, certificate)
+    }
+
+    /// The client policy event of the client giving up a token bound to `bound`.
+    pub(crate) fn revocation(&self, bound: Option<&Confirmation>) -> PolicyEvent<'_> {
+        PolicyEvent::Revocation {
+            client: self.client,
+            dpop: self.dpop.is_some() && bound.is_none_or(|bound| bound.key_held_by(self.dpop)),
+            certificate: self.certificate.is_some()
+                && bound.is_none_or(|bound| bound.certificate_held_by(self.certificate)),
+        }
+    }
+
+    /// Refuses the request unless it holds what `bound` binds to.
+    pub(crate) fn holds(&self, bound: &Confirmation) -> OAuthResult<()> {
+        if !bound.key_held_by(self.dpop) {
+            Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into())
+        } else if !bound.certificate_held_by(self.certificate) {
+            Err(Reason::CertificateBindingMismatch.into())
+        } else {
+            Ok(())
+        }
+    }
 }
 
 impl fmt::Debug for GrantContext<'_> {
@@ -68,7 +110,8 @@ pub struct TokenEndpoint {
 }
 
 impl TokenEndpoint {
-    /// Authorization code, refresh token and client credentials.
+    /// Authorization code, refresh token, client credentials, token exchange, device code and
+    /// CIBA.
     pub fn standard() -> Self {
         Self::default()
             .with_grant(Arc::new(AuthorizationCodeGrant))
@@ -76,6 +119,7 @@ impl TokenEndpoint {
             .with_grant(Arc::new(ClientCredentialsGrant))
             .with_grant(Arc::new(TokenExchangeGrant))
             .with_grant(Arc::new(DeviceCodeGrant))
+            .with_grant(Arc::new(CibaGrant))
     }
 
     #[must_use]
@@ -115,10 +159,18 @@ impl TokenEndpoint {
         if dpop_required && ctx.dpop.is_none() {
             return Err(Reason::InvalidDpopProof(dpop::MISSING).into());
         }
+        let certificate_required = ctx
+            .client
+            .oidc()
+            .is_some_and(|settings| settings.certificate_binding == CertificateBinding::Required);
+        if certificate_required && ctx.certificate.is_none() {
+            return Err(Reason::CertificateBindingMismatch.into());
+        }
         let event = PolicyEvent::Token {
             client: ctx.client,
             grant: grant.grant_type(),
             dpop: ctx.dpop.is_some(),
+            certificate: ctx.certificate.is_some(),
         };
         enforce(ctx.tx, ctx.realm, event).await?;
         grant.exchange(ctx, params).await

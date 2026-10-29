@@ -35,9 +35,9 @@ pub enum OAuthErrorKind {
     /// The requested audience or resource is unknown, malformed or not allowed (RFC 8693
     /// section 2.2.2, RFC 8707 section 2).
     InvalidTarget,
-    /// The device grant is not approved yet (RFC 8628 section 3.5).
+    /// The user has not decided yet (RFC 8628 section 3.5, CIBA section 11).
     AuthorizationPending,
-    /// The device polls faster than its interval allows (RFC 8628 section 3.5).
+    /// The client polls faster than the interval allows (RFC 8628 section 3.5, CIBA section 11).
     SlowDown,
     ExpiredToken,
     /// The bearer token is invalid (RFC 6750).
@@ -54,6 +54,11 @@ pub enum OAuthErrorKind {
     InvalidDpopProof,
     /// The request object is invalid (RFC 9101 section 6.3).
     InvalidRequestObject,
+    /// No user matches the hint of a backchannel authentication request (CIBA section 13).
+    UnknownUserId,
+    /// The binding message is too long or holds characters outside the allowed set (CIBA
+    /// section 13).
+    InvalidBindingMessage,
 }
 
 impl OAuthErrorKind {
@@ -93,6 +98,8 @@ impl OAuthErrorKind {
             Self::InvalidRedirectUri => "invalid_redirect_uri",
             Self::InvalidDpopProof => "invalid_dpop_proof",
             Self::InvalidRequestObject => "invalid_request_object",
+            Self::UnknownUserId => "unknown_user_id",
+            Self::InvalidBindingMessage => "invalid_binding_message",
         }
     }
 }

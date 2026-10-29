@@ -9,7 +9,7 @@ use crate::error::{OAuthResult, Reason};
 use crate::vocabulary::param;
 
 /// Parameters whose values `Debug` shows.
-const SHOWN: [&str; 24] = [
+const SHOWN: [&str; 26] = [
     param::GRANT_TYPE,
     param::SCOPE,
     param::CLIENT_ID,
@@ -34,6 +34,8 @@ const SHOWN: [&str; 24] = [
     param::IDP_HINT,
     param::ACTION,
     param::LOCALE,
+    param::BINDING_MESSAGE,
+    param::REQUESTED_EXPIRY,
 ];
 
 /// Parameters a request may repeat (RFC 8693 section 2.1, RFC 8707 section 2).

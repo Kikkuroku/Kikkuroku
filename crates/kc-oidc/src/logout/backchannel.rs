@@ -33,7 +33,7 @@ impl BackchannelNotifier for NoBackchannel {
     }
 }
 
-/// How a client took a logout token.
+/// How a client took a back-channel notification: a logout token or a CIBA ping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackchannelOutcome {
     /// The client answered 200 or 204.

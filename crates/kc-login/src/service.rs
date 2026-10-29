@@ -2,6 +2,8 @@ use std::fmt;
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use kc_crypto::x509::Certificate;
+
 use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_authn::level::{Achievement, CredentialLevels, FlowLevels, SsoDecision, Standing};
@@ -20,13 +22,13 @@ use kc_model::vocabulary::attribute;
 use kc_model::{
     AcrValue, Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
-    ClientScope, EventId, EventKind, Locale, LoginEvent, OrganizationId, Prompt, REDACTED, Realm,
-    Secret, SecretHash, StepStatus, StringMap, Timestamp, User, UserAgent, UserId, UserSession,
-    UserSessionId,
+    ClientScope, EventId, EventKind, Locale, LoginEvent, OidcRequest, OrganizationId, Prompt,
+    ProtocolRequest, REDACTED, Realm, Secret, SecretHash, StepStatus, StringMap, Timestamp, User,
+    UserAgent, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, RequestObjectContext, Responder,
-    ResponseTarget, complete, establish_session, resolve, validate, with_id_token_hint,
+    ResponseTarget, complete, establish_session, resolve, sign_in, validate, with_id_token_hint,
 };
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::client_policy::{PolicyEvent, enforce};
@@ -34,7 +36,10 @@ use kc_oidc::grant::{decide_device, pending_device};
 use kc_oidc::logout::{LoggedOut, log_out_session};
 use kc_oidc::organization::OrganizationScope;
 use kc_oidc::vocabulary::param;
-use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, OAuthResult, Params, Reason, ScopeRequest};
+use kc_oidc::{
+    GrantedScopes, Issuer, MapperRegistry, OAuthError, OAuthResult, Params, Reason, ScopeRequest,
+};
+use kc_saml::Received;
 use kc_storage::TenantTransaction;
 use url::Url;
 
@@ -48,6 +53,7 @@ use crate::identity::{SsoSecret, sso_session};
 use crate::logout;
 use crate::mail::{Mail, Outgoing};
 use crate::restart::{restart_cookie, restart_params};
+use crate::saml;
 use crate::step::{FormToken, Freshness, Posted, Step};
 use crate::vocabulary::{BINDING_BYTES, event_detail, event_error, field as login_field, note};
 
@@ -67,6 +73,8 @@ pub struct Browser<'a> {
     pub restart: Option<&'a str>,
     /// The locale the user picked on this request (`kc_locale`), one the realm supports.
     pub locale: Option<&'a Locale>,
+    /// The browser's TLS client certificate, checked by the server's trust anchors if any.
+    pub client_certificate: Option<&'a Certificate>,
 }
 
 impl<'a> Browser<'a> {
@@ -76,6 +84,33 @@ impl<'a> Browser<'a> {
             issuer: self.issuer,
             realm: self.realm,
         }
+    }
+}
+
+/// The refusal of `request` that a client policy did not allow.
+fn policy_refusal(request: &AuthorizationRequest, error: OAuthError) -> AuthorizeError {
+    match request.oidc() {
+        Some(oidc) => AuthorizeError::Redirect {
+            target: Box::new(ResponseTarget::of(oidc)),
+            error,
+        },
+        None => AuthorizeError::Show(error),
+    }
+}
+
+/// The client's answer to `request` refusing it for `reason`: the OpenID Connect error
+/// response, or the SAML failure response.
+pub(crate) fn refusal_of(
+    browser: Browser<'_>,
+    client: &Client,
+    request: &AuthorizationRequest,
+    reason: Reason,
+) -> Outcome {
+    match &request.protocol {
+        ProtocolRequest::OpenIdConnect(oidc) => {
+            responded(ResponseTarget::of(oidc).error(&browser.responder(), &reason.into()))
+        }
+        ProtocolRequest::Saml(saml) => saml::refusal(browser, client, saml, &reason),
     }
 }
 
@@ -139,7 +174,8 @@ pub enum Outcome {
         step: Step,
         token: FormToken,
     },
-    /// Send the authorization response to the client.
+    /// Send the browser on: the client's authorization response, or a form to an identity
+    /// provider.
     Respond(AuthorizationResponse),
     /// The request cannot go on.
     Error(Message),
@@ -219,6 +255,11 @@ impl Login {
     /// The request cannot go on; nothing else happens.
     pub fn error(message: Message) -> Self {
         Self::shown(Outcome::Error(message))
+    }
+
+    /// A page sending the browser on with `response`.
+    pub fn sending(response: AuthorizationResponse) -> Self {
+        Self::shown(Outcome::Respond(response))
     }
 
     pub(crate) fn shown(outcome: Outcome) -> Self {
@@ -579,6 +620,38 @@ impl LoginService {
         resolve(browser.tx, browser.realm, client, params, &objects).await
     }
 
+    /// Starts a login for the SAML authentication request `received` carries to the realm's
+    /// SAML `endpoint`; an error page when it is refused.
+    pub async fn authorize_saml(
+        &self,
+        browser: Browser<'_>,
+        received: &Received,
+        endpoint: &str,
+    ) -> LoginResult<Login> {
+        match saml::requested(browser, received, endpoint).await? {
+            Ok((client, request)) => {
+                Box::pin(self.begin(browser, client, request, None, None)).await
+            }
+            Err(message) => Ok(Login::error(message)),
+        }
+    }
+
+    /// Starts an IdP-initiated login of the SAML provider whose such logins go by `name`, with
+    /// `relay_state` for the provider; an error page without such a provider.
+    pub async fn authorize_unsolicited(
+        &self,
+        browser: Browser<'_>,
+        name: &Alias,
+        relay_state: Option<String>,
+    ) -> LoginResult<Login> {
+        match saml::unsolicited_request(browser, name, relay_state).await? {
+            Some((client, request)) => {
+                Box::pin(self.begin(browser, client, request, None, None)).await
+            }
+            None => Ok(Login::error(Message::InvalidRequest)),
+        }
+    }
+
     /// Starts a login for the authorization request in `params`.
     pub async fn authorize(&self, browser: Browser<'_>, params: &Params) -> LoginResult<Login> {
         Box::pin(self.start(browser, params)).await
@@ -619,19 +692,38 @@ impl LoginService {
             pushed,
         };
         if let Err(error) = enforce(browser.tx, browser.realm, event).await {
-            let target = Box::new(ResponseTarget::of(&request));
-            return Ok(refused(browser, AuthorizeError::Redirect { target, error }));
+            return Ok(refused(browser, policy_refusal(&request, error)));
         }
+        let restart = restart_cookie(
+            &browser.issuer,
+            &params,
+            TimeDelta::from_std(browser.realm.tokens.login_timeout).unwrap_or_default(),
+        )?;
+        Box::pin(self.begin(browser, client, request, hint, Some(restart))).await
+    }
+
+    /// Starts a login answering `request` of `client`: silently for `prompt=none`, else
+    /// through the flow; `restart` lets it start over once its session expires.
+    async fn begin(
+        &self,
+        browser: Browser<'_>,
+        client: Client,
+        request: AuthorizationRequest,
+        hint: Option<String>,
+        restart: Option<(String, Timestamp)>,
+    ) -> LoginResult<Login> {
+        let context = browser.realm.context();
         let acr = request.acr.clone().or_defaults(client.default_acr_values());
         let requested_level = match acr.level(client.acr_levels(browser.realm)) {
             Ok(level) => level,
             Err(unknown) => {
                 tracing::debug!(acr = %unknown, "essential acr value without a level");
-                let target = ResponseTarget::of(&request);
-                return Ok(Login::shown(responded(target.error(
-                    &browser.responder(),
-                    &Reason::UnmetAuthenticationRequirements.into(),
-                ))));
+                return Ok(Login::shown(refusal_of(
+                    browser,
+                    &client,
+                    &request,
+                    Reason::UnmetAuthenticationRequirements,
+                )));
             }
         };
         let request = AuthorizationRequest { acr, ..request };
@@ -677,12 +769,9 @@ impl LoginService {
             })
             .await?;
         let login = self.proceed(browser, &client, session, sso, None).await?;
-        let restart = restart_cookie(
-            &browser.issuer,
-            &params,
-            TimeDelta::from_std(browser.realm.tokens.login_timeout).unwrap_or_default(),
-        )?;
-        Ok(login.with_binding(new_binding).with_restart(restart))
+        Ok(restart
+            .into_iter()
+            .fold(login.with_binding(new_binding), Login::with_restart))
     }
 
     /// Starts a login that approves the device `user_code` names (RFC 8628) instead of
@@ -707,10 +796,10 @@ impl LoginService {
         let verification = Url::parse(browser.issuer.url)
             .map_err(|_| LoginError::internal("the issuer is not a URL"))?;
         let expires_at = browser.login_expiry();
-        let request = AuthorizationRequest {
+        let request = AuthorizationRequest::new(ProtocolRequest::OpenIdConnect(OidcRequest {
             scope: device.scope.clone(),
-            ..AuthorizationRequest::new(verification)
-        };
+            ..OidcRequest::new(verification)
+        }));
         let session = AuthenticationSession::new(
             AuthenticationSessionId::generate(),
             context,
@@ -992,12 +1081,13 @@ impl LoginService {
             sso: sso.as_ref().map(|(session, _)| session.clone()),
             issuer: Url::parse(browser.issuer.url)
                 .map_err(|_| LoginError::internal("the issuer is not a URL"))?,
+            client_certificate: browser.client_certificate.cloned(),
         };
         let scopes = requested_scopes(
             browser.tx,
             browser.realm.context(),
             client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await?;
         let flow_context = FlowContext {
@@ -1339,12 +1429,8 @@ impl LoginService {
         session: AuthenticationSession,
         sso: Option<(UserSession, User)>,
     ) -> LoginResult<Login> {
-        let target = ResponseTarget::of(&session.request);
-        let refuse = |reason: Reason| {
-            Login::shown(responded(
-                target.error(&browser.responder(), &reason.into()),
-            ))
-        };
+        let request = session.request.clone();
+        let refuse = |reason: Reason| Login::shown(refusal_of(browser, client, &request, reason));
         let Some((sso, user)) = sso else {
             return Ok(refuse(Reason::LoginRequired));
         };
@@ -1404,11 +1490,12 @@ impl LoginService {
                 event_error::UNMET_AUTHENTICATION_REQUIREMENTS,
             )
             .await?;
-        let target = ResponseTarget::of(&session.request);
-        Ok(Login::shown(responded(target.error(
-            &browser.responder(),
-            &Reason::UnmetAuthenticationRequirements.into(),
-        )))
+        Ok(Login::shown(refusal_of(
+            browser,
+            client,
+            &session.request,
+            Reason::UnmetAuthenticationRequirements,
+        ))
         .with_event(Some(event)))
     }
 
@@ -1519,35 +1606,71 @@ impl LoginService {
                 .approve_device(browser, client, &completion, user_code, &secret)
                 .await;
         }
-        let completed = complete(completion).await?;
-        let identity = identity_of(browser, &completed.user_session, &secret);
+        let (user_session, outcome) = if let Some(request) = session.request.saml() {
+            let named = saml::named(browser, client, request, user)?;
+            let notes: StringMap = signing
+                .notes
+                .clone()
+                .into_iter()
+                .chain(named.as_ref().ok().into_iter().flat_map(saml::noted))
+                .collect();
+            let completion = Completion {
+                notes: &notes,
+                ..completion
+            };
+            let signed = sign_in(&completion, &request.consumer, None).await?;
+            browser
+                .tx
+                .authentication_sessions()
+                .delete(browser.realm.context(), session.id)
+                .await?;
+            let outcome = match named {
+                Ok(name_id) => {
+                    let signed_user = saml::SignedUser {
+                        signed: &signed,
+                        user,
+                        acr: signing.acr.as_str(),
+                        notes: &notes,
+                        name_id: &name_id,
+                    };
+                    saml::answer(browser, client, request, signed_user).await?
+                }
+                Err(failure) => failure,
+            };
+            (signed.user_session, outcome)
+        } else {
+            let completed = complete(completion).await?;
+            let action = session
+                .request
+                .action
+                .as_ref()
+                .zip(requested_action_status(session));
+            let reported = action.map_or_else(Vec::new, |(action, status)| {
+                vec![
+                    (param::ACTION, action.alias.to_string()),
+                    (param::ACTION_STATUS, status.as_str().to_owned()),
+                ]
+            });
+            let outcome = responded(completed.target.success_with(
+                &browser.responder(),
+                completed.code.expose(),
+                reported,
+            ));
+            (completed.user_session, outcome)
+        };
+        let identity = identity_of(browser, &user_session, &secret);
         let event = self
             .event(
                 browser,
                 &client.client_id,
                 EventKind::Login,
                 Some(user.id),
-                Some(completed.user_session.id),
+                Some(user_session.id),
                 None,
             )
             .await?;
-        let action = session
-            .request
-            .action
-            .as_ref()
-            .zip(requested_action_status(session));
-        let reported = action.map_or_else(Vec::new, |(action, status)| {
-            vec![
-                (param::ACTION, action.alias.to_string()),
-                (param::ACTION_STATUS, status.as_str().to_owned()),
-            ]
-        });
         Ok(Login {
-            outcome: responded(completed.target.success_with(
-                &browser.responder(),
-                completed.code.expose(),
-                reported,
-            )),
+            outcome,
             cookies: Cookies {
                 binding: None,
                 identity,

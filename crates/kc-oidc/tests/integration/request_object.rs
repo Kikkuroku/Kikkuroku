@@ -186,7 +186,7 @@ async fn only_the_request_object_counts() {
     let opened = unpacked(&context(now), &client, &params).await.unwrap();
     assert_eq!(opened.get(kc_oidc::vocabulary::param::REQUEST), None);
     let request = validate(Some(&client), Vec::new(), &opened).unwrap();
-    assert_eq!(request.state.as_deref(), Some(SIGNED_STATE));
+    assert_eq!(request.oidc().unwrap().state.as_deref(), Some(SIGNED_STATE));
     assert_eq!(request.max_age.map(|age| age.as_secs()), Some(300));
 
     let plain = query(&[(kc_oidc::vocabulary::param::STATE, QUERY_STATE)]);
@@ -278,13 +278,13 @@ async fn request_objects_are_signed_by_the_client() {
     }
 
     let pinned = Client {
-        protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+        protocol: kc_model::ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
             request_objects: RequestObjects {
                 signing_algorithm: Some(SignatureAlgorithm::Rs256),
                 ..RequestObjects::default()
             },
             ..client.oidc().unwrap().clone()
-        }),
+        })),
         ..client.clone()
     };
     let params = query(&[(
@@ -356,7 +356,7 @@ async fn resources_come_as_arrays_in_request_objects_and_survive_pushing() {
     let opened = unpacked(&context(now), &client, &object).await.unwrap();
     assert_eq!(opened.values(param::RESOURCE), RESOURCES);
     let request = validate(Some(&client), Vec::new(), &opened).unwrap();
-    assert_eq!(request.resources, asked);
+    assert_eq!(request.oidc().unwrap().resources, asked);
 
     let pushed = f.push(&client, &object).await.unwrap();
     assert_eq!(pushed.values(param::RESOURCE), RESOURCES);
@@ -370,5 +370,5 @@ async fn resources_come_as_arrays_in_request_objects_and_survive_pushing() {
     ]);
     let pushed = f.push(&client, &repeated).await.unwrap();
     let request = validate(Some(&client), Vec::new(), &pushed).unwrap();
-    assert_eq!(request.resources, asked);
+    assert_eq!(request.oidc().unwrap().resources, asked);
 }

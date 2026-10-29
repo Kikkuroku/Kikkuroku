@@ -46,7 +46,7 @@ server-rendered pages in M7.
 | `kc-account-api` | Account self-service API (own JSON), OpenAPI | M12 ✅ |
 | `kc-broker` | IdP connectors, first broker login, IdP mappers | M14 |
 | `kc-federation-ldap` | LDAP/AD federation | M16 |
-| `kc-xmlsec`, `kc-protocol-saml` | Strict XML security; SAML 2.0 IdP and broker | M19 |
+| `kc-xmlsec`, `kc-saml` | Strict XML security; SAML 2.0 IdP and broker | M19 |
 
 ## Milestones
 
@@ -83,7 +83,9 @@ server-rendered pages in M7.
 - [x] Argon2id password hashing with rehash detection; SHA-256 client secret hashing
 - [x] TOTP/HOTP (RFC test vectors), single-use codes, provisioning URIs
 - [x] Default realm keys (RS256, HS512) at provisioning
-- [ ] Key material encryption at rest, X.509 certificates, key import, JWE
+- [ ] Key material encryption at rest, X.509 certificates, key import, JWE *(X.509 certificates
+      done in M17: parsing, chain validation, `x5c` on JWKs; asymmetric realm keys carry
+      self-signed certificates since M19)*
 - [x] Rehash on successful login: hashes with outdated Argon2 parameters are replaced
 - [x] Password verifier registry (`HashVerifier`/`HashVerifiers`): Argon2id stays the only
       encoder; Keycloak's PBKDF2-SHA-256/512 hashes verify and convert for imports
@@ -241,6 +243,8 @@ Needs: M5, M6. In progress: authentication sessions, flow engine, first authenti
 - [x] ID token: `auth_time`, `acr`, `amr` from the authenticators that ran
 - [x] RP-initiated logout: `GET/POST …/logout` with `id_token_hint`, `client_id`, exact
       `post_logout_redirect_uri`, `state`, `ui_locales`; confirmation page without a valid hint
+- [x] Logout with a refresh token: `POST …/logout` with `refresh_token` and client
+      authentication ends the token's session and tells the back-channel clients (`204`)
 - [x] Back-channel logout: logout tokens (`typ=logout+jwt`, `events`, `sid`/`sub`) sent after
       commit with timeout and retry; `revoke_offline_sessions`
 - [x] Front-channel logout: page with one iframe per `frontchannel_logout_url` (`iss`, `sid`),
@@ -663,19 +667,18 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 - [x] Model: client policies (conditions + profiles) and profiles (executors) as typed enums,
       realm-scoped storage, admin API, export/import *(no export/import, like the other setting
       groups)*
-- [ ] Engine: `PolicyCondition`/`PolicyExecutor` traits on typed events (register, update,
-      authorize, PAR, token, refresh, logout) *(register, update, authorize and token done;
-      PAR, refresh and logout as their own events open)*
-- [ ] Conditions: client access type, roles, scopes, grant type, ACR, updater source, any client
-      *(access type, scopes, grant type, updater context and any client done)*
-- [ ] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
+- [x] Engine: `PolicyCondition`/`PolicyExecutor` traits on typed events (register, update,
+      authorize, PAR, token, refresh, logout) *(refreshes as token requests with their grant;
+      logout as RP-initiated logout requests naming a client; also revocation, which logout
+      with a refresh token counts as)*
+- [x] Conditions: client access type, roles, scopes, grant type, ACR, updater source, any client
+- [x] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
       algorithms, holder-of-key, DPoP, PAR, consent, full scope disabled, secret rotation
-      *(PKCE, client authenticator, redirect URIs, signing algorithms, DPoP, PAR, request
-      objects, consent, full scope disabled and confidential client done)*
-- [ ] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
-      *(the DPoP variants `fapi-2-dpop-security-profile` and `fapi-2-dpop-message-signing`,
-      `oauth-2-1-for-public-client` and `oauth-2-1-for-confidential-client` without
-      holder-of-key done; the mutual TLS ones wait for mTLS)*
+      *(also request objects, secure logout and confidential client; response modes through
+      signed responses, no response type executor: `code` is the only response type)*
+- [x] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
+      *(also the DPoP variants `fapi-2-dpop-security-profile` and `fapi-2-dpop-message-signing`,
+      and `oauth-2-1-for-public-client`; mutual TLS allowed beside `private_key_jwt`)*
 
 **Protocol**
 - [x] JAR (RFC 9101): signed request objects by value and through PAR; no remote
@@ -684,10 +687,11 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 - [x] DPoP (RFC 9449, moved from M6): proof checks (`htm`, `htu`, `iat`, single-use `jti`,
       nonces), `cnf.jkt` tokens, DPoP-bound refresh tokens for public clients, `dpop_jkt` in PAR
       *(no server nonces, as in Keycloak; the admin and account APIs refuse bound tokens)*
-- [ ] X.509 in `kc-crypto`: parsing, chain validation, `x5c` (part of the M3 open item)
-- [ ] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
+- [x] X.509 in `kc-crypto`: parsing, chain validation, `x5c` (part of the M3 open item)
+- [x] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
       header, `tls_client_auth`, `self_signed_tls_client_auth`, `cnf.x5t#S256` tokens
-- [ ] X.509 client-certificate user authenticator (browser)
+      *(trusted-proxy headers; the server terminates no TLS itself)*
+- [x] X.509 client-certificate user authenticator (browser)
 
 **Tests / docs**
 - [ ] OpenID conformance: FAPI 2.0 Security Profile, Message Signing, DCR plans in CI
@@ -700,18 +704,23 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 
 - [x] Device authorization grant (RFC 8628, moved from M6): device endpoint, user code
       alphabet/length constants, verification page, polling and `slow_down`, consent, events
-- [ ] CIBA poll mode: backchannel authentication endpoint, hints, `AuthenticationChannel` port,
+- [x] CIBA poll mode: backchannel authentication endpoint, hints, `AuthenticationChannel` port,
       approval callback; `CibaPolicy`
-- [ ] CIBA ping mode
-- [ ] Token exchange (RFC 8693, moved from M6): access token → token for another audience,
+      *(`login_hint` only; no signed authentication requests; HTTP channel with an opaque
+      single-use callback token)*
+- [x] CIBA ping mode: per-client delivery mode and notification endpoint, `ClientNotifier`
+      port, pings after the decision over the back-channel HTTP notifier
+      *(pings retried with backoff; the endpoint is required up front)*
+- [x] Token exchange (RFC 8693, moved from M6): access token → token for another audience,
       scope narrowing, optional refresh token, per-client allowed audiences, `act` delegation
-      *(internal exchange, audiences kept to the available ones, scope narrowing, refresh and ID
-      token types and consent done; `act` delegation open)*
+      *(internal exchange; delegation as in Keycloak 26.8: `delegation:user`/`delegation:client`
+      scopes consented at every login, FGAP `delegate`, `may_act`, `actor_token` → `act`)*
 - [x] Impersonation as token exchange with `act`, gated by the `impersonation` admin role
 - [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
 - [x] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
       client
-- [ ] Introspection enrichment for lightweight tokens (moved from M6 deferred)
+- [x] Introspection enrichment for lightweight tokens (moved from M6 deferred)
+      *(every access token's response is rebuilt from mappers targeting introspection)*
 - [ ] Tests and `docs/migration/m18-grants.md`
 - [x] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonated_by`, a
       new impersonation revokes the previous one, targeting oneself stops it, unknown and
@@ -723,24 +732,41 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 Goal: SAML 2.0 identity provider for service providers, and brokering to SAML IdPs.
 Needs: M7, M8, M14 (connector framework), M17 (X.509).
 
-- [ ] `kc-xmlsec` (decision 13): strict XML parsing (no DTDs or entities, size and depth limits),
+- [x] `kc-xmlsec` (decision 13): strict XML parsing (no DTDs or entities, size and depth limits),
       exclusive canonicalization
-- [ ] XML signatures: enveloped sign/verify with RSA-SHA256/512 and ECDSA, SHA-1 rejected,
+- [x] XML signatures: enveloped sign/verify with RSA-SHA256/512 and ECDSA, SHA-1 rejected,
       signature-wrapping defences (verify exactly the element consumed)
-- [ ] XML encryption of assertions: AES-GCM with RSA-OAEP
-- [ ] Model: `ClientProtocol::Saml` with typed settings (entity id, ACS/SLO endpoints per
+      *(also RSA-PSS and Ed25519; SHA-384 and SHA-512 digests)*
+- [x] XML encryption of assertions: AES-GCM with RSA-OAEP *(element encryption and decryption
+      in `kc-xmlsec`; realm encryption keys come with the SAML client model)*
+- [x] Model: `ClientProtocol::Saml` with typed settings (entity id, ACS/SLO endpoints per
       binding, name ID format, signing and encryption requirements, certificates); typed SAML
       mappers (user field/attribute, roles, groups, hardcoded, organization)
-- [ ] IdP metadata endpoint; SP metadata import into client settings (admin API)
-- [ ] Web Browser SSO: AuthnRequest over HTTP-Redirect and HTTP-POST, signed responses and
+      *(also session notes; mappers are `Mapping::SamlAttribute` with the `SamlAssertion`
+      target)*
+- [x] IdP metadata endpoint; SP metadata import into client settings (admin API)
+      *(`/protocol/saml/descriptor`; `POST …/clients/saml-metadata` describes the client without
+      storing it)*
+- [x] Web Browser SSO: AuthnRequest over HTTP-Redirect and HTTP-POST, signed responses and
       assertions, name ID formats (persistent pairwise, transient, e-mail, username),
       `RelayState`, `ForceAuthn`/`IsPassive` ↔ `prompt`, `RequestedAuthnContext` ↔ levels
-- [ ] IdP-initiated SSO (opt-in per client)
-- [ ] Single logout over front-channel bindings across SAML and OIDC sessions
-- [ ] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,
+      *(cross-site HTTP-POST requests do not carry the `SameSite=Lax` SSO cookie)*
+- [x] IdP-initiated SSO (opt-in per client)
+- [x] Single logout over front-channel bindings across SAML and OIDC sessions
+      *(providers start logouts over HTTP-Redirect and HTTP-POST; providers are told in the
+      logout page's iframes over HTTP-Redirect, those with only an HTTP-POST logout endpoint are
+      not; no SOAP)*
+- [x] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,
       `InResponseTo` single use), attribute mappers, SLO with the IdP
+      *(provider configuration: `IdentityProviderConfig::Saml`, admin API, storage; attributes
+      are claims for the generic claim mappers; SLO both ways over front-channel bindings;
+      SP metadata at `…/broker/{alias}/endpoint/descriptor`; encrypted assertions decrypted
+      with the realm's RSA-OAEP keys)*
 - [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
+      *(fuzz harnesses for XML, both bindings, broker responses, provider logout requests and
+      SP metadata; XSW1–XSW8 corpus against the broker's response checks; interop containers
+      not yet)*
 - [ ] `docs/migration/m19-saml.md`
 
 ### M20 — Authorization Services (reduced)

@@ -34,8 +34,9 @@
     ignored and not stored.
 - **Responses:** `201` on registration, `200` on read and update, `204` on delete, all with
   `Cache-Control: no-store`. `client_secret` appears only in the response that issued it, with
-  `client_secret_expires_at: 0`: secrets are stored hashed and cannot be shown again (Keycloak
-  returns the secret on every read). `token_endpoint_auth_method` is reported as
+  `client_secret_expires_at` set to its expiry under a secret rotation policy and `0` otherwise:
+  secrets are stored hashed and cannot be shown again (Keycloak returns the secret on every
+  read). `token_endpoint_auth_method` is reported as
   `client_secret_basic` for every secret client.
 - **Registration access tokens:**
   - every registration and update issues a new one and invalidates the previous one;
@@ -45,7 +46,7 @@
     `invalid_token` (401).
 - **Updates (`PUT`)** replace the registered metadata, repeat the `client_id` (else
   `invalid_client_metadata`), and issue a secret only when the client switches to secret
-  authentication. Settings not described by RFC 7591 (roles, mappers, flows) stay as they were.
+  authentication or a secret rotation policy replaces its secret. Settings not described by RFC 7591 (roles, mappers, flows) stay as they were.
 - **Events:** `client_register`, `client_update` and `client_delete` login events. Reads are not
   recorded (Keycloak records `CLIENT_INFO`), nor are refused requests.
 
@@ -166,7 +167,7 @@
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `OIDCResponseMode` `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` | the same `response_mode` values; `AuthorizationRequest::response_jwt` |
+| `OIDCResponseMode` `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` | the same `response_mode` values; `OidcRequest::response_jwt` |
 | client attribute `authorization.signed.response.alg` | `OidcSettings::authorization_response_algorithm` |
 | `authorization.encrypted.response.*` | not ported |
 
@@ -188,41 +189,152 @@
 |----------|-------------|
 | realm attributes `client-policies.profiles` / `client-policies.policies` (JSON) | `Realm::client_policies: ClientPolicies { profiles, policies }`; admin API `GET/PUT /settings/client-policies` |
 | `ClientPolicyConditionProvider` / `ClientPolicyExecutorProvider` (SPI, configured by provider id and string maps) | typed `Condition` and `Executor` enums; `kc_oidc::client_policy` votes per condition and runs one `PolicyExecutor` per executor |
-| `ClientPolicyEvent` (register, update, authorization request, token request, …) | `PolicyEvent::{Configure, Authorize, Token}` |
+| `ClientPolicyEvent` (register, update, authorization request, PAR, token request, logout request, token revocation, …) | `PolicyEvent::{Configure, Authorize, PushedRequest, Token, Logout, Revocation}`; refreshes are token requests with the refresh grant |
 | global profiles | built-in profiles every realm has (`built_in_profiles`); realm profiles may not take their names |
 
 - **Selection:** a policy applies to an event when it is enabled, no condition votes against it
   and at least one votes for it (conditions that do not concern the event abstain), as in
   Keycloak.
 - **Conditions:** `any_client`, `client_access_type` (`confidential`, `public`), `grant_type`
-  (token requests), `client_scopes` (clients bound to one of the scopes) and `updater_context`
+  (token requests), `client_scopes` (clients bound to one of the scopes), `client_roles` (clients
+  holding a role of their own with one of the names), `acr` (authorization requests asking for
+  one of the values) and `updater_context`
   (`anonymous`, `initial_access_token`, `registration_access_token`, `administrator`; Keycloak's
   `client-updater-context`).
-- **Executors:** `pkce`, `client_authenticator`, `secure_redirect_uris` (`https`, loopback `http`
-  when allowed), `pushed_requests`, `dpop`, `request_objects`, `consent_required`,
-  `full_scope_disabled`, `confidential_client`, `signing_algorithms`. Those with
+- **Executors:** `pkce`, `client_authenticator`, `secure_client_uris` (`https`, loopback `http`
+  when allowed), `pushed_requests`, `dpop`, `holder_of_key`, `request_objects`, `consent_required`,
+  `full_scope_disabled`, `confidential_client`, `signed_responses` (JARM response modes),
+  `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`,
+  `secret_rotation`. Those with
   `autoConfigure` set the client up when it is registered or updated; without it they refuse
   clients that are not.
 - **Where they apply:** dynamic registration and management, client creation and updates in the
-  admin API, authorization requests (refusals go back to the client as `invalid_request`) and
-  token requests.
+  admin API, pushed requests, authorization requests (refusals go back to the client as
+  `invalid_request`), token requests, RP-initiated logout requests naming a client
+  (refusals show the logout error page), token revocation and logout with a refresh token.
 - **Refusals:** a registration answers `invalid_client_metadata`, the admin API a field error on
   `oidc` (`error-client-policy`), requests `invalid_request` with the policy's reason.
+- **Holder of key** (Keycloak's `holder-of-key-enforcer`): with `autoConfigure` the client gets
+  `certificate_binding: required`, without it clients lacking that setting are refused; token
+  requests, refreshes included, need a TLS client certificate. Keycloak also checks the
+  certificate at userinfo, logout and revocation: here userinfo refuses certificate-bound tokens
+  without their certificate anyway, and revocation and logout with a refresh token are
+  `Revocation` events needing the certificate (below).
+- **Secure client URIs** (Keycloak's `secure-client-uris`): every URI of the client must use
+  `https` (loopback `http` when allowed): root and home URLs, redirect and post-logout redirect
+  URIs, front- and back-channel logout URLs, listed web origins, the `jwks_uri` of
+  `private_key_jwt` and `self_signed_tls_client_auth`, and the CIBA notification endpoint;
+  requests are held to it for their `redirect_uri` and `post_logout_redirect_uri`. Keycloak also
+  checks the logo, terms of service and policy URIs, which are not stored here.
+- **Logout requests:** an RP-initiated logout naming a client (by `client_id` or the ID token
+  hint) is a `Logout` event. `secure_client_uris` checks its `post_logout_redirect_uri` and
+  `secure_logout` refuses clients with a front-channel logout URL, which catches clients set up
+  before the policy applied. Keycloak's `secure-logout` refuses logout requests sent with `GET`
+  instead. The confidential client and client authenticator executors do not refuse logouts:
+  no client authenticates at RP-initiated logout.
+- **Revocations:** token revocation (RFC 7009) and logout with a refresh token (M7) are a
+  `Revocation` event once the token is known to be the client's own (unknown and invalid
+  tokens are ignored before policies, as in Keycloak). `holder_of_key` needs a TLS client
+  certificate and `dpop` a DPoP proof, each matching the token's binding if it has one;
+  `client_authenticator` checks the client's method. `confidential_client` and
+  `secure_logout` do not refuse revocations, matching Keycloak's events for those executors.
+- **Secret rotation** (Keycloak's `secret-rotation`):
+  - settings: `lifespanSeconds` (Keycloak's `expiration-period`, default 29 days),
+    `gracePeriodSeconds` (`rotated-expiration-period`, 2 days) and `renewalWindowSeconds`
+    (`remaining-rotation-period`, 10 days); the lifespan is positive and the other two are not
+    longer, as in Keycloak;
+  - registrations and updates, in the admin API and dynamic registration, give a secret
+    without an expiry one `lifespan` from then, and replace an expired secret;
+  - dynamic client updates also replace a secret expiring within the renewal window, and the
+    replaced secret stays valid for the grace period;
+  - a replaced secret is answered once, like any issued secret: `secret` in the admin API,
+    `client_secret` with its `client_secret_expires_at` in dynamic registration;
+  - the admin API's secret rotation (`POST /clients/{id}/secret`) gives the new secret the
+    policy's expiry; the old one stays valid for the request's `gracePeriodSeconds`, where
+    Keycloak takes the policy's grace period;
+  - token requests refuse an expired secret whether or not the policy still applies.
+- **Secret rotation, differences to Keycloak:**
+  - Keycloak also sets the expiry on a client's first authorization or token request under the
+    policy; here only registrations, updates and secret rotations do, so the secret of a client
+    not changed since the policy applies does not expire;
+  - an expired secret is replaced without becoming the grace-period secret (Keycloak keeps it
+    valid for the grace period after replacing it);
+  - an expiry stays with its secret when the policy stops applying (Keycloak removes it on the
+    next update);
+  - Keycloak's endpoints reading and invalidating the rotated secret are not needed: secrets
+    are stored hashed, and a rotation without grace period drops the previous one.
 
 ### Built-in profiles
 
 | Profile | Executors |
 |---------|-----------|
-| `fapi-2-dpop-security-profile` | confidential client, `private_key_jwt` only, `https` redirect URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and DPoP |
+| `fapi-2-security-profile` | confidential client, `private_key_jwt` or mutual TLS (`tls_client_auth`, `self_signed_tls_client_auth`), `https` client URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and certificate-bound tokens |
+| `fapi-2-message-signing` | the above and auto-configured signed request objects |
+| `fapi-2-dpop-security-profile` | as `fapi-2-security-profile`, with DPoP in place of certificate-bound tokens |
 | `fapi-2-dpop-message-signing` | the above and auto-configured signed request objects |
-| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` only, `https` or loopback redirect URIs, auto-configured PKCE |
-| `oauth-2-1-for-public-client` | `https` or loopback redirect URIs, auto-configured PKCE and DPoP |
+| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` or mutual TLS, `https` or loopback client URIs, auto-configured PKCE and certificate-bound tokens |
+| `oauth-2-1-for-public-client` | `https` or loopback client URIs, auto-configured PKCE and DPoP |
 
 - **Differences to Keycloak's global profiles:**
-  - `client-x509` (mutual TLS) is not an allowed authenticator yet;
-  - the `holder-of-key-enforcer` is missing from `oauth-2-1-for-confidential-client`, and
-    `fapi-2-security-profile`/`fapi-2-message-signing` (mutual TLS) wait for mutual TLS;
+  - Keycloak's `client-x509` covers `tls_client_auth`; `self_signed_tls_client_auth`, which
+    RFC 8705 and FAPI 2.0 allow as well, is allowed here too;
   - the FAPI profiles require PAR outright, where Keycloak checks the content of pushed requests
     (`secure-par-content`);
-  - `reject-implicit-grant` and `reject-ropc-grant` are not needed: neither grant exists here;
+  - `reject-implicit-grant` and `reject-ropc-grant` are not needed: neither grant exists here,
+    nor is `secure-response-type`: `code` is the only response type;
   - private-use URI schemes are not allowed as redirect URIs.
+
+## Mutual TLS (RFC 8705)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `X509ClientCertificateLookup` providers (`default`, `haproxy`, `apache`, `nginx`, `envoy`, `rfc9440`) | `[client_certificates]`: `header = "rfc9440"` (`Client-Cert`, `Client-Cert-Chain`) or `"nginx"` (`ssl-client-cert`, URL-encoded PEM), honoured only from `trusted_proxies` |
+| TLS terminated by Keycloak with a truststore | not ported: the server terminates no TLS; a proxy passes the certificate on |
+| `client-x509` authenticator with `x509.subjectdn` (a regular expression) | `tls_client_auth` with one exact `CertificateIdentity`: the subject DN (compared attribute by attribute) or one SAN (DNS, URI, IP, e-mail), as RFC 8705 section 2.1.2 defines |
+| — | `self_signed_tls_client_auth`: the certificate is one in the `x5c` of the client's keys (`jwks` or `jwks_uri`) |
+| client attribute `tls.client.certificate.bound.access.tokens` | `OidcSettings::certificate_binding` (`disabled`, `required`); admin API `requireCertificateBinding` |
+
+- **Chain verification:** with `trust_anchors` (a PEM file) a `tls_client_auth` certificate must
+  chain to one of them for client authentication (`clientAuth` usage); without it the proxy's
+  verification is relied on. Certificates must be valid at the time of the request;
+  self-signed ones are matched by thumbprint.
+- **Binding:** a client with `certificate_binding: required` gets access tokens with
+  `cnf: {"x5t#S256": …}` of the token request's certificate, and token requests without one are
+  refused (`invalid_grant`). Public clients' refresh tokens are bound too, and refreshes need
+  the same certificate.
+- **The `cnf` claim** holds the DPoP key (`jkt`) and the certificate (`x5t#S256`); a token bound
+  to both needs both.
+- **Resources:** userinfo accepts certificate-bound tokens on requests with the same certificate;
+  the admin and account APIs refuse bound tokens.
+- **Discovery:** `tls_client_auth` and `self_signed_tls_client_auth` among the authentication
+  methods, `tls_client_certificate_bound_access_tokens: true`. `mtls_endpoint_aliases` are not
+  published: the same endpoints take certificates.
+- **Dynamic registration:** `tls_client_auth_subject_dn` / `tls_client_auth_san_*` (exactly one)
+  and `tls_client_certificate_bound_access_tokens`.
+- **Compatibility profile:** `tls.client.certificate.bound.access.tokens` is mapped; the
+  `client-x509` authenticator is not.
+- **Client policies:** the `holder_of_key` executor and the built-in profiles
+  `fapi-2-security-profile`, `fapi-2-message-signing` and `oauth-2-1-for-confidential-client`
+  bind tokens to certificates (see Client policies).
+
+## X.509 user authentication (browser)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `auth-x509-client-username-form` | the same provider id, `X509Username` in the browser flow registry |
+| `x509-cert-auth.mapping-source-selection` | `mapping_source`: `subject_email` (default), `subject_common_name`, `san_email`, `subject_dn`, `serial_number` (hex), `thumbprint` |
+| `x509-cert-auth.mapper-selection` (`Username or Email`, `Custom Attribute Mapper`) | `user_lookup`: `username_or_email` (default) or `attribute` with `user_attribute` |
+| `x509-cert-auth.confirmation-page-disallowed` | `confirm` (`true` by default) |
+| `auth-x509-client-username-form` direct grant variant | not ported (no password grant) |
+
+- **The certificate** is the browser's, passed on by the trusted proxy (see mutual TLS). With
+  `trust_anchors` it has to chain to one of them for `clientAuth`; otherwise the proxy's
+  verification is relied on.
+- **Matching:** the name from `mapping_source` finds the user by username, then by e-mail, or by
+  exactly one user holding it in `user_attribute`. Disabled users do not count.
+- **Outcome:** without a certificate, or one naming nobody, the step does not apply and the flow
+  goes on with its other alternatives. With `confirm`, the user sees "sign in as … with the
+  certificate of …" and continues or signs in another way.
+- **Not ported:** regular expressions over the subject DN, `otherName` (UPN) and issuer-based
+  mappings, CRL/OCSP and certificate policy checks, key usage settings per step (the chain check
+  requires `clientAuth`), and the "certificate KeyIdentifier" mapping.

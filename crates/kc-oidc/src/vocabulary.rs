@@ -37,6 +37,9 @@ pub mod param {
     pub const POST_LOGOUT_REDIRECT_URI: &str = "post_logout_redirect_uri";
     pub const SUBJECT_TOKEN: &str = "subject_token";
     pub const SUBJECT_TOKEN_TYPE: &str = "subject_token_type";
+    /// The token of whoever acts for the subject (RFC 8693 section 2.1).
+    pub const ACTOR_TOKEN: &str = "actor_token";
+    pub const ACTOR_TOKEN_TYPE: &str = "actor_token_type";
     pub const REQUESTED_TOKEN_TYPE: &str = "requested_token_type";
     pub const AUDIENCE: &str = "audience";
     /// A protected resource the token is for (RFC 8707 section 2).
@@ -47,6 +50,12 @@ pub mod param {
     pub const REQUESTED_SUBJECT: &str = "requested_subject";
     pub const DEVICE_CODE: &str = "device_code";
     pub const USER_CODE: &str = "user_code";
+    /// The handle of a backchannel authentication request (CIBA section 7.3).
+    pub const AUTH_REQ_ID: &str = "auth_req_id";
+    pub const LOGIN_HINT_TOKEN: &str = "login_hint_token";
+    pub const BINDING_MESSAGE: &str = "binding_message";
+    pub const REQUESTED_EXPIRY: &str = "requested_expiry";
+    pub const CLIENT_NOTIFICATION_TOKEN: &str = "client_notification_token";
     /// The form parameter carrying a logout token to a client's back-channel logout URL.
     pub const LOGOUT_TOKEN: &str = "logout_token";
     /// The alias of the identity provider to sign in with.
@@ -107,7 +116,9 @@ pub mod registration {
     pub const JWKS_URI: &str = "jwks_uri is not a URI";
     pub const KEYS_REQUIRED: &str = "private_key_jwt needs jwks_uri or a jwks object";
     pub const UNSUPPORTED_AUTH_METHOD: &str = "unsupported token_endpoint_auth_method: ";
+    pub const UNSUPPORTED_DELIVERY_MODE: &str = "unsupported backchannel_token_delivery_mode: ";
     pub const UNKNOWN_SCOPE: &str = "unknown client scope: ";
+    pub const TLS_IDENTITY: &str = "tls_client_auth needs exactly one valid tls_client_auth_subject_dn or tls_client_auth_san_* value";
     pub const UNTRUSTED_SENDER: &str = "the request does not come from a trusted host";
     pub const UNTRUSTED_URI: &str = "the URI does not point to a trusted host: ";
     pub const TOO_MANY_CLIENTS: &str = "the realm holds as many clients as registrations allow";
@@ -123,6 +134,7 @@ pub mod token_type_hint {
 pub mod introspection {
     pub const ACTIVE: &str = "active";
     pub const TOKEN_TYPE: &str = "token_type";
+    pub const USERNAME: &str = "username";
 }
 
 /// Values advertised in provider metadata.
@@ -133,6 +145,11 @@ pub mod metadata {
     pub const AUTH_METHOD_CLIENT_SECRET_BASIC: &str = "client_secret_basic";
     pub const AUTH_METHOD_CLIENT_SECRET_POST: &str = "client_secret_post";
     pub const AUTH_METHOD_PRIVATE_KEY_JWT: &str = "private_key_jwt";
+    /// The only backchannel token delivery mode (CIBA section 4).
+    pub const BACKCHANNEL_DELIVERY_POLL: &str = "poll";
+    pub const BACKCHANNEL_DELIVERY_PING: &str = "ping";
+    pub const AUTH_METHOD_TLS_CLIENT_AUTH: &str = "tls_client_auth";
+    pub const AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH: &str = "self_signed_tls_client_auth";
 }
 
 /// `token_type` of issued access tokens.
@@ -160,13 +177,17 @@ pub mod client_policy {
     pub const PKCE: &str = "the client policy requires PKCE";
     pub const AUTHENTICATOR: &str =
         "the client policy does not allow the client's authentication method";
-    pub const REDIRECT_URIS: &str = "the client policy requires https redirect URIs";
+    pub const CLIENT_URIS: &str = "the client policy requires https URIs";
     pub const PUSHED: &str = "the client policy requires pushed authorization requests";
     pub const DPOP: &str = "the client policy requires DPoP-bound tokens";
+    pub const HOLDER_OF_KEY: &str = "the client policy requires certificate-bound tokens";
     pub const REQUEST_OBJECTS: &str = "the client policy requires signed request objects";
     pub const CONSENT: &str = "the client policy requires user consent";
     pub const FULL_SCOPE: &str = "the client policy forbids full scope";
     pub const CONFIDENTIAL: &str = "the client policy allows only confidential clients";
+    pub const SIGNED_RESPONSES: &str =
+        "the client policy requires JWT-secured authorization responses";
+    pub const FRONTCHANNEL_LOGOUT: &str = "the client policy does not allow front-channel logout";
     pub const ALGORITHMS: &str = "the client policy does not allow the client's signing algorithms";
 }
 
@@ -218,6 +239,10 @@ pub mod note {
     /// The ids of the organizations the login chose for the organization scope,
     /// space-delimited.
     pub const ORGANIZATIONS: &str = "organizations";
+    /// The id of the user the login lets act for its user.
+    pub const DELEGATE: &str = "delegate";
+    /// The client id of the client whose service account the delegate is.
+    pub const DELEGATE_CLIENT: &str = "delegate-client";
 }
 
 /// Scopes requested with an argument, as `name:argument`.
@@ -234,6 +259,8 @@ pub mod single_use {
     pub const PUSHED_REQUEST: &str = "par";
     pub const DEVICE_CODE: &str = "device";
     pub const USER_CODE: &str = "device-user";
+    pub const BACKCHANNEL_REQUEST: &str = "ciba";
+    pub const BACKCHANNEL_CALLBACK: &str = "ciba-callback";
     pub const CLIENT_ASSERTION: &str = "client-assertion";
     pub const DPOP_PROOF: &str = "dpop";
     /// The value key that holds an entry's serialized record.
@@ -286,6 +313,33 @@ pub mod user_code {
 
 /// Random bytes in a device code.
 pub const DEVICE_CODE_BYTES: usize = 32;
+
+/// Client-initiated backchannel authentication (OpenID Connect CIBA Core 1.0).
+pub mod ciba {
+    /// Random bytes in an `auth_req_id`.
+    pub const AUTH_REQ_ID_BYTES: usize = 32;
+    /// Random bytes in the token the authentication device calls back with.
+    pub const CALLBACK_TOKEN_BYTES: usize = 32;
+    /// The longest binding message, in characters.
+    pub const BINDING_MESSAGE_MAX_CHARS: usize = 50;
+    /// Characters a binding message may hold besides ASCII letters and digits.
+    pub const BINDING_MESSAGE_SYMBOLS: [char; 9] = [' ', '-', '.', '_', '+', '/', '!', '?', '#'];
+    /// The longest `client_notification_token`.
+    pub const NOTIFICATION_TOKEN_MAX_CHARS: usize = 1024;
+    /// Characters of a `client_notification_token` besides ASCII letters and digits (RFC 6750
+    /// `b64token`).
+    pub const NOTIFICATION_TOKEN_SYMBOLS: [char; 6] = ['-', '.', '_', '~', '+', '/'];
+    /// Ends a `client_notification_token` any number of times.
+    pub const NOTIFICATION_TOKEN_PADDING: char = '=';
+
+    /// Errors of the failed login events that record a request turned down on the device.
+    pub mod event_error {
+        /// The user did not approve the request.
+        pub const CONSENT_DENIED: &str = "consent_denied";
+        /// The request was cancelled on the device.
+        pub const NOT_ALLOWED: &str = "not_allowed";
+    }
+}
 
 /// Random bytes in a pushed request's `request_uri`.
 pub const PUSHED_REQUEST_BYTES: usize = 32;

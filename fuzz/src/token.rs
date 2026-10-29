@@ -102,6 +102,7 @@ impl Fixture {
             },
             registry: &registry,
             dpop: None,
+            certificate: None,
         };
         let params = Params::parse(
             pairs

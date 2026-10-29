@@ -39,6 +39,14 @@ pub(crate) mod depth {
     pub(crate) const STEP: i32 = 1;
 }
 
+/// Members of the clients' settings JSON.
+pub(crate) mod client_settings {
+    pub(crate) const PROTOCOL: &str = "protocol";
+    pub(crate) const SAML: &str = "saml";
+    pub(crate) const IDP_INITIATED: &str = "idp_initiated";
+    pub(crate) const NAME: &str = "name";
+}
+
 pub(crate) mod search {
     /// `strpos` result when the needle does not occur.
     pub(crate) const NOT_FOUND: i32 = 0;
@@ -102,7 +110,8 @@ pub(crate) mod message {
     pub(crate) const ROLE_CONTAINER_IMMUTABLE: &str = "the container of a role cannot change";
     pub(crate) const INVITATION_ORGANIZATION_IMMUTABLE: &str =
         "the organization of an invitation cannot change";
-    pub(crate) const KEY_IMMUTABLE: &str = "the kid, algorithm and material of a key cannot change";
+    pub(crate) const KEY_IMMUTABLE: &str =
+        "the kid, algorithm, material and certificate of a key cannot change";
     pub(crate) const ALIAS_IN_USE: &str =
         "the alias cannot change while mappers or federated identities use it";
     pub(crate) const SUBGROUP_ORGANIZATION: &str =

@@ -124,8 +124,20 @@ async fn scopes(native: &Native) -> Result<BTreeMap<String, String>, CompatError
         .collect())
 }
 
-/// Keycloak's view of a native client.
+/// Keycloak's view of a native client; SAML clients show their protocol and no OpenID
+/// Connect settings.
 fn to_keycloak(native: &Value, scope_names: &BTreeMap<String, String>) -> KcClient {
+    if native[client::SAML].is_object() {
+        return KcClient {
+            id: text(&native[client::ID]),
+            client_id: text(&native[param::CLIENT_ID]),
+            name: text(&native[client::NAME]),
+            description: text(&native[client::DESCRIPTION]),
+            enabled: native[client::ENABLED].as_bool(),
+            protocol: Some(client::SAML_PROTOCOL.to_owned()),
+            ..KcClient::default()
+        };
+    }
     let oidc = &native[client::OIDC];
     let grants = strings(&oidc[client::GRANT_TYPES]);
     let has = |grant: GrantType| granted(&grants, grant);
@@ -196,6 +208,12 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
                 .map(|required| required.to_string()),
         ),
         (
+            attribute::CERTIFICATE_BOUND_ACCESS_TOKENS,
+            oidc[client::REQUIRE_CERTIFICATE_BINDING]
+                .as_bool()
+                .map(|required| required.to_string()),
+        ),
+        (
             attribute::REQUEST_OBJECT_REQUIRED,
             oidc[client::REQUEST_OBJECTS][client::REQUIRED]
                 .as_bool()
@@ -226,6 +244,22 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
         (
             attribute::TOKEN_EXCHANGE,
             Some(granted(grants, GrantType::TokenExchange).to_string()),
+        ),
+        (
+            attribute::CIBA_GRANT,
+            Some(granted(grants, GrantType::Ciba).to_string()),
+        ),
+        (
+            attribute::CIBA_DELIVERY_MODE,
+            oidc[client::CIBA][client::DELIVERY_MODE]
+                .as_str()
+                .map(str::to_owned),
+        ),
+        (
+            attribute::CIBA_NOTIFICATION_ENDPOINT,
+            oidc[client::CIBA][client::NOTIFICATION_ENDPOINT]
+                .as_str()
+                .map(str::to_owned),
         ),
         (
             attribute::POST_LOGOUT_REDIRECT_URIS,
@@ -298,6 +332,17 @@ impl KcClient {
         self.client_id.as_deref()
     }
 
+    /// Refused unless the client speaks OpenID Connect: SAML clients are not mapped yet.
+    pub(crate) fn openid_connect(&self) -> Result<(), CompatError> {
+        match self.protocol.as_deref() {
+            None | Some(client::OPENID_CONNECT) => Ok(()),
+            Some(_) => Err(CompatError::status(
+                StatusCode::BAD_REQUEST,
+                client::OPENID_CONNECT_ONLY,
+            )),
+        }
+    }
+
     /// The client as a realm document holds it, with its `roles` and the roles of its service
     /// account; client scopes are named, not resolved.
     pub(crate) fn into_document(
@@ -305,6 +350,7 @@ impl KcClient {
         roles: Vec<RoleDocument>,
         service_account_roles: RoleRefs,
     ) -> Result<ClientDocument, CompatError> {
+        self.openid_connect()?;
         let scope_names = self
             .default_client_scopes
             .iter()
@@ -375,7 +421,11 @@ impl KcClient {
         let require_dpop = self
             .attribute(attribute::DPOP_BOUND_ACCESS_TOKENS)
             .map(|value| Value::Bool(value == attribute::TRUE));
+        let require_certificate_binding = self
+            .attribute(attribute::CERTIFICATE_BOUND_ACCESS_TOKENS)
+            .map(|value| Value::Bool(value == attribute::TRUE));
         let request_objects = self.request_objects_onto(&oidc[client::REQUEST_OBJECTS]);
+        let ciba = self.ciba_onto(&oidc[client::CIBA]);
         let response_algorithm = self
             .attribute(attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG)
             .map(Value::from);
@@ -385,7 +435,12 @@ impl KcClient {
                 (client::GRANT_TYPES, Some(json!(grants))),
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (client::REQUIRE_DPOP, require_dpop),
+                (
+                    client::REQUIRE_CERTIFICATE_BINDING,
+                    require_certificate_binding,
+                ),
                 (client::REQUEST_OBJECTS, request_objects),
+                (client::CIBA, ciba),
                 (client::AUTHORIZATION_RESPONSE_ALGORITHM, response_algorithm),
                 (
                     client::REDIRECT_URIS,
@@ -431,6 +486,29 @@ impl KcClient {
         })
     }
 
+    /// The native CIBA settings `current` with what this representation's attributes say, when
+    /// they say anything; an empty value clears the setting.
+    fn ciba_onto(&self, current: &Value) -> Option<Value> {
+        let setting = |name| {
+            self.attribute(name).map(|value| {
+                Some(value)
+                    .filter(|value| !value.is_empty())
+                    .map_or(Value::Null, Value::from)
+            })
+        };
+        let mode = setting(attribute::CIBA_DELIVERY_MODE);
+        let endpoint = setting(attribute::CIBA_NOTIFICATION_ENDPOINT);
+        (mode.is_some() || endpoint.is_some()).then(|| {
+            with_members(
+                current.clone(),
+                [
+                    (client::DELIVERY_MODE, mode),
+                    (client::NOTIFICATION_ENDPOINT, endpoint),
+                ],
+            )
+        })
+    }
+
     /// `grants` with the grant types this representation turns on or off.
     fn grants_onto(&self, grants: Vec<String>) -> Vec<String> {
         let flag = |name: &str| self.attribute(name).map(|value| value == attribute::TRUE);
@@ -448,6 +526,7 @@ impl KcClient {
                 &[GrantType::TokenExchange][..],
                 flag(attribute::TOKEN_EXCHANGE),
             ),
+            (&[GrantType::Ciba][..], flag(attribute::CIBA_GRANT)),
         ]
         .into_iter()
         .fold(grants, |grants, (kinds, enabled)| {
@@ -533,6 +612,7 @@ async fn create(Ctx(native): Ctx, Json(body): Json<KcClient>) -> Result<Response
 
 /// Creates the client `body` describes; its internal id.
 pub(crate) async fn create_client(native: &Native, body: KcClient) -> Result<String, CompatError> {
+    body.openid_connect()?;
     let names = scopes(native).await?;
     let fresh = body.onto(Value::Object(Map::new()), &inverted(&names));
     let created: Value = native
@@ -547,6 +627,7 @@ async fn update(
     Path(params): Path<BTreeMap<String, String>>,
     Json(body): Json<KcClient>,
 ) -> Result<StatusCode, CompatError> {
+    body.openid_connect()?;
     let path = [segment::CLIENTS, client_of(&params)];
     let read = native.read::<Value>(&path).await?;
     let current = Value::Object(without(

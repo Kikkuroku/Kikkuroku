@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::client::GrantType;
-use crate::names::{Alias, ScopeName};
+use crate::duration::days;
+use crate::names::{AcrValue, Alias, RoleName, ScopeName};
 use crate::realm::SignatureAlgorithm;
+use crate::serde_util;
 use crate::vocabulary::client_profile;
 
 /// Client policies (Keycloak's client policies): profiles of executors, and policies applying
@@ -75,6 +78,14 @@ pub enum Condition {
     ClientScopes {
         scopes: BTreeSet<ScopeName>,
     },
+    /// Authorization requests asking for one of these `acr` values.
+    Acr {
+        values: BTreeSet<AcrValue>,
+    },
+    /// Clients holding a role of their own with one of these names.
+    ClientRoles {
+        roles: BTreeSet<RoleName>,
+    },
     /// Registrations and updates made this way.
     UpdaterContext {
         contexts: BTreeSet<UpdaterContext>,
@@ -112,6 +123,8 @@ pub enum ClientAuthMethod {
     None,
     ClientSecret,
     PrivateKeyJwt,
+    TlsClientAuth,
+    SelfSignedTlsClientAuth,
 }
 
 /// What a profile enforces. Executors with `autoConfigure` set the client up on registration
@@ -131,8 +144,10 @@ pub enum Executor {
     },
     /// Clients authenticate only in these ways.
     ClientAuthenticator { allowed: BTreeSet<ClientAuthMethod> },
-    /// Redirect URIs use `https`; `http` only for loopback addresses when allowed.
-    SecureRedirectUris {
+    /// The client's URIs (its pages, redirect and logout URIs, web origins, key and
+    /// notification endpoints) and the redirect URIs of requests use `https`; `http` only for
+    /// loopback addresses when allowed.
+    SecureClientUris {
         #[serde(default)]
         allow_loopback: bool,
     },
@@ -143,6 +158,11 @@ pub enum Executor {
     },
     /// Tokens are bound to a DPoP key.
     Dpop {
+        #[serde(default)]
+        auto_configure: bool,
+    },
+    /// Tokens are bound to the client's TLS certificate (RFC 8705 section 3).
+    HolderOfKey {
         #[serde(default)]
         auto_configure: bool,
     },
@@ -161,6 +181,13 @@ pub enum Executor {
     },
     /// Only confidential clients.
     ConfidentialClient,
+    /// Authorization responses come as signed JWTs (JARM).
+    SignedResponses,
+    /// Clients log out through the back channel; front-channel logout only when allowed.
+    SecureLogout {
+        #[serde(default)]
+        allow_frontchannel: bool,
+    },
     /// Tokens, responses and request objects are signed only with these algorithms; with a
     /// `default`, clients naming none get it.
     SigningAlgorithms {
@@ -168,6 +195,55 @@ pub enum Executor {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default: Option<SignatureAlgorithm>,
     },
+    /// Client secrets expire `lifespan` (seconds) after registrations and updates first see
+    /// them. Registrations and updates replace an expired secret; dynamic client updates also
+    /// replace one expiring within `renewal_window`, which stays valid for `grace_period`.
+    SecretRotation {
+        #[serde(
+            rename = "lifespanSeconds",
+            with = "serde_util::secs",
+            default = "secret_rotation::lifespan"
+        )]
+        #[cfg_attr(feature = "openapi", schemars(with = "u64"))]
+        lifespan: Duration,
+        #[serde(
+            rename = "gracePeriodSeconds",
+            with = "serde_util::secs",
+            default = "secret_rotation::grace_period"
+        )]
+        #[cfg_attr(feature = "openapi", schemars(with = "u64"))]
+        grace_period: Duration,
+        #[serde(
+            rename = "renewalWindowSeconds",
+            with = "serde_util::secs",
+            default = "secret_rotation::renewal_window"
+        )]
+        #[cfg_attr(feature = "openapi", schemars(with = "u64"))]
+        renewal_window: Duration,
+    },
+}
+
+/// Defaults of [`Executor::SecretRotation`].
+mod secret_rotation {
+    use std::time::Duration;
+
+    use super::days;
+
+    const LIFESPAN: Duration = days(29);
+    const GRACE_PERIOD: Duration = days(2);
+    const RENEWAL_WINDOW: Duration = days(10);
+
+    pub(super) const fn lifespan() -> Duration {
+        LIFESPAN
+    }
+
+    pub(super) const fn grace_period() -> Duration {
+        GRACE_PERIOD
+    }
+
+    pub(super) const fn renewal_window() -> Duration {
+        RENEWAL_WINDOW
+    }
 }
 
 /// The algorithms FAPI 2.0 allows (FAPI 2.0 Security Profile section 5.4.1).
@@ -193,7 +269,15 @@ impl ClientPolicies {
     }
 }
 
-/// The profiles every realm has (Keycloak's global profiles that do not need mutual TLS).
+/// Client authentication FAPI 2.0 and OAuth 2.1 confidential clients may use: `private_key_jwt`
+/// and mutual TLS (FAPI 2.0 Security Profile section 5.3.2.1).
+const SECURE_AUTHENTICATORS: [ClientAuthMethod; 3] = [
+    ClientAuthMethod::PrivateKeyJwt,
+    ClientAuthMethod::TlsClientAuth,
+    ClientAuthMethod::SelfSignedTlsClientAuth,
+];
+
+/// The profiles every realm has (Keycloak's global profiles).
 #[must_use]
 #[expect(
     clippy::missing_panics_doc,
@@ -201,13 +285,19 @@ impl ClientPolicies {
 )]
 pub fn built_in_profiles() -> Vec<ClientProfile> {
     let auto = true;
-    let fapi = || {
+    let mtls = Executor::HolderOfKey {
+        auto_configure: auto,
+    };
+    let dpop = Executor::Dpop {
+        auto_configure: auto,
+    };
+    let fapi = |binding: &Executor| {
         vec![
             Executor::ConfidentialClient,
             Executor::ClientAuthenticator {
-                allowed: [ClientAuthMethod::PrivateKeyJwt].into(),
+                allowed: SECURE_AUTHENTICATORS.into(),
             },
-            Executor::SecureRedirectUris {
+            Executor::SecureClientUris {
                 allow_loopback: false,
             },
             Executor::SigningAlgorithms {
@@ -226,10 +316,17 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
             Executor::PushedRequests {
                 auto_configure: auto,
             },
-            Executor::Dpop {
-                auto_configure: auto,
-            },
+            binding.clone(),
         ]
+    };
+    let signing = |binding: &Executor| {
+        [
+            fapi(binding),
+            vec![Executor::RequestObjects {
+                auto_configure: auto,
+            }],
+        ]
+        .concat()
     };
     let profile = |name: &str, executors: Vec<Executor>| ClientProfile {
         name: Alias::parse(name).expect("built-in profile names are aliases"),
@@ -237,44 +334,36 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
         executors,
     };
     vec![
-        profile(client_profile::FAPI_2_DPOP_SECURITY, fapi()),
-        profile(
-            client_profile::FAPI_2_DPOP_MESSAGE_SIGNING,
-            [
-                fapi(),
-                vec![Executor::RequestObjects {
-                    auto_configure: auto,
-                }],
-            ]
-            .concat(),
-        ),
+        profile(client_profile::FAPI_2_SECURITY, fapi(&mtls)),
+        profile(client_profile::FAPI_2_MESSAGE_SIGNING, signing(&mtls)),
+        profile(client_profile::FAPI_2_DPOP_SECURITY, fapi(&dpop)),
+        profile(client_profile::FAPI_2_DPOP_MESSAGE_SIGNING, signing(&dpop)),
         profile(
             client_profile::OAUTH_2_1_CONFIDENTIAL,
             vec![
                 Executor::ConfidentialClient,
                 Executor::ClientAuthenticator {
-                    allowed: [ClientAuthMethod::PrivateKeyJwt].into(),
+                    allowed: SECURE_AUTHENTICATORS.into(),
                 },
-                Executor::SecureRedirectUris {
+                Executor::SecureClientUris {
                     allow_loopback: true,
                 },
                 Executor::Pkce {
                     auto_configure: auto,
                 },
+                mtls,
             ],
         ),
         profile(
             client_profile::OAUTH_2_1_PUBLIC,
             vec![
-                Executor::SecureRedirectUris {
+                Executor::SecureClientUris {
                     allow_loopback: true,
                 },
                 Executor::Pkce {
                     auto_configure: auto,
                 },
-                Executor::Dpop {
-                    auto_configure: auto,
-                },
+                dpop,
             ],
         ),
     ]

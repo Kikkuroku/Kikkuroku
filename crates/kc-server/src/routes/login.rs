@@ -17,6 +17,7 @@ use kc_authn::{Form, Message, Page as FlowPage, Widget};
 use kc_broker::endpoint_url;
 use kc_broker::vocabulary::path as broker_path;
 use kc_core::Dispatch;
+use kc_crypto::x509::{Certificate, KeyPurpose};
 use kc_crypto::{KeyRing, random_token};
 use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::{field as login_field, link};
@@ -28,15 +29,19 @@ use kc_model::{
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
+use kc_saml::Received;
 use kc_storage::{Page, TenantTransaction};
 use kc_theme::{Audience, Links, LocaleLink, ProviderLink, View};
+use kc_xmlsec::Limits;
 use url::Url;
 use url::form_urlencoded;
 
+use super::broker_saml;
 use super::cookies::{BrowserCookies, CookieScope};
 use super::cors::with_headers;
 use super::locale::negotiate_locale;
 use super::{csp, mail};
+use crate::client_certificates::ClientCertificates;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{
@@ -60,6 +65,8 @@ pub(super) struct Site {
     cookies: CookieScope,
     ip_address: Option<IpAddr>,
     user_agent: Option<UserAgent>,
+    /// The browser's TLS client certificate, chaining to the server's trust anchors if any.
+    client_certificate: Option<Certificate>,
 }
 
 impl Site {
@@ -71,15 +78,29 @@ impl Site {
             .await?;
         let issuer = state.issuer(&request.tenant, &request.realm);
         let own_host = state.config().tenancy.resolution.own_host(&request.tenant);
+        let now = Utc::now();
+        let trust = state
+            .oidc()
+            .client_certificates
+            .as_deref()
+            .and_then(ClientCertificates::trust);
+        let client_certificate = request
+            .client_certificate
+            .as_ref()
+            .filter(|chain| {
+                trust.is_none_or(|trust| trust.verify(chain, now, KeyPurpose::ClientAuth).is_ok())
+            })
+            .map(|chain| chain.leaf().clone());
         Ok(Self {
             cookies: CookieScope::of(&issuer, own_host, &request.realm.name),
             issuer,
             keys,
-            now: Utc::now(),
+            now,
             realm: request.realm.clone(),
             picked: None,
             ip_address: request.ip_address,
             user_agent: request.user_agent.clone(),
+            client_certificate,
         })
     }
 
@@ -112,6 +133,7 @@ impl Site {
             identity: cookies.identity.as_deref(),
             restart: cookies.restart.as_deref(),
             locale: self.picked.as_ref(),
+            client_certificate: self.client_certificate.as_ref(),
         }
     }
 
@@ -562,8 +584,18 @@ pub(crate) async fn broker_endpoint(
     let alias = path
         .get(path_param::ALIAS)
         .and_then(|alias| Alias::parse(alias).ok());
-    let params =
-        Params::parse(form_urlencoded::parse(query.unwrap_or_default().as_bytes()).into_owned());
+    let query = query.unwrap_or_default();
+    let pairs: Vec<(String, String)> = form_urlencoded::parse(query.as_bytes())
+        .into_owned()
+        .collect();
+    if broker_saml::carries_message(&pairs) {
+        let received = Received::from_redirect(&query, &Limits::default());
+        return Box::pin(broker_saml::answered(
+            state, request, headers, site, alias, pairs, received,
+        ))
+        .await;
+    }
+    let params = Params::parse(pairs);
     let login = match (alias, params) {
         (Some(alias), Ok(params)) => {
             let cookies = site.cookies(&headers);
@@ -581,19 +613,37 @@ pub(crate) async fn broker_endpoint(
 
 /// The provider's answer posted by the browser (`response_mode=form_post`): the browser goes
 /// on to the endpoint with the answer as its query. A post from the provider's site carries no
-/// `SameSite=Lax` cookies; the top-level navigation that follows the redirect does.
+/// `SameSite=Lax` cookies; the top-level navigation that follows the redirect does. SAML
+/// messages are taken as posted.
 pub(crate) async fn broker_endpoint_post(
     State(state): State<AppState>,
     Path(path): Path<BTreeMap<String, String>>,
     request: RealmRequest,
+    headers: HeaderMap,
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
     let site = Site::load(&state, &request).await?;
-    request.tx.rollback().await?;
-    let endpoint = path
+    let alias = path
         .get(path_param::ALIAS)
-        .and_then(|alias| Alias::parse(alias).ok())
-        .and_then(|alias| endpoint_url(site.issuer().url, &alias).ok());
+        .and_then(|alias| Alias::parse(alias).ok());
+    let pairs: Vec<(String, String)> = body
+        .as_ref()
+        .map(|RawForm(bytes)| form_urlencoded::parse(bytes).into_owned().collect())
+        .unwrap_or_default();
+    if broker_saml::carries_message(&pairs) {
+        let received = Received::from_post(
+            pairs
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_str())),
+            &Limits::default(),
+        );
+        return Box::pin(broker_saml::answered(
+            state, request, headers, site, alias, pairs, received,
+        ))
+        .await;
+    }
+    request.tx.rollback().await?;
+    let endpoint = alias.and_then(|alias| endpoint_url(site.issuer().url, &alias).ok());
     let Some(mut endpoint) = endpoint else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
@@ -659,7 +709,7 @@ fn query_value(query: Option<&str>, name: &str) -> Option<String> {
 
 /// Queues `login`'s e-mails, commits the request, renders `login`, then hands its events to
 /// listeners and wakes the outbox job.
-async fn respond(
+pub(super) async fn respond(
     state: &AppState,
     request: RealmRequest,
     headers: &HeaderMap,

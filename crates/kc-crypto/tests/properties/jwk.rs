@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 
 type Member = (String, Value);
 
+/// The one `x5` member with a meaning here: it must hold certificates.
+const X5C: &str = "x5c";
+
 fn encoded(max: usize) -> impl Strategy<Value = Value> {
     vec(any::<u8>(), 1..max).prop_map(|bytes| Value::from(base64url(&bytes)))
 }
@@ -42,7 +45,9 @@ fn optional_members() -> impl Strategy<Value = Vec<Member>> {
         prop_oneof![Just("RS256"), Just("ES256"), Just("EdDSA")]
             .prop_map(|alg| ("alg".to_owned(), Value::from(alg))),
         Just(("use".to_owned(), json!("sig"))),
-        ("x5[a-z]{1,3}", any::<String>()).prop_map(|(name, value)| (name, Value::from(value))),
+        ("x5[a-z]{1,3}", any::<String>())
+            .prop_filter("x5c holds certificates", |(name, _)| name != X5C)
+            .prop_map(|(name, value)| (name, Value::from(value))),
     ];
     vec(optional, 0..4).prop_map(|members| {
         members

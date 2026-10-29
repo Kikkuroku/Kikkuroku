@@ -1,5 +1,7 @@
 use async_trait::async_trait;
-use kc_model::{EntityKind, KeyAlgorithm, KeyMaterial, RealmContext, RealmKey, RealmKeyId};
+use kc_model::{
+    EntityKind, KeyMaterial, RealmContext, RealmKey, RealmKeyAlgorithm, RealmKeyId, X509Certificate,
+};
 use kc_storage::{KeyRepository, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
 use sqlx::postgres::PgRow;
@@ -15,7 +17,7 @@ use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::RealmKey;
 
-const COLUMNS: [Table; 9] = [
+const COLUMNS: [Table; 10] = [
     Table::TenantId,
     Table::RealmId,
     Table::Id,
@@ -24,6 +26,7 @@ const COLUMNS: [Table; 9] = [
     Table::Status,
     Table::Priority,
     Table::Material,
+    Table::Certificate,
     Table::CreatedAt,
 ];
 
@@ -37,6 +40,7 @@ fn key(row: &PgRow) -> OpResult<RealmKey> {
         status: json(row, Table::Status)?,
         priority: value(row, Table::Priority)?,
         material: json(row, Table::Material)?,
+        certificate: value::<Option<String>>(row, Table::Certificate)?.map(X509Certificate::new),
         created_at: value(row, Table::CreatedAt)?,
     })
 }
@@ -48,6 +52,10 @@ fn mutable_fields(key: &RealmKey) -> OpResult<Fields<Table>> {
         (Table::Priority, Expr::val(key.priority)),
         (Table::CreatedAt, Expr::val(key.created_at)),
     ])
+}
+
+fn certificate(key: &RealmKey) -> Option<&str> {
+    key.certificate.as_ref().map(X509Certificate::as_str)
 }
 
 fn query(condition: Condition) -> SelectStatement {
@@ -67,6 +75,7 @@ impl KeyRepository for PgTenantTransaction {
                         (Table::Kid, Expr::val(key.kid.as_str())),
                         (Table::Algorithm, Expr::val(to_json(&key.algorithm)?)),
                         (Table::Material, Expr::val(to_json(&key.material)?)),
+                        (Table::Certificate, Expr::val(certificate(&key))),
                     ],
                     mutable_fields(&key)?,
                 ]
@@ -113,15 +122,22 @@ impl KeyRepository for PgTenantTransaction {
         let scope = self.scope_of(&key)?;
         self.write(KIND, async move |conn| {
             let target = by_id::<Table>(scope, uuid(key.id));
-            let stored = select(&[Table::Kid, Table::Algorithm, Table::Material])
-                .cond_where(target.clone())
-                .to_owned()
-                .fetch_optional(&mut *conn)
-                .await?
-                .ok_or_else(|| StorageError::not_found(KIND, key.id))?;
+            let stored = select(&[
+                Table::Kid,
+                Table::Algorithm,
+                Table::Material,
+                Table::Certificate,
+            ])
+            .cond_where(target.clone())
+            .to_owned()
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or_else(|| StorageError::not_found(KIND, key.id))?;
             let unchanged = value::<String>(&stored, Table::Kid)? == key.kid
-                && json::<KeyAlgorithm>(&stored, Table::Algorithm)? == key.algorithm
-                && json::<KeyMaterial>(&stored, Table::Material)? == key.material;
+                && json::<RealmKeyAlgorithm>(&stored, Table::Algorithm)? == key.algorithm
+                && json::<KeyMaterial>(&stored, Table::Material)? == key.material
+                && value::<Option<String>>(&stored, Table::Certificate)?.as_deref()
+                    == certificate(&key);
             ensure(unchanged, || {
                 StorageError::constraint(KIND, message::KEY_IMMUTABLE)
             })?;

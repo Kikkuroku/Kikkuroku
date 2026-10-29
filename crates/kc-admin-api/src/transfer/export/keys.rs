@@ -407,6 +407,7 @@ impl Keys {
             enabled: representation.enabled,
             authentication: authentication(client, representation.authentication, secrets),
             oidc: representation.oidc,
+            saml: representation.saml,
             root_url: representation.root_url,
             home_url: representation.home_url,
             consent_required: representation.consent_required,
@@ -519,6 +520,12 @@ fn authentication(
         (ClientAuthenticationRepresentation::Public, ..) => ClientAuthenticationDocument::Public,
         (ClientAuthenticationRepresentation::PrivateKeyJwt { jwks_uri, jwks }, ..) => {
             ClientAuthenticationDocument::PrivateKeyJwt { jwks_uri, jwks }
+        }
+        (ClientAuthenticationRepresentation::TlsClientAuth { identity }, ..) => {
+            ClientAuthenticationDocument::TlsClientAuth { identity }
+        }
+        (ClientAuthenticationRepresentation::SelfSignedTlsClientAuth { jwks_uri, jwks }, ..) => {
+            ClientAuthenticationDocument::SelfSignedTlsClientAuth { jwks_uri, jwks }
         }
         (_, ClientAuthentication::ClientSecret(secret), Secrets::Included) => {
             ClientAuthenticationDocument::ClientSecret {

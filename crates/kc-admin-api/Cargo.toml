@@ -19,7 +19,9 @@ kc-crypto.workspace = true
 kc-model = { workspace = true, features = ["openapi"] }
 kc-oidc.workspace = true
 kc-openapi.workspace = true
+kc-saml.workspace = true
 kc-storage.workspace = true
+kc-xmlsec.workspace = true
 regex.workspace = true
 schemars.workspace = true
 serde.workspace = true
@@ -36,6 +38,7 @@ data-encoding.workspace = true
 http-body-util.workspace = true
 kc-openapi = { workspace = true, features = ["testkit"] }
 kc-storage-memory.workspace = true
+rcgen.workspace = true
 tower.workspace = true
 
 [lints]

@@ -179,16 +179,27 @@ pub(crate) mod client {
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "accessTokenLifespanSeconds";
     pub(crate) const EXCHANGED_REFRESH_TOKENS: &str = "exchangedRefreshTokens";
     pub(crate) const REQUIRE_DPOP: &str = "requireDpop";
+    pub(crate) const REQUIRE_CERTIFICATE_BINDING: &str = "requireCertificateBinding";
     pub(crate) const REQUEST_OBJECTS: &str = "requestObjects";
     pub(crate) const AUTHORIZATION_RESPONSE_ALGORITHM: &str = "authorizationResponseAlgorithm";
     pub(crate) const REQUIRED: &str = "required";
     pub(crate) const SIGNING_ALGORITHM: &str = "signingAlgorithm";
+    pub(crate) const CIBA: &str = "ciba";
+    pub(crate) const DELIVERY_MODE: &str = "deliveryMode";
+    pub(crate) const NOTIFICATION_ENDPOINT: &str = "notificationEndpoint";
     pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "postLogoutRedirectUris";
     pub(crate) const ALSO_REDIRECT_URIS: &str = "also_redirect_uris";
     pub(crate) const LISTED: &str = "listed";
-    /// Keycloak's `protocol` of every client here.
+    /// Keycloak's `protocol` of OpenID Connect clients.
     pub(crate) const OPENID_CONNECT: &str = "openid-connect";
+    /// Keycloak's `protocol` of SAML clients.
+    pub(crate) const SAML_PROTOCOL: &str = "saml";
+    /// The native member of a SAML client's settings.
+    pub(crate) const SAML: &str = "saml";
+    /// Why clients of other protocols are refused.
+    pub(crate) const OPENID_CONNECT_ONLY: &str =
+        "the compatibility profile maps OpenID Connect clients only";
 }
 
 /// Members and filters of realms and admin events, native and Keycloak's.
@@ -222,6 +233,11 @@ pub(crate) mod attribute {
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "access.token.lifespan";
     pub(crate) const DEVICE_GRANT: &str = "oauth2.device.authorization.grant.enabled";
     pub(crate) const TOKEN_EXCHANGE: &str = "standard.token.exchange.enabled";
+    pub(crate) const CIBA_GRANT: &str = "oidc.ciba.grant.enabled";
+    /// `poll` or `ping`, as natively.
+    pub(crate) const CIBA_DELIVERY_MODE: &str = "ciba.backchannel.token.delivery.mode";
+    pub(crate) const CIBA_NOTIFICATION_ENDPOINT: &str =
+        "ciba.backchannel.client.notification.endpoint";
     /// Whether token exchange issues refresh tokens: `NO` or `SAME_SESSION`.
     pub(crate) const EXCHANGED_REFRESH_TOKENS: &str =
         "standard.token.exchange.enableRefreshRequestedTokenType";
@@ -231,6 +247,9 @@ pub(crate) mod attribute {
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "post.logout.redirect.uris";
     /// Whether tokens must be bound to a DPoP key: `true` or `false`.
     pub(crate) const DPOP_BOUND_ACCESS_TOKENS: &str = "dpop.bound.access.tokens";
+    /// Whether tokens are bound to the TLS client certificate: `true` or `false`.
+    pub(crate) const CERTIFICATE_BOUND_ACCESS_TOKENS: &str =
+        "tls.client.certificate.bound.access.tokens";
     /// Whether authorization requests come as request objects: `not required`, `request or
     /// request_uri`, `request only` or `request_uri only`.
     pub(crate) const REQUEST_OBJECT_REQUIRED: &str = "request.object.required";
@@ -266,6 +285,10 @@ pub(crate) mod import {
     pub(crate) const INCLUDE_IN_TOKEN_SCOPE: &str = "include.in.token.scope";
     pub(crate) const DISPLAY_ON_CONSENT_SCREEN: &str = "display.on.consent.screen";
     pub(crate) const CONSENT_SCREEN_TEXT: &str = "consent.screen.text";
+    /// What a parameterized scope's argument names.
+    pub(crate) const PARAMETERIZED_SCOPE_TYPE: &str = "parameterized.scope.type";
+    pub(crate) const USER_DELEGATION_TYPE: &str = "user-delegation";
+    pub(crate) const CLIENT_DELEGATION_TYPE: &str = "client-delegation";
     /// The native import's strategy for entities the new realm holds already (the blueprint's).
     pub(crate) const STRATEGY: &str = "strategy";
     pub(crate) const SKIP: &str = "skip";

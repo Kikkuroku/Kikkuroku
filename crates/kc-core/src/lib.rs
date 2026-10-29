@@ -17,7 +17,7 @@ pub mod sessions;
 pub mod user_profile;
 mod vocabulary;
 
-pub use authorization::{AuthorizationFacts, StoredFacts, lineage_of};
+pub use authorization::{AuthorizationFacts, StoredFacts, lineage_of, may_delegate};
 pub use blueprint::{
     Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
     built_in_scope, first_broker_login_flow,
@@ -30,7 +30,7 @@ pub use holders::{
     Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, group_subtree, member_groups,
     role_holders,
 };
-pub use keys::{Rotation, new_key, priority_above, rotation, signers_lost};
+pub use keys::{Rotation, active_keys_lost, new_key, priority_above, rotation};
 pub use password_change::{
     PasswordChange, PasswordChangeError, change_password, hash_password, import_password_hash,
     password_expired,

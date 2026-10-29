@@ -1,3 +1,4 @@
+use kc_crypto::x509::CertificateThumbprint;
 use kc_model::vocabulary::claim;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
@@ -6,13 +7,11 @@ use serde_json::Value;
 
 use super::EndpointContext;
 use super::bearer::{Presented, presented_access_token};
+use super::subject::{granted_scopes, mapped_claims};
 use crate::claims::Claims;
 use crate::error::{OAuthResult, Reason};
-use crate::grant::pipeline::{load_subject, mappers, realm_scopes};
-use crate::organization::OrganizationSelection;
-use crate::scope::{GrantedScopes, ScopeRequest};
+use crate::scope::ScopeRequest;
 use crate::token::unreserved;
-use crate::vocabulary::note;
 
 /// The claims of a userinfo response and the client the token was issued to.
 #[derive(Debug, Clone, PartialEq)]
@@ -25,8 +24,9 @@ pub struct UserInfo {
 pub async fn userinfo(
     ctx: &EndpointContext<'_>,
     presented: Presented<'_>,
+    certificate: Option<&CertificateThumbprint>,
 ) -> OAuthResult<UserInfo> {
-    let active = presented_access_token(ctx, presented).await?;
+    let active = presented_access_token(ctx, presented, certificate).await?;
     if !active
         .claims
         .scope
@@ -35,42 +35,8 @@ pub async fn userinfo(
     {
         return Err(Reason::OpenIdScopeRequired.into());
     }
-    let grant = ctx.for_client(&active.client);
-    let realm_scopes = realm_scopes(&grant).await?;
-    let scopes = match &active.session {
-        Some((_, client_session)) => {
-            GrantedScopes::restore(true, &client_session.scopes, realm_scopes)
-        }
-        None => GrantedScopes::grant(
-            &active.client,
-            realm_scopes,
-            &ScopeRequest::parse(Some(OPENID)),
-        )?,
-    };
-    let mappers = mappers(&active.client, &scopes);
-    let acr = active
-        .session
-        .as_ref()
-        .and_then(|(_, client_session)| client_session.notes.get(note::ACR))
-        .map(String::as_str);
-    let organizations = active.session.as_ref().map_or(
-        OrganizationSelection::Unrestricted,
-        |(_, client_session)| OrganizationSelection::of(&client_session.notes),
-    );
-    let subject = load_subject(
-        &grant,
-        &active.user,
-        active.session.as_ref().map(|(session, _)| session),
-        &scopes,
-        &mappers,
-        acr,
-        &organizations,
-    )
-    .await?;
-    let (claims, _) = ctx
-        .registry
-        .map_claims(mappers.iter().copied(), TokenTarget::UserInfo, &subject)
-        .into_parts();
+    let scopes = granted_scopes(ctx, &active, &ScopeRequest::parse(Some(OPENID))).await?;
+    let claims = mapped_claims(ctx, &active, &scopes, TokenTarget::UserInfo).await?;
     let claims = unreserved(claims, &[claim::SUBJECT])
         .into_iter()
         .chain([(

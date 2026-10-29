@@ -9,16 +9,19 @@ use axum::response::Response;
 use kc_authn::Message;
 use kc_core::Dispatch;
 use kc_login::vocabulary::field;
-use kc_login::{Logout, LogoutOutcome};
+use kc_login::{Logout, LogoutOutcome, saml};
 use kc_model::{Alias, Realm};
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::logout::{BackchannelReport, LoggedOut, notify_backchannel};
+use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
-use kc_theme::View;
+use kc_theme::{Next, View};
 use tracing::Instrument;
-use url::form_urlencoded;
+use url::{Url, form_urlencoded};
 
 use super::cors::with_headers;
 use super::login::{Site, Texts, html, page_headers, redirect, texts};
+use super::oidc;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::param as path_param;
@@ -37,16 +40,20 @@ pub(crate) async fn logout_get(
     Box::pin(logout(state, request, headers, pairs)).await
 }
 
-/// RP-initiated logout with form parameters.
+/// RP-initiated logout with form parameters; with a `refresh_token`, the logout of a client
+/// with a refresh token.
 pub(crate) async fn logout_post(
     State(state): State<AppState>,
     request: RealmRequest,
     headers: HeaderMap,
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
-    let pairs = body
+    let pairs: Vec<(String, String)> = body
         .map(|RawForm(bytes)| form_urlencoded::parse(&bytes).into_owned().collect())
         .unwrap_or_default();
+    if pairs.iter().any(|(name, _)| name == param::REFRESH_TOKEN) {
+        return Box::pin(oidc::token_logout(state, request, headers, pairs)).await;
+    }
     Box::pin(logout(state, request, headers, pairs)).await
 }
 
@@ -138,7 +145,7 @@ pub(crate) async fn confirm(
 }
 
 /// Commits the logout, then tells the clients and answers the browser.
-async fn finish(
+pub(super) async fn finish(
     state: AppState,
     site: Site,
     request: RealmRequest,
@@ -198,21 +205,27 @@ fn render(state: &AppState, site: &Site, texts: &Texts, outcome: &LogoutOutcome)
                 },
             )
         }
-        LogoutOutcome::LoggedOut {
-            logged_out,
-            redirect: location,
-        } => {
-            let urls = logged_out.frontchannel_urls(site.issuer().url);
-            let response = match (urls.is_empty(), &location) {
-                (false, _) => page(
+        LogoutOutcome::LoggedOut { logged_out, then } => {
+            let issuer = site.issuer();
+            let urls: Vec<Url> = logged_out
+                .frontchannel_urls(issuer.url)
+                .into_iter()
+                .chain(saml::logout_urls(&issuer, site.realm(), logged_out))
+                .collect();
+            let next = then.as_ref().map(|then| match then {
+                AuthorizationResponse::Redirect(location) => Next::Redirect(location),
+                AuthorizationResponse::FormPost { action, fields } => Next::Post { action, fields },
+            });
+            let response = match (urls.is_empty(), next) {
+                (false, next) => page(
                     StatusCode::OK,
-                    View::FrontchannelLogout {
-                        urls: &urls,
-                        redirect: location.as_ref(),
-                    },
+                    View::FrontchannelLogout { urls: &urls, next },
                 ),
-                (true, Some(location)) => {
+                (true, Some(Next::Redirect(location))) => {
                     with_headers(redirect(location), page_headers(site.realm()))
+                }
+                (true, Some(Next::Post { action, fields })) => {
+                    page(StatusCode::OK, View::FormPost { action, fields })
                 }
                 (true, None) => page(StatusCode::OK, View::LoggedOut),
             };

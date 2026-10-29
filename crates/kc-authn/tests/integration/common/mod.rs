@@ -89,6 +89,8 @@ pub(crate) struct Fixture {
     pub(crate) client: Client,
     pub(crate) flow: AuthenticationFlow,
     pub(crate) engine: FlowEngine,
+    /// The browser's TLS client certificate.
+    pub(crate) certificate: Option<kc_crypto::x509::Certificate>,
 }
 
 impl Fixture {
@@ -129,6 +131,7 @@ impl Fixture {
             client,
             flow,
             engine: FlowEngine::new(builtin::built_in()),
+            certificate: None,
         }
     }
 
@@ -188,14 +191,16 @@ impl Fixture {
         AuthenticationSession {
             request: AuthorizationRequest {
                 prompt: prompt.iter().copied().collect(),
-                ..AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap())
+                ..AuthorizationRequest::openid_connect(
+                    Url::parse("https://app.example/cb").unwrap(),
+                )
             },
             ..AuthenticationSession::new(
                 AuthenticationSessionId::generate(),
                 self.realm.context(),
                 SecretHash::from_phc(BROWSER_BINDING).unwrap(),
                 self.client.id,
-                AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+                AuthorizationRequest::openid_connect(Url::parse("https://app.example/cb").unwrap()),
                 now,
                 now + TimeDelta::minutes(30),
             )
@@ -238,12 +243,13 @@ impl Fixture {
             ip_address: None,
             sso,
             issuer: Url::parse(ISSUER).unwrap(),
+            client_certificate: self.certificate.clone(),
         };
         let scopes = requested_scopes(
             tx.as_ref(),
             realm.context(),
             &self.client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await
         .unwrap();
@@ -330,12 +336,13 @@ impl Fixture {
             ip_address: None,
             sso: None,
             issuer: Url::parse(ISSUER).unwrap(),
+            client_certificate: None,
         };
         let scopes = requested_scopes(
             tx.as_ref(),
             realm.context(),
             &self.client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await
         .unwrap();

@@ -1,6 +1,7 @@
 use std::fmt;
 
 use super::OAuthErrorKind;
+use crate::vocabulary::ciba;
 
 const LIST_SEPARATOR: &str = ", ";
 
@@ -17,6 +18,8 @@ pub enum Reason {
     MalformedForm,
     MissingBearerToken,
     UnregisteredRedirectUri,
+    /// The login answers a request of another protocol.
+    NotOpenIdConnect,
     UnsupportedResponseMode,
     MissingCodeChallenge,
     UnsupportedChallengeMethod,
@@ -33,11 +36,51 @@ pub enum Reason {
     SlowDown,
     ExpiredDeviceCode,
     DeviceClientMismatch,
+    /// A backchannel authentication request with a `user_code`.
+    UserCodeUnsupported,
+    /// A backchannel authentication request naming its user by `id_token_hint` or
+    /// `login_hint_token`.
+    UnsupportedUserHint,
+    /// A backchannel authentication request without the `openid` scope.
+    BackchannelWithoutOpenId,
+    InvalidRequestedExpiry,
+    InvalidBindingMessage,
+    /// A backchannel authentication request in, or for, the ping delivery mode.
+    /// A ping mode request without `client_notification_token`.
+    NotificationTokenRequired,
+    /// A poll mode request with `client_notification_token`.
+    NotificationTokenInPollMode,
+    /// A ping mode client without a notification endpoint.
+    NotificationEndpointMissing,
+    /// A `client_notification_token` that is no bearer token or too long.
+    InvalidNotificationToken,
+    PublicClientBackchannel,
+    /// No enabled user matches the `login_hint`.
+    UnknownUser,
+    /// The user's authentication device could not be told about the request.
+    AuthenticationChannelUnavailable,
+    /// An unknown, used or expired `auth_req_id`.
+    ExpiredAuthenticationRequest,
+    AuthenticationRequestClientMismatch,
+    /// The authentication device's answer is not a known status.
+    InvalidChannelResponse,
     UnsupportedTokenType,
     InvalidSubjectToken,
     SubjectTokenNotForClient,
     /// A subject token of a delegation (`act` or `may_act`) in an exchange without an actor.
     DelegatedSubjectToken,
+    InvalidActorToken,
+    ActorTokenNotForClient,
+    /// The subject token's `may_act` does not name the actor and the client.
+    ActorNotAllowed,
+    /// An exchange with both an `actor_token` and a `requested_subject`.
+    DelegationWithImpersonation,
+    /// Delegation scopes asked for without exactly one delegate.
+    InvalidDelegation,
+    /// Delegation scopes asked for by a client that does not ask for consent.
+    DelegationWithoutConsent,
+    /// The delegate is unknown, disabled, the user, or may not act for the user.
+    DelegateRefused,
     /// Requested audiences the client's token would not have.
     AudienceNotAvailable(Vec<String>),
     /// A refresh token asked for without an online session to bind it to.
@@ -49,6 +92,15 @@ pub enum Reason {
     /// A registration policy refuses the request.
     RegistrationRefused(String),
     InvalidDpopProof(&'static str),
+    /// The client authenticates with a TLS client certificate, and the request has none.
+    ClientCertificateRequired,
+    /// The TLS client certificate is not from a trusted authority.
+    UntrustedClientCertificate,
+    /// The TLS client certificate does not name or belong to the client.
+    ClientCertificateMismatch,
+    /// The client's tokens are bound to its TLS client certificate, and the request has none
+    /// or another one.
+    CertificateBindingMismatch,
     InvalidRequestObject(&'static str),
     /// A client policy refuses the request.
     PolicyViolation(&'static str),
@@ -146,6 +198,7 @@ impl Reason {
             | Self::UnsupportedAssertionType
             | Self::MalformedForm
             | Self::UnregisteredRedirectUri
+            | Self::NotOpenIdConnect
             | Self::UnsupportedResponseMode
             | Self::MissingCodeChallenge
             | Self::UnsupportedChallengeMethod
@@ -157,6 +210,9 @@ impl Reason {
             | Self::UnsupportedTokenType
             | Self::InvalidSubjectToken
             | Self::DelegatedSubjectToken
+            | Self::InvalidActorToken
+            | Self::ActorNotAllowed
+            | Self::DelegationWithImpersonation
             | Self::ForeignBoundSubjectToken
             | Self::PolicyViolation(_)
             | Self::RequestObjectRequired
@@ -167,7 +223,18 @@ impl Reason {
             | Self::InvalidLogoutToken
             | Self::LogoutClientMismatch
             | Self::PostLogoutRedirectWithoutClient
-            | Self::PostLogoutRedirectUriMismatch => OAuthErrorKind::InvalidRequest,
+            | Self::PostLogoutRedirectUriMismatch
+            | Self::UserCodeUnsupported
+            | Self::UnsupportedUserHint
+            | Self::BackchannelWithoutOpenId
+            | Self::InvalidRequestedExpiry
+            | Self::NotificationTokenRequired
+            | Self::NotificationTokenInPollMode
+            | Self::NotificationEndpointMissing
+            | Self::InvalidNotificationToken
+            | Self::InvalidChannelResponse => OAuthErrorKind::InvalidRequest,
+            Self::InvalidBindingMessage => OAuthErrorKind::InvalidBindingMessage,
+            Self::UnknownUser => OAuthErrorKind::UnknownUserId,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
             Self::InvalidAudience
             | Self::AudienceNotAvailable(_)
@@ -176,16 +243,19 @@ impl Reason {
             | Self::ResourcesOutsideGrant(_) => OAuthErrorKind::InvalidTarget,
             Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
             Self::SlowDown => OAuthErrorKind::SlowDown,
-            Self::ExpiredDeviceCode => OAuthErrorKind::ExpiredToken,
+            Self::ExpiredDeviceCode | Self::ExpiredAuthenticationRequest => {
+                OAuthErrorKind::ExpiredToken
+            }
             Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
             Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
             Self::RequestUriUnsupported => OAuthErrorKind::RequestUriNotSupported,
             Self::LoginRequired => OAuthErrorKind::LoginRequired,
             Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
             Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
-            Self::AccessDenied | Self::SubjectTokenNotForClient | Self::ImpersonationRefused => {
-                OAuthErrorKind::AccessDenied
-            }
+            Self::AccessDenied
+            | Self::SubjectTokenNotForClient
+            | Self::ActorTokenNotForClient
+            | Self::ImpersonationRefused => OAuthErrorKind::AccessDenied,
             Self::UnmetAuthenticationRequirements => {
                 OAuthErrorKind::UnmetAuthenticationRequirements
             }
@@ -205,8 +275,12 @@ impl Reason {
             | Self::AssertionExpired
             | Self::AssertionReplayed
             | Self::RemoteKeysUnsupported
-            | Self::RemoteKeysUnavailable => OAuthErrorKind::InvalidClient,
+            | Self::RemoteKeysUnavailable
+            | Self::ClientCertificateRequired
+            | Self::UntrustedClientCertificate
+            | Self::ClientCertificateMismatch => OAuthErrorKind::InvalidClient,
             Self::InvalidRefreshToken
+            | Self::CertificateBindingMismatch
             | Self::StaleRefreshToken
             | Self::SessionExpired
             | Self::UserInactive
@@ -214,6 +288,7 @@ impl Reason {
             | Self::InvalidCode
             | Self::RedirectUriMismatch
             | Self::DeviceClientMismatch
+            | Self::AuthenticationRequestClientMismatch
             | Self::PkceRequired
             | Self::MissingCodeVerifier
             | Self::InvalidCodeVerifier
@@ -223,11 +298,15 @@ impl Reason {
             | Self::PublicClientIntrospection
             | Self::TokenNotIssuedToClient
             | Self::NoServiceAccount
-            | Self::ImpersonationDisabled => OAuthErrorKind::UnauthorizedClient,
+            | Self::ImpersonationDisabled
+            | Self::PublicClientBackchannel => OAuthErrorKind::UnauthorizedClient,
             Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
-            Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) | Self::ExchangeConsentMissing => {
-                OAuthErrorKind::InvalidScope
-            }
+            Self::UnknownScopes(_)
+            | Self::ScopesOutsideGrant(_)
+            | Self::ExchangeConsentMissing
+            | Self::InvalidDelegation
+            | Self::DelegationWithoutConsent
+            | Self::DelegateRefused => OAuthErrorKind::InvalidScope,
             Self::InvalidClientMetadata(_) => OAuthErrorKind::InvalidClientMetadata,
             Self::InvalidDpopProof(_) => OAuthErrorKind::InvalidDpopProof,
             Self::InvalidRequestObject(_) => OAuthErrorKind::InvalidRequestObject,
@@ -240,7 +319,9 @@ impl Reason {
                 OAuthErrorKind::InsufficientScope
             }
             Self::NoSigningKey | Self::Internal => OAuthErrorKind::ServerError,
-            Self::ConcurrentRequest => OAuthErrorKind::TemporarilyUnavailable,
+            Self::ConcurrentRequest | Self::AuthenticationChannelUnavailable => {
+                OAuthErrorKind::TemporarilyUnavailable
+            }
         }
     }
 }
@@ -264,6 +345,7 @@ impl fmt::Display for Reason {
             }
             Self::MissingBearerToken => f.write_str("bearer token required"),
             Self::UnregisteredRedirectUri => f.write_str("redirect_uri is not registered"),
+            Self::NotOpenIdConnect => f.write_str("not an OpenID Connect request"),
             Self::UnsupportedResponseMode => f.write_str("unsupported response_mode"),
             Self::MissingCodeChallenge => f.write_str("PKCE code_challenge is required"),
             Self::UnsupportedChallengeMethod => f.write_str("code_challenge_method must be S256"),
@@ -282,10 +364,46 @@ impl fmt::Display for Reason {
             Self::PushedRequestRequired => {
                 f.write_str("the client must push its authorization requests")
             }
-            Self::AuthorizationPending => f.write_str("the user has not approved the device yet"),
-            Self::SlowDown => f.write_str("the device polls too often"),
+            Self::AuthorizationPending => f.write_str("the user has not decided yet"),
+            Self::SlowDown => f.write_str("polling faster than the interval allows"),
             Self::ExpiredDeviceCode => f.write_str("the device code expired"),
             Self::DeviceClientMismatch => f.write_str("the device code belongs to another client"),
+            Self::UserCodeUnsupported => f.write_str("user_code is not supported"),
+            Self::UnsupportedUserHint => f.write_str("only login_hint can name the user"),
+            Self::BackchannelWithoutOpenId => f.write_str("the scope must contain openid"),
+            Self::InvalidRequestedExpiry => {
+                f.write_str("requested_expiry must be a positive number of seconds")
+            }
+            Self::InvalidBindingMessage => write!(
+                f,
+                "binding_message must be at most {} characters: letters, digits and \"{}\"",
+                ciba::BINDING_MESSAGE_MAX_CHARS,
+                String::from_iter(ciba::BINDING_MESSAGE_SYMBOLS)
+            ),
+            Self::NotificationTokenRequired => {
+                f.write_str("the ping mode needs a client_notification_token")
+            }
+            Self::NotificationTokenInPollMode => {
+                f.write_str("client_notification_token is only for the ping mode")
+            }
+            Self::NotificationEndpointMissing => {
+                f.write_str("the client has no backchannel notification endpoint")
+            }
+            Self::InvalidNotificationToken => f.write_str("invalid client_notification_token"),
+            Self::PublicClientBackchannel => {
+                f.write_str("public clients cannot use backchannel authentication")
+            }
+            Self::UnknownUser => f.write_str("no enabled user matches login_hint"),
+            Self::AuthenticationChannelUnavailable => {
+                f.write_str("the user's authentication device cannot be reached")
+            }
+            Self::ExpiredAuthenticationRequest => f.write_str("the auth_req_id expired"),
+            Self::AuthenticationRequestClientMismatch => {
+                f.write_str("the auth_req_id belongs to another client")
+            }
+            Self::InvalidChannelResponse => {
+                f.write_str("the status must be SUCCEED, UNAUTHORIZED or CANCELLED")
+            }
             Self::UnsupportedTokenType => f.write_str("unsupported token type"),
             Self::InvalidSubjectToken => f.write_str("invalid subject_token"),
             Self::SubjectTokenNotForClient => {
@@ -308,6 +426,21 @@ impl fmt::Display for Reason {
             Self::DelegatedSubjectToken => {
                 f.write_str("subject tokens with act or may_act need an actor_token")
             }
+            Self::InvalidActorToken => f.write_str("invalid actor_token"),
+            Self::ActorTokenNotForClient => f.write_str(
+                "the actor token was neither issued to the client nor is it an audience",
+            ),
+            Self::ActorNotAllowed => {
+                f.write_str("the subject token's may_act does not allow the actor")
+            }
+            Self::DelegationWithImpersonation => {
+                f.write_str("actor_token and requested_subject exclude each other")
+            }
+            Self::InvalidDelegation => f.write_str("delegation scopes name exactly one delegate"),
+            Self::DelegationWithoutConsent => {
+                f.write_str("delegation scopes need a client that asks for consent")
+            }
+            Self::DelegateRefused => f.write_str("the delegate may not act for the user"),
             Self::ForeignBoundSubjectToken => {
                 f.write_str("the sender-constrained subject token was issued to another client")
             }
@@ -338,6 +471,18 @@ impl fmt::Display for Reason {
             Self::RequestObjectRequired => {
                 f.write_str("the client sends authorization requests as request objects only")
             }
+            Self::ClientCertificateRequired => {
+                f.write_str("the client authenticates with a TLS client certificate")
+            }
+            Self::UntrustedClientCertificate => {
+                f.write_str("the TLS client certificate is not from a trusted authority")
+            }
+            Self::ClientCertificateMismatch => {
+                f.write_str("the TLS client certificate does not belong to the client")
+            }
+            Self::CertificateBindingMismatch => f.write_str(
+                "the request lacks the TLS client certificate the client's tokens are bound to",
+            ),
             Self::ImpersonationDisabled => f.write_str("the client may not act for other users"),
             Self::ImpersonationRefused => f.write_str("impersonation is not allowed"),
             Self::LoginRequired => f.write_str("the user must sign in"),

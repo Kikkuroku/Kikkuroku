@@ -12,8 +12,14 @@ pub mod note {
     pub const CONSENT_PHASE: &str = "consent-phase";
     /// Set once the page asking for one of the user's organizations was shown.
     pub const ORGANIZATION_PHASE: &str = "organization-phase";
+    /// Set while the delegate a delegation scope names is settled; no page shows it.
+    pub const DELEGATION_PHASE: &str = "delegation-phase";
     /// Notes the client session keeps when the login signs the user in.
-    pub const FOR_CLIENT_SESSION: [&str; 1] = [kc_oidc::vocabulary::note::ORGANIZATIONS];
+    pub const FOR_CLIENT_SESSION: [&str; 3] = [
+        kc_oidc::vocabulary::note::ORGANIZATIONS,
+        kc_oidc::vocabulary::note::DELEGATE,
+        kc_oidc::vocabulary::note::DELEGATE_CLIENT,
+    ];
     /// The alias of the realm flow the session runs; the browser flow when unset.
     pub const FLOW: &str = "flow";
     /// Set when the session only runs required actions and ends without signing the user in.
@@ -25,6 +31,12 @@ pub mod note {
     /// Notes a session keeps when the user switches to another flow: what the login is for.
     pub const KEPT_ACROSS_FLOWS: [&str; 1] = [INVITATION];
     pub const SET: &str = "true";
+}
+
+/// The consent page.
+pub mod consent {
+    /// Between a delegation scope's text and the delegate it names.
+    pub const DELEGATE_SEPARATOR: &str = ": ";
 }
 
 /// Action links: e-mailed URLs carrying a signed, single-use action token.

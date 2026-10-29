@@ -1,8 +1,10 @@
 mod access;
 pub mod authorize;
+pub mod binding;
 mod claims;
 pub mod client_auth;
 pub mod client_policy;
+pub mod delegation;
 pub mod dpop;
 pub mod endpoint;
 mod error;
@@ -30,6 +32,6 @@ pub use params::Params;
 pub use restriction::AudienceRestriction;
 pub use scope::{GrantedScopes, ScopeRequest};
 pub use token::{
-    AccessToken, Actor, IdToken, KeySource, LogoutEvents, LogoutToken, MissingLogoutEvent,
+    AccessToken, Actor, IdToken, KeySource, LogoutEvents, LogoutToken, MayAct, MissingLogoutEvent,
     RESERVED_CLAIMS, RefreshToken, StoredKeys, TokenClaims, TokenUse, sign, verify,
 };

@@ -6,8 +6,8 @@ use kc_authn::{ActionEvent, ActionsResult, Form, FormError, Page};
 use kc_model::realm::{AttributeDefinition, AttributeRequirement};
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    AuthenticationSession, AuthorizationRequest, Client, ClientScope, ClientScopeId, EventKind,
-    Realm, ScopeBinding, ScopeName, User,
+    AuthenticationSession, Client, ClientScope, ClientScopeId, EventKind, OidcRequest, Realm,
+    ScopeBinding, ScopeName, User,
 };
 use kc_storage::Store;
 
@@ -95,10 +95,10 @@ async fn offering_scope(f: Fixture) -> Fixture {
 
 fn requesting(session: AuthenticationSession, scope: &str) -> AuthenticationSession {
     AuthenticationSession {
-        request: AuthorizationRequest {
+        request: session.request.clone().with_oidc(|oidc| OidcRequest {
             scope: Some(scope.to_owned()),
-            ..session.request.clone()
-        },
+            ..oidc
+        }),
         ..session
     }
 }
