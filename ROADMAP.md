@@ -764,6 +764,9 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       providers not yet)*
 - [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
+      *(fuzz harnesses for XML, both bindings, broker responses, provider logout requests and
+      SP metadata; XSW1–XSW8 corpus against the broker's response checks; interop containers
+      not yet)*
 - [ ] `docs/migration/m19-saml.md`
 
 ### M20 — Authorization Services (reduced)

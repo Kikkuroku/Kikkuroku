@@ -111,7 +111,9 @@ Bindings 3.4.4.1), in the order message, `RelayState`, `SigAlg`, whatever order 
 Messages with one of `SAMLRequest` and `SAMLResponse` exactly, each parameter at most once;
 `SigAlg` and `Signature` together or not at all. A signature in the XML of a Redirect message is
 not checked: the binding signs the query. The `saml_binding` fuzz harness reads arbitrary input
-both ways and checks that nothing verifies with a key it never signed with.
+both ways and checks that nothing verifies with a key it never signed with, is taken as a
+response of a provider signing with it, or passes as that provider's logout request; the
+`saml_metadata` harness feeds the service provider metadata import.
 
 ## Authentication requests
 
@@ -494,7 +496,11 @@ of bindings to libxml2/xmlsec1, fuzzed (`fuzz/fuzz_targets/xml.rs`).
   name that element's `ID`, the `ID` must be unique among the document's elements, and the
   element must belong to the document verified. A signed element moved elsewhere, a copied
   signature, or an evil element sharing the `ID` fail; Santuario resolves the reference by ID
-  and leaves the binding to the caller.
+  and leaves the binding to the caller. The broker's response checks are tested against the
+  attacks XSW1 to XSW8 of "On Breaking SAML" (Somorovsky et al., 2012) on responses with a
+  signed response or a signed assertion, under every `ProviderSignatures` setting
+  (`kc-saml/tests/integration/wrapping.rs`): each is refused for its signature or for carrying
+  more than one assertion.
 - **Keys:** only the keys the caller trusts (certificates and keys from metadata); a
   `ds:KeyInfo` in the message is ignored for trust. Signing can add the signing certificate as
   `ds:X509Certificate`.
