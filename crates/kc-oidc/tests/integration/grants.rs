@@ -1866,3 +1866,49 @@ async fn bound_refresh_tokens_end_their_session_only_with_their_key() {
     }
     assert!(revoking(Some(&key)).await.is_ok());
 }
+
+#[tokio::test]
+async fn introspection_adds_what_lightweight_access_tokens_leave_out() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, account) = backend(&f, now).await;
+    let lightweight = client.clone().with_oidc(OidcSettings {
+        access_token_format: kc_model::AccessTokenFormat::Lightweight,
+        ..client.oidc().cloned().unwrap()
+    });
+    let response = f
+        .token(
+            &lightweight,
+            &[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())],
+            now,
+        )
+        .await
+        .unwrap();
+    let token: AccessToken = verify(&response.access_token, f.keys().await.as_ref()).unwrap();
+    assert!(token.claims.get("realm_access").is_none());
+
+    let introspected = f
+        .requesting(&lightweight, None, now, async |ctx| {
+            let endpoint = kc_oidc::endpoint::EndpointContext {
+                tx: ctx.tx,
+                realm: ctx.realm,
+                issuer: ctx.issuer,
+                registry: ctx.registry,
+            };
+            kc_oidc::endpoint::introspect(&endpoint, ctx.client, &response.access_token, None).await
+        })
+        .await
+        .unwrap()
+        .into_json();
+    assert_eq!(introspected["active"], true);
+    assert_eq!(introspected[claim::SUBJECT], json!(account.id.to_string()));
+    assert_eq!(
+        introspected["username"],
+        json!(account.username.to_string())
+    );
+    assert_eq!(introspected["scope"], json!(token.scope));
+    assert_eq!(introspected["jti"], json!(token.jti));
+    assert_eq!(introspected["token_type"], "Bearer");
+    let roles = introspected["realm_access"]["roles"].as_array().unwrap();
+    assert!(roles.contains(&json!("reader")));
+}

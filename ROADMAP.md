@@ -718,7 +718,8 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 - [ ] JWT bearer assertion grant (RFC 7523) from trusted IdPs (M14)
 - [ ] Resource indicators (RFC 8707): `resource` → audience restriction, allowed resources per
       client
-- [ ] Introspection enrichment for lightweight tokens (moved from M6 deferred)
+- [x] Introspection enrichment for lightweight tokens (moved from M6 deferred)
+      *(every access token's response is rebuilt from mappers targeting introspection)*
 - [ ] Tests and `docs/migration/m18-grants.md`
 - [x] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonated_by`, a
       new impersonation revokes the previous one, targeting oneself stops it, unknown and

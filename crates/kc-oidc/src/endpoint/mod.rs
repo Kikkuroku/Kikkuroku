@@ -2,6 +2,7 @@ mod bearer;
 mod discovery;
 mod introspection;
 mod revocation;
+mod subject;
 mod userinfo;
 
 use std::fmt;
