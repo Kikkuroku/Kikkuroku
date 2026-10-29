@@ -19,7 +19,7 @@ pub mod vocabulary;
 
 pub use attributes::{MappedAttribute, mapped_attributes};
 pub use authn_request::{AuthnRequest, unsolicited};
-pub use binding::{MessageKind, Received};
+pub use binding::{MessageKind, Received, SamlMessage};
 pub use error::{SamlError, SamlErrorKind, SamlResult};
 pub use logout::{LogoutNotice, LogoutRequest};
 pub use metadata::{IdentityProvider, ServiceProvider};

@@ -82,6 +82,7 @@ pub(crate) enum PageModel<'a> {
     FrontchannelLogout {
         urls: Vec<&'a str>,
         redirect: Option<&'a str>,
+        form: Option<FormModel<'a>>,
     },
     Register {
         attributes: Vec<FieldModel<'a>>,
@@ -621,4 +622,11 @@ impl ViolationModel {
             value: violation.arguments().into_iter().next().unwrap_or_default(),
         }
     }
+}
+
+/// A form a page posts on its own.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct FormModel<'a> {
+    pub(crate) action: &'a str,
+    pub(crate) fields: &'a [(String, String)],
 }

@@ -6,14 +6,16 @@ use axum::http::HeaderMap;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use kc_authn::Message;
-use kc_login::Login;
+use kc_login::{Login, Logout};
 use kc_model::Alias;
+use kc_oidc::logout::LoggedOut;
 use kc_saml::vocabulary::{METADATA_MEDIA_TYPE, parameter};
-use kc_saml::{IdentityProvider, Received, SamlResult};
+use kc_saml::{IdentityProvider, Received, SamlMessage, SamlResult};
 use kc_xmlsec::{Limits, serialize};
 use url::form_urlencoded;
 
 use super::login::{Site, respond};
+use super::logout::finish;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{SAML, param};
@@ -79,7 +81,9 @@ pub(crate) async fn initiated(
     respond(&state, request, &headers, &site, login).await
 }
 
-/// Starts the login an authentication request asks for; anything else is an invalid request.
+/// Starts the login an authentication request asks for, or ends the sessions a logout request
+/// names; a provider's answer to the realm's logout request is taken and gets the logged-out
+/// page; anything else is an invalid request.
 async fn endpoint(
     state: AppState,
     request: RealmRequest,
@@ -89,9 +93,34 @@ async fn endpoint(
     let site = Site::load(&state, &request).await?;
     let cookies = site.cookies(&headers);
     let endpoint = [site.issuer().url, SAML].concat();
-    let login = match received {
-        Ok(received) => {
-            state
+    let received = match received {
+        Ok(received) => received,
+        Err(err) => {
+            tracing::debug!(error = %err, "unreadable SAML message");
+            let login = Login::error(Message::InvalidRequest);
+            return respond(&state, request, &headers, &site, login).await;
+        }
+    };
+    match received.message() {
+        Some(SamlMessage::LogoutRequest) => {
+            let logout = state
+                .oidc()
+                .login
+                .log_out_saml(
+                    site.browser(request.tx.as_ref(), &cookies),
+                    &state.oidc().mappers,
+                    &received,
+                    &endpoint,
+                )
+                .await?;
+            finish(state, site, request, headers, logout).await
+        }
+        Some(SamlMessage::LogoutResponse) => {
+            let logout = Logout::ended_with(LoggedOut::default());
+            finish(state, site, request, headers, logout).await
+        }
+        Some(SamlMessage::AuthnRequest) | None => {
+            let login = state
                 .oidc()
                 .login
                 .authorize_saml(
@@ -99,14 +128,10 @@ async fn endpoint(
                     &received,
                     &endpoint,
                 )
-                .await?
+                .await?;
+            respond(&state, request, &headers, &site, login).await
         }
-        Err(err) => {
-            tracing::debug!(error = %err, "unreadable SAML message");
-            Login::error(Message::InvalidRequest)
-        }
-    };
-    respond(&state, request, &headers, &site, login).await
+    }
 }
 
 /// The realm's SAML identity provider metadata; requests and responses of every binding go to
