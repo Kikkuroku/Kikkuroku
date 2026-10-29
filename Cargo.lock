@@ -1912,8 +1912,10 @@ dependencies = [
  "kc-model",
  "kc-oidc",
  "kc-openapi",
+ "kc-saml",
  "kc-storage",
  "kc-storage-memory",
+ "kc-xmlsec",
  "rcgen",
  "regex",
  "schemars 1.2.3",
@@ -2170,6 +2172,7 @@ dependencies = [
  "kc-crypto",
  "kc-model",
  "kc-xmlsec",
+ "url",
 ]
 
 [[package]]

@@ -1,1 +1,2 @@
-mod metadata;
+mod identity_provider;
+mod service_provider;

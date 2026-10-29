@@ -44,27 +44,27 @@ pub(crate) mod xenc {
 }
 
 /// Elements and attributes of XML signatures.
-pub(crate) mod dsig {
-    pub(crate) const SIGNATURE: &str = "Signature";
-    pub(crate) const SIGNED_INFO: &str = "SignedInfo";
-    pub(crate) const CANONICALIZATION_METHOD: &str = "CanonicalizationMethod";
-    pub(crate) const SIGNATURE_METHOD: &str = "SignatureMethod";
-    pub(crate) const REFERENCE: &str = "Reference";
-    pub(crate) const TRANSFORMS: &str = "Transforms";
-    pub(crate) const TRANSFORM: &str = "Transform";
-    pub(crate) const DIGEST_METHOD: &str = "DigestMethod";
-    pub(crate) const DIGEST_VALUE: &str = "DigestValue";
-    pub(crate) const SIGNATURE_VALUE: &str = "SignatureValue";
-    pub(crate) const KEY_INFO: &str = "KeyInfo";
-    pub(crate) const KEY_NAME: &str = "KeyName";
-    pub(crate) const X509_DATA: &str = "X509Data";
-    pub(crate) const X509_CERTIFICATE: &str = "X509Certificate";
-    pub(crate) const INCLUSIVE_NAMESPACES: &str = "InclusiveNamespaces";
-    pub(crate) const ALGORITHM: &str = "Algorithm";
-    pub(crate) const URI: &str = "URI";
-    pub(crate) const PREFIX_LIST: &str = "PrefixList";
+pub mod dsig {
+    pub const SIGNATURE: &str = "Signature";
+    pub const SIGNED_INFO: &str = "SignedInfo";
+    pub const CANONICALIZATION_METHOD: &str = "CanonicalizationMethod";
+    pub const SIGNATURE_METHOD: &str = "SignatureMethod";
+    pub const REFERENCE: &str = "Reference";
+    pub const TRANSFORMS: &str = "Transforms";
+    pub const TRANSFORM: &str = "Transform";
+    pub const DIGEST_METHOD: &str = "DigestMethod";
+    pub const DIGEST_VALUE: &str = "DigestValue";
+    pub const SIGNATURE_VALUE: &str = "SignatureValue";
+    pub const KEY_INFO: &str = "KeyInfo";
+    pub const KEY_NAME: &str = "KeyName";
+    pub const X509_DATA: &str = "X509Data";
+    pub const X509_CERTIFICATE: &str = "X509Certificate";
+    pub const INCLUSIVE_NAMESPACES: &str = "InclusiveNamespaces";
+    pub const ALGORITHM: &str = "Algorithm";
+    pub const URI: &str = "URI";
+    pub const PREFIX_LIST: &str = "PrefixList";
     /// Before the ID in a same-document reference.
-    pub(crate) const FRAGMENT: &str = "#";
+    pub const FRAGMENT: &str = "#";
 }
 
 pub(crate) mod separator {

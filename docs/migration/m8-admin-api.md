@@ -439,7 +439,9 @@ is stated once per level instead of repeating every lower role at every level ab
   automatically; it stays when the grant is removed.
 - A client speaks OpenID Connect (`oidc`, the default) or SAML 2.0 (`saml`, M19); a body with
   both is refused, and a read shows only the client's own. Keycloak names the protocol in
-  `protocol` and keeps either's settings in `attributes`.
+  `protocol` and keeps either's settings in `attributes`. `POST …/clients/saml-metadata`
+  answers the client a service provider's SAML metadata describes, without storing it
+  (Keycloak's `client-description-converter` for SAML; see m19).
 - New clients get the realm's default client scopes unless `clientScopes` is sent. Protocol
   mappers and scope mappings are sub-resources of clients and client scopes and are kept when
   those are updated.

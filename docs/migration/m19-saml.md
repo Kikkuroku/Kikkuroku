@@ -32,8 +32,8 @@
 - **Not ported:** the artifact binding (`saml.artifact.binding`, artifact resolution),
   SOAP single logout and ECP (`saml.allow.ecp.flow`), canonicalization choice (always
   exclusive), the `KeyInfo` key name transformer and `Extensions` with `KeyInfo`, and
-  metadata descriptor URLs (`saml.useMetadataDescriptorUrl`, SP metadata import comes with the
-  metadata endpoint).
+  metadata descriptor URLs (`saml.useMetadataDescriptorUrl`; metadata is imported once, see
+  below).
 - **Storage:** the settings are part of the client's protocol column; documents (export and
   import) carry `saml` in place of `oidc`.
 - The OpenID Connect endpoints refuse SAML clients, which have no OpenID Connect settings
@@ -65,6 +65,33 @@
 - Role lists name realm and client roles by their names alone, as Keycloak's role list does.
 - **Not ported:** the JavaScript mapper and the audience mappers (assertions name their
   service provider as audience).
+
+## Service provider metadata import
+
+`POST /admin/v1/…/realms/{realm}/clients/saml-metadata` takes a provider's metadata
+(`application/samlmetadata+xml`, `application/xml` or `text/xml`) and answers the client it
+describes, unstored, ready for `POST …/clients`; `clientScopes` is unset, so creating it gives
+the realm's default scopes. `kc_saml::ServiceProvider::from_metadata` reads it (Keycloak:
+`POST client-description-converter`, `EntityDescriptorDescriptionConverter`).
+
+| Metadata | Keycloak | keycloak-rs |
+|----------|----------|-------------|
+| `EntitiesDescriptor` | exactly one entity | the same |
+| `AssertionConsumerService` | the first of each binding (POST, Redirect, artifact; SOAP and PAOS as redirect URIs) | the default one of HTTP-POST and of HTTP-Redirect (`isDefault`, SAML Metadata 2.0 section 2.2.3); others ignored, none of the two refused |
+| `SingleLogoutService` | the first of each binding (POST, Redirect, SOAP) | the first of HTTP-POST and of HTTP-Redirect; `ResponseLocation` ignored, as in Keycloak |
+| `NameIDFormat` | the first known one | the first supported one, as the requested default |
+| `WantAssertionsSigned` | assertion signatures on | `SignedParts::ResponseAndAssertions` |
+| `KeyDescriptor use="signing"` | client signatures required with that certificate | the certificates of signing keys (`use` absent or `signing`) are required for requests when `AuthnRequestsSigned` is true; otherwise requests may be unsigned |
+| `KeyDescriptor use="encryption"` | encryption on with that certificate | encryption on for the first such key, refused unless RSA; the first AES-GCM `EncryptionMethod`, else AES-256-GCM |
+| `KeyDescriptor` without `use` | ignored | a signing key |
+| `AttributeConsumingService` | a user attribute mapper per requested attribute, without a user attribute | not imported: which user data fills an attribute is the realm's choice |
+| `mdui:UIInfo` logo and privacy statement | client attributes | not imported |
+
+Refusals (400): metadata of more or less than one entity, no entity ID or one that is not a
+client ID, no SAML 2.0 `SPSSODescriptor`, endpoint locations that are not URLs, certificates
+that do not parse, keys given other than as X.509 certificates, signed requests without
+signing keys, a non-RSA encryption key, and no assertion consumer over HTTP-POST or
+HTTP-Redirect.
 
 ## Realm signing certificates
 

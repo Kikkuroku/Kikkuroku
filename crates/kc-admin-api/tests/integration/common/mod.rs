@@ -406,6 +406,19 @@ impl Harness {
         body: Option<(DocumentFormat, Vec<u8>)>,
         headers: &[(HeaderName, &str)],
     ) -> Response {
+        let body = body.map(|(format, bytes)| (format.media_type(), bytes));
+        self.exchange_as(method, path, token, body, headers).await
+    }
+
+    /// `exchange` with a body of the media type given.
+    pub async fn exchange_as(
+        &self,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        body: Option<(&str, Vec<u8>)>,
+        headers: &[(HeaderName, &str)],
+    ) -> Response {
         let request = token.into_iter().fold(
             Request::builder().method(method.clone()).uri(path),
             |r, token| r.header(AUTHORIZATION, format!("Bearer {token}")),
@@ -414,8 +427,8 @@ impl Harness {
             .iter()
             .fold(request, |r, (name, value)| r.header(name, *value));
         let request = match body {
-            Some((format, bytes)) => request
-                .header(CONTENT_TYPE, format.media_type())
+            Some((media_type, bytes)) => request
+                .header(CONTENT_TYPE, media_type)
                 .body(Body::from(bytes)),
             None => request.body(Body::empty()),
         }
