@@ -114,10 +114,10 @@ context (`LoginService::with_federations`).
   an imported user keeps their copy, and their password is refused as invalid without counting
   as a failure. A provider's user whose username or e-mail clashes with another user of the
   realm is passed over the same way. Keycloak fails the login with an error page in both cases.
-- **Profile:** until mappers configure them, LDAP providers read the e-mail from `mail` and the
-  names from `givenName` and `sn`. Keycloak's default mappers read `mail` and `sn` too, but the
-  first name from `cn` unless `cn` names the entries. The e-mail counts as verified with
-  `trust_email`, or when it is the address the user had verified.
+- **Profile:** the provider's mappers set the user's attributes (see Mappers); `email`,
+  `firstName` and `lastName` go to the e-mail and names. The e-mail counts as verified with
+  `trust_email`, or when it is the address the user had verified. Attributes no mapper sets
+  stay as they are.
 - **Searches** join the user object classes, the configured filter and the condition with
   AND; several matching entries refuse the lookup, as Keycloak's `getFirstResult` does.
 - **Active Directory:** with the `ActiveDirectory` vendor and `objectGUID` as the UUID
@@ -128,8 +128,49 @@ context (`LoginService::with_federations`).
   mapping) see users already imported; Keycloak also asks the providers there. Sync jobs fill
   the realm ahead of logins.
 - **Not yet:** read-only enforcement (profile edits, password changes and resets of users of
-  read-only providers are not refused yet), writable mode, mappers and sync jobs.
+  read-only providers are not refused yet), writable mode and sync jobs.
 - **Tests:** `Federations` against the in-memory store with `kc_federation::testkit`'s
   `FakeFederation` (`kc-federation/tests/integration`); logins of federated users in
   `kc-authn/tests/integration/federation.rs`; `LdapUserFederation` against the OpenLDAP
   container.
+
+## Mappers
+
+Mappers are components below their LDAP provider (provider type `ldap-mapper`), read at each
+import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMapper`), as
+`LdapMapper`:
+
+| Keycloak (`*-ldap-mapper` provider id, config) | keycloak-rs (`LdapMapper`, provider id) |
+|----------|-------------|
+| `user-attribute-ldap-mapper` (`user.model.attribute`, `ldap.attribute`) | `Attribute { attribute, ldap_attribute }`, `user-attribute`: every value of the LDAP attribute, an absent one clearing the user attribute. Not for `username`, which the provider's `username_attribute` reads (Keycloak keeps a username mapper beside it) |
+| `full-name-ldap-mapper` (`ldap.full.name.attribute`) | `FullName { ldap_attribute }`, `full-name`: split at the last space; a value without one is the last name |
+| `hardcoded-attribute-mapper` (`user.model.attribute`, `attribute.value`) | `HardcodedAttribute { attribute, value }`, `hardcoded-attribute` |
+| `hardcoded-ldap-role-mapper` (`role` as `name` or `clientId.name`) | `HardcodedRole { role }` by `RoleId`, `hardcoded-role` |
+| `hardcoded-ldap-group-mapper` (`group` as a path) | `HardcodedGroup { group }` by `GroupId`, `hardcoded-group` |
+| `read.only`, `always.read.value.from.ldap`, `is.mandatory.in.ldap`, `attribute.default.value`, `is.binary.attribute`, `write.only` | not ported: they concern writes (writable mode) or no-import providers; binary attributes are not mapped |
+| `hardcoded-ldap-attribute-mapper`, `certificate-ldap-mapper`, `kerberos-principal-attribute-mapper` | not ported yet: writable mode and X.509/Kerberos lookups |
+
+- **Defaults:** `LdapMapper::defaults()` lists the mappers a new provider starts with: the
+  e-mail from `mail`, the first name from `givenName` and the last name from `sn`. Keycloak's
+  defaults read the first name from `cn` unless `cn` names the entries, and add creation and
+  modification dates.
+- **E-mail lookups** search the LDAP attribute the mapper of `email` reads; without one, users
+  are found by username only.
+- **Grants:** the roles and groups mappers give a user are owned by the provider
+  (`GrantOwner::Federation`). Each import and refresh replaces them
+  (`UserRepository::replace_owned_roles`, `replace_owned_groups`): what the mappers no longer
+  give is taken away, grants made otherwise stay, and roles or groups that no longer exist are
+  passed over with a warning. Keycloak's hardcoded mappers add their role or group to the user
+  as read, without storing it. Deleting the provider leaves its grants without an owner, as for
+  identity providers (m14).
+- **Order:** mappers apply in the order of their names; a later one setting the same attribute
+  wins.
+- **Extensions:** a kind of mapper is a `MapperKind` (`kc_federation_ldap`), making an
+  `EntryMapper` from its component: the attributes it reads, the LDAP attribute behind a user
+  attribute for lookups, and a pure `map` from the entry to the user's attributes, roles and
+  groups. `LdapMappers` registers the kinds by provider id, the built-in ones the same way; an
+  extension adds one with `Extensions::with_ldap_mapper`, its components being
+  `ComponentConfig::Custom` with provider type `ldap-mapper`. A mapper whose kind is not
+  installed fails the lookup as misconfigured, so no grants are taken away unseen. Kinds of
+  federation provider come from extensions the same way (`Extensions::with_user_federation`),
+  each reading its providers' settings (`UserFederation::settings`).

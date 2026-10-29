@@ -17,7 +17,10 @@ use kc_broker::{
 };
 use kc_core::user_profile::{CustomValidator, ValidatorRegistry};
 use kc_core::{EventListener, EventPublisher, EventSink};
+use kc_federation::{Federations, UserFederation};
+use kc_federation_ldap::{LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::ProviderId;
+use kc_model::vocabulary::component;
 use kc_oidc::{CustomMapper, MapperRegistry};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -106,6 +109,8 @@ pub struct Extensions {
     sinks: Vec<(ProviderId, Sink)>,
     validators: Vec<(ProviderId, Arc<dyn CustomValidator>)>,
     human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
+    user_federations: Vec<(ProviderId, Arc<dyn UserFederation>)>,
+    ldap_mappers: Vec<(ProviderId, Arc<dyn MapperKind>)>,
     authorizer: Option<Arc<dyn AdminAuthorizer>>,
     routes: Vec<(String, MethodRouter<AppState>)>,
     health_checks: Vec<(ProviderId, Arc<dyn HealthCheck>)>,
@@ -221,6 +226,41 @@ impl Extensions {
             human_checks: with(self.human_checks, id, check),
             ..self
         }
+    }
+
+    /// A kind of user federation provider: the providers whose components name `id`.
+    #[must_use]
+    pub fn with_user_federation(self, id: ProviderId, kind: Arc<dyn UserFederation>) -> Self {
+        Self {
+            user_federations: with(self.user_federations, id, kind),
+            ..self
+        }
+    }
+
+    /// A kind of LDAP mapper: the mappers whose components name `id`.
+    #[must_use]
+    pub fn with_ldap_mapper(self, id: ProviderId, kind: Arc<dyn MapperKind>) -> Self {
+        Self {
+            ldap_mappers: with(self.ldap_mappers, id, kind),
+            ..self
+        }
+    }
+
+    /// The built-in LDAP federation with the built-in and the extensions' mappers, and the
+    /// extensions' kinds of provider, which replace those of the same id.
+    pub fn federations(&self) -> Federations {
+        let mappers = self
+            .ldap_mappers
+            .iter()
+            .cloned()
+            .fold(LdapMappers::built_in(), |mappers, (id, kind)| {
+                mappers.with(id.as_str(), kind)
+            });
+        self.user_federations.iter().cloned().fold(
+            Federations::default()
+                .with(component::LDAP, Arc::new(LdapUserFederation::new(mappers))),
+            |federations, (id, kind)| federations.with(id.as_str(), kind),
+        )
     }
 
     /// A dependency readiness waits for, reported under `id`.

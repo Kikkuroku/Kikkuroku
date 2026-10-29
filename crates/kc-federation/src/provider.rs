@@ -1,17 +1,67 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
-use kc_model::{Component, Email, Username};
+use kc_model::{
+    Attributes, Component, Email, FederationEditMode, GroupId, LdapFederation, RoleId, Username,
+};
 
 use crate::error::FederationResult;
 
-/// A user as a federation provider has them.
+/// A user as a federation provider has them, read through the provider's mappers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FederatedUser {
     /// The provider's stable id of the user.
     pub external_id: String,
     pub username: Username,
-    pub email: Option<Email>,
-    pub first_name: Option<String>,
-    pub last_name: Option<String>,
+    /// The values of the user attributes the provider sets, by name; an empty list clears
+    /// one. `email`, `firstName` and `lastName` set the user's e-mail and names.
+    pub attributes: Attributes,
+    /// The roles the provider grants the user, in place of those it granted before.
+    pub roles: BTreeSet<RoleId>,
+    /// The groups the provider makes the user a member of, in place of those it did before.
+    pub groups: BTreeSet<GroupId>,
+}
+
+impl FederatedUser {
+    #[must_use]
+    pub fn new(external_id: impl Into<String>, username: Username) -> Self {
+        Self {
+            external_id: external_id.into(),
+            username,
+            attributes: Attributes::new(),
+            roles: BTreeSet::new(),
+            groups: BTreeSet::new(),
+        }
+    }
+
+    /// `self` setting the user attribute `name` to `values`, in place of earlier values.
+    #[must_use]
+    pub fn with_attribute(self, name: impl Into<String>, values: Vec<String>) -> Self {
+        Self {
+            attributes: self
+                .attributes
+                .into_iter()
+                .chain([(name.into(), values)])
+                .collect(),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_role(self, role: RoleId) -> Self {
+        Self {
+            roles: self.roles.into_iter().chain([role]).collect(),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_group(self, group: GroupId) -> Self {
+        Self {
+            groups: self.groups.into_iter().chain([group]).collect(),
+            ..self
+        }
+    }
 }
 
 /// What a login names a user by.
@@ -21,32 +71,65 @@ pub enum Lookup<'a> {
     Email(&'a Email),
 }
 
-/// One kind of federation provider (Keycloak's user storage providers), operating on the
-/// component that configures one provider of the kind.
+/// One provider as its kind sees it: the component configuring it and those of its mappers.
+#[derive(Debug, Clone, Copy)]
+pub struct FederationProvider<'a> {
+    pub component: &'a Component,
+    pub mappers: &'a [Component],
+}
+
+/// What a realm needs to know of any federation provider, whatever its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProviderSettings {
+    pub enabled: bool,
+    /// Providers are asked in ascending priority.
+    pub priority: i32,
+    pub edit_mode: FederationEditMode,
+    /// E-mail addresses read from the provider count as verified.
+    pub trust_email: bool,
+}
+
+impl From<&LdapFederation> for ProviderSettings {
+    fn from(federation: &LdapFederation) -> Self {
+        Self {
+            enabled: federation.enabled,
+            priority: federation.priority,
+            edit_mode: federation.edit_mode,
+            trust_email: federation.trust_email,
+        }
+    }
+}
+
+/// One kind of federation provider (Keycloak's user storage providers), operating on one
+/// provider of the kind at a time.
 #[async_trait]
 pub trait UserFederation: Send + Sync {
+    /// The settings of the provider `component` configures; none when they are not this
+    /// kind's, and the provider is left out.
+    fn settings(&self, component: &Component) -> Option<ProviderSettings>;
+
     /// The user `lookup` names at `provider`, if it has one.
     async fn find(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         lookup: Lookup<'_>,
     ) -> FederationResult<Option<FederatedUser>>;
 
     /// The user `provider` has under `external_id`, if it still has one.
     async fn get(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         external_id: &str,
     ) -> FederationResult<Option<FederatedUser>>;
 
     /// Whether `password` is the password of `provider`'s user `external_id`.
     async fn authenticate(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         external_id: &str,
         password: &str,
     ) -> FederationResult<bool>;
 
     /// Whether `provider` can be reached with its settings.
-    async fn check(&self, provider: &Component) -> FederationResult<()>;
+    async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()>;
 }

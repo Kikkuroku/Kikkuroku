@@ -10,4 +10,4 @@ pub mod testkit;
 
 pub use error::{FederationError, FederationErrorKind, FederationResult};
 pub use federations::Federations;
-pub use provider::{FederatedUser, Lookup, UserFederation};
+pub use provider::{FederatedUser, FederationProvider, Lookup, ProviderSettings, UserFederation};

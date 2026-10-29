@@ -9,7 +9,7 @@ use kc_model::{
     AdminEvent, AdminPermissionId, Alias, AuthenticationFlow, AuthenticationFlowId,
     AuthenticationSession, AuthenticationSessionId, Client, ClientId, ClientInitialAccess,
     ClientInitialAccessId, ClientScope, ClientScopeId, ClientSession, Component, ComponentId,
-    Credential, CredentialId, EntityKind, EventId, FederatedIdentity, Group, GroupId,
+    Credential, CredentialId, EntityKind, EventId, FederatedIdentity, GrantOwner, Group, GroupId,
     IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, Locale,
     LocalizedTexts, LoginEvent, LoginFailures, Organization, OrganizationDomain, OrganizationId,
     OrganizationInvitation, OrganizationInvitationId, OrganizationMember, OutgoingEmail,
@@ -33,10 +33,10 @@ pub(crate) struct TenantState {
     pub(crate) users: OrdMap<UserId, User>,
     pub(crate) user_roles: OrdSet<(UserId, RoleId)>,
     pub(crate) user_groups: OrdSet<(UserId, GroupId)>,
-    /// The identity provider owning a role grant, for grants one owns.
-    pub(crate) role_owners: OrdMap<(UserId, RoleId), Alias>,
-    /// The identity provider owning a group membership, for memberships one owns.
-    pub(crate) membership_owners: OrdMap<(UserId, GroupId), Alias>,
+    /// The owner of a role grant, for grants one owns.
+    pub(crate) role_owners: OrdMap<(UserId, RoleId), GrantOwner>,
+    /// The owner of a group membership, for memberships one owns.
+    pub(crate) membership_owners: OrdMap<(UserId, GroupId), GrantOwner>,
     pub(crate) credentials: OrdMap<CredentialId, Credential>,
     pub(crate) federated_identities: OrdMap<(UserId, Alias), FederatedIdentity>,
     pub(crate) consents: OrdMap<(UserId, ClientId), UserConsent>,
@@ -76,6 +76,23 @@ impl TenantState {
         self.identity_providers
             .values()
             .any(|provider| provider.realm_id == realm && &provider.alias == alias)
+    }
+
+    /// `Ok` when `owner` exists in `realm`.
+    pub(crate) fn require_owner(
+        &self,
+        entity: EntityKind,
+        realm: RealmId,
+        owner: &GrantOwner,
+    ) -> StorageResult<()> {
+        match owner {
+            GrantOwner::IdentityProvider { alias } => {
+                self.require_identity_provider(entity, realm, alias)
+            }
+            GrantOwner::Federation { provider } => {
+                require(&self.components, entity, realm, provider)
+            }
+        }
     }
 
     pub(crate) fn require_identity_provider(
@@ -211,6 +228,13 @@ impl TenantState {
             .values()
             .map(|p| (p.realm_id, &p.alias))
             .collect();
+        let lives = |realm: RealmId, owner: &GrantOwner| match owner {
+            GrantOwner::IdentityProvider { alias } => aliases.contains(&(realm, alias)),
+            GrantOwner::Federation { provider } => self
+                .components
+                .get(provider)
+                .is_some_and(|component| component.realm_id == realm),
+        };
         let has_role = |role: &RoleId| self.roles.contains_key(role);
         let has_scope = |scope: &ClientScopeId| self.client_scopes.contains_key(scope);
         let has_provider =
@@ -285,12 +309,12 @@ impl TenantState {
                     .collect(),
                 ..organization.clone()
             }),
-            role_owners: live_owners(&self.role_owners, &self.user_roles, &self.users, &aliases),
+            role_owners: live_owners(&self.role_owners, &self.user_roles, &self.users, &lives),
             membership_owners: live_owners(
                 &self.membership_owners,
                 &self.user_groups,
                 &self.users,
-                &aliases,
+                &lives,
             ),
             ..self.clone()
         }
@@ -326,16 +350,16 @@ where
 /// The owners of `links` that still exist, where the owning provider still exists in the
 /// user's realm.
 fn live_owners<K: Ord + Clone>(
-    owners: &OrdMap<(UserId, K), Alias>,
+    owners: &OrdMap<(UserId, K), GrantOwner>,
     links: &OrdSet<(UserId, K)>,
     users: &OrdMap<UserId, User>,
-    aliases: &BTreeSet<(RealmId, &Alias)>,
-) -> OrdMap<(UserId, K), Alias> {
-    keep(owners, |link, alias| {
+    lives: &impl Fn(RealmId, &GrantOwner) -> bool,
+) -> OrdMap<(UserId, K), GrantOwner> {
+    keep(owners, |link, owner| {
         links.contains(link)
             && users
                 .get(&link.0)
-                .is_some_and(|user| aliases.contains(&(user.realm_id, alias)))
+                .is_some_and(|user| lives(user.realm_id, owner))
     })
 }
 

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Attributes;
 use crate::context::{RealmContext, impl_realm_scoped};
-use crate::federation::LdapFederation;
+use crate::federation::{LdapFederation, LdapMapper};
 use crate::ids::{ComponentId, RealmId, TenantId};
 use crate::names::ProviderId;
 use crate::vocabulary::component;
@@ -63,6 +63,8 @@ impl_realm_scoped!(Component => Component);
 pub enum ComponentConfig {
     /// A user federation provider reading users from an LDAP directory.
     LdapFederation(Box<LdapFederation>),
+    /// What an LDAP provider reads into its users; below that provider.
+    LdapMapper(LdapMapper),
     /// A component an extension provides; its settings are the provider's to read.
     Custom(CustomComponent),
 }
@@ -71,6 +73,7 @@ impl ComponentConfig {
     pub fn provider_type(&self) -> &str {
         match self {
             Self::LdapFederation(_) => component::USER_FEDERATION,
+            Self::LdapMapper(_) => component::LDAP_MAPPER,
             Self::Custom(custom) => custom.provider_type.as_str(),
         }
     }
@@ -78,6 +81,7 @@ impl ComponentConfig {
     pub fn provider(&self) -> &str {
         match self {
             Self::LdapFederation(_) => component::LDAP,
+            Self::LdapMapper(mapper) => mapper.provider(),
             Self::Custom(custom) => custom.provider.as_str(),
         }
     }
@@ -85,8 +89,21 @@ impl ComponentConfig {
     pub fn ldap_federation(&self) -> Option<&LdapFederation> {
         match self {
             Self::LdapFederation(federation) => Some(federation),
-            Self::Custom(_) => None,
+            _ => None,
         }
+    }
+
+    pub fn ldap_mapper(&self) -> Option<&LdapMapper> {
+        match self {
+            Self::LdapMapper(mapper) => Some(mapper),
+            _ => None,
+        }
+    }
+}
+
+impl From<LdapMapper> for ComponentConfig {
+    fn from(mapper: LdapMapper) -> Self {
+        Self::LdapMapper(mapper)
     }
 }
 

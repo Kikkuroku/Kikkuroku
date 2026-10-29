@@ -12,10 +12,14 @@ use kc_authn::builtin::AllowAccess;
 use kc_broker::preset::OidcIssuer;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::hash_secret;
+use kc_federation::testkit::FakeFederation;
+use kc_federation::{FederatedUser, Lookup};
+use kc_model::vocabulary::component;
 use kc_model::vocabulary::grant_type;
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, ProviderId,
-    RealmId, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    Client, ClientAuthentication, ClientId, ClientSecret, Component, ComponentId, CustomComponent,
+    GrantType, OidcSettings, ProviderId, RealmId, StoredSecret, Tenant, TenantId, User, UserId,
+    UserOrigin,
 };
 use kc_oidc::vocabulary::param;
 use kc_server::config::{CacheConfig, StorageConfig};
@@ -47,6 +51,8 @@ const FORM: &str = "application/x-www-form-urlencoded";
 const BEARER: &str = "Bearer ";
 const WORD_SEPARATOR: &str = " ";
 const ACCESS_TOKEN: &str = "access_token";
+const DIRECTORY: &str = "directory";
+const JANE: &str = "jane";
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -250,4 +256,52 @@ async fn sections_of_unknown_extensions_and_broken_sections_are_refused() {
     )
     .unwrap_err();
     assert!(broken.to_string().contains(GREETER), "{broken}");
+}
+
+#[tokio::test]
+async fn extensions_add_kinds_of_user_federation() {
+    let directory = ProviderId::parse(DIRECTORY).unwrap();
+    let jane = FederatedUser::new("jane-entry", JANE.parse().unwrap());
+    let extensions = Extensions::default().with_user_federation(
+        directory.clone(),
+        Arc::new(FakeFederation::default().with_user(jane, SECRET)),
+    );
+    let store = open_store(&StorageConfig::Memory, None).await.unwrap();
+    let now = Utc::now();
+    let tenant = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), now);
+    let realm_id = RealmId::generate();
+    let keys = default_keys(tenant.context().realm(realm_id), now)
+        .await
+        .unwrap();
+    let (tenant, realm) = provision_tenant(
+        store.as_ref(),
+        tenant,
+        realm_id,
+        REALM.parse().unwrap(),
+        keys,
+    )
+    .await
+    .unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let provider = tx
+        .components()
+        .create(Component::new(
+            ComponentId::generate(),
+            realm.context(),
+            DIRECTORY,
+            CustomComponent::new(component::USER_FEDERATION.parse().unwrap(), directory),
+        ))
+        .await
+        .unwrap();
+    let username = JANE.parse().unwrap();
+    let imported = extensions
+        .federations()
+        .import(tx.as_ref(), &realm, &[Lookup::Username(&username)], now)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        imported.origin,
+        UserOrigin::Federated(link) if link.provider == provider.id
+    ));
 }

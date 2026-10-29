@@ -37,10 +37,8 @@ pub(crate) mod filter {
 /// Attributes and values of user entries.
 pub(crate) mod user {
     pub(crate) const OBJECT_CLASS: &str = "objectClass";
-    /// Read into the profile until attribute mappers configure it.
-    pub(crate) const EMAIL: &str = "mail";
-    pub(crate) const FIRST_NAME: &str = "givenName";
-    pub(crate) const LAST_NAME: &str = "sn";
+    /// Separates the first and the last name in a full name.
+    pub(crate) const FULL_NAME_SEPARATOR: char = ' ';
     /// Active Directory's binary id of an entry.
     pub(crate) const OBJECT_GUID: &str = "objectGUID";
     /// The byte length of a GUID.

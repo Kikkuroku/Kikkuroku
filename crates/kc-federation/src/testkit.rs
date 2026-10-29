@@ -3,19 +3,31 @@
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
+use kc_model::vocabulary::attribute;
 use kc_model::{
-    Component, LdapAttribute, LdapBind, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl,
-    LdapUsers,
+    Component, FederationEditMode, LdapAttribute, LdapBind, LdapConnection, LdapDn, LdapFederation,
+    LdapScope, LdapUrl, LdapUsers,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
-use crate::provider::{FederatedUser, Lookup, UserFederation};
+use crate::provider::{
+    FederatedUser, FederationProvider, Lookup, ProviderSettings, UserFederation,
+};
 
 /// The URL of the directory [`settings`] point at, which nothing answers.
 pub const DIRECTORY: &str = "ldap://directory.invalid";
 
-/// A kind of federation provider whose providers all have the same users and passwords. The
-/// providers named as unavailable fail every call as unreachable.
+/// The settings of fake providers configured by other components than LDAP ones.
+const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
+    enabled: true,
+    priority: 0,
+    edit_mode: FederationEditMode::ReadOnly,
+    trust_email: false,
+};
+
+/// A kind of federation provider whose providers all have the same users and passwords; LDAP
+/// components keep their settings, others make enabled read-only providers. It reads no
+/// mappers. The providers named as unavailable fail every call as unreachable.
 #[derive(Debug, Clone, Default)]
 pub struct FakeFederation {
     users: Vec<(FederatedUser, String)>,
@@ -50,8 +62,11 @@ impl FakeFederation {
         }
     }
 
-    fn reachable(&self, provider: &Component) -> FederationResult<&[(FederatedUser, String)]> {
-        if self.unavailable.contains(&provider.name) {
+    fn reachable(
+        &self,
+        provider: FederationProvider<'_>,
+    ) -> FederationResult<&[(FederatedUser, String)]> {
+        if self.unavailable.contains(&provider.component.name) {
             Err(FederationError::new(
                 FederationErrorKind::Unavailable,
                 "the fake directory is unavailable",
@@ -63,7 +78,7 @@ impl FakeFederation {
 
     fn entry(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         external_id: &str,
     ) -> FederationResult<Option<&(FederatedUser, String)>> {
         Ok(self
@@ -75,9 +90,18 @@ impl FakeFederation {
 
 #[async_trait]
 impl UserFederation for FakeFederation {
+    fn settings(&self, component: &Component) -> Option<ProviderSettings> {
+        Some(
+            component
+                .config
+                .ldap_federation()
+                .map_or(OTHER_SETTINGS, ProviderSettings::from),
+        )
+    }
+
     async fn find(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         lookup: Lookup<'_>,
     ) -> FederationResult<Option<FederatedUser>> {
         Ok(self
@@ -86,14 +110,18 @@ impl UserFederation for FakeFederation {
             .map(|(user, _)| user)
             .find(|user| match lookup {
                 Lookup::Username(username) => &user.username == username,
-                Lookup::Email(email) => user.email.as_ref() == Some(email),
+                Lookup::Email(email) => user
+                    .attributes
+                    .get(attribute::EMAIL)
+                    .and_then(|values| values.first())
+                    .is_some_and(|value| value.eq_ignore_ascii_case(email.as_str())),
             })
             .cloned())
     }
 
     async fn get(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         external_id: &str,
     ) -> FederationResult<Option<FederatedUser>> {
         Ok(self
@@ -103,7 +131,7 @@ impl UserFederation for FakeFederation {
 
     async fn authenticate(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         external_id: &str,
         password: &str,
     ) -> FederationResult<bool> {
@@ -112,7 +140,7 @@ impl UserFederation for FakeFederation {
             .is_some_and(|(_, known)| known == password))
     }
 
-    async fn check(&self, provider: &Component) -> FederationResult<()> {
+    async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {
         self.reachable(provider).map(|_| ())
     }
 }

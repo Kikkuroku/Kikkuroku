@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use kc_model::{
-    Alias, EntityKind, FederatedIdentity, IdentityProvider, IdentityProviderId,
+    Alias, EntityKind, FederatedIdentity, GrantOwner, IdentityProvider, IdentityProviderId,
     IdentityProviderMapper, IdentityProviderMapperId, RealmContext, RealmId, UserId,
 };
 use kc_storage::vocabulary::field;
@@ -39,8 +39,8 @@ impl TenantState {
     }
 
     fn alias_in_use(&self, realm: RealmId, alias: &Alias) -> bool {
-        let owns = |user: &UserId, owner: &Alias| {
-            owner == alias
+        let owns = |user: &UserId, owner: &GrantOwner| {
+            matches!(owner, GrantOwner::IdentityProvider { alias: owning } if owning == alias)
                 && self
                     .users
                     .get(user)

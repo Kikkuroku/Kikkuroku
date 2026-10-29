@@ -3,10 +3,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_federation::{
-    FederatedUser, FederationError, FederationErrorKind, FederationResult, Lookup, UserFederation,
+    FederatedUser, FederationError, FederationErrorKind, FederationProvider, FederationResult,
+    Lookup, ProviderSettings, UserFederation,
 };
+use kc_model::vocabulary::attribute;
 use kc_model::{
-    Component, ComponentId, Email, LdapConnection, LdapFederation, LdapScope, LdapVendor, Username,
+    Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Username,
 };
 use moka::sync::Cache;
 
@@ -16,16 +18,18 @@ use crate::entry::Entry;
 use crate::error::{LdapError, LdapErrorKind};
 use crate::filter::Filter;
 use crate::guid::{guid_bytes, guid_text};
+use crate::mapper::{EntryMapper, LdapMappers};
 use crate::vocabulary::user;
 
 /// The providers' directories kept at most.
 const DIRECTORIES: u64 = 1024;
 
 /// LDAP directories as user federation providers. Each provider gets its own `LdapDirectory`,
-/// made again once its connection settings change. Until attribute mappers configure them,
-/// the profile reads `mail`, `givenName` and `sn`.
+/// made again once its connection settings change; its mappers, of the kinds `mappers` knows,
+/// read the users' profiles and grants from their entries.
 pub struct LdapUserFederation {
     directories: Cache<ComponentId, Arc<Cached>>,
+    mappers: LdapMappers,
 }
 
 struct Cached {
@@ -35,9 +39,7 @@ struct Cached {
 
 impl Default for LdapUserFederation {
     fn default() -> Self {
-        Self {
-            directories: Cache::new(DIRECTORIES),
-        }
+        Self::new(LdapMappers::built_in())
     }
 }
 
@@ -45,11 +47,19 @@ impl fmt::Debug for LdapUserFederation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LdapUserFederation")
             .field("directories", &self.directories.entry_count())
+            .field("mappers", &self.mappers)
             .finish()
     }
 }
 
 impl LdapUserFederation {
+    pub fn new(mappers: LdapMappers) -> Self {
+        Self {
+            directories: Cache::new(DIRECTORIES),
+            mappers,
+        }
+    }
+
     /// The settings and directory of `provider`.
     fn provider<'a>(
         &self,
@@ -82,49 +92,70 @@ impl LdapUserFederation {
 
 #[async_trait]
 impl UserFederation for LdapUserFederation {
+    fn settings(&self, component: &Component) -> Option<ProviderSettings> {
+        component
+            .config
+            .ldap_federation()
+            .map(ProviderSettings::from)
+    }
+
     async fn find(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         lookup: Lookup<'_>,
     ) -> FederationResult<Option<FederatedUser>> {
-        let (federation, directory) = self.provider(provider)?;
+        let (federation, directory) = self.provider(provider.component)?;
+        let mappers = self.mappers.configured(provider.mappers)?;
         let condition = match lookup {
             Lookup::Username(username) => Filter::equals(
                 federation.users.username_attribute.as_str(),
                 username.as_str(),
             ),
-            Lookup::Email(email) => Filter::equals(user::EMAIL, email.as_str()),
+            Lookup::Email(email) => {
+                let Some(holder) = mappers
+                    .iter()
+                    .find_map(|mapper| mapper.search_attribute(attribute::EMAIL))
+                else {
+                    return Ok(None);
+                };
+                Filter::equals(holder, email.as_str())
+            }
         };
-        Ok(only_entry(directory.as_ref(), federation, condition)
-            .await?
-            .and_then(|entry| federated_user(federation, &entry)))
+        Ok(
+            only_entry(directory.as_ref(), federation, &mappers, condition)
+                .await?
+                .and_then(|entry| federated_user(federation, &mappers, &entry)),
+        )
     }
 
     async fn get(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         external_id: &str,
     ) -> FederationResult<Option<FederatedUser>> {
-        let (federation, directory) = self.provider(provider)?;
+        let (federation, directory) = self.provider(provider.component)?;
+        let mappers = self.mappers.configured(provider.mappers)?;
         Ok(only_entry(
             directory.as_ref(),
             federation,
+            &mappers,
             identified(federation, external_id),
         )
         .await?
-        .and_then(|entry| federated_user(federation, &entry)))
+        .and_then(|entry| federated_user(federation, &mappers, &entry)))
     }
 
     async fn authenticate(
         &self,
-        provider: &Component,
+        provider: FederationProvider<'_>,
         external_id: &str,
         password: &str,
     ) -> FederationResult<bool> {
-        let (federation, directory) = self.provider(provider)?;
+        let (federation, directory) = self.provider(provider.component)?;
         match only_entry(
             directory.as_ref(),
             federation,
+            &[],
             identified(federation, external_id),
         )
         .await?
@@ -137,16 +168,18 @@ impl UserFederation for LdapUserFederation {
         }
     }
 
-    async fn check(&self, provider: &Component) -> FederationResult<()> {
-        let (_, directory) = self.provider(provider)?;
+    async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {
+        let (_, directory) = self.provider(provider.component)?;
         directory.check().await.map_err(failed)
     }
 }
 
-/// The one user entry matching `condition`; refused when several do.
+/// The one user entry matching `condition`, with the attributes `mappers` read; refused when
+/// several match.
 async fn only_entry(
     directory: &dyn Directory,
     federation: &LdapFederation,
+    mappers: &[Box<dyn EntryMapper>],
     condition: Filter,
 ) -> FederationResult<Option<Entry>> {
     let users = &federation.users;
@@ -164,13 +197,17 @@ async fn only_entry(
             .chain([condition])
             .collect(),
     );
-    let attributes = [
+    let read: Vec<String> = mappers
+        .iter()
+        .flat_map(|mapper| mapper.attributes())
+        .collect();
+    let attributes: Vec<&str> = [
         users.username_attribute.as_str(),
         users.uuid_attribute.as_str(),
-        user::EMAIL,
-        user::FIRST_NAME,
-        user::LAST_NAME,
-    ];
+    ]
+    .into_iter()
+    .chain(read.iter().map(String::as_str))
+    .collect();
     let scope = match users.scope {
         LdapScope::OneLevel => Scope::OneLevel,
         LdapScope::Subtree => Scope::Subtree,
@@ -216,8 +253,12 @@ fn is_object_guid(federation: &LdapFederation) -> bool {
             .eq_ignore_ascii_case(user::OBJECT_GUID)
 }
 
-/// The user of `entry`; none without a valid username or an id.
-fn federated_user(federation: &LdapFederation, entry: &Entry) -> Option<FederatedUser> {
+/// The user of `entry`, as `mappers` read them; none without a valid username or an id.
+fn federated_user(
+    federation: &LdapFederation,
+    mappers: &[Box<dyn EntryMapper>],
+    entry: &Entry,
+) -> Option<FederatedUser> {
     let users = &federation.users;
     let id = users.uuid_attribute.as_str();
     let external_id = if is_object_guid(federation) {
@@ -230,16 +271,11 @@ fn federated_user(federation: &LdapFederation, entry: &Entry) -> Option<Federate
     } else {
         entry.first(id).map(str::to_owned)
     };
-    let text = |attribute: &str| entry.first(attribute).map(str::to_owned);
-    Some(FederatedUser {
-        external_id: external_id?,
-        username: Username::parse(entry.first(users.username_attribute.as_str())?).ok()?,
-        email: entry
-            .first(user::EMAIL)
-            .and_then(|email| Email::parse(email).ok()),
-        first_name: text(user::FIRST_NAME),
-        last_name: text(user::LAST_NAME),
-    })
+    let username = Username::parse(entry.first(users.username_attribute.as_str())?).ok()?;
+    Some(mappers.iter().fold(
+        FederatedUser::new(external_id?, username),
+        |user, mapper| mapper.map(entry, user),
+    ))
 }
 
 fn failed(err: LdapError) -> FederationError {
@@ -290,7 +326,7 @@ mod tests {
             [("sAMAccountName".to_owned(), vec!["jane".to_owned()])],
             [("objectGUID".to_owned(), vec![guid.clone()])],
         );
-        let user = federated_user(&federation, &entry).unwrap();
+        let user = federated_user(&federation, &[], &entry).unwrap();
         assert_eq!(user.external_id, "03020100-0504-0706-0809-0a0b0c0d0e0f");
         assert_eq!(
             identified(&federation, &user.external_id),
@@ -312,6 +348,6 @@ mod tests {
             identified(&other, &user.external_id),
             Filter::equals("objectGUID", user.external_id.as_str())
         );
-        assert_eq!(federated_user(&other, &entry), None);
+        assert_eq!(federated_user(&other, &[], &entry), None);
     }
 }

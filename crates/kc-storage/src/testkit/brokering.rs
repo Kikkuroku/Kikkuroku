@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use kc_model::{
-    AdminRoleMapping, Alias, FederatedIdentity, IdentityProvider, IdentityProviderConfig,
-    IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute,
-    IdpMapping, MembershipType, NameIdFormat, OrganizationDomain, ProviderSignatures, SamlBinding,
-    SamlPrincipal, SamlProviderConfig, SamlService, Secret, SignedRequests, UserId,
-    X509Certificate,
+    AdminRoleMapping, Alias, FederatedIdentity, GrantOwner, IdentityProvider,
+    IdentityProviderConfig, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
+    IdpClaimToAttribute, IdpMapping, MembershipType, NameIdFormat, OrganizationDomain,
+    ProviderSignatures, SamlBinding, SamlPrincipal, SamlProviderConfig, SamlService, Secret,
+    SignedRequests, UserId, X509Certificate,
 };
 use url::Url;
 
@@ -280,8 +280,15 @@ pub async fn grants_owned_by_identity_providers(store: &dyn Store) {
     let f = Fixture::new(store, "acme").await;
     let tx = f.tx(store).await;
     let realm = f.realm;
-    let owner: Alias = parse(OWNER);
-    let other: Alias = parse(OTHER_PROVIDER);
+    let owner = GrantOwner::IdentityProvider {
+        alias: parse(OWNER),
+    };
+    let other = GrantOwner::IdentityProvider {
+        alias: parse(OTHER_PROVIDER),
+    };
+    let unknown = GrantOwner::IdentityProvider {
+        alias: parse(UNKNOWN_PROVIDER),
+    };
     let corp = tx
         .identity_providers()
         .create(f.provider(OWNER))
@@ -383,13 +390,13 @@ pub async fn grants_owned_by_identity_providers(store: &dyn Store) {
 
     assert_kind(
         users
-            .grant_role_through(realm, user.id, mapped.id, &parse(UNKNOWN_PROVIDER))
+            .grant_role_through(realm, user.id, mapped.id, &unknown)
             .await,
         ErrorKind::InvalidReference,
     );
     assert_kind(
         users
-            .join_group_through(realm, user.id, group.id, &parse(UNKNOWN_PROVIDER))
+            .join_group_through(realm, user.id, group.id, &unknown)
             .await,
         ErrorKind::InvalidReference,
     );

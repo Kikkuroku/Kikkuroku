@@ -3,7 +3,7 @@ use std::sync::Arc;
 use kc_authn::{FlowResult, Message};
 use kc_federation::testkit::{FakeFederation, settings};
 use kc_federation::{FederatedUser, Federations};
-use kc_model::vocabulary::component;
+use kc_model::vocabulary::{attribute, component};
 use kc_model::{Component, ComponentId, User, UserOrigin};
 use kc_storage::Store;
 
@@ -12,13 +12,10 @@ use crate::common::{Fixture, PASSWORD, credentials, login_message};
 const PROVIDER: &str = "directory";
 
 fn jane() -> FederatedUser {
-    FederatedUser {
-        external_id: "jane-entry".to_owned(),
-        username: "jane".parse().unwrap(),
-        email: Some("jane@example.org".parse().unwrap()),
-        first_name: Some("Jane".to_owned()),
-        last_name: Some("Doe".to_owned()),
-    }
+    FederatedUser::new("jane-entry", "jane".parse().unwrap())
+        .with_attribute(attribute::EMAIL, vec!["jane@example.org".to_owned()])
+        .with_attribute(attribute::FIRST_NAME, vec!["Jane".to_owned()])
+        .with_attribute(attribute::LAST_NAME, vec!["Doe".to_owned()])
 }
 
 /// The fixture with an LDAP provider in its realm, reached through `directory`.

@@ -91,7 +91,7 @@
   username) is also taken from the identity. A `Force` claim-to-role mapper takes the role away
   when the claim no longer matches, but only a grant the provider owns: the role grants and group
   memberships mappers make are owned by their provider (`grant_role_through`,
-  `join_group_through`), an explicit grant (admin API, import, another provider's earlier
+  `join_group_through` with `GrantOwner::IdentityProvider`), an explicit grant (admin API, import, another provider's earlier
   grant) is not and stays. Keycloak removes the role whoever granted it. An explicit grant of a
   role the provider owns takes it over; deleting the provider leaves its grants without an
   owner, and its alias cannot change while it owns any. There is no `LEGACY` mode.

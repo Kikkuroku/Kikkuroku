@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
-    Alias, ClientId, Email, EntityKind, FederationLink, GroupId, RealmContext, RoleId, User,
+    ClientId, Email, EntityKind, FederationLink, GrantOwner, GroupId, RealmContext, RoleId, User,
     UserEmail, UserId, UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
@@ -22,8 +22,8 @@ use crate::rows::{
     uuid, value,
 };
 use crate::schema::{
-    Credentials, FederatedIdentities, OrganizationMembers, RealmTable, UserGroupMemberships,
-    UserRoleMappings, Users,
+    Components, Credentials, FederatedIdentities, IdentityProviders, OrganizationMembers,
+    RealmTable, UserGroupMemberships, UserRoleMappings, Users,
 };
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, delete,
@@ -318,18 +318,80 @@ async fn require_user(conn: &mut PgConnection, scope: Scope, user: UserId) -> Op
     )
 }
 
-/// A table relating users to what an identity provider may own for them: role grants or group
-/// memberships.
+/// A table relating users to what an owner may own for them: role grants or group
+/// memberships, by the column of their target.
 trait OwnedLink: RealmTable + Copy + Send + Sync + 'static {
-    const OWNER: Self;
+    const USER: Self;
+    const TARGET: Self;
+    const OWNER_IDENTITY_PROVIDER: Self;
+    const OWNER_FEDERATION: Self;
 }
 
 impl OwnedLink for UserRoleMappings {
-    const OWNER: Self = Self::Owner;
+    const USER: Self = Self::UserId;
+    const TARGET: Self = Self::RoleId;
+    const OWNER_IDENTITY_PROVIDER: Self = Self::OwnerIdentityProvider;
+    const OWNER_FEDERATION: Self = Self::OwnerFederation;
 }
 
 impl OwnedLink for UserGroupMemberships {
-    const OWNER: Self = Self::Owner;
+    const USER: Self = Self::UserId;
+    const TARGET: Self = Self::GroupId;
+    const OWNER_IDENTITY_PROVIDER: Self = Self::OwnerIdentityProvider;
+    const OWNER_FEDERATION: Self = Self::OwnerFederation;
+}
+
+/// The owner columns of `T` with `owner`'s value in its own column and null in the other.
+fn owner_fields<T: OwnedLink>(owner: Option<&GrantOwner>) -> [(T, Expr); 2] {
+    let (alias, federation) = match owner {
+        Some(GrantOwner::IdentityProvider { alias }) => (Some(alias.as_str().to_owned()), None),
+        Some(GrantOwner::Federation { provider }) => (None, Some(uuid(*provider))),
+        None => (None, None),
+    };
+    [
+        (T::OWNER_IDENTITY_PROVIDER, Expr::val(alias)),
+        (T::OWNER_FEDERATION, Expr::val(federation)),
+    ]
+}
+
+/// The rows of `T` `owner` owns.
+fn owned_by<T: OwnedLink>(owner: &GrantOwner) -> Condition {
+    let column = match owner {
+        GrantOwner::IdentityProvider { alias } => {
+            col(T::OWNER_IDENTITY_PROVIDER).eq(alias.as_str())
+        }
+        GrantOwner::Federation { provider } => col(T::OWNER_FEDERATION).eq(uuid(*provider)),
+    };
+    Condition::all().add(column)
+}
+
+/// `Ok` when `owner` exists in the realm of `scope`.
+async fn require_owner(conn: &mut PgConnection, scope: Scope, owner: &GrantOwner) -> OpResult<()> {
+    let (exists, kind) = match owner {
+        GrantOwner::IdentityProvider { alias } => (
+            has_rows::<IdentityProviders>(
+                conn,
+                scoped::<IdentityProviders>(scope)
+                    .add(col(IdentityProviders::Alias).eq(alias.as_str())),
+            )
+            .await?,
+            EntityKind::IdentityProvider,
+        ),
+        GrantOwner::Federation { provider } => (
+            has_rows::<Components>(conn, by_id::<Components>(scope, uuid(*provider))).await?,
+            EntityKind::Component,
+        ),
+    };
+    ensure(exists, || {
+        StorageError::invalid_reference(KIND, kind, owner_name(owner))
+    })
+}
+
+fn owner_name(owner: &GrantOwner) -> String {
+    match owner {
+        GrantOwner::IdentityProvider { alias } => alias.to_string(),
+        GrantOwner::Federation { provider } => provider.to_string(),
+    }
 }
 
 fn role_keys(user: UserId, role: RoleId) -> [(UserRoleMappings, Uuid); 2] {
@@ -346,6 +408,33 @@ fn membership_keys(user: UserId, group: GroupId) -> [(UserGroupMemberships, Uuid
     ]
 }
 
+/// Inserts the row `keys`, owned by `owner`; an existing row loses its owner without one and
+/// stays as it is with one.
+async fn insert_owned<T: OwnedLink>(
+    conn: &mut PgConnection,
+    scope: Scope,
+    keys: [(T, Uuid); 2],
+    owner: Option<&GrantOwner>,
+) -> OpResult<()> {
+    let columns = [T::TENANT_ID, T::REALM_ID, keys[0].0, keys[1].0];
+    let conflict = match owner {
+        Some(_) => OnConflict::columns(columns).do_nothing().to_owned(),
+        None => OnConflict::columns(columns)
+            .update_columns([T::OWNER_IDENTITY_PROVIDER, T::OWNER_FEDERATION])
+            .to_owned(),
+    };
+    insert(
+        scope_fields::<T>(scope)
+            .into_iter()
+            .chain(keys.map(|(column, id)| (column, Expr::val(id))))
+            .chain(owner_fields::<T>(owner)),
+    )?
+    .on_conflict(conflict)
+    .run(conn)
+    .await?;
+    Ok(())
+}
+
 impl PgTenantTransaction {
     /// Inserts the row `keys`, owned by `owner`; an existing row loses its owner without one and
     /// stays as it is with one.
@@ -354,29 +443,15 @@ impl PgTenantTransaction {
         realm: RealmContext,
         user: UserId,
         keys: [(T, Uuid); 2],
-        owner: Option<&Alias>,
+        owner: Option<&GrantOwner>,
     ) -> StorageResult<()> {
         let scope = self.scope(realm, KIND)?;
-        let columns = [T::TENANT_ID, T::REALM_ID, keys[0].0, keys[1].0];
-        let conflict = match owner {
-            Some(_) => OnConflict::columns(columns).do_nothing().to_owned(),
-            None => OnConflict::columns(columns)
-                .update_column(T::OWNER)
-                .to_owned(),
-        };
-        let owner = owner.map(|alias| alias.as_str().to_owned());
         self.write(KIND, async |conn| {
             require_user(&mut *conn, scope, user).await?;
-            insert(
-                scope_fields::<T>(scope)
-                    .into_iter()
-                    .chain(keys.map(|(column, id)| (column, Expr::val(id))))
-                    .chain([(T::OWNER, Expr::val(owner))]),
-            )?
-            .on_conflict(conflict)
-            .run(conn)
-            .await?;
-            Ok(())
+            if let Some(owner) = owner {
+                require_owner(&mut *conn, scope, owner).await?;
+            }
+            insert_owned(conn, scope, keys, owner).await
         })
         .await
     }
@@ -386,16 +461,49 @@ impl PgTenantTransaction {
         &self,
         realm: RealmContext,
         keys: [(T, Uuid); 2],
-        owner: Option<&Alias>,
+        owner: Option<&GrantOwner>,
     ) -> StorageResult<bool> {
         let scope = self.scope(realm, KIND)?;
         let target = matching(scope, keys);
         let target = match owner {
-            Some(alias) => target.add(col(T::OWNER).eq(alias.as_str())),
+            Some(owner) => target.add(owned_by::<T>(owner)),
             None => target,
         };
         self.write(KIND, async |conn| {
             Ok(affected(&delete::<T>(target).run(conn).await?))
+        })
+        .await
+    }
+
+    /// Replaces the rows `owner` owns for `user` by rows for `targets`; rows held otherwise stay.
+    async fn replace_owned<T: OwnedLink>(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        owner: &GrantOwner,
+        targets: Vec<Uuid>,
+    ) -> StorageResult<()> {
+        let scope = self.scope(realm, KIND)?;
+        self.write(KIND, async |conn| {
+            require_user(&mut *conn, scope, user).await?;
+            require_owner(&mut *conn, scope, owner).await?;
+            delete::<T>(
+                matching(scope, [(T::USER, uuid(user))])
+                    .add(owned_by::<T>(owner))
+                    .add(col(T::TARGET).is_not_in(targets.iter().copied())),
+            )
+            .run(&mut *conn)
+            .await?;
+            for target in &targets {
+                insert_owned(
+                    &mut *conn,
+                    scope,
+                    [(T::USER, uuid(user)), (T::TARGET, *target)],
+                    Some(owner),
+                )
+                .await?;
+            }
+            Ok(())
         })
         .await
     }
@@ -548,9 +656,9 @@ impl UserRepository for PgTenantTransaction {
         realm: RealmContext,
         user: UserId,
         role: RoleId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<()> {
-        self.link_owned(realm, user, role_keys(user, role), Some(provider))
+        self.link_owned(realm, user, role_keys(user, role), Some(owner))
             .await
     }
 
@@ -568,10 +676,26 @@ impl UserRepository for PgTenantTransaction {
         realm: RealmContext,
         user: UserId,
         role: RoleId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<bool> {
-        self.unlink_owned(realm, role_keys(user, role), Some(provider))
+        self.unlink_owned(realm, role_keys(user, role), Some(owner))
             .await
+    }
+
+    async fn replace_owned_roles(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        owner: &GrantOwner,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<()> {
+        self.replace_owned::<UserRoleMappings>(
+            realm,
+            user,
+            owner,
+            roles.iter().copied().map(uuid).collect(),
+        )
+        .await
     }
 
     async fn role_mappings(
@@ -643,9 +767,9 @@ impl UserRepository for PgTenantTransaction {
         realm: RealmContext,
         user: UserId,
         group: GroupId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<()> {
-        self.link_owned(realm, user, membership_keys(user, group), Some(provider))
+        self.link_owned(realm, user, membership_keys(user, group), Some(owner))
             .await
     }
 
@@ -664,10 +788,26 @@ impl UserRepository for PgTenantTransaction {
         realm: RealmContext,
         user: UserId,
         group: GroupId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<bool> {
-        self.unlink_owned(realm, membership_keys(user, group), Some(provider))
+        self.unlink_owned(realm, membership_keys(user, group), Some(owner))
             .await
+    }
+
+    async fn replace_owned_groups(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        owner: &GrantOwner,
+        groups: &BTreeSet<GroupId>,
+    ) -> StorageResult<()> {
+        self.replace_owned::<UserGroupMemberships>(
+            realm,
+            user,
+            owner,
+            groups.iter().copied().map(uuid).collect(),
+        )
+        .await
     }
 
     async fn memberships_of(

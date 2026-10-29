@@ -644,7 +644,9 @@ Needs: M8, M11, M12; M7's validation engine.
       password check by bind; read-only, writable and unsynced edit modes *(import on login,
       refresh, password by bind, unsynced local passwords done; read-only enforcement open)*
 - [ ] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
-      `memberOf`), role, AD account controls
+      `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
+      and group done, with provider-owned grants and `MapperKind` for extensions; membership and
+      AD account controls open)*
 - [ ] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
       lock or an advisory lock)
 - [ ] Writable mode: create and update users, password changes, group membership

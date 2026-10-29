@@ -134,6 +134,17 @@ pub struct FederationLink {
     pub external_id: String,
 }
 
+/// What made a role grant or group membership of a user, and may take it away again; grants
+/// made otherwise have no owner.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GrantOwner {
+    /// The mappers of the identity provider with this alias.
+    IdentityProvider { alias: Alias },
+    /// The mappers of this user federation provider.
+    Federation { provider: ComponentId },
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::Utc;

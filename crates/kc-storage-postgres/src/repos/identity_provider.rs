@@ -184,12 +184,14 @@ async fn alias_in_use(conn: &mut sqlx::PgConnection, scope: Scope, alias: &str) 
     .await?;
     let granted = has_rows::<UserRoleMappings>(
         &mut *conn,
-        scoped::<UserRoleMappings>(scope).add(col(UserRoleMappings::Owner).eq(alias)),
+        scoped::<UserRoleMappings>(scope)
+            .add(col(UserRoleMappings::OwnerIdentityProvider).eq(alias)),
     )
     .await?;
     let joined = has_rows::<UserGroupMemberships>(
         conn,
-        scoped::<UserGroupMemberships>(scope).add(col(UserGroupMemberships::Owner).eq(alias)),
+        scoped::<UserGroupMemberships>(scope)
+            .add(col(UserGroupMemberships::OwnerIdentityProvider).eq(alias)),
     )
     .await?;
     Ok(mapped || federated || granted || joined)

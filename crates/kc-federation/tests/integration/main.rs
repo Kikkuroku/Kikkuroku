@@ -1,12 +1,14 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use chrono::Utc;
 use kc_federation::testkit::{FakeFederation, settings};
 use kc_federation::{FederatedUser, FederationErrorKind, Federations, Lookup};
-use kc_model::vocabulary::component;
+use kc_model::vocabulary::{attribute, component};
 use kc_model::{
-    Component, ComponentId, Email, FederationEditMode, FederationLink, LdapFederation, Realm,
-    RealmId, Tenant, TenantId, User, UserId, UserOrigin, Username,
+    Component, ComponentId, Email, FederationEditMode, FederationLink, Group, GroupId,
+    LdapFederation, Realm, RealmId, Role, RoleId, Tenant, TenantId, User, UserId, UserOrigin,
+    Username,
 };
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -70,13 +72,10 @@ impl Fixture {
 }
 
 fn person(external_id: &str, username: &str) -> FederatedUser {
-    FederatedUser {
-        external_id: external_id.to_owned(),
-        username: username.parse().unwrap(),
-        email: Some(format!("{username}@example.org").parse().unwrap()),
-        first_name: Some("Jane".to_owned()),
-        last_name: Some("Doe".to_owned()),
-    }
+    FederatedUser::new(external_id, username.parse().unwrap())
+        .with_attribute(attribute::EMAIL, vec![format!("{username}@example.org")])
+        .with_attribute(attribute::FIRST_NAME, vec!["Jane".to_owned()])
+        .with_attribute(attribute::LAST_NAME, vec!["Doe".to_owned()])
 }
 
 fn federations(kind: FakeFederation) -> Federations {
@@ -228,8 +227,7 @@ async fn imported_users_are_refreshed_and_removed_with_their_entries() {
 
     let renamed = FederatedUser {
         username: username("jane.doe"),
-        last_name: Some("Roe".to_owned()),
-        ..person("1", "jane")
+        ..person("1", "jane").with_attribute(attribute::LAST_NAME, vec!["Roe".to_owned()])
     };
     let refreshed = federations(directory.clone().with_user(renamed, PASSWORD))
         .refresh(tx.as_ref(), &fixture.realm, imported.clone())
@@ -412,5 +410,89 @@ async fn users_clashing_with_local_ones_are_conflicts() {
     assert_eq!(
         clash.err().map(|err| err.kind()),
         Some(FederationErrorKind::Conflict)
+    );
+}
+
+#[tokio::test]
+async fn providers_set_attributes_and_own_the_grants_they_make() {
+    let fixture = Fixture::new().await;
+    fixture.provider("directory", |settings| settings).await;
+    let tx = fixture.tx().await;
+    let realm = fixture.realm.context();
+    let role = |name: &str| Role::realm_role(RoleId::generate(), realm, name.parse().unwrap());
+    let (reader, editor, admin) = (
+        tx.roles().create(role("reader")).await.unwrap().id,
+        tx.roles().create(role("editor")).await.unwrap().id,
+        tx.roles().create(role("admin")).await.unwrap().id,
+    );
+    let staff = tx
+        .groups()
+        .create(Group::new(
+            GroupId::generate(),
+            realm,
+            "staff".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let granting =
+        |user: FederatedUser| federations(FakeFederation::default().with_user(user, PASSWORD));
+    let jane = person("1", "jane")
+        .with_attribute("department", vec!["it".to_owned(), "ops".to_owned()])
+        .with_role(reader)
+        .with_role(editor)
+        .with_role(RoleId::generate())
+        .with_group(staff);
+    let name = username("jane");
+    let imported = granting(jane.clone())
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&name)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(imported.attributes["department"], ["it", "ops"]);
+    tx.users()
+        .grant_role(realm, imported.id, admin)
+        .await
+        .unwrap();
+    assert_eq!(
+        tx.users().role_mappings(realm, imported.id).await.unwrap(),
+        BTreeSet::from([reader, editor, admin]),
+        "roles that do not exist are passed over"
+    );
+    assert_eq!(
+        tx.users()
+            .group_memberships(realm, imported.id)
+            .await
+            .unwrap(),
+        BTreeSet::from([staff])
+    );
+
+    let narrowed = FederatedUser {
+        roles: BTreeSet::from([reader, admin]),
+        groups: BTreeSet::new(),
+        ..jane.with_attribute("department", Vec::new())
+    };
+    let refreshed = granting(narrowed)
+        .refresh(tx.as_ref(), &fixture.realm, imported.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!refreshed.attributes.contains_key("department"));
+    assert_eq!(
+        tx.users().role_mappings(realm, imported.id).await.unwrap(),
+        BTreeSet::from([reader, admin]),
+        "only the grants the provider made are taken away"
+    );
+    assert_eq!(
+        tx.users()
+            .group_memberships(realm, imported.id)
+            .await
+            .unwrap(),
+        BTreeSet::new()
     );
 }

@@ -81,7 +81,7 @@ pub use event::{
 };
 pub use federation::{
     FederationEditMode, LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn,
-    LdapFederation, LdapScope, LdapTransport, LdapUrl, LdapUsers, LdapVendor,
+    LdapFederation, LdapMapper, LdapScope, LdapTransport, LdapUrl, LdapUsers, LdapVendor,
 };
 pub use group::Group;
 pub use identity_provider::{
@@ -132,7 +132,9 @@ pub use session::{
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};
-pub use user::{FederatedIdentity, FederationLink, User, UserConsent, UserEmail, UserOrigin};
+pub use user::{
+    FederatedIdentity, FederationLink, GrantOwner, User, UserConsent, UserEmail, UserOrigin,
+};
 pub use validation::{
     FieldPath, Invalid, Length, NotBlank, Range, Refusals, Refused, Rule, Validated, Violation,
 };
