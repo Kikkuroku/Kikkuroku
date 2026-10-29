@@ -2,6 +2,9 @@
 
 /// Digits of lowercase hexadecimal.
 pub(crate) const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
+pub(crate) const HEX_RADIX: u32 = 16;
+/// Hex digits a byte is written with.
+pub(crate) const BYTE_DIGITS: usize = 2;
 
 /// Result codes (RFC 4511 section 4.1.9).
 pub(crate) mod result {
