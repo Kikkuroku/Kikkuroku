@@ -197,6 +197,18 @@ fn vote(condition: &Condition, event: &PolicyEvent<'_>, facts: &Facts) -> Vote {
     let client = event.client();
     match condition {
         Condition::AnyClient => Vote::For,
+        Condition::Acr { values } => {
+            event
+                .authorization_request()
+                .map_or(Vote::Abstain, |request| {
+                    request
+                        .acr
+                        .values()
+                        .iter()
+                        .any(|value| values.contains(value))
+                        .into()
+                })
+        }
         Condition::ClientRoles { roles } => facts
             .client_roles
             .iter()
@@ -256,6 +268,9 @@ fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
         Executor::FullScopeDisabled { auto_configure } => Box::new(NoFullScope(*auto_configure)),
         Executor::ConfidentialClient => Box::new(Confidential),
         Executor::SignedResponses => Box::new(SignedResponses),
+        Executor::SecureLogout { allow_frontchannel } => {
+            Box::new(SecureLogout(*allow_frontchannel))
+        }
         Executor::SigningAlgorithms { allowed, default } => Box::new(Algorithms {
             allowed,
             default: *default,
@@ -535,5 +550,22 @@ impl PolicyExecutor for SignedResponses {
         event.authorization_request().map_or(Ok(()), |request| {
             required(request.response_jwt.is_some(), refusal::SIGNED_RESPONSES)
         })
+    }
+}
+
+struct SecureLogout(bool);
+
+impl PolicyExecutor for SecureLogout {
+    fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        let PolicyEvent::Configure { client, .. } = event else {
+            return Ok(());
+        };
+        required(
+            self.0
+                || setting(client, |settings| {
+                    settings.frontchannel_logout_url.is_none()
+                }),
+            refusal::FRONTCHANNEL_LOGOUT,
+        )
     }
 }

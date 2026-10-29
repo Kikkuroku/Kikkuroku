@@ -8,7 +8,7 @@ use kc_model::realm::{
 use kc_model::vocabulary::client_profile;
 use kc_model::{
     AuthorizationRequest, Client, ClientAuthentication, ClientId, GrantType, JwksSource,
-    OidcSettings, Realm, RealmId, ResponseSigning, Role, RoleId, Tenant, TenantId,
+    OidcSettings, Realm, RealmId, RequestedAcr, ResponseSigning, Role, RoleId, Tenant, TenantId,
 };
 use kc_oidc::client_policy::{PolicyEvent, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
@@ -457,4 +457,63 @@ async fn pushed_and_signed_responses_are_checked() {
         .await
         .is_ok()
     );
+}
+
+const GOLD: &str = "gold";
+const SILVER: &str = "silver";
+const FRONTCHANNEL: &str = "https://app.example/logout";
+
+#[tokio::test]
+async fn acr_conditions_select_requests_asking_for_them() {
+    let f = Fixture::new().await.with(
+        vec![Condition::Acr {
+            values: [GOLD.parse().unwrap()].into(),
+        }],
+        vec![Executor::PushedRequests {
+            auto_configure: false,
+        }],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let asking = |acr: &str| AuthorizationRequest {
+        acr: RequestedAcr::voluntary(vec![acr.parse().unwrap()]),
+        ..AuthorizationRequest::new(Url::parse(SECURE_REDIRECT).unwrap())
+    };
+    let authorize = |request| PolicyEvent::Authorize {
+        client: &client,
+        request,
+        pushed: false,
+    };
+    let gold = asking(GOLD);
+    let silver = asking(SILVER);
+    assert_eq!(
+        reason(f.enforce(authorize(&gold)).await),
+        Reason::PolicyViolation(refusal::PUSHED)
+    );
+    assert!(f.enforce(authorize(&silver)).await.is_ok());
+}
+
+#[tokio::test]
+async fn secure_logout_refuses_front_channel_logout() {
+    for (allowed, accepted) in [(false, false), (true, true)] {
+        let f = Fixture::new().await.with(
+            vec![Condition::AnyClient],
+            vec![Executor::SecureLogout {
+                allow_frontchannel: allowed,
+            }],
+        );
+        let client = f.client(SECURE_REDIRECT);
+        let with_frontchannel = client.clone().with_oidc(OidcSettings {
+            frontchannel_logout_url: Some(Url::parse(FRONTCHANNEL).unwrap()),
+            ..client.oidc().unwrap().clone()
+        });
+        let outcome = f
+            .configured(with_frontchannel, UpdaterContext::Administrator)
+            .await;
+        assert_eq!(outcome.is_ok(), accepted);
+        assert!(
+            f.configured(client, UpdaterContext::Administrator)
+                .await
+                .is_ok()
+        );
+    }
 }

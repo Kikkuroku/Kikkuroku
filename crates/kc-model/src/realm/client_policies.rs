@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::client::GrantType;
-use crate::names::{Alias, RoleName, ScopeName};
+use crate::names::{AcrValue, Alias, RoleName, ScopeName};
 use crate::realm::SignatureAlgorithm;
 use crate::vocabulary::client_profile;
 
@@ -74,6 +74,10 @@ pub enum Condition {
     /// Clients bound to one of these client scopes.
     ClientScopes {
         scopes: BTreeSet<ScopeName>,
+    },
+    /// Authorization requests asking for one of these `acr` values.
+    Acr {
+        values: BTreeSet<AcrValue>,
     },
     /// Clients holding a role of their own with one of these names.
     ClientRoles {
@@ -167,6 +171,11 @@ pub enum Executor {
     ConfidentialClient,
     /// Authorization responses come as signed JWTs (JARM).
     SignedResponses,
+    /// Clients log out through the back channel; front-channel logout only when allowed.
+    SecureLogout {
+        #[serde(default)]
+        allow_frontchannel: bool,
+    },
     /// Tokens, responses and request objects are signed only with these algorithms; with a
     /// `default`, clients naming none get it.
     SigningAlgorithms {
