@@ -790,3 +790,95 @@ async fn providers_refuse_mapped_admin_roles_unless_they_allow_them() {
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
     assert_eq!(created.body["adminRoles"], json!(ALLOWED));
 }
+
+/// The base64 of the DER of a fresh self-signed certificate.
+fn certificate() -> String {
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+    let issued = rcgen::CertificateParams::new(vec!["idp.example".to_owned()])
+        .unwrap()
+        .self_signed(&key)
+        .unwrap();
+    data_encoding::BASE64.encode(issued.der())
+}
+
+#[tokio::test]
+async fn saml_providers_name_their_services_and_certificates() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let issued = certificate();
+    let config = json!({
+        "type": "saml",
+        "entityId": "https://idp.example/saml",
+        "singleSignOn": {"url": "https://idp.example/sso", "binding": "http_redirect"},
+        "singleLogout": {"url": "https://idp.example/slo", "binding": "http_post"},
+        "certificates": [issued],
+        "signatures": "assertion",
+        "requests": {"state": "signed", "algorithm": RS256},
+        "nameId": "persistent",
+        "principal": {"source": "friendly_name", "name": "uid"},
+        "clockSkewSeconds": 30,
+    });
+    let created = harness
+        .post(
+            &providers(""),
+            &admin,
+            json!({"alias": "saml-idp", "config": config}),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["config"],
+        json!({
+            "type": "saml",
+            "entityId": "https://idp.example/saml",
+            "singleSignOn": {"url": "https://idp.example/sso", "binding": "http_redirect"},
+            "singleLogout": {"url": "https://idp.example/slo", "binding": "http_post"},
+            "certificates": [issued],
+            "signatures": "assertion",
+            "requests": {"state": "signed", "algorithm": RS256},
+            "encryptedAssertions": false,
+            "nameId": "persistent",
+            "principal": {"source": "friendly_name", "name": "uid"},
+            "forceAuthn": false,
+            "clockSkewSeconds": 30,
+        })
+    );
+
+    let refused = harness
+        .post(
+            &providers(""),
+            &admin,
+            json!({"alias": "broken", "config": {
+                "type": "saml",
+                "entityId": " ",
+                "singleSignOn": {"url": "https://idp.example/sso", "binding": "http_post"},
+                "certificates": ["bm90IGEgY2VydGlmaWNhdGU="],
+                "principal": {"source": "attribute", "name": ""},
+                "clockSkewSeconds": TOO_MUCH_SKEW,
+            }}),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(
+        refused.fields(),
+        [
+            "config.entityId",
+            "config.certificates[0]",
+            "config.principal.name",
+            "config.clockSkewSeconds",
+        ]
+    );
+    let without = harness
+        .post(
+            &providers(""),
+            &admin,
+            json!({"alias": "bare", "config": {
+                "type": "saml",
+                "entityId": "https://idp.example/saml",
+                "singleSignOn": {"url": "https://idp.example/sso", "binding": "http_post"},
+                "certificates": [],
+            }}),
+        )
+        .await;
+    assert_eq!(without.fields(), ["config.certificates"]);
+}

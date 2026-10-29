@@ -249,6 +249,28 @@ page too.
 | `PartialLogout` when a provider did not confirm | Success: the iframes' answers are not awaited |
 | the browser walks through the other providers before the response | the other providers are told in iframes on the page that then answers |
 
+## SAML identity providers
+
+Identity providers speaking SAML 2.0 have `IdentityProviderConfig::Saml(SamlProviderConfig)`
+(admin API `config.type: saml`); the realm is their service provider. The connector follows.
+
+| Keycloak `SAMLIdentityProviderConfig` | keycloak-rs |
+|----------|-------------|
+| `idpEntityId` | `entity_id` (the provider's; answers must name it as `Issuer`) |
+| `singleSignOnServiceUrl` + `postBindingAuthnRequest` | `single_sign_on: SamlService { url, binding }` |
+| `singleLogoutServiceUrl` + `postBindingLogout` | `single_logout: Option<SamlService>` |
+| `validateSignature` + `signingCertificate` (comma-separated PEM) | `certificates` (at least one; answers are always checked) |
+| `wantAssertionsSigned` | `signatures: ProviderSignatures::{ResponseOrAssertion, Assertion, ResponseAndAssertion}` |
+| `wantAuthnRequestsSigned` + `signatureAlgorithm` | `requests: SignedRequests::{Unsigned, Signed { algorithm }}` |
+| `wantAssertionsEncrypted` | `encrypted_assertions` |
+| `nameIDPolicyFormat` | `name_id: Option<NameIdFormat>` |
+| `principalType` + `principalAttribute` | `principal: SamlPrincipal::{NameId, Attribute { name }, FriendlyName { name }}` |
+| `forceAuthn`, `allowedClockSkew` | `force_authn`, `clock_skew` |
+| `entityId` (the realm's entity ID as service provider) | not configurable: the realm's issuer |
+| `postBindingResponse`, `artifactBindingResponse`, `backchannelSupported`, `attributeConsumingServiceIndex`, `authnContextClassRefs`, `xmlSigKeyInfoKeyNameTransformer`, `allowCreate` | not ported |
+
+Unsigned answers are not taken: Keycloak lets `validateSignature` be off.
+
 ## Name IDs
 
 `kc_saml::Subject::name_id(format)` names the user of a response.

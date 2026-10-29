@@ -1,5 +1,6 @@
 mod config;
 mod mapper;
+mod saml;
 mod template;
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,9 @@ pub use self::mapper::{
     ClaimCondition, IdentityProviderMapper, IdpClaimToAttribute, IdpClaimToRole, IdpClaimsToGroup,
     IdpHardcodedAttribute, IdpHardcodedGroup, IdpHardcodedRole, IdpHardcodedSessionNote,
     IdpMapping, IdpUsernameTemplate, ValueMatching,
+};
+pub use self::saml::{
+    ProviderSignatures, SamlPrincipal, SamlProviderConfig, SamlService, SignedRequests,
 };
 pub use self::template::{TemplatePart, Transformation, UsernameTemplate};
 use crate::context::{RealmContext, impl_realm_scoped};

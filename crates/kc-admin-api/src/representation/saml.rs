@@ -308,14 +308,14 @@ impl SamlRepresentation {
 }
 
 /// `text` without whitespace and line breaks.
-fn compact(text: &str) -> String {
+pub(super) fn compact(text: &str) -> String {
     text.chars()
         .filter(|character| !character.is_ascii_whitespace())
         .collect()
 }
 
 /// `certificate` parsed, refused at `at` when it is not the base64 of one DER certificate.
-fn parsed(certificate: &str, at: &FieldPath) -> Result<Certificate, Refused> {
+pub(super) fn parsed(certificate: &str, at: &FieldPath) -> Result<Certificate, Refused> {
     Certificate::from_base64(certificate).map_err(|err| {
         Refused::new(
             at.clone(),
