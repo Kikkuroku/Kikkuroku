@@ -47,7 +47,7 @@ pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation, AppliedClient,
     BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientRepresentation,
     ClientResponse, ClientSecretResponse, OidcRepresentation, PostLogoutRedirectsRepresentation,
-    ScopeBindingRepresentation,
+    RequestObjectsRepresentation, ScopeBindingRepresentation,
 };
 pub use self::client_scope::{
     ClientScopeRepresentation, ConsentRepresentation, ScopeParameterRepresentation,

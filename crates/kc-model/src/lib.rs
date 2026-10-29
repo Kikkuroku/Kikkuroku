@@ -57,7 +57,7 @@ pub use client::{
 };
 pub use client::{
     ClientRegistration, ExchangedRefreshTokens, ImpersonationExchange, RegistrationAccessToken,
-    RegistrationAuth,
+    RegistrationAuth, RequestObjectRequirement, RequestObjects,
 };
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};

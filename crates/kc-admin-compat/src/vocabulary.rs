@@ -179,6 +179,9 @@ pub(crate) mod client {
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "accessTokenLifespanSeconds";
     pub(crate) const EXCHANGED_REFRESH_TOKENS: &str = "exchangedRefreshTokens";
     pub(crate) const REQUIRE_DPOP: &str = "requireDpop";
+    pub(crate) const REQUEST_OBJECTS: &str = "requestObjects";
+    pub(crate) const REQUIRED: &str = "required";
+    pub(crate) const SIGNING_ALGORITHM: &str = "signingAlgorithm";
     pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "postLogoutRedirectUris";
     pub(crate) const ALSO_REDIRECT_URIS: &str = "also_redirect_uris";
@@ -227,6 +230,16 @@ pub(crate) mod attribute {
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "post.logout.redirect.uris";
     /// Whether tokens must be bound to a DPoP key: `true` or `false`.
     pub(crate) const DPOP_BOUND_ACCESS_TOKENS: &str = "dpop.bound.access.tokens";
+    /// Whether authorization requests come as request objects: `not required`, `request or
+    /// request_uri`, `request only` or `request_uri only`.
+    pub(crate) const REQUEST_OBJECT_REQUIRED: &str = "request.object.required";
+    pub(crate) const NOT_REQUIRED: &str = "not required";
+    /// What `REQUEST_OBJECT_REQUIRED` says for clients that require request objects.
+    pub(crate) const REQUEST_OR_REQUEST_URI: &str = "request or request_uri";
+    /// The algorithm request objects are signed with, `any` or `none`.
+    pub(crate) const REQUEST_OBJECT_SIGNATURE_ALG: &str = "request.object.signature.alg";
+    pub(crate) const ANY_ALGORITHM: &str = "any";
+    pub(crate) const NO_ALGORITHM: &str = "none";
     /// In `post.logout.redirect.uris`: the redirect URIs count too.
     pub(crate) const SAME_AS_REDIRECT_URIS: &str = "+";
     pub(crate) const LIST_SEPARATOR: &str = "##";

@@ -49,6 +49,9 @@ pub enum Reason {
     /// A registration policy refuses the request.
     RegistrationRefused(String),
     InvalidDpopProof(&'static str),
+    InvalidRequestObject(&'static str),
+    /// The client sends authorization requests only as request objects.
+    RequestObjectRequired,
     /// A subject token bound to a key of another client.
     ForeignBoundSubjectToken,
     InvalidInitialAccessToken,
@@ -146,6 +149,7 @@ impl Reason {
             | Self::InvalidSubjectToken
             | Self::DelegatedSubjectToken
             | Self::ForeignBoundSubjectToken
+            | Self::RequestObjectRequired
             | Self::RefreshNeedsOnlineSession
             | Self::OfflineAccessExchange
             | Self::InvalidIdTokenHint
@@ -212,6 +216,7 @@ impl Reason {
             }
             Self::InvalidClientMetadata(_) => OAuthErrorKind::InvalidClientMetadata,
             Self::InvalidDpopProof(_) => OAuthErrorKind::InvalidDpopProof,
+            Self::InvalidRequestObject(_) => OAuthErrorKind::InvalidRequestObject,
             Self::InvalidRedirectUri(_) => OAuthErrorKind::InvalidRedirectUri,
             Self::InvalidToken
             | Self::MissingBearerToken
@@ -300,7 +305,12 @@ impl fmt::Display for Reason {
             Self::InvalidClientMetadata(reason)
             | Self::InvalidRedirectUri(reason)
             | Self::RegistrationRefused(reason) => f.write_str(reason),
-            Self::InvalidDpopProof(reason) => f.write_str(reason),
+            Self::InvalidDpopProof(reason) | Self::InvalidRequestObject(reason) => {
+                f.write_str(reason)
+            }
+            Self::RequestObjectRequired => {
+                f.write_str("the client sends authorization requests as request objects only")
+            }
             Self::ImpersonationDisabled => f.write_str("the client may not act for other users"),
             Self::ImpersonationRefused => f.write_str("impersonation is not allowed"),
             Self::LoginRequired => f.write_str("the user must sign in"),

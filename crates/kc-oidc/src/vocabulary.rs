@@ -146,6 +146,24 @@ pub mod scheme {
     pub const DPOP: &str = "DPoP";
 }
 
+/// Request objects (RFC 9101): what makes one invalid.
+pub mod request_object {
+    pub const MALFORMED: &str = "the request object is not a signed JWT";
+    pub const NO_CLIENT_KEYS: &str = "the client has no keys to verify request objects with";
+    pub const ALGORITHM: &str =
+        "the request object is signed with an algorithm the client may not use";
+    pub const SIGNATURE: &str =
+        "the request object's signature does not verify with the client's keys";
+    pub const CLAIMS: &str =
+        "the request object is not a JSON object with iss, aud, client_id and exp";
+    pub const ISSUER: &str = "the request object's iss and client_id must name the client";
+    pub const AUDIENCE: &str = "the request object's aud must name this server";
+    pub const EXPIRED: &str = "the request object expired";
+    pub const NOT_YET_VALID: &str = "the request object is not valid yet";
+    pub const LIFETIME: &str = "the request object is valid for more than an hour";
+    pub const NESTED: &str = "a request object must not hold request or request_uri";
+}
+
 /// DPoP (RFC 9449).
 pub mod dpop {
     /// The request header carrying a proof.

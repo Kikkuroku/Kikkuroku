@@ -1,9 +1,10 @@
 use chrono::TimeDelta;
 use kc_crypto::{hash_secret, random_token};
-use kc_model::{Client, Realm, SingleUseEntry, Timestamp};
+use kc_model::{Client, Realm, SingleUseEntry};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
 
+use super::object::{RequestObjectContext, unpacked};
 use super::request::{AuthorizeError, validate};
 use crate::dpop::Confirmation;
 use crate::error::{OAuthError, OAuthResult, Reason};
@@ -20,8 +21,8 @@ pub struct PushedRequest {
     pub expires_in: i64,
 }
 
-/// Validates the authorization request an authenticated `client` pushes and keeps it for one
-/// use until the realm's `request_uri` lifespan passes.
+/// Validates the authorization request an authenticated `client` pushes, as parameters or as a
+/// request object, and keeps it for one use until the realm's `request_uri` lifespan passes.
 /// A DPoP proof sent along binds the code to its key (`dpop_jkt`, RFC 9449 section 10.1).
 pub async fn push(
     tx: &dyn TenantTransaction,
@@ -29,11 +30,13 @@ pub async fn push(
     client: &Client,
     params: &Params,
     dpop: Option<&Confirmation>,
-    now: Timestamp,
+    objects: &RequestObjectContext<'_>,
 ) -> OAuthResult<PushedRequest> {
     if params.get(param::REQUEST_URI).is_some() {
         return Err(Reason::RequestUriInPushedRequest.into());
     }
+    let now = objects.now;
+    let params = &unpacked(objects, client, params).await?;
     let requested_jkt = params.get(param::DPOP_JKT);
     if let (Some(requested), Some(proven)) = (requested_jkt, dpop)
         && requested != proven.jkt
@@ -77,24 +80,30 @@ pub async fn push(
     }
 }
 
-/// The parameters of the authorization request: the pushed ones a `request_uri` names, or
-/// `params` themselves. Clients that require pushed requests must use one.
+/// The parameters of the authorization request: the pushed ones a `request_uri` names, those
+/// of a request object, or `params` themselves. Clients that require pushed requests must use
+/// one.
 pub async fn resolve(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     client: Option<&Client>,
     params: &Params,
-    now: Timestamp,
+    objects: &RequestObjectContext<'_>,
 ) -> Result<Params, AuthorizeError> {
     let show = |reason: Reason| AuthorizeError::Show(reason.into());
+    let now = objects.now;
     let Some(request_uri) = params.get(param::REQUEST_URI) else {
         let required = client
             .and_then(Client::oidc)
             .is_some_and(|settings| settings.require_par);
-        return if required {
-            Err(show(Reason::PushedRequestRequired))
-        } else {
-            Ok(params.clone())
+        if required {
+            return Err(show(Reason::PushedRequestRequired));
+        }
+        return match client {
+            Some(client) => unpacked(objects, client, params)
+                .await
+                .map_err(AuthorizeError::Show),
+            None => Ok(params.clone()),
         };
     };
     let client = client.ok_or_else(|| show(Reason::UnknownClient))?;

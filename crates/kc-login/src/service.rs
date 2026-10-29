@@ -1,5 +1,6 @@
 use std::fmt;
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use chrono::TimeDelta;
 use futures::{StreamExt, TryStreamExt, stream};
@@ -24,9 +25,10 @@ use kc_model::{
     UserSessionId,
 };
 use kc_oidc::authorize::{
-    AuthorizationResponse, AuthorizeError, Completion, ResponseTarget, complete, establish_session,
-    resolve, validate, with_id_token_hint,
+    AuthorizationResponse, AuthorizeError, Completion, RequestObjectContext, ResponseTarget,
+    complete, establish_session, resolve, validate, with_id_token_hint,
 };
+use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::{decide_device, pending_device};
 use kc_oidc::logout::{LoggedOut, log_out_session};
 use kc_oidc::organization::OrganizationScope;
@@ -294,6 +296,23 @@ pub struct LoginService {
     pub(crate) links: ActionTokens,
     pub(crate) broker: Broker,
     validators: ValidatorRegistry,
+    client_keys: ClientKeys,
+}
+
+/// Fetches the key sets request objects are verified with; without remote access by default.
+#[derive(Clone)]
+struct ClientKeys(Arc<dyn JwksResolver>);
+
+impl Default for ClientKeys {
+    fn default() -> Self {
+        Self(Arc::new(NoRemoteJwks))
+    }
+}
+
+impl fmt::Debug for ClientKeys {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClientKeys").finish_non_exhaustive()
+    }
 }
 
 impl LoginService {
@@ -316,6 +335,16 @@ impl LoginService {
             links: ActionTokens::built_in(),
             broker: Broker::default(),
             validators: ValidatorRegistry::new(),
+            client_keys: ClientKeys::default(),
+        }
+    }
+
+    /// Verifies request objects with remote client key sets fetched through `client_keys`.
+    #[must_use]
+    pub fn with_client_keys(self, client_keys: Arc<dyn JwksResolver>) -> Self {
+        Self {
+            client_keys: ClientKeys(client_keys),
+            ..self
         }
     }
 
@@ -522,18 +551,16 @@ impl LoginService {
             Some(id) => browser.tx.clients().get_by_client_id(context, &id).await?,
             None => None,
         };
-        let params = match resolve(
-            browser.tx,
-            browser.realm,
-            client.as_ref(),
-            params,
-            browser.issuer.now,
-        )
-        .await
-        {
-            Ok(params) => params,
-            Err(err) => return Ok(refused(browser, err)),
+        let objects = RequestObjectContext {
+            issuer: browser.issuer.url,
+            jwks: self.client_keys.0.as_ref(),
+            now: browser.issuer.now,
         };
+        let params =
+            match resolve(browser.tx, browser.realm, client.as_ref(), params, &objects).await {
+                Ok(params) => params,
+                Err(err) => return Ok(refused(browser, err)),
+            };
         let realm_scopes = browser.tx.client_scopes().list(context).await?;
         let hint = client
             .as_ref()

@@ -809,3 +809,88 @@ async fn pushed_requests_are_recorded() {
             && event.client_id == Some(ClientIdentifier::parse(SPA).unwrap())
     }));
 }
+
+const ISSUER: &str = "http://localhost:8080/t/acme/realms/main";
+const SIGNER: &str = "signer";
+const SIGNED_STATE: &str = "signed-state";
+const REQUEST_OBJECT_LIFETIME_SECONDS: i64 = 300;
+
+#[tokio::test]
+async fn authorization_requests_come_as_signed_request_objects() {
+    let setup = setup_with(|realm| realm).await;
+    let now = Utc::now();
+    let stored = kc_crypto::generate_key(
+        kc_model::RealmKeyId::generate(),
+        setup.realm.context(),
+        kc_model::KeyAlgorithm::Es256,
+        now,
+    )
+    .unwrap();
+    let key = kc_crypto::SigningKey::load(&stored).unwrap();
+    let keys = kc_crypto::JwkSet {
+        keys: vec![key.public_jwk().unwrap()],
+    };
+    let client = Client::new(
+        ClientId::generate(),
+        setup.realm.context(),
+        SIGNER.parse().unwrap(),
+    )
+    .with_oidc(OidcSettings {
+        grant_types: [GrantType::AuthorizationCode].into(),
+        redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
+        request_objects: kc_model::RequestObjects {
+            requirement: kc_model::RequestObjectRequirement::Required,
+            ..kc_model::RequestObjects::default()
+        },
+        ..OidcSettings::default()
+    })
+    .with_authentication(kc_model::ClientAuthentication::PrivateKeyJwt(
+        kc_model::JwksSource::Inline(serde_json::to_string(&keys).unwrap()),
+    ));
+    let tx = setup.store.begin(setup.tenant.context()).await.unwrap();
+    tx.clients().create(client).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let challenge = s256_challenge(VERIFIER);
+    let claims = serde_json::json!({
+        "iss": SIGNER,
+        "aud": ISSUER,
+        "client_id": SIGNER,
+        "exp": now.timestamp() + REQUEST_OBJECT_LIFETIME_SECONDS,
+        "response_type": response_type::CODE,
+        "redirect_uri": REDIRECT_URI,
+        "state": SIGNED_STATE,
+        "code_challenge": challenge,
+        "code_challenge_method": pkce::S256,
+    });
+    let object = kc_crypto::sign(
+        &kc_crypto::JwsHeader::for_key(&key),
+        claims.to_string().as_bytes(),
+        &key,
+    )
+    .unwrap();
+    let authorize = |pairs: &[(&str, &str)]| {
+        Request::get(format!("{PROTOCOL}/auth?{}", encoded(pairs)))
+            .body(Body::empty())
+            .unwrap()
+    };
+    let signed = send(
+        &setup.app,
+        authorize(&[(param::CLIENT_ID, SIGNER), (param::REQUEST, &object)]),
+    )
+    .await;
+    assert_eq!(signed.status, StatusCode::OK, "{}", signed.body);
+
+    let plain = send(
+        &setup.app,
+        authorize(&[
+            (param::CLIENT_ID, SIGNER),
+            (param::RESPONSE_TYPE, response_type::CODE),
+            (param::REDIRECT_URI, REDIRECT_URI),
+            (param::CODE_CHALLENGE, &challenge),
+            (param::CODE_CHALLENGE_METHOD, pkce::S256),
+        ]),
+    )
+    .await;
+    assert_eq!(plain.status, StatusCode::BAD_REQUEST);
+}

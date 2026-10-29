@@ -1,4 +1,4 @@
-mod audience;
+pub(crate) mod audience;
 mod claims;
 mod codec;
 mod keys;

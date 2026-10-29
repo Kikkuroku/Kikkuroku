@@ -51,6 +51,8 @@ pub enum OAuthErrorKind {
     InvalidRedirectUri,
     /// The DPoP proof is invalid, or a required one is missing (RFC 9449 section 5).
     InvalidDpopProof,
+    /// The request object is invalid (RFC 9101 section 6.3).
+    InvalidRequestObject,
 }
 
 impl OAuthErrorKind {
@@ -89,6 +91,7 @@ impl OAuthErrorKind {
             Self::InvalidClientMetadata => "invalid_client_metadata",
             Self::InvalidRedirectUri => "invalid_redirect_uri",
             Self::InvalidDpopProof => "invalid_dpop_proof",
+            Self::InvalidRequestObject => "invalid_request_object",
         }
     }
 }

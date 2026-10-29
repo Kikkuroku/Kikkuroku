@@ -670,7 +670,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 - [ ] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
 
 **Protocol**
-- [ ] JAR (RFC 9101): signed request objects by value and through PAR; no remote
+- [x] JAR (RFC 9101): signed request objects by value and through PAR; no remote
       `request_uri` fetching
 - [ ] JARM: `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` response modes
 - [x] DPoP (RFC 9449, moved from M6): proof checks (`htm`, `htu`, `iat`, single-use `jti`,

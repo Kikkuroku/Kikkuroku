@@ -6,7 +6,7 @@ use kc_crypto::{Jwk, JwkSet, UnverifiedJws};
 use kc_model::{Client, JwksSource, SingleUseEntry};
 use serde::Deserialize;
 
-use super::{AuthContext, ClientCredentials, CredentialCheck};
+use super::{AuthContext, ClientCredentials, CredentialCheck, JwksResolver};
 use crate::error::{OAuthResult, Reason};
 use crate::single_use;
 use crate::vocabulary::single_use::CLIENT_ASSERTION;
@@ -45,6 +45,25 @@ fn select(keys: &JwkSet, kid: Option<&str>) -> Option<Jwk> {
     }
 }
 
+/// The client's key named by `kid` (the only one when `kid` is absent), from the keys of
+/// `source`; a remote set is fetched again when it lacks the key.
+pub(crate) async fn client_key(
+    source: &JwksSource,
+    kid: Option<&str>,
+    jwks: &dyn JwksResolver,
+) -> OAuthResult<Jwk> {
+    match source {
+        JwksSource::Inline(document) => serde_json::from_str::<JwkSet>(document)
+            .map_err(|_| Reason::InvalidClientKeys)
+            .map(|keys| select(&keys, kid))?,
+        JwksSource::Url(url) => match select(&jwks.resolve(url).await?, kid) {
+            Some(key) => Some(key),
+            None => select(&jwks.refresh(url).await?, kid),
+        },
+    }
+    .ok_or_else(|| Reason::NoMatchingClientKey.into())
+}
+
 /// `private_key_jwt`: an assertion signed with one of the client's keys, for this server, not
 /// expired and never seen before.
 #[async_trait]
@@ -59,17 +78,7 @@ impl CredentialCheck for JwksSource {
             return Err(Reason::AssertionRequired.into());
         };
         let jws = UnverifiedJws::parse(assertion).map_err(|_| Reason::MalformedAssertion)?;
-        let kid = jws.header().kid.as_deref();
-        let key = match self {
-            Self::Inline(document) => serde_json::from_str::<JwkSet>(document)
-                .map_err(|_| Reason::InvalidClientKeys)
-                .map(|keys| select(&keys, kid))?,
-            Self::Url(url) => match select(&ctx.jwks.resolve(url).await?, kid) {
-                Some(key) => Some(key),
-                None => select(&ctx.jwks.refresh(url).await?, kid),
-            },
-        }
-        .ok_or(Reason::NoMatchingClientKey)?;
+        let key = client_key(self, jws.header().kid.as_deref(), ctx.jwks).await?;
         let payload = jws
             .verify(&key)
             .map_err(|_| Reason::InvalidAssertionSignature)?;

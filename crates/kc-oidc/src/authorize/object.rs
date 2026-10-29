@@ -1,0 +1,143 @@
+use std::collections::BTreeSet;
+use std::fmt;
+
+use chrono::{DateTime, TimeDelta};
+use kc_crypto::UnverifiedJws;
+use kc_model::{
+    Client, ClientAuthentication, KeyAlgorithm, RequestObjectRequirement, StringMap, Timestamp,
+};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::client_auth::{JwksResolver, client_key};
+use crate::error::{OAuthError, OAuthResult, Reason};
+use crate::params::Params;
+use crate::vocabulary::param;
+use crate::vocabulary::request_object::{
+    ALGORITHM, AUDIENCE, CLAIMS, EXPIRED, ISSUER, LIFETIME, MALFORMED, NESTED, NO_CLIENT_KEYS,
+    NOT_YET_VALID, SIGNATURE,
+};
+
+/// The longest a request object may be valid for (FAPI 2.0 Message Signing).
+const MAX_LIFETIME: TimeDelta = TimeDelta::hours(1);
+
+/// What verifying request objects needs: the issuer they are addressed to, the clients' remote
+/// key sets and the time.
+#[derive(Clone, Copy)]
+pub struct RequestObjectContext<'a> {
+    pub issuer: &'a str,
+    pub jwks: &'a dyn JwksResolver,
+    pub now: Timestamp,
+}
+
+impl fmt::Debug for RequestObjectContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RequestObjectContext")
+            .field("issuer", &self.issuer)
+            .field("now", &self.now)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Deserialize)]
+struct ObjectClaims {
+    iss: String,
+    #[serde(deserialize_with = "crate::token::audience::deserialize")]
+    aud: BTreeSet<String>,
+    client_id: String,
+    exp: i64,
+    #[serde(default)]
+    nbf: Option<i64>,
+}
+
+/// The authorization request in `params`: the parameters of its signed request object
+/// (`request`, RFC 9101) and `client_id` when it has one, otherwise `params` themselves. Only
+/// a request object's parameters count (RFC 9101 section 6.3). Clients that require request
+/// objects must send one.
+pub async fn unpacked(
+    ctx: &RequestObjectContext<'_>,
+    client: &Client,
+    params: &Params,
+) -> OAuthResult<Params> {
+    let settings = client.oidc().cloned().unwrap_or_default();
+    let Some(object) = params.get(param::REQUEST) else {
+        return match settings.request_objects.requirement {
+            RequestObjectRequirement::Optional => Ok(params.clone()),
+            RequestObjectRequirement::Required => Err(Reason::RequestObjectRequired.into()),
+        };
+    };
+    let jws = UnverifiedJws::parse(object).map_err(|_| refused(MALFORMED))?;
+    let algorithm = jws.header().alg;
+    let allowed = settings
+        .request_objects
+        .signing_algorithm
+        .map_or(!algorithm.is_symmetric(), |required| {
+            KeyAlgorithm::from(required) == algorithm
+        });
+    if !allowed {
+        return Err(refused(ALGORITHM));
+    }
+    let ClientAuthentication::PrivateKeyJwt(source) = &client.authentication else {
+        return Err(refused(NO_CLIENT_KEYS));
+    };
+    let key = client_key(source, jws.header().kid.as_deref(), ctx.jwks)
+        .await
+        .map_err(|err| match err.reason() {
+            Reason::NoMatchingClientKey | Reason::InvalidClientKeys => refused(SIGNATURE),
+            _ => err,
+        })?;
+    let payload = jws.verify(&key).map_err(|_| refused(SIGNATURE))?;
+    let members: Map<String, Value> =
+        serde_json::from_slice(&payload).map_err(|_| refused(CLAIMS))?;
+    let claims: ObjectClaims =
+        serde_json::from_value(Value::Object(members.clone())).map_err(|_| refused(CLAIMS))?;
+    checked(ctx, client, &claims)?;
+    if members.contains_key(param::REQUEST) || members.contains_key(param::REQUEST_URI) {
+        return Err(refused(NESTED));
+    }
+    Ok(Params::from(
+        members
+            .into_iter()
+            .map(|(name, value)| (name, parameter(value)))
+            .collect::<StringMap>(),
+    ))
+}
+
+/// Addressed by the client to this server, and valid now for at most an hour.
+fn checked(
+    ctx: &RequestObjectContext<'_>,
+    client: &Client,
+    claims: &ObjectClaims,
+) -> OAuthResult<()> {
+    let client_id = client.client_id.as_str();
+    if claims.iss != client_id || claims.client_id != client_id {
+        return Err(refused(ISSUER));
+    }
+    if !claims.aud.contains(ctx.issuer) {
+        return Err(refused(AUDIENCE));
+    }
+    let instant =
+        |seconds: i64| DateTime::from_timestamp(seconds, 0).ok_or_else(|| refused(CLAIMS));
+    let expires_at = instant(claims.exp)?;
+    if expires_at <= ctx.now {
+        return Err(refused(EXPIRED));
+    }
+    match claims.nbf.map(instant).transpose()? {
+        Some(not_before) if not_before > ctx.now => Err(refused(NOT_YET_VALID)),
+        Some(not_before) if expires_at - not_before > MAX_LIFETIME => Err(refused(LIFETIME)),
+        _ => Ok(()),
+    }
+}
+
+/// A member of a request object as a request parameter: strings as they are, other values as
+/// JSON (e.g. `claims`, `max_age`).
+fn parameter(value: Value) -> String {
+    match value {
+        Value::String(text) => text,
+        other => other.to_string(),
+    }
+}
+
+fn refused(reason: &'static str) -> OAuthError {
+    Reason::InvalidRequestObject(reason).into()
+}

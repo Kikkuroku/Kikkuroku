@@ -196,6 +196,28 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
                 .map(|required| required.to_string()),
         ),
         (
+            attribute::REQUEST_OBJECT_REQUIRED,
+            oidc[client::REQUEST_OBJECTS][client::REQUIRED]
+                .as_bool()
+                .map(|required| {
+                    if required {
+                        attribute::REQUEST_OR_REQUEST_URI
+                    } else {
+                        attribute::NOT_REQUIRED
+                    }
+                    .to_owned()
+                }),
+        ),
+        (
+            attribute::REQUEST_OBJECT_SIGNATURE_ALG,
+            Some(
+                oidc[client::REQUEST_OBJECTS][client::SIGNING_ALGORITHM]
+                    .as_str()
+                    .unwrap_or(attribute::ANY_ALGORITHM)
+                    .to_owned(),
+            ),
+        ),
+        (
             attribute::TOKEN_EXCHANGE,
             Some(granted(grants, GrantType::TokenExchange).to_string()),
         ),
@@ -347,12 +369,14 @@ impl KcClient {
         let require_dpop = self
             .attribute(attribute::DPOP_BOUND_ACCESS_TOKENS)
             .map(|value| Value::Bool(value == attribute::TRUE));
+        let request_objects = self.request_objects_onto(&oidc[client::REQUEST_OBJECTS]);
         with_members(
             oidc,
             [
                 (client::GRANT_TYPES, Some(json!(grants))),
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (client::REQUIRE_DPOP, require_dpop),
+                (client::REQUEST_OBJECTS, request_objects),
                 (
                     client::REDIRECT_URIS,
                     self.redirect_uris.clone().map(Value::from),
@@ -372,6 +396,29 @@ impl KcClient {
                 ),
             ],
         )
+    }
+
+    /// The native request object settings `current` with what this representation's attributes
+    /// say, when they say anything; `any` and `none` leave the algorithm open.
+    fn request_objects_onto(&self, current: &Value) -> Option<Value> {
+        let required = self
+            .attribute(attribute::REQUEST_OBJECT_REQUIRED)
+            .map(|value| Value::Bool(value != attribute::NOT_REQUIRED));
+        let algorithm = self
+            .attribute(attribute::REQUEST_OBJECT_SIGNATURE_ALG)
+            .map(|value| match value {
+                attribute::ANY_ALGORITHM | attribute::NO_ALGORITHM => Value::Null,
+                named => Value::from(named),
+            });
+        (required.is_some() || algorithm.is_some()).then(|| {
+            with_members(
+                current.clone(),
+                [
+                    (client::REQUIRED, required),
+                    (client::SIGNING_ALGORITHM, algorithm),
+                ],
+            )
+        })
     }
 
     /// `grants` with the grant types this representation turns on or off.

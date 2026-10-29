@@ -123,6 +123,6 @@ browser binding cookie; no single sign-on cookie is set.
 
 ## Not ported
 
-Implicit and hybrid flows, `response_type` other than `code`, `plain` PKCE, request objects
-(`request` parameter), the scripts and Kerberos authenticators, cookie-based "remember me"
-across browsers.
+Implicit and hybrid flows, `response_type` other than `code`, `plain` PKCE, the scripts and
+Kerberos authenticators, cookie-based "remember me" across browsers. Request objects came with
+M17 (see [m17](m17-registration-policies.md)).
