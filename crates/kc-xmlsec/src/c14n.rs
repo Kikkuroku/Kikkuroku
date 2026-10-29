@@ -13,6 +13,12 @@ pub fn canonicalize(element: &Element, inclusive: &BTreeSet<String>) -> String {
     output
 }
 
+/// `element` as XML text without a declaration: its exclusive canonical form with every
+/// namespace in scope at `element` declared on it.
+pub fn serialize(element: &Element) -> String {
+    canonicalize(element, &element.namespaces().keys().cloned().collect())
+}
+
 /// Writes `element` given the namespaces `rendered` by its output ancestors.
 fn write_element(
     output: &mut String,

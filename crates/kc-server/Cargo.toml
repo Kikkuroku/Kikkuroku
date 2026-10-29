@@ -26,10 +26,12 @@ kc-email.workspace = true
 kc-login.workspace = true
 kc-oidc.workspace = true
 kc-model.workspace = true
+kc-saml.workspace = true
 kc-storage.workspace = true
 kc-storage-memory.workspace = true
 kc-storage-postgres = { workspace = true, optional = true }
 kc-theme.workspace = true
+kc-xmlsec.workspace = true
 metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
 moka.workspace = true

@@ -2163,6 +2163,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kc-saml"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "kc-crypto",
+ "kc-model",
+ "kc-xmlsec",
+]
+
+[[package]]
 name = "kc-server"
 version = "0.1.0"
 dependencies = [
@@ -2187,10 +2197,12 @@ dependencies = [
  "kc-model",
  "kc-oidc",
  "kc-openapi",
+ "kc-saml",
  "kc-storage",
  "kc-storage-memory",
  "kc-storage-postgres",
  "kc-theme",
+ "kc-xmlsec",
  "metrics",
  "metrics-exporter-prometheus",
  "moka",

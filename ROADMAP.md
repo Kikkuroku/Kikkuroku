@@ -46,7 +46,7 @@ server-rendered pages in M7.
 | `kc-account-api` | Account self-service API (own JSON), OpenAPI | M12 ✅ |
 | `kc-broker` | IdP connectors, first broker login, IdP mappers | M14 |
 | `kc-federation-ldap` | LDAP/AD federation | M16 |
-| `kc-xmlsec`, `kc-protocol-saml` | Strict XML security; SAML 2.0 IdP and broker | M19 |
+| `kc-xmlsec`, `kc-saml` | Strict XML security; SAML 2.0 IdP and broker | M19 |
 
 ## Milestones
 
@@ -745,6 +745,7 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       *(also session notes; mappers are `Mapping::SamlAttribute` with the `SamlAssertion`
       target)*
 - [ ] IdP metadata endpoint; SP metadata import into client settings (admin API)
+      *(IdP metadata at `/protocol/saml/descriptor` done)*
 - [ ] Web Browser SSO: AuthnRequest over HTTP-Redirect and HTTP-POST, signed responses and
       assertions, name ID formats (persistent pairwise, transient, e-mail, username),
       `RelayState`, `ForceAuthn`/`IsPassive` ↔ `prompt`, `RequestedAuthnContext` ↔ levels
