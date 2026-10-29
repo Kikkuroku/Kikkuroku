@@ -27,6 +27,7 @@ pub mod template {
     pub const VERIFY_EMAIL: &str = "verify-email.html";
     pub const REVIEW_PROFILE: &str = "review-profile.html";
     pub const CONFIRM_LINK_IDP: &str = "idp-confirm-link.html";
+    pub const CONFIRM_CERTIFICATE: &str = "x509-confirm.html";
     pub const LINK_EMAIL_IDP: &str = "idp-link-email.html";
     pub const INFO: &str = "info.html";
     pub const CONFIRM_LINK: &str = "confirm-link.html";

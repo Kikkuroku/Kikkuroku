@@ -7,7 +7,7 @@ use kc_model::realm::{
 };
 use kc_model::{
     AcrLevels, AcrValue, AuthenticationLevel, GroupId, Locale, LocalizedTexts, OidcSettings, Realm,
-    RealmId, Role, RoleId,
+    RealmId, Role, RoleId, Secret,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -25,9 +25,16 @@ pub async fn realm_crud_and_cascade(store: &dyn Store) {
         ErrorKind::Duplicate,
     );
     let other = realms
-        .create(Realm::new(RealmId::generate(), f.tenant, parse("other")))
+        .create(
+            Realm::new(RealmId::generate(), f.tenant, parse("other"))
+                .with_identifier_secret(Secret::new("identifier-secret")),
+        )
         .await
         .unwrap();
+    assert_eq!(
+        realms.get(other.context()).await.unwrap(),
+        Some(other.clone())
+    );
     let names: Vec<String> = realms
         .list()
         .await

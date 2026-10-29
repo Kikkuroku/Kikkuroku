@@ -23,6 +23,7 @@ use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse, access_token_lifespan};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
+use crate::restriction::{AudienceRestriction, requested_resources};
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::single_use;
 use crate::vocabulary::grant_assertion::{
@@ -146,6 +147,8 @@ impl Grant for JwtBearerGrant {
         if ctx.client.is_public() {
             return Err(Reason::PublicClientGrant.into());
         }
+        let restriction =
+            AudienceRestriction::default().narrowed(requested_resources(params)?, ctx.client)?;
         let jws = UnverifiedJws::parse(params.require(param::ASSERTION)?)
             .map_err(|_| refused(MALFORMED))?;
         let provider = trusting_provider(ctx, &claimed_issuer(&jws)?).await?;
@@ -176,7 +179,14 @@ impl Grant for JwtBearerGrant {
         if !consented(ctx, &user, &granted).await? {
             return Err(Reason::AssertionConsentMissing.into());
         }
-        issue(ctx, &user, &provider.alias, accepted, &granted).await
+        issue(
+            ctx,
+            &user,
+            &provider.alias,
+            accepted,
+            (&granted, &restriction),
+        )
+        .await
     }
 }
 
@@ -252,14 +262,14 @@ async fn linked_user(ctx: &GrantContext<'_>, provider: &Alias, subject: &str) ->
     }
 }
 
-/// An access token, and an ID token with `openid`, for `user` in a new session from
-/// `provider` that ends when the access token expires.
+/// An access token kept to `restriction`, and an ID token with `openid`, for `user` in a new
+/// session from `provider` that ends when the access token expires.
 async fn issue(
     ctx: &GrantContext<'_>,
     user: &User,
     provider: &Alias,
     accepted: Accepted,
-    granted: &GrantedScopes,
+    (granted, restriction): (&GrantedScopes, &AudienceRestriction),
 ) -> OAuthResult<TokenResponse> {
     let now = ctx.issuer.now;
     let lifespan_end = TimeDelta::from_std(access_token_lifespan(ctx.realm, ctx.client))
@@ -310,6 +320,7 @@ async fn issue(
         &OrganizationSelection::Unrestricted,
     )
     .await?;
+    let confirmation = ctx.confirmation();
     let issuance = Issuance {
         realm: ctx.realm,
         subject: &subject,
@@ -317,8 +328,9 @@ async fn issue(
         client_session: Some(&client_session),
         mappers: &mappers,
         registry: ctx.registry,
-        requested_audience: None,
-        confirmation: ctx.dpop,
+        requested_audience: restriction,
+        confirmation: confirmation.as_ref(),
+        actor: None,
     };
     let access = ctx.issuer.access_token(&issuance)?;
     let id = if granted.openid() {

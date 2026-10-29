@@ -156,7 +156,7 @@ impl PermissionAuthorizer {
         };
         let identity = context
             .facts
-            .identity(realm, actor.user_id, actor.client_id, context.at)
+            .identity(realm, actor.user_id, Some(actor.client_id), context.at)
             .await?;
         let request = asked.request(realm, context).await?;
         Ok(permissions.decide(&identity, &request) == Some(Decision::Permit))

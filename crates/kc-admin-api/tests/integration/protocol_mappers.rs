@@ -326,3 +326,75 @@ async fn scope_mappings_are_added_and_removed_on_clients_and_client_scopes() {
         ]
     );
 }
+
+#[tokio::test]
+async fn saml_attributes_go_to_saml_assertions() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let id = created_id(
+        &harness,
+        &admin,
+        "/clients",
+        json!({
+            "clientId": "https://sp.example/metadata",
+            "saml": {"assertionConsumers": {"post": "https://sp.example/acs"}},
+        }),
+    )
+    .await;
+    let mappers = |name: &str| admin_path(&format!("/clients/{id}/protocol-mappers/{name}"));
+    let attribute = json!({
+        "type": "saml_attribute",
+        "value": {"source": "groups", "fullPath": true},
+        "attribute": {"name": "memberOf", "friendlyName": "Groups", "values": "attribute_per_value"},
+    });
+    let created = harness
+        .put(&mappers("groups"), &admin, json!({"mapping": attribute}))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["targets"], json!(["saml_assertion"]));
+    assert_eq!(
+        created.body["mapping"]["attribute"],
+        json!({
+            "name": "memberOf",
+            "friendlyName": "Groups",
+            "nameFormat": "basic",
+            "values": "attribute_per_value",
+        })
+    );
+
+    let refusals = [
+        (
+            json!({"mapping": attribute, "targets": ["access_token"]}),
+            "targets",
+        ),
+        (
+            json!({"mapping": {"type": "subject"}, "targets": ["saml_assertion"]}),
+            "targets",
+        ),
+        (
+            json!({"mapping": {"type": "saml_attribute", "value": {"source": "roles"},
+                               "attribute": {"name": ""}}}),
+            "mapping.attribute.name",
+        ),
+    ];
+    for (body, field) in refusals {
+        let refused = harness.put(&mappers("refused"), &admin, body.clone()).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(refused.fields(), [field], "{body}");
+    }
+    let role = harness
+        .post(&admin_path("/roles"), &admin, json!({"name": "agent"}))
+        .await;
+    assert_eq!(role.status, StatusCode::CREATED, "{}", role.body);
+    let renamed = harness
+        .put(
+            &mappers("rename"),
+            &admin,
+            json!({
+                "mapping": {"type": "role_rename", "role": role.body["id"], "name": "operator"},
+                "targets": ["access_token", "saml_assertion"],
+            }),
+        )
+        .await;
+    assert_eq!(renamed.status, StatusCode::CREATED, "{}", renamed.body);
+}

@@ -889,6 +889,8 @@ fn keycloak_export(realm: &str, client_secret: &str) -> Value {
              "attributes": {"display.on.consent.screen": "true", "consent.screen.text": "Your orders"},
              "protocolMappers": [{"name": "audience", "protocolMapper": "oidc-audience-mapper"}]},
             {"name": "role_list", "protocol": "saml", "attributes": {}},
+            {"name": "act-for:user", "protocol": "openid-connect",
+             "attributes": {"is.parameterized.scope": "true", "parameterized.scope.type": "user-delegation"}},
         ],
         "roles": {
             "realm": [
@@ -1025,6 +1027,20 @@ async fn keycloak_realm_exports_are_imported() {
             .contains(&json!("orders"))
     );
     let backend_id = backend["id"].as_str().unwrap();
+    let scopes = server
+        .call(
+            Method::GET,
+            "/t/system/admin/v1/realms/imported/client-scopes",
+            None,
+        )
+        .await;
+    let delegation = scopes.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|scope| scope["name"] == "act-for:user")
+        .unwrap_or_else(|| panic!("{}", scopes.body));
+    assert_eq!(delegation["parameter"], "user_delegation");
 
     let admin = server
         .call(
@@ -1195,4 +1211,107 @@ async fn keycloak_clients_require_signed_request_objects() {
         json!({"required": true, "signingAlgorithm": PS256})
     );
     assert_eq!(native.body["oidc"]["authorizationResponseAlgorithm"], ES256);
+}
+
+const CIBA_GRANT: &str = "oidc.ciba.grant.enabled";
+const CIBA_DELIVERY_MODE: &str = "ciba.backchannel.token.delivery.mode";
+const CIBA_NOTIFICATION_ENDPOINT: &str = "ciba.backchannel.client.notification.endpoint";
+const PING: &str = "ping";
+const NOTIFICATION_ENDPOINT: &str = "https://bank.example/ciba/notify";
+const CIBA_CLIENT: &str = "bank";
+
+#[tokio::test]
+async fn keycloak_clients_choose_the_ciba_ping_mode() {
+    let server = Server::new().await;
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": CIBA_CLIENT,
+                "publicClient": false,
+                "attributes": {
+                    CIBA_GRANT: TRUE,
+                    CIBA_DELIVERY_MODE: PING,
+                    CIBA_NOTIFICATION_ENDPOINT: NOTIFICATION_ENDPOINT,
+                },
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = id_of(created.location);
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(read.body["attributes"][CIBA_GRANT], TRUE);
+    assert_eq!(read.body["attributes"][CIBA_DELIVERY_MODE], PING);
+    assert_eq!(
+        read.body["attributes"][CIBA_NOTIFICATION_ENDPOINT],
+        NOTIFICATION_ENDPOINT
+    );
+    let native = server
+        .call(Method::GET, &format!("{NATIVE}/clients/{id}"), None)
+        .await;
+    assert_eq!(
+        native.body["oidc"]["ciba"],
+        json!({"deliveryMode": PING, "notificationEndpoint": NOTIFICATION_ENDPOINT})
+    );
+    assert!(
+        native.body["oidc"]["grantTypes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("urn:openid:params:grant-type:ciba"))
+    );
+
+    let endpointless = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": "endpointless",
+                "publicClient": false,
+                "attributes": {CIBA_DELIVERY_MODE: PING, CIBA_NOTIFICATION_ENDPOINT: ""},
+            })),
+        )
+        .await;
+    assert_eq!(
+        endpointless.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        endpointless.body
+    );
+}
+
+const SAML_PROVIDER: &str = "https://sp.example/metadata";
+
+#[tokio::test]
+async fn saml_clients_are_shown_but_not_written_through_the_profile() {
+    let server = Server::new().await;
+    let refused = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({"clientId": SAML_PROVIDER, "protocol": "saml"})),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{NATIVE}/clients"),
+            Some(json!({
+                "clientId": SAML_PROVIDER,
+                "saml": {"assertionConsumers": {"post": "https://sp.example/acs"}},
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = created.body["id"].as_str().unwrap();
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(read.body["protocol"], "saml");
+    assert_eq!(read.body["clientId"], SAML_PROVIDER);
+    assert!(read.body.get("attributes").is_none());
 }

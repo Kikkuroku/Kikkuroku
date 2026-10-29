@@ -1,8 +1,10 @@
 mod access;
 pub mod authorize;
+pub mod binding;
 mod claims;
 pub mod client_auth;
 pub mod client_policy;
+pub mod delegation;
 pub mod dpop;
 pub mod endpoint;
 mod error;
@@ -12,6 +14,7 @@ pub mod logout;
 pub mod organization;
 mod params;
 pub mod registration;
+mod restriction;
 mod scope;
 pub mod single_use;
 mod token;
@@ -26,8 +29,9 @@ pub use claims::{
 pub use error::{OAuthError, OAuthErrorKind, OAuthResult, Reason};
 pub use issue::{Issuance, Issuer, Signed, TokenResponse};
 pub use params::Params;
+pub use restriction::AudienceRestriction;
 pub use scope::{GrantedScopes, ScopeRequest};
 pub use token::{
-    AccessToken, Actor, IdToken, KeySource, LogoutEvents, LogoutToken, MissingLogoutEvent,
+    AccessToken, Actor, IdToken, KeySource, LogoutEvents, LogoutToken, MayAct, MissingLogoutEvent,
     RESERVED_CLAIMS, RefreshToken, StoredKeys, TokenClaims, TokenUse, sign, verify,
 };

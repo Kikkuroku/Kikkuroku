@@ -1,21 +1,29 @@
 mod authentication;
 mod oidc;
 mod registration;
+mod saml;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-pub use self::authentication::{ClientAuthentication, ClientSecret, JwksSource, StoredSecret};
+pub use self::authentication::{
+    CertificateIdentity, ClientAuthentication, ClientSecret, JwksSource, StoredSecret,
+};
 pub use self::oidc::{
     AccessTokenFormat, AccessTokenProfile, BackchannelLogout, GrantType, HeadlessLogin,
     OidcSettings, PostLogoutRedirects, WebOrigins,
 };
 pub use self::oidc::{
-    ExchangedRefreshTokens, ImpersonationExchange, RequestObjectRequirement, RequestObjects,
+    CertificateBinding, ClientCiba, ExchangedRefreshTokens, ImpersonationExchange,
+    RequestObjectRequirement, RequestObjects,
 };
 pub use self::registration::{ClientRegistration, RegistrationAccessToken, RegistrationAuth};
+pub use self::saml::{
+    AssertionCipher, AssertionEncryption, IdpInitiatedSso, NameIdFormat, NameIdPolicy,
+    RequestSigning, ResponseBinding, SamlBinding, SamlEndpoints, SamlSettings, SignedParts,
+};
 use crate::Timestamp;
 use crate::acr::AcrLevels;
 use crate::client_scope::ScopeBinding;
@@ -67,7 +75,7 @@ impl Client {
             description: None,
             enabled: true,
             authentication: ClientAuthentication::None,
-            protocol: ClientProtocol::OpenIdConnect(OidcSettings::default()),
+            protocol: ClientProtocol::OpenIdConnect(Box::default()),
             root_url: None,
             home_url: None,
             consent_required: false,
@@ -92,7 +100,16 @@ impl Client {
     #[must_use]
     pub fn with_oidc(self, settings: OidcSettings) -> Self {
         Self {
-            protocol: ClientProtocol::OpenIdConnect(settings),
+            protocol: ClientProtocol::OpenIdConnect(Box::new(settings)),
+            ..self
+        }
+    }
+
+    /// The client as a SAML service provider.
+    #[must_use]
+    pub fn with_saml(self, settings: SamlSettings) -> Self {
+        Self {
+            protocol: ClientProtocol::Saml(Box::new(settings)),
             ..self
         }
     }
@@ -116,7 +133,15 @@ impl Client {
 
     pub fn oidc(&self) -> Option<&OidcSettings> {
         match &self.protocol {
-            ClientProtocol::OpenIdConnect(settings) => Some(settings),
+            ClientProtocol::OpenIdConnect(settings) => Some(settings.as_ref()),
+            ClientProtocol::Saml(_) => None,
+        }
+    }
+
+    pub fn saml(&self) -> Option<&SamlSettings> {
+        match &self.protocol {
+            ClientProtocol::Saml(settings) => Some(settings.as_ref()),
+            ClientProtocol::OpenIdConnect(_) => None,
         }
     }
 
@@ -147,8 +172,10 @@ impl Client {
     /// Checks invariants spanning several fields (e.g. public clients cannot use the client
     /// credentials grant).
     pub fn validate(&self) -> Result<(), ValidationError> {
-        self.oidc()
-            .map_or(Ok(()), |oidc| oidc.validate(self.is_public()))
+        match &self.protocol {
+            ClientProtocol::OpenIdConnect(oidc) => oidc.validate(self.is_public()),
+            ClientProtocol::Saml(saml) => saml.validate(self.is_public()),
+        }
     }
 }
 
@@ -183,7 +210,9 @@ impl ScopeContainer for Client {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClientProtocol {
-    OpenIdConnect(OidcSettings),
+    OpenIdConnect(Box<OidcSettings>),
+    /// A SAML 2.0 service provider.
+    Saml(Box<SamlSettings>),
 }
 
 #[cfg(test)]
@@ -247,11 +276,20 @@ mod tests {
 
     #[test]
     fn public_clients_cannot_use_client_credentials() {
-        let settings = OidcSettings {
-            grant_types: BTreeSet::from([GrantType::ClientCredentials]),
-            ..OidcSettings::default()
-        };
-        assert!(client().with_oidc(settings).validate().is_err());
+        for grant in [
+            GrantType::ClientCredentials,
+            GrantType::TokenExchange,
+            GrantType::Ciba,
+        ] {
+            let settings = OidcSettings {
+                grant_types: BTreeSet::from([grant]),
+                ..OidcSettings::default()
+            };
+            assert!(
+                client().with_oidc(settings).validate().is_err(),
+                "{grant:?}"
+            );
+        }
         assert!(
             client().validate().is_err(),
             "authorization code without redirect URI"

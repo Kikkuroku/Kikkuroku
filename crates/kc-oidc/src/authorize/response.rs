@@ -1,7 +1,7 @@
 use chrono::TimeDelta;
 use kc_crypto::{JwsHeader, sign};
 use kc_model::vocabulary::claim;
-use kc_model::{AuthorizationRequest, Realm, ResponseMode, ResponseSigning};
+use kc_model::{OidcRequest, Realm, ResponseMode, ResponseSigning};
 use serde_json::{Map, Value};
 use url::Url;
 use url::form_urlencoded::Serializer;
@@ -40,7 +40,7 @@ pub enum AuthorizationResponse {
 }
 
 impl ResponseTarget {
-    pub fn of(request: &AuthorizationRequest) -> Self {
+    pub fn of(request: &OidcRequest) -> Self {
         Self {
             redirect_uri: request.redirect_uri.clone(),
             mode: request.response_mode,

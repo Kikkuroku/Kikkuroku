@@ -44,8 +44,9 @@ impl Condition for ClientScopeRequested {
         let named = || {
             ctx.session
                 .request
-                .scope
-                .iter()
+                .oidc()
+                .and_then(|oidc| oidc.scope.as_ref())
+                .into_iter()
                 .flat_map(|scope| scope.split(separator::SPACE_DELIMITED))
                 .any(|name| config.scope == name)
         };

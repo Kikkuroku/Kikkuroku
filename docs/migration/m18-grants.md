@@ -12,8 +12,8 @@
 - **Requesting client:** it must be confidential, have the token exchange grant, and be in the
   subject token's `aud`, as in Keycloak's standard token exchange.
 - **Delegated subject tokens:** subject tokens carrying `act` (impersonation) or `may_act`
-  answer `invalid_request` (`DelegatedSubjectToken`), as Keycloak's standard exchange does.
-  Delegation with `actor_token` is a separate item.
+  answer `invalid_request` (`DelegatedSubjectToken`) without an `actor_token`, as Keycloak's
+  standard exchange does. With one, the exchange is a delegation (below).
 
 ### Requested token type
 
@@ -35,8 +35,10 @@
 
 ### Audience
 
-- **Repetition:** `audience` may be repeated (RFC 8693 section 2.1). It is the only repeatable
-  parameter.
+- **Repetition:** `audience` may be repeated (RFC 8693 section 2.1), like `resource` (see
+  [Resource indicators](#resource-indicators-rfc-8707)).
+- **With `resource`:** the exchanged token's `aud` is the requested audiences it would have
+  plus the requested resources, which have to be allowed for the exchanging client.
 - **Each value** names an enabled client of the realm; unknown or disabled clients answer
   `invalid_target`.
 - **Available audiences only:** a requested audience has to be one the client's access token
@@ -138,6 +140,55 @@ where noted.
 - Identity assertion JWTs (`typ` `oauth-id-jag+jwt`, feature `identity-assertion-jwt`).
 - The provider settings in the compatibility profile, which has no identity provider routes; its
   clients map `oauth2.jwt.authorization.grant.enabled` and `oauth2.jwt.authorization.grant.idp`.
+## Resource indicators (RFC 8707)
+
+| Keycloak 26.8 | keycloak-rs |
+|---------------|-------------|
+| Experimental feature `resource-indicators`, off by default; without it `resource` is ignored | always on; `resource` names resources the client is allowed to ask for, others answer `invalid_target` |
+| One `resource` value: a repeated one is refused as a duplicated parameter, except in token exchange | `resource` may be repeated at the authorization, pushed authorization, device authorization and token endpoints, and be a JSON array in request objects |
+| Valid: absolute URI without fragment and without query, with a path; URNs checked against RFC 8141 | absolute URI without fragment (RFC 8707 section 2), queries allowed, visible ASCII, at most 2048 characters (`ResourceIndicator`) |
+| Allowed resources implicit: `urn:client:<client id>` picks that client among the token's audiences, else an equal audience (e.g. a custom audience of an audience mapper), else an audience client whose `resource_url` attribute is the resource | allowed resources explicit per client: `OidcSettings::allowed_resources` (admin API `oidc.allowedResources`), compared exactly as written; empty by default |
+| `aud` becomes the one matched value (the client id for `urn:client:`) | `aud` is the requested resources as written, whatever the mappers give |
+| `resource_access` and other claims unchanged | `resource_access` keeps only the clients named in `aud`, as for token exchange audiences: a resource keeps a client's roles only when it is that client's id |
+| Checked at the authorization endpoint for its format only | refused at the authorization endpoint (redirected `invalid_target`) unless well-formed and allowed |
+
+### Grants
+
+- **Authorization code:** the code stores the authorization request's resources. The token
+  request may name a subset of them for the access token; resources outside answer
+  `invalid_target` ("resource outside the original grant", `ResourcesOutsideGrant`). Keycloak
+  requires the token request's resource to equal the authorization request's.
+- **Grants without resources** (no `resource` at the authorization) do not restrict the token
+  requests: these may name any allowed resources. Keycloak refuses a `resource` at the token
+  endpoint after an authorization without one.
+- **Refresh tokens** remember the grant's resources (the `resources` claim, next to
+  `requested_audience` of token exchange) and keep them across refreshes, so a refresh may
+  narrow to other resources of the same grant (RFC 8707 section 2.2). Keycloak's refresh token
+  carries the one resource, and a refresh has to repeat it.
+- **Client credentials and JWT bearer grant:** the requested resources, each allowed for the
+  client.
+- **Token exchange:** `resource` restricts the exchanged token together with `audience`;
+  refresh tokens of exchanges remember both. Keycloak accepts a repeated `resource` in an
+  exchange and ignores it.
+- **Device authorization grant:** the device authorization request may name resources, which
+  the device code keeps; the token request may narrow them as for codes. Keycloak only reads
+  the token request's `resource`.
+- **Withdrawn resources:** every token request checks the resources its access token keeps to
+  against the client's current allowed resources, so a refresh token for a withdrawn resource
+  answers `invalid_target` until a refresh names only allowed ones.
+- **Malformed values** answer `invalid_target` ("resource must be an absolute URI without a
+  fragment", `InvalidResource`); disallowed ones list the resources ("resource not allowed for
+  the client: …", `ResourcesNotAllowed`). Keycloak describes both as "The requested resource is
+  invalid, missing, unknown, or malformed."
+
+### Requests
+
+- **Pushed requests** are stored as a JSON record of their parameters, a repeatable parameter
+  as an array, so every `resource` survives; so does the login restart cookie.
+- **Request objects** may give `resource` as a string or an array of strings.
+- **Discovery** advertises nothing: RFC 8707 defines no metadata.
+- **Compatibility profile:** maps no attribute. Keycloak's `resource_url` names a resource
+  server's own URL, not the resources another client may ask for.
 
 ## Device authorization grant (RFC 8628)
 
@@ -158,6 +209,203 @@ where noted.
   an unknown, used or expired code `expired_token`. A pending device polling again within the
   realm's interval gets `slow_down`. Token requests roll back on errors, except
   `authorization_pending` and `slow_down`, which keep the recorded poll time.
+
+## Client-initiated backchannel authentication (CIBA), poll and ping modes
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `BackchannelAuthenticationEndpoint`, `POST …/protocol/openid-connect/ext/ciba/auth` | same path; `ciba::start_authentication` (`kc-oidc`) |
+| `BackchannelAuthenticationCallbackEndpoint`, `POST …/ext/ciba/auth/callback` | same path; `ciba::decide_authentication` |
+| `AuthenticationChannelProvider` SPI | `AuthenticationChannel` port (`kc-oidc`); `NoAuthenticationChannel` by default |
+| `HttpAuthenticationChannelProvider` (`httpAuthenticationChannelUri`) | `HttpAuthenticationChannel` (`kc-server`), configured by `[authentication_channel]` |
+| `CIBALoginUserResolver` (default: `login_hint` as username or e-mail) | `login_hint` only, as username or e-mail |
+| `CibaGrantType` (`urn:openid:params:grant-type:ciba`) | `CibaGrant` in `TokenEndpoint::standard()` |
+| `CibaConfig` (realm attributes `cibaExpiresIn`, `cibaInterval`, `cibaBackchannelTokenDeliveryMode`) | `CibaPolicy` (`realm.oauth.ciba`, admin settings group `oauth`) |
+| client attributes `ciba.backchannel.token.delivery.mode`, `ciba.backchannel.client.notification.endpoint` | `OidcSettings::ciba` (`ClientCiba`: `delivery_mode`, `notification_endpoint`; admin `oidc.ciba`) |
+| `BackchannelAuthenticationCallbackEndpoint.sendClientNotificationRequest` | `ClientNotifier` port (`kc-oidc`), implemented by `HttpBackchannelNotifier` (`kc-server`) |
+| `OAuth2DeviceCodeModel` and `OAuth2DeviceUserCodeModel` in the single-use store; `auth_req_id` an encrypted, signed JWT | `PendingAuthentication` in single-use entries under the hash of a random `auth_req_id`, and a link to it under the hash of the callback token |
+
+### Backchannel authentication request
+
+- **Client:** authenticated as at the token endpoint; client assertions may name the issuer,
+  the token endpoint or this endpoint. It must be confidential and have the CIBA grant
+  (`unauthorized_client` otherwise). Public clients cannot be given the CIBA grant at all, as
+  Keycloak's grant is confidential-only.
+- **Delivery mode:** the client's `ciba.delivery_mode`, else the realm's (as Keycloak's
+  `CibaConfig.getBackchannelTokenDeliveryMode(client)`). In the ping mode the request must carry
+  a `client_notification_token` and the client must have a notification endpoint; in the poll
+  mode it must not carry one. Each breach is `invalid_request`. Keycloak finds a missing
+  endpoint only when it tries to ping, after the user decided; here the request is refused up
+  front. A client set to `ping` without an endpoint is refused by validation.
+- **`client_notification_token`:** an RFC 6750 bearer token (`b64token` characters) of at most
+  1024 characters, otherwise `invalid_request`. Keycloak checks only the length.
+- **Scope:** required and must contain `openid` (`invalid_request`); scopes are granted as at
+  the token endpoint (`invalid_scope` for unknown ones). Keycloak adds the client's scopes shown
+  on consent screens to the scope it passes on; here the channel gets the granted scopes.
+- **User:** `login_hint` names an enabled user, not a service account, by username, then by
+  e-mail where the realm allows logging in with it. Anyone else is `unknown_user_id` (CIBA
+  section 13; Keycloak: `invalid_request` "invalid_user"). Users locked by brute-force
+  detection are not refused here (Keycloak refuses them).
+- **Other hints:** `id_token_hint` and `login_hint_token` answer `invalid_request`; Keycloak's
+  default resolver finds no user for them either.
+- **`user_code`:** refused with `invalid_request`, as in Keycloak.
+- **`binding_message`:** up to 50 ASCII letters, digits, spaces and `-._+/!?#`, not blank;
+  otherwise `invalid_binding_message`. Keycloak allows no spaces.
+- **`requested_expiry`:** positive seconds; it shortens the request below the realm's
+  `expires_in`, never lengthens it, and `expires_in` in the response says so. Keycloak only
+  writes it into the encrypted `auth_req_id` and answers the realm's `expires_in`.
+- **`acr_values`:** passed on to the channel; tokens carry no `acr` from it, as for the
+  device grant.
+- **Not ported:** signed authentication requests (`request`), Keycloak's CIBA client policy
+  executors, and passing unknown parameters on to the channel. Client policies apply to the
+  token requests.
+- **Response:** `auth_req_id` (256 random bits), `expires_in` and `interval` from the realm's
+  `CibaPolicy`; `interval` is always present (Keycloak leaves out zero).
+- **Order:** the request is committed first, then the channel is told, so a device answering at
+  once finds it. A channel that refuses the request or cannot be reached gets it withdrawn, and
+  the client gets 503 `temporarily_unavailable` (Keycloak: 503 `server_error`). Without
+  `[authentication_channel]` every request ends so.
+
+### Authentication channel
+
+- **Port:** `AuthenticationChannel::request_authentication(&ChannelRequest) -> ChannelDelivery`
+  (`Delivered`, `Refused`, `Unreachable`). The request names the callback URI, the callback
+  token, the user (`login_hint`, the username, as Keycloak's resolver sends it), the client, the
+  granted scope, whether the client asks for consent (`Consent`), the binding message, the
+  requested ACR values and the time left.
+- **Callback token:** Keycloak signs a JWT naming the request (`jti`, `azp`, `aud` = issuer,
+  `exp`) and verifies it on the callback. Here it is an opaque random token (256 bits) whose
+  hash names the request: usable once, until the request expires. It carries no issuer, so the
+  channel is told the callback URI.
+- **HTTP adapter:** `POST` of a JSON object with `login_hint`, `client_id`, `scope`,
+  `is_consent_required`, `binding_message`, `acr_values`, `expires_in` and `callback_uri` (the
+  first members as in Keycloak's `AuthenticationChannelRequest`), `Authorization: Bearer
+  <callback token>`. Any 2xx answer delivers (Keycloak: only 201). No redirects are followed;
+  only `https` URLs unless `allow_http` is set (development); tokens never reach the logs.
+- **Configuration** (`[authentication_channel]`, `KC_AUTHENTICATION_CHANNEL__*`): `url`
+  (required), `allow_http = false`, `timeout_secs = 5`. `OidcServices::for_config` builds the
+  HTTP channel when the section is present; `OidcServices::default()` reaches no device.
+
+### Callback
+
+- `POST …/ext/ciba/auth/callback` with `Authorization: Bearer <callback token>` and a JSON body
+  `{"status": "SUCCEED" | "UNAUTHORIZED" | "CANCELLED"}`. Other members are ignored (Keycloak
+  keeps them as client session notes).
+- A missing, unknown or used token, and one of an expired request or of a disabled client, is
+  401 `invalid_token` (Keycloak: 403). An unknown status is 400 `invalid_request`.
+- **Approval** starts an online user session of the user (bound to no browser, so it gives no
+  single sign-on) with the client's part in it, holding the requested scopes. When the client
+  asks for consent, the scopes shown on consent screens join the user's consent, as Keycloak
+  grants consent for CIBA. Keycloak creates the session at the first token request after the
+  approval; here it is created on approval, as for the device grant.
+- **Refusal** (`UNAUTHORIZED`, `CANCELLED`) denies the request.
+- **Events:** an approval records `login` with the client, the user and the new session; a
+  refusal a failed `login` with `consent_denied` (`UNAUTHORIZED`) or `not_allowed`
+  (`CANCELLED`), the errors Keycloak records.
+- The answer is 200 without a body.
+
+### Ping mode
+
+- Once the decision is committed, a client in the ping mode is told (CIBA section 10.2):
+  `POST` of `{"auth_req_id": …}` to its notification endpoint with `Authorization: Bearer
+  <client_notification_token>`. The client then fetches the tokens (or the refusal) at the
+  token endpoint as in the poll mode; polling stays allowed.
+- **Port:** `ClientNotifier::ping(&Ping) -> BackchannelOutcome`; `NoClientNotifier` by
+  default. The ping target (endpoint, token, `auth_req_id`) is stored with the request, as
+  Keycloak keeps the `auth_req_id` only for ping mode requests.
+- **HTTP adapter:** `HttpBackchannelNotifier`, shared with back-channel logout and configured
+  by `[backchannel_logout]`: only `https` unless `allow_http`, no redirects, a timeout per
+  attempt, retries with exponential backoff for unreachable clients and 5xx answers; 200 and
+  204 deliver. Keycloak sends once.
+- **Failures:** a ping that is not delivered is logged; the device's answer stays 200 (Keycloak
+  answers the device `invalid_request` after the decision was already stored).
+
+### Token requests
+
+- `grant_type=urn:openid:params:grant-type:ciba` with `auth_req_id`.
+- Pending: `authorization_pending`; polling again within the realm's CIBA interval:
+  `slow_down`; refused: `access_denied`; unknown, used or expired: `expired_token` (Keycloak
+  answers `invalid_grant` for unknown ones); another client's request: `invalid_grant`.
+- Approved: access, refresh and ID tokens of the new session, once. As for the device grant,
+  errors roll back except `authorization_pending` and `slow_down`, which keep the poll time, and
+  token requests are counted, not stored as events (Keycloak: `AUTHREQID_TO_TOKEN`).
+
+### Discovery
+
+- `backchannel_authentication_endpoint`, `backchannel_token_delivery_modes_supported:
+  ["poll", "ping"]`, `backchannel_user_code_parameter_supported: false`, and the CIBA grant
+  type in `grant_types_supported`. Keycloak also lists the request signing algorithms.
+
+### Client metadata
+
+- **Admin API:** `oidc.ciba` with `deliveryMode` (`poll`, `ping`; absent: the realm's) and
+  `notificationEndpoint`.
+- **Dynamic registration:** `backchannel_token_delivery_mode` and
+  `backchannel_client_notification_endpoint` (CIBA section 4); other modes are
+  `invalid_client_metadata`.
+- **Compatibility profile:** `oidc.ciba.grant.enabled` ↔ the CIBA grant,
+  `ciba.backchannel.token.delivery.mode` and `ciba.backchannel.client.notification.endpoint` ↔
+  `oidc.ciba` (an empty value clears it).
+
+## Delegation
+
+Keycloak 26.8's token exchange delegation (preview features `token-exchange-delegation` and
+`parameterized-scopes`): a user consents at login to a delegate, and the delegate's token then
+exchanges the user's token for one naming the delegate in `act` (RFC 8693 sections 4.1 and 4.4).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| client scopes `delegation:user` (`user-delegation`) and `delegation:client` (`client-delegation`), optional realm defaults | the same names, `ScopeParameter::UserDelegation` / `ClientDelegation`, optional realm defaults |
+| `DelegationScopeType.validateParameterWithUser`, `ClientDelegationScopeType` | `DelegateRequest::of` and `DelegateRequest::resolve` (`kc_oidc::delegation`), asked by the login's `DelegationChoice` question |
+| FGAP v2 `delegate` / `delegate-members` | `UserAccess::Delegate`, `GroupAccess::DelegateMembers`, decided by `kc_core::may_delegate` |
+| mappers `may_act sub`, `client may_act sub`, `client may_act client_id`, client delegation audience | the `may_act` claim and the delegate client's audience, set by the issuer from the client session |
+| `TokenExchangeDelegationProvider` | `TokenExchangeGrant` with `actor_token` |
+
+### Login
+
+- **Asking:** `delegation:user:<username>` or `delegation:client:<client id>`, exactly one
+  delegate per login. A scope's argument is everything after its name and `:`, so client ids
+  may contain `:`. No delegate, several, or both scopes: `invalid_scope` (`InvalidDelegation`).
+- **Client:** it must ask for consent (Keycloak's always-consent scopes); otherwise
+  `invalid_scope` (`DelegationWithoutConsent`).
+- **Delegate:** an enabled user other than the signing-in one that is no service account, or
+  the enabled service account of an enabled client. The realm's admin permissions must grant
+  the delegate `delegate` on the user (directly or through `delegate_members` on a group); for
+  a service account the policies see its client. Anything else ends the login with
+  `invalid_scope` (`DelegateRefused`), without saying why.
+- **Consent:** the consent page lists the delegation scope with the delegate's name ("Let
+  another user act for you: bob") at every login, and the consent is not stored, so a later
+  login asks again. `prompt=none` with a delegation scope is `consent_required`.
+- **Pinned:** the delegate is kept in the client session (notes `delegate`, `delegate-client`),
+  so refreshed tokens name the same one.
+
+### Tokens
+
+- Access tokens issued while the delegation scope is granted carry `may_act: {"sub": <delegate
+  id>}`, for a client delegate also `"client_id"`, and the client delegate's client joins `aud`
+  so it can exchange the token. ID tokens and userinfo do not carry `may_act` (Keycloak's
+  mappers put it there too).
+- `may_act` and `act` are reserved claims: mappers cannot set them.
+
+### Exchange
+
+- `actor_token` with `actor_token_type=urn:ietf:params:oauth:token-type:access_token` (other
+  types: `invalid_request`). The actor token must be active (`invalid_request`,
+  `InvalidActorToken`) and issued to the requesting client or name it as audience
+  (`access_denied`, `ActorTokenNotForClient`); a sender-constrained actor token must be the
+  client's and come with its DPoP proof.
+- The requesting client may also be the subject token's holder (its `client_id`), as in
+  Keycloak; the standard exchange still needs it in `aud`.
+- The subject token's `may_act` must name the actor token's user, and its `client_id`, if
+  present, both the actor token's client and the requesting client; the actor is never the
+  subject. Otherwise `invalid_request` (`ActorNotAllowed`).
+- Only access tokens (`invalid_request` for other requested types), and not together with
+  `requested_subject` (`DelegationWithImpersonation`).
+- The token is the subject's, in the subject token's session (`sid`), with `act: {"sub":
+  <delegate id>, "client_id"?}` as `may_act` said, and the actor token's own `act` nested in
+  it. Keycloak issues it in a transient session.
+- **Not ported:** Keycloak's `may_act.iss`, which it checks against the realm when present (no
+  token here carries it), and the `reject-may-act` client policy executor.
 
 ## Impersonation
 
@@ -181,4 +429,10 @@ Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token e
   names it (`impersonating`), so the actor's logout, a new impersonation or its end invalidate
   them at once, on every endpoint that checks tokens (userinfo, introspection, exchange, admin
   API).
+
+## Introspection of lightweight access tokens
+
+Introspection responses of access tokens are rebuilt from the mappers targeting
+`introspection`, so lightweight access tokens are complete there; see the introspection notes
+in `m6-oidc.md`.
 

@@ -82,6 +82,7 @@ pub(crate) enum PageModel<'a> {
     FrontchannelLogout {
         urls: Vec<&'a str>,
         redirect: Option<&'a str>,
+        form: Option<FormModel<'a>>,
     },
     Register {
         attributes: Vec<FieldModel<'a>>,
@@ -104,6 +105,11 @@ pub(crate) enum PageModel<'a> {
         errors: Vec<ErrorModel<'a>>,
         pending: Option<&'a str>,
         message: Option<&'static str>,
+    },
+    /// Signing in as `username` with the certificate of `subject`.
+    ConfirmCertificate {
+        subject: &'a str,
+        username: &'a str,
     },
     /// An account has the same `attribute` (its label) with `value`.
     ConfirmLink {
@@ -375,6 +381,9 @@ impl<'a> PageModel<'a> {
                 provider,
                 duplicate,
             } => Self::confirm_link(provider, duplicate, messages),
+            Page::ConfirmCertificate { subject, username } => {
+                Self::ConfirmCertificate { subject, username }
+            }
             Page::LinkEmailSent { provider, address } => Self::LinkEmailSent {
                 provider,
                 address: address.as_str(),
@@ -613,4 +622,11 @@ impl ViolationModel {
             value: violation.arguments().into_iter().next().unwrap_or_default(),
         }
     }
+}
+
+/// A form a page posts on its own.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct FormModel<'a> {
+    pub(crate) action: &'a str,
+    pub(crate) fields: &'a [(String, String)],
 }

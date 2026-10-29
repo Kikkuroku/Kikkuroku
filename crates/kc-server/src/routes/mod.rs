@@ -1,3 +1,5 @@
+pub(crate) mod broker_saml;
+pub(crate) mod ciba;
 mod cookies;
 pub(crate) mod cors;
 mod csp;
@@ -8,6 +10,7 @@ pub(crate) mod logout;
 pub(crate) mod mail;
 pub(crate) mod oidc;
 pub(crate) mod registration;
+pub(crate) mod saml;
 
 use axum::extract::{FromRef, State};
 use axum::http::StatusCode;

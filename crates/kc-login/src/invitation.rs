@@ -80,7 +80,7 @@ impl Invited {
     ) -> AuthenticationSession {
         let request = AuthorizationRequest {
             login_hint: Some(self.invitation.email.to_string()),
-            ..AuthorizationRequest::new(self.invitation.target.redirect_uri.clone())
+            ..AuthorizationRequest::openid_connect(self.invitation.target.redirect_uri.clone())
         };
         let session = AuthenticationSession {
             notes: [(note::INVITATION.to_owned(), self.invitation.id.to_string())].into(),

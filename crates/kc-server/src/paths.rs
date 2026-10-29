@@ -48,9 +48,30 @@ pub(crate) mod oidc {
     pub(crate) const AUTH: &str = "/auth";
     pub(crate) const PUSHED_REQUEST: &str = "/ext/par/request";
     pub(crate) const DEVICE_AUTHORIZATION: &str = "/auth/device";
+    /// CIBA: where clients ask for a user's approval, and where the authentication device
+    /// reports it.
+    pub(crate) const BACKCHANNEL_AUTHENTICATION: &str = "/ext/ciba/auth";
+    pub(crate) const BACKCHANNEL_CALLBACK: &str = "/ext/ciba/auth/callback";
     pub(crate) const HEADLESS_START: &str = "/headless/start";
     pub(crate) const HEADLESS_CONTINUE: &str = "/headless/continue";
     pub(crate) const LOGOUT: &str = "/logout";
+}
+
+/// Marks a SAML response the browser posts to the broker endpoint again from the realm's own
+/// page, a post that carries the browser's `SameSite=Lax` cookies.
+pub(crate) const REPOSTED: &str = "kc_reposted";
+pub(crate) const REPOSTED_VALUE: &str = "true";
+
+/// Relative to a realm: where service providers send SAML requests and responses.
+pub(crate) const SAML: &str = "/protocol/saml";
+
+/// Relative to [`SAML`].
+pub(crate) mod saml {
+    /// The realm's identity provider metadata; after a broker endpoint, its service provider
+    /// metadata for the provider.
+    pub(crate) const DESCRIPTOR: &str = "/descriptor";
+    /// Below it, by [`super::CLIENT_SEGMENT`], the IdP-initiated logins of providers.
+    pub(crate) const CLIENTS: &str = "/clients";
 }
 
 /// Relative to a realm: dynamic client registration (RFC 7591, RFC 7592).

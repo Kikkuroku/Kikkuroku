@@ -1,5 +1,8 @@
 use chrono::Duration;
-use kc_model::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyId, Secret};
+use kc_model::{
+    EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyId, Secret,
+    X509Certificate,
+};
 
 use super::{Fixture, assert_kind, at};
 use crate::{ErrorKind, Store};
@@ -20,7 +23,11 @@ pub async fn realm_keys(store: &dyn Store) {
     };
 
     let first = keys
-        .create(key("rs-1", KeyAlgorithm::Rs256, 0).with_priority(100))
+        .create(
+            key("rs-1", KeyAlgorithm::Rs256, 0)
+                .with_priority(100)
+                .with_certificate(X509Certificate::new("certificate-rs-1")),
+        )
         .await
         .unwrap();
     let second = keys
@@ -66,8 +73,25 @@ pub async fn realm_keys(store: &dyn Store) {
         ErrorKind::Constraint,
     );
     assert_kind(
+        keys.update(
+            passive
+                .clone()
+                .with_certificate(X509Certificate::new("other")),
+        )
+        .await,
+        ErrorKind::Constraint,
+    );
+    assert_kind(
         keys.update(RealmKey {
-            algorithm: KeyAlgorithm::Rs512,
+            certificate: None,
+            ..passive.clone()
+        })
+        .await,
+        ErrorKind::Constraint,
+    );
+    assert_kind(
+        keys.update(RealmKey {
+            algorithm: KeyAlgorithm::Rs512.into(),
             ..passive.clone()
         })
         .await,
@@ -77,4 +101,23 @@ pub async fn realm_keys(store: &dyn Store) {
 
     assert!(keys.delete(f.realm, second.id).await.unwrap());
     assert!(!keys.delete(f.realm, second.id).await.unwrap());
+
+    let encryption = keys
+        .create(
+            RealmKey::new(
+                RealmKeyId::generate(),
+                f.realm,
+                "enc-1",
+                EncryptionAlgorithm::RsaOaep,
+                KeyMaterial::Pkcs8(Secret::new("pkcs8-enc-1")),
+                at(),
+            )
+            .with_certificate(X509Certificate::new("certificate-enc-1")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        keys.get_by_kid(f.realm, "enc-1").await.unwrap(),
+        Some(encryption)
+    );
 }

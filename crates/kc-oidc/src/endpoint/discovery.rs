@@ -20,10 +20,12 @@ const ASYMMETRIC_ALGORITHMS: [KeyAlgorithm; 10] = [
     KeyAlgorithm::EdDsa,
 ];
 
-const AUTHENTICATED_METHODS: [&str; 3] = [
+const AUTHENTICATED_METHODS: [&str; 5] = [
     metadata::AUTH_METHOD_CLIENT_SECRET_BASIC,
     metadata::AUTH_METHOD_CLIENT_SECRET_POST,
     metadata::AUTH_METHOD_PRIVATE_KEY_JWT,
+    metadata::AUTH_METHOD_TLS_CLIENT_AUTH,
+    metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH,
 ];
 
 /// URLs of a realm's endpoints.
@@ -35,6 +37,8 @@ pub struct Endpoints {
     pub revocation: String,
     pub pushed_authorization_request: String,
     pub device_authorization: String,
+    /// CIBA's backchannel authentication endpoint.
+    pub backchannel_authentication: String,
     pub userinfo: String,
     pub jwks: String,
     /// RP-initiated logout.
@@ -57,6 +61,7 @@ pub struct ProviderMetadata {
     pub revocation_endpoint: String,
     pub pushed_authorization_request_endpoint: String,
     pub device_authorization_endpoint: String,
+    pub backchannel_authentication_endpoint: String,
     pub userinfo_endpoint: String,
     pub jwks_uri: String,
     pub end_session_endpoint: String,
@@ -68,6 +73,8 @@ pub struct ProviderMetadata {
     pub token_endpoint_auth_methods_supported: Vec<&'static str>,
     pub token_endpoint_auth_signing_alg_values_supported: Vec<KeyAlgorithm>,
     pub dpop_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    /// Tokens can be bound to TLS client certificates (RFC 8705 section 3.3).
+    pub tls_client_certificate_bound_access_tokens: bool,
     pub request_parameter_supported: bool,
     /// Only the `request_uri` of pushed requests.
     pub request_uri_parameter_supported: bool,
@@ -89,6 +96,8 @@ pub struct ProviderMetadata {
     pub frontchannel_logout_session_supported: bool,
     pub backchannel_logout_supported: bool,
     pub backchannel_logout_session_supported: bool,
+    pub backchannel_token_delivery_modes_supported: Vec<&'static str>,
+    pub backchannel_user_code_parameter_supported: bool,
 }
 
 impl ProviderMetadata {
@@ -109,6 +118,7 @@ impl ProviderMetadata {
             revocation_endpoint: endpoints.revocation,
             pushed_authorization_request_endpoint: endpoints.pushed_authorization_request,
             device_authorization_endpoint: endpoints.device_authorization,
+            backchannel_authentication_endpoint: endpoints.backchannel_authentication,
             userinfo_endpoint: endpoints.userinfo,
             jwks_uri: endpoints.jwks,
             end_session_endpoint: endpoints.end_session,
@@ -123,6 +133,7 @@ impl ProviderMetadata {
                 .collect(),
             token_endpoint_auth_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
             dpop_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
+            tls_client_certificate_bound_access_tokens: true,
             request_parameter_supported: true,
             request_uri_parameter_supported: false,
             request_object_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
@@ -154,6 +165,11 @@ impl ProviderMetadata {
             frontchannel_logout_session_supported: true,
             backchannel_logout_supported: true,
             backchannel_logout_session_supported: true,
+            backchannel_token_delivery_modes_supported: vec![
+                metadata::BACKCHANNEL_DELIVERY_POLL,
+                metadata::BACKCHANNEL_DELIVERY_PING,
+            ],
+            backchannel_user_code_parameter_supported: false,
         }
     }
 

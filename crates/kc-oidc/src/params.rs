@@ -2,12 +2,14 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use kc_model::{REDACTED, StringMap};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::{OAuthResult, Reason};
 use crate::vocabulary::param;
 
 /// Parameters whose values `Debug` shows.
-const SHOWN: [&str; 23] = [
+const SHOWN: [&str; 26] = [
     param::GRANT_TYPE,
     param::SCOPE,
     param::CLIENT_ID,
@@ -28,22 +30,60 @@ const SHOWN: [&str; 23] = [
     param::SUBJECT_TOKEN_TYPE,
     param::REQUESTED_TOKEN_TYPE,
     param::AUDIENCE,
+    param::RESOURCE,
     param::IDP_HINT,
     param::ACTION,
     param::LOCALE,
+    param::BINDING_MESSAGE,
+    param::REQUESTED_EXPIRY,
 ];
 
-/// Parameters a request may repeat (RFC 8693 section 2.1).
-const REPEATABLE: [&str; 1] = [param::AUDIENCE];
+/// Parameters a request may repeat (RFC 8693 section 2.1, RFC 8707 section 2).
+const REPEATABLE: [&str; 2] = [param::AUDIENCE, param::RESOURCE];
 
 /// Request parameters, each present at most once (RFC 6749 section 3.1) except the
 /// [`REPEATABLE`] ones. Empty values count as absent. `Debug` redacts the values of parameters
-/// outside [`SHOWN`].
+/// outside [`SHOWN`]. Serialized as an object of strings, with an array for a parameter of
+/// several values.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Params {
     first: BTreeMap<String, String>,
     /// The values of repeatable parameters after their first.
     later: BTreeMap<String, Vec<String>>,
+}
+
+/// The serialized values of one parameter.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Values<T> {
+    One(T),
+    Several(Vec<T>),
+}
+
+impl Serialize for Params {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.first.keys().map(|name| {
+            let values = match self.values(name).as_slice() {
+                [one] => Values::One(*one),
+                several => Values::Several(several.to_vec()),
+            };
+            (name, values)
+        }))
+    }
+}
+
+impl<'de> Deserialize<'de> for Params {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let stored = BTreeMap::<String, Values<String>>::deserialize(deserializer)?;
+        Self::parse(stored.into_iter().flat_map(|(name, values)| {
+            let values = match values {
+                Values::One(value) => vec![value],
+                Values::Several(values) => values,
+            };
+            values.into_iter().map(move |value| (name.clone(), value))
+        }))
+        .map_err(D::Error::custom)
+    }
 }
 
 impl fmt::Debug for Params {
@@ -118,6 +158,28 @@ impl Params {
         Ok(Self { first, later })
     }
 
+    /// Whether a request may repeat `name`.
+    pub fn is_repeatable(name: &str) -> bool {
+        REPEATABLE.contains(&name)
+    }
+
+    /// `self` with `value` as the only value of `name`.
+    #[must_use]
+    pub fn with(self, name: &str, value: impl Into<String>) -> Self {
+        Self {
+            first: self
+                .first
+                .into_iter()
+                .chain([(name.to_owned(), value.into())])
+                .collect(),
+            later: self
+                .later
+                .into_iter()
+                .filter(|(repeated, _)| repeated != name)
+                .collect(),
+        }
+    }
+
     pub fn get(&self, name: &str) -> Option<&str> {
         self.first.get(name).map(String::as_str)
     }
@@ -136,8 +198,7 @@ impl Params {
             .collect()
     }
 
-    /// The parameters as stored with a pushed authorization request; repeatable ones keep
-    /// their first value.
+    /// The parameters with the first value of repeatable ones.
     pub fn to_map(&self) -> StringMap {
         self.first.clone()
     }
@@ -233,5 +294,40 @@ mod tests {
         assert_eq!(params.values(param::AUDIENCE), [FIRST, SECOND]);
         assert_eq!(params.get(param::AUDIENCE), Some(FIRST));
         assert_eq!(params.values(param::SCOPE), [FIRST]);
+    }
+
+    #[test]
+    fn serialized_parameters_keep_every_value() {
+        const CLIENT: &str = "spa";
+        const ORDERS: &str = "https://orders.example";
+        const BILLING: &str = "https://billing.example";
+        let params = Params::parse(pairs(&[
+            (param::RESOURCE, ORDERS),
+            (param::CLIENT_ID, CLIENT),
+            (param::RESOURCE, BILLING),
+        ]))
+        .unwrap();
+        let json = serde_json::to_value(&params).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"client_id": CLIENT, "resource": [ORDERS, BILLING]})
+        );
+        assert_eq!(serde_json::from_value::<Params>(json).unwrap(), params);
+        let repeated = serde_json::json!({"client_id": [CLIENT, CLIENT]});
+        assert!(serde_json::from_value::<Params>(repeated).is_err());
+    }
+
+    #[test]
+    fn with_replaces_every_value() {
+        const REPLACED: &str = "https://orders.example";
+        const REPLACEMENT: &str = "https://billing.example";
+        let params = Params::parse(pairs(&[
+            (param::RESOURCE, REPLACED),
+            (param::RESOURCE, REPLACED),
+        ]))
+        .unwrap()
+        .with(param::RESOURCE, REPLACEMENT);
+        assert_eq!(params.values(param::RESOURCE), [REPLACEMENT]);
+        assert_eq!(params.get(param::RESOURCE), Some(REPLACEMENT));
     }
 }

@@ -3,10 +3,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::{StreamExt, stream};
+use kc_oidc::grant::ciba::{ClientNotifier, Ping};
 use kc_oidc::logout::{BackchannelNotifier, BackchannelOutcome};
 use kc_oidc::vocabulary::param;
-use reqwest::StatusCode;
 use reqwest::header::CONTENT_TYPE;
+use reqwest::{RequestBuilder, StatusCode};
+use serde::Serialize;
 use url::{Url, form_urlencoded};
 
 use crate::config::BackchannelLogoutConfig;
@@ -17,9 +19,10 @@ const FORM: &str = "application/x-www-form-urlencoded";
 /// Every retry waits this many times longer than the one before.
 const BACKOFF_FACTOR: u32 = 2;
 
-/// Posts logout tokens to clients' back-channel logout URLs over HTTPS, without following
-/// redirects, each attempt within a timeout. Unreachable clients and server errors are retried
-/// with exponential backoff; logout tokens and URL queries never reach the logs.
+/// Posts logout tokens to clients' back-channel logout URLs and backchannel authentication
+/// pings to their notification endpoints over HTTPS, without following redirects, each attempt
+/// within a timeout. Unreachable clients and server errors are retried with exponential
+/// backoff; tokens and URL queries never reach the logs.
 #[derive(Clone)]
 pub struct HttpBackchannelNotifier {
     http: reqwest::Client,
@@ -31,10 +34,41 @@ impl HttpBackchannelNotifier {
         outbound::client(Duration::from_secs(config.timeout_secs)).map(|http| Self { http, config })
     }
 
-    async fn attempt(&self, url: &Url, body: &str) -> BackchannelOutcome {
-        outbound::traced(self.http.post(url.clone()))
-            .header(CONTENT_TYPE, FORM)
-            .body(body.to_owned())
+    /// Posts to `url` what `prepare` adds, until the client takes it, rejects it for good or
+    /// runs out of attempts.
+    async fn deliver(
+        &self,
+        url: &Url,
+        prepare: impl Fn(RequestBuilder) -> RequestBuilder + Sync,
+    ) -> BackchannelOutcome {
+        if url.scheme() != HTTPS && !self.config.allow_http {
+            tracing::warn!(
+                host = url.host_str(),
+                "back-channel notification URL is not https"
+            );
+            return BackchannelOutcome::Unreachable;
+        }
+        let prepare = &prepare;
+        stream::iter(0..self.config.attempts.get())
+            .fold(None, |last, attempt| async move {
+                match last {
+                    Some(outcome) if !retryable(outcome) => Some(outcome),
+                    _ => {
+                        tokio::time::sleep(self.backoff(attempt)).await;
+                        Some(self.attempt(url, prepare).await)
+                    }
+                }
+            })
+            .await
+            .unwrap_or(BackchannelOutcome::Unreachable)
+    }
+
+    async fn attempt(
+        &self,
+        url: &Url,
+        prepare: impl Fn(RequestBuilder) -> RequestBuilder,
+    ) -> BackchannelOutcome {
+        prepare(outbound::traced(self.http.post(url.clone())))
             .send()
             .await
             .map_or_else(
@@ -42,7 +76,7 @@ impl HttpBackchannelNotifier {
                     tracing::debug!(
                         host = url.host_str(),
                         error = %err.without_url(),
-                        "back-channel logout attempt failed"
+                        "back-channel notification attempt failed"
                     );
                     BackchannelOutcome::Unreachable
                 },
@@ -65,33 +99,37 @@ impl HttpBackchannelNotifier {
 #[async_trait]
 impl BackchannelNotifier for HttpBackchannelNotifier {
     async fn notify(&self, url: &Url, logout_token: &str) -> BackchannelOutcome {
-        if url.scheme() != HTTPS && !self.config.allow_http {
-            tracing::warn!(
-                host = url.host_str(),
-                "back-channel logout URL is not https"
-            );
-            return BackchannelOutcome::Unreachable;
-        }
         let body = form_urlencoded::Serializer::new(String::new())
             .append_pair(param::LOGOUT_TOKEN, logout_token)
             .finish();
-        let body = body.as_str();
-        stream::iter(0..self.config.attempts.get())
-            .fold(None, |last, attempt| async move {
-                match last {
-                    Some(outcome) if !retryable(outcome) => Some(outcome),
-                    _ => {
-                        tokio::time::sleep(self.backoff(attempt)).await;
-                        Some(self.attempt(url, body).await)
-                    }
-                }
-            })
-            .await
-            .unwrap_or(BackchannelOutcome::Unreachable)
+        self.deliver(url, |request| {
+            request.header(CONTENT_TYPE, FORM).body(body.clone())
+        })
+        .await
     }
 }
 
-/// A client answers 200 or 204 when it took the token (Back-Channel Logout 1.0 section 2.8).
+/// What a ping tells the client (CIBA section 10.2).
+#[derive(Serialize)]
+struct PingBody<'a> {
+    auth_req_id: &'a str,
+}
+
+#[async_trait]
+impl ClientNotifier for HttpBackchannelNotifier {
+    async fn ping(&self, ping: &Ping) -> BackchannelOutcome {
+        let body = PingBody {
+            auth_req_id: &ping.auth_req_id,
+        };
+        self.deliver(&ping.endpoint, |request| {
+            request.bearer_auth(ping.token.expose()).json(&body)
+        })
+        .await
+    }
+}
+
+/// A client answers 200 or 204 when it took the notification (Back-Channel Logout 1.0
+/// section 2.8, CIBA section 10.2).
 fn outcome(status: StatusCode) -> BackchannelOutcome {
     match status {
         StatusCode::OK | StatusCode::NO_CONTENT => BackchannelOutcome::Delivered,
@@ -126,12 +164,15 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use axum::Router;
     use axum::extract::State;
-    use axum::http::StatusCode as Status;
-    use axum::http::header::LOCATION;
+    use axum::http::header::{AUTHORIZATION, LOCATION};
+    use axum::http::{HeaderMap, StatusCode as Status};
     use axum::response::IntoResponse;
     use axum::routing::post;
+    use axum::{Json, Router};
+    use kc_oidc::grant::ciba::NotificationToken;
+    use kc_oidc::vocabulary::{scheme, separator};
+    use serde_json::{Value, json};
     use tokio::net::TcpListener;
     use tokio::sync::mpsc;
 
@@ -140,6 +181,9 @@ mod tests {
     const LOGOUT: &str = "/logout";
     const ELSEWHERE: &str = "/elsewhere";
     const TOKEN: &str = "header.payload.signature";
+    const PING: &str = "/ping";
+    const NOTIFICATION_TOKEN: &str = "8d67dc78-7faa-4d41-aabd-67707b374255";
+    const AUTH_REQ_ID: &str = "1c266114-a1be-4252-8ad1-04986c5b9ac1";
 
     /// Answers with `statuses` in turn (the last one repeatedly) and passes on the bodies.
     #[derive(Clone)]
@@ -240,6 +284,60 @@ mod tests {
             BackchannelOutcome::Unreachable
         );
         assert_eq!(client.calls.load(Ordering::SeqCst), 0);
+    }
+
+    /// The `Authorization` header and the body of every ping.
+    type ReceivedPing = (Option<String>, Value);
+
+    async fn take_ping(
+        State(pings): State<mpsc::UnboundedSender<ReceivedPing>>,
+        headers: HeaderMap,
+        Json(body): Json<Value>,
+    ) -> Status {
+        let authorization = headers
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        pings.send((authorization, body)).unwrap();
+        Status::NO_CONTENT
+    }
+
+    #[tokio::test]
+    async fn pings_carry_the_notification_token_and_the_request() {
+        let (pings, mut received) = mpsc::unbounded_channel();
+        let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        let router = Router::new().route(PING, post(take_ping)).with_state(pings);
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let ping = Ping {
+            endpoint: Url::parse(&format!("http://{address}{PING}")).unwrap(),
+            token: NotificationToken::parse(NOTIFICATION_TOKEN).unwrap(),
+            auth_req_id: AUTH_REQ_ID.to_owned(),
+        };
+        assert_eq!(
+            notifier(true).ping(&ping).await,
+            BackchannelOutcome::Delivered
+        );
+        let (authorization, body) = received.recv().await.unwrap();
+        assert_eq!(
+            authorization.as_deref(),
+            Some(
+                [
+                    scheme::BEARER,
+                    &separator::SCHEME.to_string(),
+                    NOTIFICATION_TOKEN
+                ]
+                .concat()
+                .as_str()
+            )
+        );
+        assert_eq!(body, json!({ "auth_req_id": AUTH_REQ_ID }));
+        assert_eq!(
+            notifier(false).ping(&ping).await,
+            BackchannelOutcome::Unreachable
+        );
     }
 
     #[test]

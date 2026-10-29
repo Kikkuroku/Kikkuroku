@@ -1,5 +1,6 @@
 mod claim;
 mod mapping;
+mod saml;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,9 @@ pub use self::mapping::{
     Audience, AudienceClaim, ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim,
     HardcodedRole, Mapping, MappingReference, OrganizationDetail, OrganizationFormat,
     OrganizationsClaim, RealmRolesClaim, RoleRename, SessionNoteClaim, UserClaim, UserField,
+};
+pub use self::saml::{
+    AttributeNameFormat, AttributeValues, SamlAttribute, SamlAttributeMapping, SamlValue,
 };
 use crate::ids::RoleId;
 use crate::names::MapperName;
@@ -108,15 +112,18 @@ pub enum TokenTarget {
     LightweightAccessToken,
     UserInfo,
     Introspection,
+    /// Assertions sent to SAML service providers.
+    SamlAssertion,
 }
 
 impl TokenTarget {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::IdToken,
         Self::AccessToken,
         Self::LightweightAccessToken,
         Self::UserInfo,
         Self::Introspection,
+        Self::SamlAssertion,
     ];
 }
 

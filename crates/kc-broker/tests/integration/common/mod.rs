@@ -17,6 +17,7 @@ use kc_model::{
     IdpMapping, OidcProviderConfig, ProviderClientAuthentication, Realm, RealmId, Secret, Tenant,
     TenantId, User,
 };
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::{Issuer, Params};
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -184,7 +185,7 @@ impl Fixture {
                 self.realm.context(),
                 hash_secret("binding"),
                 self.client.id,
-                AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+                AuthorizationRequest::openid_connect(Url::parse("https://app.example/cb").unwrap()),
                 now,
                 now + TimeDelta::minutes(30),
             ))
@@ -201,7 +202,10 @@ impl Fixture {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        (session, started.location)
+        let AuthorizationResponse::Redirect(location) = started.to else {
+            panic!("a redirect to the provider")
+        };
+        (session, location)
     }
 
     /// Starts a login, lets `subject` sign in at the provider and returns the answer's
@@ -238,7 +242,7 @@ impl Fixture {
             .await
             .unwrap();
         let logged_in = match arrival {
-            Arrival::SignedIn(user) => LoggedIn::SignedIn(user),
+            Arrival::SignedIn(user) => LoggedIn::SignedIn(*user),
             Arrival::Refused(refusal) => LoggedIn::Refused(refusal),
             Arrival::FirstLogin(first) => self.first_login(tx.as_ref(), session, &first).await,
         };
@@ -258,12 +262,13 @@ impl Fixture {
             ip_address: None,
             sso: None,
             issuer: Url::parse(ISSUER).unwrap(),
+            client_certificate: None,
         };
         let scopes = requested_scopes(
             tx,
             self.realm.context(),
             &self.client,
-            session.request.scope.as_deref(),
+            session.request.scope(),
         )
         .await
         .unwrap();

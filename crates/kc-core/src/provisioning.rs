@@ -1,41 +1,59 @@
 use std::future::Future;
 
-use kc_crypto::{CryptoResult, generate_key};
+use kc_crypto::{CryptoResult, generate_key, random_token};
 use kc_model::vocabulary::management;
 use kc_model::{
-    Credential, KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey, RealmKeyId, RealmName,
-    Tenant, Timestamp, User,
+    Credential, EncryptionAlgorithm, KeyAlgorithm, Realm, RealmContext, RealmId, RealmKey,
+    RealmKeyAlgorithm, RealmKeyId, RealmName, Tenant, Timestamp, User,
 };
-use kc_storage::{StorageResult, Store, TenantTransaction};
+use kc_storage::{StorageError, StorageResult, Store, TenantTransaction};
 
 use crate::blueprint::{RealmBlueprint, built_in_client_role};
 use crate::keys::DEFAULT_KEY_PRIORITY;
 
-/// Fresh signing keys for a new realm: RS256 for tokens, HS512 for internal tokens. Key
-/// generation is CPU-bound and runs on the blocking thread pool.
+/// Fresh keys for a new realm: RS256 for tokens, HS512 for internal tokens, RSA-OAEP for what
+/// is encrypted for the realm. Key generation is CPU-bound and runs on the blocking thread
+/// pool.
 pub async fn default_keys(
     realm: RealmContext,
     created_at: Timestamp,
 ) -> CryptoResult<Vec<RealmKey>> {
     tokio::task::spawn_blocking(move || {
-        [KeyAlgorithm::Rs256, KeyAlgorithm::Hs512]
-            .into_iter()
-            .map(|algorithm| {
-                generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
-                    .map(|key| key.with_priority(DEFAULT_KEY_PRIORITY))
-            })
-            .collect()
+        [
+            KeyAlgorithm::Rs256.into(),
+            KeyAlgorithm::Hs512.into(),
+            EncryptionAlgorithm::RsaOaep.into(),
+        ]
+        .into_iter()
+        .map(|algorithm: RealmKeyAlgorithm| {
+            generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
+                .map(|key| key.with_priority(DEFAULT_KEY_PRIORITY))
+        })
+        .collect()
     })
     .await
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
 }
 
-/// Creates the realm, its built-in entities and `keys` within `tx`.
+/// The bytes of a realm's identifier secret.
+const IDENTIFIER_SECRET_BYTES: usize = 32;
+
+/// Creates the realm, its built-in entities and `keys` within `tx`; a realm without an
+/// identifier secret gets a fresh one.
 pub async fn create_realm(
     tx: &dyn TenantTransaction,
     blueprint: RealmBlueprint,
     keys: Vec<RealmKey>,
 ) -> StorageResult<Realm> {
+    let blueprint = match blueprint.realm.identifier_secret {
+        Some(_) => blueprint,
+        None => RealmBlueprint {
+            realm: blueprint.realm.clone().with_identifier_secret(
+                random_token(IDENTIFIER_SECRET_BYTES).map_err(StorageError::backend)?,
+            ),
+            ..blueprint
+        },
+    };
     tx.realms().create(blueprint.unwired_realm()).await?;
     create_each(keys, |key| tx.keys().create(key)).await?;
     create_each(blueprint.unwired_clients(), |client| {

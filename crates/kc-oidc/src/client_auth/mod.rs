@@ -1,15 +1,18 @@
 mod assertion;
+mod certificate;
 mod credentials;
 
 use std::fmt;
 
 use async_trait::async_trait;
+use kc_crypto::x509::{CertificateChain, TrustAnchors};
 use kc_crypto::{JwkSet, verify_secret};
 use kc_model::{Client, ClientAuthentication, ClientSecret, RealmContext, Timestamp};
 use kc_storage::TenantTransaction;
 use url::Url;
 
 pub(crate) use self::assertion::client_key;
+use self::certificate::SelfSigned;
 pub use self::credentials::ClientCredentials;
 use crate::error::{OAuthResult, Reason};
 
@@ -46,6 +49,11 @@ pub struct AuthContext<'a> {
     pub audiences: &'a [&'a str],
     pub jwks: &'a dyn JwksResolver,
     pub now: Timestamp,
+    /// The request's TLS client certificate chain.
+    pub certificate: Option<&'a CertificateChain>,
+    /// What `tls_client_auth` certificates must chain to; without them the TLS layer is
+    /// trusted to have checked the chain.
+    pub trust: Option<&'a TrustAnchors>,
 }
 
 impl fmt::Debug for AuthContext<'_> {
@@ -87,11 +95,13 @@ pub async fn authenticate_client(
     Ok(client)
 }
 
-fn check_for(authentication: &ClientAuthentication) -> &dyn CredentialCheck {
+fn check_for(authentication: &ClientAuthentication) -> Box<dyn CredentialCheck + '_> {
     match authentication {
-        ClientAuthentication::None => &PublicClient,
-        ClientAuthentication::ClientSecret(secret) => secret,
-        ClientAuthentication::PrivateKeyJwt(jwks) => jwks,
+        ClientAuthentication::None => Box::new(PublicClient),
+        ClientAuthentication::ClientSecret(secret) => Box::new(secret.clone()),
+        ClientAuthentication::PrivateKeyJwt(jwks) => Box::new(jwks.clone()),
+        ClientAuthentication::TlsClientAuth(identity) => Box::new(identity.clone()),
+        ClientAuthentication::SelfSignedTlsClientAuth(jwks) => Box::new(SelfSigned(jwks)),
     }
 }
 

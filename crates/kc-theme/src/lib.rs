@@ -13,7 +13,7 @@ use minijinja::{Environment, Value, context};
 use serde::Serialize;
 use url::Url;
 
-use crate::model::PageModel;
+use crate::model::{FormModel, PageModel};
 use crate::vocabulary::{locale, template};
 
 /// Submits the form post response.
@@ -22,6 +22,9 @@ pub const FORM_POST_SCRIPT: &str = "document.forms[0].submit()";
 /// Follows the front-channel logout page's continue link once its iframes loaded.
 pub const FRONTCHANNEL_LOGOUT_SCRIPT: &str =
     "onload=function(){location.replace(document.links.next.href)}";
+
+/// Submits the front-channel logout page's continue form once its iframes loaded.
+pub const FRONTCHANNEL_LOGOUT_FORM_SCRIPT: &str = "onload=function(){document.forms[0].submit()}";
 
 /// Runs WebAuthn ceremonies (`navigator.credentials`) for the security key, passkey and
 /// passkey autofill pages.
@@ -58,11 +61,11 @@ pub enum View<'a> {
         action: &'a str,
         confirmation: &'a str,
     },
-    /// Loads each client's front-channel logout URL in an iframe, then continues to
-    /// `redirect`, or says the user is logged out.
+    /// Loads each client's front-channel logout URL in an iframe, then goes on as `next`
+    /// says, or says the user is logged out.
     FrontchannelLogout {
         urls: &'a [Url],
-        redirect: Option<&'a Url>,
+        next: Option<Next<'a>>,
     },
     LoggedOut,
     Error {
@@ -77,6 +80,17 @@ pub enum View<'a> {
     /// An error whose text the realm names by key (e.g. a deny-access step's message).
     Problem {
         key: &'a str,
+    },
+}
+
+/// Where a page sends the browser once it is done.
+#[derive(Debug, Clone, Copy)]
+pub enum Next<'a> {
+    Redirect(&'a Url),
+    /// A form posting `fields` to `action`.
+    Post {
+        action: &'a Url,
+        fields: &'a [(String, String)],
     },
 }
 
@@ -156,7 +170,7 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
-const TEMPLATES: [(&str, &str); 38] = [
+const TEMPLATES: [(&str, &str); 39] = [
     (
         template::REGISTER,
         include_str!("../templates/register.html"),
@@ -184,6 +198,10 @@ const TEMPLATES: [(&str, &str); 38] = [
     (
         template::CONFIRM_LINK_IDP,
         include_str!("../templates/idp-confirm-link.html"),
+    ),
+    (
+        template::CONFIRM_CERTIFICATE,
+        include_str!("../templates/x509-confirm.html"),
     ),
     (
         template::LINK_EMAIL_IDP,
@@ -399,11 +417,21 @@ fn layout<'a>(
             PageModel::ConfirmLogout { confirmation },
             Some(action),
         ),
-        View::FrontchannelLogout { urls, redirect } => (
+        View::FrontchannelLogout { urls, next } => (
             template::FRONTCHANNEL_LOGOUT,
             PageModel::FrontchannelLogout {
                 urls: urls.iter().map(Url::as_str).collect(),
-                redirect: redirect.map(Url::as_str),
+                redirect: match next {
+                    Some(Next::Redirect(url)) => Some(url.as_str()),
+                    Some(Next::Post { .. }) | None => None,
+                },
+                form: match next {
+                    Some(Next::Post { action, fields }) => Some(FormModel {
+                        action: action.as_str(),
+                        fields,
+                    }),
+                    Some(Next::Redirect(_)) | None => None,
+                },
             },
             None,
         ),
@@ -426,6 +454,10 @@ fn layout<'a>(
 /// The script a view's page embeds, if any.
 fn script_of(view: View<'_>) -> &'static str {
     match view {
+        View::FrontchannelLogout {
+            next: Some(Next::Post { .. }),
+            ..
+        } => FRONTCHANNEL_LOGOUT_FORM_SCRIPT,
         View::FrontchannelLogout { .. } => FRONTCHANNEL_LOGOUT_SCRIPT,
         _ => FORM_POST_SCRIPT,
     }
@@ -455,6 +487,7 @@ fn template_of(page: &Page) -> &'static str {
         Page::VerifyEmail { .. } => template::VERIFY_EMAIL,
         Page::ReviewProfile { .. } => template::REVIEW_PROFILE,
         Page::ConfirmLink { .. } => template::CONFIRM_LINK_IDP,
+        Page::ConfirmCertificate { .. } => template::CONFIRM_CERTIFICATE,
         Page::LinkEmailSent { .. } => template::LINK_EMAIL_IDP,
         Page::SecurityKey { .. } | Page::Passkey { .. } => template::WEBAUTHN_AUTHENTICATE,
         Page::RegisterSecurityKey { .. } | Page::RegisterPasskey { .. } => {

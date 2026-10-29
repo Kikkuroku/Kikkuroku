@@ -1,5 +1,6 @@
 mod oauth2;
 mod oidc;
+mod saml;
 mod token;
 mod user;
 
@@ -8,11 +9,14 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::separator;
 use kc_model::{
-    BrokerSession, IdentityProvider, IdentityProviderConfig, ProviderId, Secret, Timestamp,
+    BrokerSession, IdentityProvider, IdentityProviderConfig, ProviderId, Secret, StringMap,
+    Timestamp,
 };
 use kc_model::{Prompt, ProviderPrompt};
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{self, param};
 use kc_oidc::{Issuer, Params};
 use kc_storage::BrokerMatch;
@@ -20,6 +24,7 @@ use url::Url;
 
 pub use self::oauth2::OAuth2Connector;
 pub use self::oidc::OidcConnector;
+pub use self::saml::SamlConnector;
 use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
 
@@ -36,6 +41,10 @@ pub struct LoginStart<'a> {
     pub login_hint: Option<&'a str>,
     /// What the client's authorization request asked the realm for in `prompt`.
     pub prompt: &'a BTreeSet<Prompt>,
+    /// The realm, for signed requests: its issuer, keys and the time.
+    pub realm: Issuer<'a>,
+    /// The realm's signature algorithm, for signed requests without one of their own.
+    pub algorithm: SignatureAlgorithm,
 }
 
 /// The `prompt` a login sends the provider, as `setting` says; `None` for none.
@@ -68,7 +77,7 @@ fn prompt_value(value: Prompt) -> &'static str {
 pub struct LoginCallback<'a> {
     pub provider: &'a IdentityProvider,
     pub redirect_uri: &'a Url,
-    /// The query parameters of the answer.
+    /// The parameters of the answer: its query, or the form the browser posted.
     pub params: &'a Params,
     /// The `nonce` sent with the login.
     pub nonce: &'a str,
@@ -83,9 +92,17 @@ pub struct LogoutStart<'a> {
     pub provider: &'a IdentityProvider,
     /// The provider session the user session came from.
     pub session: &'a BrokerSession,
-    /// Where the provider sends the browser back to.
+    /// The notes of the ended user session.
+    pub notes: &'a StringMap,
+    /// Where the provider sends the browser back to, when the request names it.
     pub redirect_uri: &'a Url,
     pub state: &'a str,
+    /// A fresh random value, for the request's ID.
+    pub nonce: &'a str,
+    /// The realm, for signed requests: its issuer, keys and the time.
+    pub realm: Issuer<'a>,
+    /// The realm's signature algorithm, for signed requests without one of their own.
+    pub algorithm: SignatureAlgorithm,
 }
 
 /// A back-channel logout request a provider sent.
@@ -100,15 +117,18 @@ pub struct LogoutNotice<'a> {
 /// Talks to one kind of identity provider.
 #[async_trait]
 pub trait IdentityProviderConnector: Send + Sync {
-    /// Where the browser signs in at the provider.
-    async fn authorization_url(&self, start: &LoginStart<'_>) -> BrokerResult<Url>;
+    /// How the browser goes to sign in at the provider: redirected, or posting a form.
+    async fn login_request(&self, start: &LoginStart<'_>) -> BrokerResult<AuthorizationResponse>;
 
     /// The identity the provider vouches for in its answer.
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity>;
 
-    /// Where the browser logs out at the provider before it comes back; `None` when logging
-    /// out of the realm leaves the provider's session alone.
-    async fn logout_url(&self, _logout: &LogoutStart<'_>) -> BrokerResult<Option<Url>> {
+    /// How the browser logs out at the provider before it comes back: redirected, or posting
+    /// a form; `None` when logging out of the realm leaves the provider's session alone.
+    async fn logout_request(
+        &self,
+        _logout: &LogoutStart<'_>,
+    ) -> BrokerResult<Option<AuthorizationResponse>> {
         Ok(None)
     }
 
@@ -134,12 +154,13 @@ fn refusal(callback: &LoginCallback<'_>) -> Option<BrokerError> {
     })
 }
 
-/// The connector of each kind of provider: OpenID Connect, OAuth 2.0 and registered custom
-/// ones.
+/// The connector of each kind of provider: OpenID Connect, OAuth 2.0, SAML 2.0 and registered
+/// custom ones.
 #[derive(Clone)]
 pub struct Connectors {
     oidc: Arc<dyn IdentityProviderConnector>,
     oauth2: Option<Arc<dyn IdentityProviderConnector>>,
+    saml: Option<Arc<dyn IdentityProviderConnector>>,
     custom: BTreeMap<ProviderId, Arc<dyn IdentityProviderConnector>>,
 }
 
@@ -148,7 +169,17 @@ impl Connectors {
         Self {
             oidc,
             oauth2: None,
+            saml: None,
             custom: BTreeMap::new(),
+        }
+    }
+
+    /// Signs users in through SAML 2.0 providers with `connector`.
+    #[must_use]
+    pub fn with_saml(self, connector: Arc<dyn IdentityProviderConnector>) -> Self {
+        Self {
+            saml: Some(connector),
+            ..self
         }
     }
 
@@ -182,6 +213,7 @@ impl Connectors {
         match &provider.config {
             IdentityProviderConfig::Oidc(_) => Some(self.oidc.as_ref()),
             IdentityProviderConfig::OAuth2(_) => self.oauth2.as_deref(),
+            IdentityProviderConfig::Saml(_) => self.saml.as_deref(),
             IdentityProviderConfig::Custom(custom) => {
                 self.custom.get(&custom.provider).map(AsRef::as_ref)
             }

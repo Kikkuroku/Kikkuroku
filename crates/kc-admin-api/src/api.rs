@@ -16,6 +16,13 @@ pub(crate) type Api = kc_openapi::Api<AdminState, Requirement>;
 pub(crate) const DOCUMENTS: kc_openapi::Media =
     kc_openapi::Media(&[media_type::JSON, media_type::YAML]);
 
+/// SAML metadata comes as such or as generic XML.
+pub(crate) const SAML_METADATA: kc_openapi::Media = kc_openapi::Media(&[
+    media_type::SAML_METADATA,
+    media_type::XML[0],
+    media_type::XML[1],
+]);
+
 /// What an operation requires of its caller.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Requirement {

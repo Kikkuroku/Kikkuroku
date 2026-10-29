@@ -2,6 +2,7 @@ mod bearer;
 mod discovery;
 mod introspection;
 mod revocation;
+mod subject;
 mod userinfo;
 
 use std::fmt;
@@ -38,6 +39,7 @@ impl<'a> EndpointContext<'a> {
             issuer: self.issuer,
             registry: self.registry,
             dpop: None,
+            certificate: None,
         }
     }
 }

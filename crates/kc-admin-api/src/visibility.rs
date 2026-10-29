@@ -112,7 +112,7 @@ impl Visibility {
             .identity(
                 realm,
                 request.actor.user_id,
-                request.actor.client_id,
+                Some(request.actor.client_id),
                 request.now,
             )
             .await?;

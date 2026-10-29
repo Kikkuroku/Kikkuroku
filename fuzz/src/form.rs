@@ -22,15 +22,27 @@ pub fn form(data: &[u8]) {
         .iter()
         .filter(|(_, value)| !value.is_empty())
         .collect();
-    let distinct: BTreeSet<&str> = present.iter().map(|(name, _)| name.as_str()).collect();
+    let single: Vec<&str> = present
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .filter(|name| !Params::is_repeatable(name))
+        .collect();
+    let distinct: BTreeSet<&str> = single.iter().copied().collect();
+    let sent = |name: &str| -> Vec<&str> {
+        present
+            .iter()
+            .filter(|(sent, _)| sent == name)
+            .map(|(_, value)| value.as_str())
+            .collect()
+    };
     match Params::parse(pairs.clone()) {
         Ok(params) => {
-            assert_eq!(distinct.len(), present.len(), "a repeated parameter passed");
+            assert_eq!(distinct.len(), single.len(), "a repeated parameter passed");
             assert!(
                 present
                     .iter()
-                    .all(|(name, value)| params.get(name) == Some(value.as_str())),
-                "a parameter changed its value"
+                    .all(|(name, _)| params.values(name) == sent(name)),
+                "a parameter changed its values"
             );
             let _scopes = ScopeRequest::parse(params.get(param::SCOPE));
             if let Ok(credentials) = ClientCredentials::extract(authorization, &params) {
@@ -41,6 +53,6 @@ pub fn form(data: &[u8]) {
                 );
             }
         }
-        Err(_) => assert!(distinct.len() < present.len(), "a valid form was rejected"),
+        Err(_) => assert!(distinct.len() < single.len(), "a valid form was rejected"),
     }
 }

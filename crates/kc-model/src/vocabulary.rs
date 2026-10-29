@@ -106,6 +106,8 @@ pub mod attribute {
 /// Scope values with a protocol meaning, and the built-in client scopes.
 /// Names of the built-in client profiles (Keycloak's global profiles).
 pub mod client_profile {
+    pub const FAPI_2_SECURITY: &str = "fapi-2-security-profile";
+    pub const FAPI_2_MESSAGE_SIGNING: &str = "fapi-2-message-signing";
     pub const FAPI_2_DPOP_SECURITY: &str = "fapi-2-dpop-security-profile";
     pub const FAPI_2_DPOP_MESSAGE_SIGNING: &str = "fapi-2-dpop-message-signing";
     pub const OAUTH_2_1_CONFIDENTIAL: &str = "oauth-2-1-for-confidential-client";
@@ -125,6 +127,11 @@ pub mod scope {
     pub const PHONE: &str = "phone";
     pub const OFFLINE_ACCESS: &str = "offline_access";
     pub const ORGANIZATION: &str = "organization";
+    /// Lets a user act for the signed-in one (`delegation:user:<username>`).
+    pub const USER_DELEGATION: &str = "delegation:user";
+    /// Lets a client's service account act for the signed-in user
+    /// (`delegation:client:<client id>`).
+    pub const CLIENT_DELEGATION: &str = "delegation:client";
     /// Grants the admin API's audience; not a realm default.
     pub const ADMIN_API: &str = "admin-api";
 }
@@ -152,6 +159,28 @@ pub mod role {
     pub const OFFLINE_ACCESS: &str = "offline_access";
     /// Followed by the lower-cased realm name.
     pub const DEFAULT_ROLES_PREFIX: &str = "default-roles-";
+}
+
+/// SAML 2.0 identifiers (SAML 2.0 Bindings and Core).
+pub mod saml {
+    pub mod binding {
+        pub const HTTP_POST: &str = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST";
+        pub const HTTP_REDIRECT: &str = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect";
+    }
+
+    /// How attribute names are read (`NameFormat`).
+    pub mod attribute_format {
+        pub const BASIC: &str = "urn:oasis:names:tc:SAML:2.0:attrname-format:basic";
+        pub const URI: &str = "urn:oasis:names:tc:SAML:2.0:attrname-format:uri";
+        pub const UNSPECIFIED: &str = "urn:oasis:names:tc:SAML:2.0:attrname-format:unspecified";
+    }
+
+    pub mod name_id {
+        pub const UNSPECIFIED: &str = "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified";
+        pub const EMAIL_ADDRESS: &str = "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress";
+        pub const PERSISTENT: &str = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent";
+        pub const TRANSIENT: &str = "urn:oasis:names:tc:SAML:2.0:nameid-format:transient";
+    }
 }
 
 /// `grant_type` values (RFC 6749, RFC 7523, RFC 8628, RFC 8693, OpenID CIBA).
@@ -290,6 +319,8 @@ pub mod authenticator {
     pub const IDP_AUTO_LINK: &str = "idp-auto-link";
     pub const IDP_CONFIRM_LINK: &str = "idp-confirm-link";
     pub const IDP_EMAIL_VERIFICATION: &str = "idp-email-verification";
+    /// Signs the user in with the browser's TLS client certificate.
+    pub const X509_USERNAME: &str = "auth-x509-client-username-form";
 
     /// Configuration keys of authenticators.
     pub mod config {
@@ -326,6 +357,18 @@ pub mod authenticator {
         pub const HUMAN_CHECK: &str = "human_check";
         /// `conditional-level-of-authentication`: the level its sub-flow authenticates at.
         pub const LEVEL: &str = "level";
+        /// `auth-x509-client-username-form`: which part of the certificate names the user,
+        /// one of the [`x509_mapping`](super::x509_mapping) values.
+        pub const MAPPING_SOURCE: &str = "mapping_source";
+        /// `auth-x509-client-username-form`: how that name finds the user, one of the
+        /// [`x509_lookup`](super::x509_lookup) values.
+        pub const USER_LOOKUP: &str = "user_lookup";
+        /// `auth-x509-client-username-form`: the attribute holding the name, for the
+        /// `attribute` lookup.
+        pub const USER_ATTRIBUTE: &str = "user_attribute";
+        /// `auth-x509-client-username-form`: whether the user confirms signing in with the
+        /// certificate (`true` by default).
+        pub const CONFIRM: &str = "confirm";
         /// `conditional-level-of-authentication`: seconds the level stays valid for later
         /// logins; `0` counts it for the current login only.
         pub const MAX_AGE: &str = "max_age";
@@ -371,6 +414,22 @@ pub mod authenticator {
     }
 
     /// Values of [`config::CHECK_RESULT`].
+    /// Parts of a certificate that name the user.
+    pub mod x509_mapping {
+        pub const SUBJECT_EMAIL: &str = "subject_email";
+        pub const SUBJECT_COMMON_NAME: &str = "subject_common_name";
+        pub const SAN_EMAIL: &str = "san_email";
+        pub const SUBJECT_DN: &str = "subject_dn";
+        pub const SERIAL_NUMBER: &str = "serial_number";
+        pub const THUMBPRINT: &str = "thumbprint";
+    }
+
+    /// Ways a certificate's name finds the user.
+    pub mod x509_lookup {
+        pub const USERNAME_OR_EMAIL: &str = "username_or_email";
+        pub const ATTRIBUTE: &str = "attribute";
+    }
+
     pub mod check_result {
         pub const EXECUTED: &str = "executed";
         pub const NOT_EXECUTED: &str = "not-executed";

@@ -3,9 +3,10 @@ use futures::{StreamExt, TryStreamExt, stream};
 use kc_authn::Message;
 use kc_core::Dispatch;
 use kc_model::{
-    EventId, EventKind, KeyAlgorithm, Locale, LoginEvent, Realm, StringMap, UserSession,
+    Client, EventId, EventKind, KeyAlgorithm, Locale, LoginEvent, Realm, StringMap, UserSession,
     UserSessionId,
 };
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::{
     LoggedOut, LogoutDecision, LogoutRequest, PostLogoutRedirect, log_out_session,
@@ -14,11 +15,13 @@ use kc_oidc::{
     Issuer, MapperRegistry, OAuthError, OAuthErrorKind, OAuthResult, Params, Reason, TokenClaims,
     sign, verify,
 };
+use kc_saml::Received;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::error::LoginResult;
 use crate::identity::sso_session;
+use crate::saml;
 use crate::service::{Browser, LoginService};
 use crate::vocabulary::{LOGOUT_CONFIRMATION_TOKEN_TYPE, event_detail};
 
@@ -42,11 +45,11 @@ pub enum LogoutOutcome {
     /// Ask the user before ending the browser's session; the form posts `confirmation` back.
     Confirm { confirmation: String },
     /// The session ended, or there was none: clear the identity cookie, tell the front-channel
-    /// clients, then go to `redirect` (back to the client, or on to the identity provider the
-    /// session came from) or say the user is logged out.
+    /// clients, then go on as `then` says (back to the client, or on to the identity provider
+    /// the session came from) or say the user is logged out.
     LoggedOut {
         logged_out: LoggedOut,
-        redirect: Option<Url>,
+        then: Option<AuthorizationResponse>,
     },
     /// The request cannot go on.
     Error(Message),
@@ -62,6 +65,11 @@ pub struct Logout {
 }
 
 impl Logout {
+    /// The logout that ended `logged_out` and says the user is logged out.
+    pub fn ended_with(logged_out: LoggedOut) -> Self {
+        Self::answered(logged_out, None, Vec::new(), Vec::new())
+    }
+
     pub fn error(message: Message) -> Self {
         Self {
             outcome: LogoutOutcome::Error(message),
@@ -75,17 +83,30 @@ impl Logout {
         Self::going_on(logged_out, redirect, request.ui_locales, events)
     }
 
+    /// The logout that ended `logged_out` and goes on to `redirect`.
     pub(crate) fn going_on(
         logged_out: LoggedOut,
         redirect: Option<Url>,
         ui_locales: Vec<Locale>,
         events: Vec<Dispatch>,
     ) -> Self {
+        Self::answered(
+            logged_out,
+            redirect.map(AuthorizationResponse::Redirect),
+            ui_locales,
+            events,
+        )
+    }
+
+    /// The logout that ended `logged_out` and goes on as `then` says.
+    pub(crate) fn answered(
+        logged_out: LoggedOut,
+        then: Option<AuthorizationResponse>,
+        ui_locales: Vec<Locale>,
+        events: Vec<Dispatch>,
+    ) -> Self {
         Self {
-            outcome: LogoutOutcome::LoggedOut {
-                logged_out,
-                redirect,
-            },
+            outcome: LogoutOutcome::LoggedOut { logged_out, then },
             ui_locales,
             events,
         }
@@ -161,6 +182,81 @@ impl LoginService {
         }
     }
 
+    /// Handles a SAML provider's logout request (SAML Profiles 4.4) to the realm's SAML
+    /// `saml_endpoint`: ends the sessions it names in which the provider has a part under the
+    /// name it gives, tells the other parts' clients, and answers the provider with a signed
+    /// `LogoutResponse` at its logout endpoint, by the request's binding when it can. A refused
+    /// request gets an error page.
+    pub async fn log_out_saml(
+        &self,
+        browser: Browser<'_>,
+        registry: &MapperRegistry,
+        received: &Received,
+        saml_endpoint: &str,
+    ) -> LoginResult<Logout> {
+        let Some((client, request)) =
+            saml::logout_request(browser, received, saml_endpoint).await?
+        else {
+            return Ok(Logout::error(Message::InvalidRequest));
+        };
+        let ctx = endpoint(browser, registry);
+        let ctx = &ctx;
+        let sessions = saml::logout_sessions(browser, &client, &request).await?;
+        let logged_out = stream::iter(sessions)
+            .then(|session| log_out_session(ctx, session))
+            .try_fold(
+                LoggedOut::default(),
+                |all, one| async move { Ok(all.and(one)) },
+            )
+            .await?;
+        let logged_out = LoggedOut {
+            saml: logged_out
+                .saml
+                .into_iter()
+                .filter(|participant| participant.client.id != client.id)
+                .collect(),
+            ..logged_out
+        };
+        let events = stream::iter(&logged_out.sessions)
+            .then(|session| self.saml_logout_event(browser, &client, session))
+            .try_collect()
+            .await?;
+        let then = saml::logout_response(
+            browser,
+            &client,
+            &request,
+            received.binding(),
+            received.relay_state(),
+        )?;
+        Ok(Logout::answered(logged_out, then, Vec::new(), events))
+    }
+
+    /// Stores the logout event of `session`, which the SAML provider `client` ended.
+    async fn saml_logout_event(
+        &self,
+        browser: Browser<'_>,
+        client: &Client,
+        session: &UserSession,
+    ) -> LoginResult<Dispatch> {
+        let event = LoginEvent::new(
+            EventId::generate(),
+            browser.realm.context(),
+            EventKind::Logout,
+            browser.issuer.now,
+        )
+        .for_user(session.user_id)
+        .in_session(session.id)
+        .for_client(client.client_id.clone());
+        let event = browser
+            .ip_address
+            .into_iter()
+            .fold(event, LoginEvent::from_ip);
+        Ok(self
+            .publisher()
+            .record_login(browser.tx, browser.realm, event)
+            .await?)
+    }
+
     async fn end(
         &self,
         browser: Browser<'_>,
@@ -174,16 +270,13 @@ impl LoginService {
             .try_collect()
             .await?;
         let next = request.redirect.as_ref().map(PostLogoutRedirect::location);
-        let redirect = match self
-            .upstream_logout_url(browser, &logged_out, next.as_ref())
+        let then = self
+            .upstream_logout(browser, &logged_out, next.as_ref())
             .await?
-        {
-            Some(upstream) => Some(upstream),
-            None => next,
-        };
-        Ok(Logout::going_on(
+            .or_else(|| next.map(AuthorizationResponse::Redirect));
+        Ok(Logout::answered(
             logged_out,
-            redirect,
+            then,
             request.ui_locales,
             events,
         ))

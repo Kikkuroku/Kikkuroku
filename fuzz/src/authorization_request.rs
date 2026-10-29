@@ -1,6 +1,8 @@
 use std::sync::LazyLock;
 
-use kc_model::{Client, ClientId, OidcSettings, Prompt, RealmId, TenantContext, TenantId};
+use kc_model::{
+    Client, ClientId, OidcSettings, Prompt, RealmId, ResourceIndicator, TenantContext, TenantId,
+};
 use kc_oidc::Params;
 use kc_oidc::authorize::{AuthorizeError, validate};
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -9,8 +11,9 @@ use url::Url;
 const CLIENT: &str = "spa";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const OTHER_REDIRECT_URI: &str = "https://app.example/other";
+const RESOURCE: &str = "https://api.example/orders";
 
-/// A public client with two registered redirect URIs.
+/// A public client with two registered redirect URIs and one allowed resource.
 static PUBLIC_CLIENT: LazyLock<Client> = LazyLock::new(|| {
     Client::new(
         ClientId::generate(),
@@ -22,6 +25,7 @@ static PUBLIC_CLIENT: LazyLock<Client> = LazyLock::new(|| {
             .into_iter()
             .map(|uri| Url::parse(uri).expect("a valid URL"))
             .collect(),
+        allowed_resources: [ResourceIndicator::parse(RESOURCE).expect("a valid resource")].into(),
         ..OidcSettings::default()
     })
 });
@@ -40,8 +44,11 @@ pub fn authorization_request(data: &[u8]) {
     };
     match validate(Some(client), Vec::new(), &params) {
         Ok(request) => {
+            let oidc = request
+                .oidc()
+                .expect("an authorization request is an OpenID Connect request");
             assert!(
-                registered(&request.redirect_uri),
+                registered(&oidc.redirect_uri),
                 "an unregistered redirect URI passed"
             );
             assert_eq!(
@@ -50,7 +57,7 @@ pub fn authorization_request(data: &[u8]) {
                 "a response type other than code passed"
             );
             assert!(
-                request.code_challenge.is_some()
+                oidc.code_challenge.is_some()
                     && params.get(param::CODE_CHALLENGE_METHOD) == Some(pkce::S256),
                 "a public client passed without an S256 challenge"
             );
@@ -61,6 +68,12 @@ pub fn authorization_request(data: &[u8]) {
             assert!(
                 params.get(param::REQUEST).is_none() && params.get(param::REQUEST_URI).is_none(),
                 "a request object passed"
+            );
+            assert!(
+                oidc.resources
+                    .iter()
+                    .all(|resource| resource.as_str() == RESOURCE),
+                "a resource the client may not ask for passed"
             );
         }
         Err(AuthorizeError::Redirect { target, .. }) => assert!(

@@ -227,7 +227,7 @@ async fn logout_without_a_hint_is_confirmed_by_the_signed_in_browser_only() {
     let confirmed = f.confirm_log_out(&jar, confirmation).await;
     let LogoutOutcome::LoggedOut {
         logged_out,
-        redirect: None,
+        then: None,
     } = &confirmed.outcome
     else {
         panic!("a logout was expected, got {:?}", confirmed.outcome)

@@ -6,13 +6,14 @@ use url::Url;
 
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
-use crate::names::{AcrValue, Alias, WebOrigin};
-use crate::realm::SignatureAlgorithm;
+use crate::names::{AcrValue, Alias, ResourceIndicator, WebOrigin};
+use crate::realm::{CibaDeliveryMode, SignatureAlgorithm};
 use crate::serde_util;
 use crate::vocabulary::grant_type;
 
 const GRANT_TYPES_FIELD: &str = "grant types";
 const REDIRECT_URIS_FIELD: &str = "redirect uris";
+const NOTIFICATION_ENDPOINT_FIELD: &str = "ciba notification endpoint";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OidcSettings {
@@ -27,6 +28,8 @@ pub struct OidcSettings {
     pub require_pkce: bool,
     pub require_par: bool,
     pub require_dpop: bool,
+    #[serde(default)]
+    pub certificate_binding: CertificateBinding,
     pub access_token_format: AccessTokenFormat,
     #[serde(default)]
     pub access_token_profile: AccessTokenProfile,
@@ -47,13 +50,27 @@ pub struct OidcSettings {
     pub exchanged_refresh_tokens: ExchangedRefreshTokens,
     #[serde(default)]
     pub request_objects: RequestObjects,
+    #[serde(default)]
+    pub ciba: ClientCiba,
     /// Signs JWT-secured authorization responses (JARM); the realm's algorithm when absent.
     #[serde(default)]
     pub authorization_response_algorithm: Option<SignatureAlgorithm>,
+    /// The resources (RFC 8707) the client may ask tokens for, compared exactly.
+    #[serde(default)]
+    pub allowed_resources: BTreeSet<ResourceIndicator>,
     /// The identity providers whose assertions the client may exchange with the JWT bearer
     /// grant (RFC 7523 section 2.1), by alias.
     #[serde(default)]
     pub assertion_providers: BTreeSet<Alias>,
+}
+
+/// How the client receives the tokens of backchannel authentication requests (CIBA).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientCiba {
+    /// The realm's mode when absent.
+    pub delivery_mode: Option<CibaDeliveryMode>,
+    /// Where the ping mode tells the client that a request was decided (CIBA section 10.2).
+    pub notification_endpoint: Option<Url>,
 }
 
 /// The signed request objects (RFC 9101) the client sends authorization requests in.
@@ -70,6 +87,17 @@ pub enum RequestObjectRequirement {
     #[default]
     Optional,
     /// Every authorization request comes as a request object, directly or pushed.
+    Required,
+}
+
+/// Whether the client's tokens are bound to the TLS client certificate of the token request
+/// (RFC 8705 section 3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CertificateBinding {
+    #[default]
+    Disabled,
+    /// Bound; token requests without a certificate are refused.
     Required,
 }
 
@@ -110,6 +138,7 @@ impl OidcSettings {
         let confidential_only = [
             GrantType::ClientCredentials,
             GrantType::TokenExchange,
+            GrantType::Ciba,
             GrantType::JwtBearer,
         ];
         if public_client
@@ -119,7 +148,7 @@ impl OidcSettings {
         {
             Err(ValidationError::malformed(
                 GRANT_TYPES_FIELD,
-                "public clients cannot use client credentials, token exchange or JWT bearer \
+                "public clients cannot use client credentials, token exchange, CIBA or JWT bearer \
                  assertions",
             ))
         } else if needs_redirect && self.redirect_uris.is_empty() {
@@ -135,6 +164,13 @@ impl OidcSettings {
             Err(ValidationError::malformed(
                 REDIRECT_URIS_FIELD,
                 "redirect URIs must not contain a fragment",
+            ))
+        } else if self.ciba.delivery_mode == Some(CibaDeliveryMode::Ping)
+            && self.ciba.notification_endpoint.is_none()
+        {
+            Err(ValidationError::malformed(
+                NOTIFICATION_ENDPOINT_FIELD,
+                "the ping mode needs a notification endpoint",
             ))
         } else {
             Ok(())
@@ -164,6 +200,7 @@ impl Default for OidcSettings {
             require_pkce: true,
             require_par: false,
             require_dpop: false,
+            certificate_binding: CertificateBinding::Disabled,
             access_token_format: AccessTokenFormat::Full,
             access_token_profile: AccessTokenProfile::Standard,
             headless_login: HeadlessLogin::Disabled,
@@ -176,7 +213,9 @@ impl Default for OidcSettings {
             impersonation: ImpersonationExchange::Disabled,
             exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
             request_objects: RequestObjects::default(),
+            ciba: ClientCiba::default(),
             authorization_response_algorithm: None,
+            allowed_resources: BTreeSet::new(),
             assertion_providers: BTreeSet::new(),
         }
     }

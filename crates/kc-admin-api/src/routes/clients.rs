@@ -4,22 +4,23 @@ use chrono::TimeDelta;
 use kc_core::service_account;
 use kc_crypto::generate_secret;
 use kc_model::realm::UpdaterContext;
-use kc_model::validation::Refused;
+use kc_model::validation::{FieldPath, Refused};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
-    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
-    UserId,
+    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, Invalid,
+    SamlSettings, SecretHash, StoredSecret, UserId,
 };
-use kc_oidc::client_policy;
-use kc_storage::ClientQuery;
+use kc_oidc::client_policy::{self, Setup};
+use kc_saml::ServiceProvider;
+use kc_storage::{ClientQuery, Page};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::realm_route;
-use crate::api::{Api, Doc, get, post};
+use crate::api::{Api, Doc, SAML_METADATA, get, post};
 use crate::auth::bearer::management_client_id;
 use crate::error::AdminError;
-use crate::extract::{Body, Ids, Params};
+use crate::extract::{Body, Ids, Params, Xml};
 use crate::paging::{PageParams, Paged};
 use crate::representation::{
     ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
@@ -57,6 +58,10 @@ pub(super) fn routes() -> Api {
                 .post(create, Doc::new("Create a client; a generated secret is answered once").body::<ClientRepresentation>().created::<ClientResponse>()),
         )
         .route(
+            &realm_route(&[segment::CLIENTS, segment::SAML_METADATA]),
+            post(describe, Doc::new("Describe a SAML service provider as a client from its metadata, without creating it").body_in::<String>(SAML_METADATA).ok::<ClientRepresentation>()),
+        )
+        .route(
             &realm_route(&[segment::CLIENTS, capture::CLIENT]),
             get(read, Doc::new("Read a client").ok::<ClientRepresentation>().versioned())
                 .put(update, Doc::new("Update a client; a generated secret is answered once").body::<ClientRepresentation>().ok::<ClientResponse>().versioned())
@@ -70,6 +75,24 @@ pub(super) fn routes() -> Api {
             &realm_route(&[segment::CLIENTS, capture::CLIENT, segment::SERVICE_ACCOUNT_USER]),
             get(service_account_user, Doc::new("Read the client's service account").ok::<UserRepresentation>()),
         )
+}
+
+/// The client the metadata describes, ready to create (`clientScopes` unset: the realm's
+/// defaults); refused as an invalid request when the realm cannot serve the provider.
+async fn describe(
+    request: AdminRequest<ManageClients>,
+    Xml(metadata): Xml,
+) -> Result<Json<ClientRepresentation>, AdminError> {
+    let provider = ServiceProvider::from_metadata(&metadata)
+        .map_err(|err| AdminError::invalid_request(err.to_string()))?;
+    let client = Client::new(ClientId::generate(), request.context(), provider.entity_id)
+        .with_saml(provider.settings);
+    request.close().await?;
+    Ok(Json(ClientRepresentation {
+        id: None,
+        client_scopes: None,
+        ..ClientRepresentation::from(&client)
+    }))
 }
 
 /// The user acting for the client in the client credentials grant; not found while the client
@@ -115,6 +138,7 @@ async fn list(
     let paging = page.paging()?;
     let query = ClientQuery {
         client_id: filter.client_id,
+        ..ClientQuery::default()
     };
     let clients = request
         .tx
@@ -141,7 +165,8 @@ async fn create(
         |client, (scope, binding)| client.with_scope(*scope, *binding),
     );
     let applied = body.apply(base, Some(&hash))?;
-    let configured = by_policies(&request, applied.client).await?;
+    let configured = by_policies(&request, applied, &hash).await?;
+    unique_idp_initiated(&request, &configured).await?;
     let client = request.tx.clients().create(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
@@ -153,19 +178,27 @@ async fn create(
         StatusCode::CREATED,
         Json(ClientResponse {
             client: representation,
-            secret: applied.secret_issued.then_some(secret),
+            secret: client.authentication.uses_secret(&hash).then_some(secret),
         }),
     ))
 }
 
-/// `client` as the realm's client policies set it up for an administrator; a policy refusing
-/// it is a field error on `oidc`.
-async fn by_policies<P>(request: &AdminRequest<P>, client: Client) -> Result<Client, AdminError> {
+/// `client` set up as the realm's client policies demand for an administrator; they may
+/// replace its secret with `fresh_secret`. A policy refusing it is a field error on `oidc`.
+async fn by_policies<P>(
+    request: &AdminRequest<P>,
+    client: Client,
+    fresh_secret: &SecretHash,
+) -> Result<Client, AdminError> {
     client_policy::configured(
         request.tx.as_ref(),
         &request.realm,
         client,
-        UpdaterContext::Administrator,
+        Setup {
+            context: UpdaterContext::Administrator,
+            now: request.now,
+            fresh_secret,
+        },
     )
     .await
     .map_err(|err| {
@@ -176,6 +209,38 @@ async fn by_policies<P>(request: &AdminRequest<P>, client: Client) -> Result<Cli
             },
         )])
     })
+}
+
+/// Refused at `saml.idpInitiated.name` when another client's IdP-initiated logins go by the
+/// name `client`'s do.
+async fn unique_idp_initiated<P>(
+    request: &AdminRequest<P>,
+    client: &Client,
+) -> Result<(), AdminError> {
+    let Some(name) = client.saml().and_then(SamlSettings::idp_initiated_name) else {
+        return Ok(());
+    };
+    let query = ClientQuery {
+        idp_initiated: Some(name.clone()),
+        ..ClientQuery::default()
+    };
+    let taken = request
+        .tx
+        .clients()
+        .search(request.context(), &query, Page::ALL)
+        .await?
+        .iter()
+        .any(|other| other.id != client.id);
+    if taken {
+        Err(AdminError::validation(vec![Refused::new(
+            FieldPath::member(field::SAML)
+                .at(field::IDP_INITIATED)
+                .at(field::NAME),
+            Invalid::Duplicate,
+        )]))
+    } else {
+        Ok(())
+    }
 }
 
 async fn read(
@@ -200,7 +265,8 @@ async fn update(
     }
     let (secret, hash) = generate_secret()?;
     let applied = body.apply(existing, Some(&hash))?;
-    let configured = by_policies(&request, applied.client).await?;
+    let configured = by_policies(&request, applied, &hash).await?;
+    unique_idp_initiated(&request, &configured).await?;
     let client = request.tx.clients().update(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
@@ -212,7 +278,7 @@ async fn update(
     Ok(Versioned::with(
         ClientResponse {
             client: representation,
-            secret: applied.secret_issued.then_some(secret),
+            secret: client.authentication.uses_secret(&hash).then_some(secret),
         },
         version,
     ))
@@ -238,7 +304,8 @@ async fn remove(
 }
 
 /// Replaces the client's secret; the new one is returned once. With a grace period the
-/// replaced secret keeps working until it ends.
+/// replaced secret keeps working until it ends. The realm's client policies set the new
+/// secret's expiry.
 async fn rotate_secret(
     request: AdminRequest<ManageClient>,
     Ids(path): Ids<ClientPath>,
@@ -266,22 +333,27 @@ async fn rotate_secret(
         .transpose()?;
     let (secret, hash) = generate_secret()?;
     let next = StoredSecret {
-        hash,
+        hash: hash.clone(),
         expires_at: None,
     };
     let rotated = match grace {
         Some(grace) => current.rotate(next, request.now + grace),
         None => ClientSecret::new(next),
     };
-    let previous_secret_expires_at = rotated.previous.as_ref().and_then(|p| p.expires_at);
-    let client = request
-        .tx
-        .clients()
-        .update(Client {
-            authentication: ClientAuthentication::ClientSecret(rotated),
-            ..existing
-        })
-        .await?;
+    let configured = by_policies(
+        &request,
+        existing.with_authentication(ClientAuthentication::ClientSecret(rotated)),
+        &hash,
+    )
+    .await?;
+    let client = request.tx.clients().update(configured).await?;
+    let (secret_expires_at, previous_secret_expires_at) = match &client.authentication {
+        ClientAuthentication::ClientSecret(stored) => (
+            stored.current.expires_at,
+            stored.previous.as_ref().and_then(|p| p.expires_at),
+        ),
+        _ => (None, None),
+    };
     let id = client.id.to_string();
     let change = Change::action(
         AdminResource::Client,
@@ -290,6 +362,7 @@ async fn rotate_secret(
     request.commit([change]).await?;
     Ok(Json(ClientSecretResponse {
         secret,
+        secret_expires_at,
         previous_secret_expires_at,
     }))
 }

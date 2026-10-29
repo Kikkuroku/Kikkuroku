@@ -360,3 +360,45 @@ fn group_access_reaches_subgroups_through_subtrees_only() {
         Some(Decision::Permit)
     );
 }
+
+#[test]
+fn delegating_for_group_members_is_its_own_access() {
+    let admins = Admins::new();
+    let staff = GroupId::generate();
+    let member = UserId::generate();
+    let delegate = |user| AccessRequest::User {
+        user,
+        lineage: vec![BTreeSet::from([staff])],
+        access: UserAccess::Delegate,
+    };
+    let delegating = admins.permission(
+        admins.alice,
+        members(
+            GroupTargets::Only(BTreeSet::from([staff])),
+            GroupAccess::DelegateMembers,
+        ),
+        Effect::Permit,
+    );
+    assert_eq!(
+        admins.decide(vec![delegating.clone()], admins.alice, &delegate(member)),
+        Some(Decision::Permit)
+    );
+    let impersonating = admins.permission(
+        admins.alice,
+        members(GroupTargets::All, GroupAccess::ImpersonateMembers),
+        Effect::Permit,
+    );
+    assert_eq!(
+        admins.decide(vec![impersonating], admins.alice, &delegate(member)),
+        None,
+        "impersonation does not let anyone act as a delegate"
+    );
+    assert_eq!(
+        admins.decide(
+            vec![delegating],
+            admins.alice,
+            &view(member, vec![BTreeSet::from([staff])])
+        ),
+        None
+    );
+}

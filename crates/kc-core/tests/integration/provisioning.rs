@@ -3,14 +3,14 @@ use std::collections::BTreeSet;
 use chrono::{TimeZone, Utc};
 use kc_core::{
     Administration, FirstAdmin, RealmBlueprint, TenantProvisioning, built_in_client_role,
-    default_keys, effective_roles, expand_roles, provision, provision_tenant, redeem,
+    create_realm, default_keys, effective_roles, expand_roles, provision, provision_tenant, redeem,
 };
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::role::{DEFAULT_ROLES_PREFIX, OFFLINE_ACCESS};
 use kc_model::vocabulary::{account, management};
 use kc_model::{
     ClientInitialAccess, ClientInitialAccessId, Credential, CredentialData, CredentialId, Group,
-    GroupId, InitialAccessToken, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding,
+    GroupId, InitialAccessToken, Realm, RealmId, Role, RoleContainer, RoleId, ScopeBinding, Secret,
     SecretHash, Tenant, TenantId, Timestamp, User, UserId,
 };
 use kc_storage::{GroupParent, Page, Store};
@@ -34,6 +34,28 @@ async fn provisioned(store: &MemoryStore) -> (Tenant, Realm) {
 }
 
 #[tokio::test]
+async fn realms_get_an_identifier_secret_unless_they_bring_one() {
+    let store = MemoryStore::new();
+    let (tenant, provisioned) = provisioned(&store).await;
+    let tx = store.begin(tenant.context()).await.unwrap();
+    let realm =
+        |name: &str| Realm::new(RealmId::generate(), tenant.context(), name.parse().unwrap());
+    let fresh = create_realm(tx.as_ref(), RealmBlueprint::new(realm("fresh")), Vec::new())
+        .await
+        .unwrap();
+    let brought = create_realm(
+        tx.as_ref(),
+        RealmBlueprint::new(realm("brought").with_identifier_secret(Secret::new("brought"))),
+        Vec::new(),
+    )
+    .await
+    .unwrap();
+    assert!(fresh.identifier_secret.is_some());
+    assert_ne!(fresh.identifier_secret, provisioned.identifier_secret);
+    assert_eq!(brought.identifier_secret, Some(Secret::new("brought")));
+}
+
+#[tokio::test]
 async fn provisioned_tenant_has_a_bootstrapped_realm() {
     let store = MemoryStore::new();
     let (tenant, realm) = provisioned(&store).await;
@@ -41,6 +63,7 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
     let ctx = realm.context();
 
     assert_eq!(tx.realms().get(ctx).await.unwrap(), Some(realm.clone()));
+    assert!(realm.identifier_secret.is_some());
     let not_defaults: Vec<String> = tx
         .client_scopes()
         .list(ctx)

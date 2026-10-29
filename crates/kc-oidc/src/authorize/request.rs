@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
-    RequestedAction, ResponseMode, ResponseSigning,
+    Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcRequest, OidcSettings,
+    Prompt, ProtocolRequest, RequestedAction, ResponseMode, ResponseSigning,
 };
 use url::Url;
 
@@ -15,6 +15,7 @@ use crate::error::{OAuthError, Reason};
 use crate::issue::Issuer;
 use crate::logout::IdTokenHint;
 use crate::params::Params;
+use crate::restriction::{allowed, requested_resources};
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::{param, pkce, prompt, response_mode, response_type};
 
@@ -33,6 +34,7 @@ pub enum AuthorizeError {
 /// The authorization request in `params` for `client` (OAuth 2.1 section 4.1.1, OpenID
 /// Connect Core 3.1.2.1). Only the authorization code flow is supported, PKCE only with
 /// `S256`. Request objects are unpacked before ([`super::resolve`]), so `request` is refused.
+/// Every `resource` (RFC 8707) has to be allowed for the client.
 pub fn validate(
     client: Option<&Client>,
     realm_scopes: Vec<ClientScope>,
@@ -79,13 +81,15 @@ pub fn validate(
     if !settings.grant_types.contains(&GrantType::AuthorizationCode) {
         return Err(fail(Reason::GrantTypeNotAllowed));
     }
+    let redirected = |error: OAuthError| AuthorizeError::Redirect {
+        target: Box::new(target.clone()),
+        error,
+    };
     let scope = params.get(param::SCOPE);
-    GrantedScopes::grant(client, realm_scopes, &ScopeRequest::parse(scope)).map_err(|error| {
-        AuthorizeError::Redirect {
-            target: Box::new(target.clone()),
-            error,
-        }
-    })?;
+    GrantedScopes::grant(client, realm_scopes, &ScopeRequest::parse(scope)).map_err(redirected)?;
+    let resources = requested_resources(params)
+        .and_then(|resources| allowed(client, &resources).map(|()| resources))
+        .map_err(redirected)?;
     let code_challenge =
         challenge(params, client.is_public() || settings.require_pkce).map_err(fail)?;
     let prompt = prompts(params.get(param::PROMPT)).map_err(fail)?;
@@ -97,11 +101,17 @@ pub fn validate(
         .filter(|action| action.is_none() || !prompt.contains(&Prompt::None))
         .ok_or_else(|| fail(Reason::InvalidAction))?;
     Ok(AuthorizationRequest {
-        scope: scope.map(str::to_owned),
-        state,
-        nonce: params.get(param::NONCE).map(str::to_owned),
-        code_challenge,
-        response_mode,
+        protocol: ProtocolRequest::OpenIdConnect(OidcRequest {
+            scope: scope.map(str::to_owned),
+            state,
+            nonce: params.get(param::NONCE).map(str::to_owned),
+            code_challenge,
+            response_mode,
+            dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
+            response_jwt,
+            resources,
+            ..OidcRequest::new(redirect_uri)
+        }),
         prompt,
         max_age: params
             .get(param::MAX_AGE)
@@ -121,9 +131,7 @@ pub fn validate(
             .get(param::IDP_HINT)
             .and_then(|alias| Alias::parse(alias).ok()),
         action,
-        dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
-        response_jwt,
-        ..AuthorizationRequest::new(redirect_uri)
+        id_token_subject: None,
     })
 }
 
@@ -144,9 +152,12 @@ pub fn with_id_token_hint(
             id_token_subject: Some(hint.subject),
             ..request
         }),
-        _ => Err(AuthorizeError::Redirect {
-            target: Box::new(ResponseTarget::of(&request)),
-            error: Reason::InvalidIdTokenHint.into(),
+        _ => Err(match request.oidc() {
+            Some(oidc) => AuthorizeError::Redirect {
+                target: Box::new(ResponseTarget::of(oidc)),
+                error: Reason::InvalidIdTokenHint.into(),
+            },
+            None => AuthorizeError::Show(Reason::InvalidIdTokenHint.into()),
         }),
     }
 }
@@ -219,7 +230,8 @@ fn space_delimited(raw: Option<&str>) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use kc_model::{
-        AcrValue, ClientId, OidcSettings, RealmId, RequestedAcr, TenantContext, TenantId,
+        AcrValue, ClientId, OidcSettings, RealmId, RequestedAcr, ResourceIndicator, TenantContext,
+        TenantId,
     };
 
     use super::*;
@@ -283,8 +295,9 @@ mod tests {
     #[test]
     fn the_only_registered_redirect_uri_is_the_default() {
         let request = validate(Some(&client()), Vec::new(), &params(&[])).unwrap();
-        assert_eq!(request.redirect_uri.as_str(), REDIRECT_URI);
-        assert_eq!(request.code_challenge.as_deref(), Some(CHALLENGE));
+        let oidc = request.oidc().unwrap();
+        assert_eq!(oidc.redirect_uri.as_str(), REDIRECT_URI);
+        assert_eq!(oidc.code_challenge.as_deref(), Some(CHALLENGE));
     }
 
     #[test]
@@ -363,8 +376,11 @@ mod tests {
         assert_eq!(request.prompt, [Prompt::Login, Prompt::Consent].into());
         assert_eq!(request.max_age, Some(Duration::from_secs(300)));
         assert_eq!(request.ui_locales.len(), 2);
-        assert_eq!(request.response_mode, ResponseMode::FormPost);
-        assert_eq!(request.state.as_deref(), Some("xyz"));
+        assert_eq!(
+            request.oidc().unwrap().response_mode,
+            ResponseMode::FormPost
+        );
+        assert_eq!(request.oidc().unwrap().state.as_deref(), Some("xyz"));
         assert_eq!(request.idp_hint, Some("corp".parse().unwrap()));
     }
 
@@ -398,6 +414,38 @@ mod tests {
     }
 
     #[test]
+    fn requested_resources_have_to_be_allowed_for_the_client() {
+        const ORDERS: &str = "https://orders.example/api";
+        const BILLING: &str = "https://billing.example/api";
+        const STOCK: &str = "https://stock.example/api";
+        const MALFORMED: &str = "orders";
+        let allowed: BTreeSet<ResourceIndicator> = [ORDERS, BILLING]
+            .iter()
+            .map(|resource| ResourceIndicator::parse(resource).unwrap())
+            .collect();
+        let client = client().with_oidc(OidcSettings {
+            allowed_resources: allowed.clone(),
+            ..client().oidc().unwrap().clone()
+        });
+        let check = |extra: &[(&str, &str)]| validate(Some(&client), Vec::new(), &params(extra));
+        let request = check(&[(param::RESOURCE, ORDERS), (param::RESOURCE, BILLING)]).unwrap();
+        assert_eq!(request.oidc().unwrap().resources, allowed);
+        assert!(check(&[]).unwrap().oidc().unwrap().resources.is_empty());
+        for (asked, expected) in [
+            (STOCK, Reason::ResourcesNotAllowed(vec![STOCK.to_owned()])),
+            (MALFORMED, Reason::InvalidResource),
+        ] {
+            match check(&[(param::RESOURCE, ORDERS), (param::RESOURCE, asked)]) {
+                Err(AuthorizeError::Redirect { error, .. }) => {
+                    assert_eq!(error.reason(), &expected);
+                    assert_eq!(error.kind(), OAuthErrorKind::InvalidTarget);
+                }
+                other => panic!("{asked} should be refused, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn jwt_response_modes_sign_the_response_for_the_client() {
         let cases = [
             (response_mode::JWT, ResponseMode::Query),
@@ -412,12 +460,13 @@ mod tests {
                 &params(&[(param::RESPONSE_MODE, mode)]),
             )
             .unwrap();
-            assert_eq!(request.response_mode, delivered, "{mode}");
-            let signing = request.response_jwt.unwrap();
+            let oidc = request.oidc().unwrap();
+            assert_eq!(oidc.response_mode, delivered, "{mode}");
+            let signing = oidc.response_jwt.clone().unwrap();
             assert_eq!(signing.audience.as_str(), client().client_id.as_str());
             assert_eq!(signing.algorithm, None);
         }
         let plain = validate(Some(&client()), Vec::new(), &params(&[])).unwrap();
-        assert_eq!(plain.response_jwt, None);
+        assert_eq!(plain.oidc().unwrap().response_jwt, None);
     }
 }

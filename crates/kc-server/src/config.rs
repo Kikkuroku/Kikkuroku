@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -64,6 +64,11 @@ mod defaults {
     pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
     pub(super) const BROKERING_TIMEOUT_SECS: u64 = 10;
     pub(super) const BROKERING_MAX_BYTES: usize = 256 * 1024;
+    pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: u64 = 5;
+
+    pub(super) const fn authentication_channel_timeout_secs() -> u64 {
+        AUTHENTICATION_CHANNEL_TIMEOUT_SECS
+    }
 }
 
 /// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
@@ -83,18 +88,25 @@ pub struct ServerConfig {
     pub telemetry: TelemetryConfig,
     /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
     pub client_jwks: Option<ClientJwksConfig>,
-    /// Delivery of logout tokens to clients; `None` sends none.
+    /// Delivery of logout tokens and backchannel authentication (CIBA) pings to clients;
+    /// `None` sends neither.
     pub backchannel_logout: Option<BackchannelLogoutConfig>,
     /// Posting the events of realms that name the `webhook` sink; `None` leaves that
     /// sink unknown.
     pub event_webhook: Option<WebhookConfig>,
     /// Talking to identity providers; `None` turns brokering off.
     pub brokering: Option<BrokeringConfig>,
+    /// Reaching users' authentication devices for backchannel authentication (CIBA); `None`
+    /// refuses such requests as unreachable.
+    pub authentication_channel: Option<AuthenticationChannelConfig>,
     /// Obtaining access tokens for SMTP's `XOAUTH2`; `None` leaves such mail settings unusable.
     pub smtp_tokens: Option<SmtpTokensConfig>,
     /// A PEM file of certificate authorities SMTP servers are verified against besides the
     /// Mozilla root store, read at startup.
     pub smtp_trust_anchors: Option<PathBuf>,
+    /// TLS client certificates passed on by a TLS-terminating proxy (RFC 8705 mutual TLS);
+    /// `None` takes none.
+    pub client_certificates: Option<ClientCertificateConfig>,
     pub admin: AdminConfig,
     pub account: AccountConfig,
     pub import: ImportConfig,
@@ -141,14 +153,38 @@ impl Default for ServerConfig {
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
             event_webhook: None,
             brokering: Some(BrokeringConfig::default()),
+            authentication_channel: None,
             smtp_tokens: Some(SmtpTokensConfig::default()),
             smtp_trust_anchors: None,
+            client_certificates: None,
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),
         }
     }
+}
+
+/// Where TLS client certificates come from: a header set by a TLS-terminating proxy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientCertificateConfig {
+    pub header: CertificateHeader,
+    /// The proxies' addresses; the header is ignored on requests from other peers.
+    pub trusted_proxies: BTreeSet<IpAddr>,
+    /// A PEM file of the authorities `tls_client_auth` certificates must chain to, read at
+    /// startup; without it the proxy's verification is relied on.
+    #[serde(default)]
+    pub trust_anchors: Option<PathBuf>,
+}
+
+/// How the proxy passes the certificate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CertificateHeader {
+    /// `Client-Cert` and `Client-Cert-Chain` (RFC 9440).
+    Rfc9440,
+    /// `ssl-client-cert` with nginx's `$ssl_client_escaped_cert` (URL-encoded PEM).
+    Nginx,
 }
 
 /// What the server publishes about its admin API; nothing by default.
@@ -404,6 +440,18 @@ impl Default for SmtpTokensConfig {
             cache_entries: defaults::SMTP_TOKENS_CACHE_ENTRIES,
         }
     }
+}
+
+/// Where backchannel authentication requests are posted for the users' authentication devices.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthenticationChannelConfig {
+    pub url: Url,
+    /// Allows an `http` URL besides `https` (for development).
+    #[serde(default)]
+    pub allow_http: bool,
+    /// Seconds the channel has to answer.
+    #[serde(default = "defaults::authentication_channel_timeout_secs")]
+    pub timeout_secs: u64,
 }
 
 /// Realm documents imported at startup, before serving.
@@ -789,6 +837,30 @@ max_entries = 10
                     .cache
                     .map(|cache| cache.invalidation),
                 Some(CacheInvalidation::Local)
+            );
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "figment::Jail returns figment errors"
+    )]
+    fn the_authentication_channel_needs_only_a_url() {
+        const URL_VARIABLE: &str = "KC_AUTHENTICATION_CHANNEL__URL";
+        const URL: &str = "https://devices.example/ciba";
+        Jail::expect_with(|jail| {
+            assert_eq!(ServerConfig::default().authentication_channel, None);
+            jail.set_env(URL_VARIABLE, URL);
+            let config: ServerConfig = ServerConfig::figment(None).extract()?;
+            assert_eq!(
+                config.authentication_channel,
+                Some(AuthenticationChannelConfig {
+                    url: Url::parse(URL).unwrap(),
+                    allow_http: false,
+                    timeout_secs: defaults::AUTHENTICATION_CHANNEL_TIMEOUT_SECS,
+                })
             );
             Ok(())
         });

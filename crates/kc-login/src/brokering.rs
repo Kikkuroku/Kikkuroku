@@ -14,6 +14,7 @@ use kc_model::{
     UserId, UserSession,
 };
 use kc_oidc::Params;
+use kc_oidc::authorize::AuthorizationResponse;
 
 use crate::error::{LoginError, LoginResult};
 use crate::identity::sso_session;
@@ -44,7 +45,10 @@ impl LoginService {
                     .authentication_sessions()
                     .update(started.session)
                     .await?;
-                Ok(Login::shown(Outcome::Redirect(started.location)))
+                Ok(Login::shown(match started.to {
+                    AuthorizationResponse::Redirect(location) => Outcome::Redirect(location),
+                    posted @ AuthorizationResponse::FormPost { .. } => Outcome::Respond(posted),
+                }))
             }
             Err(err) => self.broker_failed(browser, client, &session, err).await,
         }
@@ -105,7 +109,10 @@ impl LoginService {
             user_session_notes: self
                 .broker
                 .session_notes(context(browser), &provider)
-                .await?,
+                .await?
+                .into_iter()
+                .chain(identity.session_notes.clone())
+                .collect(),
             ..session
         };
         let sso = sso_session(

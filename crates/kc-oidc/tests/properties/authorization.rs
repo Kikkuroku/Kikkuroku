@@ -93,10 +93,10 @@ proptest! {
             ),
         )
         .unwrap();
-        prop_assert_eq!(request.state.as_deref(), Some(state.as_str()));
-        prop_assert_eq!(request.nonce.as_deref(), Some(nonce.as_str()));
+        prop_assert_eq!(request.oidc().unwrap().state.as_deref(), Some(state.as_str()));
+        prop_assert_eq!(request.oidc().unwrap().nonce.as_deref(), Some(nonce.as_str()));
         prop_assert_eq!(request.login_hint.as_deref(), Some(login_hint.as_str()));
-        prop_assert_eq!(request.redirect_uri.as_str(), REDIRECT_URI);
+        prop_assert_eq!(request.oidc().unwrap().redirect_uri.as_str(), REDIRECT_URI);
     }
 
     #[test]

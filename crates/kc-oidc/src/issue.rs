@@ -14,9 +14,11 @@ use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::binding::Confirmation;
 use crate::claims::{Claims, MapperRegistry, TokenSubject};
-use crate::dpop::Confirmation;
+use crate::delegation::Delegate;
 use crate::error::{OAuthError, OAuthResult, Reason};
+use crate::restriction::AudienceRestriction;
 use crate::scope::GrantedScopes;
 use crate::token::{
     AccessToken, Actor, IdToken, RefreshToken, TokenClaims, TokenUse, sign, unreserved,
@@ -40,12 +42,27 @@ pub struct Issuance<'a> {
     pub client_session: Option<&'a ClientSession>,
     pub mappers: &'a [&'a ProtocolMapper],
     pub registry: &'a MapperRegistry,
-    /// The clients a token exchange asked for: access tokens keep only these audiences and
-    /// their roles, refresh tokens remember them.
-    pub requested_audience: Option<&'a BTreeSet<String>>,
+    /// The clients a token exchange and the resources a grant asked for, which access tokens
+    /// keep to.
+    pub requested_audience: &'a AudienceRestriction,
     /// The DPoP key the request proved possession of: access tokens are bound to it, and so
     /// are the refresh tokens of public clients.
     pub confirmation: Option<&'a Confirmation>,
+    /// Who acts for the subject in a delegation's access token; impersonation sessions name
+    /// their actor themselves.
+    pub actor: Option<&'a Actor>,
+}
+
+/// The delegate the client session keeps, while the token is issued for a delegation scope.
+fn delegate(issuance: &Issuance<'_>) -> Option<Delegate> {
+    issuance
+        .scopes
+        .scopes()
+        .iter()
+        .any(|scope| scope.parameter.delegates())
+        .then_some(issuance.client_session)
+        .flatten()
+        .and_then(|client_session| Delegate::of(&client_session.notes))
 }
 
 /// A signed token with its claims. `Debug` redacts the token.
@@ -115,9 +132,21 @@ impl Issuer<'_> {
             .registry
             .map_claims(issuance.mappers.iter().copied(), target, subject)
             .into_parts();
-        let (claims, audiences) = match issuance.requested_audience {
-            Some(requested) => restricted(claims, &audiences, requested),
-            None => (claims, audiences),
+        let delegate = delegate(issuance);
+        let audiences = audiences
+            .into_iter()
+            .chain(
+                delegate
+                    .as_ref()
+                    .and_then(|delegate| delegate.client.as_ref())
+                    .map(ToString::to_string),
+            )
+            .collect();
+        let restriction = issuance.requested_audience;
+        let (claims, audiences) = if restriction.is_unrestricted() {
+            (claims, audiences)
+        } else {
+            restricted(claims, restriction.kept(&audiences))
         };
         let compatible = subject.client.oidc().is_some_and(|settings| {
             settings.access_token_profile == AccessTokenProfile::KeycloakCompatible
@@ -133,13 +162,18 @@ impl Issuer<'_> {
             typ: compatible.then_some(TokenUse::Bearer),
             sid: subject.session.as_ref().map(|session| session.id),
             scope: issuance.scopes.scope_claim(),
-            act: subject
-                .session
-                .as_ref()
-                .and_then(|session| session.impersonated_by)
-                .map(|impersonation| Actor {
-                    sub: impersonation.actor,
-                }),
+            act: issuance.actor.cloned().or_else(|| {
+                subject
+                    .session
+                    .as_ref()
+                    .and_then(|session| session.impersonated_by)
+                    .map(|impersonation| Actor {
+                        sub: impersonation.actor,
+                        client_id: None,
+                        act: None,
+                    })
+            }),
+            may_act: delegate.as_ref().map(Delegate::may_act),
             cnf: issuance.confirmation.cloned(),
             claims: unreserved(claims, &[]),
         };
@@ -182,12 +216,14 @@ impl Issuer<'_> {
         signed(claims, key)
     }
 
-    /// A refresh token valid as long as the client session; `scope` is the original grant's.
+    /// A refresh token valid as long as the client session; `scope` and `restriction` are the
+    /// original grant's.
     pub fn refresh_token(
         &self,
         issuance: &Issuance<'_>,
         client_session: &ClientSession,
         scope: String,
+        restriction: AudienceRestriction,
     ) -> OAuthResult<Signed<RefreshToken>> {
         let key = self
             .keys
@@ -202,7 +238,7 @@ impl Issuer<'_> {
             client_id: issuance.subject.client.client_id.clone(),
             sid: client_session.user_session_id,
             scope,
-            requested_audience: issuance.requested_audience.cloned(),
+            restriction,
             cnf: issuance
                 .confirmation
                 .filter(|_| issuance.subject.client.is_public())
@@ -222,7 +258,12 @@ impl Issuer<'_> {
         TokenResponse {
             expires_in: seconds_left(access_token.claims.exp),
             scope: access_token.claims.scope,
-            token_type: if access_token.claims.cnf.is_some() {
+            token_type: if access_token
+                .claims
+                .cnf
+                .as_ref()
+                .is_some_and(|cnf| cnf.jkt.is_some())
+            {
                 dpop::TOKEN_TYPE
             } else {
                 BEARER
@@ -276,14 +317,8 @@ pub(crate) fn access_token_lifespan(realm: &Realm, client: &Client) -> Duration 
         .unwrap_or(realm.tokens.access_token_lifespan)
 }
 
-/// `claims` and `audiences` kept to the `requested` audiences: the others and their client
-/// roles go.
-fn restricted(
-    claims: Claims,
-    audiences: &BTreeSet<String>,
-    requested: &BTreeSet<String>,
-) -> (Claims, BTreeSet<String>) {
-    let kept: BTreeSet<String> = audiences.intersection(requested).cloned().collect();
+/// `claims` with the client roles of the `kept` audiences only.
+fn restricted(claims: Claims, kept: BTreeSet<String>) -> (Claims, BTreeSet<String>) {
     let claims = claims
         .into_iter()
         .map(|(name, value)| match (name.as_str(), value) {

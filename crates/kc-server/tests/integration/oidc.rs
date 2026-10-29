@@ -9,8 +9,8 @@ use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
 use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, JwksSource, KeyAlgorithm,
-    OidcSettings, RealmId, RealmKeyId, StoredSecret, Tenant, TenantContext, TenantId, User, UserId,
-    UserOrigin,
+    OidcSettings, RealmId, RealmKeyId, ResourceIndicator, StoredSecret, Tenant, TenantContext,
+    TenantId, User, UserId, UserOrigin,
 };
 use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, dpop, param, scheme, separator};
 use kc_server::config::ClientJwksConfig;
@@ -40,6 +40,24 @@ async fn server_with(
     authentication: ClientAuthentication,
     oidc: OidcServices,
 ) -> Router {
+    server_for(client_id, authentication, service_settings(), oidc).await
+}
+
+/// A client using the client credentials grant.
+fn service_settings() -> OidcSettings {
+    OidcSettings {
+        grant_types: [GrantType::ClientCredentials].into(),
+        ..OidcSettings::default()
+    }
+}
+
+/// A server with the client `client_id` and its service account.
+async fn server_for(
+    client_id: &str,
+    authentication: ClientAuthentication,
+    settings: OidcSettings,
+    oidc: OidcServices,
+) -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -65,10 +83,7 @@ async fn server_with(
             realm.context(),
             client_id.parse().unwrap(),
         )
-        .with_oidc(OidcSettings {
-            grant_types: [GrantType::ClientCredentials].into(),
-            ..OidcSettings::default()
-        })
+        .with_oidc(settings)
         .with_authentication(authentication),
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
@@ -451,5 +466,134 @@ async fn dpop_bound_tokens_need_a_proof_of_their_key() {
             .unwrap()
             .iter()
             .any(|alg| *alg == serde_json::json!(KeyAlgorithm::Es256))
+    );
+}
+
+const ORDERS: &str = "https://orders.example/api";
+const BILLING: &str = "https://billing.example/api";
+const STOCK: &str = "https://stock.example/api";
+const INVALID_TARGET: &str = "invalid_target";
+
+#[tokio::test]
+async fn token_requests_repeat_resource_and_get_tokens_for_those_resources() {
+    let settings = OidcSettings {
+        allowed_resources: [ORDERS, BILLING]
+            .iter()
+            .map(|resource| ResourceIndicator::parse(resource).unwrap())
+            .collect(),
+        ..service_settings()
+    };
+    let app = server_for(
+        "backend",
+        secret_authentication(),
+        settings,
+        OidcServices::default(),
+    )
+    .await;
+    let grant = (param::GRANT_TYPE, GrantType::ClientCredentials.as_str());
+    let both = authenticated(&[grant, (param::RESOURCE, ORDERS), (param::RESOURCE, BILLING)]);
+    let issued = send(&app, form(TOKEN_PATH, &both)).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    let token = issued.body["access_token"].as_str().unwrap().to_owned();
+    let introspected = send(
+        &app,
+        form(INTROSPECT_PATH, &authenticated(&[(param::TOKEN, &token)])),
+    )
+    .await;
+    assert_eq!(
+        introspected.body["aud"],
+        serde_json::json!([BILLING, ORDERS])
+    );
+
+    let foreign = authenticated(&[grant, (param::RESOURCE, STOCK)]);
+    let refused = send(&app, form(TOKEN_PATH, &foreign)).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.body["error"], INVALID_TARGET);
+}
+
+const CLIENT_CERT: &str = "client-cert";
+const CERTIFIED_CLIENT: &str = "certified";
+const CERTIFIED_HOST: &str = "certified.example.com";
+const PROXY: [u8; 4] = [127, 0, 0, 1];
+const PROXY_PORT: u16 = 4443;
+const STRANGER: [u8; 4] = [192, 0, 2, 7];
+const BYTE_SEQUENCE: &str = ":";
+const TLS_CLIENT_AUTH: &str = "tls_client_auth";
+
+/// A certificate naming `CERTIFIED_HOST`, as the `Client-Cert` header carries it (RFC 9440).
+fn client_cert_header() -> String {
+    let mut params = rcgen::CertificateParams::default();
+    params.subject_alt_names = vec![rcgen::SanType::DnsName(CERTIFIED_HOST.try_into().unwrap())];
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+    let issued = params.self_signed(&key).unwrap();
+    let certificate = kc_crypto::x509::Certificate::from_der(issued.der()).unwrap();
+    [BYTE_SEQUENCE, &certificate.to_base64(), BYTE_SEQUENCE].concat()
+}
+
+fn from_peer(request: Request<Body>, peer: [u8; 4]) -> Request<Body> {
+    let (parts, body) = request.into_parts();
+    let mut request = Request::from_parts(parts, body);
+    request
+        .extensions_mut()
+        .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+            peer, PROXY_PORT,
+        ))));
+    request
+}
+
+#[tokio::test]
+async fn clients_authenticate_with_certificates_from_trusted_proxies() {
+    let certificates = kc_server::client_certificates::ClientCertificates::new(
+        kc_server::config::CertificateHeader::Rfc9440,
+        [std::net::IpAddr::from(PROXY)].into(),
+        None,
+    );
+    let app = server_with(
+        CERTIFIED_CLIENT,
+        ClientAuthentication::TlsClientAuth(kc_model::CertificateIdentity::SanDns(
+            CERTIFIED_HOST.to_owned(),
+        )),
+        OidcServices {
+            client_certificates: Some(std::sync::Arc::new(certificates)),
+            ..OidcServices::default()
+        },
+    )
+    .await;
+    let grant = [
+        (param::GRANT_TYPE, GrantType::ClientCredentials.as_str()),
+        (param::CLIENT_ID, CERTIFIED_CLIENT),
+    ];
+    let header = client_cert_header();
+    let certified = |peer| {
+        let request = form(TOKEN_PATH, &grant);
+        let (parts, body) = request.into_parts();
+        let mut request = Request::from_parts(parts, body);
+        request
+            .headers_mut()
+            .insert(CLIENT_CERT, header.parse().unwrap());
+        from_peer(request, peer)
+    };
+    let issued = send(&app, certified(PROXY)).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    let untrusted = send(&app, certified(STRANGER)).await;
+    assert_eq!(untrusted.status, StatusCode::UNAUTHORIZED);
+
+    let discovery = send(
+        &app,
+        Request::get(format!("{REALM}/.well-known/openid-configuration"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(
+        discovery.body["tls_client_certificate_bound_access_tokens"],
+        true
+    );
+    assert!(
+        discovery.body["token_endpoint_auth_methods_supported"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|method| method == TLS_CLIENT_AUTH)
     );
 }

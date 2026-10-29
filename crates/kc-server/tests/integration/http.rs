@@ -14,6 +14,7 @@ use kc_model::{
     CredentialData, EventId, EventKind, LoginEvent, ProvidedSecret, Realm, RealmId, RevokedToken,
     Secret, SessionKind, Tenant, TenantId, User, UserId, UserSession, UserSessionId,
 };
+use kc_saml::vocabulary::METADATA_MEDIA_TYPE;
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{
     AdminClientConfig, BootstrapConfig, CacheConfig, StorageConfig, TenancyConfig,
@@ -21,6 +22,8 @@ use kc_server::config::{
 use kc_server::tenancy::TenantResolution;
 use kc_server::{AppState, ServerConfig, app, jobs, open_store};
 use kc_storage::{LoginEventQuery, Page, Store, UserQuery};
+use kc_xmlsec::vocabulary::DSIG_NAMESPACE;
+use kc_xmlsec::{Element, Limits, parse};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -84,6 +87,23 @@ impl Server {
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
+    async fn text(&self, uri: &str) -> (StatusCode, Option<String>, String) {
+        let request = Request::get(uri).body(Body::empty()).unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            content_type,
+            String::from_utf8(body.to_vec()).unwrap(),
+        )
     }
 
     async fn get(&self, uri: &str, host: Option<&str>) -> (StatusCode, Value) {
@@ -186,6 +206,42 @@ async fn path_mode_serves_realm_keys_per_tenant() {
             "{uri}"
         );
     }
+}
+
+#[tokio::test]
+async fn saml_metadata_describes_the_realm_as_identity_provider() {
+    let server = server(TenantResolution::Path).await;
+    let (status, content_type, body) = server
+        .text("/t/acme/realms/main/protocol/saml/descriptor")
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(content_type.as_deref(), Some(METADATA_MEDIA_TYPE));
+    let document = parse(body.as_bytes(), &Limits::default()).unwrap();
+    let (_, discovery) = server
+        .get("/t/acme/realms/main/.well-known/openid-configuration", None)
+        .await;
+    let issuer = discovery["issuer"].as_str().unwrap();
+    assert_eq!(document.root().attribute(None, "entityID"), Some(issuer));
+    let endpoint = format!("{issuer}/protocol/saml");
+    let locations: Vec<&str> = document
+        .root()
+        .descendants()
+        .filter_map(|element| element.attribute(None, "Location"))
+        .collect();
+    assert_eq!(locations, [endpoint.as_str(); 4]);
+    let (_, jwks) = server.get(&format!("/t/acme{CERTS}"), None).await;
+    let certificates: Vec<String> = document
+        .root()
+        .descendants()
+        .filter(|element| element.name().is(Some(DSIG_NAMESPACE), "X509Certificate"))
+        .map(Element::text)
+        .collect();
+    assert_eq!(certificates, [jwks["keys"][0]["x5c"][0].as_str().unwrap()]);
+
+    let (status, _, _) = server
+        .text("/t/acme/realms/nope/protocol/saml/descriptor")
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

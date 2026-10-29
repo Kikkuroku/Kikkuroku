@@ -26,10 +26,12 @@ kc-email.workspace = true
 kc-login.workspace = true
 kc-oidc.workspace = true
 kc-model.workspace = true
+kc-saml.workspace = true
 kc-storage.workspace = true
 kc-storage-memory.workspace = true
 kc-storage-postgres = { workspace = true, optional = true }
 kc-theme.workspace = true
+kc-xmlsec.workspace = true
 metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
 moka.workspace = true
@@ -47,6 +49,7 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-opentelemetry = { workspace = true, optional = true }
 tracing-subscriber.workspace = true
+percent-encoding.workspace = true
 url.workspace = true
 uuid.workspace = true
 
@@ -64,6 +67,8 @@ otel = [
 ]
 
 [dev-dependencies]
+miniz_oxide.workspace = true
+rcgen.workspace = true
 kc-broker = { workspace = true, features = ["testkit"] }
 figment = { workspace = true, features = ["test"] }
 http-body-util.workspace = true

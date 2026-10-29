@@ -63,8 +63,9 @@
 ## RP-initiated logout
 
 - Parameters: `id_token_hint`, `client_id`, `post_logout_redirect_uri`, `state`, `ui_locales`.
-  Not ported: `logout_hint`, `initiating_idp`, the legacy `redirect_uri`, logout by
-  `refresh_token` in the POST form, and the `+` value meaning "same as the redirect URIs".
+  Not ported: `logout_hint`, `initiating_idp`, the legacy `redirect_uri`, and the `+` value
+  meaning "same as the redirect URIs". A `refresh_token` in the POST form makes the request a
+  logout with a refresh token (below).
 - `id_token_hint` must be an ID token (`typ` `JWT`) signed with one of the realm's keys, with
   this realm's `iss` and an `aud` containing its `azp`. Expired hints are accepted, as the
   specification asks.
@@ -82,6 +83,31 @@
 - Confirmation: the session ends without asking when the hint names the browser's session, or
   when the browser has none and the hint names one. Any other browser session needs the user's
   confirmation; without any session there is nothing to end.
+
+## Logout with a refresh token
+
+Keycloak's `LogoutEndpoint.logoutToken`: a `POST …/protocol/openid-connect/logout` whose form
+carries `refresh_token` ends the token's user session for a client without a browser. Keycloak
+calls it legacy; it is kept here as the server-side counterpart of RP-initiated logout
+(`kc_oidc::logout::log_out_with_refresh_token`).
+
+- The client authenticates as at the token endpoint (public clients send `client_id`); the
+  refresh token must be one of this realm's, issued to that client. A DPoP- or
+  certificate-bound token needs a proof of its key or its certificate, as for a refresh.
+  Errors are OAuth errors in JSON (`invalid_client` 401, `invalid_grant` 400), with CORS for
+  the client's origins; the endpoint answers CORS preflight requests.
+- Expired refresh tokens are accepted, as in Keycloak. A token issued before its session
+  started, or naming another user than the session's, is `invalid_grant`.
+- The token's session (online or offline) ends with all its client sessions, and every client
+  with a back-channel logout URL is told after the commit; the answer is `204` either way.
+  A session that already ended, or one the client no longer takes part in (its refresh token
+  was revoked), ends nothing; Keycloak ends the session whenever it still exists.
+- Every ended session records a `Logout` event with the client and the request's address.
+- The realm's client policies check the request as a `Revocation` event (M17): holder-of-key
+  and DPoP executors need the proof, the client authenticator executor the client's method.
+- Upstream identity providers are not logged out: that needs the browser (RP-initiated logout
+  goes through the upstream logout); Keycloak tries back-channel logout at providers that
+  support it.
 
 ## Ending sessions
 

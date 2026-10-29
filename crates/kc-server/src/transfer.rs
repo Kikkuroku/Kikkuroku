@@ -287,7 +287,7 @@ pub async fn import_tenant_document(
     system.rollback().await?;
     if existing.is_some() {
         return stream::iter(document.realms.iter().map(Ok))
-            .and_then(|realm| import_document(store, name, realm, mode, providers, now))
+            .and_then(|realm| Box::pin(import_document(store, name, realm, mode, providers, now)))
             .try_collect()
             .await;
     }
@@ -317,8 +317,15 @@ pub async fn import_tenant_document(
         .and_then(|(report, batches)| async move {
             stream::iter(batches.iter().map(Ok))
                 .try_fold(report, |report, batch| async move {
-                    match import_once(store, tenant, batch, mode.for_users(), providers, now)
-                        .await?
+                    match Box::pin(import_once(
+                        store,
+                        tenant,
+                        batch,
+                        mode.for_users(),
+                        providers,
+                        now,
+                    ))
+                    .await?
                     {
                         Outcome::Imported(next) => Ok(report.followed_by(next)),
                         Outcome::Skipped(_) => Ok(report),

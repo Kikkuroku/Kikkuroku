@@ -1,9 +1,10 @@
-use std::collections::BTreeSet;
+use std::time::Duration;
 
+use chrono::TimeDelta;
 use kc_core::effective_roles;
 use kc_model::{
     Client, ClientScope, ClientSession, ConsentScreen, ProtocolMapper, RefreshTokenState,
-    Timestamp, User, UserId, UserSession,
+    Timestamp, User, UserId, UserSession, UserSessionId,
 };
 
 use super::GrantContext;
@@ -12,13 +13,12 @@ use crate::claims::{RoleGrant, SubjectRequest, TokenSubject};
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
-use crate::scope::GrantedScopes;
+use crate::params::Params;
+use crate::restriction::{AudienceRestriction, requested_resources};
+use crate::scope::{GrantedScopes, ScopeRequest};
 
 /// Mappers of the granted scopes, then the client's own.
-pub(crate) fn mappers<'a>(
-    client: &'a Client,
-    scopes: &'a GrantedScopes,
-) -> Vec<&'a ProtocolMapper> {
+pub fn mappers<'a>(client: &'a Client, scopes: &'a GrantedScopes) -> Vec<&'a ProtocolMapper> {
     scopes
         .scopes()
         .iter()
@@ -33,7 +33,7 @@ pub(crate) async fn realm_scopes(ctx: &GrantContext<'_>) -> OAuthResult<Vec<Clie
 
 /// The token subject for `user`: roles granted through the client and scopes, adjusted by
 /// role mappers, and whatever the mappers read.
-pub(crate) async fn load_subject(
+pub async fn load_subject(
     ctx: &GrantContext<'_>,
     user: &User,
     session: Option<&UserSession>,
@@ -132,8 +132,10 @@ pub(super) struct SessionTokens<'a> {
     pub(super) refresh_scope: String,
     pub(super) acr: Option<&'a str>,
     pub(super) nonce: Option<&'a str>,
-    /// See [`Issuance::requested_audience`].
-    pub(super) requested_audience: Option<&'a BTreeSet<String>>,
+    /// What the access token keeps to; see [`Issuance::requested_audience`].
+    pub(super) restriction: AudienceRestriction,
+    /// What the refresh token remembers of the grant.
+    pub(super) refresh_restriction: AudienceRestriction,
 }
 
 impl SessionTokens<'_> {
@@ -149,6 +151,7 @@ impl SessionTokens<'_> {
             &OrganizationSelection::of(&self.client_session.notes),
         )
         .await?;
+        let confirmation = ctx.confirmation();
         let issuance = Issuance {
             realm: ctx.realm,
             subject: &subject,
@@ -156,12 +159,18 @@ impl SessionTokens<'_> {
             client_session: Some(&self.client_session),
             mappers: &mappers,
             registry: ctx.registry,
-            requested_audience: self.requested_audience,
-            confirmation: ctx.dpop,
+            requested_audience: &self.restriction,
+            confirmation: confirmation.as_ref(),
+            actor: None,
         };
         let issuer = ctx.issuer;
         let access = issuer.access_token(&issuance)?;
-        let refresh = issuer.refresh_token(&issuance, &self.client_session, self.refresh_scope)?;
+        let refresh = issuer.refresh_token(
+            &issuance,
+            &self.client_session,
+            self.refresh_scope,
+            self.refresh_restriction,
+        )?;
         let id = if self.scopes.openid() {
             Some(issuer.id_token(&issuance, self.nonce, Some(&access.token), None)?)
         } else {
@@ -179,4 +188,67 @@ impl SessionTokens<'_> {
             .await?;
         Ok(issuer.response(access, Some(refresh), id))
     }
+}
+
+/// Tokens of the client's part of the user session `id`, which the user approved out of band
+/// (device authorization, backchannel authentication) for `scope` and the `granted` resources,
+/// narrowed to the resources the token request asks for.
+pub(super) async fn approved_tokens(
+    ctx: &GrantContext<'_>,
+    params: &Params,
+    id: UserSessionId,
+    scope: Option<&str>,
+    granted: AudienceRestriction,
+) -> OAuthResult<TokenResponse> {
+    let restriction = granted.narrowed(requested_resources(params)?, ctx.client)?;
+    let now = ctx.issuer.now;
+    let context = ctx.realm.context();
+    let session = ctx
+        .tx
+        .user_sessions()
+        .get(context, id, now)
+        .await?
+        .ok_or(Reason::SessionExpired)?;
+    let user = active_user(ctx, session.user_id, None).await?;
+    let client_session = ctx
+        .tx
+        .client_sessions()
+        .get(context, session.id, ctx.client.id, now)
+        .await?
+        .ok_or(Reason::SessionExpired)?;
+    let request = ScopeRequest::parse(scope);
+    let scopes = GrantedScopes::restore(
+        request.openid(),
+        &client_session.scopes,
+        realm_scopes(ctx).await?,
+    );
+    SessionTokens {
+        user: &user,
+        session: &session,
+        client_session,
+        refresh_scope: scopes.scope_claim(),
+        scopes: &scopes,
+        acr: None,
+        nonce: None,
+        restriction,
+        refresh_restriction: granted,
+    }
+    .issue(ctx)
+    .await
+}
+
+/// The answer to a poll at `now` of a request the user has not decided yet: `slow_down` when
+/// the poll before it came less than `interval` earlier.
+pub(super) fn pending_answer(
+    polled_at: Option<Timestamp>,
+    interval: Duration,
+    now: Timestamp,
+) -> OAuthResult<Reason> {
+    let interval = TimeDelta::from_std(interval).map_err(|_| Reason::Internal)?;
+    let early = polled_at.is_some_and(|polled_at| now - polled_at < interval);
+    Ok(if early {
+        Reason::SlowDown
+    } else {
+        Reason::AuthorizationPending
+    })
 }

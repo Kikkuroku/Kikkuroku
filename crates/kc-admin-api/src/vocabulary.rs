@@ -7,6 +7,7 @@ pub mod segment {
     pub const REALMS: &str = "realms";
     pub const SETTINGS: &str = "settings";
     pub const CLIENTS: &str = "clients";
+    pub const SAML_METADATA: &str = "saml-metadata";
     pub const SECRET: &str = "secret";
     pub const CLIENT_SCOPES: &str = "client-scopes";
     pub const PROTOCOL_MAPPERS: &str = "protocol-mappers";
@@ -163,6 +164,17 @@ pub mod field {
     pub const EXPIRES_IN_SECONDS: &str = "expiresInSeconds";
     pub const CLIENT_ID: &str = "clientId";
     pub const OIDC: &str = "oidc";
+    pub const SAML: &str = "saml";
+    /// Why a client with both `oidc` and `saml` settings is refused.
+    pub const ONE_PROTOCOL: &str = "a client speaks either OpenID Connect or SAML";
+    pub const REQUESTS: &str = "requests";
+    pub const CERTIFICATES: &str = "certificates";
+    pub const ENCRYPTION: &str = "encryption";
+    pub const CERTIFICATE: &str = "certificate";
+    pub const ASSERTION_LIFESPAN: &str = "assertionLifespanSeconds";
+    pub const IDP_INITIATED: &str = "idpInitiated";
+    pub const ENTITY_ID: &str = "entityId";
+    pub const PRINCIPAL: &str = "principal";
     pub const GRANT_TYPES: &str = "grantTypes";
     pub const AUTHENTICATION: &str = "authentication";
     pub const JWKS: &str = "jwks";
@@ -229,6 +241,12 @@ pub mod field {
     pub const MAPPING_ROLE: &str = "mapping.role";
     pub const MAPPING_CLIENT: &str = "mapping.client";
     pub const MAPPING_NOTE: &str = "mapping.note";
+    pub const MAPPING_ATTRIBUTE_NAME: &str = "mapping.attribute.name";
+    pub const MAPPER_TARGETS: &str = "targets";
+    pub const MAPPING_VALUE_NOTE: &str = "mapping.value.note";
+    /// Why a mapper's targets are refused.
+    pub const SAML_TARGETS: &str =
+        "SAML attributes target saml_assertion alone, and claims every target but it";
     pub const MAPPING_AUDIENCE: &str = "mapping.audience";
     pub const ALIAS: &str = "alias";
     pub const DOMAINS: &str = "domains";
@@ -261,6 +279,12 @@ pub mod field {
     pub const LIMIT: &str = "limit";
     pub const SCOPES: &str = "scopes";
     pub const PROFILES: &str = "profiles";
+    pub const EXECUTORS: &str = "executors";
+    pub const SECRET_LIFESPAN: &str = "lifespanSeconds";
+    pub const RENEWAL_WINDOW: &str = "renewalWindowSeconds";
+    pub const IDENTITY: &str = "identity";
+    /// Why a certificate subject is refused.
+    pub const SUBJECT_DN_SYNTAX: &str = "not an RFC 4514 distinguished name";
     pub const POLICIES: &str = "policies";
     pub const CONDITIONS: &str = "conditions";
     /// Why a policy's profile is refused.
@@ -612,6 +636,9 @@ pub mod media_type {
     pub const FULL_QUALITY: f32 = 1.0;
     /// RFC 9457.
     pub const PROBLEM_JSON: &str = "application/problem+json";
+    pub const SAML_METADATA: &str = kc_saml::vocabulary::METADATA_MEDIA_TYPE;
+    /// Generic XML, also taken for SAML metadata.
+    pub const XML: [&str; 2] = ["application/xml", "text/xml"];
     /// Before the parameters of a media type, e.g. `; charset=utf-8`.
     pub const PARAMETERS: char = ';';
 }

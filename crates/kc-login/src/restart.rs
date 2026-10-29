@@ -1,5 +1,5 @@
 use chrono::{DateTime, TimeDelta};
-use kc_model::{KeyAlgorithm, StringMap, Timestamp};
+use kc_model::{KeyAlgorithm, Timestamp};
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, TokenClaims, sign, verify};
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +11,7 @@ use crate::vocabulary::RESTART_TOKEN_TYPE;
 pub struct RestartToken {
     pub iss: String,
     pub exp: i64,
-    pub params: StringMap,
+    pub params: Params,
 }
 
 impl TokenClaims for RestartToken {
@@ -33,7 +33,7 @@ pub(crate) fn restart_cookie(
         &RestartToken {
             iss: issuer.url.to_owned(),
             exp: expires_at.timestamp(),
-            params: params.to_map(),
+            params: params.clone(),
         },
         key,
     )
@@ -44,5 +44,5 @@ pub(crate) fn restart_cookie(
 pub(crate) fn restart_params(issuer: &Issuer<'_>, cookie: Option<&str>) -> Option<Params> {
     let token = verify::<RestartToken>(cookie?, issuer.keys).ok()?;
     let unexpired = DateTime::from_timestamp(token.exp, 0).is_some_and(|exp| exp > issuer.now);
-    (token.iss == issuer.url && unexpired).then(|| Params::from(token.params))
+    (token.iss == issuer.url && unexpired).then_some(token.params)
 }

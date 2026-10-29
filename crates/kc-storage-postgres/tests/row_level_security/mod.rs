@@ -343,7 +343,9 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
                 context,
                 SecretHash::from_phc("$argon2id$YnJvd3Nlcg").unwrap(),
                 client.id,
-                AuthorizationRequest::new(Url::parse("https://app.example.com/callback").unwrap()),
+                AuthorizationRequest::openid_connect(
+                    Url::parse("https://app.example.com/callback").unwrap(),
+                ),
                 at(),
                 at() + Duration::hours(1),
             )

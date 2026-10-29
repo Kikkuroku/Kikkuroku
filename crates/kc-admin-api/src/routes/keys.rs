@@ -1,8 +1,8 @@
 use axum::Json;
 use axum::http::StatusCode;
 use futures::{TryStreamExt, stream};
-use kc_core::{Rotation, new_key, priority_above, rotation, signers_lost};
-use kc_model::{AdminResource, KeyAlgorithm, RealmKey, RealmKeyId};
+use kc_core::{Rotation, active_keys_lost, new_key, priority_above, rotation};
+use kc_model::{AdminResource, RealmKey, RealmKeyAlgorithm, RealmKeyId};
 use serde::Deserialize;
 
 use super::realm_route;
@@ -87,8 +87,8 @@ async fn create(
     Ok((StatusCode::CREATED, Json(representation)))
 }
 
-/// A new signing key above every key of the algorithm; the algorithm's other active keys become
-/// passive and keep verifying what they signed.
+/// A new key above every key of the algorithm; the algorithm's other active keys become
+/// passive and keep verifying what they signed, or decrypting what was encrypted for them.
 async fn rotate(
     request: AdminRequest<ManageRealm>,
     Body(body): Body<KeyRotation>,
@@ -176,7 +176,7 @@ fn find(keys: &[RealmKey], id: RealmKeyId) -> Result<&RealmKey, AdminError> {
 }
 
 fn keeps_signers(before: &[RealmKey], after: &[RealmKey]) -> Result<(), AdminError> {
-    let lost: Vec<String> = signers_lost(before, after)
+    let lost: Vec<String> = active_keys_lost(before, after)
         .into_iter()
         .map(algorithm_name)
         .collect();
@@ -189,7 +189,7 @@ fn keeps_signers(before: &[RealmKey], after: &[RealmKey]) -> Result<(), AdminErr
     }
 }
 
-fn algorithm_name(algorithm: KeyAlgorithm) -> String {
+fn algorithm_name(algorithm: RealmKeyAlgorithm) -> String {
     serde_json::to_value(algorithm)
         .ok()
         .and_then(|name| name.as_str().map(str::to_owned))

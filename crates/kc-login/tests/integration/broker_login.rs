@@ -465,6 +465,7 @@ impl Fixture {
             identity: jar.identity.as_deref(),
             restart: None,
             locale: None,
+            client_certificate: None,
         })
         .await;
         tx.commit().await.unwrap();
@@ -963,7 +964,7 @@ async fn logging_out_of_the_realm_logs_out_at_the_provider_too() {
     let logout = f.log_out(&jar).await;
     let LogoutOutcome::LoggedOut {
         logged_out,
-        redirect: Some(upstream),
+        then: Some(AuthorizationResponse::Redirect(upstream)),
     } = &logout.outcome
     else {
         panic!(
@@ -992,7 +993,7 @@ async fn logging_out_of_the_realm_logs_out_at_the_provider_too() {
         .await;
     assert!(matches!(
         finished.outcome,
-        LogoutOutcome::LoggedOut { redirect: None, .. }
+        LogoutOutcome::LoggedOut { then: None, .. }
     ));
     let forged = Params::parse([(param::STATE.to_owned(), JANE.to_owned())]).unwrap();
     let refused = f

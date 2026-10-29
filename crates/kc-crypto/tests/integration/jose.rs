@@ -1,10 +1,12 @@
 use chrono::{TimeZone, Utc};
+use kc_crypto::x509::CertificateChain;
 use kc_crypto::{
     CryptoErrorKind, JwsHeader, KeyRing, SigningKey, UnverifiedJws, VerificationKey, base64url,
     generate_key, sign,
 };
 use kc_model::{
     KeyAlgorithm, KeyStatus, RealmContext, RealmId, RealmKey, RealmKeyId, TenantContext, TenantId,
+    X509Certificate,
 };
 
 const ALL: [KeyAlgorithm; 13] = [
@@ -187,6 +189,56 @@ fn key_ring_picks_signers_and_publishes_public_keys() {
 
     let published: Vec<String> = ring.jwks().keys.into_iter().filter_map(|k| k.kid).collect();
     assert_eq!(published, [rotated_out.kid, newest.kid, older.kid]);
+}
+
+#[test]
+fn asymmetric_keys_carry_a_self_signed_certificate_of_their_key() {
+    let issued_at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let expiry = Utc.with_ymd_and_hms(2036, 1, 1, 0, 0, 0).unwrap();
+    for algorithm in ALL {
+        let stored = key(algorithm);
+        let signer = SigningKey::load(&stored).unwrap();
+        let Some(certificate) = signer.certificate() else {
+            assert!(algorithm.is_symmetric(), "{algorithm:?}");
+            assert_eq!(stored.certificate, None);
+            continue;
+        };
+        assert_eq!(
+            certificate.subject().common_name(),
+            Some(stored.kid.as_str())
+        );
+        assert_eq!(certificate.issuer(), certificate.subject());
+        assert_eq!(
+            (
+                certificate.validity().not_before(),
+                certificate.validity().not_after()
+            ),
+            (issued_at, expiry)
+        );
+        assert_eq!(certificate.public_jwk().unwrap().thumbprint(), stored.kid);
+        let jwk = signer.public_jwk().unwrap();
+        assert_eq!(
+            jwk.x5c.as_ref().map(CertificateChain::leaf),
+            Some(certificate),
+            "{algorithm:?}"
+        );
+    }
+}
+
+#[test]
+fn certificates_of_other_keys_are_refused() {
+    let stored = key(KeyAlgorithm::Rs256);
+    let swapped = RealmKey {
+        certificate: key(KeyAlgorithm::Rs256).certificate,
+        ..stored.clone()
+    };
+    let garbled = stored.with_certificate(X509Certificate::new("bm90IGEgY2VydGlmaWNhdGU="));
+    for key in [swapped, garbled] {
+        assert_eq!(
+            SigningKey::load(&key).unwrap_err().kind(),
+            CryptoErrorKind::InvalidKey
+        );
+    }
 }
 
 const IMPORTED_KID: &str = "APPLEKEY01";

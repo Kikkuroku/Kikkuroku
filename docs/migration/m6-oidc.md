@@ -73,7 +73,15 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
 `WWW-Authenticate` challenge, `insufficient_scope` 403.
 
 - Introspection: confidential callers only; refresh tokens only for the client they were issued
-  to. The response is the token's claims; lightweight tokens are not enriched yet.
+  to. An access token's response is built anew, as in Keycloak since 25: the token's own
+  claims (`iss`, `aud`, `exp`, `iat`, `jti`, `client_id`, `sid`, `scope`, `act`, `may_act`,
+  `cnf`), `username`, what the mappers of its scopes and client target at `introspection`,
+  then `sub` (the user's id) and `token_type`. Lightweight access tokens thus get their full
+  claims here, and claims of mappers not targeting introspection are left out for every
+  token. Mappers cannot override the token's own claims or `sub`. The scopes are the client
+  session's, or for tokens without a session those the token's `scope` grants the client
+  (none when a scope is gone). Keycloak's `application/jwt` introspection responses are not
+  ported.
 - Revocation: a refresh token ends the client session, an access token is rejected until it
   expires; invalid tokens are ignored (RFC 7009).
 - Userinfo requires the `openid` scope.
@@ -82,5 +90,5 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
 ## Deferred
 
 Authorization endpoint, PAR and logout come with the login flow (M7). Device grant, CIBA, token
-exchange, DPoP, mTLS, CORS for browser clients and introspection enrichment for lightweight
-tokens are open.
+exchange, DPoP, mTLS and CORS for browser clients come later (M7, M17, M18); introspection of
+lightweight tokens is enriched since M18.

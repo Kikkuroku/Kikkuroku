@@ -3,6 +3,7 @@ mod assurance;
 mod authentication;
 mod authentication_session;
 pub mod authz;
+mod certificate;
 mod client;
 mod client_initial_access;
 mod client_scope;
@@ -28,6 +29,7 @@ pub mod realm;
 mod required_action;
 mod revoked_token;
 mod role;
+mod saml_request;
 mod secret;
 mod serde_util;
 mod session;
@@ -47,17 +49,21 @@ pub use authentication::{
     AuthenticationFlow, FlowKind, FlowStep, Requirement, StepAction, SubFlow,
 };
 pub use authentication_session::{
-    ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt,
-    RequestedAction, ResponseMode, ResponseSigning, StepStatus,
+    ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, OidcRequest, Prompt,
+    ProtocolRequest, RequestedAction, ResponseMode, ResponseSigning, StepStatus,
+};
+pub use certificate::X509Certificate;
+pub use client::{
+    AccessTokenFormat, AccessTokenProfile, AssertionCipher, AssertionEncryption, BackchannelLogout,
+    CertificateIdentity, Client, ClientAuthentication, ClientProtocol, ClientSecret, GrantType,
+    HeadlessLogin, IdpInitiatedSso, JwksSource, NameIdFormat, NameIdPolicy, OidcSettings,
+    PostLogoutRedirects, RequestSigning, ResponseBinding, SamlBinding, SamlEndpoints, SamlSettings,
+    SignedParts, StoredSecret, WebOrigins,
 };
 pub use client::{
-    AccessTokenFormat, AccessTokenProfile, BackchannelLogout, Client, ClientAuthentication,
-    ClientProtocol, ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings,
-    PostLogoutRedirects, StoredSecret, WebOrigins,
-};
-pub use client::{
-    ClientRegistration, ExchangedRefreshTokens, ImpersonationExchange, RegistrationAccessToken,
-    RegistrationAuth, RequestObjectRequirement, RequestObjects,
+    CertificateBinding, ClientCiba, ClientRegistration, ExchangedRefreshTokens,
+    ImpersonationExchange, RegistrationAccessToken, RegistrationAuth, RequestObjectRequirement,
+    RequestObjects,
 };
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
@@ -81,16 +87,19 @@ pub use identity_provider::{
     IdpHardcodedGroup, IdpHardcodedRole, IdpHardcodedSessionNote, IdpMapping, IdpUsernameTemplate,
     LoginVisibility, OAuth2Endpoints, OAuth2ProviderConfig, OidcEndpoints, OidcProviderConfig,
     ProviderClientAuthentication, ProviderEndpoints, ProviderLogout, ProviderPrompt,
-    ProviderResponseMode, SyncMode, TemplatePart, TokenParameters, Transformation, UserClaims,
+    ProviderResponseMode, ProviderSignatures, SamlPrincipal, SamlProviderConfig, SamlService,
+    SignedRequests, SyncMode, TemplatePart, TokenParameters, Transformation, UserClaims,
     UsernameTemplate, ValueMatching,
 };
 pub use ids::*;
-pub use key::{KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey};
+pub use key::{
+    EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyAlgorithm,
+};
 pub use localized_texts::LocalizedTexts;
 pub use names::{
     AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
-    MapperName, MessageKey, PermissionName, PolicyName, ProviderId, RealmName, RoleName, ScopeName,
-    TenantName, Username, WebOrigin,
+    MapperName, MessageKey, PermissionName, PolicyName, ProviderId, RealmName, ResourceIndicator,
+    RoleName, ScopeName, TenantName, Username, WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,
@@ -99,16 +108,18 @@ pub use organization::{
 pub use outgoing_email::OutgoingEmail;
 pub use outgoing_event::OutgoingEvent;
 pub use protocol_mapper::{
-    Audience, AudienceClaim, Claim, ClaimPath, ClaimType, ClientRolesClaim, CustomMapping,
-    GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer, Mapping, MappingReference,
-    OrganizationDetail, OrganizationFormat, OrganizationsClaim, ProtocolMapper, ProtocolMappers,
-    RealmRolesClaim, RoleRename, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim,
+    AttributeNameFormat, AttributeValues, Audience, AudienceClaim, Claim, ClaimPath, ClaimType,
+    ClientRolesClaim, CustomMapping, GroupsClaim, HardcodedClaim, HardcodedRole, MapperContainer,
+    Mapping, MappingReference, OrganizationDetail, OrganizationFormat, OrganizationsClaim,
+    ProtocolMapper, ProtocolMappers, RealmRolesClaim, RoleRename, SamlAttribute,
+    SamlAttributeMapping, SamlValue, ScopeContainer, SessionNoteClaim, TokenTarget, UserClaim,
     UserField,
 };
 pub use realm::Realm;
 pub use required_action::RequiredAction;
 pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
+pub use saml_request::{AuthnContextComparison, RequestedAuthnContext, SamlAuthnRequest};
 pub use secret::{MIN_PROVIDED_SECRET_CHARS, ProvidedSecret, REDACTED, Secret, SecretHash};
 pub use session::{
     BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, PresentedToken,

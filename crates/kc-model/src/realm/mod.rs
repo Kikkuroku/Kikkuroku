@@ -59,6 +59,7 @@ use crate::client_scope::ScopeBinding;
 use crate::context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};
 use crate::ids::{ClientScopeId, GroupId, RealmId, RoleId, TenantId};
 use crate::names::RealmName;
+use crate::secret::Secret;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Realm {
@@ -91,6 +92,10 @@ pub struct Realm {
     pub client_registration: RegistrationPolicies,
     #[serde(default)]
     pub client_policies: ClientPolicies,
+    /// The key of the realm's pairwise identifiers of users, such as SAML persistent name
+    /// IDs; the realm gets one when it is created.
+    #[serde(default)]
+    pub identifier_secret: Option<Secret>,
 }
 
 impl Realm {
@@ -124,6 +129,15 @@ impl Realm {
             account: AccountSettings::default(),
             client_registration: RegistrationPolicies::default(),
             client_policies: ClientPolicies::default(),
+            identifier_secret: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_identifier_secret(self, secret: Secret) -> Self {
+        Self {
+            identifier_secret: Some(secret),
+            ..self
         }
     }
 
