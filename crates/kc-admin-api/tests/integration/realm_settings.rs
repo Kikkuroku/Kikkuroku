@@ -2,12 +2,20 @@
 
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use axum::http::StatusCode;
+use kc_model::realm::{
+    HostCheck, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
+};
 use serde_json::json;
 
 const LOCALES: &str = "/settings/locales";
 const SECURITY_HEADERS: &str = "/settings/security-headers";
 const WEBAUTHN: &str = "/settings/webauthn";
 const OAUTH: &str = "/settings/oauth";
+const CLIENT_REGISTRATION: &str = "/settings/client-registration";
+const MALFORMED_HOST: &str = "exa_mple.com";
+const SUBDOMAINS: &str = "*.example.com";
+const TRUSTED_ADDRESS: &str = "192.0.2.1";
+const UNKNOWN_SCOPE: &str = "unknown";
 const ENGLISH: &str = "en";
 const GERMAN: &str = "de";
 const FRAME_OPTIONS: &str = "DENY";
@@ -172,4 +180,84 @@ async fn oauth_policies_need_positive_lifespans() {
     let oauth = harness.realm(TENANT, REALM).await.oauth;
     assert_eq!(oauth.ciba.expires_in.as_secs(), 300);
     assert_eq!(oauth.device.code_lifespan.as_secs(), 900);
+}
+
+#[tokio::test]
+async fn client_registration_policies_are_checked() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let defaults = harness.get(&admin_path(CLIENT_REGISTRATION), &admin).await;
+    assert_eq!(defaults.status, StatusCode::OK);
+    assert_eq!(
+        defaults.body["anonymous"][0],
+        json!({"type": "trusted_hosts", "hosts": [], "checks": ["sender", "client_uris"]})
+    );
+    assert_eq!(
+        defaults.body["authenticated"],
+        json!([{"type": "allowed_scopes", "scopes": [], "realmDefaults": true}])
+    );
+
+    let broken = harness
+        .put(
+            &admin_path(CLIENT_REGISTRATION),
+            &admin,
+            json!({"anonymous": [
+                {"type": "trusted_hosts", "hosts": [MALFORMED_HOST], "checks": ["sender"]},
+                {"type": "max_clients", "limit": 0},
+            ]}),
+        )
+        .await;
+    assert_eq!(broken.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        broken.fields(),
+        [
+            format!("anonymous[0].hosts.{MALFORMED_HOST}"),
+            "anonymous[1].limit".to_owned()
+        ]
+    );
+
+    let unknown = harness
+        .put(
+            &admin_path(CLIENT_REGISTRATION),
+            &admin,
+            json!({"authenticated": [
+                {"type": "allowed_scopes", "scopes": [UNKNOWN_SCOPE], "realmDefaults": false},
+            ]}),
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        unknown.fields(),
+        [format!("authenticated[0].scopes.{UNKNOWN_SCOPE}")]
+    );
+
+    let set = harness
+        .put(
+            &admin_path(CLIENT_REGISTRATION),
+            &admin,
+            json!({"anonymous": [
+                {"type": "trusted_hosts", "hosts": [SUBDOMAINS, TRUSTED_ADDRESS], "checks": ["client_uris"]},
+                {"type": "client_disabled"},
+            ]}),
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    let policies = harness.realm(TENANT, REALM).await.client_registration;
+    assert_eq!(
+        policies.anonymous,
+        [
+            RegistrationPolicy::TrustedHosts(TrustedHosts {
+                hosts: [SUBDOMAINS, TRUSTED_ADDRESS]
+                    .into_iter()
+                    .map(|host| TrustedHost::parse(host).unwrap())
+                    .collect(),
+                checks: [HostCheck::ClientUris].into(),
+            }),
+            RegistrationPolicy::ClientDisabled,
+        ]
+    );
+    assert_eq!(
+        policies.authenticated,
+        RegistrationPolicies::default().authenticated
+    );
 }

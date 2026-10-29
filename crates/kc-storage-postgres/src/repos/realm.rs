@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use kc_model::realm::{
     AccountSettings, BruteForceProtection, CredentialPolicies, EmailUsage, EventSettings,
-    FlowBindings, Localization, LoginSettings, OAuthPolicies, RealmDefaults, SecurityHeaders,
-    SessionSettings, SmtpSettings, SubgroupAttributes, TlsRequirement, TokenSettings,
-    UserProfileConfig,
+    FlowBindings, Localization, LoginSettings, OAuthPolicies, RealmDefaults, RegistrationPolicies,
+    SecurityHeaders, SessionSettings, SmtpSettings, SubgroupAttributes, TlsRequirement,
+    TokenSettings, UserProfileConfig,
 };
 use kc_model::{AcrLevels, EntityKind, Realm, RealmContext, RealmName};
 use kc_storage::{RealmRepository, StorageError, StorageResult};
@@ -64,6 +64,8 @@ struct Settings {
     subgroup_attributes: SubgroupAttributes,
     #[serde(default)]
     account: AccountSettings,
+    #[serde(default)]
+    client_registration: RegistrationPolicies,
 }
 
 /// The part of [`Settings`] other repositories read.
@@ -90,6 +92,7 @@ impl From<&Realm> for Settings {
             acr_levels: realm.acr_levels.clone(),
             subgroup_attributes: realm.subgroup_attributes,
             account: realm.account.clone(),
+            client_registration: realm.client_registration.clone(),
         }
     }
 }
@@ -117,6 +120,7 @@ fn realm(row: &PgRow) -> OpResult<Realm> {
         acr_levels: settings.acr_levels,
         subgroup_attributes: settings.subgroup_attributes,
         account: settings.account,
+        client_registration: settings.client_registration,
         flows: FlowBindings {
             browser: optional_id(row, Realms::BrowserFlow)?,
             registration: optional_id(row, Realms::RegistrationFlow)?,
@@ -231,12 +235,13 @@ pub(crate) async fn email_usage(
 impl RealmRepository for PgTenantTransaction {
     async fn create(&self, realm: Realm) -> StorageResult<Realm> {
         let scope = self.scope_of(&realm)?;
+        let realm = Box::new(realm);
         self.write(KIND, async move |conn| {
             insert([scope_fields::<Realms>(scope), fields(&realm)?].concat())?
                 .run(&mut *conn)
                 .await?;
             replace_defaults(conn, scope, &realm).await?;
-            Ok(realm)
+            Ok(*realm)
         })
         .await
     }
@@ -266,13 +271,14 @@ impl RealmRepository for PgTenantTransaction {
 
     async fn update(&self, realm: Realm) -> StorageResult<Realm> {
         let scope = self.scope_of(&realm)?;
+        let realm = Box::new(realm);
         self.write(KIND, async move |conn| {
             let result = update(fields(&realm)?, scoped::<Realms>(scope))
                 .run(&mut *conn)
                 .await?;
             touched(&result, || StorageError::not_found(KIND, realm.id))?;
             replace_defaults(conn, scope, &realm).await?;
-            Ok(realm)
+            Ok(*realm)
         })
         .await
     }

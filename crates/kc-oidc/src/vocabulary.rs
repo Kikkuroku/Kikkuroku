@@ -97,6 +97,10 @@ pub mod registration {
     pub const KEYS_REQUIRED: &str = "private_key_jwt needs jwks_uri or a jwks object";
     pub const UNSUPPORTED_AUTH_METHOD: &str = "unsupported token_endpoint_auth_method: ";
     pub const UNKNOWN_SCOPE: &str = "unknown client scope: ";
+    pub const UNTRUSTED_SENDER: &str = "the request does not come from a trusted host";
+    pub const UNTRUSTED_URI: &str = "the URI does not point to a trusted host: ";
+    pub const TOO_MANY_CLIENTS: &str = "the realm holds as many clients as registrations allow";
+    pub const SCOPE_NOT_ALLOWED: &str = "the client scope is not allowed for registered clients: ";
 }
 
 pub mod token_type_hint {

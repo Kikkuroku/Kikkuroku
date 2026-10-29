@@ -652,12 +652,12 @@ are fully supported (PAR, sender-constrained tokens, signed requests and respons
 Needs: M7 (PAR), M8 (client representations, initial access tokens).
 
 **Registration**
-- [ ] RFC 7591 endpoint with initial access token or anonymous (policy-controlled); returns
-      client secret (shown once) and a hashed registration access token *(initial access
-      tokens done; anonymous registration waits for `RegistrationPolicy`)*
+- [x] RFC 7591 endpoint with initial access token or anonymous (policy-controlled); returns
+      client secret (shown once) and a hashed registration access token
 - [x] RFC 7592 read/update/delete; registration access token rotated on update
-- [ ] `RegistrationPolicy` trait: trusted hosts, allowed scopes and mappers, client limit,
-      consent required — separate anonymous and authenticated sets
+- [x] `RegistrationPolicy` trait: trusted hosts, allowed scopes and mappers, client limit,
+      consent required — separate anonymous and authenticated sets *(mapper policy not
+      needed: registrations create no mappers)*
 
 **Client policies**
 - [ ] Model: client policies (conditions + profiles) and profiles (executors) as typed enums,

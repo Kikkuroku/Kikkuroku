@@ -13,6 +13,7 @@ use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
+use kc_oidc::registration::HostResolver;
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
 use kc_theme::{PageRenderer, Theme};
@@ -23,6 +24,7 @@ use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
 use crate::error::ApiError;
 use crate::extension::Extensions;
 use crate::health::{Draining, Readiness};
+use crate::hosts::SystemHosts;
 use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
@@ -68,6 +70,8 @@ pub struct OidcServices {
     pub senders: Arc<dyn SenderSource>,
     /// The `webhook` event sink, when configured.
     pub webhook: Option<Arc<dyn EventSink>>,
+    /// Resolves the trusted hosts of client registration policies.
+    pub hosts: Arc<dyn HostResolver>,
 }
 
 impl Default for OidcServices {
@@ -91,6 +95,7 @@ impl Default for OidcServices {
             ),
             senders: Arc::new(SmtpSenders::default()),
             webhook: None,
+            hosts: Arc::new(SystemHosts),
         }
     }
 }

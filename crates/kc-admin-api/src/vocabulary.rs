@@ -87,6 +87,7 @@ pub mod settings {
     pub const SECURITY_HEADERS: &str = "security-headers";
     pub const WEBAUTHN: &str = "webauthn";
     pub const OAUTH: &str = "oauth";
+    pub const CLIENT_REGISTRATION: &str = "client-registration";
 }
 
 /// Path parameters read by name; the others are fields of the path structs capturing them.
@@ -251,6 +252,11 @@ pub mod field {
     pub const ALGORITHMS: &str = "algorithms";
     pub const TIMEOUT: &str = "timeoutSeconds";
     pub const EXTRA_ORIGINS: &str = "extraOrigins";
+    pub const ANONYMOUS: &str = "anonymous";
+    pub const AUTHENTICATED: &str = "authenticated";
+    pub const HOSTS: &str = "hosts";
+    pub const LIMIT: &str = "limit";
+    pub const SCOPES: &str = "scopes";
 }
 
 /// What the admin API's OpenAPI document says of itself and its operations.

@@ -10,6 +10,7 @@ mod login;
 mod oauth;
 mod otp;
 mod password;
+mod registration;
 mod sessions;
 mod tokens;
 mod user_profile;
@@ -31,6 +32,9 @@ pub use self::login::{EmailUsage, LoginSettings};
 pub use self::oauth::{CibaDeliveryMode, CibaPolicy, DeviceGrantPolicy, OAuthPolicies, ParPolicy};
 pub use self::otp::{OtpAlgorithm, OtpDigits, OtpKind, OtpPolicy};
 pub use self::password::PasswordPolicy;
+pub use self::registration::{
+    AllowedScopes, HostCheck, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
+};
 pub use self::sessions::{
     ClientSessionLimits, OfflineSessionLimits, RememberMe, SessionLimits, SessionSettings,
 };
@@ -77,6 +81,9 @@ pub struct Realm {
     pub organizations_enabled: bool,
     pub subgroup_attributes: SubgroupAttributes,
     pub account: AccountSettings,
+    /// What dynamic client registration allows.
+    #[serde(default)]
+    pub client_registration: RegistrationPolicies,
 }
 
 impl Realm {
@@ -108,6 +115,7 @@ impl Realm {
             organizations_enabled: false,
             subgroup_attributes: SubgroupAttributes::default(),
             account: AccountSettings::default(),
+            client_registration: RegistrationPolicies::default(),
         }
     }
 

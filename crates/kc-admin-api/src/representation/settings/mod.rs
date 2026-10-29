@@ -12,6 +12,7 @@ mod login;
 mod oauth;
 mod otp;
 mod password;
+mod registration;
 mod sessions;
 mod tokens;
 mod user_profile;
@@ -45,6 +46,7 @@ pub use self::oauth::{
 };
 pub use self::otp::{OtpAlgorithmRepresentation, OtpKindRepresentation, OtpPolicyRepresentation};
 pub use self::password::PasswordPolicyRepresentation;
+pub use self::registration::{ClientRegistrationRepresentation, RegistrationPolicyRepresentation};
 pub use self::sessions::{
     ClientSessionLimitsRepresentation, OfflineSessionLimitsRepresentation,
     SessionLimitsRepresentation, SessionSettingsRepresentation,
