@@ -10,7 +10,7 @@ use kc_model::{
 use kc_storage::TenantTransaction;
 
 use super::response::ResponseTarget;
-use crate::error::OAuthResult;
+use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::grant::AuthorizationCode;
 use crate::scope::{GrantedScopes, ScopeRequest};
 use crate::vocabulary::note;
@@ -139,7 +139,10 @@ pub async fn complete(completion: Completion<'_>) -> OAuthResult<Completed> {
     let context = realm.context();
     let settings = &realm.sessions;
     let user_session = establish_session(&completion).await?;
-    let request = &session.request;
+    let request = session
+        .request
+        .oidc()
+        .ok_or_else(|| OAuthError::from(Reason::NotOpenIdConnect))?;
     let realm_scopes = tx.client_scopes().list(context).await?;
     let scopes = GrantedScopes::grant(
         client,

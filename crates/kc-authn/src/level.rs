@@ -361,14 +361,16 @@ mod tests {
             user_id: user,
             request: AuthorizationRequest {
                 prompt: prompt.iter().copied().collect::<BTreeSet<_>>(),
-                ..AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap())
+                ..AuthorizationRequest::openid_connect(
+                    Url::parse("https://app.example/cb").unwrap(),
+                )
             },
             ..AuthenticationSession::new(
                 AuthenticationSessionId::generate(),
                 TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
                 SecretHash::from_phc("$test$browser").unwrap(),
                 ClientId::generate(),
-                AuthorizationRequest::new(Url::parse("https://app.example/cb").unwrap()),
+                AuthorizationRequest::openid_connect(Url::parse("https://app.example/cb").unwrap()),
                 now,
                 now + TimeDelta::minutes(30),
             )

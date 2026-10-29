@@ -192,7 +192,7 @@ impl LoginService {
                 context,
                 binding,
                 client.id,
-                AuthorizationRequest::new(back),
+                AuthorizationRequest::openid_connect(back),
                 now,
                 browser.login_expiry(),
             )

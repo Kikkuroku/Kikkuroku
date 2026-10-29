@@ -8,7 +8,6 @@ use kc_authn::{ActionEvent, Form, OrganizationChoice as Choice, Page};
 use kc_core::Dispatch;
 use kc_model::vocabulary::separator;
 use kc_model::{AuthenticationSession, Client, EventKind, Organization, Prompt, User};
-use kc_oidc::authorize::ResponseTarget;
 use kc_oidc::delegation::DelegateRequest;
 use kc_oidc::organization::{OrganizationScope, OrganizationSelection, Resolution};
 use kc_oidc::vocabulary::note as client_note;
@@ -16,7 +15,7 @@ use kc_oidc::{GrantedScopes, OAuthErrorKind, Reason, ScopeRequest};
 
 use crate::consent;
 use crate::error::LoginResult;
-use crate::service::{Browser, Login, LoginService, responded, with_note};
+use crate::service::{Browser, Login, LoginService, refusal_of, with_note};
 use crate::vocabulary::{event_detail, note};
 
 /// The login a question is asked in.
@@ -132,10 +131,7 @@ fn without_note(session: AuthenticationSession, key: &str) -> AuthenticationSess
 
 /// The client's error response for `reason`.
 fn refusal(browser: Browser<'_>, session: &AuthenticationSession, reason: Reason) -> Login {
-    let target = ResponseTarget::of(&session.request);
-    Login::shown(responded(
-        target.error(&browser.responder(), &reason.into()),
-    ))
+    Login::shown(refusal_of(browser, &session.request, reason))
 }
 
 /// Ends the login with the client's error response for `reason`.
@@ -217,7 +213,7 @@ async fn granted(
     asking: Asking<'_>,
     session: &AuthenticationSession,
 ) -> LoginResult<(ScopeRequest, GrantedScopes)> {
-    let request = ScopeRequest::parse(session.request.scope.as_deref());
+    let request = ScopeRequest::parse(session.request.scope());
     let realm_scopes = asking
         .browser
         .tx
@@ -396,7 +392,7 @@ impl Question for Consent {
                 Reason::ConsentRequired,
             ))),
             None => {
-                let request = ScopeRequest::parse(session.request.scope.as_deref());
+                let request = ScopeRequest::parse(session.request.scope());
                 let page = consent::page(client, &missing, &request);
                 let session = with_note(session, note::CONSENT_PHASE);
                 Ok(Asked::ended(

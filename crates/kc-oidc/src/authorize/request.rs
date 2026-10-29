@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
-    Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
-    RequestedAction, ResponseMode, ResponseSigning,
+    Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcRequest, OidcSettings,
+    Prompt, ProtocolRequest, RequestedAction, ResponseMode, ResponseSigning,
 };
 use url::Url;
 
@@ -97,11 +97,16 @@ pub fn validate(
         .filter(|action| action.is_none() || !prompt.contains(&Prompt::None))
         .ok_or_else(|| fail(Reason::InvalidAction))?;
     Ok(AuthorizationRequest {
-        scope: scope.map(str::to_owned),
-        state,
-        nonce: params.get(param::NONCE).map(str::to_owned),
-        code_challenge,
-        response_mode,
+        protocol: ProtocolRequest::OpenIdConnect(OidcRequest {
+            scope: scope.map(str::to_owned),
+            state,
+            nonce: params.get(param::NONCE).map(str::to_owned),
+            code_challenge,
+            response_mode,
+            dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
+            response_jwt,
+            ..OidcRequest::new(redirect_uri)
+        }),
         prompt,
         max_age: params
             .get(param::MAX_AGE)
@@ -121,9 +126,7 @@ pub fn validate(
             .get(param::IDP_HINT)
             .and_then(|alias| Alias::parse(alias).ok()),
         action,
-        dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
-        response_jwt,
-        ..AuthorizationRequest::new(redirect_uri)
+        id_token_subject: None,
     })
 }
 
@@ -144,9 +147,12 @@ pub fn with_id_token_hint(
             id_token_subject: Some(hint.subject),
             ..request
         }),
-        _ => Err(AuthorizeError::Redirect {
-            target: Box::new(ResponseTarget::of(&request)),
-            error: Reason::InvalidIdTokenHint.into(),
+        _ => Err(match request.oidc() {
+            Some(oidc) => AuthorizeError::Redirect {
+                target: Box::new(ResponseTarget::of(oidc)),
+                error: Reason::InvalidIdTokenHint.into(),
+            },
+            None => AuthorizeError::Show(Reason::InvalidIdTokenHint.into()),
         }),
     }
 }
@@ -283,8 +289,9 @@ mod tests {
     #[test]
     fn the_only_registered_redirect_uri_is_the_default() {
         let request = validate(Some(&client()), Vec::new(), &params(&[])).unwrap();
-        assert_eq!(request.redirect_uri.as_str(), REDIRECT_URI);
-        assert_eq!(request.code_challenge.as_deref(), Some(CHALLENGE));
+        let oidc = request.oidc().unwrap();
+        assert_eq!(oidc.redirect_uri.as_str(), REDIRECT_URI);
+        assert_eq!(oidc.code_challenge.as_deref(), Some(CHALLENGE));
     }
 
     #[test]
@@ -363,8 +370,11 @@ mod tests {
         assert_eq!(request.prompt, [Prompt::Login, Prompt::Consent].into());
         assert_eq!(request.max_age, Some(Duration::from_secs(300)));
         assert_eq!(request.ui_locales.len(), 2);
-        assert_eq!(request.response_mode, ResponseMode::FormPost);
-        assert_eq!(request.state.as_deref(), Some("xyz"));
+        assert_eq!(
+            request.oidc().unwrap().response_mode,
+            ResponseMode::FormPost
+        );
+        assert_eq!(request.oidc().unwrap().state.as_deref(), Some("xyz"));
         assert_eq!(request.idp_hint, Some("corp".parse().unwrap()));
     }
 
@@ -412,12 +422,13 @@ mod tests {
                 &params(&[(param::RESPONSE_MODE, mode)]),
             )
             .unwrap();
-            assert_eq!(request.response_mode, delivered, "{mode}");
-            let signing = request.response_jwt.unwrap();
+            let oidc = request.oidc().unwrap();
+            assert_eq!(oidc.response_mode, delivered, "{mode}");
+            let signing = oidc.response_jwt.clone().unwrap();
             assert_eq!(signing.audience.as_str(), client().client_id.as_str());
             assert_eq!(signing.algorithm, None);
         }
         let plain = validate(Some(&client()), Vec::new(), &params(&[])).unwrap();
-        assert_eq!(plain.response_jwt, None);
+        assert_eq!(plain.oidc().unwrap().response_jwt, None);
     }
 }

@@ -9,9 +9,9 @@ use kc_model::realm::{
 use kc_model::vocabulary::client_profile;
 use kc_model::{
     AuthorizationRequest, BackchannelLogout, CertificateBinding, CertificateIdentity, Client,
-    ClientAuthentication, ClientCiba, ClientId, ClientSecret, GrantType, JwksSource, OidcSettings,
-    Realm, RealmId, RequestObjectRequirement, RequestedAcr, ResponseSigning, Role, RoleId,
-    SecretHash, StoredSecret, Tenant, TenantId, Timestamp, WebOrigin, WebOrigins,
+    ClientAuthentication, ClientCiba, ClientId, ClientSecret, GrantType, JwksSource, OidcRequest,
+    OidcSettings, Realm, RealmId, RequestObjectRequirement, RequestedAcr, ResponseSigning, Role,
+    RoleId, SecretHash, StoredSecret, Tenant, TenantId, Timestamp, WebOrigin, WebOrigins,
 };
 use kc_oidc::client_policy::{PolicyEvent, Setup, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
@@ -212,7 +212,7 @@ async fn requests_are_checked_where_policies_select_them() {
         ],
     );
     let client = f.client(SECURE_REDIRECT);
-    let request = AuthorizationRequest::new(Url::parse(SECURE_REDIRECT).unwrap());
+    let request = AuthorizationRequest::openid_connect(Url::parse(SECURE_REDIRECT).unwrap());
     assert_eq!(
         reason(
             f.enforce(PolicyEvent::Authorize {
@@ -224,10 +224,10 @@ async fn requests_are_checked_where_policies_select_them() {
         ),
         Reason::PolicyViolation(refusal::PKCE)
     );
-    let with_pkce = AuthorizationRequest {
+    let with_pkce = request.with_oidc(|oidc| OidcRequest {
         code_challenge: Some(CHALLENGE.to_owned()),
-        ..request
-    };
+        ..oidc
+    });
     assert_eq!(
         reason(
             f.enforce(PolicyEvent::Authorize {
@@ -539,7 +539,7 @@ async fn pushed_and_signed_responses_are_checked() {
         ],
     );
     let client = f.client(SECURE_REDIRECT);
-    let request = AuthorizationRequest::new(Url::parse(SECURE_REDIRECT).unwrap());
+    let request = AuthorizationRequest::openid_connect(Url::parse(SECURE_REDIRECT).unwrap());
     assert_eq!(
         reason(
             f.enforce(PolicyEvent::PushedRequest {
@@ -550,10 +550,10 @@ async fn pushed_and_signed_responses_are_checked() {
         ),
         Reason::PolicyViolation(refusal::PKCE)
     );
-    let unsigned = AuthorizationRequest {
+    let unsigned = request.with_oidc(|oidc| OidcRequest {
         code_challenge: Some(CHALLENGE.to_owned()),
-        ..request
-    };
+        ..oidc
+    });
     assert_eq!(
         reason(
             f.enforce(PolicyEvent::PushedRequest {
@@ -564,13 +564,13 @@ async fn pushed_and_signed_responses_are_checked() {
         ),
         Reason::PolicyViolation(refusal::SIGNED_RESPONSES)
     );
-    let signed = AuthorizationRequest {
+    let signed = unsigned.clone().with_oidc(|oidc| OidcRequest {
         response_jwt: Some(ResponseSigning {
             audience: client.client_id.clone(),
             algorithm: None,
         }),
-        ..unsigned
-    };
+        ..oidc
+    });
     assert!(
         f.enforce(PolicyEvent::Authorize {
             client: &client,
@@ -599,7 +599,7 @@ async fn acr_conditions_select_requests_asking_for_them() {
     let client = f.client(SECURE_REDIRECT);
     let asking = |acr: &str| AuthorizationRequest {
         acr: RequestedAcr::voluntary(vec![acr.parse().unwrap()]),
-        ..AuthorizationRequest::new(Url::parse(SECURE_REDIRECT).unwrap())
+        ..AuthorizationRequest::openid_connect(Url::parse(SECURE_REDIRECT).unwrap())
     };
     let authorize = |request| PolicyEvent::Authorize {
         client: &client,

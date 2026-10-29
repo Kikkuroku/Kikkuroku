@@ -1,8 +1,9 @@
 use chrono::Duration;
 use kc_model::{
     Assurance, AuthenticationLevel, AuthenticationMethod, AuthenticationSession,
-    AuthenticationSessionId, AuthorizationRequest, ClientId, FlowStepId, RequestedAcr,
-    RequestedLevel, SecretHash, StepStatus, UserId,
+    AuthenticationSessionId, AuthnContextComparison, AuthorizationRequest, ClientId, FlowStepId,
+    NameIdFormat, RequestedAcr, RequestedAuthnContext, RequestedLevel, SamlAuthnRequest,
+    SamlBinding, SecretHash, StepStatus, UserId,
 };
 use url::Url;
 
@@ -20,7 +21,7 @@ fn session(f: &Fixture, client: ClientId, ttl_minutes: i64) -> AuthenticationSes
         f.realm,
         browser_binding(),
         client,
-        AuthorizationRequest::new(Url::parse(REDIRECT_URI).unwrap()),
+        AuthorizationRequest::openid_connect(Url::parse(REDIRECT_URI).unwrap()),
         at(),
         at() + Duration::minutes(ttl_minutes),
     )
@@ -62,6 +63,30 @@ pub async fn authentication_sessions(store: &dyn Store) {
     assert_eq!(
         sessions.get(f.realm, created.id, now).await.unwrap(),
         Some(created.clone())
+    );
+    let saml = sessions
+        .create(AuthenticationSession {
+            request: AuthorizationRequest::from(SamlAuthnRequest {
+                id: "_request".to_owned(),
+                consumer: Url::parse(REDIRECT_URI).unwrap(),
+                binding: SamlBinding::HttpRedirect,
+                relay_state: Some(NOTE_VALUE.to_owned()),
+                name_id: NameIdFormat::Persistent,
+                force_authn: true,
+                is_passive: false,
+                login_hint: Some(NOTE.to_owned()),
+                requested_context: Some(RequestedAuthnContext {
+                    comparison: AuthnContextComparison::Minimum,
+                    class_refs: vec![parse("gold")],
+                }),
+            }),
+            ..session(&f, client.id, 30)
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        sessions.get(f.realm, saml.id, now).await.unwrap(),
+        Some(saml)
     );
 
     let step = FlowStepId::generate();

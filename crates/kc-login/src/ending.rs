@@ -94,7 +94,7 @@ impl Ending for ActionsOnly {
             .await?;
         Ok(Login::shown(Outcome::Info {
             message: Message::AccountUpdated,
-            link: Some(ready.session.request.redirect_uri),
+            link: Some(ready.session.request.return_url().clone()),
         }))
     }
 }

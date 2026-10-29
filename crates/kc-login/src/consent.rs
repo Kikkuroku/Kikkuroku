@@ -26,7 +26,7 @@ pub(crate) async fn missing(
     let granted = GrantedScopes::grant(
         client,
         realm_scopes,
-        &ScopeRequest::parse(session.request.scope.as_deref()),
+        &ScopeRequest::parse(session.request.scope()),
     )?;
     let shown = granted
         .scopes()

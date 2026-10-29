@@ -49,8 +49,8 @@ pub use authentication::{
     AuthenticationFlow, FlowKind, FlowStep, Requirement, StepAction, SubFlow,
 };
 pub use authentication_session::{
-    ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt,
-    RequestedAction, ResponseMode, ResponseSigning, StepStatus,
+    ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, OidcRequest, Prompt,
+    ProtocolRequest, RequestedAction, ResponseMode, ResponseSigning, StepStatus,
 };
 pub use certificate::X509Certificate;
 pub use client::{

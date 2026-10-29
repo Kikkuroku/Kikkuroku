@@ -167,7 +167,7 @@
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `OIDCResponseMode` `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` | the same `response_mode` values; `AuthorizationRequest::response_jwt` |
+| `OIDCResponseMode` `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` | the same `response_mode` values; `OidcRequest::response_jwt` |
 | client attribute `authorization.signed.response.alg` | `OidcSettings::authorization_response_algorithm` |
 | `authorization.encrypted.response.*` | not ported |
 
