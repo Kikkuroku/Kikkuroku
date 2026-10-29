@@ -20,7 +20,8 @@ use crate::representation::{
     IdpMappingRepresentation, MembershipTypeRepresentation, OidcRepresentation,
     OrganizationAdminRepresentation, ProtocolMapperRepresentation,
     ProviderAuthenticationRepresentation, ProviderConfigRepresentation, RealmRepresentation,
-    ScopeBindingRepresentation, ScopeParameterRepresentation, TenantRepresentation, yes,
+    SamlRepresentation, ScopeBindingRepresentation, ScopeParameterRepresentation,
+    TenantRepresentation, yes,
 };
 
 const UNSUPPORTED_VERSION: &str = "unsupported format version";
@@ -194,8 +195,12 @@ pub struct ClientDocument {
     pub enabled: bool,
     #[serde(default)]
     pub authentication: ClientAuthenticationDocument,
-    #[serde(default)]
-    pub oidc: OidcRepresentation,
+    /// OpenID Connect settings; unset for a SAML client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oidc: Option<OidcRepresentation>,
+    /// Makes the client a SAML 2.0 service provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saml: Option<SamlRepresentation>,
     #[serde(default)]
     pub root_url: Option<Url>,
     #[serde(default)]

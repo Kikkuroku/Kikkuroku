@@ -1236,3 +1236,37 @@ async fn keycloak_clients_choose_the_ciba_ping_mode() {
         endpointless.body
     );
 }
+
+const SAML_PROVIDER: &str = "https://sp.example/metadata";
+
+#[tokio::test]
+async fn saml_clients_are_shown_but_not_written_through_the_profile() {
+    let server = Server::new().await;
+    let refused = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({"clientId": SAML_PROVIDER, "protocol": "saml"})),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{NATIVE}/clients"),
+            Some(json!({
+                "clientId": SAML_PROVIDER,
+                "saml": {"assertionConsumers": {"post": "https://sp.example/acs"}},
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = created.body["id"].as_str().unwrap();
+    let read = server
+        .call(Method::GET, &format!("{KEYCLOAK}/clients/{id}"), None)
+        .await;
+    assert_eq!(read.body["protocol"], "saml");
+    assert_eq!(read.body["clientId"], SAML_PROVIDER);
+    assert!(read.body.get("attributes").is_none());
+}

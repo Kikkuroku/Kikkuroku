@@ -1,5 +1,45 @@
 # M19 — SAML 2.0
 
+## SAML clients
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| client `protocol: saml` with `saml*` attributes (`SamlClient`, `SamlConfigAttributes`) | `ClientProtocol::Saml(SamlSettings)`; admin API `saml` |
+| `saml_assertion_consumer_url_post` / `_redirect`, `saml_single_logout_service_url_post` / `_redirect` | `assertion_consumers` / `logout`: `SamlEndpoints { post, redirect }` |
+| `saml_name_id_format` + `saml_force_name_id_format` | `NameIdPolicy::{Requested { default }, Forced { format }}` with `NameIdFormat::{Unspecified, EmailAddress, Persistent, Transient}` |
+| `saml.server.signature` + `saml.assertion.signature` | `SignedParts::{Response, Assertions, ResponseAndAssertions}` |
+| `saml.signature.algorithm` | `signature_algorithm: Option<SignatureAlgorithm>` (the realm's when absent) |
+| `saml.client.signature` + `saml.signing.certificate` | `RequestSigning::{Optional, Required { certificates }}` |
+| `saml.encrypt` + `saml.encryption.certificate`, `.algorithm` | `AssertionEncryption::{Disabled, Enabled { certificate, method }}`, `AssertionCipher` (AES-GCM) |
+| `saml.force.post.binding` | `ResponseBinding::{Post, Requested}` |
+| `saml.authnstatement`, `saml.onetimeuse.condition` | `authn_statement`, `one_time_use` |
+| `saml_idp_initiated_sso_url_name`, `_relay_state` | `IdpInitiatedSso::{Disabled, Enabled { name, relay_state }}` |
+| `saml.assertion.lifespan` | `assertion_lifespan` |
+
+- The client's `client_id` is the service provider's entity ID, as in Keycloak.
+- **Validation:** a service provider needs at least one assertion consumer endpoint and
+  authenticates as no client (`ClientAuthentication::None`); Keycloak accepts providers
+  without endpoints and takes the ACS URL of requests against the valid redirect URIs.
+- **Signing:** something is always signed, the response by default; Keycloak lets both
+  switches be off. Requests need a signature only with `RequestSigning::Required`, which
+  carries the provider's certificates; Keycloak requires client signatures by default, with
+  the certificate a separate attribute.
+- **Certificates** are kept as the standard base64 of their DER (`X509Certificate`); the admin
+  API parses them on write (`saml.requests.certificates[i]`, `saml.encryption.certificate`,
+  which must hold an RSA key). Keycloak's private keys of service providers
+  (`saml.signing.private.key`, `saml.encryption.private.key`) are not kept: they are the
+  provider's own keys.
+- **Not ported:** the artifact binding (`saml.artifact.binding`, artifact resolution),
+  SOAP single logout and ECP (`saml.allow.ecp.flow`), canonicalization choice (always
+  exclusive), the `KeyInfo` key name transformer and `Extensions` with `KeyInfo`, and
+  metadata descriptor URLs (`saml.useMetadataDescriptorUrl`, SP metadata import comes with the
+  metadata endpoint).
+- **Storage:** the settings are part of the client's protocol column; documents (export and
+  import) carry `saml` in place of `oidc`.
+- The OpenID Connect endpoints refuse SAML clients, which have no OpenID Connect settings
+  (`oidc()` is none): the authorization endpoint as unknown clients, the token endpoint as
+  clients without the grant type.
+
 ## XML security (`kc-xmlsec`)
 
 | Keycloak | keycloak-rs |

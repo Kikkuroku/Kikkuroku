@@ -1,12 +1,16 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::scope::{EMAIL, PROFILE};
 use kc_model::{
-    Client, ClientAuthentication, ClientRegistration, ClientScopeId, ClientSecret, MapperContainer,
-    Mapping, ProtocolMapper, Realm, RegistrationAuth, Role, RoleId, ScopeBinding, ScopeParameter,
-    SecretHash, StoredSecret, TokenTarget, UserConsent, UserOrigin,
+    AssertionCipher, AssertionEncryption, Client, ClientAuthentication, ClientRegistration,
+    ClientScopeId, ClientSecret, IdpInitiatedSso, MapperContainer, Mapping, NameIdFormat,
+    NameIdPolicy, ProtocolMapper, Realm, RegistrationAuth, RequestSigning, Role, RoleId,
+    SamlEndpoints, SamlSettings, ScopeBinding, ScopeParameter, SecretHash, SignedParts,
+    StoredSecret, TokenTarget, UserConsent, UserOrigin, X509Certificate,
 };
+use url::Url;
 
 use super::{Fixture, assert_kind, at, parse};
 use crate::{ClientQuery, ErrorKind, Page, Store};
@@ -53,6 +57,41 @@ pub async fn clients(store: &dyn Store) {
             .await,
         ErrorKind::InvalidReference,
     );
+
+    let provider = clients
+        .create(
+            f.client("https://sp.example/metadata")
+                .with_saml(SamlSettings {
+                    logout: SamlEndpoints {
+                        post: None,
+                        redirect: Some(Url::parse("https://sp.example/slo").unwrap()),
+                    },
+                    name_id: NameIdPolicy::Forced {
+                        format: NameIdFormat::Persistent,
+                    },
+                    signed: SignedParts::ResponseAndAssertions,
+                    requests: RequestSigning::Required {
+                        certificates: vec![X509Certificate::new("MIIB")],
+                    },
+                    encryption: AssertionEncryption::Enabled {
+                        certificate: X509Certificate::new("MIIC"),
+                        method: AssertionCipher::Aes128Gcm,
+                    },
+                    idp_initiated: IdpInitiatedSso::Enabled {
+                        name: parse("portal"),
+                        relay_state: Some("/home".to_owned()),
+                    },
+                    assertion_lifespan: Some(Duration::from_secs(120)),
+                    ..SamlSettings::new(Url::parse("https://sp.example/acs").unwrap())
+                }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        clients.get(f.realm, provider.id).await.unwrap().as_ref(),
+        Some(&provider)
+    );
+    assert!(clients.delete(f.realm, provider.id).await.unwrap());
 
     let secret = StoredSecret {
         hash: SecretHash::from_phc("$sha256$c2VjcmV0").unwrap(),

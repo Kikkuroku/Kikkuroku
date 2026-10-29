@@ -191,8 +191,15 @@ pub(crate) mod client {
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "postLogoutRedirectUris";
     pub(crate) const ALSO_REDIRECT_URIS: &str = "also_redirect_uris";
     pub(crate) const LISTED: &str = "listed";
-    /// Keycloak's `protocol` of every client here.
+    /// Keycloak's `protocol` of OpenID Connect clients.
     pub(crate) const OPENID_CONNECT: &str = "openid-connect";
+    /// Keycloak's `protocol` of SAML clients.
+    pub(crate) const SAML_PROTOCOL: &str = "saml";
+    /// The native member of a SAML client's settings.
+    pub(crate) const SAML: &str = "saml";
+    /// Why clients of other protocols are refused.
+    pub(crate) const OPENID_CONNECT_ONLY: &str =
+        "the compatibility profile maps OpenID Connect clients only";
 }
 
 /// Members and filters of realms and admin events, native and Keycloak's.

@@ -741,6 +741,7 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
 - [ ] Model: `ClientProtocol::Saml` with typed settings (entity id, ACS/SLO endpoints per
       binding, name ID format, signing and encryption requirements, certificates); typed SAML
       mappers (user field/attribute, roles, groups, hardcoded, organization)
+      *(settings done: model, storage contract, admin API, documents; mappers open)*
 - [ ] IdP metadata endpoint; SP metadata import into client settings (admin API)
 - [ ] Web Browser SSO: AuthnRequest over HTTP-Redirect and HTTP-POST, signed responses and
       assertions, name ID formats (persistent pairwise, transient, e-mail, username),

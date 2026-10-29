@@ -161,6 +161,21 @@ pub mod role {
     pub const DEFAULT_ROLES_PREFIX: &str = "default-roles-";
 }
 
+/// SAML 2.0 identifiers (SAML 2.0 Bindings and Core).
+pub mod saml {
+    pub mod binding {
+        pub const HTTP_POST: &str = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST";
+        pub const HTTP_REDIRECT: &str = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect";
+    }
+
+    pub mod name_id {
+        pub const UNSPECIFIED: &str = "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified";
+        pub const EMAIL_ADDRESS: &str = "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress";
+        pub const PERSISTENT: &str = "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent";
+        pub const TRANSIENT: &str = "urn:oasis:names:tc:SAML:2.0:nameid-format:transient";
+    }
+}
+
 /// `grant_type` values (RFC 6749, RFC 8628, RFC 8693, OpenID CIBA).
 pub mod grant_type {
     pub const AUTHORIZATION_CODE: &str = "authorization_code";

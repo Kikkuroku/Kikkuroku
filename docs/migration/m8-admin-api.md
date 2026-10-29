@@ -437,6 +437,9 @@ is stated once per level instead of repeating every lower role at every level ab
   without a grace period, and is never returned. Keycloak reads and writes `secret` in plain. A client using the
   client credentials grant gets its service account (`service-account-<client_id>`)
   automatically; it stays when the grant is removed.
+- A client speaks OpenID Connect (`oidc`, the default) or SAML 2.0 (`saml`, M19); a body with
+  both is refused, and a read shows only the client's own. Keycloak names the protocol in
+  `protocol` and keeps either's settings in `attributes`.
 - New clients get the realm's default client scopes unless `clientScopes` is sent. Protocol
   mappers and scope mappings are sub-resources of clients and client scopes and are kept when
   those are updated.
