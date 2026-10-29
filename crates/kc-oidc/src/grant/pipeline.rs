@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use kc_core::effective_roles;
 use kc_model::{
     Client, ClientScope, ClientSession, ProtocolMapper, RefreshTokenState, Timestamp, User, UserId,
@@ -106,6 +108,8 @@ pub(super) struct SessionTokens<'a> {
     pub(super) refresh_scope: String,
     pub(super) acr: Option<&'a str>,
     pub(super) nonce: Option<&'a str>,
+    /// See [`Issuance::requested_audience`].
+    pub(super) requested_audience: Option<&'a BTreeSet<String>>,
 }
 
 impl SessionTokens<'_> {
@@ -128,6 +132,7 @@ impl SessionTokens<'_> {
             client_session: Some(&self.client_session),
             mappers: &mappers,
             registry: ctx.registry,
+            requested_audience: self.requested_audience,
         };
         let issuer = ctx.issuer;
         let access = issuer.access_token(&issuance)?;

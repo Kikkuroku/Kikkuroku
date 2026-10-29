@@ -464,6 +464,36 @@ async fn keycloak_clients_manage_roles_mappings_and_groups() {
     assert_eq!(names(&top.body), ["root"]);
 }
 
+const EXCHANGE: &str = "standard.token.exchange.enabled";
+const EXCHANGED_REFRESH: &str = "standard.token.exchange.enableRefreshRequestedTokenType";
+const SAME_SESSION: &str = "SAME_SESSION";
+
+#[tokio::test]
+async fn keycloak_clients_let_exchanges_issue_refresh_tokens() {
+    let server = Server::new().await;
+    let created = server
+        .call(
+            Method::POST,
+            &format!("{KEYCLOAK}/clients"),
+            Some(json!({
+                "clientId": "exchanger",
+                "publicClient": false,
+                "attributes": {EXCHANGE: "true", EXCHANGED_REFRESH: SAME_SESSION},
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let read = server
+        .call(
+            Method::GET,
+            &format!("{KEYCLOAK}/clients/{}", id_of(created.location)),
+            None,
+        )
+        .await;
+    assert_eq!(read.body["attributes"][EXCHANGE], "true");
+    assert_eq!(read.body["attributes"][EXCHANGED_REFRESH], SAME_SESSION);
+}
+
 #[tokio::test]
 async fn keycloak_clients_manage_clients_and_read_admin_events() {
     let server = Server::new().await;

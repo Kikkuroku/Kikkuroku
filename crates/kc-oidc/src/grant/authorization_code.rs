@@ -141,6 +141,7 @@ impl Grant for AuthorizationCodeGrant {
             scopes: &scopes,
             acr: code.acr.as_deref(),
             nonce: code.nonce.as_deref(),
+            requested_audience: None,
         }
         .issue(ctx)
         .await

@@ -177,6 +177,7 @@ pub(crate) mod client {
     pub(crate) const REDIRECT_URIS: &str = "redirectUris";
     pub(crate) const WEB_ORIGINS: &str = "webOrigins";
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "accessTokenLifespanSeconds";
+    pub(crate) const EXCHANGED_REFRESH_TOKENS: &str = "exchangedRefreshTokens";
     pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "postLogoutRedirectUris";
     pub(crate) const ALSO_REDIRECT_URIS: &str = "also_redirect_uris";
@@ -216,6 +217,12 @@ pub(crate) mod attribute {
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "access.token.lifespan";
     pub(crate) const DEVICE_GRANT: &str = "oauth2.device.authorization.grant.enabled";
     pub(crate) const TOKEN_EXCHANGE: &str = "standard.token.exchange.enabled";
+    /// Whether token exchange issues refresh tokens: `NO` or `SAME_SESSION`.
+    pub(crate) const EXCHANGED_REFRESH_TOKENS: &str =
+        "standard.token.exchange.enableRefreshRequestedTokenType";
+    /// Keycloak's values of `EXCHANGED_REFRESH_TOKENS` and the native ones.
+    pub(crate) const EXCHANGED_REFRESH_TOKEN_MODES: [(&str, &str); 2] =
+        [("NO", "disabled"), ("SAME_SESSION", "same_session")];
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "post.logout.redirect.uris";
     /// In `post.logout.redirect.uris`: the redirect URIs count too.
     pub(crate) const SAME_AS_REDIRECT_URIS: &str = "+";

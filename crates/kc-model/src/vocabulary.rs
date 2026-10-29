@@ -17,6 +17,10 @@ pub mod claim {
     pub const EVENTS: &str = "events";
     /// The party acting for the subject (RFC 8693 section 4.1).
     pub const ACTOR: &str = "act";
+    /// The party allowed to act for the subject (RFC 8693 section 4.4).
+    pub const MAY_ACT: &str = "may_act";
+    /// Client roles by client id.
+    pub const RESOURCE_ACCESS: &str = "resource_access";
     pub const SCOPE: &str = "scope";
     pub const NONCE: &str = "nonce";
     pub const ACCESS_TOKEN_HASH: &str = "at_hash";

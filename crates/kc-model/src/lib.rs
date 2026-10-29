@@ -50,12 +50,12 @@ pub use authentication_session::{
     ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt,
     RequestedAction, ResponseMode, StepStatus,
 };
-pub use client::ImpersonationExchange;
 pub use client::{
     AccessTokenFormat, AccessTokenProfile, BackchannelLogout, Client, ClientAuthentication,
     ClientProtocol, ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings,
     PostLogoutRedirects, StoredSecret, WebOrigins,
 };
+pub use client::{ExchangedRefreshTokens, ImpersonationExchange};
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
 pub use component::Component;

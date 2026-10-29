@@ -102,6 +102,7 @@ impl Grant for RefreshTokenGrant {
             refresh_scope: token.scope,
             acr: acr.as_deref(),
             nonce: None,
+            requested_audience: token.requested_audience.as_ref(),
         }
         .issue(ctx)
         .await

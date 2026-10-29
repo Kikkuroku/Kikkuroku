@@ -643,6 +643,207 @@ async fn token_exchange_issues_a_token_to_a_client_in_the_subject_tokens_audienc
     );
 }
 
+const ORDERS: &str = "orders";
+const BILLING: &str = "billing";
+const NOBODY: &str = "nobody";
+const ORDERS_AUDIENCE: &str = "orders audience";
+const BACKEND_AUDIENCE: &str = "backend audience";
+
+#[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one exchanging client, then every requested token type"
+)]
+async fn exchanges_keep_to_available_audiences_and_issue_the_requested_token_type() {
+    use kc_model::{
+        Audience, AudienceClaim, ExchangedRefreshTokens, MapperContainer, Mapping, ProtocolMapper,
+        TokenTarget,
+    };
+    use kc_oidc::vocabulary::{NOT_APPLICABLE, exchanged_token_type};
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (orders, _) = f
+        .create(async |tx| {
+            let orders = tx
+                .clients()
+                .create(f.client(ORDERS, [GrantType::ClientCredentials]))
+                .await
+                .unwrap();
+            let billing = tx
+                .clients()
+                .create(f.client(BILLING, [GrantType::ClientCredentials]))
+                .await
+                .unwrap();
+            (orders, billing)
+        })
+        .await;
+    let audience_of = |client: &Client| {
+        ProtocolMapper::new(
+            Mapping::Audience(AudienceClaim {
+                audience: Audience::Client(client.id),
+            }),
+            [TokenTarget::AccessToken],
+        )
+    };
+    let (backend, _) = backend(&f, now).await;
+    let exchanging = |refresh: ExchangedRefreshTokens| Client {
+        protocol: kc_model::ClientProtocol::OpenIdConnect(OidcSettings {
+            grant_types: [GrantType::TokenExchange, GrantType::RefreshToken].into(),
+            exchanged_refresh_tokens: refresh,
+            ..backend.oidc().unwrap().clone()
+        }),
+        ..backend
+            .clone()
+            .with_mapper(ORDERS_AUDIENCE.parse().unwrap(), audience_of(&orders))
+    };
+    let backend = f
+        .create(async |tx| {
+            tx.clients()
+                .update(exchanging(ExchangedRefreshTokens::Disabled))
+                .await
+                .unwrap()
+        })
+        .await;
+    let login = login(&f, now, &[]).await;
+    let spa = f
+        .create(async |tx| {
+            tx.clients()
+                .update(
+                    login
+                        .client
+                        .clone()
+                        .with_mapper(BACKEND_AUDIENCE.parse().unwrap(), audience_of(&backend)),
+                )
+                .await
+                .unwrap()
+        })
+        .await;
+    let login = Login {
+        client: spa,
+        ..login
+    };
+    let code = issue_code(&f, &login, now).await;
+    let subject = f
+        .token(&login.client, &code_params(&code, VERIFIER), now)
+        .await
+        .unwrap()
+        .access_token;
+    let base = [
+        (param::GRANT_TYPE, GrantType::TokenExchange.as_str()),
+        (param::SUBJECT_TOKEN, subject.as_str()),
+        (
+            param::SUBJECT_TOKEN_TYPE,
+            exchanged_token_type::ACCESS_TOKEN,
+        ),
+    ];
+    let with = |extra: &[(&'static str, &'static str)]| -> Vec<(&str, &str)> {
+        base.iter().copied().chain(extra.iter().copied()).collect()
+    };
+    let audiences = |token: &str, keys: &KeyRing| {
+        let token: AccessToken = verify(token, keys).unwrap();
+        token.aud
+    };
+    let keys = f.keys().await;
+
+    let kept = f
+        .token(&backend, &with(&[(param::AUDIENCE, ORDERS)]), now)
+        .await
+        .unwrap();
+    assert_eq!(
+        audiences(&kept.access_token, &keys),
+        BTreeSet::from([ORDERS.to_owned()])
+    );
+    assert_eq!(
+        reason(
+            f.token(
+                &backend,
+                &with(&[(param::AUDIENCE, ORDERS), (param::AUDIENCE, BILLING)]),
+                now
+            )
+            .await
+        ),
+        Reason::AudienceNotAvailable(vec![BILLING.to_owned()]),
+        "the backend's tokens are not for billing"
+    );
+    assert_eq!(
+        reason(
+            f.token(&backend, &with(&[(param::AUDIENCE, NOBODY)]), now)
+                .await
+        ),
+        Reason::InvalidAudience
+    );
+
+    let refresh_type = (
+        param::REQUESTED_TOKEN_TYPE,
+        exchanged_token_type::REFRESH_TOKEN,
+    );
+    assert_eq!(
+        reason(f.token(&backend, &with(&[refresh_type]), now).await),
+        Reason::UnsupportedTokenType,
+        "refresh tokens need the client's consent"
+    );
+    let backend = f
+        .create(async |tx| {
+            tx.clients()
+                .update(exchanging(ExchangedRefreshTokens::SameSession))
+                .await
+                .unwrap()
+        })
+        .await;
+    let refreshable = f
+        .token(
+            &backend,
+            &with(&[refresh_type, (param::AUDIENCE, ORDERS)]),
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        refreshable.issued_token_type,
+        Some(exchanged_token_type::REFRESH_TOKEN)
+    );
+    let refreshed = f
+        .refresh(&backend, &refreshable.refresh_token.unwrap(), now)
+        .await
+        .unwrap();
+    assert_eq!(
+        audiences(&refreshed.access_token, &keys),
+        BTreeSet::from([ORDERS.to_owned()]),
+        "refreshed tokens keep to the requested audience"
+    );
+
+    let id = f
+        .token(
+            &backend,
+            &with(&[(param::REQUESTED_TOKEN_TYPE, exchanged_token_type::ID_TOKEN)]),
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(id.token_type, NOT_APPLICABLE);
+    assert_eq!(id.issued_token_type, Some(exchanged_token_type::ID_TOKEN));
+    let id_token: IdToken = verify(&id.access_token, &keys).unwrap();
+    assert_eq!(id_token.sub, login.user.id);
+
+    let asking = f
+        .create(async |tx| {
+            tx.clients()
+                .update(Client {
+                    consent_required: true,
+                    ..backend.clone()
+                })
+                .await
+                .unwrap()
+        })
+        .await;
+    assert_eq!(
+        reason(f.token(&asking, &with(&[]), now).await),
+        Reason::ExchangeConsentMissing,
+        "clients asking for consent need it for exchanged scopes too"
+    );
+}
+
 #[tokio::test]
 async fn devices_poll_until_the_user_approves() {
     use kc_oidc::grant::{authorize_device, decide_device, pending_device};
@@ -831,6 +1032,19 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
     let impersonation_session = token.sid.unwrap();
     assert_ne!(impersonation_session, login.session.id);
     assert!(f.active(&impersonated.access_token, now).await);
+    let chained = [
+        (param::GRANT_TYPE, GrantType::TokenExchange.as_str()),
+        (param::SUBJECT_TOKEN, impersonated.access_token.as_str()),
+        (
+            param::SUBJECT_TOKEN_TYPE,
+            exchanged_token_type::ACCESS_TOKEN,
+        ),
+    ];
+    assert_eq!(
+        reason(f.token(&backend, &chained, now).await),
+        Reason::DelegatedSubjectToken,
+        "tokens of an impersonation are not exchanged again"
+    );
 
     let stopped = exchange(&backend, &login.user.id.to_string())
         .await

@@ -7,18 +7,56 @@
 | Standard token exchange (v2, 26.2+) | `TokenExchangeGrant` in the `TokenEndpoint` registry |
 | Legacy token exchange (v1, fine-grained permissions) | not ported |
 
-- Only internal exchange: the subject token is an access token of the same realm
-  (`subject_token_type=urn:ietf:params:oauth:token-type:access_token`); the result is an
-  access token (`issued_token_type` in the response). Refresh tokens and ID tokens are not
-  issued by exchange yet.
-- The requesting client must be confidential, have the token exchange grant, and be in the
-  subject token's `aud` — as in Keycloak's standard token exchange.
-- `audience` names one enabled client of the realm and is added to the new token's `aud`;
-  unknown or disabled clients answer `invalid_target`. Repeated `audience` parameters are
-  refused like every repeated parameter.
-- Scopes are the requesting client's default scopes plus requested optional ones; a scope the
+- **Subject token:** only internal exchange. The subject token is an access token of the same
+  realm (`subject_token_type=urn:ietf:params:oauth:token-type:access_token`).
+- **Requesting client:** it must be confidential, have the token exchange grant, and be in the
+  subject token's `aud`, as in Keycloak's standard token exchange.
+- **Delegated subject tokens:** subject tokens carrying `act` (impersonation) or `may_act`
+  answer `invalid_request` (`DelegatedSubjectToken`), as Keycloak's standard exchange does.
+  Delegation with `actor_token` is a separate item.
+
+### Requested token type
+
+| `requested_token_type` | Response |
+|------------------------|----------|
+| absent or `…:access_token` | an access token |
+| `…:refresh_token` | access, refresh and (with `openid`) ID tokens bound to the client's session in the subject token's session |
+| `…:id_token` | the ID token in `access_token`, `token_type: N_A` (RFC 8693 section 2.2.1), no refresh token |
+| anything else | `invalid_request` (unsupported token type) |
+
+- **Refresh tokens** need the client setting `exchanged_refresh_tokens: same_session` (Keycloak:
+  `standard.token.exchange.enableRefreshRequestedTokenType=SAME_SESSION`) and the refresh token
+  grant. Otherwise they are refused as unsupported.
+- **Their session:** the subject token's session has to be an online one, and `offline_access`
+  cannot be exchanged.
+- **The client's session:** it is created in that session, or takes the exchange's scopes
+  when it exists.
+- **`issued_token_type`** names the requested type, as in Keycloak.
+
+### Audience
+
+- **Repetition:** `audience` may be repeated (RFC 8693 section 2.1). It is the only repeatable
+  parameter.
+- **Each value** names an enabled client of the realm; unknown or disabled clients answer
+  `invalid_target`.
+- **Available audiences only:** a requested audience has to be one the client's access token
+  would have anyway, from its mappers and scopes. Others answer `invalid_target`, "requested
+  audience not available: …" (`AudienceNotAvailable`; Keycloak answers `invalid_request`).
+  Before, any enabled client could be added.
+- **Restriction:** the token keeps only the requested audiences, and `resource_access` only
+  their entries, as in Keycloak's `restrictRequestedAudience`. Refresh tokens remember the
+  requested audiences (`requested_audience`), and refreshed access tokens keep to them.
+- **Not ported:** Keycloak also drops client scopes whose role mappings only concern clients
+  outside the requested audiences.
+
+### Scopes and consent
+
+- **Scopes:** the requesting client's default scopes plus requested optional ones. A scope the
   subject token does not carry is `invalid_scope` (narrowing only).
-- The new token keeps the user session (`sid`) and never outlives it.
+- **Consent:** a client that asks for consent needs the user's consent to every exchanged
+  scope shown on consent screens. Otherwise the exchange answers `invalid_scope`, as Keycloak's
+  `validateConsents` does.
+- **Session:** access tokens keep the user session (`sid`) and never outlive it.
 
 ## Device authorization grant (RFC 8628)
 
@@ -57,7 +95,7 @@ Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token e
   impersonation.
 - A new impersonation ends the actor's previous one (`UserSession::impersonating`), and requesting
   oneself ends it and returns a token of the actor's own session.
-- Only an access token is issued (no refresh token), as for every exchange.
+- Only an access token is issued: impersonation refuses other requested token types.
 - Tokens of an impersonation session are only valid while the actor's session exists and still
   names it (`impersonating`), so the actor's logout, a new impersonation or its end invalidate
   them at once, on every endpoint that checks tokens (userinfo, introspection, exchange, admin

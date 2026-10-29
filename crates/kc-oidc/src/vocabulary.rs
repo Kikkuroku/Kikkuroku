@@ -81,6 +81,8 @@ pub const JWT_BEARER_ASSERTION: &str = "urn:ietf:params:oauth:client-assertion-t
 /// Token type identifiers of token exchange (RFC 8693 section 3).
 pub mod exchanged_token_type {
     pub const ACCESS_TOKEN: &str = "urn:ietf:params:oauth:token-type:access_token";
+    pub const REFRESH_TOKEN: &str = "urn:ietf:params:oauth:token-type:refresh_token";
+    pub const ID_TOKEN: &str = "urn:ietf:params:oauth:token-type:id_token";
 }
 
 pub mod token_type_hint {
@@ -106,6 +108,8 @@ pub mod metadata {
 
 /// `token_type` of issued access tokens.
 pub const BEARER: &str = "Bearer";
+/// `token_type` of exchanged tokens that are not access tokens (RFC 8693 section 2.2.1).
+pub const NOT_APPLICABLE: &str = "N_A";
 
 /// `typ` headers that tell the issued JWTs apart (RFC 8725 section 3.11).
 pub mod token_type {
