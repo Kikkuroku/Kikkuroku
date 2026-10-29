@@ -1,4 +1,5 @@
 use kc_core::user_profile::ValidatorRegistry;
+use kc_federation::Federations;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -64,6 +65,7 @@ pub struct AdminState {
     invitations: Arc<dyn InvitationDelivery>,
     user_mails: Arc<dyn UserMailDelivery>,
     validators: ValidatorRegistry,
+    federations: Federations,
 }
 
 impl AdminState {
@@ -83,7 +85,21 @@ impl AdminState {
             invitations: Arc::new(NoDelivery),
             user_mails: Arc::new(NoUserMail),
             validators: ValidatorRegistry::new(),
+            federations: Federations::default(),
         }
+    }
+
+    /// Checks the realms' user federation providers through `federations`.
+    #[must_use]
+    pub fn with_federations(self, federations: Federations) -> Self {
+        Self {
+            federations,
+            ..self
+        }
+    }
+
+    pub(crate) fn federations(&self) -> &Federations {
+        &self.federations
     }
 
     /// Validates user profiles with `validators`, custom ones included.

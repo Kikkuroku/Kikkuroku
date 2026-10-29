@@ -30,6 +30,7 @@ mod session;
 pub mod settings;
 mod tenant;
 mod user;
+mod user_federation;
 mod user_mail;
 mod user_query;
 
@@ -111,6 +112,11 @@ pub use self::user::{
     AttributeAccessRepresentation, AttributeMetadataRepresentation, Count, PasswordCheck,
     PasswordHashImport, PasswordReset, PasswordVerdict, ProfileMetadataRepresentation,
     UserOriginRepresentation, UserRepresentation, profile_error,
+};
+pub use self::user_federation::{
+    LdapBindRepresentation, LdapConnectionRepresentation, LdapMapperRepresentation,
+    LdapMappingRepresentation, LdapUsersRepresentation, MapperReference,
+    MembershipTargetRepresentation, NameRuleRepresentation, UserFederationRepresentation,
 };
 pub use self::user_mail::{EmailTest, ExecuteActionsEmail, VerificationEmail};
 pub use self::user_query::{

@@ -222,3 +222,29 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 - **Not ported:** creating groups or roles from the directory, nested groups (Keycloak's
   `LOAD_GROUPS_BY_MEMBER_ATTRIBUTE_RECURSIVELY`), loading memberships from group entries
   (`member`, `memberUid`) and writing memberships back.
+
+## Admin API
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `GET/POST /components?type=org.keycloak.storage.UserStorageProvider` with string config lists | `GET/POST /user-federation`: typed `UserFederationRepresentation` (`connection`, `users`, `editMode`, `vendor`, `trustEmail`, `adminRoles`) |
+| `GET/PUT/DELETE /components/{id}` | `GET/PUT/DELETE /user-federation/{federationProvider}`, versioned (`ETag`/`If-Match`); deleting removes the mappers and the users imported from the provider |
+| `GET /components?parent={id}&type=…LDAPStorageMapper`, `POST /components` | `GET/POST /user-federation/{federationProvider}/mappers`: `LdapMapperRepresentation` with a typed `mapper` (`attribute`, `full_name`, `hardcoded_attribute`, `hardcoded_role`, `hardcoded_group`, `membership`, `account_control`, `custom` for extensions' kinds) |
+| `GET/PUT/DELETE /components/{id}` (mappers) | `GET/PUT/DELETE /user-federation/{federationProvider}/mappers/{federationMapper}` |
+| `POST /testLDAPConnection` (`testConnection`, `testAuthentication`) with unsaved settings | `POST /user-federation/{federationProvider}/checks` on the saved provider: connects and binds as the realm; `{"outcome": "reachable" \| "unavailable" \| "misconfigured" \| "refused", "message"?}` |
+
+- **Permissions:** `view-realm` reads, `manage-realm` writes and checks, as in Keycloak. Writes to
+  a provider whose `adminRoles` is (or becomes) `allowed`, and to its mappers, take a realm
+  admin, since they decide who gets admin roles. Hardcoded role and group mappers need roles and
+  groups the acting admin may hand out, as identity provider mappers do.
+- **Secrets:** the bind password is write-only; an update without one keeps the stored password
+  while the bind name stays the same, and needs a new one when the name changes.
+- **Defaults:** a new provider gets the default mappers of its vendor (see Mappers).
+- **Validation:** field errors at `name`, `users.objectClasses`, `connection` (no URL, StartTLS
+  with `ldaps://`), `connection.bind.password`, `mapper` (a mapper setting the username, empty
+  rules or translations) and `mapper.role` / `mapper.group` (unknown); patterns that do not
+  compile and zero timeouts are refused with the body.
+- **Events:** admin events record providers and mappers as `COMPONENT` resources under
+  `user-federation/{id}` and `user-federation/{id}/mappers/{id}`.
+- **Not yet:** checks of unsaved settings and of a user's credentials, sync triggers, and
+  removing or unlinking imported users.

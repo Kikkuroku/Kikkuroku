@@ -1,0 +1,344 @@
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use kc_federation::Federations;
+use kc_federation::testkit::FakeFederation;
+use kc_model::vocabulary::{component, management};
+use kc_model::{FederationLink, LdapBind, RoleId, User, UserId, UserOrigin};
+use serde_json::{Value, json};
+
+use crate::common::{Harness, REALM, TENANT, admin_path};
+
+const FEDERATION: &str = "/user-federation";
+const UNREACHABLE: &str = "unreachable";
+
+fn provider(name: &str, vendor: &str) -> Value {
+    json!({
+        "name": name,
+        "vendor": vendor,
+        "connection": {
+            "urls": ["ldaps://directory.example"],
+            "bind": {"type": "simple", "name": r"EXAMPLE\realm", "password": "bind-secret"},
+        },
+        "users": {
+            "dn": "ou=people,dc=example,dc=org",
+            "objectClasses": ["inetOrgPerson"],
+            "usernameAttribute": "uid",
+            "rdnAttribute": "uid",
+            "uuidAttribute": "entryUUID",
+        },
+    })
+}
+
+async fn harness() -> Harness {
+    Harness::configured(|state| {
+        state.with_federations(Federations::default().with(
+            component::LDAP,
+            Arc::new(FakeFederation::default().unavailable(UNREACHABLE)),
+        ))
+    })
+    .await
+}
+
+fn path(rest: &str) -> String {
+    admin_path(&[FEDERATION, rest].concat())
+}
+
+/// The stored LDAP settings of the provider `id`.
+async fn stored_bind(harness: &Harness, id: &str) -> LdapBind {
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    tx.components()
+        .get(realm.context(), id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+        .config
+        .ldap_federation()
+        .unwrap()
+        .connection
+        .bind
+        .clone()
+}
+
+fn mapper_names(mappers: &Value) -> Vec<&str> {
+    mappers
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|mapper| mapper["name"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn providers_are_created_with_default_mappers_and_keep_their_password() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "active_directory"))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(created.body["connection"]["bind"]["name"], r"EXAMPLE\realm");
+    assert_eq!(created.body["connection"]["bind"].get("password"), None);
+    assert_eq!(created.body["users"]["scope"], "subtree");
+    assert_eq!(created.body["connection"]["connectTimeoutSeconds"], 10);
+
+    let mappers = harness.get(&path(&format!("/{id}/mappers")), &admin).await;
+    assert_eq!(
+        mapper_names(&mappers.body),
+        ["account controls", "email", "first name", "last name"]
+    );
+    let listed = harness.get(&path(""), &admin).await;
+    assert_eq!(listed.body.as_array().unwrap().len(), 1);
+
+    let read = harness.get(&path(&format!("/{id}")), &admin).await;
+    let etag = read.etag().unwrap().to_owned();
+    let mut body = read.body.clone();
+    body["name"] = json!("corporate");
+    body["priority"] = json!(5);
+    let updated = harness
+        .put_if(&path(&format!("/{id}")), &admin, body.clone(), &etag)
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body["priority"], 5);
+    assert!(
+        matches!(stored_bind(&harness, &id).await, LdapBind::Simple { password, .. } if password.expose() == "bind-secret"),
+        "a bind without a password keeps the stored one"
+    );
+
+    let mut renamed_bind = body.clone();
+    renamed_bind["connection"]["bind"]["name"] = json!("cn=other,dc=example,dc=org");
+    let refused = harness
+        .put(&path(&format!("/{id}")), &admin, renamed_bind)
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), ["connection.bind.password"]);
+}
+
+#[tokio::test]
+async fn unusable_settings_are_refused_at_their_place() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let mut empty = provider(" ", "other");
+    empty["users"]["objectClasses"] = json!([]);
+    let refused = harness.post(&path(""), &admin, empty).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), ["name", "users.objectClasses"]);
+
+    let mut start_tls = provider("corp", "other");
+    start_tls["connection"]["transport"] = json!("start_tls");
+    let refused = harness.post(&path(""), &admin, start_tls).await;
+    assert_eq!(refused.fields(), ["connection"]);
+
+    let mut no_password = provider("corp", "other");
+    no_password["connection"]["bind"] = json!({"type": "simple", "name": "cn=realm,dc=example"});
+    let refused = harness.post(&path(""), &admin, no_password).await;
+    assert_eq!(refused.fields(), ["connection.bind.password"]);
+}
+
+#[tokio::test]
+async fn only_realm_admins_let_providers_grant_admin_roles() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let manager = harness
+        .token(TENANT, REALM, &[management::role::MANAGE_REALM])
+        .await;
+    let mut allowing = provider("corp", "other");
+    allowing["adminRoles"] = json!("allowed");
+    let refused = harness.post(&path(""), &manager, allowing.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+
+    let created = harness.post(&path(""), &admin, allowing).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let id = created.body["id"].as_str().unwrap();
+    let mapper = json!({
+        "name": "locale",
+        "mapper": {"type": "hardcoded_attribute", "attribute": "locale", "value": "pl"},
+    });
+    let refused = harness
+        .post(&path(&format!("/{id}/mappers")), &manager, mapper.clone())
+        .await;
+    assert_eq!(
+        refused.status,
+        StatusCode::FORBIDDEN,
+        "the mappers of a provider granting admin roles are the realm admins'"
+    );
+    let added = harness
+        .post(&path(&format!("/{id}/mappers")), &admin, mapper)
+        .await;
+    assert_eq!(added.status, StatusCode::CREATED, "{}", added.body);
+}
+
+#[tokio::test]
+async fn mappers_are_typed_and_checked() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "other"))
+        .await;
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let mappers = path(&format!("/{id}/mappers"));
+
+    let unknown_role = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": "role", "mapper": {"type": "hardcoded_role", "role": RoleId::generate()}}),
+        )
+        .await;
+    assert_eq!(
+        unknown_role.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        unknown_role.body
+    );
+    assert_eq!(unknown_role.fields(), ["mapper.role"]);
+
+    let username = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": "username", "mapper": {"type": "attribute", "attribute": "username", "ldapAttribute": "cn"}}),
+        )
+        .await;
+    assert_eq!(username.fields(), ["mapper"]);
+
+    let membership = json!({
+        "name": "roles",
+        "mapper": {
+            "type": "membership",
+            "membershipAttribute": "memberOf",
+            "nameAttribute": "cn",
+            "rules": [
+                {"match": "exact", "name": "APP_keyusers_GS", "target": "KeyUser"},
+                {"match": "pattern", "pattern": "APP_(.+)_GS", "template": "$1"},
+            ],
+            "target": {"type": "client_role", "client": "app"},
+            "selection": "all",
+        },
+    });
+    let added = harness.post(&mappers, &admin, membership.clone()).await;
+    assert_eq!(added.status, StatusCode::CREATED, "{}", added.body);
+    let mapper_id = added.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(added.body["mapper"], membership["mapper"]);
+
+    let mut broken = membership.clone();
+    broken["mapper"]["rules"][1]["pattern"] = json!("APP_(.+_GS");
+    let refused = harness.post(&mappers, &admin, broken).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+
+    let custom = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": "extension", "mapper": {"type": "custom", "provider": "shouting-name", "config": {"case": ["upper"]}}}),
+        )
+        .await;
+    assert_eq!(custom.status, StatusCode::CREATED, "{}", custom.body);
+    assert_eq!(custom.body["mapper"]["provider"], "shouting-name");
+
+    let mapper = path(&format!("/{id}/mappers/{mapper_id}"));
+    let read = harness.get(&mapper, &admin).await;
+    let mut changed = read.body.clone();
+    changed["mapper"]["selection"] = json!("first");
+    let updated = harness
+        .put_if(&mapper, &admin, changed, read.etag().unwrap())
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body["mapper"]["selection"], "first");
+    assert_eq!(
+        harness.delete(&mapper, &admin).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.get(&mapper, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn checks_tell_whether_providers_are_reachable() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let check = |name: &'static str| {
+        let (harness, admin) = (&harness, &admin);
+        async move {
+            let created = harness
+                .post(&path(""), admin, provider(name, "other"))
+                .await;
+            let id = created.body["id"].as_str().unwrap().to_owned();
+            harness
+                .post(&path(&format!("/{id}/checks")), admin, json!({}))
+                .await
+        }
+    };
+    let reachable = check("corp").await;
+    assert_eq!(reachable.status, StatusCode::OK, "{}", reachable.body);
+    assert_eq!(reachable.body, json!({"outcome": "reachable"}));
+    let unreachable = check(UNREACHABLE).await;
+    assert_eq!(unreachable.body["outcome"], "unavailable");
+    assert!(unreachable.body["message"].is_string());
+
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_REALM])
+        .await;
+    let listed = harness.get(&path(""), &viewer).await;
+    assert_eq!(listed.status, StatusCode::OK);
+    let refused = harness
+        .post(&path(""), &viewer, provider("other", "other"))
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn providers_take_their_mappers_and_users_with_them() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "other"))
+        .await;
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let mappers = path(&format!("/{id}/mappers"));
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let imported = tx
+        .users()
+        .create(
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                "jane".parse().unwrap(),
+                chrono::Utc::now(),
+            )
+            .with_origin(UserOrigin::Federated(FederationLink {
+                provider: id.parse().unwrap(),
+                external_id: "jane".to_owned(),
+            })),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        harness
+            .delete(&path(&format!("/{id}")), &admin)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        harness.get(&mappers, &admin).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    assert!(
+        tx.users()
+            .get(realm.context(), imported.id)
+            .await
+            .unwrap()
+            .is_none(),
+        "the users imported from the provider go with it"
+    );
+}

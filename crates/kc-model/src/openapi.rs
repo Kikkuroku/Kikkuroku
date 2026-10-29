@@ -2,7 +2,10 @@
 
 use crate::realm::FiniteF64;
 use crate::secret::MIN_PROVIDED_SECRET_CHARS;
-use crate::{ClaimPath, ProvidedSecret, SecretHash, UsernameTemplate, WebOrigin};
+use crate::{
+    ClaimPath, LdapAttribute, LdapBindName, LdapDn, LdapUrl, NamePattern, ProvidedSecret,
+    SecretHash, UsernameTemplate, WebOrigin,
+};
 
 macro_rules! schema_as {
     ($($name:ty => $schema:tt;)*) => {$(
@@ -35,4 +38,15 @@ schema_as! {
         "description": "text with `${ALIAS}` and `${CLAIM.path}`, each optionally followed by `| lowercase`, `| uppercase` or `| localpart`"
     };
     WebOrigin => { "type": "string", "format": "uri" };
+    LdapUrl => { "type": "string", "description": "ldap://host[:port] or ldaps://host[:port]" };
+    LdapDn => { "type": "string", "description": "a distinguished name (RFC 4514)" };
+    LdapBindName => {
+        "type": "string",
+        "description": "a distinguished name, or an Active Directory account as DOMAIN\\user or user@domain"
+    };
+    LdapAttribute => { "type": "string", "description": "an attribute descriptor or numeric OID" };
+    NamePattern => {
+        "type": "string",
+        "description": "a regular expression (the regex crate's syntax) matched against whole names"
+    };
 }

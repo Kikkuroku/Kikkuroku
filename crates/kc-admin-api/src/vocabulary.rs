@@ -67,6 +67,23 @@ pub mod segment {
     pub const IDENTITY_PROVIDERS: &str = "identity-providers";
     pub const MAPPERS: &str = "mappers";
     pub const FEDERATED_IDENTITIES: &str = "federated-identities";
+    pub const USER_FEDERATION: &str = "user-federation";
+    /// Below a federation provider: checks that the provider can be reached.
+    pub const CHECKS: &str = "checks";
+}
+
+/// JSON members of user federation providers and their mappers named in field errors.
+pub mod federation {
+    pub const NAME: &str = "name";
+    pub const CONNECTION: &str = "connection";
+    pub const BIND: &str = "bind";
+    pub const PASSWORD: &str = "password";
+    pub const USERS: &str = "users";
+    pub const OBJECT_CLASSES: &str = "objectClasses";
+    pub const ADMIN_ROLES: &str = "adminRoles";
+    pub const MAPPER: &str = "mapper";
+    pub const ROLE: &str = "role";
+    pub const GROUP: &str = "group";
 }
 
 /// Realm setting groups, below [`segment::SETTINGS`].
@@ -112,6 +129,8 @@ pub mod capture {
     pub const LOCALE: &str = "{locale}";
     pub const IDENTITY_PROVIDER: &str = "{identityProvider}";
     pub const IDENTITY_PROVIDER_MAPPER: &str = "{identityProviderMapper}";
+    pub const FEDERATION_PROVIDER: &str = "{federationProvider}";
+    pub const FEDERATION_MAPPER: &str = "{federationMapper}";
     /// An identity provider by alias.
     pub const ALIAS: &str = "{alias}";
     pub const MESSAGE: &str = "{message}";
@@ -322,6 +341,7 @@ pub mod tag {
     pub const PERMISSIONS: &str = "fine-grained permissions";
     pub const LOCALIZATION: &str = "localization";
     pub const IDENTITY_PROVIDERS: &str = "identity providers";
+    pub const USER_FEDERATION: &str = "user federation";
 }
 
 /// JSON members of policies and admin permissions named in field errors.

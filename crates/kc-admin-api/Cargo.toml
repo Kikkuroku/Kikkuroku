@@ -20,6 +20,7 @@ kc-model = { workspace = true, features = ["openapi"] }
 kc-oidc.workspace = true
 kc-openapi.workspace = true
 kc-saml.workspace = true
+kc-federation.workspace = true
 kc-storage.workspace = true
 kc-xmlsec.workspace = true
 regex.workspace = true
@@ -34,6 +35,7 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+kc-federation = { workspace = true, features = ["testkit"] }
 data-encoding.workspace = true
 http-body-util.workspace = true
 kc-openapi = { workspace = true, features = ["testkit"] }
