@@ -10,9 +10,9 @@ use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{KeyRing, PasswordHashing, VerificationKey, base64};
 use kc_model::{
     AttributeNameFormat, AttributeValues, Client, ClientId, Credential, CredentialData,
-    CredentialId, KeyAlgorithm, MapperContainer, Mapping, ProtocolMapper, Realm, RealmId,
-    SamlAttribute, SamlAttributeMapping, SamlSettings, SamlValue, SignedParts, Tenant, TenantId,
-    TokenTarget, User, UserField, UserId,
+    CredentialId, IdpInitiatedSso, KeyAlgorithm, MapperContainer, Mapping, ProtocolMapper, Realm,
+    RealmId, SamlAttribute, SamlAttributeMapping, SamlSettings, SamlValue, SignedParts, Tenant,
+    TenantId, TokenTarget, User, UserField, UserId,
 };
 use kc_saml::{Received, persistent_name_id};
 use kc_server::config::{CacheConfig, StorageConfig};
@@ -87,6 +87,10 @@ async fn setup() -> Setup {
         )
         .with_saml(SamlSettings {
             signed: SignedParts::ResponseAndAssertions,
+            idp_initiated: IdpInitiatedSso::Enabled {
+                name: "portal".parse().unwrap(),
+                relay_state: Some("/home".to_owned()),
+            },
             ..SamlSettings::new(Url::parse(ACS).unwrap())
         })
         .with_mapper("mail".parse().unwrap(), mail),
@@ -347,6 +351,62 @@ async fn posted_requests_get_persistent_name_ids() {
         name_id.text(),
         persistent_name_id(secret, &ENTITY.parse().unwrap(), &setup.user)
     );
+}
+
+#[tokio::test]
+async fn providers_take_logins_they_did_not_ask_for_when_enabled() {
+    let setup = setup().await;
+    let page = send(
+        &setup.app,
+        Request::get(format!("{ENDPOINT}/clients/portal"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    let answer = signed_in(&setup.app, &page).await;
+    let (received, relay_state) = posted(&answer, &setup.keys);
+    assert_eq!(relay_state.as_deref(), Some("/home"));
+    let response = received.document().root();
+    assert_eq!(response.attribute(None, "InResponseTo"), None);
+    assert_eq!(status(response), ["Success"]);
+    let confirmation = child(
+        child(
+            child(response, ASSERTION, "Assertion"),
+            ASSERTION,
+            "Subject",
+        ),
+        ASSERTION,
+        "SubjectConfirmation",
+    );
+    assert_eq!(
+        child(confirmation, ASSERTION, "SubjectConfirmationData").attribute(None, "InResponseTo"),
+        None
+    );
+
+    let jar: Vec<String> = page
+        .cookies
+        .iter()
+        .chain(&answer.cookies)
+        .cloned()
+        .collect();
+    let asked = send(
+        &setup.app,
+        Request::get(format!("{ENDPOINT}/clients/portal?RelayState=%2Fasked"))
+            .header(COOKIE, jar.join("; "))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(posted(&asked, &setup.keys).1.as_deref(), Some("/asked"));
+    let unknown = send(
+        &setup.app,
+        Request::get(format!("{ENDPOINT}/clients/elsewhere"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(!unknown.body.contains("SAMLResponse"));
 }
 
 #[tokio::test]

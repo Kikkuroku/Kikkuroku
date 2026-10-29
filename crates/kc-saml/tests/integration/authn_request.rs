@@ -86,7 +86,7 @@ fn requests_are_read_with_everything_they_ask_for() {
         ..settings()
     };
     let login = request.validate(&received, &settings, ENDPOINT).unwrap();
-    assert_eq!(login.id, "_request");
+    assert_eq!(login.id.as_deref(), Some("_request"));
     assert_eq!(login.consumer.as_str(), REDIRECT_ACS);
     assert_eq!(login.binding, SamlBinding::HttpRedirect);
     assert_eq!(login.relay_state.as_deref(), Some("state"));
@@ -304,4 +304,42 @@ fn required_signatures_are_checked_with_the_provider_certificates() {
         Err(SamlErrorKind::Malformed)
     );
     assert_eq!(validated(&addressed, &settings()).map(drop), Ok(()));
+}
+
+#[test]
+fn unsolicited_logins_answer_the_provider_s_consumer() {
+    assert_eq!(kc_saml::unsolicited(&settings(), None), None);
+    let enabled = SamlSettings {
+        idp_initiated: kc_model::IdpInitiatedSso::Enabled {
+            name: "portal".parse().unwrap(),
+            relay_state: Some("/home".to_owned()),
+        },
+        name_id: NameIdPolicy::Forced {
+            format: NameIdFormat::EmailAddress,
+        },
+        ..settings()
+    };
+    let login = kc_saml::unsolicited(&enabled, None).unwrap();
+    assert_eq!(login.id, None);
+    assert_eq!(
+        (login.consumer.as_str(), login.binding),
+        (POST_ACS, SamlBinding::HttpPost)
+    );
+    assert_eq!(login.relay_state.as_deref(), Some("/home"));
+    assert_eq!(login.name_id, NameIdFormat::EmailAddress);
+    assert!(!login.force_authn && !login.is_passive);
+    let asked = kc_saml::unsolicited(&enabled, Some("/asked".to_owned())).unwrap();
+    assert_eq!(asked.relay_state.as_deref(), Some("/asked"));
+    let redirect_only = SamlSettings {
+        assertion_consumers: SamlEndpoints {
+            post: None,
+            redirect: Some(Url::parse(REDIRECT_ACS).unwrap()),
+        },
+        ..enabled
+    };
+    let login = kc_saml::unsolicited(&redirect_only, None).unwrap();
+    assert_eq!(
+        (login.consumer.as_str(), login.binding),
+        (REDIRECT_ACS, SamlBinding::HttpRedirect)
+    );
 }

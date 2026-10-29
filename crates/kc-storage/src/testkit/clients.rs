@@ -4,10 +4,10 @@ use std::time::Duration;
 use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::scope::{EMAIL, PROFILE};
 use kc_model::{
-    AssertionCipher, AssertionEncryption, Client, ClientAuthentication, ClientRegistration,
-    ClientScopeId, ClientSecret, IdpInitiatedSso, MapperContainer, Mapping, NameIdFormat,
-    NameIdPolicy, ProtocolMapper, Realm, RegistrationAuth, RequestSigning, Role, RoleId,
-    SamlEndpoints, SamlSettings, ScopeBinding, ScopeParameter, SecretHash, SignedParts,
+    AssertionCipher, AssertionEncryption, Client, ClientAuthentication, ClientId,
+    ClientRegistration, ClientScopeId, ClientSecret, IdpInitiatedSso, MapperContainer, Mapping,
+    NameIdFormat, NameIdPolicy, ProtocolMapper, Realm, RegistrationAuth, RequestSigning, Role,
+    RoleId, SamlEndpoints, SamlSettings, ScopeBinding, ScopeParameter, SecretHash, SignedParts,
     StoredSecret, TokenTarget, UserConsent, UserOrigin, X509Certificate,
 };
 use url::Url;
@@ -42,6 +42,7 @@ pub async fn clients(store: &dyn Store) {
     assert_eq!(clients.count(f.realm).await.unwrap(), 2);
     let query = ClientQuery {
         client_id: Some("APP".into()),
+        ..ClientQuery::default()
     };
     let found: Vec<String> = clients
         .search(f.realm, &query, Page::ALL)
@@ -91,6 +92,20 @@ pub async fn clients(store: &dyn Store) {
         clients.get(f.realm, provider.id).await.unwrap().as_ref(),
         Some(&provider)
     );
+    let initiated = |name: &str| ClientQuery {
+        idp_initiated: Some(parse(name)),
+        ..ClientQuery::default()
+    };
+    for (name, expected) in [("portal", vec![provider.id]), ("other", Vec::new())] {
+        let found: Vec<ClientId> = clients
+            .search(f.realm, &initiated(name), Page::ALL)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|client| client.id)
+            .collect();
+        assert_eq!(found, expected, "{name}");
+    }
     assert!(clients.delete(f.realm, provider.id).await.unwrap());
 
     let secret = StoredSecret {

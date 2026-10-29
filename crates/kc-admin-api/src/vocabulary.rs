@@ -170,6 +170,7 @@ pub mod field {
     pub const ENCRYPTION: &str = "encryption";
     pub const CERTIFICATE: &str = "certificate";
     pub const ASSERTION_LIFESPAN: &str = "assertionLifespanSeconds";
+    pub const IDP_INITIATED: &str = "idpInitiated";
     pub const GRANT_TYPES: &str = "grantTypes";
     pub const AUTHENTICATION: &str = "authentication";
     pub const JWKS: &str = "jwks";

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
     Client, ClientId, ClientIdentifier, ClientScope, ClientScopeId, EntityKind, RealmContext,
-    RealmId, ScopeName,
+    RealmId, SamlSettings, ScopeName,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{
@@ -154,6 +154,11 @@ impl ClientRepository for MemoryTenantTransaction {
             let found = state.clients.values().filter(|c| {
                 c.realm_id == realm
                     && search_matches(query.client_id.as_deref(), [c.client_id.as_str()])
+                    && query.idp_initiated.as_ref().is_none_or(|name| {
+                        c.saml()
+                            .and_then(SamlSettings::idp_initiated_name)
+                            .is_some_and(|taken| taken == name)
+                    })
             });
             page.apply(sorted_by(found, |c| &c.client_id))
                 .cloned()

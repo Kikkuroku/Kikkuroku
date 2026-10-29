@@ -110,6 +110,10 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             &realm_route(&[paths::SAML]),
             get(routes::saml::endpoint_get).post(routes::saml::endpoint_post),
         )
+        .route(
+            &realm_route(&[paths::SAML, paths::saml::CLIENTS, paths::CLIENT_SEGMENT]),
+            get(routes::saml::initiated),
+        )
         .route(&session_route(&[]), get(login::current))
         .route(
             &session_route(&[paths::login_actions::STEP_SEGMENT]),

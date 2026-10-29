@@ -4,7 +4,7 @@ use chrono::TimeDelta;
 use kc_authn::Message;
 use kc_crypto::random_token;
 use kc_model::{
-    AuthnContextComparison, AuthorizationRequest, Client, ClientIdentifier, Mapping, Prompt,
+    Alias, AuthnContextComparison, AuthorizationRequest, Client, ClientIdentifier, Mapping, Prompt,
     ProtocolMapper, RequestedAcr, SamlAuthnRequest, SamlSettings, StringMap, TokenTarget, User,
 };
 use kc_oidc::authorize::{AuthorizationResponse, SignedIn};
@@ -14,8 +14,9 @@ use kc_oidc::{MapperRegistry, Reason};
 use kc_saml::vocabulary::{ID_PREFIX, UNSPECIFIED_CONTEXT};
 use kc_saml::{
     Assertion, Authentication, AuthnRequest, Outgoing, Protection, Received, Response, SamlError,
-    Status, StatusCode, StatusDetail, Subject, mapped_attributes,
+    Status, StatusCode, StatusDetail, Subject, mapped_attributes, unsolicited,
 };
+use kc_storage::{ClientQuery, Page};
 
 use crate::error::{LoginError, LoginResult};
 use crate::service::{Browser, Outcome};
@@ -59,6 +60,32 @@ pub(crate) async fn requested(
         Ok(saml) => Ok((client, login_request(saml))),
         Err(err) => Err(refused(&err)),
     })
+}
+
+/// The request of an IdP-initiated login of the enabled provider whose such logins go by
+/// `name`, with `relay_state` for it, and the provider's client; none without such a provider.
+pub(crate) async fn unsolicited_request(
+    browser: Browser<'_>,
+    name: &Alias,
+    relay_state: Option<String>,
+) -> LoginResult<Option<(Client, AuthorizationRequest)>> {
+    let query = ClientQuery {
+        idp_initiated: Some(name.clone()),
+        ..ClientQuery::default()
+    };
+    let client = browser
+        .tx
+        .clients()
+        .search(browser.realm.context(), &query, Page::first(1))
+        .await?
+        .into_iter()
+        .find(|client| client.enabled);
+    Ok(client.and_then(|client| {
+        client
+            .saml()
+            .and_then(|settings| unsolicited(settings, relay_state))
+            .map(|request| (client.clone(), AuthorizationRequest::from(request)))
+    }))
 }
 
 /// What the login asks of the user for `saml`: `ForceAuthn` as `prompt=login`, `IsPassive` as
@@ -247,7 +274,7 @@ fn send(
         id: &id,
         issuer: browser.issuer.url,
         destination: &request.consumer,
-        in_response_to: Some(&request.id),
+        in_response_to: request.id.as_deref(),
         issued_at: browser.issuer.now,
         status,
     };

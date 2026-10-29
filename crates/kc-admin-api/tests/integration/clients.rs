@@ -668,3 +668,52 @@ async fn saml_clients_are_service_providers() {
         ]
     );
 }
+
+#[tokio::test]
+async fn idp_initiated_names_belong_to_one_provider() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let provider = |client_id: &str, name: &str| {
+        json!({
+            "clientId": client_id,
+            "saml": {
+                "assertionConsumers": {"post": ACS},
+                "idpInitiated": {"state": "enabled", "name": name},
+            },
+        })
+    };
+    let first = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            provider("https://first.example", "portal"),
+        )
+        .await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.body);
+    let second = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            provider("https://second.example", "portal"),
+        )
+        .await;
+    assert_eq!(second.status, StatusCode::BAD_REQUEST, "{}", second.body);
+    assert_eq!(second.fields(), ["saml.idpInitiated.name"]);
+    let other = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            provider("https://second.example", "other"),
+        )
+        .await;
+    assert_eq!(other.status, StatusCode::CREATED, "{}", other.body);
+    let id = first.body["id"].as_str().unwrap();
+    let kept = harness
+        .put(
+            &admin_path(&format!("/clients/{id}")),
+            &admin,
+            provider("https://first.example", "portal"),
+        )
+        .await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+}

@@ -67,7 +67,7 @@ pub async fn authentication_sessions(store: &dyn Store) {
     let saml = sessions
         .create(AuthenticationSession {
             request: AuthorizationRequest::from(SamlAuthnRequest {
-                id: "_request".to_owned(),
+                id: Some("_request".to_owned()),
                 consumer: Url::parse(REDIRECT_URI).unwrap(),
                 binding: SamlBinding::HttpRedirect,
                 relay_state: Some(NOTE_VALUE.to_owned()),

@@ -39,6 +39,14 @@ pub(crate) mod depth {
     pub(crate) const STEP: i32 = 1;
 }
 
+/// Members of the clients' settings JSON.
+pub(crate) mod client_settings {
+    pub(crate) const PROTOCOL: &str = "protocol";
+    pub(crate) const SAML: &str = "saml";
+    pub(crate) const IDP_INITIATED: &str = "idp_initiated";
+    pub(crate) const NAME: &str = "name";
+}
+
 pub(crate) mod search {
     /// `strpos` result when the needle does not occur.
     pub(crate) const NOT_FOUND: i32 = 0;

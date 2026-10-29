@@ -8,8 +8,9 @@ use crate::names::AcrValue;
 /// and how.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SamlAuthnRequest {
-    /// The request's `ID`, which the response answers (`InResponseTo`).
-    pub id: String,
+    /// The request's `ID`, which the response answers (`InResponseTo`); none for logins the
+    /// provider did not ask for.
+    pub id: Option<String>,
     /// One of the provider's assertion consumers.
     pub consumer: Url,
     /// How the response travels to `consumer`.

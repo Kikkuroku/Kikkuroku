@@ -2,7 +2,7 @@ use chrono::DateTime;
 use kc_crypto::VerificationKey;
 use kc_crypto::x509::Certificate;
 use kc_model::{
-    AcrValue, AuthnContextComparison, NameIdFormat, NameIdPolicy, RequestSigning,
+    AcrValue, AuthnContextComparison, IdpInitiatedSso, NameIdFormat, NameIdPolicy, RequestSigning,
     RequestedAuthnContext, ResponseBinding, SamlAuthnRequest, SamlBinding, SamlSettings, Timestamp,
 };
 use kc_xmlsec::Element;
@@ -164,7 +164,7 @@ impl AuthnRequest {
                 .ok_or_else(|| SamlError::malformed("the provider has no assertion consumer"))?,
         };
         Ok(SamlAuthnRequest {
-            id: self.id,
+            id: Some(self.id),
             consumer,
             binding,
             relay_state: received.relay_state().map(str::to_owned),
@@ -175,6 +175,42 @@ impl AuthnRequest {
             requested_context: self.requested_context,
         })
     }
+}
+
+/// The request of a login the provider did not ask for (IdP-initiated SSO), when it takes such
+/// logins: the response goes to its HTTP-POST consumer by that binding, else to its
+/// HTTP-Redirect one, with `relay_state`, else the provider's own, and names the user in its
+/// default or forced format.
+pub fn unsolicited(
+    settings: &SamlSettings,
+    relay_state: Option<String>,
+) -> Option<SamlAuthnRequest> {
+    let IdpInitiatedSso::Enabled {
+        relay_state: own, ..
+    } = &settings.idp_initiated
+    else {
+        return None;
+    };
+    let (binding, consumer) = SamlBinding::ALL.into_iter().find_map(|binding| {
+        settings
+            .assertion_consumers
+            .of(binding)
+            .map(|url| (binding, url))
+    })?;
+    Some(SamlAuthnRequest {
+        id: None,
+        consumer: consumer.clone(),
+        binding,
+        relay_state: relay_state.or_else(|| own.clone()),
+        name_id: match settings.name_id {
+            NameIdPolicy::Requested { default } => default,
+            NameIdPolicy::Forced { format } => format,
+        },
+        force_authn: false,
+        is_passive: false,
+        login_hint: None,
+        requested_context: None,
+    })
 }
 
 fn signature(received: &Received, requests: &RequestSigning) -> SamlResult<()> {

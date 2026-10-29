@@ -1,11 +1,14 @@
 use axum::extract::rejection::RawFormRejection;
-use axum::extract::{RawForm, RawQuery, State};
+use std::collections::BTreeMap;
+
+use axum::extract::{Path, Query, RawForm, RawQuery, State};
 use axum::http::HeaderMap;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use kc_authn::Message;
 use kc_login::Login;
-use kc_saml::vocabulary::METADATA_MEDIA_TYPE;
+use kc_model::Alias;
+use kc_saml::vocabulary::{METADATA_MEDIA_TYPE, parameter};
 use kc_saml::{IdentityProvider, Received, SamlResult};
 use kc_xmlsec::{Limits, serialize};
 use url::form_urlencoded;
@@ -13,7 +16,7 @@ use url::form_urlencoded;
 use super::login::{Site, respond};
 use crate::context::RealmRequest;
 use crate::error::ApiError;
-use crate::paths::SAML;
+use crate::paths::{SAML, param};
 use crate::state::AppState;
 
 /// A message of the HTTP-Redirect binding to the realm's SAML endpoint.
@@ -45,6 +48,35 @@ pub(crate) async fn endpoint_post(
         &Limits::default(),
     );
     Box::pin(endpoint(state, request, headers, received)).await
+}
+
+/// An IdP-initiated login of the provider whose such logins go by the path's name, with the
+/// query's `RelayState` for it.
+pub(crate) async fn initiated(
+    State(state): State<AppState>,
+    Path(path): Path<BTreeMap<String, String>>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Result<Response, ApiError> {
+    let site = Site::load(&state, &request).await?;
+    let cookies = site.cookies(&headers);
+    let name = path
+        .get(param::CLIENT)
+        .and_then(|name| Alias::parse(name).ok());
+    let login = match name {
+        Some(name) => {
+            let relay_state = query.get(parameter::RELAY_STATE).cloned();
+            Box::pin(state.oidc().login.authorize_unsolicited(
+                site.browser(request.tx.as_ref(), &cookies),
+                &name,
+                relay_state,
+            ))
+            .await?
+        }
+        None => Login::error(Message::InvalidRequest),
+    };
+    respond(&state, request, &headers, &site, login).await
 }
 
 /// Starts the login an authentication request asks for; anything else is an invalid request.

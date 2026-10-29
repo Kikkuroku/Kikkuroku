@@ -16,7 +16,7 @@ mod status;
 pub mod vocabulary;
 
 pub use attributes::{MappedAttribute, mapped_attributes};
-pub use authn_request::AuthnRequest;
+pub use authn_request::{AuthnRequest, unsolicited};
 pub use binding::{MessageKind, Received};
 pub use error::{SamlError, SamlErrorKind, SamlResult};
 pub use metadata::{IdentityProvider, ServiceProvider};

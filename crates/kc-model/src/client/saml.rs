@@ -77,6 +77,14 @@ impl SamlSettings {
         }
     }
 
+    /// The name the provider's IdP-initiated logins go by, when it takes them.
+    pub fn idp_initiated_name(&self) -> Option<&Alias> {
+        match &self.idp_initiated {
+            IdpInitiatedSso::Enabled { name, .. } => Some(name),
+            IdpInitiatedSso::Disabled => None,
+        }
+    }
+
     /// A provider needs an assertion consumer and does not authenticate as a client.
     pub(crate) fn validate(&self, public_client: bool) -> Result<(), ValidationError> {
         if self.assertion_consumers.is_empty() {
