@@ -25,7 +25,7 @@ pub use authn_request::{AuthnRequest, unsolicited};
 pub use binding::{MessageKind, Received, SamlMessage};
 pub use error::{SamlError, SamlErrorKind, SamlResult};
 pub use logout::{LogoutNotice, LogoutRequest};
-pub use metadata::{IdentityProvider, ServiceProvider};
+pub use metadata::{IdentityProvider, RealmServiceProvider, ServiceProvider};
 pub use name_id::{Subject, persistent_name_id};
 pub use outgoing::Outgoing;
 pub use response::{Assertion, Authentication, NameId, Protection, Response};

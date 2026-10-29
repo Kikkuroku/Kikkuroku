@@ -185,6 +185,15 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             get(routes::saml::descriptor),
         )
         .route(
+            &realm_route(&[
+                broker_path::BROKER,
+                paths::ALIAS_SEGMENT,
+                broker_path::ENDPOINT,
+                paths::saml::DESCRIPTOR,
+            ]),
+            get(routes::broker_saml::descriptor),
+        )
+        .route(
             &protocol(paths::oidc::TOKEN),
             post(oidc::token).options(cors::preflight),
         )

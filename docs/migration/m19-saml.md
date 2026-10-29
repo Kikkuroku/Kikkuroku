@@ -321,6 +321,13 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   other clients are told as in any logout; the provider gets a `LogoutResponse` (Success, its
   `RelayState`) at its logout service, signed as login requests are
   (`SamlConnector::logout_answer`), else the logged-out page.
+- **Metadata:** `GET /realms/{realm}/broker/{alias}/endpoint/descriptor` describes the realm
+  as the provider's service provider (`kc_saml::RealmServiceProvider`,
+  `SamlConnector::descriptor`): the realm's issuer as entity ID, `AuthnRequestsSigned` and
+  `WantAssertionsSigned` from the provider's configuration, the realm's signing certificates,
+  the broker endpoint as single logout service over HTTP-POST and HTTP-Redirect and as the one
+  assertion consumer over HTTP-POST, and the configured name ID format. Unknown, disabled and
+  non-SAML providers are not found.
 
 | Keycloak (`SAMLIdentityProvider`, `SAMLEndpoint`) | keycloak-rs |
 |----------|-------------|
@@ -333,7 +340,7 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
 | logout `RelayState` is the user session ID; the `LogoutResponse` is checked as configured for signatures | `RelayState` is the signed logout state; the `LogoutResponse` only resumes the logout, nothing in it is taken |
 | back-channel (SOAP) logout at the provider | not ported |
 | logout requests of the provider: the session of the `SessionIndex`, else the sessions of the broker user the `NameID` names; signatures checked as configured | the same sessions, and without `SessionIndex` also the browser's, each only when noted with the request's `NameID`; always signed |
-| the realm's service provider metadata | not yet |
+| service provider metadata: one single logout service, of the configured binding; an encryption key with `wantAssertionsEncrypted`; attribute consuming service | single logout over both bindings; no encryption key yet; no attribute consuming service |
 
 ## Name IDs
 

@@ -1,4 +1,4 @@
-mod broker_saml;
+pub(crate) mod broker_saml;
 pub(crate) mod ciba;
 mod cookies;
 pub(crate) mod cors;

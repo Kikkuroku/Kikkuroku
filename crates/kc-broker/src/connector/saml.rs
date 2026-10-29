@@ -1,23 +1,24 @@
 use async_trait::async_trait;
 use chrono::TimeDelta;
-use kc_crypto::SigningKey;
 use kc_crypto::x509::Certificate;
+use kc_crypto::{KeyRing, SigningKey};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
-    Email, IdentityProvider, NameIdFormat, Prompt, RequestSigning, SamlPrincipal,
-    SamlProviderConfig, SignedRequests, Timestamp,
+    Email, IdentityProvider, NameIdFormat, Prompt, ProviderSignatures, RequestSigning,
+    SamlPrincipal, SamlProviderConfig, SignedRequests, Timestamp,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::{Claims, Issuer};
 use kc_saml::vocabulary::{ID_PREFIX, parameter};
 use kc_saml::{
     AssertedAttribute, AssertedName, AssertedUser, ExpectedResponse, LogoutNotice, LogoutRequest,
-    Outgoing, Received, Response, SamlErrorKind, SignOnRequest, Status,
+    Outgoing, RealmServiceProvider, Received, Response, SamlErrorKind, SignOnRequest, Status,
 };
-use kc_xmlsec::Limits;
+use kc_xmlsec::{Element, Limits};
 use serde_json::Value;
 
 use super::{IdentityProviderConnector, LoginCallback, LoginStart, LogoutStart};
+use crate::broker::endpoint_url;
 use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
 
@@ -162,6 +163,27 @@ impl IdentityProviderConnector for SamlConnector {
 }
 
 impl SamlConnector {
+    /// The metadata of the realm with `issuer` and `keys` as the service provider of the SAML
+    /// `provider`: its broker endpoint, its keys, and the requests and assertions the provider's
+    /// configuration says.
+    pub fn descriptor(
+        provider: &IdentityProvider,
+        issuer: &str,
+        keys: &KeyRing,
+    ) -> BrokerResult<Element> {
+        let config = config(provider)?;
+        let endpoint = endpoint_url(issuer, &provider.alias)?;
+        Ok(RealmServiceProvider {
+            entity_id: issuer,
+            endpoint: endpoint.as_str(),
+            keys,
+            signs_requests: matches!(config.requests, SignedRequests::Signed { .. }),
+            wants_signed_assertions: config.signatures != ProviderSignatures::ResponseOrAssertion,
+            name_id: config.name_id,
+        }
+        .descriptor())
+    }
+
     /// The logout request `received` of the SAML `provider` at the broker `endpoint` at `now`:
     /// signed with one of the provider's keys, for the endpoint, issued by the provider and
     /// not expired; refused as an invalid request otherwise.
@@ -294,8 +316,7 @@ mod tests {
     use std::time::Duration;
 
     use kc_model::{
-        IdentityProviderId, ProviderSignatures, RealmId, SamlBinding, SamlService, TenantContext,
-        TenantId,
+        IdentityProviderId, RealmId, SamlBinding, SamlService, TenantContext, TenantId,
     };
     use url::Url;
 
