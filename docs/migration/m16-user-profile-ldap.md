@@ -16,7 +16,7 @@ behind the `Directory` port (search, password check, connection check).
 | `connectionUrl`, several URLs separated by spaces | `urls: Vec<LdapUrl>` (`ldap://host[:port]`, `ldaps://host[:port]`), tried in order until one connects |
 | `startTls` | `transport: LdapTransport::{Plain, StartTls}`; StartTLS with an `ldaps://` URL is refused |
 | `useTruststoreSpi` (`always`, `ldapsOnly`, `never`) and the server's truststore | `trusted_certificates`: the certificates TLS trusts, the public web's roots (`webpki-roots`) when empty |
-| `authType` (`none`, `simple`), `bindDn`, `bindCredential` | `bind: LdapBind::{Anonymous, Simple { dn, password }}` with a validated `LdapDn` and a `Secret` |
+| `authType` (`none`, `simple`), `bindDn`, `bindCredential` | `bind: LdapBind::{Anonymous, Simple { name, password }}` with a `Secret`; the `LdapBindName` is a distinguished name or an Active Directory account (`DOMAIN\user`, `user@domain`), which `bindDn` takes too though named a DN |
 | `connectionTimeout`, `readTimeout` (JNDI defaults: none) | `connect_timeout` (10 s), `read_timeout` per operation (30 s) |
 | `pagination`, `batchSizeForSync` | `page_size: Option<NonZeroU32>`: searches ask for pages of that size (RFC 2696) |
 | `connectionPooling` and the JNDI pool's system properties | `pool_size` connections per directory (4) |
@@ -55,7 +55,7 @@ storage derives from the config.
 |----------|-------------|
 | `enabled`, `priority` | `enabled`, `priority` (ascending) |
 | connection keys (see above) | `connection: LdapConnection` |
-| `usersDn`, `searchScope` (`1` one level, `2` subtree) | `users.dn`, `users.scope: LdapScope::{OneLevel, Subtree}` |
+| `usersDn`, `searchScope` (`1` one level, `2` subtree; subtree when unset) | `users.dn`, `users.scope: LdapScope::{OneLevel, Subtree}`, subtree by default |
 | `userObjectClasses` (comma-separated) | `users.object_classes: Vec<LdapAttribute>`, at least one |
 | `customUserSearchFilter` | `users.filter`, a filter as written |
 | `usernameLDAPAttribute`, `rdnLDAPAttribute`, `uuidLDAPAttribute` | `users.username_attribute`, `users.rdn_attribute`, `users.uuid_attribute` (`LdapAttribute`: a descriptor or a numeric OID) |

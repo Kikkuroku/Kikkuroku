@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use kc_crypto::base64;
-use kc_model::{LdapBind, LdapConnection, LdapDn, LdapUrl, Secret, X509Certificate};
+use kc_model::{LdapBind, LdapBindName, LdapConnection, LdapUrl, Secret, X509Certificate};
 use ldap3::LdapConnAsync;
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
 use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
@@ -42,7 +42,7 @@ impl Server {
 
 pub(crate) fn admin(password: &str) -> LdapBind {
     LdapBind::Simple {
-        dn: LdapDn::parse(ADMIN).unwrap(),
+        name: LdapBindName::parse(ADMIN).unwrap(),
         password: Secret::new(password),
     }
 }

@@ -180,6 +180,17 @@ pub mod ldap {
     pub const TYPE_VALUE_SEPARATOR: char = '=';
     pub const DESCRIPTOR_HYPHEN: char = '-';
     pub const OID_SEPARATOR: char = '.';
+    /// Separates the domain and the user of an Active Directory down-level logon name.
+    pub const DOWN_LEVEL_SEPARATOR: char = '\\';
+    /// Separates the user and the domain of a user principal name.
+    pub const PRINCIPAL_SEPARATOR: char = '@';
+    /// Characters an Active Directory account name and its domain do without.
+    pub const ACCOUNT_RESERVED: [char; 4] = [
+        DOWN_LEVEL_SEPARATOR,
+        PRINCIPAL_SEPARATOR,
+        TYPE_VALUE_SEPARATOR,
+        RDN_SEPARATOR,
+    ];
 }
 
 /// SAML 2.0 identifiers (SAML 2.0 Bindings and Core).

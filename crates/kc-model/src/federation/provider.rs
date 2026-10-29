@@ -83,9 +83,9 @@ impl LdapUsers {
 #[serde(rename_all = "snake_case")]
 pub enum LdapScope {
     /// The base's children.
-    #[default]
     OneLevel,
     /// Everything below the base.
+    #[default]
     Subtree,
 }
 
