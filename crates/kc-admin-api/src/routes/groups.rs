@@ -453,10 +453,11 @@ async fn members<O: GroupOwner>(
         .users()
         .group_members(request.context(), group.id, paging.probe())
         .await?;
+    let page = paging.finish(members, |member| {
+        UserRepresentation::of(&member, &request.realm)
+    });
     request.close().await?;
-    Ok(Json(paging.finish(members, |member| {
-        UserRepresentation::from(&member)
-    })))
+    Ok(Json(page))
 }
 
 /// Roles granted to members of the group and of its subgroups.

@@ -1,4 +1,4 @@
-use crate::common::{Harness, admin_path};
+use crate::common::{Harness, REALM, TENANT, admin_path, created_id};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
@@ -106,10 +106,27 @@ async fn broken_profile_configurations_are_rejected_with_their_paths() {
                 {"name": "size", "input": {"kind": "select"}},
                 {
                     "name": "shirt",
-                    "input": {"kind": "select_radio_buttons"},
+                    "input": {"kind": "select_radio_buttons", "optionLabels": {"s": "Small"}},
                     "validations": [{"type": "options", "values": ["s", "m"]}],
                 },
-            ]}),
+                {
+                    "name": "hat",
+                    "input": {"kind": "select", "optionLabels": {"xl": "Extra large"}},
+                    "validations": [{"type": "options", "values": ["s"]}],
+                },
+                {"name": "email", "multivalued": true},
+                {
+                    "name": "age",
+                    "validations": [
+                        {"type": "integer", "min": 120, "max": 18},
+                        {"type": "length", "min": 1, "max": 3},
+                    ],
+                },
+                {"name": "colour", "validations": [{"type": "options", "values": []}]},
+                {"name": "firstName", "defaultValue": "Jane"},
+                {"name": "level", "defaultValue": "high", "validations": [{"type": "integer"}]},
+                {"name": "tier", "defaultValue": "3", "validations": [{"type": "integer"}]},
+            ], "groups": [{"name": "extra"}, {"name": "extra"}]}),
         )
         .await;
     assert_eq!(broken.status, StatusCode::BAD_REQUEST);
@@ -119,8 +136,126 @@ async fn broken_profile_configurations_are_rejected_with_their_paths() {
             "attributes[1].name",
             "attributes[2].group",
             "attributes[3].validations",
-            "attributes[4].input"
+            "attributes[4].input",
+            "attributes[6].input",
+            "attributes[7].multivalued",
+            "attributes[8].validations",
+            "attributes[9].validations",
+            "attributes[10].defaultValue",
+            "attributes[11].defaultValue",
+            "groups[1].name"
         ],
-        "a select needs the options it offers"
+        "selects need the options they offer and label only those"
+    );
+    let codes: Vec<&str> = broken.body["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|error| error["code"].as_str())
+        .collect();
+    for code in [
+        "error-input-without-options",
+        "error-unknown-option-label",
+        "error-multivalued-identity",
+        "error-inverted-bounds",
+        "error-default-for-root-attribute",
+        "error-invalid-default-value",
+    ] {
+        assert!(codes.contains(&code), "{code} in {codes:?}");
+    }
+}
+
+const PIN: &str = "pin";
+const DEPARTMENT: &str = "department";
+
+/// The profile with a `pin` only users may see, and `policy` for unmanaged attributes.
+async fn configure(harness: &Harness, admin: &str, policy: &str) {
+    let path = admin_path("/settings/user-profile");
+    let current = harness.get(&path, admin).await;
+    let attributes: Vec<Value> = current.body["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|attribute| attribute["name"] != PIN)
+        .cloned()
+        .chain([json!({
+            "name": PIN,
+            "permissions": {"view": ["user"], "edit": ["user"]},
+        })])
+        .collect();
+    let configured = harness
+        .put(
+            &path,
+            admin,
+            json!({
+                "attributes": attributes,
+                "groups": current.body["groups"],
+                "unmanagedAttributes": policy,
+            }),
+        )
+        .await;
+    assert_eq!(configured.status, StatusCode::OK, "{}", configured.body);
+}
+
+#[tokio::test]
+async fn admins_see_the_attributes_the_profile_and_the_policy_show_them() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    configure(&harness, &admin, "admin_edit").await;
+    let id = created_id(
+        &harness,
+        &admin,
+        "/users",
+        json!({"username": "jane", "attributes": {DEPARTMENT: ["it"]}}),
+    )
+    .await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(realm.context().tenant()).await.unwrap();
+    let user = tx
+        .users()
+        .get(realm.context(), id.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    tx.users()
+        .update(user.with_attribute(PIN, ["1234".to_owned()]))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let user_path = admin_path(&format!("/users/{id}"));
+    let attributes = |response: &crate::common::Response| response.body["attributes"].clone();
+
+    let editable = harness.get(&user_path, &admin).await;
+    assert_eq!(
+        attributes(&editable),
+        json!({DEPARTMENT: ["it"]}),
+        "the pin is the user's only"
+    );
+
+    configure(&harness, &admin, "admin_view").await;
+    let viewable = harness.get(&user_path, &admin).await;
+    assert_eq!(attributes(&viewable), json!({DEPARTMENT: ["it"]}));
+    let changed = harness
+        .put(
+            &user_path,
+            &admin,
+            json!({"username": "jane", "attributes": {DEPARTMENT: ["sales"]}}),
+        )
+        .await;
+    assert_eq!(changed.fields(), ["attributes.department"], "read-only now");
+
+    configure(&harness, &admin, "disabled").await;
+    let hidden = harness.get(&user_path, &admin).await;
+    assert_eq!(attributes(&hidden), json!({}));
+    let unchanged = harness
+        .put(&user_path, &admin, json!({"username": "jane"}))
+        .await;
+    assert_eq!(unchanged.status, StatusCode::OK, "{}", unchanged.body);
+
+    configure(&harness, &admin, "admin_view").await;
+    assert_eq!(
+        attributes(&harness.get(&user_path, &admin).await),
+        json!({DEPARTMENT: ["it"]}),
+        "hidden attributes are kept"
     );
 }

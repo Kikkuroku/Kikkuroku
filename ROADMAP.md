@@ -622,10 +622,10 @@ Needs: M8, M11, M12; M7's validation engine.
 - [x] Attribute groups and annotations (input types, hints) driving form rendering *(multi-valued
       inputs open)*
 - [x] Scope-dependent attributes and the `verify-profile` required action
-- [ ] `UnmanagedAttributes` policies enforced in admin and account APIs
+- [x] `UnmanagedAttributes` policies enforced in admin and account APIs
 - [x] `Validator` trait for `Validation::Custom`; username homograph (IDN) check *(done in M7:
       `CustomValidator`, `ValidatorRegistry`)*
-- [ ] Admin API: profile configuration with consistency checks
+- [x] Admin API: profile configuration with consistency checks
 
 **LDAP** (`kc-federation-ldap`)
 - [ ] Client on `ldap3` (tokio, rustls): pool, StartTLS/LDAPS, bind `Secret`, timeouts, paged

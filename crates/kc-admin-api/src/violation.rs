@@ -40,6 +40,16 @@ kc_model::violations! {
         UnknownAttributeGroup = UNKNOWN_ATTRIBUTE_GROUP,
         /// A user profile input offering options without an `options` validation.
         InputWithoutOptions = INPUT_WITHOUT_OPTIONS,
+        /// A label for a value the attribute's `options` validation does not offer.
+        UnknownOptionLabel = UNKNOWN_OPTION_LABEL,
+        /// A validation whose minimum lies above its maximum.
+        InvertedBounds = INVERTED_BOUNDS,
+        /// `username` or `email` declared multi-valued.
+        MultivaluedIdentity = MULTIVALUED_IDENTITY,
+        /// A default value for username, e-mail, first or last name.
+        DefaultForRootAttribute = DEFAULT_FOR_ROOT_ATTRIBUTE,
+        /// A default value the attribute's validations refuse.
+        InvalidDefaultValue = INVALID_DEFAULT_VALUE,
         BelowMinLength = BELOW_MIN_LENGTH,
         TooLongLifespan = TOO_LONG_LIFESPAN,
         NotACursor = NOT_A_CURSOR,

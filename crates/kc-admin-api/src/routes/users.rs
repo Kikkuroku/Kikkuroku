@@ -239,10 +239,9 @@ async fn list(
         .users()
         .search(request.context(), &filter.into(), paging.probe())
         .await?;
+    let page = paging.finish(users, |user| UserRepresentation::of(&user, &request.realm));
     request.close().await?;
-    Ok(Json(
-        paging.finish(users, |user| UserRepresentation::from(&user)),
-    ))
+    Ok(Json(page))
 }
 
 async fn count(
@@ -295,7 +294,7 @@ async fn create(
             .join_group(request.context(), user.id, *group)
             .await?;
     }
-    let representation = UserRepresentation::from(&user);
+    let representation = UserRepresentation::of(&user, &request.realm);
     let id = user.id.to_string();
     let change = Change::create(AdminResource::User, &[segment::USERS, &id])
         .with_representation(&representation);
@@ -308,8 +307,9 @@ async fn read(
     Ids(path): Ids<UserPath>,
 ) -> Result<Versioned<UserRepresentation>, AdminError> {
     let user = find(&request, path.user).await?;
+    let representation = UserRepresentation::of(&user, &request.realm);
     request.close().await?;
-    Versioned::new(UserRepresentation::from(&user))
+    Versioned::new(representation)
 }
 
 async fn update(
@@ -319,7 +319,7 @@ async fn update(
     Body(body): Body<UserRepresentation>,
 ) -> Result<Versioned<UserRepresentation>, AdminError> {
     let existing = find(&request, path.user).await?;
-    precondition.check(&UserRepresentation::from(&existing))?;
+    precondition.check(&UserRepresentation::of(&existing, &request.realm))?;
     let actions = enabled_actions(&request).await?;
     let applied = body.apply(ProfileTarget::Existing(&existing), &request.realm, &actions)?;
     let outside = MemberDomains::of_member(request.tx.as_ref(), &request.realm, &applied)
@@ -329,7 +329,7 @@ async fn update(
         return Err(Refusals::from_iter([profile_error(&error)]).into());
     }
     let user = request.tx.users().update(applied).await?;
-    let representation = UserRepresentation::from(&user);
+    let representation = UserRepresentation::of(&user, &request.realm);
     let id = user.id.to_string();
     let change = Change::update(AdminResource::User, &[segment::USERS, &id])
         .with_representation(&representation);

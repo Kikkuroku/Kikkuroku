@@ -90,8 +90,9 @@ async fn service_account_user(
         None
     }
     .ok_or_else(AdminError::not_found)?;
+    let representation = UserRepresentation::of(&account, &request.realm);
     request.close().await?;
-    Ok(Json(UserRepresentation::from(&account)))
+    Ok(Json(representation))
 }
 
 /// The client `id` of the request's realm.

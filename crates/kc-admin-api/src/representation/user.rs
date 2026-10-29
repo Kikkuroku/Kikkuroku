@@ -113,8 +113,31 @@ pub struct Count {
     pub count: u64,
 }
 
-impl From<&User> for UserRepresentation {
-    fn from(user: &User) -> Self {
+impl UserRepresentation {
+    /// `user` as administrators of `realm` see it: attributes the admin context may not see,
+    /// in the profile or outside it, are left out.
+    pub fn of(user: &User, realm: &Realm) -> Self {
+        let profile = UserProfile::for_realm(realm, ProfileContext::Admin);
+        let target = ProfileTarget::Existing(user);
+        let shown: BTreeSet<String> = profile
+            .attributes(target)
+            .into_iter()
+            .chain(profile.unmanaged(target))
+            .filter(|attribute| attribute.access.is_visible())
+            .map(|attribute| attribute.name().to_owned())
+            .collect();
+        Self {
+            attributes: user
+                .attributes
+                .iter()
+                .filter(|(name, _)| shown.contains(*name))
+                .map(|(name, values)| (name.clone(), values.clone()))
+                .collect(),
+            ..Self::unfiltered(user)
+        }
+    }
+
+    fn unfiltered(user: &User) -> Self {
         Self {
             id: Some(user.id),
             username: Some(user.username.to_string()),
@@ -360,7 +383,7 @@ mod tests {
         )
         .with_email("jane@example.com".parse().unwrap(), true)
         .with_name("Jane", "Doe");
-        let representation = UserRepresentation::from(&user);
+        let representation = UserRepresentation::of(&user, &realm);
         assert_eq!(representation.origin, Some(UserOriginRepresentation::Local));
         assert_eq!(
             representation

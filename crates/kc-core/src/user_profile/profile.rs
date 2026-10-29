@@ -6,15 +6,15 @@ use kc_model::realm::{
     AttributeDefinition, AttributeGroup, Localization, LoginSettings, UserProfileConfig, Validation,
 };
 use kc_model::vocabulary::attribute;
-use kc_model::{Realm, ScopeName, User};
+use kc_model::{AttributeName, Realm, ScopeName, User};
 
-use super::access::{Access, Situation};
+use super::access::{Access, Situation, unmanaged_access};
 use super::changes::AttributeChanges;
 use super::context::{ProfileContext, ProfileTarget};
 use super::error::FieldError;
 use super::resolve::Run;
 use super::rules::ValidatorRegistry;
-use super::values::current_values;
+use super::values::{ROOT_ATTRIBUTES, current_values};
 use super::vocabulary::LOCALE_DISPLAY_NAME;
 
 static DEFAULT_PROFILE: LazyLock<UserProfileConfig> = LazyLock::new(UserProfileConfig::default);
@@ -136,6 +136,39 @@ impl<'a> UserProfile<'a> {
                 situation
                     .access(&definition)
                     .map(|access| ProfileAttribute { definition, access })
+            })
+            .collect()
+    }
+
+    /// The attributes of `target` outside the profile that this context may see under the
+    /// realm's `UnmanagedAttributes` policy, by name: multi-valued, without validations. A new
+    /// user has none.
+    pub fn unmanaged(&self, target: ProfileTarget<'_>) -> Vec<ProfileAttribute<'a>> {
+        let ProfileTarget::Existing(user) = target else {
+            return Vec::new();
+        };
+        let profiled: BTreeSet<String> = self
+            .definitions()
+            .map(|definition| definition.name.to_string())
+            .collect();
+        unmanaged_access(self.config.unmanaged_attributes, self.context)
+            .into_iter()
+            .flat_map(|access| {
+                user.attributes
+                    .keys()
+                    .filter(|name| {
+                        !profiled.contains(*name) && !ROOT_ATTRIBUTES.contains(&name.as_str())
+                    })
+                    .filter(|name| AttributeName::parse(name).is_ok())
+                    .map(move |name| ProfileAttribute {
+                        definition: Cow::Owned(AttributeDefinition {
+                            display_name: None,
+                            multivalued: true,
+                            ..AttributeDefinition::new(name, name)
+                        }),
+                        access,
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect()
     }

@@ -63,13 +63,17 @@ async fn query(
             keyset.finish(
                 found,
                 |user| user.username.clone(),
-                |user| UserRepresentation::from(&user),
+                |user| UserRepresentation::of(&user, &request.realm),
             )?
         }
         Visibility::Permitted(permitted) => {
             let scanned = scan(&request, query, keyset.max(), &permitted.admission()).await?;
             CursorPage {
-                items: scanned.users.iter().map(UserRepresentation::from).collect(),
+                items: scanned
+                    .users
+                    .iter()
+                    .map(|user| UserRepresentation::of(user, &request.realm))
+                    .collect(),
                 cursor: scanned.after.as_ref().map(cursor).transpose()?,
             }
         }

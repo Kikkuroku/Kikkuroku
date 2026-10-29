@@ -120,6 +120,45 @@ selectors leave attributes out of the profile outside the admin context.
 - **Compatibility profile:** Keycloak's input annotations become the native `input` and back.
   Input types without a native kind stay annotations.
 
+## Configuration checks and unmanaged attributes in the APIs (M16)
+
+`PUT …/settings/user-profile` refuses, each at its path:
+
+| Check | Path | Code |
+|-------|------|------|
+| an attribute or a group declared twice | `attributes[i].name`, `groups[i].name` | `error-duplicate` |
+| an attribute in a group nobody declared | `attributes[i].group` | `error-unknown-attribute-group` |
+| a pattern that does not compile | `attributes[i].validations` | `error-malformed` |
+| a minimum above the maximum (`length`, `integer`, `double`) | `attributes[i].validations` | `error-inverted-bounds` |
+| an `options` validation without values | `attributes[i].validations` | `error-empty` |
+| `username` or `email` declared multi-valued | `attributes[i].multivalued` | `error-multivalued-identity` |
+| a select without an `options` validation | `attributes[i].input` | `error-input-without-options` |
+| option labels for values the `options` validation does not offer | `attributes[i].input` | `error-unknown-option-label` |
+| a default value for username, e-mail, first or last name | `attributes[i].defaultValue` | `error-default-for-root-attribute` |
+| a default value the attribute's validations refuse (custom validators aside) | `attributes[i].defaultValue` | `error-invalid-default-value` |
+
+- **As in Keycloak (`UPConfigUtils.validate`):** names, duplicates, unknown groups, default
+  values and validator configurations.
+- **This server's own:** the bounds, the empty options, the multi-valued identity and the
+  labels.
+- **Not checked:** whether selector and requirement scopes exist as client scopes (Keycloak
+  refuses unknown ones). The settings are checked without reading storage.
+- **Username and e-mail** need not be listed: they are part of every profile.
+
+`UserProfile::unmanaged` lists the attributes outside the configuration that a context may see
+under the realm's policy (`enabled`: everywhere; `admin_view`: read-only for admins;
+`admin_edit`: admins only; `disabled`: nobody), as multi-valued attributes without
+validations.
+
+- **Admin API:** users are represented as the admin context sees them
+  (`UserRepresentation::of(user, realm)`). Attributes admins may not view (permissions without
+  `admin`) and unmanaged attributes the policy hides are left out of every user
+  representation: reads, listings, searches, role holders, group members, organization
+  members, service accounts and admin events. Leaving them out of an update keeps them.
+- **Account API:** with `enabled`, the account shows its unmanaged attributes in `attributes`
+  and `metadata` (multi-valued, optional); replacing the profile without one clears it, as for
+  other editable attributes.
+
 ## E-mail as username
 
 The username follows the e-mail address whenever the e-mail is set; a submitted username must
