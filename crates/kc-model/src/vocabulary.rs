@@ -161,6 +161,21 @@ pub mod role {
     pub const DEFAULT_ROLES_PREFIX: &str = "default-roles-";
 }
 
+/// LDAP URLs (RFC 4516) and distinguished names (RFC 4514).
+pub mod ldap {
+    pub const SCHEME: &str = "ldap";
+    /// LDAP over TLS from the start.
+    pub const TLS_SCHEME: &str = "ldaps";
+    pub const ROOT_PATH: &str = "/";
+    pub const ESCAPE: char = '\\';
+    pub const RDN_SEPARATOR: char = ',';
+    /// Joins the pairs of a multi-valued relative name.
+    pub const MULTI_VALUE_SEPARATOR: char = '+';
+    pub const TYPE_VALUE_SEPARATOR: char = '=';
+    pub const DESCRIPTOR_HYPHEN: char = '-';
+    pub const OID_SEPARATOR: char = '.';
+}
+
 /// SAML 2.0 identifiers (SAML 2.0 Bindings and Core).
 pub mod saml {
     pub mod binding {

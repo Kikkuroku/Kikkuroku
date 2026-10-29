@@ -13,6 +13,7 @@ mod credential;
 pub mod duration;
 mod error;
 mod event;
+mod federation;
 mod group;
 mod identity_provider;
 mod ids;
@@ -78,6 +79,7 @@ pub use error::ValidationError;
 pub use event::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, Event, EventKind, LoginEvent,
 };
+pub use federation::{LdapBind, LdapConnection, LdapDn, LdapTransport, LdapUrl};
 pub use group::Group;
 pub use identity_provider::{
     AdminRoleMapping, AssertionGrantSettings, AssertionGrants, AssertionReplay,
