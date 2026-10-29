@@ -520,6 +520,12 @@ fn authentication(
         (ClientAuthenticationRepresentation::PrivateKeyJwt { jwks_uri, jwks }, ..) => {
             ClientAuthenticationDocument::PrivateKeyJwt { jwks_uri, jwks }
         }
+        (ClientAuthenticationRepresentation::TlsClientAuth { identity }, ..) => {
+            ClientAuthenticationDocument::TlsClientAuth { identity }
+        }
+        (ClientAuthenticationRepresentation::SelfSignedTlsClientAuth { jwks_uri, jwks }, ..) => {
+            ClientAuthenticationDocument::SelfSignedTlsClientAuth { jwks_uri, jwks }
+        }
         (_, ClientAuthentication::ClientSecret(secret), Secrets::Included) => {
             ClientAuthenticationDocument::ClientSecret {
                 secret: Some(SecretDocument::Hashed(HashedSecret {

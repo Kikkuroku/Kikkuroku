@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -104,6 +104,9 @@ pub struct ServerConfig {
     /// A PEM file of certificate authorities SMTP servers are verified against besides the
     /// Mozilla root store, read at startup.
     pub smtp_trust_anchors: Option<PathBuf>,
+    /// TLS client certificates passed on by a TLS-terminating proxy (RFC 8705 mutual TLS);
+    /// `None` takes none.
+    pub client_certificates: Option<ClientCertificateConfig>,
     pub admin: AdminConfig,
     pub account: AccountConfig,
     pub import: ImportConfig,
@@ -153,12 +156,35 @@ impl Default for ServerConfig {
             authentication_channel: None,
             smtp_tokens: Some(SmtpTokensConfig::default()),
             smtp_trust_anchors: None,
+            client_certificates: None,
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),
         }
     }
+}
+
+/// Where TLS client certificates come from: a header set by a TLS-terminating proxy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientCertificateConfig {
+    pub header: CertificateHeader,
+    /// The proxies' addresses; the header is ignored on requests from other peers.
+    pub trusted_proxies: BTreeSet<IpAddr>,
+    /// A PEM file of the authorities `tls_client_auth` certificates must chain to, read at
+    /// startup; without it the proxy's verification is relied on.
+    #[serde(default)]
+    pub trust_anchors: Option<PathBuf>,
+}
+
+/// How the proxy passes the certificate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CertificateHeader {
+    /// `Client-Cert` and `Client-Cert-Chain` (RFC 9440).
+    Rfc9440,
+    /// `ssl-client-cert` with nginx's `$ssl_client_escaped_cert` (URL-encoded PEM).
+    Nginx,
 }
 
 /// What the server publishes about its admin API; nothing by default.

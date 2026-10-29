@@ -59,7 +59,12 @@ pub async fn introspect(
 async fn access(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<Option<Claims>> {
     unless_invalid(active(ctx, token).await)?
         .map(|active| {
-            let token_type = if active.claims.cnf.is_some() {
+            let token_type = if active
+                .claims
+                .cnf
+                .as_ref()
+                .is_some_and(|cnf| cnf.jkt.is_some())
+            {
                 dpop::TOKEN_TYPE
             } else {
                 BEARER

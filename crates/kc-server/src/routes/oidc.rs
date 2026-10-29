@@ -13,7 +13,7 @@ use kc_login::BackchannelLogout;
 use kc_model::{Alias, Client, EventId, EventKind, GrantType, LoginEvent, Timestamp};
 use kc_oidc::authorize::{RequestObjectContext, push};
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
-use kc_oidc::dpop::{Confirmation, ProofTarget, verify_proof};
+use kc_oidc::dpop::{DpopKey, ProofTarget, verify_proof};
 use kc_oidc::endpoint::{
     EndpointContext, Endpoints, Presented, ProviderMetadata, introspect, revoke, userinfo,
 };
@@ -25,6 +25,7 @@ use serde_json::Value;
 
 use super::cors::{self, with_headers};
 use super::logout;
+use crate::client_certificates::ClientCertificates;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{CLIENT_REGISTRATIONS, DEVICE, OIDC, oidc, param as path_param};
@@ -76,7 +77,7 @@ impl Protocol {
         request: &RealmRequest,
         headers: &HeaderMap,
         endpoint: &str,
-    ) -> OAuthResult<Option<Confirmation>> {
+    ) -> OAuthResult<Option<DpopKey>> {
         let Some(proof) = dpop_proof(headers)? else {
             return Ok(None);
         };
@@ -135,6 +136,12 @@ impl Protocol {
                 audiences: &audiences,
                 jwks: state.oidc().jwks.as_ref(),
                 now: self.now,
+                certificate: request.client_certificate.as_ref(),
+                trust: state
+                    .oidc()
+                    .client_certificates
+                    .as_deref()
+                    .and_then(ClientCertificates::trust),
             },
         )
         .await
@@ -321,6 +328,10 @@ pub(crate) async fn token(
             issuer: protocol.issuer(),
             registry: &state.oidc().mappers,
             dpop: dpop.as_ref(),
+            certificate: request
+                .client_certificate
+                .as_ref()
+                .map(|chain| chain.leaf().thumbprint()),
         };
         let response = state.oidc().tokens.exchange(&ctx, &params).await;
         (Some(client), response)
@@ -558,6 +569,10 @@ pub(crate) async fn user_info(
         userinfo(
             &protocol.context(&state, &request),
             presented(&headers, target)?,
+            request
+                .client_certificate
+                .as_ref()
+                .map(|chain| chain.leaf().thumbprint()),
         )
         .await
     }

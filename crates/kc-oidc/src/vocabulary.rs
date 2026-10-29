@@ -116,6 +116,7 @@ pub mod registration {
     pub const UNSUPPORTED_AUTH_METHOD: &str = "unsupported token_endpoint_auth_method: ";
     pub const UNSUPPORTED_DELIVERY_MODE: &str = "unsupported backchannel_token_delivery_mode: ";
     pub const UNKNOWN_SCOPE: &str = "unknown client scope: ";
+    pub const TLS_IDENTITY: &str = "tls_client_auth needs exactly one valid tls_client_auth_subject_dn or tls_client_auth_san_* value";
     pub const UNTRUSTED_SENDER: &str = "the request does not come from a trusted host";
     pub const UNTRUSTED_URI: &str = "the URI does not point to a trusted host: ";
     pub const TOO_MANY_CLIENTS: &str = "the realm holds as many clients as registrations allow";
@@ -144,6 +145,8 @@ pub mod metadata {
     /// The only backchannel token delivery mode (CIBA section 4).
     pub const BACKCHANNEL_DELIVERY_POLL: &str = "poll";
     pub const BACKCHANNEL_DELIVERY_PING: &str = "ping";
+    pub const AUTH_METHOD_TLS_CLIENT_AUTH: &str = "tls_client_auth";
+    pub const AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH: &str = "self_signed_tls_client_auth";
 }
 
 /// `token_type` of issued access tokens.
@@ -174,6 +177,7 @@ pub mod client_policy {
     pub const REDIRECT_URIS: &str = "the client policy requires https redirect URIs";
     pub const PUSHED: &str = "the client policy requires pushed authorization requests";
     pub const DPOP: &str = "the client policy requires DPoP-bound tokens";
+    pub const HOLDER_OF_KEY: &str = "the client policy requires certificate-bound tokens";
     pub const REQUEST_OBJECTS: &str = "the client policy requires signed request objects";
     pub const CONSENT: &str = "the client policy requires user consent";
     pub const FULL_SCOPE: &str = "the client policy forbids full scope";

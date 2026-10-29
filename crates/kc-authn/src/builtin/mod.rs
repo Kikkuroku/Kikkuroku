@@ -19,6 +19,7 @@ mod session_limits;
 mod sub_flow;
 mod unavailable;
 mod webauthn;
+mod x509;
 
 use std::sync::Arc;
 
@@ -48,6 +49,7 @@ pub use self::session_limits::UserSessionLimits;
 pub use self::sub_flow::SubFlowExecuted;
 pub use self::unavailable::Unavailable;
 pub use self::webauthn::{PasskeyForm, SecurityKeyForm};
+pub use self::x509::X509Username;
 use crate::provider::{Provider, Registry};
 use crate::webauthn::{Verifier, native_verifier};
 
@@ -79,6 +81,10 @@ fn login_steps(verifier: &Verifier) -> Vec<(&'static str, Provider)> {
         (
             authenticator::COOKIE,
             Provider::Authenticator(Arc::new(CookieAuthenticator)),
+        ),
+        (
+            authenticator::X509_USERNAME,
+            Provider::Authenticator(Arc::new(X509Username)),
         ),
         (
             authenticator::USERNAME_PASSWORD_FORM,

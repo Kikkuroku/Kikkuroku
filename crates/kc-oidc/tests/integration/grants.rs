@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
+use kc_crypto::x509::CertificateThumbprint;
 use kc_crypto::{KeyRing, hash_secret, s256_challenge};
 use kc_model::realm::RefreshTokenPolicy;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
@@ -13,7 +14,7 @@ use kc_model::{
     Tenant, TenantId, Timestamp, User, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, NoRemoteJwks, authenticate_client};
-use kc_oidc::dpop::Confirmation;
+use kc_oidc::dpop::DpopKey;
 use kc_oidc::grant::{AuthorizationCode, GrantContext, TokenEndpoint};
 use kc_oidc::vocabulary::{dpop, param};
 use kc_oidc::{
@@ -143,7 +144,20 @@ impl Fixture {
         &self,
         client: &Client,
         params: &[(&str, &str)],
-        dpop: Option<&Confirmation>,
+        dpop: Option<&DpopKey>,
+        now: Timestamp,
+    ) -> OAuthResult<TokenResponse> {
+        self.presenting(client, params, dpop, None, now).await
+    }
+
+    /// A token request proving `dpop` and presenting the TLS client certificate
+    /// `certificate`.
+    async fn presenting(
+        &self,
+        client: &Client,
+        params: &[(&str, &str)],
+        dpop: Option<&DpopKey>,
+        certificate: Option<&CertificateThumbprint>,
         now: Timestamp,
     ) -> OAuthResult<TokenResponse> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
@@ -169,6 +183,7 @@ impl Fixture {
             },
             registry: &registry,
             dpop,
+            certificate,
         };
         let params = Params::parse(
             params
@@ -255,6 +270,8 @@ async fn authenticate(f: &Fixture, secret: &str, now: Timestamp) -> OAuthResult<
         audiences: &[ISSUER],
         jwks: &NoRemoteJwks,
         now,
+        certificate: None,
+        trust: None,
     };
     let client = authenticate_client(&ClientCredentials::extract(None, &posted)?, &ctx).await;
     tx.rollback().await.unwrap();
@@ -1146,8 +1163,8 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
 const DPOP_KEY: &str = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
 const OTHER_DPOP_KEY: &str = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs";
 
-fn dpop_key(jkt: &str) -> Confirmation {
-    Confirmation {
+fn dpop_key(jkt: &str) -> DpopKey {
+    DpopKey {
         jkt: jkt.to_owned(),
     }
 }
@@ -1174,8 +1191,8 @@ async fn dpop_binds_tokens_of_public_clients_to_the_proven_key() {
     let access: AccessToken = verify(&response.access_token, &keys).unwrap();
     let refresh_token = response.refresh_token.unwrap();
     let refresh: RefreshToken = verify(&refresh_token, &keys).unwrap();
-    assert_eq!(access.cnf.as_ref(), Some(&key));
-    assert_eq!(refresh.cnf.as_ref(), Some(&key));
+    assert_eq!(access.cnf.and_then(|cnf| cnf.jkt), Some(key.jkt.clone()));
+    assert_eq!(refresh.cnf.and_then(|cnf| cnf.jkt), Some(key.jkt.clone()));
     assert!(!f.active(&response.access_token, now).await);
 
     let refreshing = [
@@ -1258,7 +1275,102 @@ async fn clients_requiring_dpop_get_no_bearer_tokens() {
     assert_eq!(response.token_type, dpop::TOKEN_TYPE);
     let keys = f.keys().await;
     let access: AccessToken = verify(&response.access_token, &keys).unwrap();
-    assert_eq!(access.cnf, Some(key));
+    assert_eq!(access.cnf.and_then(|cnf| cnf.jkt), Some(key.jkt));
+}
+
+const CERTIFICATE: &str = "uT2rP9iY1Ru1C2Kt0bW1NGx9Ux6wAp1J4wB2rB0kVdw";
+const OTHER_CERTIFICATE: &str = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs";
+
+fn thumbprint(text: &str) -> CertificateThumbprint {
+    text.parse().unwrap()
+}
+
+/// `client` asking for tokens bound to its TLS client certificate.
+async fn certificate_bound(f: &Fixture, client: Client) -> Client {
+    f.create(async |tx| {
+        let oidc = client.oidc().cloned().unwrap();
+        tx.clients()
+            .update(client.with_oidc(OidcSettings {
+                certificate_binding: kc_model::CertificateBinding::Required,
+                ..oidc
+            }))
+            .await
+            .unwrap()
+    })
+    .await
+}
+
+#[tokio::test]
+async fn certificate_bound_clients_get_tokens_bound_to_their_certificate() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    let client = certificate_bound(&f, client).await;
+    let params = [(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())];
+    assert_eq!(
+        reason(f.token(&client, &params, now).await),
+        Reason::CertificateBindingMismatch
+    );
+    let certificate = thumbprint(CERTIFICATE);
+    let response = f
+        .presenting(&client, &params, None, Some(&certificate), now)
+        .await
+        .unwrap();
+    assert_eq!(response.token_type, kc_oidc::vocabulary::BEARER);
+    let keys = f.keys().await;
+    let access: AccessToken = verify(&response.access_token, &keys).unwrap();
+    let cnf = access.cnf.unwrap();
+    assert_eq!(cnf.certificate.as_deref(), Some(CERTIFICATE));
+    assert_eq!(cnf.jkt, None);
+    assert!(!f.active(&response.access_token, now).await);
+}
+
+#[tokio::test]
+async fn public_clients_refresh_only_with_the_bound_certificate() {
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let login = login(&f, now, &[]).await;
+    let client = certificate_bound(&f, login.client.clone()).await;
+    let login = Login { client, ..login };
+    let certificate = thumbprint(CERTIFICATE);
+    let code = issue_code(&f, &login, now).await;
+    let refresh_token = f
+        .presenting(
+            &login.client,
+            &code_params(&code, VERIFIER),
+            None,
+            Some(&certificate),
+            now,
+        )
+        .await
+        .unwrap()
+        .refresh_token
+        .unwrap();
+    let keys = f.keys().await;
+    let refresh: RefreshToken = verify(&refresh_token, &keys).unwrap();
+    assert_eq!(
+        refresh.cnf.and_then(|cnf| cnf.certificate).as_deref(),
+        Some(CERTIFICATE)
+    );
+    let refreshing = [
+        (param::GRANT_TYPE, GrantType::RefreshToken.as_str()),
+        (param::REFRESH_TOKEN, refresh_token.as_str()),
+    ];
+    let other = thumbprint(OTHER_CERTIFICATE);
+    for presented in [None, Some(&other)] {
+        assert_eq!(
+            reason(
+                f.presenting(&login.client, &refreshing, None, presented, now)
+                    .await
+            ),
+            Reason::CertificateBindingMismatch
+        );
+    }
+    assert!(
+        f.presenting(&login.client, &refreshing, None, Some(&certificate), now)
+            .await
+            .is_ok()
+    );
 }
 
 const BANK: &str = "bank";
@@ -1590,4 +1702,48 @@ async fn ping_clients_send_notification_tokens_and_get_pinged() {
         })
         .await;
     assert_eq!(reason(unreachable), Reason::NotificationEndpointMissing);
+}
+
+#[tokio::test]
+async fn holder_of_key_policies_need_a_certificate_for_every_token_request() {
+    use kc_model::realm::{
+        ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
+    };
+    use kc_oidc::vocabulary::client_policy as refusal;
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let (client, _) = backend(&f, now).await;
+    let policies = Realm {
+        client_policies: ClientPolicies {
+            profiles: vec![ClientProfile {
+                name: "bound".parse().unwrap(),
+                description: None,
+                executors: vec![Executor::HolderOfKey {
+                    auto_configure: false,
+                }],
+            }],
+            policies: vec![ClientPolicy {
+                name: "everyone".parse().unwrap(),
+                description: None,
+                state: PolicyState::Enabled,
+                conditions: vec![Condition::AnyClient],
+                profiles: vec!["bound".parse().unwrap()],
+            }],
+        },
+        ..f.realm.clone()
+    };
+    f.create(async |tx| tx.realms().update(policies).await.unwrap())
+        .await;
+    let params = [(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())];
+    assert_eq!(
+        reason(f.token(&client, &params, now).await),
+        Reason::PolicyViolation(refusal::HOLDER_OF_KEY)
+    );
+    let certificate = thumbprint(CERTIFICATE);
+    assert!(
+        f.presenting(&client, &params, None, Some(&certificate), now)
+            .await
+            .is_ok()
+    );
 }

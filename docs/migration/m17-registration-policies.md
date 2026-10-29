@@ -201,7 +201,7 @@
   (`anonymous`, `initial_access_token`, `registration_access_token`, `administrator`; Keycloak's
   `client-updater-context`).
 - **Executors:** `pkce`, `client_authenticator`, `secure_redirect_uris` (`https`, loopback `http`
-  when allowed), `pushed_requests`, `dpop`, `request_objects`, `consent_required`,
+  when allowed), `pushed_requests`, `dpop`, `holder_of_key`, `request_objects`, `consent_required`,
   `full_scope_disabled`, `confidential_client`, `signed_responses` (JARM response modes),
   `secure_logout` (no front-channel logout URL unless allowed), `signing_algorithms`. Those with
   `autoConfigure` set the client up when it is registered or updated; without it they refuse
@@ -211,21 +211,82 @@
   `invalid_request`) and token requests.
 - **Refusals:** a registration answers `invalid_client_metadata`, the admin API a field error on
   `oidc` (`error-client-policy`), requests `invalid_request` with the policy's reason.
+- **Holder of key** (Keycloak's `holder-of-key-enforcer`): with `autoConfigure` the client gets
+  `certificate_binding: required`, without it clients lacking that setting are refused; token
+  requests, refreshes included, need a TLS client certificate. Keycloak also checks the
+  certificate at userinfo, logout and revocation: here userinfo refuses certificate-bound tokens
+  without their certificate anyway, and the engine has no logout or revocation events yet.
 
 ### Built-in profiles
 
 | Profile | Executors |
 |---------|-----------|
-| `fapi-2-dpop-security-profile` | confidential client, `private_key_jwt` only, `https` redirect URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and DPoP |
+| `fapi-2-security-profile` | confidential client, `private_key_jwt` or mutual TLS (`tls_client_auth`, `self_signed_tls_client_auth`), `https` redirect URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and certificate-bound tokens |
+| `fapi-2-message-signing` | the above and auto-configured signed request objects |
+| `fapi-2-dpop-security-profile` | as `fapi-2-security-profile`, with DPoP in place of certificate-bound tokens |
 | `fapi-2-dpop-message-signing` | the above and auto-configured signed request objects |
-| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` only, `https` or loopback redirect URIs, auto-configured PKCE |
+| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` or mutual TLS, `https` or loopback redirect URIs, auto-configured PKCE and certificate-bound tokens |
 | `oauth-2-1-for-public-client` | `https` or loopback redirect URIs, auto-configured PKCE and DPoP |
 
 - **Differences to Keycloak's global profiles:**
-  - `client-x509` (mutual TLS) is not an allowed authenticator yet;
-  - the `holder-of-key-enforcer` is missing from `oauth-2-1-for-confidential-client`, and
-    `fapi-2-security-profile`/`fapi-2-message-signing` (mutual TLS) wait for mutual TLS;
+  - Keycloak's `client-x509` covers `tls_client_auth`; `self_signed_tls_client_auth`, which
+    RFC 8705 and FAPI 2.0 allow as well, is allowed here too;
   - the FAPI profiles require PAR outright, where Keycloak checks the content of pushed requests
     (`secure-par-content`);
   - `reject-implicit-grant` and `reject-ropc-grant` are not needed: neither grant exists here;
   - private-use URI schemes are not allowed as redirect URIs.
+
+## Mutual TLS (RFC 8705)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `X509ClientCertificateLookup` providers (`default`, `haproxy`, `apache`, `nginx`, `envoy`, `rfc9440`) | `[client_certificates]`: `header = "rfc9440"` (`Client-Cert`, `Client-Cert-Chain`) or `"nginx"` (`ssl-client-cert`, URL-encoded PEM), honoured only from `trusted_proxies` |
+| TLS terminated by Keycloak with a truststore | not ported: the server terminates no TLS; a proxy passes the certificate on |
+| `client-x509` authenticator with `x509.subjectdn` (a regular expression) | `tls_client_auth` with one exact `CertificateIdentity`: the subject DN (compared attribute by attribute) or one SAN (DNS, URI, IP, e-mail), as RFC 8705 section 2.1.2 defines |
+| — | `self_signed_tls_client_auth`: the certificate is one in the `x5c` of the client's keys (`jwks` or `jwks_uri`) |
+| client attribute `tls.client.certificate.bound.access.tokens` | `OidcSettings::certificate_binding` (`disabled`, `required`); admin API `requireCertificateBinding` |
+
+- **Chain verification:** with `trust_anchors` (a PEM file) a `tls_client_auth` certificate must
+  chain to one of them for client authentication (`clientAuth` usage); without it the proxy's
+  verification is relied on. Certificates must be valid at the time of the request;
+  self-signed ones are matched by thumbprint.
+- **Binding:** a client with `certificate_binding: required` gets access tokens with
+  `cnf: {"x5t#S256": …}` of the token request's certificate, and token requests without one are
+  refused (`invalid_grant`). Public clients' refresh tokens are bound too, and refreshes need
+  the same certificate.
+- **The `cnf` claim** holds the DPoP key (`jkt`) and the certificate (`x5t#S256`); a token bound
+  to both needs both.
+- **Resources:** userinfo accepts certificate-bound tokens on requests with the same certificate;
+  the admin and account APIs refuse bound tokens.
+- **Discovery:** `tls_client_auth` and `self_signed_tls_client_auth` among the authentication
+  methods, `tls_client_certificate_bound_access_tokens: true`. `mtls_endpoint_aliases` are not
+  published: the same endpoints take certificates.
+- **Dynamic registration:** `tls_client_auth_subject_dn` / `tls_client_auth_san_*` (exactly one)
+  and `tls_client_certificate_bound_access_tokens`.
+- **Compatibility profile:** `tls.client.certificate.bound.access.tokens` is mapped; the
+  `client-x509` authenticator is not.
+- **Client policies:** the `holder_of_key` executor and the built-in profiles
+  `fapi-2-security-profile`, `fapi-2-message-signing` and `oauth-2-1-for-confidential-client`
+  bind tokens to certificates (see Client policies).
+
+## X.509 user authentication (browser)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `auth-x509-client-username-form` | the same provider id, `X509Username` in the browser flow registry |
+| `x509-cert-auth.mapping-source-selection` | `mapping_source`: `subject_email` (default), `subject_common_name`, `san_email`, `subject_dn`, `serial_number` (hex), `thumbprint` |
+| `x509-cert-auth.mapper-selection` (`Username or Email`, `Custom Attribute Mapper`) | `user_lookup`: `username_or_email` (default) or `attribute` with `user_attribute` |
+| `x509-cert-auth.confirmation-page-disallowed` | `confirm` (`true` by default) |
+| `auth-x509-client-username-form` direct grant variant | not ported (no password grant) |
+
+- **The certificate** is the browser's, passed on by the trusted proxy (see mutual TLS). With
+  `trust_anchors` it has to chain to one of them for `clientAuth`; otherwise the proxy's
+  verification is relied on.
+- **Matching:** the name from `mapping_source` finds the user by username, then by e-mail, or by
+  exactly one user holding it in `user_attribute`. Disabled users do not count.
+- **Outcome:** without a certificate, or one naming nobody, the step does not apply and the flow
+  goes on with its other alternatives. With `confirm`, the user sees "sign in as … with the
+  certificate of …" and continues or signs in another way.
+- **Not ported:** regular expressions over the subject DN, `otherName` (UPN) and issuer-based
+  mappings, CRL/OCSP and certificate policy checks, key usage settings per step (the chain check
+  requires `clientAuth`), and the "certificate KeyIdentifier" mapping.

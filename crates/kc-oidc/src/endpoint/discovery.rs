@@ -20,10 +20,12 @@ const ASYMMETRIC_ALGORITHMS: [KeyAlgorithm; 10] = [
     KeyAlgorithm::EdDsa,
 ];
 
-const AUTHENTICATED_METHODS: [&str; 3] = [
+const AUTHENTICATED_METHODS: [&str; 5] = [
     metadata::AUTH_METHOD_CLIENT_SECRET_BASIC,
     metadata::AUTH_METHOD_CLIENT_SECRET_POST,
     metadata::AUTH_METHOD_PRIVATE_KEY_JWT,
+    metadata::AUTH_METHOD_TLS_CLIENT_AUTH,
+    metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH,
 ];
 
 /// URLs of a realm's endpoints.
@@ -71,6 +73,8 @@ pub struct ProviderMetadata {
     pub token_endpoint_auth_methods_supported: Vec<&'static str>,
     pub token_endpoint_auth_signing_alg_values_supported: Vec<KeyAlgorithm>,
     pub dpop_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    /// Tokens can be bound to TLS client certificates (RFC 8705 section 3.3).
+    pub tls_client_certificate_bound_access_tokens: bool,
     pub request_parameter_supported: bool,
     /// Only the `request_uri` of pushed requests.
     pub request_uri_parameter_supported: bool,
@@ -129,6 +133,7 @@ impl ProviderMetadata {
                 .collect(),
             token_endpoint_auth_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
             dpop_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
+            tls_client_certificate_bound_access_tokens: true,
             request_parameter_supported: true,
             request_uri_parameter_supported: false,
             request_object_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),

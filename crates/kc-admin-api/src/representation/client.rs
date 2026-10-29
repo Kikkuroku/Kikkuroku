@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use kc_crypto::x509::DistinguishedName;
 use kc_crypto::{JwkSet, hash_secret};
 use kc_model::realm::CibaDeliveryMode;
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
     AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
-    BackchannelLogout, Client, ClientAuthentication, ClientId, ClientIdentifier, ClientScopeId,
-    ClientSecret, GrantType, HeadlessLogin, JwksSource, OidcSettings, PostLogoutRedirects,
-    ProvidedSecret, ScopeBinding, Secret, SecretHash, StoredSecret, Timestamp, WebOrigin,
-    WebOrigins,
+    BackchannelLogout, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
+    ClientId, ClientIdentifier, ClientScopeId, ClientSecret, GrantType, HeadlessLogin, JwksSource,
+    OidcSettings, PostLogoutRedirects, ProvidedSecret, ScopeBinding, Secret, SecretHash,
+    StoredSecret, Timestamp, WebOrigin, WebOrigins,
 };
 use kc_model::{
     ClientCiba, ExchangedRefreshTokens, ImpersonationExchange, Invalid, RequestObjectRequirement,
@@ -92,6 +93,17 @@ pub enum ClientAuthenticationRepresentation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         jwks: Option<Value>,
     },
+    /// `tls_client_auth` (RFC 8705): a TLS client certificate naming the client as `identity`
+    /// says (a subject DN in RFC 4514 form, or one subject alternative name).
+    TlsClientAuth { identity: CertificateIdentity },
+    /// `self_signed_tls_client_auth`: a TLS client certificate found in the `x5c` of the keys
+    /// at `jwks_uri` or in the JWK Set `jwks`.
+    SelfSignedTlsClientAuth {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks_uri: Option<Url>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        jwks: Option<Value>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -124,6 +136,9 @@ pub struct OidcRepresentation {
     pub require_pkce: bool,
     pub require_par: bool,
     pub require_dpop: bool,
+    /// Tokens are bound to the TLS client certificate of the token request (RFC 8705).
+    #[serde(default)]
+    pub require_certificate_binding: bool,
     pub access_token_format: AccessTokenFormatRepresentation,
     /// `keycloak_compatible` adds `azp` and `typ: "Bearer"` to access tokens.
     #[serde(default)]
@@ -357,6 +372,21 @@ impl From<&ClientAuthentication> for ClientAuthenticationRepresentation {
                 jwks_uri: None,
                 jwks: serde_json::from_str(jwks).ok(),
             },
+            ClientAuthentication::TlsClientAuth(identity) => Self::TlsClientAuth {
+                identity: identity.clone(),
+            },
+            ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Url(url)) => {
+                Self::SelfSignedTlsClientAuth {
+                    jwks_uri: Some(url.clone()),
+                    jwks: None,
+                }
+            }
+            ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Inline(jwks)) => {
+                Self::SelfSignedTlsClientAuth {
+                    jwks_uri: None,
+                    jwks: serde_json::from_str(jwks).ok(),
+                }
+            }
         }
     }
 }
@@ -402,6 +432,7 @@ impl From<&OidcSettings> for OidcRepresentation {
             require_pkce: oidc.require_pkce,
             require_par: oidc.require_par,
             require_dpop: oidc.require_dpop,
+            require_certificate_binding: oidc.certificate_binding == CertificateBinding::Required,
             headless_login: oidc.headless_login == HeadlessLogin::Enabled,
             access_token_format: match oidc.access_token_format {
                 AccessTokenFormat::Full => AccessTokenFormatRepresentation::Full,
@@ -477,6 +508,11 @@ impl OidcRepresentation {
             require_pkce: self.require_pkce,
             require_par: self.require_par,
             require_dpop: self.require_dpop,
+            certificate_binding: if self.require_certificate_binding {
+                CertificateBinding::Required
+            } else {
+                CertificateBinding::Disabled
+            },
             headless_login: if self.headless_login {
                 HeadlessLogin::Enabled
             } else {
@@ -544,42 +580,49 @@ impl ClientAuthenticationRepresentation {
             (Self::ClientSecret { .. }, _) => fresh_secret
                 .map(|fresh| (secret_authentication(fresh.clone()), true))
                 .ok_or_else(|| Refused::new(field::AUTHENTICATION, Refusal::SecretRequired)),
-            (
-                Self::PrivateKeyJwt {
-                    jwks_uri: Some(url),
-                    jwks: None,
-                },
-                _,
-            ) => Ok((
-                ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url)),
-                false,
-            )),
-            (
-                Self::PrivateKeyJwt {
-                    jwks_uri: None,
-                    jwks: Some(jwks),
-                },
-                _,
-            ) => serde_json::from_value::<JwkSet>(jwks.clone())
-                .map(|_| {
-                    (
-                        ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(jwks.to_string())),
-                        false,
-                    )
-                })
-                .map_err(|err| {
-                    Refused::new(
-                        field::JWKS,
+            (Self::PrivateKeyJwt { jwks_uri, jwks }, _) => key_source(jwks_uri, jwks)
+                .map(|keys| (ClientAuthentication::PrivateKeyJwt(keys), false)),
+            (Self::SelfSignedTlsClientAuth { jwks_uri, jwks }, _) => key_source(jwks_uri, jwks)
+                .map(|keys| (ClientAuthentication::SelfSignedTlsClientAuth(keys), false)),
+            (Self::TlsClientAuth { identity }, _) => {
+                let valid = match &identity {
+                    CertificateIdentity::SubjectDn(subject) => {
+                        subject.parse::<DistinguishedName>().is_ok()
+                    }
+                    _ => true,
+                };
+                if valid {
+                    Ok((ClientAuthentication::TlsClientAuth(identity), false))
+                } else {
+                    Err(Refused::new(
+                        field::IDENTITY,
                         Invalid::Malformed {
-                            reason: err.to_string(),
+                            reason: field::SUBJECT_DN_SYNTAX.to_owned(),
                         },
                     )
-                    .within(field::AUTHENTICATION)
-                }),
-            (Self::PrivateKeyJwt { .. }, _) => {
-                Err(Refused::new(field::AUTHENTICATION, Refusal::OneKeySource))
+                    .within(field::AUTHENTICATION))
+                }
             }
         }
+    }
+}
+
+/// The keys at `jwks_uri` or in the JWK Set `jwks`; exactly one of them.
+fn key_source(jwks_uri: Option<Url>, jwks: Option<Value>) -> Result<JwksSource, Refused> {
+    match (jwks_uri, jwks) {
+        (Some(url), None) => Ok(JwksSource::Url(url)),
+        (None, Some(jwks)) => serde_json::from_value::<JwkSet>(jwks.clone())
+            .map(|_| JwksSource::Inline(jwks.to_string()))
+            .map_err(|err| {
+                Refused::new(
+                    field::JWKS,
+                    Invalid::Malformed {
+                        reason: err.to_string(),
+                    },
+                )
+                .within(field::AUTHENTICATION)
+            }),
+        _ => Err(Refused::new(field::AUTHENTICATION, Refusal::OneKeySource)),
     }
 }
 

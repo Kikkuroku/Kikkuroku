@@ -672,13 +672,12 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       done)*
 - [ ] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
       algorithms, holder-of-key, DPoP, PAR, consent, full scope disabled, secret rotation
-      *(PKCE, client authenticator, redirect URIs, signing algorithms, DPoP, PAR, request
-      objects, signed responses, secure logout, consent, full scope disabled and confidential
-      client done; holder-of-key and secret rotation open)*
-- [ ] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
-      *(the DPoP variants `fapi-2-dpop-security-profile` and `fapi-2-dpop-message-signing`,
-      `oauth-2-1-for-public-client` and `oauth-2-1-for-confidential-client` without
-      holder-of-key done; the mutual TLS ones wait for mTLS)*
+      *(PKCE, client authenticator, redirect URIs, signing algorithms, DPoP, holder-of-key, PAR,
+      request objects, signed responses, secure logout, consent, full scope disabled and
+      confidential client done; secret rotation open)*
+- [x] Built-in profiles: `fapi-2-security-profile`, `fapi-2-message-signing`, `oauth-2-1`
+      *(also the DPoP variants `fapi-2-dpop-security-profile` and `fapi-2-dpop-message-signing`,
+      and `oauth-2-1-for-public-client`; mutual TLS allowed beside `private_key_jwt`)*
 
 **Protocol**
 - [x] JAR (RFC 9101): signed request objects by value and through PAR; no remote
@@ -688,9 +687,10 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
       nonces), `cnf.jkt` tokens, DPoP-bound refresh tokens for public clients, `dpop_jkt` in PAR
       *(no server nonces, as in Keycloak; the admin and account APIs refuse bound tokens)*
 - [x] X.509 in `kc-crypto`: parsing, chain validation, `x5c` (part of the M3 open item)
-- [ ] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
+- [x] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
       header, `tls_client_auth`, `self_signed_tls_client_auth`, `cnf.x5t#S256` tokens
-- [ ] X.509 client-certificate user authenticator (browser)
+      *(trusted-proxy headers; the server terminates no TLS itself)*
+- [x] X.509 client-certificate user authenticator (browser)
 
 **Tests / docs**
 - [ ] OpenID conformance: FAPI 2.0 Security Profile, Message Signing, DCR plans in CI

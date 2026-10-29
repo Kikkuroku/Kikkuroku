@@ -90,6 +90,15 @@ pub enum Reason {
     /// A registration policy refuses the request.
     RegistrationRefused(String),
     InvalidDpopProof(&'static str),
+    /// The client authenticates with a TLS client certificate, and the request has none.
+    ClientCertificateRequired,
+    /// The TLS client certificate is not from a trusted authority.
+    UntrustedClientCertificate,
+    /// The TLS client certificate does not name or belong to the client.
+    ClientCertificateMismatch,
+    /// The client's tokens are bound to its TLS client certificate, and the request has none
+    /// or another one.
+    CertificateBindingMismatch,
     InvalidRequestObject(&'static str),
     /// A client policy refuses the request.
     PolicyViolation(&'static str),
@@ -253,8 +262,12 @@ impl Reason {
             | Self::AssertionExpired
             | Self::AssertionReplayed
             | Self::RemoteKeysUnsupported
-            | Self::RemoteKeysUnavailable => OAuthErrorKind::InvalidClient,
+            | Self::RemoteKeysUnavailable
+            | Self::ClientCertificateRequired
+            | Self::UntrustedClientCertificate
+            | Self::ClientCertificateMismatch => OAuthErrorKind::InvalidClient,
             Self::InvalidRefreshToken
+            | Self::CertificateBindingMismatch
             | Self::StaleRefreshToken
             | Self::SessionExpired
             | Self::UserInactive
@@ -431,6 +444,18 @@ impl fmt::Display for Reason {
             Self::RequestObjectRequired => {
                 f.write_str("the client sends authorization requests as request objects only")
             }
+            Self::ClientCertificateRequired => {
+                f.write_str("the client authenticates with a TLS client certificate")
+            }
+            Self::UntrustedClientCertificate => {
+                f.write_str("the TLS client certificate is not from a trusted authority")
+            }
+            Self::ClientCertificateMismatch => {
+                f.write_str("the TLS client certificate does not belong to the client")
+            }
+            Self::CertificateBindingMismatch => f.write_str(
+                "the request lacks the TLS client certificate the client's tokens are bound to",
+            ),
             Self::ImpersonationDisabled => f.write_str("the client may not act for other users"),
             Self::ImpersonationRefused => f.write_str("impersonation is not allowed"),
             Self::LoginRequired => f.write_str("the user must sign in"),

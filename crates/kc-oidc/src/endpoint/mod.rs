@@ -38,6 +38,7 @@ impl<'a> EndpointContext<'a> {
             issuer: self.issuer,
             registry: self.registry,
             dpop: None,
+            certificate: None,
         }
     }
 }

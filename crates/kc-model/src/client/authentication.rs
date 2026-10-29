@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -13,6 +15,25 @@ pub enum ClientAuthentication {
     ClientSecret(ClientSecret),
     /// `private_key_jwt` (RFC 7523).
     PrivateKeyJwt(JwksSource),
+    /// `tls_client_auth` (RFC 8705 section 2.1): a TLS client certificate naming the client.
+    TlsClientAuth(CertificateIdentity),
+    /// `self_signed_tls_client_auth` (RFC 8705 section 2.2): a TLS client certificate found in
+    /// the `x5c` of the client's keys.
+    SelfSignedTlsClientAuth(JwksSource),
+}
+
+/// How a `tls_client_auth` certificate names its client (RFC 8705 section 2.1.2): exactly one
+/// of the subject or a subject alternative name.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CertificateIdentity {
+    /// An RFC 4514 distinguished name, compared attribute by attribute.
+    SubjectDn(String),
+    SanDns(String),
+    SanUri(Url),
+    SanIp(IpAddr),
+    SanEmail(String),
 }
 
 /// Stored hashed only. After rotation the previous secret stays valid until it expires.
