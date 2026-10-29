@@ -312,3 +312,22 @@ fn update_email_pages_ask_for_the_address_and_say_where_the_link_went() {
     };
     assert!(flow(&waiting, Links::default(), "en").contains(PENDING_TEXT));
 }
+
+const CERTIFICATE_SUBJECT: &str = "CN=jane";
+const CERTIFICATE_USER: &str = "jane";
+const CERTIFICATE_PROMPT: &str = "Zalogować się jako jane certyfikatem CN=jane?";
+
+#[test]
+fn certificate_logins_ask_for_confirmation() {
+    let page = Page::ConfirmCertificate {
+        subject: CERTIFICATE_SUBJECT.to_owned(),
+        username: CERTIFICATE_USER.to_owned(),
+    };
+    let html = flow(&page, Links::default(), "pl");
+    assert!(html.contains(CERTIFICATE_PROMPT), "{html}");
+    assert!(html.contains(&format!(
+        r#"name="{}" value="{}""#,
+        field::CERTIFICATE,
+        field::CERTIFICATE_CONTINUE
+    )));
+}

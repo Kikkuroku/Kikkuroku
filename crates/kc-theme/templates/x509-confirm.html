@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import form_token %}
+{% block content %}
+<h2>{{ msg.x509ConfirmTitle }}</h2>
+<p>{{ msg.x509ConfirmMessage | fill([page.username, page.subject]) }}</p>
+<form method="post" action="{{ action }}">{{ form_token() }}
+<button type="submit" name="certificate" value="continue">{{ msg.doContinue }}</button>
+<button type="submit" name="certificate" value="ignore">{{ msg.x509Ignore }}</button>
+</form>
+{% endblock %}
