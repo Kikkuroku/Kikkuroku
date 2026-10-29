@@ -32,6 +32,13 @@ behind the `Directory` port (search, password check, connection check).
   credentials answer `false`; other refusals are errors.
 - **The realm's bind** with an empty password is refused too (`Credentials`), not sent as an
   unauthenticated bind.
+- **Writes** (for writable providers) go through the same pool with the realm's bind: `add`,
+  `modify` (`Change::{Replace, Add, Remove}`, all of an entry's changes or none) and `delete`.
+  Passwords are set by the Password Modify extended operation (RFC 3062), the server hashing
+  them, or for Active Directory as `unicodePwd` (quoted UTF-16LE, which Active Directory takes
+  over TLS only) (`PasswordWrite`); Keycloak's `usePasswordModifyExtendedOp` writes
+  `userPassword` without it, which is not ported. An empty password is refused before any
+  request.
 - **Filters** are typed (`Filter::{Equals, Present, And, Or, Not, Raw}`) and escape assertion
   values as RFC 4515 asks (`*`, `(`, `)`, `\`, NUL), so user input cannot change a filter's
   structure; `Raw` is for filters administrators configure, written as given.

@@ -74,6 +74,10 @@ pub(crate) mod user {
     /// Directory writes it.
     pub(crate) const GENERALIZED_TIME: &str = "%Y%m%d%H%M%SZ";
     pub(crate) const ACTIVE_DIRECTORY_TIME: &str = "%Y%m%d%H%M%S.0Z";
+    /// Active Directory's write-only password attribute.
+    pub(crate) const UNICODE_PASSWORD: &str = "unicodePwd";
+    /// Surrounds a password written to `unicodePwd`.
+    pub(crate) const PASSWORD_QUOTE: char = '"';
     /// Active Directory's binary id of an entry.
     pub(crate) const OBJECT_GUID: &str = "objectGUID";
     /// The byte length of a GUID.

@@ -24,7 +24,47 @@ pub struct Search<'a> {
     pub attributes: &'a [&'a str],
 }
 
-/// An LDAP directory, read with the realm's own bind.
+/// A change to one attribute of an entry; values are bytes, text as UTF-8.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// The attribute takes `values`; it goes away without any.
+    Replace {
+        attribute: String,
+        values: Vec<Vec<u8>>,
+    },
+    /// `values` join the attribute's.
+    Add {
+        attribute: String,
+        values: Vec<Vec<u8>>,
+    },
+    /// `values` leave the attribute; the whole attribute without any.
+    Remove {
+        attribute: String,
+        values: Vec<Vec<u8>>,
+    },
+}
+
+impl Change {
+    /// The attribute takes the text `values`.
+    pub fn replace(attribute: impl Into<String>, values: impl IntoIterator<Item = String>) -> Self {
+        Self::Replace {
+            attribute: attribute.into(),
+            values: values.into_iter().map(String::into_bytes).collect(),
+        }
+    }
+}
+
+/// How a directory takes a new password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PasswordWrite {
+    /// The Password Modify extended operation (RFC 3062), the server hashing the password.
+    ModifyOperation,
+    /// Active Directory's `unicodePwd`, the password quoted and in UTF-16LE; Active Directory
+    /// takes it over TLS only.
+    ActiveDirectory,
+}
+
+/// An LDAP directory, read and written with the realm's own bind.
 #[async_trait]
 pub trait Directory: Send + Sync {
     /// Every entry `search` finds, page by page when the connection pages.
@@ -36,4 +76,15 @@ pub trait Directory: Send + Sync {
 
     /// Connects and binds as the realm does, then disconnects.
     async fn check(&self) -> LdapResult<()>;
+
+    /// Adds the entry `dn` with `attributes`, each with at least one value.
+    async fn add(&self, dn: &str, attributes: &[(String, Vec<Vec<u8>>)]) -> LdapResult<()>;
+
+    /// Applies `changes` to the entry `dn`, all or none.
+    async fn modify(&self, dn: &str, changes: &[Change]) -> LdapResult<()>;
+
+    async fn delete(&self, dn: &str) -> LdapResult<()>;
+
+    /// Makes `password` the password of the entry `dn`, written as `write` says.
+    async fn set_password(&self, dn: &str, password: &str, write: PasswordWrite) -> LdapResult<()>;
 }

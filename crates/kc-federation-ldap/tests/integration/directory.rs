@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use kc_federation_ldap::{Directory, Filter, LdapDirectory, LdapErrorKind, Scope, Search};
+use kc_federation_ldap::{
+    Change, Directory, Filter, LdapDirectory, LdapErrorKind, PasswordWrite, Scope, Search,
+};
 use kc_model::{LdapConnection, LdapDn, LdapTransport, LdapUrl, X509Certificate};
 
 use crate::common::{PEOPLE, PERSON_CLASS, USERS, admin, person, server};
@@ -165,5 +167,87 @@ async fn tls_connections_trust_the_given_certificates() {
     assert_eq!(
         LdapDirectory::new(&broken).err().map(|err| err.kind()),
         Some(LdapErrorKind::Configuration)
+    );
+}
+
+#[tokio::test]
+async fn entries_are_added_changed_given_passwords_and_deleted() {
+    let server = server().await;
+    let directory = LdapDirectory::new(&server.connection()).unwrap();
+    let dn = format!("uid=newcomer,{PEOPLE}");
+    let text = |values: &[&str]| {
+        values
+            .iter()
+            .map(|value| value.as_bytes().to_vec())
+            .collect()
+    };
+    let attributes: Vec<(String, Vec<Vec<u8>>)> = vec![
+        ("objectClass".to_owned(), text(&[PERSON_CLASS])),
+        ("uid".to_owned(), text(&["newcomer"])),
+        ("cn".to_owned(), text(&["New Comer"])),
+        ("sn".to_owned(), text(&["Comer"])),
+    ];
+    directory.add(&dn, &attributes).await.unwrap();
+    assert_eq!(
+        kind(directory.add(&dn, &attributes).await),
+        Some(LdapErrorKind::Refused),
+        "the entry exists"
+    );
+    directory
+        .modify(
+            &dn,
+            &[
+                Change::replace("mail", ["new@example.org".to_owned()]),
+                Change::Remove {
+                    attribute: "cn".to_owned(),
+                    values: text(&["New Comer"]),
+                },
+                Change::Add {
+                    attribute: "cn".to_owned(),
+                    values: text(&["Newcomer"]),
+                },
+            ],
+        )
+        .await
+        .unwrap();
+    let people = LdapDn::parse(PEOPLE).unwrap();
+    let find = || {
+        let filter = Filter::equals("uid", "newcomer");
+        let (directory, people) = (&directory, &people);
+        async move {
+            directory
+                .search(&Search {
+                    base: people,
+                    scope: Scope::OneLevel,
+                    filter: &filter,
+                    attributes: &["mail", "cn"],
+                })
+                .await
+                .unwrap()
+        }
+    };
+    let found = find().await;
+    assert_eq!(found[0].first("mail"), Some("new@example.org"));
+    assert_eq!(found[0].values("cn"), ["Newcomer"]);
+
+    directory
+        .set_password(&dn, "a-new-password", PasswordWrite::ModifyOperation)
+        .await
+        .unwrap();
+    assert!(directory.authenticate(&dn, "a-new-password").await.unwrap());
+    assert_eq!(
+        kind(
+            directory
+                .set_password(&dn, "", PasswordWrite::ModifyOperation)
+                .await
+        ),
+        Some(LdapErrorKind::Refused)
+    );
+
+    directory.delete(&dn).await.unwrap();
+    assert_eq!(find().await, Vec::<kc_federation_ldap::Entry>::new());
+    assert_eq!(
+        kind(directory.delete(&dn).await),
+        Some(LdapErrorKind::Refused)
     );
 }
