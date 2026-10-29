@@ -14,8 +14,8 @@ use kc_model::{
     BackchannelLogout, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
     ClientCiba, ClientId, ClientIdentifier, ClientRegistration, ClientScope, ClientScopeId,
     ClientSecret, GrantType, InitialAccessToken, JwksSource, OidcSettings, REDACTED, Realm,
-    RealmScoped, RegistrationAccessToken, RegistrationAuth, ScopeBinding, Secret, StoredSecret,
-    Timestamp, UserId,
+    RealmScoped, RegistrationAccessToken, RegistrationAuth, ScopeBinding, Secret, SecretHash,
+    StoredSecret, Timestamp, UserId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -24,10 +24,13 @@ use url::Url;
 
 use self::policy::{Action, PolicyRequest};
 pub use self::policy::{HostResolver, NoHostResolution};
-use crate::client_policy;
+use crate::client_policy::{self, Setup};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::vocabulary::{metadata, registration as refusal};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
+
+/// `client_secret_expires_at` of a secret that does not expire (RFC 7591 section 3.2.1).
+const NEVER_EXPIRES: i64 = 0;
 
 /// Client metadata a client registers with (RFC 7591 section 2, OpenID Connect Dynamic Client
 /// Registration 1.0 section 2). Unknown members are ignored.
@@ -73,7 +76,7 @@ pub struct ClientInformation {
     /// Only when a secret was issued by this request.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_secret: Option<String>,
-    /// `0` with a secret: it does not expire.
+    /// With a secret: when it expires, in seconds since the epoch; `0`: it does not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_secret_expires_at: Option<i64>,
     pub registration_access_token: String,
@@ -188,7 +191,8 @@ impl Registrar<'_> {
             |client, (scope, binding)| client.with_scope(*scope, *binding),
         );
         let scopes = self.tx.client_scopes().list(self.realm.context()).await?;
-        let (client, secret) = metadata.applied(base, &scopes)?;
+        let (secret, fresh_secret) = generate_secret()?;
+        let client = metadata.applied(base, &scopes, &fresh_secret)?;
         let policies = self.realm.client_registration.of(auth);
         policy::check(policies, &self.request(Action::Register(&client))).await?;
         let context = match auth {
@@ -199,15 +203,22 @@ impl Registrar<'_> {
             self.tx,
             self.realm,
             policy::registered(policies, client),
-            context,
+            Setup {
+                context,
+                now,
+                fresh_secret: &fresh_secret,
+            },
         )
         .await?;
         let (client, token) = with_new_token(client, auth)?;
         let client = self.tx.clients().create(client).await?;
         ensure_service_account(self.tx, self.realm, &client, now).await?;
         Ok(Registered {
+            secret: client
+                .authentication
+                .uses_secret(&fresh_secret)
+                .then_some(secret),
             client,
-            secret,
             token,
         })
     }
@@ -244,8 +255,8 @@ impl Registrar<'_> {
     }
 
     /// `registered` with `metadata` in place of its registered metadata and a new registration
-    /// access token; a client that now authenticates with a secret it did not have gets a new
-    /// one.
+    /// access token; a client that now authenticates with a secret it did not have, or whose
+    /// secret the realm's policies renew, gets a new one.
     pub async fn update(
         &self,
         registered: Registered,
@@ -259,7 +270,8 @@ impl Registrar<'_> {
             );
         }
         let scopes = self.tx.client_scopes().list(self.realm.context()).await?;
-        let (after, secret) = metadata.applied(before.clone(), &scopes)?;
+        let (secret, fresh_secret) = generate_secret()?;
+        let after = metadata.applied(before.clone(), &scopes, &fresh_secret)?;
         let action = Action::Update {
             before: &before,
             after: &after,
@@ -269,7 +281,11 @@ impl Registrar<'_> {
             self.tx,
             self.realm,
             after,
-            UpdaterContext::RegistrationAccessToken,
+            Setup {
+                context: UpdaterContext::RegistrationAccessToken,
+                now,
+                fresh_secret: &fresh_secret,
+            },
         )
         .await?;
         let auth = registration_auth(&before);
@@ -277,8 +293,11 @@ impl Registrar<'_> {
         let client = self.tx.clients().update(client).await?;
         ensure_service_account(self.tx, self.realm, &client, now).await?;
         Ok(Registered {
+            secret: client
+                .authentication
+                .uses_secret(&fresh_secret)
+                .then_some(secret),
             client,
-            secret,
             token,
         })
     }
@@ -371,7 +390,7 @@ impl ClientInformation {
                 .secret
                 .as_ref()
                 .map(|secret| secret.expose().to_owned()),
-            client_secret_expires_at: registered.secret.as_ref().map(|_| 0),
+            client_secret_expires_at: registered.secret.as_ref().map(|_| secret_expiry(client)),
             registration_access_token: registered.token.to_string(),
             registration_client_uri,
             redirect_uris: oidc.redirect_uris.iter().map(Url::to_string).collect(),
@@ -444,13 +463,14 @@ fn delivery_mode_name(mode: CibaDeliveryMode) -> &'static str {
 }
 
 impl ClientMetadata {
-    /// `base` with this metadata, and the secret issued when it now authenticates with one it
-    /// did not have.
+    /// `base` with this metadata; a client that now authenticates with a secret it did not
+    /// have gets `fresh_secret`.
     fn applied(
         self,
         base: Client,
         scopes: &[ClientScope],
-    ) -> OAuthResult<(Client, Option<Secret>)> {
+        fresh_secret: &SecretHash,
+    ) -> OAuthResult<Client> {
         let grant_types = self.grant_types()?;
         self.check_response_types(&grant_types)?;
         let redirect_uris = urls(&self.redirect_uris, Reason::InvalidRedirectUri)?;
@@ -459,7 +479,7 @@ impl ClientMetadata {
         {
             return Err(Reason::InvalidRedirectUri(refusal::REDIRECT_URIS.to_owned()).into());
         }
-        let (authentication, secret) = self.authentication(&base.authentication)?;
+        let authentication = self.authentication(&base.authentication, fresh_secret)?;
         let client_scopes = self.client_scopes(&base, scopes)?;
         let base_oidc = base.oidc().cloned().unwrap_or_default();
         let oidc = OidcSettings {
@@ -501,7 +521,7 @@ impl ClientMetadata {
         client
             .validate()
             .map_err(|err| Reason::InvalidClientMetadata(err.to_string()))?;
-        Ok((client, secret))
+        Ok(client)
     }
 
     fn delivery_mode(&self) -> OAuthResult<Option<CibaDeliveryMode>> {
@@ -561,40 +581,40 @@ impl ClientMetadata {
         }
     }
 
-    /// The client authentication the metadata asks for; an existing secret stays.
+    /// The client authentication the metadata asks for; an existing secret stays, a client
+    /// switching to secrets gets `fresh_secret`.
     fn authentication(
         &self,
         current: &ClientAuthentication,
-    ) -> OAuthResult<(ClientAuthentication, Option<Secret>)> {
+        fresh_secret: &SecretHash,
+    ) -> OAuthResult<ClientAuthentication> {
         match self
             .token_endpoint_auth_method
             .as_deref()
             .unwrap_or(metadata::AUTH_METHOD_CLIENT_SECRET_BASIC)
         {
-            metadata::AUTH_METHOD_NONE => Ok((ClientAuthentication::None, None)),
+            metadata::AUTH_METHOD_NONE => Ok(ClientAuthentication::None),
             metadata::AUTH_METHOD_CLIENT_SECRET_BASIC
             | metadata::AUTH_METHOD_CLIENT_SECRET_POST => {
                 if let ClientAuthentication::ClientSecret(_) = current {
-                    Ok((current.clone(), None))
+                    Ok(current.clone())
                 } else {
-                    let (secret, hash) = generate_secret()?;
-                    let stored = ClientSecret::new(StoredSecret {
-                        hash,
-                        expires_at: None,
-                    });
-                    Ok((ClientAuthentication::ClientSecret(stored), Some(secret)))
+                    Ok(ClientAuthentication::ClientSecret(ClientSecret::new(
+                        StoredSecret {
+                            hash: fresh_secret.clone(),
+                            expires_at: None,
+                        },
+                    )))
                 }
             }
             metadata::AUTH_METHOD_PRIVATE_KEY_JWT => {
-                Ok((ClientAuthentication::PrivateKeyJwt(self.keys()?), None))
+                Ok(ClientAuthentication::PrivateKeyJwt(self.keys()?))
             }
-            metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH => Ok((
-                ClientAuthentication::SelfSignedTlsClientAuth(self.keys()?),
-                None,
-            )),
-            metadata::AUTH_METHOD_TLS_CLIENT_AUTH => Ok((
-                ClientAuthentication::TlsClientAuth(self.certificate_identity()?),
-                None,
+            metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH => {
+                Ok(ClientAuthentication::SelfSignedTlsClientAuth(self.keys()?))
+            }
+            metadata::AUTH_METHOD_TLS_CLIENT_AUTH => Ok(ClientAuthentication::TlsClientAuth(
+                self.certificate_identity()?,
             )),
             other => Err(Reason::InvalidClientMetadata(
                 [refusal::UNSUPPORTED_AUTH_METHOD, other].concat(),
@@ -708,6 +728,15 @@ const fn auth_method(authentication: &ClientAuthentication) -> &'static str {
             metadata::AUTH_METHOD_SELF_SIGNED_TLS_CLIENT_AUTH
         }
     }
+}
+
+/// `client_secret_expires_at` of the client's current secret.
+fn secret_expiry(client: &Client) -> i64 {
+    client
+        .authentication
+        .current_secret()
+        .and_then(|secret| secret.expires_at)
+        .map_or(NEVER_EXPIRES, |expires_at| expires_at.timestamp())
 }
 
 fn with_new_token(

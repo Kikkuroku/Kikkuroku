@@ -7,10 +7,10 @@ use kc_model::realm::UpdaterContext;
 use kc_model::validation::Refused;
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
-    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
-    UserId,
+    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, SecretHash,
+    StoredSecret, UserId,
 };
-use kc_oidc::client_policy;
+use kc_oidc::client_policy::{self, Setup};
 use kc_storage::ClientQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -141,7 +141,7 @@ async fn create(
         |client, (scope, binding)| client.with_scope(*scope, *binding),
     );
     let applied = body.apply(base, Some(&hash))?;
-    let configured = by_policies(&request, applied.client).await?;
+    let configured = by_policies(&request, applied, &hash).await?;
     let client = request.tx.clients().create(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
@@ -153,19 +153,29 @@ async fn create(
         StatusCode::CREATED,
         Json(ClientResponse {
             client: representation,
-            secret: applied.secret_issued.then_some(secret),
+            secret: client.authentication.uses_secret(&hash).then_some(secret),
         }),
     ))
 }
 
 /// `client` as the realm's client policies set it up for an administrator; a policy refusing
 /// it is a field error on `oidc`.
-async fn by_policies<P>(request: &AdminRequest<P>, client: Client) -> Result<Client, AdminError> {
+/// `client` set up as the realm's client policies demand; they may replace its secret with
+/// `fresh_secret`.
+async fn by_policies<P>(
+    request: &AdminRequest<P>,
+    client: Client,
+    fresh_secret: &SecretHash,
+) -> Result<Client, AdminError> {
     client_policy::configured(
         request.tx.as_ref(),
         &request.realm,
         client,
-        UpdaterContext::Administrator,
+        Setup {
+            context: UpdaterContext::Administrator,
+            now: request.now,
+            fresh_secret,
+        },
     )
     .await
     .map_err(|err| {
@@ -200,7 +210,7 @@ async fn update(
     }
     let (secret, hash) = generate_secret()?;
     let applied = body.apply(existing, Some(&hash))?;
-    let configured = by_policies(&request, applied.client).await?;
+    let configured = by_policies(&request, applied, &hash).await?;
     let client = request.tx.clients().update(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
@@ -212,7 +222,7 @@ async fn update(
     Ok(Versioned::with(
         ClientResponse {
             client: representation,
-            secret: applied.secret_issued.then_some(secret),
+            secret: client.authentication.uses_secret(&hash).then_some(secret),
         },
         version,
     ))
@@ -238,7 +248,8 @@ async fn remove(
 }
 
 /// Replaces the client's secret; the new one is returned once. With a grace period the
-/// replaced secret keeps working until it ends.
+/// replaced secret keeps working until it ends. The realm's client policies set the new
+/// secret's expiry.
 async fn rotate_secret(
     request: AdminRequest<ManageClient>,
     Ids(path): Ids<ClientPath>,
@@ -266,22 +277,27 @@ async fn rotate_secret(
         .transpose()?;
     let (secret, hash) = generate_secret()?;
     let next = StoredSecret {
-        hash,
+        hash: hash.clone(),
         expires_at: None,
     };
     let rotated = match grace {
         Some(grace) => current.rotate(next, request.now + grace),
         None => ClientSecret::new(next),
     };
-    let previous_secret_expires_at = rotated.previous.as_ref().and_then(|p| p.expires_at);
-    let client = request
-        .tx
-        .clients()
-        .update(Client {
-            authentication: ClientAuthentication::ClientSecret(rotated),
-            ..existing
-        })
-        .await?;
+    let configured = by_policies(
+        &request,
+        existing.with_authentication(ClientAuthentication::ClientSecret(rotated)),
+        &hash,
+    )
+    .await?;
+    let client = request.tx.clients().update(configured).await?;
+    let (secret_expires_at, previous_secret_expires_at) = match &client.authentication {
+        ClientAuthentication::ClientSecret(stored) => (
+            stored.current.expires_at,
+            stored.previous.as_ref().and_then(|p| p.expires_at),
+        ),
+        _ => (None, None),
+    };
     let id = client.id.to_string();
     let change = Change::action(
         AdminResource::Client,
@@ -290,6 +306,7 @@ async fn rotate_secret(
     request.commit([change]).await?;
     Ok(Json(ClientSecretResponse {
         secret,
+        secret_expires_at,
         previous_secret_expires_at,
     }))
 }

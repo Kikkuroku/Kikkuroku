@@ -79,6 +79,9 @@ pub enum ClientAuthenticationRepresentation {
     /// `client_secret_basic` or `client_secret_post` with a server-generated secret, or with
     /// `secret` when one is given.
     ClientSecret {
+        /// Read-only: when the secret stops being accepted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secret_expires_at: Option<Timestamp>,
         /// Read-only: when the secret replaced by the last rotation stops being accepted.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         previous_secret_expires_at: Option<Timestamp>,
@@ -290,19 +293,13 @@ pub struct BackchannelLogoutRepresentation {
     pub revoke_offline_sessions: bool,
 }
 
-/// A client representation applied to the model.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AppliedClient {
-    pub client: Client,
-    /// The client switched to secret authentication with the fresh secret.
-    pub secret_issued: bool,
-}
-
 /// A client's newly generated secret, shown once.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientSecretResponse {
     pub secret: Secret,
+    /// When the secret stops being accepted; `None`: it does not expire.
+    pub secret_expires_at: Option<Timestamp>,
     /// When the replaced secret stops being accepted; `None`: it is no longer accepted.
     pub previous_secret_expires_at: Option<Timestamp>,
 }
@@ -358,6 +355,7 @@ impl From<&ClientAuthentication> for ClientAuthenticationRepresentation {
         match authentication {
             ClientAuthentication::None => Self::Public,
             ClientAuthentication::ClientSecret(secret) => Self::ClientSecret {
+                secret_expires_at: secret.current.expires_at,
                 previous_secret_expires_at: secret
                     .previous
                     .as_ref()
@@ -564,26 +562,28 @@ impl ClientAuthenticationRepresentation {
         self,
         current: ClientAuthentication,
         fresh_secret: Option<&SecretHash>,
-    ) -> Result<(ClientAuthentication, bool), Refused> {
+    ) -> Result<ClientAuthentication, Refused> {
         match (self, current) {
-            (Self::Public, _) => Ok((ClientAuthentication::None, false)),
+            (Self::Public, _) => Ok(ClientAuthentication::None),
             (
                 Self::ClientSecret {
                     secret: Some(given),
                     ..
                 },
                 _,
-            ) => Ok((secret_authentication(hash_secret(given.expose())), false)),
+            ) => Ok(secret_authentication(hash_secret(given.expose()))),
             (Self::ClientSecret { .. }, current @ ClientAuthentication::ClientSecret(_)) => {
-                Ok((current, false))
+                Ok(current)
             }
             (Self::ClientSecret { .. }, _) => fresh_secret
-                .map(|fresh| (secret_authentication(fresh.clone()), true))
+                .map(|fresh| secret_authentication(fresh.clone()))
                 .ok_or_else(|| Refused::new(field::AUTHENTICATION, Refusal::SecretRequired)),
-            (Self::PrivateKeyJwt { jwks_uri, jwks }, _) => key_source(jwks_uri, jwks)
-                .map(|keys| (ClientAuthentication::PrivateKeyJwt(keys), false)),
-            (Self::SelfSignedTlsClientAuth { jwks_uri, jwks }, _) => key_source(jwks_uri, jwks)
-                .map(|keys| (ClientAuthentication::SelfSignedTlsClientAuth(keys), false)),
+            (Self::PrivateKeyJwt { jwks_uri, jwks }, _) => {
+                key_source(jwks_uri, jwks).map(ClientAuthentication::PrivateKeyJwt)
+            }
+            (Self::SelfSignedTlsClientAuth { jwks_uri, jwks }, _) => {
+                key_source(jwks_uri, jwks).map(ClientAuthentication::SelfSignedTlsClientAuth)
+            }
             (Self::TlsClientAuth { identity }, _) => {
                 let valid = match &identity {
                     CertificateIdentity::SubjectDn(subject) => {
@@ -592,7 +592,7 @@ impl ClientAuthenticationRepresentation {
                     _ => true,
                 };
                 if valid {
-                    Ok((ClientAuthentication::TlsClientAuth(identity), false))
+                    Ok(ClientAuthentication::TlsClientAuth(identity))
                 } else {
                     Err(Refused::new(
                         field::IDENTITY,
@@ -637,11 +637,7 @@ impl ClientRepresentation {
     /// `base` with this representation applied. Client scopes are kept when unset; protocol
     /// mappers and scope mappings are not part of the representation and stay unchanged.
     /// Without `fresh_secret`, a client switching to secret authentication must be given one.
-    pub fn apply(
-        self,
-        base: Client,
-        fresh_secret: Option<&SecretHash>,
-    ) -> Validated<AppliedClient> {
+    pub fn apply(self, base: Client, fresh_secret: Option<&SecretHash>) -> Validated<Client> {
         let authentication = self
             .authentication
             .authentication(base.authentication.clone(), fresh_secret);
@@ -656,7 +652,6 @@ impl ClientRepresentation {
                     .collect());
             }
         };
-        let (authentication, secret_issued) = authentication;
         let client = Client {
             client_id: self.client_id,
             name: self.name,
@@ -681,10 +676,7 @@ impl ClientRepresentation {
         client
             .validate()
             .map_err(|err| vec![Refused::new(field::OIDC, err)])
-            .map(|()| AppliedClient {
-                client,
-                secret_issued,
-            })
+            .map(|()| client)
     }
 }
 
@@ -713,17 +705,18 @@ mod tests {
             "authentication": {"method": "client_secret"},
             "oidc": {"grantTypes": ["client_credentials"]},
         }));
+        let current = |client: &Client| client.authentication.current_secret().cloned();
         let applied = confidential.clone().apply(base(), Some(&fresh)).unwrap();
-        assert!(applied.secret_issued);
-        assert_eq!(applied.client.client_id, "backend");
+        assert_eq!(current(&applied).map(|secret| secret.hash), Some(fresh));
+        assert_eq!(applied.client_id, "backend");
         let again = confidential
-            .apply(applied.client.clone(), Some(&hash_secret("other")))
+            .apply(applied.clone(), Some(&hash_secret("other")))
             .unwrap();
-        assert!(!again.secret_issued);
-        assert_eq!(again.client.authentication, applied.client.authentication);
+        assert_eq!(again.authentication, applied.authentication);
         assert_eq!(
-            ClientRepresentation::from(&again.client).authentication,
+            ClientRepresentation::from(&again).authentication,
             ClientAuthenticationRepresentation::ClientSecret {
+                secret_expires_at: None,
                 previous_secret_expires_at: None,
                 secret: None,
             }
@@ -743,13 +736,12 @@ mod tests {
         let applied = representation(with_secret(&given))
             .apply(base(), Some(&hash_secret("fresh")))
             .unwrap();
-        assert!(!applied.secret_issued);
-        let ClientAuthentication::ClientSecret(stored) = &applied.client.authentication else {
+        let ClientAuthentication::ClientSecret(stored) = &applied.authentication else {
             panic!("expected secret authentication");
         };
         assert!(verify_secret(&stored.current.hash, &given));
         assert!(stored.previous.is_none());
-        let shown = serde_json::to_value(ClientRepresentation::from(&applied.client)).unwrap();
+        let shown = serde_json::to_value(ClientRepresentation::from(&applied)).unwrap();
         assert_eq!(shown["authentication"], json!({"method": "client_secret"}));
         assert!(serde_json::from_value::<ClientRepresentation>(with_secret("short")).is_err());
     }
@@ -814,7 +806,7 @@ mod tests {
         .apply(client, Some(&hash_secret("x")))
         .unwrap();
         assert_eq!(
-            applied.client.client_scopes,
+            applied.client_scopes,
             BTreeMap::from([(scope, ScopeBinding::Optional)])
         );
     }

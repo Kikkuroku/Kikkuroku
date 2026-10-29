@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::client::GrantType;
+use crate::duration::days;
 use crate::names::{AcrValue, Alias, RoleName, ScopeName};
 use crate::realm::SignatureAlgorithm;
+use crate::serde_util;
 use crate::vocabulary::client_profile;
 
 /// Client policies (Keycloak's client policies): profiles of executors, and policies applying
@@ -190,6 +193,55 @@ pub enum Executor {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         default: Option<SignatureAlgorithm>,
     },
+    /// Client secrets expire `lifespan` (seconds) after registrations and updates first see
+    /// them. Registrations and updates replace an expired secret; dynamic client updates also
+    /// replace one expiring within `renewal_window`, which stays valid for `grace_period`.
+    SecretRotation {
+        #[serde(
+            rename = "lifespanSeconds",
+            with = "serde_util::secs",
+            default = "secret_rotation::lifespan"
+        )]
+        #[cfg_attr(feature = "openapi", schemars(with = "u64"))]
+        lifespan: Duration,
+        #[serde(
+            rename = "gracePeriodSeconds",
+            with = "serde_util::secs",
+            default = "secret_rotation::grace_period"
+        )]
+        #[cfg_attr(feature = "openapi", schemars(with = "u64"))]
+        grace_period: Duration,
+        #[serde(
+            rename = "renewalWindowSeconds",
+            with = "serde_util::secs",
+            default = "secret_rotation::renewal_window"
+        )]
+        #[cfg_attr(feature = "openapi", schemars(with = "u64"))]
+        renewal_window: Duration,
+    },
+}
+
+/// Defaults of [`Executor::SecretRotation`].
+mod secret_rotation {
+    use std::time::Duration;
+
+    use super::days;
+
+    const LIFESPAN: Duration = days(29);
+    const GRACE_PERIOD: Duration = days(2);
+    const RENEWAL_WINDOW: Duration = days(10);
+
+    pub(super) const fn lifespan() -> Duration {
+        LIFESPAN
+    }
+
+    pub(super) const fn grace_period() -> Duration {
+        GRACE_PERIOD
+    }
+
+    pub(super) const fn renewal_window() -> Duration {
+        RENEWAL_WINDOW
+    }
 }
 
 /// The algorithms FAPI 2.0 allows (FAPI 2.0 Security Profile section 5.4.1).

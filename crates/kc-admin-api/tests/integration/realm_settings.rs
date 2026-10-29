@@ -6,7 +6,7 @@ use kc_model::realm::{
     HostCheck, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
 };
 use kc_model::vocabulary::client_profile;
-use serde_json::json;
+use serde_json::{Value, json};
 
 const LOCALES: &str = "/settings/locales";
 const SECURITY_HEADERS: &str = "/settings/security-headers";
@@ -359,4 +359,86 @@ async fn client_policies_set_up_and_refuse_clients() {
         )
         .await;
     assert_eq!(built_in.status, StatusCode::OK, "{}", built_in.body);
+}
+
+const ROTATION: &str = "rotation";
+const BACKEND: &str = "backend";
+
+#[tokio::test]
+async fn secret_rotation_policies_expire_client_secrets() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let policies = |executor: Value| {
+        json!({
+            "profiles": [{"name": ROTATION, "executors": [executor]}],
+            "policies": [{
+                "name": ROTATION,
+                "conditions": [{"type": "any_client"}],
+                "profiles": [ROTATION],
+            }],
+        })
+    };
+    let broken = harness
+        .put(
+            &admin_path(CLIENT_POLICIES),
+            &admin,
+            policies(json!({
+                "type": "secret_rotation",
+                "lifespanSeconds": 0,
+                "gracePeriodSeconds": 60,
+            })),
+        )
+        .await;
+    assert_eq!(
+        broken.fields(),
+        [
+            "profiles[0].executors[0].lifespanSeconds",
+            "profiles[0].executors[0].gracePeriodSeconds",
+            "profiles[0].executors[0].renewalWindowSeconds"
+        ]
+    );
+
+    let set = harness
+        .put(
+            &admin_path(CLIENT_POLICIES),
+            &admin,
+            policies(json!({"type": "secret_rotation"})),
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    assert_eq!(
+        set.body["profiles"][0]["executors"][0],
+        json!({
+            "type": "secret_rotation",
+            "lifespanSeconds": 2_505_600,
+            "gracePeriodSeconds": 172_800,
+            "renewalWindowSeconds": 864_000,
+        })
+    );
+
+    let created = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            json!({
+                "clientId": BACKEND,
+                "authentication": {"method": "client_secret"},
+                "oidc": {"grantTypes": ["client_credentials"]},
+            }),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert!(created.body["secret"].is_string());
+    assert!(created.body["authentication"]["secretExpiresAt"].is_string());
+
+    let id = created.body["id"].as_str().unwrap();
+    let rotated = harness
+        .post(
+            &admin_path(&format!("/clients/{id}/secret")),
+            &admin,
+            json!({}),
+        )
+        .await;
+    assert_eq!(rotated.status, StatusCode::OK, "{}", rotated.body);
+    assert!(rotated.body["secretExpiresAt"].is_string());
 }

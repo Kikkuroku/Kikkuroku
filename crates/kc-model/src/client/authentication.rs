@@ -22,6 +22,27 @@ pub enum ClientAuthentication {
     SelfSignedTlsClientAuth(JwksSource),
 }
 
+impl ClientAuthentication {
+    /// The secret the client authenticates with now, unless it uses no secret.
+    #[must_use]
+    pub const fn current_secret(&self) -> Option<&StoredSecret> {
+        match self {
+            Self::ClientSecret(secret) => Some(&secret.current),
+            Self::None
+            | Self::PrivateKeyJwt(_)
+            | Self::TlsClientAuth(_)
+            | Self::SelfSignedTlsClientAuth(_) => None,
+        }
+    }
+
+    /// Whether the client authenticates with the secret `hash` now.
+    #[must_use]
+    pub fn uses_secret(&self, hash: &SecretHash) -> bool {
+        self.current_secret()
+            .is_some_and(|secret| secret.hash == *hash)
+    }
+}
+
 /// How a `tls_client_auth` certificate names its client (RFC 8705 section 2.1.2): exactly one
 /// of the subject or a subject alternative name.
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]

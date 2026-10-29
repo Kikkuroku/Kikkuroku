@@ -1,6 +1,7 @@
-use chrono::Utc;
+use chrono::{TimeDelta, TimeZone, Utc};
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::JwkSet;
+use kc_crypto::{JwkSet, hash_secret};
+use kc_model::duration::days;
 use kc_model::realm::{
     AccessType, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
     SignatureAlgorithm, UpdaterContext,
@@ -8,10 +9,11 @@ use kc_model::realm::{
 use kc_model::vocabulary::client_profile;
 use kc_model::{
     AuthorizationRequest, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
-    ClientId, GrantType, JwksSource, OidcSettings, Realm, RealmId, RequestObjectRequirement,
-    RequestedAcr, ResponseSigning, Role, RoleId, Tenant, TenantId,
+    ClientId, ClientSecret, GrantType, JwksSource, OidcSettings, Realm, RealmId,
+    RequestObjectRequirement, RequestedAcr, ResponseSigning, Role, RoleId, SecretHash,
+    StoredSecret, Tenant, TenantId, Timestamp,
 };
-use kc_oidc::client_policy::{PolicyEvent, configured, enforce};
+use kc_oidc::client_policy::{PolicyEvent, Setup, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
 use kc_oidc::{OAuthResult, Reason};
 use kc_storage::Store;
@@ -25,6 +27,8 @@ const CLIENT_ID: &str = "app";
 const PROFILE: &str = "strict";
 const POLICY: &str = "everyone";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+const FRESH_SECRET: &str = "fresh secret";
+const ISSUED_SECRET: &str = "issued secret";
 
 struct Fixture {
     store: MemoryStore,
@@ -78,8 +82,20 @@ impl Fixture {
     }
 
     async fn configured(&self, client: Client, context: UpdaterContext) -> OAuthResult<Client> {
+        self.set_up(
+            client,
+            Setup {
+                context,
+                now: Utc::now(),
+                fresh_secret: &hash_secret(FRESH_SECRET),
+            },
+        )
+        .await
+    }
+
+    async fn set_up(&self, client: Client, setup: Setup<'_>) -> OAuthResult<Client> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
-        let configured = configured(tx.as_ref(), &self.realm, client, context).await;
+        let configured = configured(tx.as_ref(), &self.realm, client, setup).await;
         tx.rollback().await.unwrap();
         configured
     }
@@ -623,4 +639,86 @@ async fn secure_logout_refuses_front_channel_logout() {
                 .is_ok()
         );
     }
+}
+
+#[tokio::test]
+async fn secret_rotation_expires_and_renews_secrets() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::SecretRotation {
+            lifespan: days(30),
+            grace_period: days(2),
+            renewal_window: days(10),
+        }],
+    );
+    let start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let day = |n| start + TimeDelta::days(n);
+    let issued = hash_secret(ISSUED_SECRET);
+    let fresh = hash_secret(FRESH_SECRET);
+    let stored = |hash: &SecretHash, expires_at: Option<Timestamp>| StoredSecret {
+        hash: hash.clone(),
+        expires_at,
+    };
+    let secret = |client: &Client| match &client.authentication {
+        ClientAuthentication::ClientSecret(secret) => secret.clone(),
+        _ => panic!("expected secret authentication"),
+    };
+    let set_up = async |client: Client, context, now| {
+        f.set_up(
+            client,
+            Setup {
+                context,
+                now,
+                fresh_secret: &fresh,
+            },
+        )
+        .await
+        .unwrap()
+    };
+    let client = f
+        .client(SECURE_REDIRECT)
+        .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
+            stored(&issued, None),
+        )));
+
+    let expiring = set_up(client, UpdaterContext::Administrator, day(0)).await;
+    assert_eq!(
+        secret(&expiring),
+        ClientSecret::new(stored(&issued, Some(day(30))))
+    );
+    let administered = set_up(expiring.clone(), UpdaterContext::Administrator, day(25)).await;
+    assert_eq!(administered, expiring);
+
+    let renewed = set_up(
+        expiring.clone(),
+        UpdaterContext::RegistrationAccessToken,
+        day(25),
+    )
+    .await;
+    assert_eq!(
+        secret(&renewed),
+        ClientSecret {
+            current: stored(&fresh, Some(day(55))),
+            previous: Some(stored(&issued, Some(day(27)))),
+        }
+    );
+    let early = set_up(
+        expiring.clone(),
+        UpdaterContext::RegistrationAccessToken,
+        day(15),
+    )
+    .await;
+    assert_eq!(early, expiring);
+
+    let replaced = set_up(expiring, UpdaterContext::Administrator, day(31)).await;
+    assert_eq!(
+        secret(&replaced),
+        ClientSecret::new(stored(&fresh, Some(day(61))))
+    );
+
+    let public = f.client(SECURE_REDIRECT);
+    assert_eq!(
+        set_up(public.clone(), UpdaterContext::Administrator, day(0)).await,
+        public
+    );
 }

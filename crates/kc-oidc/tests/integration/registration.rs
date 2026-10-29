@@ -3,17 +3,19 @@ use std::net::IpAddr;
 use std::num::NonZeroU32;
 
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::generate_secret;
+use kc_crypto::{generate_secret, verify_secret};
+use kc_model::duration::days;
 use kc_model::realm::{
-    AllowedScopes, HostCheck, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
+    AllowedScopes, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, HostCheck,
+    PolicyState, RegistrationPolicies, RegistrationPolicy, TrustedHost, TrustedHosts,
 };
 use kc_model::vocabulary::scope;
 use kc_model::{
     ClientAuthentication, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
     DomainName, GrantType, InitialAccessToken, Realm, RealmId, RegistrationAuth, ScopeBinding,
-    Tenant, TenantId,
+    Tenant, TenantId, Timestamp,
 };
 use kc_oidc::registration::{
     ClientInformation, ClientMetadata, HostResolver, Registered, Registrar,
@@ -38,6 +40,7 @@ const GATEWAY: &str = "gateway.example";
 const TRUSTED_ADDRESS: &str = "192.0.2.1";
 const GATEWAY_ADDRESS: &str = "198.51.100.7";
 const OTHER_ADDRESS: &str = "203.0.113.9";
+const ROTATION: &str = "rotation";
 
 /// Resolves the gateway's name only.
 struct KnownHosts;
@@ -89,6 +92,31 @@ impl Fixture {
         Self {
             realm: Realm {
                 client_registration,
+                ..self.realm
+            },
+            ..self
+        }
+    }
+
+    /// The fixture with client secrets rotating under one policy for every client.
+    fn rotating(self, executor: Executor) -> Self {
+        let client_policies = ClientPolicies {
+            profiles: vec![ClientProfile {
+                name: ROTATION.parse().unwrap(),
+                description: None,
+                executors: vec![executor],
+            }],
+            policies: vec![ClientPolicy {
+                name: ROTATION.parse().unwrap(),
+                description: None,
+                state: PolicyState::Enabled,
+                conditions: vec![Condition::AnyClient],
+                profiles: vec![ROTATION.parse().unwrap()],
+            }],
+        };
+        Self {
+            realm: Realm {
+                client_policies,
                 ..self.realm
             },
             ..self
@@ -179,13 +207,18 @@ impl Fixture {
         registered: &Registered,
         metadata: ClientMetadata,
     ) -> OAuthResult<Registered> {
+        self.update_at(registered, metadata, Utc::now()).await
+    }
+
+    async fn update_at(
+        &self,
+        registered: &Registered,
+        metadata: ClientMetadata,
+        now: Timestamp,
+    ) -> OAuthResult<Registered> {
         let registered = registered.clone();
-        self.within(async |tx| {
-            self.registrar(tx)
-                .update(registered, metadata, Utc::now())
-                .await
-        })
-        .await
+        self.within(async |tx| self.registrar(tx).update(registered, metadata, now).await)
+            .await
     }
 
     async fn unregister(&self, registered: &Registered) -> OAuthResult<()> {
@@ -640,4 +673,45 @@ async fn disabled_registrations_wait_for_an_administrator() {
         ),
         Reason::InvalidRegistrationToken
     );
+}
+
+#[tokio::test]
+async fn rotating_secrets_are_renewed_by_updates_near_their_expiry() {
+    let lifespan = days(30);
+    let f = Fixture::new().await.rotating(Executor::SecretRotation {
+        lifespan,
+        grace_period: days(2),
+        renewal_window: days(10),
+    });
+    let before = Utc::now();
+    let registered = f.registered(web_app()).await;
+    let issued = registered.secret.clone().unwrap();
+    let information = f.information(&registered).await;
+    let lifespan = TimeDelta::from_std(lifespan).unwrap();
+    assert!(information.client_secret_expires_at >= Some((before + lifespan).timestamp()));
+
+    let metadata = ClientMetadata {
+        client_id: Some(registered.client.client_id.to_string()),
+        ..web_app()
+    };
+    let kept = f.update(&registered, metadata.clone()).await.unwrap();
+    assert!(kept.secret.is_none());
+    assert_eq!(kept.client.authentication, registered.client.authentication);
+
+    let later = Utc::now() + TimeDelta::days(25);
+    let renewed = f.update_at(&kept, metadata, later).await.unwrap();
+    let secret = renewed.secret.clone().unwrap();
+    let information = f.information(&renewed).await;
+    assert_eq!(information.client_secret.as_deref(), Some(secret.expose()));
+    assert_eq!(
+        information.client_secret_expires_at,
+        Some((later + lifespan).timestamp())
+    );
+    let ClientAuthentication::ClientSecret(stored) = &renewed.client.authentication else {
+        panic!("expected secret authentication");
+    };
+    assert!(verify_secret(&stored.current.hash, secret.expose()));
+    let previous = stored.previous.as_ref().unwrap();
+    assert!(verify_secret(&previous.hash, issued.expose()));
+    assert_eq!(previous.expires_at, Some(later + TimeDelta::days(2)));
 }
