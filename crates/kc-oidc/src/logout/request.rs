@@ -3,6 +3,7 @@ use kc_model::{Client, ClientIdentifier, Locale, UserId, UserSessionId};
 use url::Url;
 
 use super::with_query;
+use crate::client_policy::{PolicyEvent, enforce};
 use crate::endpoint::EndpointContext;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::Issuer;
@@ -49,9 +50,10 @@ pub enum LogoutDecision {
 }
 
 impl LogoutRequest {
-    /// Validates the request's parameters. Every error is shown to the user: RP-Initiated
-    /// Logout 1.0 defines no error redirect, and a `post_logout_redirect_uri` that failed
-    /// validation must not be used.
+    /// Validates the request's parameters and, when it names a client, checks it against the
+    /// realm's client policies. Every error is shown to the user: RP-Initiated Logout 1.0
+    /// defines no error redirect, and a `post_logout_redirect_uri` that failed validation must
+    /// not be used.
     pub async fn validate(ctx: &EndpointContext<'_>, params: &Params) -> OAuthResult<Self> {
         let hint = params
             .get(param::ID_TOKEN_HINT)
@@ -67,6 +69,13 @@ impl LogoutRequest {
                 PostLogoutRedirect::registered(client.as_ref(), uri, params.get(param::STATE))
             })
             .transpose()?;
+        if let Some(client) = &client {
+            let event = PolicyEvent::Logout {
+                client,
+                redirect: redirect.as_ref().map(|redirect| &redirect.uri),
+            };
+            enforce(ctx.tx, ctx.realm, event).await?;
+        }
         Ok(Self {
             client,
             hint,

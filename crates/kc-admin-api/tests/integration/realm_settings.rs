@@ -307,7 +307,7 @@ async fn client_policies_set_up_and_refuse_clients() {
             json!({
                 "profiles": [{"name": STRICT, "executors": [
                     {"type": "consent_required", "autoConfigure": true},
-                    {"type": "secure_redirect_uris"},
+                    {"type": "secure_client_uris"},
                 ]}],
                 "policies": [{
                     "name": PUBLIC_POLICY,

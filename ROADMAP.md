@@ -664,9 +664,9 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 - [x] Model: client policies (conditions + profiles) and profiles (executors) as typed enums,
       realm-scoped storage, admin API, export/import *(no export/import, like the other setting
       groups)*
-- [ ] Engine: `PolicyCondition`/`PolicyExecutor` traits on typed events (register, update,
-      authorize, PAR, token, refresh, logout) *(register, update, authorize, PAR and token
-      done, refreshes as token requests with their grant; logout open)*
+- [x] Engine: `PolicyCondition`/`PolicyExecutor` traits on typed events (register, update,
+      authorize, PAR, token, refresh, logout) *(refreshes as token requests with their grant;
+      logout as RP-initiated logout requests naming a client)*
 - [x] Conditions: client access type, roles, scopes, grant type, ACR, updater source, any client
 - [x] Executors: PKCE, client authenticator, redirect URIs, response type/mode, signing
       algorithms, holder-of-key, DPoP, PAR, consent, full scope disabled, secret rotation

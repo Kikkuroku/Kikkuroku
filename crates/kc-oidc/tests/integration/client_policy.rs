@@ -8,10 +8,10 @@ use kc_model::realm::{
 };
 use kc_model::vocabulary::client_profile;
 use kc_model::{
-    AuthorizationRequest, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
-    ClientId, ClientSecret, GrantType, JwksSource, OidcSettings, Realm, RealmId,
-    RequestObjectRequirement, RequestedAcr, ResponseSigning, Role, RoleId, SecretHash,
-    StoredSecret, Tenant, TenantId, Timestamp,
+    AuthorizationRequest, BackchannelLogout, CertificateBinding, CertificateIdentity, Client,
+    ClientAuthentication, ClientCiba, ClientId, ClientSecret, GrantType, JwksSource, OidcSettings,
+    Realm, RealmId, RequestObjectRequirement, RequestedAcr, ResponseSigning, Role, RoleId,
+    SecretHash, StoredSecret, Tenant, TenantId, Timestamp, WebOrigin, WebOrigins,
 };
 use kc_oidc::client_policy::{PolicyEvent, Setup, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
@@ -169,7 +169,7 @@ async fn refusing_executors_keep_clients_out() {
         }],
         vec![
             Executor::ConfidentialClient,
-            Executor::SecureRedirectUris {
+            Executor::SecureClientUris {
                 allow_loopback: true,
             },
         ],
@@ -182,7 +182,7 @@ async fn refusing_executors_keep_clients_out() {
 
     let f = Fixture::new().await.with(
         vec![Condition::AnyClient],
-        vec![Executor::SecureRedirectUris {
+        vec![Executor::SecureClientUris {
             allow_loopback: true,
         }],
     );
@@ -630,7 +630,7 @@ async fn secure_logout_refuses_front_channel_logout() {
             ..client.oidc().unwrap().clone()
         });
         let outcome = f
-            .configured(with_frontchannel, UpdaterContext::Administrator)
+            .configured(with_frontchannel.clone(), UpdaterContext::Administrator)
             .await;
         assert_eq!(outcome.is_ok(), accepted);
         assert!(
@@ -638,7 +638,82 @@ async fn secure_logout_refuses_front_channel_logout() {
                 .await
                 .is_ok()
         );
+        let logout = PolicyEvent::Logout {
+            client: &with_frontchannel,
+            redirect: None,
+        };
+        assert_eq!(f.enforce(logout).await.is_ok(), accepted);
     }
+}
+
+#[tokio::test]
+async fn secure_client_uris_cover_every_uri_of_the_client() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![
+            Executor::SecureClientUris {
+                allow_loopback: false,
+            },
+            Executor::ConfidentialClient,
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let settings = client.oidc().unwrap().clone();
+    let plain = || Url::parse(PLAIN_REDIRECT).unwrap();
+    let with = |settings: OidcSettings| client.clone().with_oidc(settings);
+    let insecure = [
+        Client {
+            home_url: Some(plain()),
+            ..client.clone()
+        },
+        client
+            .clone()
+            .with_authentication(ClientAuthentication::PrivateKeyJwt(
+                JwksSource::Url(plain()),
+            )),
+        with(OidcSettings {
+            post_logout_redirect_uris: [plain()].into(),
+            ..settings.clone()
+        }),
+        with(OidcSettings {
+            backchannel_logout: Some(BackchannelLogout {
+                url: plain(),
+                session_required: true,
+                revoke_offline_sessions: false,
+            }),
+            ..settings.clone()
+        }),
+        with(OidcSettings {
+            ciba: ClientCiba {
+                delivery_mode: None,
+                notification_endpoint: Some(plain()),
+            },
+            ..settings.clone()
+        }),
+        with(OidcSettings {
+            web_origins: WebOrigins::Listed([WebOrigin::of(&plain()).unwrap()].into()),
+            ..settings.clone()
+        }),
+    ];
+    for client in insecure {
+        assert_eq!(
+            reason(f.configured(client, UpdaterContext::Administrator).await),
+            Reason::InvalidClientMetadata(refusal::CLIENT_URIS.to_owned())
+        );
+    }
+
+    let secure = Url::parse(SECURE_REDIRECT).unwrap();
+    let insecure = plain();
+    let logout = |redirect| PolicyEvent::Logout {
+        client: &client,
+        redirect,
+    };
+    assert_eq!(
+        reason(f.enforce(logout(Some(&insecure))).await),
+        Reason::PolicyViolation(refusal::CLIENT_URIS)
+    );
+    assert!(f.enforce(logout(Some(&secure))).await.is_ok());
+    assert!(f.enforce(logout(None)).await.is_ok());
 }
 
 #[tokio::test]

@@ -12,8 +12,8 @@ use kc_model::realm::{
 };
 use kc_model::{
     AuthorizationRequest, CertificateBinding, Client, ClientAuthentication, ClientScope,
-    ClientSecret, GrantType, Realm, RequestObjectRequirement, RoleContainer, RoleName, ScopeName,
-    SecretHash, StoredSecret, Timestamp,
+    ClientSecret, GrantType, JwksSource, Realm, RequestObjectRequirement, RoleContainer, RoleName,
+    ScopeName, SecretHash, StoredSecret, Timestamp, WebOrigins,
 };
 use kc_storage::{Page, TenantTransaction};
 use url::{Host, Url};
@@ -51,6 +51,11 @@ pub enum PolicyEvent<'a> {
         dpop: bool,
         certificate: bool,
     },
+    /// An RP-initiated logout naming `client`, with the post-logout redirect URI it asks for.
+    Logout {
+        client: &'a Client,
+        redirect: Option<&'a Url>,
+    },
 }
 
 impl PolicyEvent<'_> {
@@ -59,7 +64,8 @@ impl PolicyEvent<'_> {
             Self::Configure { client, .. }
             | Self::Authorize { client, .. }
             | Self::PushedRequest { client, .. }
-            | Self::Token { client, .. } => client,
+            | Self::Token { client, .. }
+            | Self::Logout { client, .. } => client,
         }
     }
 
@@ -67,7 +73,7 @@ impl PolicyEvent<'_> {
     fn authorization_request(&self) -> Option<&AuthorizationRequest> {
         match self {
             Self::Authorize { request, .. } | Self::PushedRequest { request, .. } => Some(request),
-            Self::Configure { .. } | Self::Token { .. } => None,
+            Self::Configure { .. } | Self::Token { .. } | Self::Logout { .. } => None,
         }
     }
 }
@@ -233,7 +239,8 @@ fn vote(condition: &Condition, event: &PolicyEvent<'_>, facts: &Facts) -> Vote {
             PolicyEvent::Token { grant, .. } => grant_types.contains(grant).into(),
             PolicyEvent::Configure { .. }
             | PolicyEvent::Authorize { .. }
-            | PolicyEvent::PushedRequest { .. } => Vote::Abstain,
+            | PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Logout { .. } => Vote::Abstain,
         },
         Condition::ClientScopes { scopes: named } => facts
             .scopes
@@ -245,7 +252,8 @@ fn vote(condition: &Condition, event: &PolicyEvent<'_>, facts: &Facts) -> Vote {
             PolicyEvent::Configure { context, .. } => contexts.contains(context).into(),
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
-            | PolicyEvent::Token { .. } => Vote::Abstain,
+            | PolicyEvent::Token { .. }
+            | PolicyEvent::Logout { .. } => Vote::Abstain,
         },
     }
 }
@@ -272,9 +280,7 @@ fn rule(executor: &Executor) -> Box<dyn PolicyExecutor + '_> {
     match executor {
         Executor::Pkce { auto_configure } => Box::new(Pkce(*auto_configure)),
         Executor::ClientAuthenticator { allowed } => Box::new(Authenticators(allowed)),
-        Executor::SecureRedirectUris { allow_loopback } => {
-            Box::new(SecureRedirects(*allow_loopback))
-        }
+        Executor::SecureClientUris { allow_loopback } => Box::new(SecureUris(*allow_loopback)),
         Executor::PushedRequests { auto_configure } => Box::new(Pushed(*auto_configure)),
         Executor::Dpop { auto_configure } => Box::new(Dpop(*auto_configure)),
         Executor::HolderOfKey { auto_configure } => Box::new(HolderOfKey(*auto_configure)),
@@ -344,7 +350,7 @@ impl PolicyExecutor for Pkce {
             PolicyEvent::Authorize { request, .. } | PolicyEvent::PushedRequest { request, .. } => {
                 required(request.code_challenge.is_some(), refusal::PKCE)
             }
-            PolicyEvent::Token { .. } => Ok(()),
+            PolicyEvent::Token { .. } | PolicyEvent::Logout { .. } => Ok(()),
         }
     }
 }
@@ -353,6 +359,9 @@ struct Authenticators<'a>(&'a BTreeSet<ClientAuthMethod>);
 
 impl PolicyExecutor for Authenticators<'_> {
     fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
+        if let PolicyEvent::Logout { .. } = event {
+            return Ok(());
+        }
         let method = match &event.client().authentication {
             ClientAuthentication::None => ClientAuthMethod::None,
             ClientAuthentication::ClientSecret(_) => ClientAuthMethod::ClientSecret,
@@ -366,9 +375,9 @@ impl PolicyExecutor for Authenticators<'_> {
     }
 }
 
-struct SecureRedirects(bool);
+struct SecureUris(bool);
 
-impl SecureRedirects {
+impl SecureUris {
     fn secure(&self, uri: &Url) -> bool {
         let loopback = match uri.host() {
             Some(Host::Ipv4(address)) => IpAddr::V4(address).is_loopback(),
@@ -379,19 +388,60 @@ impl SecureRedirects {
     }
 }
 
-impl PolicyExecutor for SecureRedirects {
+impl PolicyExecutor for SecureUris {
     fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
         let secure = match event {
-            PolicyEvent::Configure { client, .. } => client
-                .oidc()
-                .is_none_or(|settings| settings.redirect_uris.iter().all(|uri| self.secure(uri))),
+            PolicyEvent::Configure { client, .. } => {
+                client_uris(client).iter().all(|uri| self.secure(uri))
+            }
             PolicyEvent::Authorize { request, .. } | PolicyEvent::PushedRequest { request, .. } => {
                 self.secure(&request.redirect_uri)
             }
+            PolicyEvent::Logout { redirect, .. } => redirect.is_none_or(|uri| self.secure(uri)),
             PolicyEvent::Token { .. } => true,
         };
-        required(secure, refusal::REDIRECT_URIS)
+        required(secure, refusal::CLIENT_URIS)
     }
+}
+
+/// Every URI `client` names: its pages, redirect and logout URIs, web origins, key and
+/// notification endpoints.
+fn client_uris(client: &Client) -> Vec<Url> {
+    let keys = match &client.authentication {
+        ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url))
+        | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Url(url)) => Some(url),
+        _ => None,
+    };
+    let settings = client.oidc();
+    let origins = settings
+        .into_iter()
+        .flat_map(|settings| match &settings.web_origins {
+            WebOrigins::Listed(origins) => origins
+                .iter()
+                .filter_map(|origin| Url::parse(origin.as_str()).ok())
+                .collect(),
+            WebOrigins::FromRedirectUris => Vec::new(),
+        });
+    [client.root_url.as_ref(), client.home_url.as_ref(), keys]
+        .into_iter()
+        .flatten()
+        .chain(settings.into_iter().flat_map(|settings| {
+            settings
+                .redirect_uris
+                .iter()
+                .chain(&settings.post_logout_redirect_uris)
+                .chain(&settings.frontchannel_logout_url)
+                .chain(
+                    settings
+                        .backchannel_logout
+                        .as_ref()
+                        .map(|logout| &logout.url),
+                )
+                .chain(&settings.ciba.notification_endpoint)
+        }))
+        .cloned()
+        .chain(origins)
+        .collect()
 }
 
 struct Pushed(bool);
@@ -415,7 +465,9 @@ impl PolicyExecutor for Pushed {
                 refusal::PUSHED,
             ),
             PolicyEvent::Authorize { pushed, .. } => required(*pushed, refusal::PUSHED),
-            PolicyEvent::PushedRequest { .. } | PolicyEvent::Token { .. } => Ok(()),
+            PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Token { .. }
+            | PolicyEvent::Logout { .. } => Ok(()),
         }
     }
 }
@@ -441,7 +493,9 @@ impl PolicyExecutor for Dpop {
                 refusal::DPOP,
             ),
             PolicyEvent::Token { dpop, .. } => required(*dpop, refusal::DPOP),
-            PolicyEvent::Authorize { .. } | PolicyEvent::PushedRequest { .. } => Ok(()),
+            PolicyEvent::Authorize { .. }
+            | PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Logout { .. } => Ok(()),
         }
     }
 }
@@ -471,7 +525,9 @@ impl PolicyExecutor for HolderOfKey {
             PolicyEvent::Token { certificate, .. } => {
                 required(*certificate, refusal::HOLDER_OF_KEY)
             }
-            PolicyEvent::Authorize { .. } | PolicyEvent::PushedRequest { .. } => Ok(()),
+            PolicyEvent::Authorize { .. }
+            | PolicyEvent::PushedRequest { .. }
+            | PolicyEvent::Logout { .. } => Ok(()),
         }
     }
 }
@@ -503,7 +559,8 @@ impl PolicyExecutor for Objects {
             ),
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
-            | PolicyEvent::Token { .. } => Ok(()),
+            | PolicyEvent::Token { .. }
+            | PolicyEvent::Logout { .. } => Ok(()),
         }
     }
 }
@@ -525,7 +582,8 @@ impl PolicyExecutor for Consent {
             }
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
-            | PolicyEvent::Token { .. } => Ok(()),
+            | PolicyEvent::Token { .. }
+            | PolicyEvent::Logout { .. } => Ok(()),
         }
     }
 }
@@ -547,7 +605,8 @@ impl PolicyExecutor for NoFullScope {
             }
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
-            | PolicyEvent::Token { .. } => Ok(()),
+            | PolicyEvent::Token { .. }
+            | PolicyEvent::Logout { .. } => Ok(()),
         }
     }
 }
@@ -556,7 +615,10 @@ struct Confidential;
 
 impl PolicyExecutor for Confidential {
     fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
-        required(!event.client().is_public(), refusal::CONFIDENTIAL)
+        match event {
+            PolicyEvent::Logout { .. } => Ok(()),
+            _ => required(!event.client().is_public(), refusal::CONFIDENTIAL),
+        }
     }
 }
 
@@ -615,7 +677,8 @@ struct SecureLogout(bool);
 
 impl PolicyExecutor for SecureLogout {
     fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
-        let PolicyEvent::Configure { client, .. } = event else {
+        let (PolicyEvent::Configure { client, .. } | PolicyEvent::Logout { client, .. }) = event
+        else {
             return Ok(());
         };
         required(

@@ -144,8 +144,10 @@ pub enum Executor {
     },
     /// Clients authenticate only in these ways.
     ClientAuthenticator { allowed: BTreeSet<ClientAuthMethod> },
-    /// Redirect URIs use `https`; `http` only for loopback addresses when allowed.
-    SecureRedirectUris {
+    /// The client's URIs (its pages, redirect and logout URIs, web origins, key and
+    /// notification endpoints) and the redirect URIs of requests use `https`; `http` only for
+    /// loopback addresses when allowed.
+    SecureClientUris {
         #[serde(default)]
         allow_loopback: bool,
     },
@@ -295,7 +297,7 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
             Executor::ClientAuthenticator {
                 allowed: SECURE_AUTHENTICATORS.into(),
             },
-            Executor::SecureRedirectUris {
+            Executor::SecureClientUris {
                 allow_loopback: false,
             },
             Executor::SigningAlgorithms {
@@ -343,7 +345,7 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
                 Executor::ClientAuthenticator {
                     allowed: SECURE_AUTHENTICATORS.into(),
                 },
-                Executor::SecureRedirectUris {
+                Executor::SecureClientUris {
                     allow_loopback: true,
                 },
                 Executor::Pkce {
@@ -355,7 +357,7 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
         profile(
             client_profile::OAUTH_2_1_PUBLIC,
             vec![
-                Executor::SecureRedirectUris {
+                Executor::SecureClientUris {
                     allow_loopback: true,
                 },
                 Executor::Pkce {
