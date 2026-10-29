@@ -2,6 +2,7 @@ mod backchannel;
 mod frontchannel;
 mod request;
 mod session;
+mod token;
 
 use url::Url;
 
@@ -14,6 +15,7 @@ pub use self::request::{IdTokenHint, LogoutDecision, LogoutRequest, PostLogoutRe
 pub use self::session::{
     ClientLoggedOut, LoggedOut, SessionScope, log_out_client, log_out_session, log_out_user,
 };
+pub use self::token::log_out_with_refresh_token;
 
 /// `url` with `pairs` appended to its query.
 fn with_query(url: &Url, pairs: &[(&str, &str)]) -> Url {

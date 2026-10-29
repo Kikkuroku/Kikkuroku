@@ -12,6 +12,7 @@ use kc_login::vocabulary::field;
 use kc_login::{Logout, LogoutOutcome};
 use kc_model::{Alias, Realm};
 use kc_oidc::logout::{BackchannelReport, LoggedOut, notify_backchannel};
+use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
 use kc_theme::View;
 use tracing::Instrument;
@@ -19,6 +20,7 @@ use url::form_urlencoded;
 
 use super::cors::with_headers;
 use super::login::{Site, Texts, html, page_headers, redirect, texts};
+use super::oidc;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::param as path_param;
@@ -37,16 +39,20 @@ pub(crate) async fn logout_get(
     Box::pin(logout(state, request, headers, pairs)).await
 }
 
-/// RP-initiated logout with form parameters.
+/// RP-initiated logout with form parameters; with a `refresh_token`, the logout of a client
+/// with a refresh token.
 pub(crate) async fn logout_post(
     State(state): State<AppState>,
     request: RealmRequest,
     headers: HeaderMap,
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
-    let pairs = body
+    let pairs: Vec<(String, String)> = body
         .map(|RawForm(bytes)| form_urlencoded::parse(&bytes).into_owned().collect())
         .unwrap_or_default();
+    if pairs.iter().any(|(name, _)| name == param::REFRESH_TOKEN) {
+        return Box::pin(oidc::token_logout(state, request, headers, pairs)).await;
+    }
     Box::pin(logout(state, request, headers, pairs)).await
 }
 

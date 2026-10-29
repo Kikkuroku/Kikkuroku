@@ -130,7 +130,8 @@ pub async fn log_out_client(
     .await
 }
 
-async fn end(ctx: &EndpointContext<'_>, session: UserSession) -> OAuthResult<LoggedOut> {
+/// Ends `session` and its client sessions.
+pub(super) async fn end(ctx: &EndpointContext<'_>, session: UserSession) -> OAuthResult<LoggedOut> {
     let tx = ctx.tx;
     let realm = ctx.realm.context();
     let client_sessions = tx

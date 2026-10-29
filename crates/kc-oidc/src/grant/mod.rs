@@ -62,6 +62,16 @@ impl GrantContext<'_> {
         Confirmation::of(self.dpop, certificate)
     }
 
+    /// The client policy event of the client giving up a token bound to `bound`.
+    pub(crate) fn revocation(&self, bound: Option<&Confirmation>) -> PolicyEvent<'_> {
+        PolicyEvent::Revocation {
+            client: self.client,
+            dpop: self.dpop.is_some() && bound.is_none_or(|bound| bound.key_held_by(self.dpop)),
+            certificate: self.certificate.is_some()
+                && bound.is_none_or(|bound| bound.certificate_held_by(self.certificate)),
+        }
+    }
+
     /// Refuses the request unless it holds what `bound` binds to.
     pub(crate) fn holds(&self, bound: &Confirmation) -> OAuthResult<()> {
         if !bound.key_held_by(self.dpop) {

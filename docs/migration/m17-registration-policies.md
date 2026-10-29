@@ -189,7 +189,7 @@
 |----------|-------------|
 | realm attributes `client-policies.profiles` / `client-policies.policies` (JSON) | `Realm::client_policies: ClientPolicies { profiles, policies }`; admin API `GET/PUT /settings/client-policies` |
 | `ClientPolicyConditionProvider` / `ClientPolicyExecutorProvider` (SPI, configured by provider id and string maps) | typed `Condition` and `Executor` enums; `kc_oidc::client_policy` votes per condition and runs one `PolicyExecutor` per executor |
-| `ClientPolicyEvent` (register, update, authorization request, PAR, token request, logout request, …) | `PolicyEvent::{Configure, Authorize, PushedRequest, Token, Logout}`; refreshes are token requests with the refresh grant |
+| `ClientPolicyEvent` (register, update, authorization request, PAR, token request, logout request, token revocation, …) | `PolicyEvent::{Configure, Authorize, PushedRequest, Token, Logout, Revocation}`; refreshes are token requests with the refresh grant |
 | global profiles | built-in profiles every realm has (`built_in_profiles`); realm profiles may not take their names |
 
 - **Selection:** a policy applies to an event when it is enabled, no condition votes against it
@@ -210,16 +210,16 @@
   clients that are not.
 - **Where they apply:** dynamic registration and management, client creation and updates in the
   admin API, pushed requests, authorization requests (refusals go back to the client as
-  `invalid_request`), token requests, and RP-initiated logout requests naming a client
-  (refusals show the logout error page).
+  `invalid_request`), token requests, RP-initiated logout requests naming a client
+  (refusals show the logout error page), token revocation and logout with a refresh token.
 - **Refusals:** a registration answers `invalid_client_metadata`, the admin API a field error on
   `oidc` (`error-client-policy`), requests `invalid_request` with the policy's reason.
 - **Holder of key** (Keycloak's `holder-of-key-enforcer`): with `autoConfigure` the client gets
   `certificate_binding: required`, without it clients lacking that setting are refused; token
   requests, refreshes included, need a TLS client certificate. Keycloak also checks the
   certificate at userinfo, logout and revocation: here userinfo refuses certificate-bound tokens
-  without their certificate anyway, logout requests carry no bound token (there is no
-  refresh-token logout endpoint), and revocation requests are not checked by client policies.
+  without their certificate anyway, and revocation and logout with a refresh token are
+  `Revocation` events needing the certificate (below).
 - **Secure client URIs** (Keycloak's `secure-client-uris`): every URI of the client must use
   `https` (loopback `http` when allowed): root and home URLs, redirect and post-logout redirect
   URIs, front- and back-channel logout URLs, listed web origins, the `jwks_uri` of
@@ -232,6 +232,12 @@
   before the policy applied. Keycloak's `secure-logout` refuses logout requests sent with `GET`
   instead. The confidential client and client authenticator executors do not refuse logouts:
   no client authenticates at RP-initiated logout.
+- **Revocations:** token revocation (RFC 7009) and logout with a refresh token (M7) are a
+  `Revocation` event once the token is known to be the client's own (unknown and invalid
+  tokens are ignored before policies, as in Keycloak). `holder_of_key` needs a TLS client
+  certificate and `dpop` a DPoP proof, each matching the token's binding if it has one;
+  `client_authenticator` checks the client's method. `confidential_client` and
+  `secure_logout` do not refuse revocations, matching Keycloak's events for those executors.
 - **Secret rotation** (Keycloak's `secret-rotation`):
   - settings: `lifespanSeconds` (Keycloak's `expiration-period`, default 29 days),
     `gracePeriodSeconds` (`rotated-expiration-period`, 2 days) and `renewalWindowSeconds`

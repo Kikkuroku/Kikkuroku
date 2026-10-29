@@ -1,5 +1,6 @@
 use axum::Json;
 use axum::extract::rejection::RawFormRejection;
+use futures::{StreamExt, TryStreamExt, stream};
 use std::collections::BTreeMap;
 
 use axum::extract::{Path, RawForm, State};
@@ -18,6 +19,7 @@ use kc_oidc::endpoint::{
     EndpointContext, Endpoints, Presented, ProviderMetadata, introspect, revoke, userinfo,
 };
 use kc_oidc::grant::{GrantContext, authorize_device};
+use kc_oidc::logout::{LoggedOut, log_out_with_refresh_token};
 use kc_oidc::vocabulary::{dpop, param, scheme, separator};
 use kc_oidc::{Issuer, OAuthError, OAuthResult, Params, Reason, allowed_origins};
 use kc_storage::TenantTransaction;
@@ -96,6 +98,28 @@ impl Protocol {
         )
         .await
         .map(Some)
+    }
+
+    /// The context of `client`'s request, with the DPoP key it proved.
+    fn grant<'a>(
+        &'a self,
+        state: &'a AppState,
+        request: &'a RealmRequest,
+        client: &'a Client,
+        dpop: Option<&'a DpopKey>,
+    ) -> GrantContext<'a> {
+        GrantContext {
+            tx: request.tx.as_ref(),
+            realm: &request.realm,
+            client,
+            issuer: self.issuer(),
+            registry: &state.oidc().mappers,
+            dpop,
+            certificate: request
+                .client_certificate
+                .as_ref()
+                .map(|chain| chain.leaf().thumbprint()),
+        }
     }
 
     fn context<'a>(
@@ -321,18 +345,7 @@ pub(crate) async fn token(
             Ok(dpop) => dpop,
             Err(err) => return (Some(client), Err(err)),
         };
-        let ctx = GrantContext {
-            tx: request.tx.as_ref(),
-            realm: &request.realm,
-            client: &client,
-            issuer: protocol.issuer(),
-            registry: &state.oidc().mappers,
-            dpop: dpop.as_ref(),
-            certificate: request
-                .client_certificate
-                .as_ref()
-                .map(|chain| chain.leaf().thumbprint()),
-        };
+        let ctx = protocol.grant(&state, &request, &client, dpop.as_ref());
         let response = state.oidc().tokens.exchange(&ctx, &params).await;
         (Some(client), response)
     }
@@ -492,8 +505,13 @@ pub(crate) async fn revocation(
             Ok(client) => client,
             Err(err) => return (None, Err(err)),
         };
+        let dpop = match protocol.dpop(&request, &headers, oidc::REVOKE).await {
+            Ok(dpop) => dpop,
+            Err(err) => return (Some(client), Err(err)),
+        };
+        let ctx = protocol.grant(&state, &request, &client, dpop.as_ref());
         let revoked = match params.require(param::TOKEN) {
-            Ok(token) => revoke(&protocol.context(&state, &request), &client, token).await,
+            Ok(token) => revoke(&ctx, token).await,
             Err(err) => Err(err),
         };
         (Some(client), revoked)
@@ -507,6 +525,89 @@ pub(crate) async fn revocation(
     )
     .map(|()| StatusCode::OK);
     Ok(with_cors(&headers, client.as_ref(), response))
+}
+
+/// Logout with a refresh token: the client it was issued to ends the token's user session and
+/// the session's other clients are told through the back channel; `204`, or an OAuth error.
+pub(crate) async fn token_logout(
+    state: AppState,
+    request: RealmRequest,
+    headers: HeaderMap,
+    pairs: Vec<(String, String)>,
+) -> Result<Response, ApiError> {
+    let protocol = Protocol::load(&state, &request).await?;
+    let (client, result) = async {
+        let params = match Params::parse(pairs) {
+            Ok(params) => params,
+            Err(err) => return (None, Err(err)),
+        };
+        let client = match protocol
+            .client(&state, &request, &headers, &params, oidc::LOGOUT)
+            .await
+        {
+            Ok(client) => client,
+            Err(err) => return (None, Err(err)),
+        };
+        let dpop = match protocol.dpop(&request, &headers, oidc::LOGOUT).await {
+            Ok(dpop) => dpop,
+            Err(err) => return (Some(client), Err(err)),
+        };
+        let ctx = protocol.grant(&state, &request, &client, dpop.as_ref());
+        let logged_out = match params.require(param::REFRESH_TOKEN) {
+            Ok(token) => log_out_with_refresh_token(&ctx, token).await,
+            Err(err) => Err(err),
+        };
+        let recorded = match logged_out {
+            Ok(logged_out) => logout_events(&state, &request, &client, &protocol, logged_out)
+                .await
+                .map_err(OAuthError::from),
+            Err(err) => Err(err),
+        };
+        (Some(client), recorded)
+    }
+    .await;
+    let realm = realm_labels(&state, &request);
+    let response = match counted(EventKind::Logout, realm, settle(request.tx, result).await) {
+        Ok((logged_out, events)) => {
+            logout::notify_clients(&state, &protocol.issuer(), &request.realm, &logged_out);
+            futures::future::join_all(events.into_iter().map(Dispatch::send)).await;
+            Ok(no_store(StatusCode::NO_CONTENT))
+        }
+        Err(err) => Err(err),
+    };
+    Ok(with_cors(&headers, client.as_ref(), response))
+}
+
+/// Stores the logout event of every session `logged_out` ended at `client`'s request.
+async fn logout_events(
+    state: &AppState,
+    request: &RealmRequest,
+    client: &Client,
+    protocol: &Protocol,
+    logged_out: LoggedOut,
+) -> Result<(LoggedOut, Vec<Dispatch>), kc_storage::StorageError> {
+    let events = stream::iter(&logged_out.sessions)
+        .then(|session| {
+            let event = LoginEvent::new(
+                EventId::generate(),
+                request.realm.context(),
+                EventKind::Logout,
+                protocol.now,
+            )
+            .for_user(session.user_id)
+            .in_session(session.id)
+            .for_client(client.client_id.clone());
+            let event = request
+                .ip_address
+                .into_iter()
+                .fold(event, LoginEvent::from_ip);
+            state
+                .events()
+                .record_login(request.tx.as_ref(), &request.realm, event)
+        })
+        .try_collect()
+        .await?;
+    Ok((logged_out, events))
 }
 
 /// A back-channel logout request from the identity provider `alias` (OpenID Connect

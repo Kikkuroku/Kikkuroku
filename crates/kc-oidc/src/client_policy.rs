@@ -56,6 +56,14 @@ pub enum PolicyEvent<'a> {
         client: &'a Client,
         redirect: Option<&'a Url>,
     },
+    /// A request by which `client` gives up a token: revocation (RFC 7009) or logout with a
+    /// refresh token. `dpop` when it proved a DPoP key and `certificate` when it came with a TLS
+    /// client certificate, each matching the token's binding if it has one.
+    Revocation {
+        client: &'a Client,
+        dpop: bool,
+        certificate: bool,
+    },
 }
 
 impl PolicyEvent<'_> {
@@ -65,7 +73,8 @@ impl PolicyEvent<'_> {
             | Self::Authorize { client, .. }
             | Self::PushedRequest { client, .. }
             | Self::Token { client, .. }
-            | Self::Logout { client, .. } => client,
+            | Self::Logout { client, .. }
+            | Self::Revocation { client, .. } => client,
         }
     }
 
@@ -73,7 +82,10 @@ impl PolicyEvent<'_> {
     fn authorization_request(&self) -> Option<&AuthorizationRequest> {
         match self {
             Self::Authorize { request, .. } | Self::PushedRequest { request, .. } => Some(request),
-            Self::Configure { .. } | Self::Token { .. } | Self::Logout { .. } => None,
+            Self::Configure { .. }
+            | Self::Token { .. }
+            | Self::Logout { .. }
+            | Self::Revocation { .. } => None,
         }
     }
 }
@@ -240,7 +252,8 @@ fn vote(condition: &Condition, event: &PolicyEvent<'_>, facts: &Facts) -> Vote {
             PolicyEvent::Configure { .. }
             | PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
-            | PolicyEvent::Logout { .. } => Vote::Abstain,
+            | PolicyEvent::Logout { .. }
+            | PolicyEvent::Revocation { .. } => Vote::Abstain,
         },
         Condition::ClientScopes { scopes: named } => facts
             .scopes
@@ -253,7 +266,8 @@ fn vote(condition: &Condition, event: &PolicyEvent<'_>, facts: &Facts) -> Vote {
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
             | PolicyEvent::Token { .. }
-            | PolicyEvent::Logout { .. } => Vote::Abstain,
+            | PolicyEvent::Logout { .. }
+            | PolicyEvent::Revocation { .. } => Vote::Abstain,
         },
     }
 }
@@ -350,7 +364,9 @@ impl PolicyExecutor for Pkce {
             PolicyEvent::Authorize { request, .. } | PolicyEvent::PushedRequest { request, .. } => {
                 required(request.code_challenge.is_some(), refusal::PKCE)
             }
-            PolicyEvent::Token { .. } | PolicyEvent::Logout { .. } => Ok(()),
+            PolicyEvent::Token { .. }
+            | PolicyEvent::Logout { .. }
+            | PolicyEvent::Revocation { .. } => Ok(()),
         }
     }
 }
@@ -398,7 +414,7 @@ impl PolicyExecutor for SecureUris {
                 self.secure(&request.redirect_uri)
             }
             PolicyEvent::Logout { redirect, .. } => redirect.is_none_or(|uri| self.secure(uri)),
-            PolicyEvent::Token { .. } => true,
+            PolicyEvent::Token { .. } | PolicyEvent::Revocation { .. } => true,
         };
         required(secure, refusal::CLIENT_URIS)
     }
@@ -467,7 +483,8 @@ impl PolicyExecutor for Pushed {
             PolicyEvent::Authorize { pushed, .. } => required(*pushed, refusal::PUSHED),
             PolicyEvent::PushedRequest { .. }
             | PolicyEvent::Token { .. }
-            | PolicyEvent::Logout { .. } => Ok(()),
+            | PolicyEvent::Logout { .. }
+            | PolicyEvent::Revocation { .. } => Ok(()),
         }
     }
 }
@@ -492,7 +509,9 @@ impl PolicyExecutor for Dpop {
                 setting(client, |settings| settings.require_dpop),
                 refusal::DPOP,
             ),
-            PolicyEvent::Token { dpop, .. } => required(*dpop, refusal::DPOP),
+            PolicyEvent::Token { dpop, .. } | PolicyEvent::Revocation { dpop, .. } => {
+                required(*dpop, refusal::DPOP)
+            }
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
             | PolicyEvent::Logout { .. } => Ok(()),
@@ -522,7 +541,8 @@ impl PolicyExecutor for HolderOfKey {
                 }),
                 refusal::HOLDER_OF_KEY,
             ),
-            PolicyEvent::Token { certificate, .. } => {
+            PolicyEvent::Token { certificate, .. }
+            | PolicyEvent::Revocation { certificate, .. } => {
                 required(*certificate, refusal::HOLDER_OF_KEY)
             }
             PolicyEvent::Authorize { .. }
@@ -560,7 +580,8 @@ impl PolicyExecutor for Objects {
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
             | PolicyEvent::Token { .. }
-            | PolicyEvent::Logout { .. } => Ok(()),
+            | PolicyEvent::Logout { .. }
+            | PolicyEvent::Revocation { .. } => Ok(()),
         }
     }
 }
@@ -583,7 +604,8 @@ impl PolicyExecutor for Consent {
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
             | PolicyEvent::Token { .. }
-            | PolicyEvent::Logout { .. } => Ok(()),
+            | PolicyEvent::Logout { .. }
+            | PolicyEvent::Revocation { .. } => Ok(()),
         }
     }
 }
@@ -606,7 +628,8 @@ impl PolicyExecutor for NoFullScope {
             PolicyEvent::Authorize { .. }
             | PolicyEvent::PushedRequest { .. }
             | PolicyEvent::Token { .. }
-            | PolicyEvent::Logout { .. } => Ok(()),
+            | PolicyEvent::Logout { .. }
+            | PolicyEvent::Revocation { .. } => Ok(()),
         }
     }
 }
@@ -616,7 +639,7 @@ struct Confidential;
 impl PolicyExecutor for Confidential {
     fn check(&self, event: &PolicyEvent<'_>) -> Result<(), &'static str> {
         match event {
-            PolicyEvent::Logout { .. } => Ok(()),
+            PolicyEvent::Logout { .. } | PolicyEvent::Revocation { .. } => Ok(()),
             _ => required(!event.client().is_public(), refusal::CONFIDENTIAL),
         }
     }

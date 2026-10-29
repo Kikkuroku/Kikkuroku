@@ -152,6 +152,48 @@ impl Fixture {
 
     /// A token request proving `dpop` and presenting the TLS client certificate
     /// `certificate`.
+    /// Runs `f` as a request of `client` proving `dpop`, committing when it succeeds.
+    async fn requesting<T>(
+        &self,
+        client: &Client,
+        dpop: Option<&DpopKey>,
+        now: Timestamp,
+        f: impl AsyncFnOnce(&GrantContext<'_>) -> OAuthResult<T>,
+    ) -> OAuthResult<T> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let realm = tx
+            .realms()
+            .get(self.realm.context())
+            .await
+            .unwrap()
+            .unwrap();
+        let keys = StoredKeys
+            .key_ring(tx.as_ref(), realm.context())
+            .await
+            .unwrap();
+        let registry = MapperRegistry::default();
+        let ctx = GrantContext {
+            tx: tx.as_ref(),
+            realm: &realm,
+            client,
+            issuer: kc_oidc::Issuer {
+                url: ISSUER,
+                keys: &keys,
+                now,
+            },
+            registry: &registry,
+            dpop,
+            certificate: None,
+        };
+        let result = f(&ctx).await;
+        if result.is_ok() {
+            tx.commit().await.unwrap();
+        } else {
+            tx.rollback().await.unwrap();
+        }
+        result
+    }
+
     async fn presenting(
         &self,
         client: &Client,
@@ -1746,4 +1788,81 @@ async fn holder_of_key_policies_need_a_certificate_for_every_token_request() {
             .await
             .is_ok()
     );
+}
+
+#[tokio::test]
+async fn bound_refresh_tokens_end_their_session_only_with_their_key() {
+    use kc_model::realm::{
+        ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
+    };
+    use kc_oidc::endpoint::revoke;
+    use kc_oidc::logout::{LoggedOut, log_out_with_refresh_token};
+    use kc_oidc::vocabulary::client_policy as refusal;
+
+    let f = Fixture::new().await;
+    let now = Utc::now();
+    let key = dpop_key(DPOP_KEY);
+    let other = dpop_key(OTHER_DPOP_KEY);
+    let login = login(&f, now, &[]).await;
+    let code = issue_code(&f, &login, now).await;
+    let token = f
+        .bound_token(
+            &login.client,
+            &code_params(&code, VERIFIER),
+            Some(&key),
+            now,
+        )
+        .await
+        .unwrap()
+        .refresh_token
+        .unwrap();
+    let log_out = async |dpop| {
+        f.requesting(&login.client, dpop, now, async |ctx| {
+            log_out_with_refresh_token(ctx, &token).await
+        })
+        .await
+    };
+    assert_eq!(
+        reason(log_out(Some(&other)).await),
+        Reason::InvalidDpopProof(dpop::KEY_MISMATCH)
+    );
+    let logged_out = log_out(Some(&key)).await.unwrap();
+    assert_eq!(logged_out.sessions.len(), 1);
+    assert_eq!(logged_out.sessions[0].id, login.session.id);
+    assert_eq!(log_out(Some(&key)).await.unwrap(), LoggedOut::default());
+
+    let policies = Realm {
+        client_policies: ClientPolicies {
+            profiles: vec![ClientProfile {
+                name: "bound".parse().unwrap(),
+                description: None,
+                executors: vec![Executor::Dpop {
+                    auto_configure: false,
+                }],
+            }],
+            policies: vec![ClientPolicy {
+                name: "everyone".parse().unwrap(),
+                description: None,
+                state: PolicyState::Enabled,
+                conditions: vec![Condition::AnyClient],
+                profiles: vec!["bound".parse().unwrap()],
+            }],
+        },
+        ..f.realm.clone()
+    };
+    f.create(async |tx| tx.realms().update(policies).await.unwrap())
+        .await;
+    let revoking = async |dpop| {
+        f.requesting(&login.client, dpop, now, async |ctx| {
+            revoke(ctx, &token).await
+        })
+        .await
+    };
+    for proven in [None, Some(&other)] {
+        assert_eq!(
+            reason(revoking(proven).await),
+            Reason::PolicyViolation(refusal::DPOP)
+        );
+    }
+    assert!(revoking(Some(&key)).await.is_ok());
 }
