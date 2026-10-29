@@ -132,6 +132,14 @@ pub(crate) mod saml {
     pub(crate) const BEARER: &str = "urn:oasis:names:tc:SAML:2.0:cm:bearer";
 }
 
+/// Notes of a provider's client session.
+pub mod note {
+    /// The name the provider knows the user by.
+    pub const NAME_ID: &str = "saml_name_id";
+    /// The format of that name, by its URI.
+    pub const NAME_ID_FORMAT: &str = "saml_name_id_format";
+}
+
 /// Starts the IDs of messages and assertions, which are `xs:ID`s.
 pub const ID_PREFIX: &str = "ID_";
 

@@ -11,10 +11,10 @@ use kc_crypto::{KeyRing, PasswordHashing, VerificationKey, base64};
 use kc_model::{
     AttributeNameFormat, AttributeValues, Client, ClientId, Credential, CredentialData,
     CredentialId, IdpInitiatedSso, KeyAlgorithm, MapperContainer, Mapping, ProtocolMapper, Realm,
-    RealmId, SamlAttribute, SamlAttributeMapping, SamlSettings, SamlValue, SignedParts, Tenant,
-    TenantId, TokenTarget, User, UserField, UserId,
+    RealmId, SamlAttribute, SamlAttributeMapping, SamlEndpoints, SamlSettings, SamlValue,
+    SignedParts, Tenant, TenantId, TokenTarget, User, UserField, UserId,
 };
-use kc_saml::{Received, persistent_name_id};
+use kc_saml::{LogoutRequest, Received, persistent_name_id};
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
 use kc_storage::Store;
@@ -29,6 +29,10 @@ const ENDPOINT: &str = "/t/acme/realms/main/protocol/saml";
 const DISCOVERY: &str = "/t/acme/realms/main/.well-known/openid-configuration";
 const ENTITY: &str = "https://sp.example/metadata";
 const ACS: &str = "https://sp.example/acs";
+const SLO: &str = "https://sp.example/slo";
+const LOGOUT: &str = "/t/acme/realms/main/protocol/openid-connect/logout";
+const CONFIRM: &str = "/t/acme/realms/main/login-actions/logout";
+const ORIGIN: &str = "http://localhost:8080";
 const PASSWORD: &str = "correct horse battery staple";
 const PROTOCOL: &str = "urn:oasis:names:tc:SAML:2.0:protocol";
 const ASSERTION: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
@@ -90,6 +94,10 @@ async fn setup() -> Setup {
             idp_initiated: IdpInitiatedSso::Enabled {
                 name: "portal".parse().unwrap(),
                 relay_state: Some("/home".to_owned()),
+            },
+            logout: SamlEndpoints {
+                post: None,
+                redirect: Some(Url::parse(SLO).unwrap()),
             },
             ..SamlSettings::new(Url::parse(ACS).unwrap())
         })
@@ -407,6 +415,70 @@ async fn providers_take_logins_they_did_not_ask_for_when_enabled() {
     )
     .await;
     assert!(!unknown.body.contains("SAMLResponse"));
+}
+
+#[tokio::test]
+async fn logouts_tell_saml_providers_through_the_browser() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let page = redirected(app, &request("_login", ""), &[]).await;
+    let answer = signed_in(app, &page).await;
+    let (received, _) = posted(&answer, &setup.keys);
+    let session_index = child(
+        child(received.document().root(), ASSERTION, "Assertion"),
+        ASSERTION,
+        "AuthnStatement",
+    )
+    .attribute(None, "SessionIndex")
+    .unwrap()
+    .to_owned();
+    let jar = page
+        .cookies
+        .iter()
+        .chain(&answer.cookies)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+
+    let asked = send(
+        app,
+        Request::get(LOGOUT)
+            .header(COOKIE, &jar)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    let confirmation = attribute_after(&asked.body, "name=\"confirmation\" value=\"");
+    let logged_out = send(
+        app,
+        Request::post(CONFIRM)
+            .header(CONTENT_TYPE, FORM)
+            .header("origin", ORIGIN)
+            .header(COOKIE, &jar)
+            .body(Body::from(encoded(&[("confirmation", &confirmation)])))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(logged_out.status, StatusCode::OK, "{}", logged_out.body);
+    let notice = Url::parse(&attribute_after(&logged_out.body, "<iframe src=\"")).unwrap();
+    assert!(notice.as_str().starts_with(SLO));
+    let received = Received::from_redirect(notice.query().unwrap(), &Limits::default()).unwrap();
+    let certificate = setup
+        .keys
+        .signer(KeyAlgorithm::Rs256)
+        .and_then(|key| key.certificate())
+        .unwrap()
+        .clone();
+    assert!(
+        received
+            .verified(&[&certificate as &dyn VerificationKey])
+            .is_ok()
+    );
+    let request = LogoutRequest::read(&received).unwrap();
+    assert_eq!(request.name_id, "jane");
+    assert_eq!(request.session_indexes, [session_index]);
+    assert_eq!(request.destination.as_deref(), Some(SLO));
 }
 
 #[tokio::test]

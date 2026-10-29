@@ -4,19 +4,22 @@ use chrono::TimeDelta;
 use kc_authn::Message;
 use kc_crypto::random_token;
 use kc_model::{
-    Alias, AuthnContextComparison, AuthorizationRequest, Client, ClientIdentifier, Mapping, Prompt,
-    ProtocolMapper, RequestedAcr, SamlAuthnRequest, SamlSettings, StringMap, TokenTarget, User,
+    Alias, AuthnContextComparison, AuthorizationRequest, Client, ClientIdentifier, Mapping,
+    NameIdFormat, Prompt, ProtocolMapper, Realm, RequestedAcr, SamlAuthnRequest, SamlBinding,
+    SamlSettings, StringMap, TokenTarget, User,
 };
 use kc_oidc::authorize::{AuthorizationResponse, SignedIn};
 use kc_oidc::grant::{GrantContext, load_subject, mappers};
+use kc_oidc::logout::LoggedOut;
 use kc_oidc::organization::OrganizationSelection;
-use kc_oidc::{MapperRegistry, Reason};
-use kc_saml::vocabulary::{ID_PREFIX, UNSPECIFIED_CONTEXT};
+use kc_oidc::{Issuer, MapperRegistry, Reason};
+use kc_saml::vocabulary::{ID_PREFIX, UNSPECIFIED_CONTEXT, note};
 use kc_saml::{
-    Assertion, Authentication, AuthnRequest, Outgoing, Protection, Received, Response, SamlError,
-    Status, StatusCode, StatusDetail, Subject, mapped_attributes, unsolicited,
+    Assertion, Authentication, AuthnRequest, LogoutNotice, NameId, Outgoing, Protection, Received,
+    Response, SamlError, Status, StatusCode, StatusDetail, Subject, mapped_attributes, unsolicited,
 };
 use kc_storage::{ClientQuery, Page};
+use url::Url;
 
 use crate::error::{LoginError, LoginResult};
 use crate::service::{Browser, Outcome};
@@ -120,20 +123,16 @@ fn login_request(saml: SamlAuthnRequest) -> AuthorizationRequest {
     }
 }
 
-/// What the login answers `request` of `client` with once it signed `user` in, having reached
-/// `acr`: an assertion about the user with the attributes of the SAML mappers that apply.
-/// A user the provider's name ID format cannot name gets an `InvalidNameIDPolicy` failure.
-pub(crate) async fn answer(
+/// The name `client` knows `user` by in the format of `request`, or the `InvalidNameIDPolicy`
+/// failure for a user without a name in that format.
+pub(crate) fn named(
     browser: Browser<'_>,
     client: &Client,
     request: &SamlAuthnRequest,
-    signed: &SignedIn,
     user: &User,
-    acr: &str,
-    notes: &StringMap,
-) -> LoginResult<Outcome> {
+) -> LoginResult<Result<NameId, Outcome>> {
     let Some(settings) = client.saml() else {
-        return Ok(Outcome::Error(Message::InvalidRequest));
+        return Ok(Err(Outcome::Error(Message::InvalidRequest)));
     };
     let transient = random_token(RANDOM_BYTES)?;
     let subject = Subject {
@@ -142,13 +141,56 @@ pub(crate) async fn answer(
         identifier_secret: browser.realm.identifier_secret.as_ref(),
         transient: transient.expose(),
     };
-    let name_id = match subject.name_id(request.name_id) {
-        Ok(name_id) => name_id,
+    match subject.name_id(request.name_id) {
+        Ok(name_id) => Ok(Ok(name_id)),
         Err(err) => {
             tracing::debug!(error = %err, "the user has no name of the requested format");
             let status = failure(StatusCode::Responder, StatusDetail::InvalidNameIdPolicy);
-            return send(browser, settings, request, &status, None);
+            send(browser, settings, request, &status, None).map(Err)
         }
+    }
+}
+
+/// The client session notes of `name_id`, which logout requests name the user by.
+pub(crate) fn noted(name_id: &NameId) -> [(String, String); 2] {
+    [
+        (note::NAME_ID.to_owned(), name_id.value.clone()),
+        (
+            note::NAME_ID_FORMAT.to_owned(),
+            name_id.format.uri().to_owned(),
+        ),
+    ]
+}
+
+/// The user a login signed in, as the provider's assertion tells of them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SignedUser<'a> {
+    pub(crate) signed: &'a SignedIn,
+    pub(crate) user: &'a User,
+    /// The `acr` the login reached.
+    pub(crate) acr: &'a str,
+    /// The notes of the provider's client session.
+    pub(crate) notes: &'a StringMap,
+    pub(crate) name_id: &'a NameId,
+}
+
+/// What the login answers `request` of `client` with once it signed `user` in: an assertion
+/// about the user with the attributes of the SAML mappers that apply.
+pub(crate) async fn answer(
+    browser: Browser<'_>,
+    client: &Client,
+    request: &SamlAuthnRequest,
+    user: SignedUser<'_>,
+) -> LoginResult<Outcome> {
+    let SignedUser {
+        signed,
+        user,
+        acr,
+        notes,
+        name_id,
+    } = user;
+    let Some(settings) = client.saml() else {
+        return Ok(Outcome::Error(Message::InvalidRequest));
     };
     let registry = MapperRegistry::default();
     let ctx = GrantContext {
@@ -196,7 +238,7 @@ pub(crate) async fn answer(
     let assertion = Assertion {
         id: &id,
         audience: client.client_id.as_str(),
-        subject: &name_id,
+        subject: name_id,
         lifespan: TimeDelta::from_std(
             settings
                 .assertion_lifespan
@@ -214,6 +256,48 @@ pub(crate) async fn answer(
         &Status::Success,
         Some(&assertion),
     )
+}
+
+/// The logout requests the browser takes to the SAML providers of `logged_out` over
+/// HTTP-Redirect, signed by the realm's key of each provider's algorithm: those with such a
+/// logout endpoint and the name they know the user by noted.
+pub fn logout_urls(issuer: &Issuer<'_>, realm: &Realm, logged_out: &LoggedOut) -> Vec<Url> {
+    logged_out
+        .saml
+        .iter()
+        .filter_map(|participant| {
+            let settings = participant.client.saml()?;
+            let destination = settings.logout.redirect.as_ref()?;
+            let name_id = NameId {
+                format: participant
+                    .notes
+                    .get(note::NAME_ID_FORMAT)
+                    .and_then(|format| NameIdFormat::parse(format))?,
+                value: participant.notes.get(note::NAME_ID)?.clone(),
+            };
+            let algorithm = settings
+                .signature_algorithm
+                .unwrap_or(realm.tokens.signature_algorithm);
+            let key = issuer.keys.signer(algorithm.into())?;
+            let id = message_id().ok()?;
+            let notice = LogoutNotice {
+                id: &id,
+                issuer: issuer.url,
+                destination,
+                issued_at: issuer.now,
+                name_id: &name_id,
+                session_index: &participant.session.to_string(),
+            };
+            match notice.send(key, SamlBinding::HttpRedirect) {
+                Ok(Outgoing::Redirect { location }) => Some(location),
+                Ok(Outgoing::Post { .. }) => None,
+                Err(err) => {
+                    tracing::warn!(error = %err, "SAML logout request not built");
+                    None
+                }
+            }
+        })
+        .collect()
 }
 
 /// The failure response refusing `request` of `client` for `reason`.

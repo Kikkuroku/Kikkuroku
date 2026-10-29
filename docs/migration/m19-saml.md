@@ -210,6 +210,25 @@ Profiles 4.4.4.1 requires it), with the user's name ID, the ended session as `Se
 the `user` logout reason. `Response::send_logout` answers a provider's logout request
 (`LogoutResponse`).
 
+## SAML providers in logouts
+
+A SAML login notes the name ID it gave the provider on the provider's client session
+(`saml_name_id`, `saml_name_id_format`; Keycloak keeps the same as client session notes). When
+a logout ends a user session, `LoggedOut::saml` lists the SAML providers that had a part in it
+and have a logout endpoint (`SamlParticipant`). The browser's logout page loads, besides OpenID Connect
+front-channel logout URLs, a signed `LogoutRequest` over HTTP-Redirect for each of them
+(`kc_login::saml::logout_urls`) in a hidden iframe: the noted name ID, the session as
+`SessionIndex`, the realm's key of the provider's algorithm.
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| providers told one after the other, the browser redirected through each and back with its `LogoutResponse` | all providers told at once in iframes; their responses are not awaited |
+| HTTP-POST, HTTP-Redirect and SOAP (back-channel) logout endpoints | HTTP-Redirect logout endpoints only; providers with only an HTTP-POST one are not told, SOAP is not supported |
+
+Iframes are cross-site for the providers: a provider whose own session cookie is
+`SameSite=Lax` or stricter does not get it there and has to end the session by the request's
+`SessionIndex` and name ID.
+
 ## Name IDs
 
 `kc_saml::Subject::name_id(format)` names the user of a response.

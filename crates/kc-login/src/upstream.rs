@@ -161,6 +161,7 @@ impl LoginService {
                     sessions: all.sessions.into_iter().chain(one.sessions).collect(),
                     backchannel: all.backchannel.into_iter().chain(one.backchannel).collect(),
                     frontchannel: Vec::new(),
+                    saml: Vec::new(),
                 })
             })
             .await?;

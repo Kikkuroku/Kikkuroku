@@ -1601,22 +1601,36 @@ impl LoginService {
                 .await;
         }
         let (user_session, outcome) = if let Some(request) = session.request.saml() {
+            let named = saml::named(browser, client, request, user)?;
+            let notes: StringMap = signing
+                .notes
+                .clone()
+                .into_iter()
+                .chain(named.as_ref().ok().into_iter().flat_map(saml::noted))
+                .collect();
+            let completion = Completion {
+                notes: &notes,
+                ..completion
+            };
             let signed = sign_in(&completion, &request.consumer, None).await?;
             browser
                 .tx
                 .authentication_sessions()
                 .delete(browser.realm.context(), session.id)
                 .await?;
-            let outcome = saml::answer(
-                browser,
-                client,
-                request,
-                &signed,
-                user,
-                signing.acr.as_str(),
-                &signing.notes,
-            )
-            .await?;
+            let outcome = match named {
+                Ok(name_id) => {
+                    let signed_user = saml::SignedUser {
+                        signed: &signed,
+                        user,
+                        acr: signing.acr.as_str(),
+                        notes: &notes,
+                        name_id: &name_id,
+                    };
+                    saml::answer(browser, client, request, signed_user).await?
+                }
+                Err(failure) => failure,
+            };
             (signed.user_session, outcome)
         } else {
             let completed = complete(completion).await?;

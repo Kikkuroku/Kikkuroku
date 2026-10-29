@@ -1,8 +1,8 @@
 use futures::{StreamExt, TryStreamExt, stream};
-use kc_model::{Client, SessionKind, UserId, UserSession, UserSessionId};
+use kc_model::{Client, SessionKind, StringMap, UserId, UserSession, UserSessionId};
 
 use super::backchannel::BackchannelTarget;
-use super::frontchannel::FrontchannelTarget;
+use super::frontchannel::{FrontchannelTarget, SamlParticipant};
 use crate::endpoint::EndpointContext;
 use crate::error::OAuthResult;
 
@@ -24,6 +24,7 @@ pub struct LoggedOut {
     pub sessions: Vec<UserSession>,
     pub backchannel: Vec<BackchannelTarget>,
     pub frontchannel: Vec<FrontchannelTarget>,
+    pub saml: Vec<SamlParticipant>,
 }
 
 /// Ends `session` and its client sessions; a missing or expired session ends nothing. The
@@ -117,6 +118,7 @@ pub async fn log_out_client(
                 frontchannel: FrontchannelTarget::of(client, &session)
                     .into_iter()
                     .collect(),
+                saml: Vec::new(),
                 sessions: if emptied { vec![session] } else { Vec::new() },
             },
         })
@@ -138,10 +140,13 @@ pub(super) async fn end(ctx: &EndpointContext<'_>, session: UserSession) -> OAut
         .client_sessions()
         .list_for_session(realm, session.id, ctx.issuer.now)
         .await?;
-    let clients: Vec<Client> = stream::iter(client_sessions)
-        .then(
-            |client_session| async move { tx.clients().get(realm, client_session.client_id).await },
-        )
+    let clients: Vec<(Client, StringMap)> = stream::iter(client_sessions)
+        .then(|client_session| async move {
+            tx.clients()
+                .get(realm, client_session.client_id)
+                .await
+                .map(|client| client.map(|client| (client, client_session.notes)))
+        })
         .try_filter_map(|client| async move { Ok(client) })
         .try_collect()
         .await?;
@@ -161,16 +166,20 @@ impl SessionScope {
 }
 
 impl LoggedOut {
-    /// `session` ended, and with it the parts `clients` had in it.
-    fn ended(session: UserSession, clients: &[Client]) -> Self {
+    /// `session` ended, and with it the parts `clients` had in it, with their notes.
+    fn ended(session: UserSession, clients: &[(Client, StringMap)]) -> Self {
         Self {
             backchannel: clients
                 .iter()
-                .filter_map(|client| BackchannelTarget::of(client, &session))
+                .filter_map(|(client, _)| BackchannelTarget::of(client, &session))
                 .collect(),
             frontchannel: clients
                 .iter()
-                .filter_map(|client| FrontchannelTarget::of(client, &session))
+                .filter_map(|(client, _)| FrontchannelTarget::of(client, &session))
+                .collect(),
+            saml: clients
+                .iter()
+                .filter_map(|(client, notes)| SamlParticipant::of(client, &session, notes))
                 .collect(),
             sessions: vec![session],
         }
@@ -191,6 +200,7 @@ impl LoggedOut {
                 .into_iter()
                 .chain(other.frontchannel)
                 .collect(),
+            saml: self.saml.into_iter().chain(other.saml).collect(),
         }
     }
 }
@@ -255,7 +265,11 @@ mod tests {
             ),
         ];
         let session = session(realm);
-        let logged_out = LoggedOut::ended(session.clone(), &clients);
+        let noted: Vec<(Client, StringMap)> = clients
+            .iter()
+            .map(|client| (client.clone(), StringMap::new()))
+            .collect();
+        let logged_out = LoggedOut::ended(session.clone(), &noted);
         let backchannel_clients: Vec<&str> = logged_out
             .backchannel
             .iter()
