@@ -5,7 +5,7 @@ use kc_model::realm::{
     RegistrationPolicies, SecurityHeaders, SessionSettings, SmtpSettings, SubgroupAttributes,
     TlsRequirement, TokenSettings, UserProfileConfig,
 };
-use kc_model::{AcrLevels, EntityKind, Realm, RealmContext, RealmName};
+use kc_model::{AcrLevels, EntityKind, Realm, RealmContext, RealmName, Secret};
 use kc_storage::{RealmRepository, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
@@ -68,6 +68,8 @@ struct Settings {
     client_registration: RegistrationPolicies,
     #[serde(default)]
     client_policies: ClientPolicies,
+    #[serde(default)]
+    identifier_secret: Option<Secret>,
 }
 
 /// The part of [`Settings`] other repositories read.
@@ -96,6 +98,7 @@ impl From<&Realm> for Settings {
             account: realm.account.clone(),
             client_registration: realm.client_registration.clone(),
             client_policies: realm.client_policies.clone(),
+            identifier_secret: realm.identifier_secret.clone(),
         }
     }
 }
@@ -125,6 +128,7 @@ fn realm(row: &PgRow) -> OpResult<Realm> {
         account: settings.account,
         client_registration: settings.client_registration,
         client_policies: settings.client_policies,
+        identifier_secret: settings.identifier_secret,
         flows: FlowBindings {
             browser: optional_id(row, Realms::BrowserFlow)?,
             registration: optional_id(row, Realms::RegistrationFlow)?,

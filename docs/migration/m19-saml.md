@@ -147,6 +147,24 @@ OpenID Connect part only where the OpenID Connect answer needs it (`oidc()`, `sc
 `return_url()` is the redirect URI or the assertion consumer. Refusals during a login of a SAML
 request show an error page for now; SAML error responses come with the SAML endpoint.
 
+## Name IDs
+
+`kc_saml::Subject::name_id(format)` names the user of a response.
+
+| Format | Keycloak (`SamlProtocol.getNameId`) | keycloak-rs |
+|--------|----------|-------------|
+| unspecified | the username | the same |
+| e-mail address | the e-mail address, `null` without one | the e-mail address; refused (`Unsupported`) without one |
+| transient | `G-` and a random UUID | a fresh random value the server passes in |
+| persistent | the user attribute `saml.persistent.name.id.for.<client>` (or `.*`), else `G-` and a random UUID stored there | `persistent_name_id`: HMAC-SHA-256 under the realm's identifier secret of the user id and the provider's entity ID, base64url; nothing is stored |
+
+The persistent name ID is pairwise: the same in every response to a provider, unrelated
+across providers to anyone without the secret, and independent of the realm's rotating keys.
+`Realm::identifier_secret` is created with the realm (`kc_core::create_realm`, 32 random
+bytes); a realm brought with one keeps it. Keycloak's persistent IDs are user attributes, so
+they travel with exports of users. **Not done yet:** realm documents do not carry the
+identifier secret, so a realm moved to another installation names its users anew.
+
 ## Responses
 
 `kc_saml::Response::send` builds a response (`ID`, `Version`, `IssueInstant`, `Destination`,
