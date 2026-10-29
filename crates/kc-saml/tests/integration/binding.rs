@@ -1,61 +1,13 @@
-use chrono::Utc;
-use kc_crypto::x509::Certificate;
-use kc_crypto::{SigningKey, VerificationKey, base64, generate_key};
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, SamlBinding, TenantContext, TenantId};
+use kc_crypto::{VerificationKey, base64};
+use kc_model::SamlBinding;
 use kc_saml::{MessageKind, Received, SamlErrorKind};
 use kc_xmlsec::{Limits, Placement, parse, serialize, sign_enveloped};
-use miniz_oxide::deflate::compress_to_vec;
-use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+
+use crate::common::{RSA_SHA256, certificate, deflated, encoded, redirect, signing_key};
 
 const REQUEST: &str = "<samlp:AuthnRequest xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" \
                        ID=\"_request\" Version=\"2.0\" IssueInstant=\"2026-10-28T12:00:00Z\"/>";
-const RSA_SHA256: &str = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
 const RSA_SHA1: &str = "http://www.w3.org/2000/09/xmldsig#rsa-sha1";
-const DEFLATE_LEVEL: u8 = 6;
-
-fn signing_key() -> SigningKey {
-    let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-    let key = generate_key(
-        RealmKeyId::generate(),
-        realm,
-        KeyAlgorithm::Rs256,
-        Utc::now(),
-    )
-    .unwrap();
-    SigningKey::load(&key).unwrap()
-}
-
-fn certificate(key: &SigningKey) -> Certificate {
-    key.certificate().unwrap().clone()
-}
-
-fn encoded(value: &str) -> String {
-    utf8_percent_encode(value, NON_ALPHANUMERIC).to_string()
-}
-
-fn deflated(xml: &str) -> String {
-    encoded(&base64(&compress_to_vec(xml.as_bytes(), DEFLATE_LEVEL)))
-}
-
-/// `SAMLRequest`, the relay state and, with a key, `SigAlg` and `Signature`.
-fn redirect(xml: &str, relay_state: Option<&str>, key: Option<&SigningKey>) -> String {
-    let unsigned = [
-        Some(format!("SAMLRequest={}", deflated(xml))),
-        relay_state.map(|relay_state| format!("RelayState={relay_state}")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join("&");
-    match key {
-        None => unsigned,
-        Some(key) => {
-            let signed = format!("{unsigned}&SigAlg={}", encoded(RSA_SHA256));
-            let signature = base64(&key.sign(signed.as_bytes()).unwrap());
-            format!("{signed}&Signature={}", encoded(&signature))
-        }
-    }
-}
 
 fn refusal(result: Result<Received, kc_saml::SamlError>) -> SamlErrorKind {
     result.unwrap_err().kind()

@@ -1167,6 +1167,7 @@ dependencies = [
 name = "kc-saml"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "kc-crypto",
  "kc-model",
  "kc-xmlsec",

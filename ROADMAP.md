@@ -750,7 +750,8 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
 - [ ] Web Browser SSO: AuthnRequest over HTTP-Redirect and HTTP-POST, signed responses and
       assertions, name ID formats (persistent pairwise, transient, e-mail, username),
       `RelayState`, `ForceAuthn`/`IsPassive` ↔ `prompt`, `RequestedAuthnContext` ↔ levels
-      *(bindings: HTTP-Redirect and HTTP-POST messages decoded, their signatures checked)*
+      *(bindings: HTTP-Redirect and HTTP-POST messages decoded, their signatures checked;
+      authentication requests read and validated against the provider's settings)*
 - [ ] IdP-initiated SSO (opt-in per client)
 - [ ] Single logout over front-channel bindings across SAML and OIDC sessions
 - [ ] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,

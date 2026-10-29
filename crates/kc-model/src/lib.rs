@@ -29,6 +29,7 @@ pub mod realm;
 mod required_action;
 mod revoked_token;
 mod role;
+mod saml_request;
 mod secret;
 mod serde_util;
 mod session;
@@ -113,6 +114,7 @@ pub use realm::Realm;
 pub use required_action::RequiredAction;
 pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
+pub use saml_request::{AuthnContextComparison, RequestedAuthnContext, SamlAuthnRequest};
 pub use secret::{MIN_PROVIDED_SECRET_CHARS, ProvidedSecret, REDACTED, Secret, SecretHash};
 pub use session::{
     BrokerSession, ClientSession, Impersonation, MAX_USER_AGENT_CHARS, PresentedToken,

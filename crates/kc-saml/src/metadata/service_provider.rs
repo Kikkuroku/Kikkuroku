@@ -8,8 +8,9 @@ use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, dsig};
 use kc_xmlsec::{DataEncryption, Document, Element};
 use url::Url;
 
+use crate::element::{children, flag};
 use crate::error::{SamlError, SamlResult};
-use crate::vocabulary::{METADATA_NAMESPACE, PROTOCOL_NAMESPACE, TRUE, md};
+use crate::vocabulary::{METADATA_NAMESPACE, PROTOCOL_NAMESPACE, md};
 
 /// A service provider as its metadata describes it (SAML Metadata 2.0 section 2.4.4).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,23 +251,6 @@ fn cipher(descriptor: &Element) -> AssertionCipher {
             DataEncryption::Aes192Gcm => AssertionCipher::Aes192Gcm,
             DataEncryption::Aes256Gcm => AssertionCipher::Aes256Gcm,
         })
-}
-
-fn children<'a>(
-    element: &'a Element,
-    namespace: &'a str,
-    local: &'a str,
-) -> impl Iterator<Item = &'a Element> + 'a {
-    element
-        .child_elements()
-        .filter(move |child| child.name().is(Some(namespace), local))
-}
-
-/// Whether `element`'s attribute `name` is true.
-fn flag(element: &Element, name: &str) -> bool {
-    element
-        .attribute(None, name)
-        .is_some_and(|value| TRUE.contains(&value.trim()))
 }
 
 /// `text` without whitespace, as base64 in XML often is wrapped.
