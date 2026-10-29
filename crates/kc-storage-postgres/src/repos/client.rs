@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientIdentifier, ClientProtocol, EntityKind,
-    ProtocolMappers, RealmContext, Timestamp,
+    ProtocolMappers, RealmContext, SecretHash, Timestamp,
 };
 use kc_storage::{ClientQuery, ClientRepository, Page, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Iden, Order, SelectStatement};
@@ -50,6 +50,8 @@ struct Settings {
     full_scope_allowed: bool,
     protocol_mappers: ProtocolMappers,
     revoked_before: Option<Timestamp>,
+    #[serde(default)]
+    registration_token: Option<SecretHash>,
 }
 
 impl From<&Client> for Settings {
@@ -66,6 +68,7 @@ impl From<&Client> for Settings {
             full_scope_allowed: client.full_scope_allowed,
             protocol_mappers: client.protocol_mappers.clone(),
             revoked_before: client.revoked_before,
+            registration_token: client.registration_token.clone(),
         }
     }
 }
@@ -91,6 +94,7 @@ fn client(row: &PgRow) -> OpResult<Client> {
         protocol_mappers: settings.protocol_mappers,
         browser_flow: optional_id(row, Clients::BrowserFlow)?,
         revoked_before: settings.revoked_before,
+        registration_token: settings.registration_token,
     })
 }
 

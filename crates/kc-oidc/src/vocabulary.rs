@@ -85,6 +85,20 @@ pub mod exchanged_token_type {
     pub const ID_TOKEN: &str = "urn:ietf:params:oauth:token-type:id_token";
 }
 
+/// Why a registration request's metadata is refused (RFC 7591 section 3.2.2).
+pub mod registration {
+    pub const CLIENT_ID_ASSIGNED: &str = "client_id is assigned by the server";
+    pub const CLIENT_ID_MISMATCH: &str = "client_id differs from the registered client's";
+    pub const REDIRECT_URIS: &str = "redirect_uris must be absolute URIs without fragments, and the authorization code grant needs one";
+    pub const UNSUPPORTED_GRANT_TYPE: &str = "unsupported grant type: ";
+    pub const UNSUPPORTED_RESPONSE_TYPES: &str =
+        "only the code response type is supported, with the authorization code grant";
+    pub const JWKS_URI: &str = "jwks_uri is not a URI";
+    pub const KEYS_REQUIRED: &str = "private_key_jwt needs jwks_uri or a jwks object";
+    pub const UNSUPPORTED_AUTH_METHOD: &str = "unsupported token_endpoint_auth_method: ";
+    pub const UNKNOWN_SCOPE: &str = "unknown client scope: ";
+}
+
 pub mod token_type_hint {
     pub const ACCESS_TOKEN: &str = "access_token";
     pub const REFRESH_TOKEN: &str = "refresh_token";

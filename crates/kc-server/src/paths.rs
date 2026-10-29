@@ -13,6 +13,8 @@ pub(crate) mod param {
     pub(crate) const ALIAS: &str = "alias";
     pub(crate) const SESSION: &str = "session";
     pub(crate) const STEP: &str = "step";
+    /// A client by its `client_id`.
+    pub(crate) const CLIENT: &str = "client";
 }
 
 /// The admin API's OpenAPI document, its Swagger UI and the JSON Schema of realm documents,
@@ -50,6 +52,13 @@ pub(crate) mod oidc {
     pub(crate) const HEADLESS_CONTINUE: &str = "/headless/continue";
     pub(crate) const LOGOUT: &str = "/logout";
 }
+
+/// Relative to a realm: dynamic client registration (RFC 7591, RFC 7592).
+pub(crate) const CLIENT_REGISTRATIONS: &str = "/clients-registrations/openid-connect";
+/// Relative to [`CLIENT_REGISTRATIONS`]: one registered client.
+pub(crate) const CLIENT_SEGMENT: &str = "/{client}";
+/// Between the segments of a path.
+pub(crate) const SEPARATOR: &str = "/";
 
 /// Relative to a realm: below it, the routes of extensions.
 pub(crate) const EXTENSIONS: &str = "/ext";

@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use kc_model::realm::RealmDefaults;
 use kc_model::vocabulary::scope::{EMAIL, PROFILE};
 use kc_model::{
-    ClientAuthentication, ClientScopeId, ClientSecret, MapperContainer, Mapping, ProtocolMapper,
-    Realm, Role, RoleId, ScopeBinding, ScopeParameter, SecretHash, StoredSecret, TokenTarget,
-    UserConsent, UserOrigin,
+    Client, ClientAuthentication, ClientScopeId, ClientSecret, MapperContainer, Mapping,
+    ProtocolMapper, Realm, Role, RoleId, ScopeBinding, ScopeParameter, SecretHash, StoredSecret,
+    TokenTarget, UserConsent, UserOrigin,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -59,14 +59,19 @@ pub async fn clients(store: &dyn Store) {
         expires_at: None,
     };
     let service = clients
-        .create(
-            f.client("service")
+        .create(Client {
+            registration_token: Some(SecretHash::from_phc("$sha256$dG9rZW4").unwrap()),
+            ..f.client("service")
                 .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
                     secret,
-                ))),
-        )
+                )))
+        })
         .await
         .unwrap();
+    assert_eq!(
+        clients.get(f.realm, service.id).await.unwrap().as_ref(),
+        Some(&service)
+    );
     let reader = tx
         .roles()
         .create(Role::client_role(

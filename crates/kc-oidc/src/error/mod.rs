@@ -45,6 +45,10 @@ pub enum OAuthErrorKind {
     InsufficientScope,
     ServerError,
     TemporarilyUnavailable,
+    /// The value of a registration request's metadata is refused (RFC 7591 section 3.2.2).
+    InvalidClientMetadata,
+    /// A registration request's redirect URIs are refused (RFC 7591 section 3.2.2).
+    InvalidRedirectUri,
 }
 
 impl OAuthErrorKind {
@@ -80,6 +84,8 @@ impl OAuthErrorKind {
             Self::InsufficientScope => "insufficient_scope",
             Self::ServerError => "server_error",
             Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::InvalidClientMetadata => "invalid_client_metadata",
+            Self::InvalidRedirectUri => "invalid_redirect_uri",
         }
     }
 }
