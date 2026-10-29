@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use super::object::{RequestObjectContext, unpacked};
 use super::request::{AuthorizeError, validate};
+use crate::client_policy::{PolicyEvent, enforce};
 use crate::dpop::Confirmation;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
@@ -56,9 +57,14 @@ pub async fn push(
             .chain(proven_jkt)
             .collect::<kc_model::StringMap>(),
     );
-    validate(Some(client), realm_scopes, &params).map_err(|err| match err {
+    let request = validate(Some(client), realm_scopes, &params).map_err(|err| match err {
         AuthorizeError::Show(error) | AuthorizeError::Redirect { error, .. } => error,
     })?;
+    let event = PolicyEvent::PushedRequest {
+        client,
+        request: &request,
+    };
+    enforce(tx, realm, event).await?;
     let lifespan = TimeDelta::from_std(realm.oauth.par.request_uri_lifespan)
         .map_err(|_| OAuthError::from(Reason::Internal))?;
     let request_uri = [

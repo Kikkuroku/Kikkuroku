@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::client::GrantType;
-use crate::names::{Alias, ScopeName};
+use crate::names::{Alias, RoleName, ScopeName};
 use crate::realm::SignatureAlgorithm;
 use crate::vocabulary::client_profile;
 
@@ -74,6 +74,10 @@ pub enum Condition {
     /// Clients bound to one of these client scopes.
     ClientScopes {
         scopes: BTreeSet<ScopeName>,
+    },
+    /// Clients holding a role of their own with one of these names.
+    ClientRoles {
+        roles: BTreeSet<RoleName>,
     },
     /// Registrations and updates made this way.
     UpdaterContext {
@@ -161,6 +165,8 @@ pub enum Executor {
     },
     /// Only confidential clients.
     ConfidentialClient,
+    /// Authorization responses come as signed JWTs (JARM).
+    SignedResponses,
     /// Tokens, responses and request objects are signed only with these algorithms; with a
     /// `default`, clients naming none get it.
     SigningAlgorithms {

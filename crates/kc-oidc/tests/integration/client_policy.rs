@@ -8,7 +8,7 @@ use kc_model::realm::{
 use kc_model::vocabulary::client_profile;
 use kc_model::{
     AuthorizationRequest, Client, ClientAuthentication, ClientId, GrantType, JwksSource,
-    OidcSettings, Realm, RealmId, Tenant, TenantId,
+    OidcSettings, Realm, RealmId, ResponseSigning, Role, RoleId, Tenant, TenantId,
 };
 use kc_oidc::client_policy::{PolicyEvent, configured, enforce};
 use kc_oidc::vocabulary::client_policy as refusal;
@@ -358,5 +358,103 @@ async fn built_in_profiles_apply_by_name() {
         f.configured(f.client(SECURE_REDIRECT), UpdaterContext::Administrator)
             .await
             .is_err()
+    );
+}
+
+const PREMIUM: &str = "premium";
+
+#[tokio::test]
+async fn client_roles_select_clients_holding_them() {
+    let f = Fixture::new().await.with(
+        vec![Condition::ClientRoles {
+            roles: [PREMIUM.parse().unwrap()].into(),
+        }],
+        vec![Executor::Dpop {
+            auto_configure: false,
+        }],
+    );
+    let premium = f.client(SECURE_REDIRECT);
+    let plain = Client::new(
+        ClientId::generate(),
+        f.realm.context(),
+        PROFILE.parse().unwrap(),
+    );
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let premium = tx.clients().create(premium).await.unwrap();
+    let plain = tx.clients().create(plain).await.unwrap();
+    tx.roles()
+        .create(Role::client_role(
+            RoleId::generate(),
+            f.realm.context(),
+            premium.id,
+            PREMIUM.parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let token = |client| PolicyEvent::Token {
+        client,
+        grant: GrantType::ClientCredentials,
+        dpop: false,
+    };
+    assert_eq!(
+        reason(f.enforce(token(&premium)).await),
+        Reason::PolicyViolation(refusal::DPOP)
+    );
+    assert!(f.enforce(token(&plain)).await.is_ok());
+}
+
+#[tokio::test]
+async fn pushed_and_signed_responses_are_checked() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![
+            Executor::Pkce {
+                auto_configure: false,
+            },
+            Executor::SignedResponses,
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let request = AuthorizationRequest::new(Url::parse(SECURE_REDIRECT).unwrap());
+    assert_eq!(
+        reason(
+            f.enforce(PolicyEvent::PushedRequest {
+                client: &client,
+                request: &request,
+            })
+            .await
+        ),
+        Reason::PolicyViolation(refusal::PKCE)
+    );
+    let unsigned = AuthorizationRequest {
+        code_challenge: Some(CHALLENGE.to_owned()),
+        ..request
+    };
+    assert_eq!(
+        reason(
+            f.enforce(PolicyEvent::PushedRequest {
+                client: &client,
+                request: &unsigned,
+            })
+            .await
+        ),
+        Reason::PolicyViolation(refusal::SIGNED_RESPONSES)
+    );
+    let signed = AuthorizationRequest {
+        response_jwt: Some(ResponseSigning {
+            audience: client.client_id.clone(),
+            algorithm: None,
+        }),
+        ..unsigned
+    };
+    assert!(
+        f.enforce(PolicyEvent::Authorize {
+            client: &client,
+            request: &signed,
+            pushed: true,
+        })
+        .await
+        .is_ok()
     );
 }
