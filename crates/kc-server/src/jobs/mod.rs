@@ -15,9 +15,11 @@ use tokio_util::sync::CancellationToken;
 use crate::telemetry::{self, Metrics};
 
 mod event_outbox;
+mod federation_sync;
 mod outbox;
 
 pub use self::event_outbox::{DeliveryRound, EventOutboxJob};
+pub use self::federation_sync::{FederationSyncJob, FederationSyncRound};
 pub use self::outbox::{OutboxJob, OutboxRound, OutboxWaker};
 
 /// Periodically removes expired sessions, authentication sessions, single-use entries, revocations, initial access

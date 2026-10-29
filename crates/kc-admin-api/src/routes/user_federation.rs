@@ -1,10 +1,12 @@
 use axum::Json;
 use axum::http::StatusCode;
+use chrono::TimeDelta;
 use kc_core::Reference;
-use kc_federation::FederationErrorKind;
+use kc_federation::{FederationErrorKind, SyncMode};
 use kc_model::vocabulary::component;
 use kc_model::{
-    AdminResource, AdminRoleMapping, Component, ComponentId, LdapFederation, LdapMapper, ProviderId,
+    AdminResource, AdminRoleMapping, Component, ComponentId, LdapFederation, LdapMapper,
+    ProviderId, Timestamp,
 };
 use kc_storage::{ComponentParent, ComponentQuery};
 use schemars::JsonSchema;
@@ -57,6 +59,33 @@ enum CheckOutcome {
     Refused,
 }
 
+/// Which users a sync reads.
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+enum SyncRequest {
+    /// Every user; the copies of users the provider no longer has are deleted.
+    Full,
+    /// The users the provider changed since `since`, by default within the last day.
+    Changed {
+        #[serde(default)]
+        since: Option<Timestamp>,
+    },
+}
+
+/// What a sync did.
+#[derive(Debug, Clone, Copy, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct SyncReport {
+    added: u64,
+    refreshed: u64,
+    removed: u64,
+    /// Users not imported, e.g. clashing with another user of the realm.
+    failed: u64,
+}
+
+/// How far back a changed-users sync looks by default.
+const CHANGED_SYNC_LOOKBACK: TimeDelta = TimeDelta::days(1);
+
 pub(super) fn routes() -> Api {
     let route = |rest: &[&str]| realm_route(&[&[segment::USER_FEDERATION], rest].concat());
     let provider = |rest: &[&str]| route(&[&[capture::FEDERATION_PROVIDER], rest].concat());
@@ -102,6 +131,15 @@ pub(super) fn routes() -> Api {
                 check,
                 Doc::new("Check that an LDAP provider can be reached and binds")
                     .ok::<FederationCheck>(),
+            ),
+        )
+        .route(
+            &provider(&[segment::SYNCS]),
+            post(
+                sync,
+                Doc::new("Import or refresh an LDAP provider's users now")
+                    .body::<SyncRequest>()
+                    .ok::<SyncReport>(),
             ),
         )
         .route(
@@ -347,6 +385,39 @@ async fn check(
         },
     };
     Ok(Json(checked))
+}
+
+async fn sync(
+    request: AdminRequest<ManageRealm>,
+    Ids(path): Ids<ProviderPath>,
+    Body(body): Body<SyncRequest>,
+) -> Result<Json<SyncReport>, AdminError> {
+    let provider = find(&request, path.federation_provider).await?;
+    let (state, realm, now) = (request.state.clone(), request.realm.clone(), request.now);
+    request.close().await?;
+    let mode = match body {
+        SyncRequest::Full => SyncMode::Full,
+        SyncRequest::Changed { since } => SyncMode::Changed {
+            since: since.unwrap_or(now - CHANGED_SYNC_LOOKBACK),
+        },
+    };
+    let outcome = state
+        .federations()
+        .sync(state.store(), &realm, provider.id, mode, now)
+        .await
+        .map_err(|err| match err.kind() {
+            FederationErrorKind::Unavailable | FederationErrorKind::Refused => {
+                AdminError::bad_gateway(err.to_string())
+            }
+            FederationErrorKind::Storage => AdminError::internal(),
+            _ => AdminError::invalid_request(err.to_string()),
+        })?;
+    Ok(Json(SyncReport {
+        added: outcome.added,
+        refreshed: outcome.refreshed,
+        removed: outcome.removed,
+        failed: outcome.failed,
+    }))
 }
 
 /// Sorted by name.

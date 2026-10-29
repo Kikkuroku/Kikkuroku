@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use kc_federation::Federations;
 use kc_federation::testkit::FakeFederation;
+use kc_federation::{FederatedUser, Federations};
 use kc_model::vocabulary::{component, management};
 use kc_model::{FederationLink, LdapBind, RoleId, User, UserId, UserOrigin};
 use serde_json::{Value, json};
@@ -341,4 +341,78 @@ async fn providers_take_their_mappers_and_users_with_them() {
             .is_none(),
         "the users imported from the provider go with it"
     );
+}
+
+#[tokio::test]
+async fn syncs_import_the_providers_users_on_demand() {
+    let harness = Harness::configured(|state| {
+        state.with_federations(
+            Federations::default().with(
+                component::LDAP,
+                Arc::new(
+                    FakeFederation::default()
+                        .with_user(FederatedUser::new("1", "jane".parse().unwrap()), "secret")
+                        .with_user(FederatedUser::new("2", "john".parse().unwrap()), "secret")
+                        .unavailable(UNREACHABLE),
+                ),
+            ),
+        )
+    })
+    .await;
+    let admin = harness.admin().await;
+    let create = |name: &'static str| {
+        let (harness, admin) = (&harness, &admin);
+        async move {
+            let created = harness
+                .post(&path(""), admin, provider(name, "other"))
+                .await;
+            created.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let id = create("corp").await;
+    let synced = harness
+        .post(
+            &path(&format!("/{id}/syncs")),
+            &admin,
+            json!({"mode": "full"}),
+        )
+        .await;
+    assert_eq!(synced.status, StatusCode::OK, "{}", synced.body);
+    assert_eq!(
+        synced.body,
+        json!({"added": 2, "refreshed": 0, "removed": 0, "failed": 0})
+    );
+    let changed = harness
+        .post(
+            &path(&format!("/{id}/syncs")),
+            &admin,
+            json!({"mode": "changed"}),
+        )
+        .await;
+    assert_eq!(changed.body["refreshed"], 2);
+
+    let unreachable = create(UNREACHABLE).await;
+    let failed = harness
+        .post(
+            &path(&format!("/{unreachable}/syncs")),
+            &admin,
+            json!({"mode": "full"}),
+        )
+        .await;
+    assert_eq!(failed.status, StatusCode::BAD_GATEWAY, "{}", failed.body);
+
+    let read = harness.get(&path(&format!("/{id}")), &admin).await;
+    let mut disabled = read.body.clone();
+    disabled["enabled"] = json!(false);
+    harness
+        .put(&path(&format!("/{id}")), &admin, disabled)
+        .await;
+    let refused = harness
+        .post(
+            &path(&format!("/{id}/syncs")),
+            &admin,
+            json!({"mode": "full"}),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
 }

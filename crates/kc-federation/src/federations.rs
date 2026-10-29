@@ -26,14 +26,14 @@ pub struct Federations {
 }
 
 /// A provider of the realm with its mappers and settings.
-struct Configured {
-    component: Component,
+pub(crate) struct Configured {
+    pub(crate) component: Component,
     mappers: Vec<Component>,
     settings: ProviderSettings,
 }
 
 impl Configured {
-    fn provider(&self) -> FederationProvider<'_> {
+    pub(crate) fn provider(&self) -> FederationProvider<'_> {
         FederationProvider {
             component: &self.component,
             mappers: &self.mappers,
@@ -58,9 +58,17 @@ impl Federations {
         self.kinds.get(component.provider()).map(AsRef::as_ref)
     }
 
+    /// The settings of the provider `component` configures, when its kind is installed.
+    pub fn settings(&self, component: &Component) -> Option<ProviderSettings> {
+        self.known(component).map(|(_, settings)| settings)
+    }
+
     /// The kind and settings of the provider `component` configures, when the kind is
     /// installed and knows the settings.
-    fn known(&self, component: &Component) -> Option<(&dyn UserFederation, ProviderSettings)> {
+    pub(crate) fn known(
+        &self,
+        component: &Component,
+    ) -> Option<(&dyn UserFederation, ProviderSettings)> {
         self.kind(component)
             .and_then(|kind| kind.settings(component).map(|settings| (kind, settings)))
     }
@@ -120,7 +128,9 @@ impl Federations {
             for lookup in lookups {
                 match kind.find(provider.provider(), *lookup).await {
                     Ok(Some(found)) => {
-                        return imported(tx, realm, &provider, found, now).await.map(Some);
+                        return imported(tx, realm, &provider, found, now)
+                            .await
+                            .map(|(user, _)| Some(user));
                     }
                     Ok(None) => {}
                     Err(err) if err.kind() == FederationErrorKind::Unavailable => {
@@ -219,7 +229,7 @@ impl fmt::Debug for Federations {
 }
 
 /// `component` with its mappers.
-async fn configured(
+pub(crate) async fn configured(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     component: Component,
@@ -243,20 +253,22 @@ async fn configured(
 }
 
 /// The imported copy of `found`, the user of `provider`: created, or refreshed when the
-/// realm has one already.
-async fn imported(
+/// realm has one already; with whether it was created.
+pub(crate) async fn imported(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     provider: &Configured,
     found: FederatedUser,
     now: Timestamp,
-) -> FederationResult<User> {
+) -> FederationResult<(User, bool)> {
     let link = FederationLink {
         provider: provider.component.id,
         external_id: found.external_id.clone(),
     };
     if let Some(user) = tx.users().get_federated(realm.context(), &link).await? {
-        updated(tx, realm, provider, user, found).await
+        updated(tx, realm, provider, user, found)
+            .await
+            .map(|user| (user, false))
     } else {
         let user = User::new(
             UserId::generate(),
@@ -270,7 +282,7 @@ async fn imported(
             .create(profiled(user, provider.settings, &found))
             .await?;
         granted(tx, realm, provider, &user, &found).await?;
-        Ok(user)
+        Ok((user, true))
     }
 }
 

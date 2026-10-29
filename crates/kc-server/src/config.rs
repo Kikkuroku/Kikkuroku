@@ -39,6 +39,7 @@ mod defaults {
     pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
     pub(super) const CACHE_TTL_SECS: u64 = 300;
     pub(super) const PURGE_INTERVAL_SECS: u64 = 300;
+    pub(super) const FEDERATION_SYNC_INTERVAL_SECS: u64 = 60;
     pub(super) const OUTBOX_INTERVAL_SECS: u64 = 30;
     pub(super) const OUTBOX_BATCH: NonZeroUsize =
         NonZeroUsize::new(100).expect("a hundred entries are not zero");
@@ -480,6 +481,8 @@ pub enum ExistingRealms {
 #[serde(default)]
 pub struct JobsConfig {
     pub purge_interval_secs: u64,
+    /// Seconds between looks for user federation providers due for a sync.
+    pub federation_sync_interval_secs: u64,
     /// The job that sends queued e-mails.
     pub outbox: OutboxConfig,
     /// The job that delivers queued events to their sinks.
@@ -490,6 +493,7 @@ impl Default for JobsConfig {
     fn default() -> Self {
         Self {
             purge_interval_secs: defaults::PURGE_INTERVAL_SECS,
+            federation_sync_interval_secs: defaults::FEDERATION_SYNC_INTERVAL_SECS,
             outbox: OutboxConfig::default(),
             events: OutboxConfig::default(),
         }

@@ -17,6 +17,11 @@ pub enum Filter {
         attribute: String,
         value: Vec<u8>,
     },
+    /// `attribute` has a value ordered at or after `value`, such as a later time.
+    AtLeast {
+        attribute: String,
+        value: String,
+    },
     /// `attribute` has any value.
     Present {
         attribute: String,
@@ -67,6 +72,14 @@ impl fmt::Display for Filter {
                         [filter::BYTE_ESCAPE, high, low]
                     })
                     .collect::<String>(),
+                filter::CLOSE
+            ),
+            Self::AtLeast { attribute, value } => write!(
+                f,
+                "{}{attribute}{}{}{}",
+                filter::OPEN,
+                filter::AT_LEAST,
+                escaped(value),
                 filter::CLOSE
             ),
             Self::Present { attribute } => write!(
@@ -136,6 +149,14 @@ mod tests {
             }
             .to_string(),
             r"(objectGUID=\0a\ff)"
+        );
+        assert_eq!(
+            Filter::AtLeast {
+                attribute: "modifyTimestamp".to_owned(),
+                value: "20261029120000Z".to_owned(),
+            }
+            .to_string(),
+            "(modifyTimestamp>=20261029120000Z)"
         );
     }
 }

@@ -35,6 +35,7 @@ pub(crate) mod filter {
     pub(crate) const OR: char = '|';
     pub(crate) const NOT: char = '!';
     pub(crate) const EQUALS: char = '=';
+    pub(crate) const AT_LEAST: &str = ">=";
     /// After an attribute: the presence filter.
     pub(crate) const PRESENT: &str = "=*";
     /// Starts a byte written as two hex digits.
@@ -58,6 +59,13 @@ pub(crate) mod user {
     pub(crate) const ACCOUNT_CONTROL: &str = "userAccountControl";
     /// The account control flag of disabled accounts (`ACCOUNTDISABLE`).
     pub(crate) const ACCOUNT_DISABLED: i64 = 0x0002;
+    /// When an entry last changed (RFC 4512 section 3.3.14), and Active Directory's own.
+    pub(crate) const MODIFY_TIMESTAMP: &str = "modifyTimestamp";
+    pub(crate) const WHEN_CHANGED: &str = "whenChanged";
+    /// Generalized time (RFC 4517 section 3.3.13) as directories compare it, and as Active
+    /// Directory writes it.
+    pub(crate) const GENERALIZED_TIME: &str = "%Y%m%d%H%M%SZ";
+    pub(crate) const ACTIVE_DIRECTORY_TIME: &str = "%Y%m%d%H%M%S.0Z";
     /// Active Directory's binary id of an entry.
     pub(crate) const OBJECT_GUID: &str = "objectGUID";
     /// The byte length of a GUID.

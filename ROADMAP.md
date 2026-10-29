@@ -648,12 +648,13 @@ Needs: M8, M11, M12; M7's validation engine.
       and group, membership translation from `memberOf` and AD account controls (disabled
       accounts) done, with provider-owned grants and `MapperKind` for extensions; nested groups,
       group-entry memberships and AD password expiry open)*
-- [ ] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
-      lock or an advisory lock)
+- [x] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
+      lock or an advisory lock) *(`Federations::sync`, `FederationSyncJob`; single runner by a
+      single-use claim expiring with the period)*
 - [ ] Writable mode: create and update users, password changes, group membership
 - [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
-      *(provider and mapper CRUD with typed representations and connection checks done; sync,
-      credential checks, removal and unlinking open)*
+      *(provider and mapper CRUD with typed representations, connection checks and sync
+      triggers done; credential checks, removal and unlinking open)*
 - [ ] Tests against an OpenLDAP container
 - [ ] `docs/migration/m16-user-profile-ldap.md`
 - [x] Membership mapper name translation: exact table, anchored pattern + template; realm role,

@@ -8,6 +8,7 @@ mod delegation;
 mod domains;
 mod event_outbox;
 mod extensions;
+mod federation_sync;
 mod http;
 mod invitations;
 mod journeys;
