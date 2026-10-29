@@ -2285,6 +2285,7 @@ dependencies = [
  "kc-model",
  "proptest",
  "quick-xml",
+ "rcgen",
 ]
 
 [[package]]

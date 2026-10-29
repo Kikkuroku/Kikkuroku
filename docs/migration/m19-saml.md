@@ -82,3 +82,34 @@ of bindings to libxml2/xmlsec1, fuzzed (`fuzz/fuzz_targets/xml.rs`).
 - **Wire form:** a signed element is written in its canonical form, which parses back to the
   same tree, so its signature verifies again.
 - Interoperability is checked against a response Keycloak signed with Santuario (RSA-SHA256).
+
+### Encryption
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `XMLEncryptionUtil.encryptElement` / `decryptElementInDocument` (Santuario `XMLCipher`) | `kc_xmlsec::encrypt_element` / `decrypt_element` |
+| `DecryptionKeyLocator` (realm keys with use `enc`) | the caller's `DecryptionKey`s (RSA, PKCS #8) |
+
+- **Algorithms:** data is encrypted with AES-GCM (`xmlenc11#aes128-gcm`, `aes192-gcm`,
+  `aes256-gcm`; `DataEncryption`, default AES-256-GCM as in Keycloak), the data key with
+  RSA-OAEP (`xmlenc#rsa-oaep-mgf1p`, or `xmlenc11#rsa-oaep` with `ds:DigestMethod` and
+  `xenc11:MGF`). AES-CBC (open to padding-oracle attacks on XML encryption), 3DES and RSA
+  PKCS #1 v1.5 are refused (`UnsupportedAlgorithm`); Keycloak still decrypts them.
+- **RSA-OAEP hashes:** the digest and the mask function must use the same hash (SHA-1, SHA-256,
+  SHA-384 or SHA-512; SHA-1 when not named); combinations such as `rsa-oaep-mgf1p` with a
+  SHA-256 digest are refused. Keys are encrypted with `xmlenc11#rsa-oaep`, SHA-256 and MGF1
+  with SHA-256, Keycloak's default.
+- **Encrypting:** `encrypt_element` gives an `xenc:EncryptedData` of type Element with the
+  encrypted key in its `ds:KeyInfo`, for an RSA certificate; the caller wraps it (SAML's
+  `EncryptedAssertion`). The plaintext is the element's canonical form with every namespace in
+  scope declared on it, so prefixes used in values (`xsi:type="xs:string"`) stay bound when
+  it is decrypted alone.
+- **Decrypting:** `decrypt_element` takes the wrapper (`EncryptedAssertion`, `EncryptedID`,
+  `EncryptedAttribute`) with exactly one `xenc:EncryptedData`; the key may be in its
+  `ds:KeyInfo` or an `xenc:EncryptedKey` beside it, as SAML allows. Every encrypted key is
+  tried with every given key; the plaintext is parsed with the same strict parser and limits.
+  `CipherReference`, OAEP parameters (`OAEPparams`) and encrypted content (type Content) are
+  refused. Every failure to decrypt gives the same `Decryption` error, so failures tell
+  nothing about which step failed.
+- Realm encryption keys and the SAML settings that choose these algorithms come with the SAML
+  client model and the broker connector.

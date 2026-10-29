@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use chrono::DateTime;
-use kc_crypto::{Jwk, generate_key};
-use kc_model::{KeyAlgorithm, RealmId, RealmKeyId, TenantContext, TenantId};
-use kc_xmlsec::{Limits, canonicalize, parse, verify_enveloped};
+use kc_crypto::{Jwk, from_base64url, generate_key};
+use kc_model::{KeyAlgorithm, KeyMaterial, RealmId, RealmKeyId, TenantContext, TenantId};
+use kc_xmlsec::{DecryptionKey, Limits, canonicalize, decrypt_element, parse, verify_enveloped};
 
 static KEY: LazyLock<Jwk> = LazyLock::new(|| {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
@@ -20,8 +20,27 @@ static KEY: LazyLock<Jwk> = LazyLock::new(|| {
     .expect("a fresh key has a public JWK")
 });
 
+static DECRYPTION_KEY: LazyLock<DecryptionKey> = LazyLock::new(|| {
+    let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+    let key = generate_key(
+        RealmKeyId::generate(),
+        realm,
+        KeyAlgorithm::Rs256,
+        DateTime::UNIX_EPOCH,
+    )
+    .expect("an RSA key can be generated");
+    let KeyMaterial::Pkcs8(der) = key.material else {
+        panic!("RSA keys are PKCS #8")
+    };
+    from_base64url(der.expose())
+        .ok()
+        .and_then(|der| DecryptionKey::from_pkcs8(&der).ok())
+        .expect("an RSA key decrypts")
+});
+
 /// Parses `data` as XML; a document that parses canonicalizes to a document that parses
-/// again and canonicalizes to the same text, and no element of it verifies with our key.
+/// again and canonicalizes to the same text, and no element of it verifies or decrypts with
+/// our keys.
 pub fn xml(data: &[u8]) {
     let Ok(document) = parse(data, &Limits::default()) else {
         return;
@@ -39,6 +58,15 @@ pub fn xml(data: &[u8]) {
         assert!(
             verify_enveloped(&document, element, &[&*KEY]).is_err(),
             "a fuzzed element verified with our key"
+        );
+        assert!(
+            decrypt_element(
+                element,
+                std::slice::from_ref(&*DECRYPTION_KEY),
+                &Limits::default()
+            )
+            .is_err(),
+            "a fuzzed element decrypted with our key"
         );
     }
 }

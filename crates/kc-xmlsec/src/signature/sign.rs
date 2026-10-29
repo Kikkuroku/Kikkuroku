@@ -122,7 +122,11 @@ impl Signature {
 
     /// An element naming its algorithm `uri`.
     fn algorithm(&self, local: &str, uri: &str) -> Node {
-        self.element(local, vec![unqualified(dsig::ALGORITHM, uri)], Vec::new())
+        self.element(
+            local,
+            vec![Attribute::unqualified(dsig::ALGORITHM, uri)],
+            Vec::new(),
+        )
     }
 
     /// `ds:SignedInfo` of a signature by `method` over the element `id`, whose digest is
@@ -138,7 +142,10 @@ impl Signature {
         );
         let reference = self.element(
             dsig::REFERENCE,
-            vec![unqualified(dsig::URI, &[dsig::FRAGMENT, id].concat())],
+            vec![Attribute::unqualified(
+                dsig::URI,
+                &[dsig::FRAGMENT, id].concat(),
+            )],
             vec![
                 transforms,
                 self.algorithm(dsig::DIGEST_METHOD, method.digest().uri()),
@@ -158,10 +165,6 @@ impl Signature {
             ],
         )
     }
-}
-
-fn unqualified(local: &str, value: &str) -> Attribute {
-    Attribute::new(Name::new(None, None, local.to_owned()), value.to_owned())
 }
 
 /// The index among `element`'s children the signature goes to.

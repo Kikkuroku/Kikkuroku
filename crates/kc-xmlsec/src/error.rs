@@ -25,8 +25,13 @@ pub enum XmlErrorKind {
     /// A signature that is not as required, refers to anything but its element, or does not
     /// verify with any of the trusted keys.
     InvalidSignature,
-    /// A signature or digest algorithm that is not accepted, SHA-1 among them.
+    /// A signature, digest or encryption algorithm that is not accepted, SHA-1 and AES-CBC
+    /// among them.
     UnsupportedAlgorithm,
+    /// Encrypted data that is not as required or that none of the keys decrypts.
+    Decryption,
+    /// The cryptographic library failed, e.g. without randomness.
+    Internal,
 }
 
 impl XmlError {
@@ -63,6 +68,14 @@ impl XmlError {
 
     pub(crate) fn unsupported_algorithm(message: impl Into<String>) -> Self {
         Self::new(XmlErrorKind::UnsupportedAlgorithm, message)
+    }
+
+    pub(crate) fn decryption(message: impl Into<String>) -> Self {
+        Self::new(XmlErrorKind::Decryption, message)
+    }
+
+    pub(crate) fn internal(message: impl Into<String>) -> Self {
+        Self::new(XmlErrorKind::Internal, message)
     }
 
     pub fn kind(&self) -> XmlErrorKind {

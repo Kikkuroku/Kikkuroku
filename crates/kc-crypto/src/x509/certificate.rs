@@ -40,6 +40,7 @@ struct Fields {
     alt_names: Vec<SubjectAltName>,
     basic_constraints: BasicConstraints,
     public_key: Option<JwkParams>,
+    public_key_info: Vec<u8>,
     thumbprint: CertificateThumbprint,
 }
 
@@ -76,6 +77,7 @@ impl Certificate {
             alt_names: alt_names(&certificate)?,
             basic_constraints: basic_constraints(&certificate)?,
             public_key: public_key(certificate.public_key()),
+            public_key_info: certificate.public_key().raw.to_vec(),
             thumbprint: CertificateThumbprint::of(der),
         })))
     }
@@ -99,6 +101,11 @@ impl Certificate {
 
     pub fn der(&self) -> &[u8] {
         &self.0.der
+    }
+
+    /// The DER of the subject's `SubjectPublicKeyInfo` (RFC 5280 section 4.1.2.7).
+    pub fn public_key_info(&self) -> &[u8] {
+        &self.0.public_key_info
     }
 
     pub fn to_pem(&self) -> String {
