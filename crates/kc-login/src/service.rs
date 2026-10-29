@@ -174,7 +174,8 @@ pub enum Outcome {
         step: Step,
         token: FormToken,
     },
-    /// Send the authorization response to the client.
+    /// Send the browser on: the client's authorization response, or a form to an identity
+    /// provider.
     Respond(AuthorizationResponse),
     /// The request cannot go on.
     Error(Message),
@@ -254,6 +255,11 @@ impl Login {
     /// The request cannot go on; nothing else happens.
     pub fn error(message: Message) -> Self {
         Self::shown(Outcome::Error(message))
+    }
+
+    /// A page sending the browser on with `response`.
+    pub fn sending(response: AuthorizationResponse) -> Self {
+        Self::shown(Outcome::Respond(response))
     }
 
     pub(crate) fn shown(outcome: Outcome) -> Self {

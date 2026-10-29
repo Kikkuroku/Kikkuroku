@@ -57,6 +57,11 @@ pub(crate) mod oidc {
     pub(crate) const LOGOUT: &str = "/logout";
 }
 
+/// Marks a SAML response the browser posts to the broker endpoint again from the realm's own
+/// page, a post that carries the browser's `SameSite=Lax` cookies.
+pub(crate) const REPOSTED: &str = "kc_reposted";
+pub(crate) const REPOSTED_VALUE: &str = "true";
+
 /// Relative to a realm: where service providers send SAML requests and responses.
 pub(crate) const SAML: &str = "/protocol/saml";
 

@@ -1,5 +1,6 @@
 mod oauth2;
 mod oidc;
+mod saml;
 mod token;
 mod user;
 
@@ -8,11 +9,13 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::separator;
 use kc_model::{
     BrokerSession, IdentityProvider, IdentityProviderConfig, ProviderId, Secret, Timestamp,
 };
 use kc_model::{Prompt, ProviderPrompt};
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{self, param};
 use kc_oidc::{Issuer, Params};
 use kc_storage::BrokerMatch;
@@ -20,6 +23,7 @@ use url::Url;
 
 pub use self::oauth2::OAuth2Connector;
 pub use self::oidc::OidcConnector;
+pub use self::saml::SamlConnector;
 use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
 
@@ -36,6 +40,10 @@ pub struct LoginStart<'a> {
     pub login_hint: Option<&'a str>,
     /// What the client's authorization request asked the realm for in `prompt`.
     pub prompt: &'a BTreeSet<Prompt>,
+    /// The realm, for signed requests: its issuer, keys and the time.
+    pub realm: Issuer<'a>,
+    /// The realm's signature algorithm, for signed requests without one of their own.
+    pub algorithm: SignatureAlgorithm,
 }
 
 /// The `prompt` a login sends the provider, as `setting` says; `None` for none.
@@ -68,7 +76,7 @@ fn prompt_value(value: Prompt) -> &'static str {
 pub struct LoginCallback<'a> {
     pub provider: &'a IdentityProvider,
     pub redirect_uri: &'a Url,
-    /// The query parameters of the answer.
+    /// The parameters of the answer: its query, or the form the browser posted.
     pub params: &'a Params,
     /// The `nonce` sent with the login.
     pub nonce: &'a str,
@@ -100,8 +108,8 @@ pub struct LogoutNotice<'a> {
 /// Talks to one kind of identity provider.
 #[async_trait]
 pub trait IdentityProviderConnector: Send + Sync {
-    /// Where the browser signs in at the provider.
-    async fn authorization_url(&self, start: &LoginStart<'_>) -> BrokerResult<Url>;
+    /// How the browser goes to sign in at the provider: redirected, or posting a form.
+    async fn login_request(&self, start: &LoginStart<'_>) -> BrokerResult<AuthorizationResponse>;
 
     /// The identity the provider vouches for in its answer.
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity>;

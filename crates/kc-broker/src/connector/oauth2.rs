@@ -6,9 +6,9 @@ use async_trait::async_trait;
 use kc_model::vocabulary::{claim, separator};
 use kc_model::{ClaimPath, IdentityProvider, OAuth2ProviderConfig, UserClaims};
 use kc_oidc::Claims;
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use serde_json::Value;
-use url::Url;
 
 use super::token::{self, CodeExchange, RealmClient};
 use super::user::about_user;
@@ -51,7 +51,7 @@ fn config(provider: &IdentityProvider) -> BrokerResult<&OAuth2ProviderConfig> {
 
 #[async_trait]
 impl IdentityProviderConnector for OAuth2Connector {
-    async fn authorization_url(&self, start: &LoginStart<'_>) -> BrokerResult<Url> {
+    async fn login_request(&self, start: &LoginStart<'_>) -> BrokerResult<AuthorizationResponse> {
         let config = config(start.provider)?;
         let scope = (!config.scopes.is_empty()).then(|| {
             config
@@ -80,7 +80,10 @@ impl IdentityProviderConnector for OAuth2Connector {
             prompt(&config.prompt, start.prompt).map(|prompt| (param::PROMPT, Cow::Owned(prompt))),
         )
         .chain(challenge.into_iter().flatten());
-        Ok(with_params(config.endpoints.authorization.clone(), params))
+        Ok(AuthorizationResponse::Redirect(with_params(
+            config.endpoints.authorization.clone(),
+            params,
+        )))
     }
 
     async fn identity(&self, callback: &LoginCallback<'_>) -> BrokerResult<BrokeredIdentity> {

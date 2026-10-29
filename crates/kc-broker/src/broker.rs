@@ -6,6 +6,7 @@ use kc_model::{
     AdminRoleMapping, Alias, AuthenticationSession, BrokerSession, IdentityProvider,
     IdentityProviderMapper, Realm, StringMap, SyncMode, User,
 };
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::client_auth::NoRemoteJwks;
 use kc_oidc::{Issuer, Params};
 use kc_storage::BrokerSessions;
@@ -49,8 +50,8 @@ impl fmt::Debug for BrokerContext<'_> {
 pub struct Started {
     /// The authentication session remembering the login; it has to be saved.
     pub session: AuthenticationSession,
-    /// Where the browser signs in at the provider.
-    pub location: Url,
+    /// How the browser goes to sign in at the provider.
+    pub to: AuthorizationResponse,
 }
 
 /// How a brokered login goes on.
@@ -128,8 +129,8 @@ impl Broker {
         let nonce = random_token(NONCE_BYTES)?;
         let verifier = random_token(CODE_VERIFIER_BYTES)?;
         let redirect_uri = endpoint_url(ctx.issuer.url, &provider.alias)?;
-        let location = connector
-            .authorization_url(&LoginStart {
+        let to = connector
+            .login_request(&LoginStart {
                 provider,
                 redirect_uri: &redirect_uri,
                 state: &state.value(),
@@ -137,12 +138,14 @@ impl Broker {
                 code_challenge: &s256_challenge(verifier.expose()),
                 login_hint: session.request.login_hint.as_deref(),
                 prompt: &session.request.prompt,
+                realm: ctx.issuer,
+                algorithm: ctx.realm.tokens.signature_algorithm,
             })
             .await?;
         let login = PendingLogin::new(provider.alias.clone(), state.secret(), nonce, verifier);
         Ok(Started {
             session: with_pending_login(session, &login)?,
-            location,
+            to,
         })
     }
 

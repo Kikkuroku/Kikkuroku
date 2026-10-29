@@ -173,6 +173,12 @@ impl From<OidcProviderConfig> for IdentityProviderConfig {
     }
 }
 
+impl From<SamlProviderConfig> for IdentityProviderConfig {
+    fn from(config: SamlProviderConfig) -> Self {
+        Self::Saml(Box::new(config))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomProvider {
     pub provider: ProviderId,

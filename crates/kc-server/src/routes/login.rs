@@ -29,6 +29,7 @@ use kc_model::{
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, Params};
+use kc_saml::vocabulary::parameter;
 use kc_storage::{Page, TenantTransaction};
 use kc_theme::{Audience, Links, LocaleLink, ProviderLink, View};
 use url::Url;
@@ -42,7 +43,7 @@ use crate::client_certificates::ClientCertificates;
 use crate::context::RealmRequest;
 use crate::error::ApiError;
 use crate::paths::{
-    DEVICE, LOGIN_ACTIONS, fetch_metadata, login_actions, param as path_param, separator,
+    self, DEVICE, LOGIN_ACTIONS, fetch_metadata, login_actions, param as path_param, separator,
 };
 use crate::state::AppState;
 
@@ -600,14 +601,27 @@ pub(crate) async fn broker_endpoint(
 
 /// The provider's answer posted by the browser (`response_mode=form_post`): the browser goes
 /// on to the endpoint with the answer as its query. A post from the provider's site carries no
-/// `SameSite=Lax` cookies; the top-level navigation that follows the redirect does.
+/// `SameSite=Lax` cookies; the top-level navigation that follows the redirect does. A SAML
+/// response stays in a form: posted without the browser's cookies, the browser posts it again
+/// from the realm's own page, which carries them.
 pub(crate) async fn broker_endpoint_post(
     State(state): State<AppState>,
     Path(path): Path<BTreeMap<String, String>>,
     request: RealmRequest,
+    headers: HeaderMap,
     body: Result<RawForm, RawFormRejection>,
 ) -> Result<Response, ApiError> {
     let site = Site::load(&state, &request).await?;
+    let pairs: Vec<(String, String)> = body
+        .as_ref()
+        .map(|RawForm(bytes)| form_urlencoded::parse(bytes).into_owned().collect())
+        .unwrap_or_default();
+    if pairs
+        .iter()
+        .any(|(name, _)| name == parameter::SAML_RESPONSE)
+    {
+        return Box::pin(saml_answer(state, path, request, headers, site, pairs)).await;
+    }
     request.tx.rollback().await?;
     let endpoint = path
         .get(path_param::ALIAS)
@@ -629,6 +643,55 @@ pub(crate) async fn broker_endpoint_post(
         Ok(location) => (StatusCode::SEE_OTHER, [(LOCATION, location)]).into_response(),
         Err(_) => StatusCode::BAD_REQUEST.into_response(),
     })
+}
+
+/// A SAML response posted to the broker endpoint: taken with the browser's cookies, else
+/// posted again from the realm's page.
+async fn saml_answer(
+    state: AppState,
+    path: BTreeMap<String, String>,
+    request: RealmRequest,
+    headers: HeaderMap,
+    site: Site,
+    pairs: Vec<(String, String)>,
+) -> Result<Response, ApiError> {
+    let cookies = site.cookies(&headers);
+    let alias = path
+        .get(path_param::ALIAS)
+        .and_then(|alias| Alias::parse(alias).ok());
+    let reposted = pairs.iter().any(|(name, _)| name == paths::REPOSTED);
+    let login = match alias {
+        Some(alias) if cookies.binding.is_none() && !reposted => {
+            match endpoint_url(site.issuer().url, &alias) {
+                Ok(action) => Login::sending(AuthorizationResponse::FormPost {
+                    action,
+                    fields: pairs
+                        .into_iter()
+                        .chain([(paths::REPOSTED.to_owned(), paths::REPOSTED_VALUE.to_owned())])
+                        .collect(),
+                }),
+                Err(_) => Login::error(Message::InvalidRequest),
+            }
+        }
+        Some(alias) => {
+            let answer = pairs
+                .into_iter()
+                .filter(|(name, _)| name != paths::REPOSTED);
+            match Params::parse(answer) {
+                Ok(params) => {
+                    Box::pin(state.oidc().login.broker_endpoint(
+                        site.browser(request.tx.as_ref(), &cookies),
+                        &alias,
+                        &params,
+                    ))
+                    .await?
+                }
+                Err(_) => Login::error(Message::InvalidRequest),
+            }
+        }
+        None => Login::error(Message::InvalidRequest),
+    };
+    respond(&state, request, &headers, &site, login).await
 }
 
 /// The login page's button for an identity provider: signs the login in through it.

@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kc_authn::{FlowEngine, HumanChecks, RequiredActions, builtin};
 use kc_broker::{
-    Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, with_first_login_steps,
-    with_link_action,
+    Broker, Connectors, IdpMappers, OAuth2Connector, OidcConnector, SamlConnector,
+    with_first_login_steps, with_link_action,
 };
 use kc_core::{EventListener, EventPublisher, EventSink, LoggingListener};
 use kc_email::{EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors};
@@ -197,8 +197,9 @@ impl OidcServices {
 fn broker(config: &BrokeringConfig, extensions: &Extensions) -> reqwest::Result<Broker> {
     let http = Arc::new(ProviderHttp::new(config.clone())?);
     let oidc = OidcConnector::new(http.clone(), Arc::new(HttpJwks::new(config.jwks())?));
-    let connectors =
-        Connectors::new(Arc::new(oidc)).with_oauth2(Arc::new(OAuth2Connector::new(http)));
+    let connectors = Connectors::new(Arc::new(oidc))
+        .with_oauth2(Arc::new(OAuth2Connector::new(http)))
+        .with_saml(Arc::new(SamlConnector));
     Ok(Broker::new(extensions.connectors(connectors))
         .with_mappers(extensions.idp_mappers(IdpMappers::default())))
 }

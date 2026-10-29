@@ -40,6 +40,9 @@ pub(crate) mod md {
     pub(crate) const ENCRYPTION: &str = "encryption";
 }
 
+/// `xs:boolean` true as this crate writes it.
+pub(crate) const WRITTEN_TRUE: &str = "true";
+
 /// The lexical forms of `xs:boolean` true (XML Schema Part 2 section 3.2.2).
 pub(crate) const TRUE: [&str; 2] = ["true", "1"];
 
@@ -92,6 +95,7 @@ pub(crate) mod samlp {
     pub(crate) const IS_PASSIVE: &str = "IsPassive";
     pub(crate) const FORMAT: &str = "Format";
     pub(crate) const COMPARISON: &str = "Comparison";
+    pub(crate) const ALLOW_CREATE: &str = "AllowCreate";
 }
 
 /// Elements and attributes of assertions (SAML Core 2).

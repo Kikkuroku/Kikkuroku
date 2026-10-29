@@ -17,6 +17,7 @@ use kc_model::{
     IdpMapping, OidcProviderConfig, ProviderClientAuthentication, Realm, RealmId, Secret, Tenant,
     TenantId, User,
 };
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::{Issuer, Params};
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -201,7 +202,10 @@ impl Fixture {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        (session, started.location)
+        let AuthorizationResponse::Redirect(location) = started.to else {
+            panic!("a redirect to the provider")
+        };
+        (session, location)
     }
 
     /// Starts a login, lets `subject` sign in at the provider and returns the answer's

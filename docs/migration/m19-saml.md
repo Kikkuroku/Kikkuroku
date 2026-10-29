@@ -252,7 +252,7 @@ page too.
 ## SAML identity providers
 
 Identity providers speaking SAML 2.0 have `IdentityProviderConfig::Saml(SamlProviderConfig)`
-(admin API `config.type: saml`); the realm is their service provider. The connector follows.
+(admin API `config.type: saml`); the realm is their service provider.
 
 | Keycloak `SAMLIdentityProviderConfig` | keycloak-rs |
 |----------|-------------|
@@ -270,6 +270,49 @@ Identity providers speaking SAML 2.0 have `IdentityProviderConfig::Saml(SamlProv
 | `postBindingResponse`, `artifactBindingResponse`, `backchannelSupported`, `attributeConsumingServiceIndex`, `authnContextClassRefs`, `xmlSigKeyInfoKeyNameTransformer`, `allowCreate` | not ported |
 
 Unsigned answers are not taken: Keycloak lets `validateSignature` be off.
+
+## SAML broker
+
+`kc_broker::SamlConnector` (`Connectors::with_saml`) signs users in at SAML providers with Web
+Browser SSO. Connectors answer `login_request` with how the browser goes to the provider: a
+redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is gone.
+
+- **Request** (`kc_saml::SignOnRequest`): an `AuthnRequest` whose `ID` is `ID_` and the
+  login's nonce, `Issuer` the realm's issuer, `Destination` the provider's single sign-on URL,
+  `AssertionConsumerServiceURL` the broker endpoint (`/realms/{realm}/broker/{alias}/endpoint`)
+  with the HTTP-POST `ProtocolBinding`, a `NameIDPolicy` (`AllowCreate`, the configured format)
+  and `ForceAuthn` when configured or the client asked for `prompt=login`. It goes over the
+  provider's binding, signed with the realm's key when `requests` says so; the login's `state`
+  travels as `RelayState`.
+- **Answer** (`kc_saml::ExpectedResponse::asserted`): a SAML 2.0 `Response` posted to the
+  broker endpoint, whose `Destination` (required when signed) is the endpoint, `InResponseTo`
+  the request, `Issuer` (when present) the provider; status Success, else the login is denied;
+  exactly one plain `Assertion`, signed as `signatures` asks, every signature present verified
+  against the provider's certificates; issued by the provider, with a bearer
+  `SubjectConfirmation` for the endpoint and the request whose `NotOnOrAfter` has not passed,
+  and `Conditions` within their times and with an `AudienceRestriction` naming the realm's
+  issuer. Times allow the provider's clock skew.
+- **Single use:** the request's `ID` derives from the pending login, which the first answer
+  takes from the authentication session; a replayed response finds none, and once the login
+  ended it only restarts the client's request.
+- **Identity:** the principal the configuration names (a transient `NameID` names nobody); the
+  e-mail address of an e-mail-format `NameID`; every attribute as a claim under its `Name`, an
+  array of its values, which the identity provider mappers read (`ClaimToAttribute` with
+  `email`, `firstName`, `lastName` fills the profile); the `SessionIndex` as the provider's
+  session.
+- **Repost:** the provider's page posts cross-site, without the browser's `SameSite=Lax`
+  cookies. A response without the login's binding cookie gets a page that posts it again to
+  the endpoint from the realm's origin, marked `kc_reposted`; that post carries the cookies.
+
+| Keycloak (`SAMLIdentityProvider`, `SAMLEndpoint`) | keycloak-rs |
+|----------|-------------|
+| the cross-site post is taken directly: the authentication session cookie is `SameSite=None` | the browser posts the response again from the realm's page |
+| encrypted assertions, decrypted with the realm's keys | not yet: providers with `encrypted_assertions` fail at the start of the login; encrypted assertions are refused |
+| unsolicited responses (`/broker/{alias}/endpoint/clients/{client}`) | refused: every response answers a request of the realm |
+| `Conditions` and `AudienceRestriction` checked when present; the response's `Destination` counts as an audience too | both required; the audience is the realm's issuer |
+| attributes reach users through the SAML attribute importer (by name or friendly name) | attributes are claims by `Name`, read by the generic claim mappers; friendly names only name the principal |
+| `InResponseTo` compared with the request ID stored in the authentication session | the same, the ID derived from the pending login's nonce |
+| SLO with the provider; the realm's service provider metadata | not yet |
 
 ## Name IDs
 
