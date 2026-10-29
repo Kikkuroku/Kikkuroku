@@ -7,12 +7,15 @@ use kc_federation::{
 use kc_federation_ldap::{Entry, EntryMapper, LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
-    Component, ComponentId, CustomComponent, LdapAttribute, LdapConnection, LdapDn, LdapFederation,
-    LdapMapper, LdapMembership, LdapScope, LdapUrl, LdapUsers, LdapVendor, MembershipTarget,
-    NamePattern, NameRule, RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId,
+    Component, ComponentId, CustomComponent, GroupEntries, GroupMember, LdapAttribute,
+    LdapConnection, LdapDn, LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapUrl,
+    LdapUsers, LdapVendor, MembershipSource, MembershipTarget, NamePattern, NameRule, Nesting,
+    RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId,
 };
 
-use crate::common::{PEOPLE, PERSON_CLASS, Server, USERS, add_group, email, person, server};
+use crate::common::{
+    GROUPS, PEOPLE, PERSON_CLASS, Server, USERS, add_group, add_posix_group, email, person, server,
+};
 
 const CLOSED: &str = "ldap://127.0.0.1:1";
 /// The provider id of the extension's mapper.
@@ -316,9 +319,25 @@ async fn changed_connections_are_used_at_once() {
 }
 
 fn membership(rules: Vec<NameRule>, target: MembershipTarget, selection: Selection) -> LdapMapper {
+    membership_from(
+        MembershipSource::UserAttribute {
+            attribute: attribute("memberOf"),
+            name_attribute: attribute("cn"),
+        },
+        rules,
+        target,
+        selection,
+    )
+}
+
+fn membership_from(
+    source: MembershipSource,
+    rules: Vec<NameRule>,
+    target: MembershipTarget,
+    selection: Selection,
+) -> LdapMapper {
     LdapMapper::Membership(Box::new(LdapMembership {
-        membership_attribute: attribute("memberOf"),
-        name_attribute: attribute("cn"),
+        source,
         rules,
         target,
         selection,
@@ -484,4 +503,92 @@ async fn users_are_listed_whole_or_changed_since() {
         listed(Some(chrono::Utc::now() + day)).await,
         Vec::<String>::new()
     );
+}
+
+/// Group entries below `ou=groups`, naming their members as `member` says.
+fn group_entries(class: &str, member_attribute: &str, member: GroupMember) -> MembershipSource {
+    MembershipSource::GroupEntries(GroupEntries {
+        dn: LdapDn::parse(GROUPS).unwrap(),
+        scope: LdapScope::OneLevel,
+        object_classes: vec![attribute(class)],
+        member_attribute: attribute(member_attribute),
+        member,
+        name_attribute: attribute("cn"),
+        nesting: Nesting::Direct,
+    })
+}
+
+#[tokio::test]
+async fn memberships_are_read_from_group_entries_by_dn_or_uid() {
+    let server = server().await;
+    let (alice, bob) = (person(1), person(2));
+    add_group(
+        &server.plain,
+        "APP_Admin_GS",
+        std::slice::from_ref(&alice.1),
+    )
+    .await;
+    add_group(
+        &server.plain,
+        "APP_Meters_GS",
+        &[alice.1.clone(), bob.1.clone()],
+    )
+    .await;
+    add_posix_group(&server.plain, "operators", std::slice::from_ref(&bob.0)).await;
+    let directory = component(ComponentId::generate(), settings(&server));
+    let child = |name: &str, mapper: LdapMapper| {
+        Component::new(ComponentId::generate(), realm(), name, mapper).child_of(directory.id)
+    };
+    let by_uid = GroupMember::Attribute {
+        attribute: attribute("uid"),
+    };
+    let mappers = vec![
+        child(
+            "by dn",
+            membership_from(
+                group_entries("groupOfUniqueNames", "uniqueMember", GroupMember::Dn),
+                vec![NameRule::Pattern {
+                    pattern: NamePattern::parse("APP_(.+)_GS").unwrap(),
+                    template: "$1".to_owned(),
+                }],
+                MembershipTarget::RealmRole,
+                Selection::All,
+            ),
+        ),
+        child(
+            "by uid",
+            membership_from(
+                group_entries("posixGroup", "memberUid", by_uid),
+                vec![exact("operators", "/operators")],
+                MembershipTarget::Group,
+                Selection::All,
+            ),
+        ),
+    ];
+    let provider = FederationProvider {
+        component: &directory,
+        mappers: &mappers,
+    };
+    let federation = LdapUserFederation::default();
+    let find = |uid: String| {
+        let federation = &federation;
+        async move {
+            let username = uid.parse().unwrap();
+            federation
+                .find(provider, Lookup::Username(&username))
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    };
+    let realm_role = |name: &str| RoleRef::Realm(name.to_owned());
+    let alice = find(alice.0).await;
+    assert_eq!(
+        alice.roles,
+        [realm_role("Admin"), realm_role("Meters")].into()
+    );
+    assert!(alice.groups.is_empty());
+    let bob = find(bob.0).await;
+    assert_eq!(bob.roles, [realm_role("Meters")].into());
+    assert_eq!(bob.groups, [GroupRef::Path("/operators".to_owned())].into());
 }

@@ -3,7 +3,8 @@ use std::fmt;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use super::provider::LdapAttribute;
+use super::ldap::LdapDn;
+use super::provider::{LdapAttribute, LdapScope};
 use crate::error::ValidationError;
 use crate::names::{AttributeName, ClientIdentifier};
 use crate::vocabulary::{attribute, component::membership};
@@ -12,16 +13,68 @@ use crate::vocabulary::{attribute, component::membership};
 /// attribute values of the realm: each name by the first of `rules` matching it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LdapMembership {
-    /// The user entry's attribute listing their groups, e.g. `memberOf`.
-    pub membership_attribute: LdapAttribute,
-    /// The attribute of a group's distinguished name, in its first relative name, holding the
-    /// group's name, e.g. `cn`; a value that is no distinguished name is the name itself.
-    pub name_attribute: LdapAttribute,
+    /// Where the names of the user's groups come from.
+    pub source: MembershipSource,
     /// Tried in order.
     pub rules: Vec<NameRule>,
     pub target: MembershipTarget,
     #[serde(default)]
     pub selection: Selection,
+}
+
+/// Where a membership mapper finds the names of a user's groups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "from", rename_all = "snake_case")]
+pub enum MembershipSource {
+    /// An attribute of the user's entry listing their groups' distinguished names, e.g.
+    /// `memberOf`; a group's name is `name_attribute` of the first relative name, and a value
+    /// that is no distinguished name is the name itself.
+    UserAttribute {
+        attribute: LdapAttribute,
+        name_attribute: LdapAttribute,
+    },
+    /// Group entries naming the user; a group's name is its `name_attribute`.
+    GroupEntries(GroupEntries),
+}
+
+/// The group entries a membership mapper searches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupEntries {
+    /// The base of group searches.
+    pub dn: LdapDn,
+    #[serde(default)]
+    pub scope: LdapScope,
+    /// Classes every group entry has, e.g. `groupOfNames`; at least one.
+    pub object_classes: Vec<LdapAttribute>,
+    /// The groups' attribute naming their members, e.g. `member` or `memberUid`.
+    pub member_attribute: LdapAttribute,
+    pub member: GroupMember,
+    pub name_attribute: LdapAttribute,
+    #[serde(default)]
+    pub nesting: Nesting,
+}
+
+/// How a group names its members.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum GroupMember {
+    /// By distinguished name (`member`, `uniqueMember`).
+    Dn,
+    /// By a value of the user's entry, e.g. `uid` for `memberUid`.
+    Attribute { attribute: LdapAttribute },
+}
+
+/// Which groups a user is in.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Nesting {
+    /// The groups naming the user.
+    #[default]
+    Direct,
+    /// Those and every group containing them, through Active Directory's transitive
+    /// membership rule (`LDAP_MATCHING_RULE_IN_CHAIN`); members by distinguished name only.
+    Transitive,
 }
 
 /// How one group name, or the names a pattern matches, translate.
@@ -128,6 +181,17 @@ pub enum Selection {
 
 impl LdapMembership {
     pub fn validate(&self) -> Result<(), ValidationError> {
+        if let MembershipSource::GroupEntries(groups) = &self.source {
+            if groups.object_classes.is_empty() {
+                return Err(ValidationError::empty(membership::FIELD_OBJECT_CLASSES));
+            }
+            if groups.nesting == Nesting::Transitive && groups.member != GroupMember::Dn {
+                return Err(ValidationError::malformed(
+                    membership::FIELD_NESTING,
+                    "transitive memberships name members by distinguished name",
+                ));
+            }
+        }
         if self.rules.is_empty() {
             return Err(ValidationError::empty(membership::FIELD_RULES));
         }
@@ -154,8 +218,10 @@ mod tests {
 
     fn membership(rules: Vec<NameRule>, target: MembershipTarget) -> LdapMembership {
         LdapMembership {
-            membership_attribute: LdapAttribute::parse("memberOf").unwrap(),
-            name_attribute: LdapAttribute::parse("cn").unwrap(),
+            source: MembershipSource::UserAttribute {
+                attribute: LdapAttribute::parse("memberOf").unwrap(),
+                name_attribute: LdapAttribute::parse("cn").unwrap(),
+            },
             rules,
             target,
             selection: Selection::All,
@@ -213,5 +279,50 @@ mod tests {
                 .validate()
                 .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    fn groups(member: GroupMember, nesting: Nesting) -> LdapMembership {
+        let attribute = |name: &str| LdapAttribute::parse(name).unwrap();
+        LdapMembership {
+            source: MembershipSource::GroupEntries(GroupEntries {
+                dn: LdapDn::parse("ou=groups,dc=example").unwrap(),
+                scope: LdapScope::Subtree,
+                object_classes: vec![attribute("groupOfNames")],
+                member_attribute: attribute("member"),
+                member,
+                name_attribute: attribute("cn"),
+                nesting,
+            }),
+            rules: vec![NameRule::Exact {
+                name: "admins".to_owned(),
+                target: "admin".to_owned(),
+            }],
+            target: MembershipTarget::RealmRole,
+            selection: Selection::All,
+        }
+    }
+
+    #[test]
+    fn transitive_memberships_name_members_by_distinguished_name() {
+        assert!(
+            groups(GroupMember::Dn, Nesting::Transitive)
+                .validate()
+                .is_ok()
+        );
+        let by_uid = GroupMember::Attribute {
+            attribute: LdapAttribute::parse("uid").unwrap(),
+        };
+        assert!(groups(by_uid.clone(), Nesting::Direct).validate().is_ok());
+        assert!(groups(by_uid, Nesting::Transitive).validate().is_err());
+        let mut classless = groups(GroupMember::Dn, Nesting::Direct);
+        if let MembershipSource::GroupEntries(groups) = &mut classless.source {
+            groups.object_classes.clear();
+        }
+        assert!(classless.validate().is_err());
     }
 }

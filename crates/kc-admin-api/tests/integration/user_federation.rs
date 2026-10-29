@@ -209,8 +209,7 @@ async fn mappers_are_typed_and_checked() {
         "name": "roles",
         "mapper": {
             "type": "membership",
-            "membershipAttribute": "memberOf",
-            "nameAttribute": "cn",
+            "source": {"from": "user_attribute", "attribute": "memberOf", "nameAttribute": "cn"},
             "rules": [
                 {"match": "exact", "name": "APP_keyusers_GS", "target": "KeyUser"},
                 {"match": "pattern", "pattern": "APP_(.+)_GS", "template": "$1"},
@@ -540,4 +539,41 @@ async fn imported_users_are_removed_or_unlinked_on_demand() {
     let removed = harness.delete(&path(&format!("/{id}/users")), &admin).await;
     assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
     assert_eq!(removed.body, json!({"count": 0}));
+}
+
+#[tokio::test]
+async fn transitive_memberships_need_members_by_dn() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "other"))
+        .await;
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let mappers = path(&format!("/{id}/mappers"));
+    let groups = harness
+        .post(
+            &mappers,
+            &admin,
+            json!({"name": "groups", "mapper": {
+                "type": "membership",
+                "source": {
+                    "from": "group_entries",
+                    "dn": "ou=groups,dc=example,dc=org",
+                    "objectClasses": ["group"],
+                    "memberAttribute": "member",
+                    "member": {"by": "attribute", "attribute": "uid"},
+                    "nameAttribute": "cn",
+                    "nesting": "transitive",
+                },
+                "rules": [{"match": "exact", "name": "admins", "target": "admin"}],
+                "target": {"type": "realm_role"},
+            }}),
+        )
+        .await;
+    assert_eq!(groups.status, StatusCode::BAD_REQUEST, "{}", groups.body);
+    assert_eq!(
+        groups.fields(),
+        ["mapper"],
+        "transitive memberships go by DN"
+    );
 }

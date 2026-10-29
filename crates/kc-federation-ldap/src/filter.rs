@@ -22,6 +22,13 @@ pub enum Filter {
         attribute: String,
         value: String,
     },
+    /// `attribute` matches `value` by the matching `rule` (an OID), as in extensible match
+    /// filters (RFC 4515 section 3).
+    Extensible {
+        attribute: String,
+        rule: String,
+        value: String,
+    },
     /// `attribute` has any value.
     Present {
         attribute: String,
@@ -79,6 +86,19 @@ impl fmt::Display for Filter {
                 "{}{attribute}{}{}{}",
                 filter::OPEN,
                 filter::AT_LEAST,
+                escaped(value),
+                filter::CLOSE
+            ),
+            Self::Extensible {
+                attribute,
+                rule,
+                value,
+            } => write!(
+                f,
+                "{}{attribute}{}{rule}{}{}{}",
+                filter::OPEN,
+                filter::RULE_SEPARATOR,
+                filter::EXTENSIBLE,
                 escaped(value),
                 filter::CLOSE
             ),
@@ -157,6 +177,15 @@ mod tests {
             }
             .to_string(),
             "(modifyTimestamp>=20261029120000Z)"
+        );
+        assert_eq!(
+            Filter::Extensible {
+                attribute: "member".to_owned(),
+                rule: "1.2.840.113556.1.4.1941".to_owned(),
+                value: "cn=Doe\\, Jane,dc=example".to_owned(),
+            }
+            .to_string(),
+            r"(member:1.2.840.113556.1.4.1941:=cn=Doe\5c, Jane,dc=example)"
         );
     }
 }

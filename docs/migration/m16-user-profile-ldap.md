@@ -189,10 +189,22 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
 
 ### Membership translation
 
-`LdapMembership` reads the groups a user is in from an attribute of their entry
-(`membership_attribute`, e.g. `memberOf`), takes each group's name from the first relative name
-of its distinguished name (`name_attribute`, e.g. `cn`, escapes resolved; a value that is no
-distinguished name is the name itself) and translates it by the first of its `rules` that
+`LdapMembership` takes the names of the groups a user is in from its `source`:
+
+- `UserAttribute { attribute, name_attribute }`: an attribute of the user's entry listing the
+  groups' distinguished names (`memberOf`), each group named by `name_attribute` of the first
+  relative name (escapes resolved; a value that is no distinguished name is the name itself).
+  Keycloak's `GET_GROUPS_FROM_USER_MEMBEROF_ATTRIBUTE`.
+- `GroupEntries { dn, scope, object_classes, member_attribute, member, name_attribute,
+  nesting }`: a search below `dn` for the group entries whose `member_attribute` names the user,
+  by distinguished name (`member`, `uniqueMember`) or by an attribute of the user's entry
+  (`memberUid` with `uid`), each named by its `name_attribute`. Keycloak's
+  `LOAD_GROUPS_BY_MEMBER_ATTRIBUTE`. With `nesting: Transitive` the search uses Active
+  Directory's `LDAP_MATCHING_RULE_IN_CHAIN`, which also finds the groups containing those
+  groups (Keycloak's `LOAD_GROUPS_BY_MEMBER_ATTRIBUTE_RECURSIVELY` walks them instead); it needs
+  members by distinguished name.
+
+Each name is translated by the first of its `rules` that
 matches:
 
 - `Exact { name, target }`: the group called exactly `name`;
@@ -219,9 +231,10 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 - **Ranges:** Active Directory sends large multi-valued attributes in ranges
   (`memberOf;range=0-1499`); the mapper reads the first range and warns. Values whose first
   relative name lacks `name_attribute` are passed over with a warning.
-- **Not ported:** creating groups or roles from the directory, nested groups (Keycloak's
-  `LOAD_GROUPS_BY_MEMBER_ATTRIBUTE_RECURSIVELY`), loading memberships from group entries
-  (`member`, `memberUid`) and writing memberships back.
+- **Not ported:** creating groups or roles from the directory, nested groups outside Active
+  Directory, and writing memberships back.
+- **Extensions:** a mapper reads entries besides the user's through `EntryMapper::related`
+  (a `RelatedSearch` the federation runs) and `map_related`, as the group entries source does.
 
 ## Admin API
 

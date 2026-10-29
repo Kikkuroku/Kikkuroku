@@ -17,6 +17,10 @@ pub(crate) mod dn {
     pub(crate) const HEX_ESCAPE_DIGITS: usize = 2;
 }
 
+/// Active Directory's matching rule for transitive group memberships
+/// (`LDAP_MATCHING_RULE_IN_CHAIN`).
+pub(crate) const IN_CHAIN: &str = "1.2.840.113556.1.4.1941";
+
 /// Attribute descriptions with options (RFC 4512 section 2.5): Active Directory sends large
 /// multi-valued attributes in ranges, as `member;range=0-1499`.
 pub(crate) const RANGE_OPTION: &str = ";range=";
@@ -36,6 +40,10 @@ pub(crate) mod filter {
     pub(crate) const NOT: char = '!';
     pub(crate) const EQUALS: char = '=';
     pub(crate) const AT_LEAST: &str = ">=";
+    /// Separates an attribute and a matching rule in an extensible match.
+    pub(crate) const RULE_SEPARATOR: char = ':';
+    /// Closes the rule of an extensible match before the value.
+    pub(crate) const EXTENSIBLE: &str = ":=";
     /// After an attribute: the presence filter.
     pub(crate) const PRESENT: &str = "=*";
     /// Starts a byte written as two hex digits.

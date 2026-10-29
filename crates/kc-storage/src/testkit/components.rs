@@ -2,9 +2,10 @@ use std::collections::BTreeSet;
 
 use kc_model::{
     Component, ComponentId, CustomComponent, FederationEditMode, FederationLink, GrantOwner,
-    LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper,
-    LdapMembership, LdapScope, LdapUrl, LdapUsers, MembershipTarget, NamePattern, NameRule, RoleId,
-    Secret, Selection, UserId, UserOrigin,
+    GroupEntries, GroupMember, LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn,
+    LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapUrl, LdapUsers, MembershipSource,
+    MembershipTarget, NamePattern, NameRule, Nesting, RoleId, Secret, Selection, UserId,
+    UserOrigin,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -93,8 +94,15 @@ pub async fn components(store: &dyn Store) {
                 f.realm,
                 "roles",
                 LdapMapper::Membership(Box::new(LdapMembership {
-                    membership_attribute: LdapAttribute::parse("memberOf").unwrap(),
-                    name_attribute: LdapAttribute::parse("cn").unwrap(),
+                    source: MembershipSource::GroupEntries(GroupEntries {
+                        dn: LdapDn::parse("ou=groups,dc=example").unwrap(),
+                        scope: LdapScope::Subtree,
+                        object_classes: vec![LdapAttribute::parse("group").unwrap()],
+                        member_attribute: LdapAttribute::parse("member").unwrap(),
+                        member: GroupMember::Dn,
+                        name_attribute: LdapAttribute::parse("cn").unwrap(),
+                        nesting: Nesting::Transitive,
+                    }),
                     rules: vec![
                         NameRule::Exact {
                             name: "APP_keyusers_GS".to_owned(),

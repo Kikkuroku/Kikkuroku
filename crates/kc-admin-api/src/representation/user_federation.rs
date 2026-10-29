@@ -5,10 +5,11 @@ use kc_model::validation::{FieldPath, Refused, Validated, validated};
 use kc_model::vocabulary::component;
 use kc_model::{
     AdminRoleMapping, AttributeName, Attributes, ClientIdentifier, Component, ComponentConfig,
-    ComponentId, CustomComponent, FederationEditMode, GroupId, Invalid, LdapAttribute, LdapBind,
-    LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper, LdapMembership, LdapScope,
-    LdapTransport, LdapUrl, LdapUsers, LdapVendor, MembershipTarget, NamePattern, NameRule,
-    ProviderId, RealmContext, RoleId, Secret, Selection, X509Certificate,
+    ComponentId, CustomComponent, FederationEditMode, GroupEntries, GroupId, GroupMember, Invalid,
+    LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper,
+    LdapMembership, LdapScope, LdapTransport, LdapUrl, LdapUsers, LdapVendor, MembershipSource,
+    MembershipTarget, NamePattern, NameRule, Nesting, ProviderId, RealmContext, RoleId, Secret,
+    Selection, X509Certificate,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -316,10 +317,8 @@ pub enum LdapMappingRepresentation {
     HardcodedGroup { group: GroupId },
     /// Roles, groups or attribute values translated from the names of the user's groups.
     Membership {
-        /// The user entry's attribute listing their groups, e.g. `memberOf`.
-        membership_attribute: LdapAttribute,
-        /// The attribute of a group's distinguished name holding its name, e.g. `cn`.
-        name_attribute: LdapAttribute,
+        /// Where the names of the user's groups come from.
+        source: MembershipSourceRepresentation,
         /// Tried in order; a name takes the translation of the first rule matching it.
         rules: Vec<NameRuleRepresentation>,
         target: MembershipTargetRepresentation,
@@ -334,6 +333,114 @@ pub enum LdapMappingRepresentation {
         #[serde(default)]
         config: Attributes,
     },
+}
+
+/// Where a membership mapper finds the names of a user's groups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    tag = "from",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum MembershipSourceRepresentation {
+    /// An attribute of the user's entry listing their groups' distinguished names, e.g.
+    /// `memberOf`, each group named by `nameAttribute` of its first relative name.
+    UserAttribute {
+        attribute: LdapAttribute,
+        name_attribute: LdapAttribute,
+    },
+    /// Group entries naming the user, each named by its `nameAttribute`.
+    GroupEntries {
+        dn: LdapDn,
+        #[serde(default)]
+        scope: LdapScope,
+        /// At least one.
+        object_classes: Vec<LdapAttribute>,
+        /// The groups' attribute naming their members, e.g. `member` or `memberUid`.
+        member_attribute: LdapAttribute,
+        member: GroupMemberRepresentation,
+        name_attribute: LdapAttribute,
+        /// `transitive`: also the groups containing them (Active Directory), for members by
+        /// distinguished name.
+        #[serde(default)]
+        nesting: Nesting,
+    },
+}
+
+/// How a group names its members.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "by", rename_all = "snake_case", deny_unknown_fields)]
+pub enum GroupMemberRepresentation {
+    Dn,
+    /// By this attribute of the user's entry, e.g. `uid`.
+    Attribute {
+        attribute: LdapAttribute,
+    },
+}
+
+impl From<MembershipSource> for MembershipSourceRepresentation {
+    fn from(source: MembershipSource) -> Self {
+        match source {
+            MembershipSource::UserAttribute {
+                attribute,
+                name_attribute,
+            } => Self::UserAttribute {
+                attribute,
+                name_attribute,
+            },
+            MembershipSource::GroupEntries(groups) => Self::GroupEntries {
+                dn: groups.dn,
+                scope: groups.scope,
+                object_classes: groups.object_classes,
+                member_attribute: groups.member_attribute,
+                member: match groups.member {
+                    GroupMember::Dn => GroupMemberRepresentation::Dn,
+                    GroupMember::Attribute { attribute } => {
+                        GroupMemberRepresentation::Attribute { attribute }
+                    }
+                },
+                name_attribute: groups.name_attribute,
+                nesting: groups.nesting,
+            },
+        }
+    }
+}
+
+impl From<MembershipSourceRepresentation> for MembershipSource {
+    fn from(source: MembershipSourceRepresentation) -> Self {
+        match source {
+            MembershipSourceRepresentation::UserAttribute {
+                attribute,
+                name_attribute,
+            } => Self::UserAttribute {
+                attribute,
+                name_attribute,
+            },
+            MembershipSourceRepresentation::GroupEntries {
+                dn,
+                scope,
+                object_classes,
+                member_attribute,
+                member,
+                name_attribute,
+                nesting,
+            } => Self::GroupEntries(GroupEntries {
+                dn,
+                scope,
+                object_classes,
+                member_attribute,
+                member: match member {
+                    GroupMemberRepresentation::Dn => GroupMember::Dn,
+                    GroupMemberRepresentation::Attribute { attribute } => {
+                        GroupMember::Attribute { attribute }
+                    }
+                },
+                name_attribute,
+                nesting,
+            }),
+        }
+    }
 }
 
 /// How group names translate.
@@ -459,8 +566,7 @@ impl From<LdapMapper> for LdapMappingRepresentation {
             LdapMapper::HardcodedRole { role } => Self::HardcodedRole { role },
             LdapMapper::HardcodedGroup { group } => Self::HardcodedGroup { group },
             LdapMapper::Membership(membership) => Self::Membership {
-                membership_attribute: membership.membership_attribute,
-                name_attribute: membership.name_attribute,
+                source: membership.source.into(),
                 rules: membership
                     .rules
                     .into_iter()
@@ -509,14 +615,12 @@ fn built_in(mapping: LdapMappingRepresentation) -> Result<LdapMapper, (ProviderI
         LdapMappingRepresentation::HardcodedRole { role } => LdapMapper::HardcodedRole { role },
         LdapMappingRepresentation::HardcodedGroup { group } => LdapMapper::HardcodedGroup { group },
         LdapMappingRepresentation::Membership {
-            membership_attribute,
-            name_attribute,
+            source,
             rules,
             target,
             selection,
         } => LdapMapper::Membership(Box::new(LdapMembership {
-            membership_attribute,
-            name_attribute,
+            source: source.into(),
             rules: rules
                 .into_iter()
                 .map(|rule| match rule {

@@ -646,9 +646,9 @@ Needs: M8, M11, M12; M7's validation engine.
       directory open with writable mode)*
 - [ ] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
       `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
-      and group, membership translation from `memberOf` and AD account controls (disabled
-      accounts) done, with provider-owned grants and `MapperKind` for extensions; nested groups,
-      group-entry memberships and AD password expiry open)*
+      and group, membership translation from `memberOf` or group entries (by DN or attribute,
+      AD transitive nesting) and AD account controls (disabled accounts) done, with
+      provider-owned grants and `MapperKind` for extensions; AD password expiry open)*
 - [x] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
       lock or an advisory lock) *(`Federations::sync`, `FederationSyncJob`; single runner by a
       single-use claim expiring with the period)*
