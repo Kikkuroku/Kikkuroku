@@ -56,6 +56,7 @@ impl Grant for ClientCredentialsGrant {
             mappers: &mappers,
             registry: ctx.registry,
             requested_audience: None,
+            confirmation: ctx.dpop,
         })?;
         Ok(ctx.issuer.response(access, None, None))
     }

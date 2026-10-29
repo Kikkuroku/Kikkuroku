@@ -19,7 +19,8 @@ use crate::params::Params;
 use crate::scope::GrantedScopes;
 use crate::single_use;
 use crate::vocabulary::{
-    AUTHORIZATION_CODE_BYTES, OFFLINE_SESSION_DERIVATION, param, pkce, single_use as namespace,
+    AUTHORIZATION_CODE_BYTES, OFFLINE_SESSION_DERIVATION, dpop, param, pkce,
+    single_use as namespace,
 };
 
 /// What an authorization code stands for; kept as a single-use entry until it is exchanged.
@@ -34,6 +35,9 @@ pub struct AuthorizationCode {
     /// PKCE `S256` challenge.
     pub code_challenge: Option<String>,
     pub acr: Option<String>,
+    /// The DPoP key the token request has to prove possession of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dpop_jkt: Option<String>,
 }
 
 impl AuthorizationCode {
@@ -110,6 +114,10 @@ impl Grant for AuthorizationCodeGrant {
             params.get(param::CODE_VERIFIER),
             pkce_required(ctx.client),
         )?;
+        let proven = ctx.dpop.map(|confirmation| confirmation.jkt.as_str());
+        if code.dpop_jkt.is_some() && code.dpop_jkt.as_deref() != proven {
+            return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
+        }
         let session = ctx
             .tx
             .user_sessions()

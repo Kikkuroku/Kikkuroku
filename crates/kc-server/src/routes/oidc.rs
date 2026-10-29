@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use axum::extract::{Path, RawForm, State};
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, PRAGMA};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 use kc_core::Dispatch;
@@ -13,11 +13,12 @@ use kc_login::BackchannelLogout;
 use kc_model::{Alias, Client, EventId, EventKind, GrantType, LoginEvent, Timestamp};
 use kc_oidc::authorize::push;
 use kc_oidc::client_auth::{AuthContext, ClientCredentials, authenticate_client};
+use kc_oidc::dpop::{Confirmation, ProofTarget, verify_proof};
 use kc_oidc::endpoint::{
-    EndpointContext, Endpoints, ProviderMetadata, introspect, revoke, userinfo,
+    EndpointContext, Endpoints, Presented, ProviderMetadata, introspect, revoke, userinfo,
 };
 use kc_oidc::grant::{GrantContext, authorize_device};
-use kc_oidc::vocabulary::{param, scheme, separator};
+use kc_oidc::vocabulary::{dpop, param, scheme, separator};
 use kc_oidc::{Issuer, OAuthError, OAuthResult, Params, Reason, allowed_origins};
 use kc_storage::TenantTransaction;
 use serde_json::Value;
@@ -69,6 +70,33 @@ impl Protocol {
         }
     }
 
+    /// The key the request's DPoP proof shows the client holds, for a `POST` to `endpoint`.
+    async fn dpop(
+        &self,
+        request: &RealmRequest,
+        headers: &HeaderMap,
+        endpoint: &str,
+    ) -> OAuthResult<Option<Confirmation>> {
+        let Some(proof) = dpop_proof(headers)? else {
+            return Ok(None);
+        };
+        let url = self.endpoint(endpoint);
+        let target = ProofTarget {
+            method: Method::POST.as_str(),
+            url: &url,
+        };
+        verify_proof(
+            request.tx.as_ref(),
+            request.realm.context(),
+            proof,
+            target,
+            None,
+            self.now,
+        )
+        .await
+        .map(Some)
+    }
+
     fn context<'a>(
         &'a self,
         state: &'a AppState,
@@ -116,6 +144,42 @@ impl Protocol {
 fn form(body: Result<RawForm, RawFormRejection>) -> OAuthResult<Params> {
     let RawForm(bytes) = body.map_err(|_| Reason::MalformedForm)?;
     Params::parse(url::form_urlencoded::parse(&bytes).into_owned())
+}
+
+/// The request's DPoP proof: none, or exactly one (RFC 9449 section 4.3).
+fn dpop_proof(headers: &HeaderMap) -> OAuthResult<Option<&str>> {
+    let proofs: Vec<&HeaderValue> = headers.get_all(dpop::HEADER).iter().collect();
+    match proofs.as_slice() {
+        [] => Ok(None),
+        [proof] => proof
+            .to_str()
+            .map(Some)
+            .map_err(|_| Reason::InvalidDpopProof(dpop::MALFORMED).into()),
+        _ => Err(Reason::InvalidDpopProof(dpop::MALFORMED).into()),
+    }
+}
+
+/// The access token of the request's `Authorization` header, as a bearer token or with the
+/// request's DPoP proof for `target`.
+fn presented<'a>(headers: &'a HeaderMap, target: ProofTarget<'a>) -> OAuthResult<Presented<'a>> {
+    let (name, token) = headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split_once(separator::SCHEME))
+        .map(|(name, token)| (name, token.trim()))
+        .ok_or(Reason::MissingBearerToken)?;
+    if name.eq_ignore_ascii_case(scheme::BEARER) {
+        Ok(Presented::Bearer(token))
+    } else if name.eq_ignore_ascii_case(scheme::DPOP) {
+        let proof = dpop_proof(headers)?.ok_or(Reason::InvalidToken)?;
+        Ok(Presented::Dpop {
+            token,
+            proof,
+            target,
+        })
+    } else {
+        Err(Reason::MissingBearerToken.into())
+    }
 }
 
 pub(crate) fn bearer(headers: &HeaderMap) -> OAuthResult<&str> {
@@ -245,12 +309,17 @@ pub(crate) async fn token(
             Ok(client) => client,
             Err(err) => return (None, Err(err)),
         };
+        let dpop = match protocol.dpop(&request, &headers, oidc::TOKEN).await {
+            Ok(dpop) => dpop,
+            Err(err) => return (Some(client), Err(err)),
+        };
         let ctx = GrantContext {
             tx: request.tx.as_ref(),
             realm: &request.realm,
             client: &client,
             issuer: protocol.issuer(),
             registry: &state.oidc().mappers,
+            dpop: dpop.as_ref(),
         };
         let response = state.oidc().tokens.exchange(&ctx, &params).await;
         (Some(client), response)
@@ -326,11 +395,15 @@ pub(crate) async fn pushed_request(
         let client = protocol
             .client(&state, &request, &headers, &params, oidc::PUSHED_REQUEST)
             .await?;
+        let dpop = protocol
+            .dpop(&request, &headers, oidc::PUSHED_REQUEST)
+            .await?;
         let pushed = push(
             request.tx.as_ref(),
             &request.realm,
             &client,
             &params,
+            dpop.as_ref(),
             protocol.now,
         )
         .await?;
@@ -465,13 +538,22 @@ pub(crate) async fn broker_backchannel_logout(
 
 pub(crate) async fn user_info(
     State(state): State<AppState>,
+    method: Method,
     request: RealmRequest,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let protocol = Protocol::load(&state, &request).await?;
+    let url = protocol.endpoint(oidc::USERINFO);
     let result = async {
-        let token = bearer(&headers)?;
-        userinfo(&protocol.context(&state, &request), token).await
+        let target = ProofTarget {
+            method: method.as_str(),
+            url: &url,
+        };
+        userinfo(
+            &protocol.context(&state, &request),
+            presented(&headers, target)?,
+        )
+        .await
     }
     .await;
     let client = result.as_ref().ok().map(|info| info.client.clone());

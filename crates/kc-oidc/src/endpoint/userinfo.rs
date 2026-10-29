@@ -5,7 +5,7 @@ use kc_model::{Client, TokenTarget};
 use serde_json::Value;
 
 use super::EndpointContext;
-use super::bearer::active_access_token;
+use super::bearer::{Presented, presented_access_token};
 use crate::claims::Claims;
 use crate::error::{OAuthResult, Reason};
 use crate::grant::pipeline::{load_subject, mappers, realm_scopes};
@@ -22,8 +22,11 @@ pub struct UserInfo {
 }
 
 /// Claims about the user an access token with the `openid` scope was issued for.
-pub async fn userinfo(ctx: &EndpointContext<'_>, token: &str) -> OAuthResult<UserInfo> {
-    let active = active_access_token(ctx, token).await?;
+pub async fn userinfo(
+    ctx: &EndpointContext<'_>,
+    presented: Presented<'_>,
+) -> OAuthResult<UserInfo> {
+    let active = presented_access_token(ctx, presented).await?;
     if !active
         .claims
         .scope

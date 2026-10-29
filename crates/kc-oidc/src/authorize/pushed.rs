@@ -5,11 +5,12 @@ use kc_storage::TenantTransaction;
 use serde::Serialize;
 
 use super::request::{AuthorizeError, validate};
+use crate::dpop::Confirmation;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
 use crate::single_use;
 use crate::vocabulary::{
-    PUSHED_REQUEST_BYTES, PUSHED_REQUEST_URI_PREFIX, param, single_use as namespace,
+    PUSHED_REQUEST_BYTES, PUSHED_REQUEST_URI_PREFIX, dpop, param, single_use as namespace,
 };
 
 /// The response to a pushed authorization request (RFC 9126 section 2.2).
@@ -21,23 +22,35 @@ pub struct PushedRequest {
 
 /// Validates the authorization request an authenticated `client` pushes and keeps it for one
 /// use until the realm's `request_uri` lifespan passes.
+/// A DPoP proof sent along binds the code to its key (`dpop_jkt`, RFC 9449 section 10.1).
 pub async fn push(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     client: &Client,
     params: &Params,
+    dpop: Option<&Confirmation>,
     now: Timestamp,
 ) -> OAuthResult<PushedRequest> {
     if params.get(param::REQUEST_URI).is_some() {
         return Err(Reason::RequestUriInPushedRequest.into());
     }
+    let requested_jkt = params.get(param::DPOP_JKT);
+    if let (Some(requested), Some(proven)) = (requested_jkt, dpop)
+        && requested != proven.jkt
+    {
+        return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
+    }
     let context = realm.context();
     let realm_scopes = tx.client_scopes().list(context).await?;
+    let proven_jkt = dpop
+        .filter(|_| requested_jkt.is_none())
+        .map(|proven| (param::DPOP_JKT.to_owned(), proven.jkt.clone()));
     let params = Params::from(
         params
             .to_map()
             .into_iter()
             .chain([(param::CLIENT_ID.to_owned(), client.client_id.to_string())])
+            .chain(proven_jkt)
             .collect::<kc_model::StringMap>(),
     );
     validate(Some(client), realm_scopes, &params).map_err(|err| match err {

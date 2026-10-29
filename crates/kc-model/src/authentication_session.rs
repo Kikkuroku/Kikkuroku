@@ -120,6 +120,9 @@ pub struct AuthorizationRequest {
     /// The user the client's `id_token_hint` names: the one it believes is signed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_token_subject: Option<UserId>,
+    /// The thumbprint of the DPoP key the code is bound to (`dpop_jkt`, RFC 9449 section 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dpop_jkt: Option<String>,
 }
 
 /// A required action a client asks for (an application-initiated action): `kc_action=alias`,
@@ -218,6 +221,7 @@ impl AuthorizationRequest {
             idp_hint: None,
             action: None,
             id_token_subject: None,
+            dpop_jkt: None,
         }
     }
 }

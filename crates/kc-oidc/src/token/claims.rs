@@ -6,10 +6,11 @@ use serde::{Deserialize, Serialize};
 
 use super::codec::TokenClaims;
 use crate::claims::Claims;
+use crate::dpop::Confirmation;
 use crate::vocabulary::token_type;
 
 /// Claims the token structures set themselves; mappers cannot override them.
-pub const RESERVED_CLAIMS: [&str; 15] = [
+pub const RESERVED_CLAIMS: [&str; 16] = [
     claim::ISSUER,
     claim::AUDIENCE,
     claim::EXPIRES_AT,
@@ -25,6 +26,7 @@ pub const RESERVED_CLAIMS: [&str; 15] = [
     claim::NONCE,
     claim::ACCESS_TOKEN_HASH,
     claim::CODE_HASH,
+    claim::CONFIRMATION,
 ];
 
 /// A JWT access token (RFC 9068). `sub` and every other claim come from mappers.
@@ -54,6 +56,9 @@ pub struct AccessToken {
     /// Who acts for the subject, in tokens of impersonation sessions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act: Option<Actor>,
+    /// The DPoP key the token is bound to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cnf: Option<Confirmation>,
     #[serde(flatten)]
     pub claims: Claims,
 }
@@ -115,6 +120,9 @@ pub struct RefreshToken {
     /// The audiences a token exchange asked for, which refreshed access tokens keep to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested_audience: Option<BTreeSet<String>>,
+    /// The DPoP key a refresh has to prove possession of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cnf: Option<Confirmation>,
 }
 
 impl TokenClaims for RefreshToken {

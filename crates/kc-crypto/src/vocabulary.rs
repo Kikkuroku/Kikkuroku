@@ -23,6 +23,9 @@ pub(crate) mod jwk {
 
     /// Leading byte of an uncompressed elliptic curve point (SEC 1).
     pub(crate) const UNCOMPRESSED_POINT: u8 = 0x04;
+
+    /// Members holding private or symmetric key material (RFC 7518 section 6).
+    pub(crate) const PRIVATE_MEMBERS: [&str; 8] = ["d", "p", "q", "dp", "dq", "qi", "oth", "k"];
 }
 
 /// PEM encapsulation boundaries (RFC 7468).
@@ -38,6 +41,8 @@ pub(crate) mod pem {
 /// JWS header parameters and serialization (RFC 7515).
 pub(crate) mod jws {
     pub(crate) const CRITICAL: &str = "crit";
+    /// The public key a JWS was signed with (RFC 7515 section 4.1.3).
+    pub(crate) const JWK: &str = "jwk";
     /// Between the parts of the compact serialization.
     pub(crate) const SEPARATOR: &str = ".";
 }

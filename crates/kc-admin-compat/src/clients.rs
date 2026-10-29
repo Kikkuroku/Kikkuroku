@@ -190,6 +190,12 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
             Some(granted(grants, GrantType::DeviceCode).to_string()),
         ),
         (
+            attribute::DPOP_BOUND_ACCESS_TOKENS,
+            oidc[client::REQUIRE_DPOP]
+                .as_bool()
+                .map(|required| required.to_string()),
+        ),
+        (
             attribute::TOKEN_EXCHANGE,
             Some(granted(grants, GrantType::TokenExchange).to_string()),
         ),
@@ -338,11 +344,15 @@ impl KcClient {
             .attribute(attribute::EXCHANGED_REFRESH_TOKENS)
             .and_then(|keycloak| translated(&attribute::EXCHANGED_REFRESH_TOKEN_MODES, keycloak))
             .map(Value::from);
+        let require_dpop = self
+            .attribute(attribute::DPOP_BOUND_ACCESS_TOKENS)
+            .map(|value| Value::Bool(value == attribute::TRUE));
         with_members(
             oidc,
             [
                 (client::GRANT_TYPES, Some(json!(grants))),
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
+                (client::REQUIRE_DPOP, require_dpop),
                 (
                     client::REDIRECT_URIS,
                     self.redirect_uris.clone().map(Value::from),

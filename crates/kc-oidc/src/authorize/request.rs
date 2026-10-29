@@ -117,6 +117,7 @@ pub fn validate(
             .get(param::IDP_HINT)
             .and_then(|alias| Alias::parse(alias).ok()),
         action,
+        dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
         ..AuthorizationRequest::new(redirect_uri)
     })
 }

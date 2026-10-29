@@ -178,6 +178,7 @@ pub(crate) mod client {
     pub(crate) const WEB_ORIGINS: &str = "webOrigins";
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "accessTokenLifespanSeconds";
     pub(crate) const EXCHANGED_REFRESH_TOKENS: &str = "exchangedRefreshTokens";
+    pub(crate) const REQUIRE_DPOP: &str = "requireDpop";
     pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "postLogoutRedirectUris";
     pub(crate) const ALSO_REDIRECT_URIS: &str = "also_redirect_uris";
@@ -224,6 +225,8 @@ pub(crate) mod attribute {
     pub(crate) const EXCHANGED_REFRESH_TOKEN_MODES: [(&str, &str); 2] =
         [("NO", "disabled"), ("SAME_SESSION", "same_session")];
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "post.logout.redirect.uris";
+    /// Whether tokens must be bound to a DPoP key: `true` or `false`.
+    pub(crate) const DPOP_BOUND_ACCESS_TOKENS: &str = "dpop.bound.access.tokens";
     /// In `post.logout.redirect.uris`: the redirect URIs count too.
     pub(crate) const SAME_AS_REDIRECT_URIS: &str = "+";
     pub(crate) const LIST_SEPARATOR: &str = "##";

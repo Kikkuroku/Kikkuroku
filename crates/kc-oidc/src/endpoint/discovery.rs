@@ -6,7 +6,8 @@ use serde::Serialize;
 use crate::vocabulary::{metadata, pkce, prompt, response_mode};
 
 /// Algorithms accepted for client assertions.
-const ASSERTION_ALGORITHMS: [KeyAlgorithm; 10] = [
+/// What client assertions and DPoP proofs may be signed with.
+const ASYMMETRIC_ALGORITHMS: [KeyAlgorithm; 10] = [
     KeyAlgorithm::Rs256,
     KeyAlgorithm::Rs384,
     KeyAlgorithm::Rs512,
@@ -66,6 +67,7 @@ pub struct ProviderMetadata {
     pub id_token_signing_alg_values_supported: Vec<KeyAlgorithm>,
     pub token_endpoint_auth_methods_supported: Vec<&'static str>,
     pub token_endpoint_auth_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    pub dpop_signing_alg_values_supported: Vec<KeyAlgorithm>,
     pub introspection_endpoint_auth_methods_supported: Vec<&'static str>,
     pub revocation_endpoint_auth_methods_supported: Vec<&'static str>,
     pub scopes_supported: Vec<String>,
@@ -113,7 +115,8 @@ impl ProviderMetadata {
                 .into_iter()
                 .chain([metadata::AUTH_METHOD_NONE])
                 .collect(),
-            token_endpoint_auth_signing_alg_values_supported: ASSERTION_ALGORITHMS.to_vec(),
+            token_endpoint_auth_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
+            dpop_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
             introspection_endpoint_auth_methods_supported: AUTHENTICATED_METHODS.to_vec(),
             revocation_endpoint_auth_methods_supported: AUTHENTICATED_METHODS
                 .into_iter()

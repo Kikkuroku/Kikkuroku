@@ -2,6 +2,7 @@ mod access;
 pub mod authorize;
 mod claims;
 pub mod client_auth;
+pub mod dpop;
 pub mod endpoint;
 mod error;
 pub mod grant;
