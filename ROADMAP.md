@@ -760,8 +760,8 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       `InResponseTo` single use), attribute mappers, SLO with the IdP
       *(provider configuration: `IdentityProviderConfig::Saml`, admin API, storage; attributes
       are claims for the generic claim mappers; SLO both ways over front-channel bindings;
-      SP metadata at `…/broker/{alias}/endpoint/descriptor`; encrypted assertions from
-      providers not yet)*
+      SP metadata at `…/broker/{alias}/endpoint/descriptor`; encrypted assertions decrypted
+      with the realm's RSA-OAEP keys)*
 - [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
       *(fuzz harnesses for XML, both bindings, broker responses, provider logout requests and

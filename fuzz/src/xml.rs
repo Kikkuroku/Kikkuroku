@@ -20,7 +20,7 @@ pub(crate) static KEY: LazyLock<Jwk> = LazyLock::new(|| {
     .expect("a fresh key has a public JWK")
 });
 
-static DECRYPTION_KEY: LazyLock<DecryptionKey> = LazyLock::new(|| {
+pub(crate) static DECRYPTION_KEY: LazyLock<DecryptionKey> = LazyLock::new(|| {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
     let key = generate_key(
         RealmKeyId::generate(),

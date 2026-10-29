@@ -1,9 +1,9 @@
 use chrono::Utc;
-use kc_crypto::{KeyRing, SigningKey, base64, generate_key};
+use kc_crypto::{DecryptionKey, KeyRing, SigningKey, base64, generate_key};
 use kc_model::{
-    AssertionCipher, AssertionEncryption, KeyAlgorithm, NameIdFormat, NameIdPolicy, RealmId,
-    RealmKeyId, RequestSigning, SamlEndpoints, SignedParts, TenantContext, TenantId,
-    X509Certificate,
+    AssertionCipher, AssertionEncryption, EncryptionAlgorithm, KeyAlgorithm, NameIdFormat,
+    NameIdPolicy, RealmId, RealmKeyAlgorithm, RealmKeyId, RequestSigning, SamlEndpoints,
+    SignedParts, TenantContext, TenantId, X509Certificate,
 };
 use kc_saml::{RealmServiceProvider, SamlErrorKind, ServiceProvider};
 use kc_xmlsec::{Limits, parse, serialize};
@@ -281,16 +281,16 @@ fn metadata_the_realm_cannot_serve_is_refused() {
 #[test]
 fn the_realms_service_provider_metadata_imports_as_a_provider() {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
-    let stored = generate_key(
-        RealmKeyId::generate(),
-        realm,
-        KeyAlgorithm::Rs256,
-        Utc::now(),
-    )
-    .unwrap();
-    let keys = KeyRing::load(&[stored]).unwrap();
+    let stored = [
+        KeyAlgorithm::Rs256.into(),
+        EncryptionAlgorithm::RsaOaep.into(),
+    ]
+    .map(|algorithm: RealmKeyAlgorithm| {
+        generate_key(RealmKeyId::generate(), realm, algorithm, Utc::now()).unwrap()
+    });
+    let keys = KeyRing::load(&stored).unwrap();
     let endpoint = "https://auth.example/realms/main/broker/corp/endpoint";
-    let described = |signs_requests, wants_signed_assertions, name_id| {
+    let described = |signs_requests, wants_signed_assertions, name_id, encryption| {
         let sp = RealmServiceProvider {
             entity_id: "https://auth.example/realms/main",
             endpoint,
@@ -298,11 +298,17 @@ fn the_realms_service_provider_metadata_imports_as_a_provider() {
             signs_requests,
             wants_signed_assertions,
             name_id,
+            encryption,
         };
         read(&serialize(&sp.descriptor())).unwrap()
     };
 
-    let strict = described(true, true, Some(NameIdFormat::Persistent));
+    let strict = described(
+        true,
+        true,
+        Some(NameIdFormat::Persistent),
+        keys.encrypted_for(),
+    );
     assert_eq!(
         strict.entity_id.as_str(),
         "https://auth.example/realms/main"
@@ -341,7 +347,21 @@ fn the_realms_service_provider_metadata_imports_as_a_provider() {
         }
     );
 
-    let lenient = described(false, false, None).settings;
+    let encrypted_for = keys
+        .encrypted_for()
+        .and_then(DecryptionKey::certificate)
+        .map(|certificate| X509Certificate::new(base64(certificate.der())))
+        .unwrap();
+    assert_eq!(
+        settings.encryption,
+        AssertionEncryption::Enabled {
+            certificate: encrypted_for,
+            method: AssertionCipher::Aes128Gcm,
+        }
+    );
+
+    let lenient = described(false, false, None, None).settings;
     assert_eq!(lenient.requests, RequestSigning::Optional);
     assert_eq!(lenient.signed, SignedParts::default());
+    assert_eq!(lenient.encryption, AssertionEncryption::Disabled);
 }

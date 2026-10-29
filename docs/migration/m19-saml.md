@@ -289,8 +289,11 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
 - **Answer** (`kc_saml::ExpectedResponse::asserted`): a SAML 2.0 `Response` posted to the
   broker endpoint, whose `Destination` (required when signed) is the endpoint, `InResponseTo`
   the request, `Issuer` (when present) the provider; status Success, else the login is denied;
-  exactly one plain `Assertion`, signed as `signatures` asks, every signature present verified
-  against the provider's certificates; issued by the provider, with a bearer
+  exactly one assertion, plain or encrypted for one of the realm's active or passive
+  encryption keys (`EncryptedAssertion`; only encrypted ones with `encrypted_assertions`),
+  signed as `signatures` asks, every signature present verified against the provider's
+  certificates, an encrypted assertion's own signature within its decrypted form; issued by
+  the provider, with a bearer
   `SubjectConfirmation` for the endpoint and the request whose `NotOnOrAfter` has not passed,
   and `Conditions` within their times and with an `AudienceRestriction` naming the realm's
   issuer. Times allow the provider's clock skew.
@@ -328,13 +331,14 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
   `SamlConnector::descriptor`): the realm's issuer as entity ID, `AuthnRequestsSigned` and
   `WantAssertionsSigned` from the provider's configuration, the realm's signing certificates,
   the broker endpoint as single logout service over HTTP-POST and HTTP-Redirect and as the one
-  assertion consumer over HTTP-POST, and the configured name ID format. Unknown, disabled and
-  non-SAML providers are not found.
+  assertion consumer over HTTP-POST, the configured name ID format, and for a provider with
+  `encrypted_assertions` the realm's preferred active encryption key with the AES-GCM methods
+  it decrypts. Unknown, disabled and non-SAML providers are not found.
 
 | Keycloak (`SAMLIdentityProvider`, `SAMLEndpoint`) | keycloak-rs |
 |----------|-------------|
 | the cross-site post is taken directly: the authentication session cookie is `SameSite=None` | the browser posts the response again from the realm's page |
-| encrypted assertions, decrypted with the realm's keys | not yet: providers with `encrypted_assertions` fail at the start of the login; encrypted assertions are refused |
+| encrypted assertions, decrypted with the realm's `ENC` keys; AES-CBC and AES-GCM | decrypted with the realm's RSA-OAEP keys (M3 "Realm encryption keys"); AES-GCM only, AES-CBC refused (padding oracles); a provider with `encrypted_assertions` fails at the start of the login when the realm has no encryption key; encrypted name IDs (`EncryptedID`) are not taken |
 | unsolicited responses (`/broker/{alias}/endpoint/clients/{client}`) | refused: every response answers a request of the realm |
 | `Conditions` and `AudienceRestriction` checked when present; the response's `Destination` counts as an audience too | both required; the audience is the realm's issuer |
 | attributes reach users through the SAML attribute importer (by name or friendly name) | attributes are claims by `Name`, read by the generic claim mappers; friendly names only name the principal |
@@ -342,7 +346,7 @@ redirect, or a form it posts (`AuthorizationResponse`); `authorization_url` is g
 | logout `RelayState` is the user session ID; the `LogoutResponse` is checked as configured for signatures | `RelayState` is the signed logout state; the `LogoutResponse` only resumes the logout, nothing in it is taken |
 | back-channel (SOAP) logout at the provider | not ported |
 | logout requests of the provider: the session of the `SessionIndex`, else the sessions of the broker user the `NameID` names; signatures checked as configured | the same sessions, and without `SessionIndex` also the browser's, each only when noted with the request's `NameID`; always signed |
-| service provider metadata: one single logout service, of the configured binding; an encryption key with `wantAssertionsEncrypted`; attribute consuming service | single logout over both bindings; no encryption key yet; no attribute consuming service |
+| service provider metadata: one single logout service, of the configured binding; an encryption key with `wantAssertionsEncrypted`; attribute consuming service | single logout over both bindings; the encryption key with `encrypted_assertions`, its methods AES-GCM; no attribute consuming service |
 
 ## Name IDs
 

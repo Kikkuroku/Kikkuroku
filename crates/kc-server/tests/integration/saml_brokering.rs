@@ -9,15 +9,16 @@ use axum::http::{Request, StatusCode};
 use chrono::{SecondsFormat, Utc};
 use http_body_util::BodyExt;
 use kc_core::{RealmBlueprint, create_realm, default_keys, provision_tenant};
-use kc_crypto::{KeyRing, PasswordHashing, base64, s256_challenge};
+use kc_crypto::{DecryptionKey, KeyRing, PasswordHashing, base64, s256_challenge};
 use kc_model::{
-    AttributeName, AttributeNameFormat, AttributeValues, Client, ClientId, Credential,
-    CredentialData, CredentialId, GrantType, IdentityProvider, IdentityProviderId,
-    IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping,
-    KeyAlgorithm, MapperContainer, Mapping, OidcSettings, ProtocolMapper, ProviderSignatures,
-    Realm, RealmId, RequestSigning, SamlAttribute, SamlAttributeMapping, SamlBinding,
-    SamlEndpoints, SamlPrincipal, SamlProviderConfig, SamlService, SamlSettings, SamlValue,
-    SignedRequests, Tenant, TenantId, TokenTarget, User, UserField, UserId, X509Certificate,
+    AssertionCipher, AssertionEncryption, AttributeName, AttributeNameFormat, AttributeValues,
+    Client, ClientId, Credential, CredentialData, CredentialId, GrantType, IdentityProvider,
+    IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId, IdpClaimToAttribute,
+    IdpMapping, KeyAlgorithm, MapperContainer, Mapping, OidcSettings, ProtocolMapper,
+    ProviderSignatures, Realm, RealmId, RequestSigning, SamlAttribute, SamlAttributeMapping,
+    SamlBinding, SamlEndpoints, SamlPrincipal, SamlProviderConfig, SamlService, SamlSettings,
+    SamlValue, SignedRequests, Tenant, TenantId, TokenTarget, User, UserField, UserId,
+    X509Certificate,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_saml::{Received, SamlMessage, ServiceProvider};
@@ -81,6 +82,19 @@ fn certificate(keys: &KeyRing) -> X509Certificate {
 /// provider `upstream`, whose attributes fill the profiles of its users and which logs them
 /// out.
 async fn server() -> Router {
+    server_sending(Assertions::Plain).await
+}
+
+/// How the provider sends its assertions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Assertions {
+    Plain,
+    /// Encrypted for the realm `main`, which takes no others.
+    Encrypted,
+}
+
+/// The server of [`server`], the provider sending `assertions`.
+async fn server_sending(assertions: Assertions) -> Router {
     let store: Arc<dyn Store> = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -101,8 +115,8 @@ async fn server() -> Router {
     .await
     .unwrap();
     let tx = store.begin(tenant.context()).await.unwrap();
-    let idp_keys = provider_realm(tx.as_ref(), &tenant, &main_ring).await;
-    consumer_realm(tx.as_ref(), &main, &idp_keys).await;
+    let idp_keys = provider_realm(tx.as_ref(), &tenant, &main_ring, assertions).await;
+    consumer_realm(tx.as_ref(), &main, &idp_keys, assertions).await;
     tx.commit().await.unwrap();
     let config = ServerConfig {
         brokering: Some(BrokeringConfig {
@@ -116,11 +130,12 @@ async fn server() -> Router {
 }
 
 /// Stores the realm `idp` with jane and its service provider `main`, whose requests the key of
-/// `main_keys` signs; returns the keys of `idp`.
+/// `main_keys` signs and which gets `assertions`; returns the keys of `idp`.
 async fn provider_realm(
     tx: &dyn TenantTransaction,
     tenant: &Tenant,
     main_keys: &KeyRing,
+    assertions: Assertions,
 ) -> KeyRing {
     let now = Utc::now();
     let idp_id = RealmId::generate();
@@ -148,6 +163,19 @@ async fn provider_realm(
             logout: SamlEndpoints {
                 post: None,
                 redirect: Some(Url::parse(&[ORIGIN, &endpoint()].concat()).unwrap()),
+            },
+            encryption: match assertions {
+                Assertions::Plain => AssertionEncryption::Disabled,
+                Assertions::Encrypted => AssertionEncryption::Enabled {
+                    certificate: X509Certificate::new(
+                        main_keys
+                            .encrypted_for()
+                            .and_then(DecryptionKey::certificate)
+                            .unwrap()
+                            .to_base64(),
+                    ),
+                    method: AssertionCipher::Aes256Gcm,
+                },
             },
             ..SamlSettings::new(Url::parse(&[ORIGIN, &endpoint()].concat()).unwrap())
         }),
@@ -193,7 +221,12 @@ async fn provider_realm(
 
 /// Stores the client `spa` of `main` and its provider `upstream`, signing with the key of
 /// `idp_keys`, with mappers of its attributes to the profile.
-async fn consumer_realm(tx: &dyn TenantTransaction, main: &Realm, idp_keys: &KeyRing) {
+async fn consumer_realm(
+    tx: &dyn TenantTransaction,
+    main: &Realm,
+    idp_keys: &KeyRing,
+    assertions: Assertions,
+) {
     let client = main.defaults.client_scopes.iter().fold(
         Client::new(ClientId::generate(), main.context(), "spa".parse().unwrap()).with_oidc(
             OidcSettings {
@@ -218,7 +251,7 @@ async fn consumer_realm(tx: &dyn TenantTransaction, main: &Realm, idp_keys: &Key
         certificates: vec![certificate(idp_keys)],
         signatures: ProviderSignatures::default(),
         requests: SignedRequests::Signed { algorithm: None },
-        encrypted_assertions: false,
+        encrypted_assertions: assertions == Assertions::Encrypted,
         name_id: None,
         principal: SamlPrincipal::NameId,
         force_authn: false,
@@ -655,4 +688,30 @@ async fn the_realm_describes_itself_to_its_providers() {
     )
     .await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn encrypted_assertions_sign_users_in() {
+    let app = server_sending(Assertions::Encrypted).await;
+    let answered = answered(&app).await;
+    let (_, response) = &answered.response[0];
+    let xml = String::from_utf8(kc_crypto::from_base64(response).unwrap()).unwrap();
+    assert!(xml.contains("EncryptedAssertion"), "{xml}");
+    assert!(!xml.contains("<saml:Assertion"), "{xml}");
+    let done = post(&app, &endpoint(), &answered.response, &answered.main).await;
+    assert_eq!(done.status, StatusCode::FOUND, "{}", done.body);
+    assert!(done.location.unwrap().as_str().starts_with(REDIRECT_URI));
+
+    let described = get(
+        &app,
+        &Url::parse(&[ORIGIN, &endpoint(), DESCRIPTOR].concat()).unwrap(),
+        &[],
+    )
+    .await;
+    let metadata = parse(described.body.as_bytes(), &Limits::default()).unwrap();
+    let provider = ServiceProvider::from_metadata(&metadata).unwrap();
+    assert!(matches!(
+        provider.settings.encryption,
+        AssertionEncryption::Enabled { .. }
+    ));
 }

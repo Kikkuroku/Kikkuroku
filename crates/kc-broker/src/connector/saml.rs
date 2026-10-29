@@ -75,9 +75,9 @@ fn going(outgoing: Outgoing) -> AuthorizationResponse {
 impl IdentityProviderConnector for SamlConnector {
     async fn login_request(&self, start: &LoginStart<'_>) -> BrokerResult<AuthorizationResponse> {
         let config = config(start.provider)?;
-        if config.encrypted_assertions {
+        if config.encrypted_assertions && start.realm.keys.decryption().is_empty() {
             return Err(BrokerError::misconfigured(format!(
-                "{} encrypts its assertions, which the realm cannot decrypt yet",
+                "{} encrypts its assertions, and the realm has no encryption key",
                 start.provider.alias
             )));
         }
@@ -151,6 +151,8 @@ impl IdentityProviderConnector for SamlConnector {
             signatures: config.signatures,
             now: callback.realm.now,
             clock_skew: TimeDelta::from_std(config.clock_skew).unwrap_or_default(),
+            decryption: callback.realm.keys.decryption(),
+            encrypted: config.encrypted_assertions,
         };
         let user = expected
             .asserted(&received)
@@ -164,8 +166,8 @@ impl IdentityProviderConnector for SamlConnector {
 
 impl SamlConnector {
     /// The metadata of the realm with `issuer` and `keys` as the service provider of the SAML
-    /// `provider`: its broker endpoint, its keys, and the requests and assertions the provider's
-    /// configuration says.
+    /// `provider`: its broker endpoint, its signing keys, its encryption key when the provider
+    /// encrypts assertions, and the requests and assertions the provider's configuration says.
     pub fn descriptor(
         provider: &IdentityProvider,
         issuer: &str,
@@ -180,6 +182,7 @@ impl SamlConnector {
             signs_requests: matches!(config.requests, SignedRequests::Signed { .. }),
             wants_signed_assertions: config.signatures != ProviderSignatures::ResponseOrAssertion,
             name_id: config.name_id,
+            encryption: keys.encrypted_for().filter(|_| config.encrypted_assertions),
         }
         .descriptor())
     }

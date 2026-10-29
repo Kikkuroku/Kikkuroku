@@ -1,15 +1,16 @@
 use chrono::{DateTime, TimeDelta, Utc};
-use kc_crypto::SigningKey;
 use kc_crypto::x509::Certificate;
+use kc_crypto::{DecryptionKey, SigningKey, generate_key};
 use kc_model::{
-    AssertionEncryption, AttributeNameFormat, AttributeValues, NameIdFormat, ProviderSignatures,
-    SamlAttribute, SamlBinding, SignedParts,
+    AssertionCipher, AssertionEncryption, AttributeNameFormat, AttributeValues,
+    EncryptionAlgorithm, NameIdFormat, ProviderSignatures, RealmId, RealmKeyId, SamlAttribute,
+    SamlBinding, SignedParts, TenantContext, TenantId, X509Certificate,
 };
 use kc_saml::{
     Assertion, Authentication, AuthnRequest, ExpectedResponse, MappedAttribute, NameId, Outgoing,
     Protection, Received, Response, SamlErrorKind, SignOnRequest, Status, StatusCode, StatusDetail,
 };
-use kc_xmlsec::Limits;
+use kc_xmlsec::{Limits, serialize};
 use url::Url;
 
 use crate::common::{certificate, signing_key};
@@ -18,6 +19,10 @@ const IDP: &str = "https://idp.example/saml";
 const REALM: &str = "https://auth.example/realms/main";
 const ACS: &str = "https://auth.example/realms/main/broker/saml/endpoint";
 const SSO: &str = "https://idp.example/sso";
+/// The end of the last cipher value, the encrypted assertion's, and how far before it a
+/// character of the ciphertext is changed.
+const CIPHER_VALUE_CLOSE: &str = "</xenc:CipherValue>";
+const CORRUPTED_FROM_END: usize = 8;
 const REQUEST_ID: &str = "ID_request";
 
 pub(crate) fn issued_at() -> DateTime<Utc> {
@@ -41,6 +46,18 @@ pub(crate) fn idp() -> Idp {
 pub(crate) fn answered(
     idp: &Idp,
     signed: SignedParts,
+    status: &Status,
+    change: impl Fn(&str) -> String,
+) -> Received {
+    answered_with(idp, signed, &AssertionEncryption::Disabled, status, change)
+}
+
+/// The provider's response to the realm's request, signed as `signed` says, its assertion
+/// encrypted as `encryption` says.
+fn answered_with(
+    idp: &Idp,
+    signed: SignedParts,
+    encryption: &AssertionEncryption,
     status: &Status,
     change: impl Fn(&str) -> String,
 ) -> Received {
@@ -84,7 +101,7 @@ pub(crate) fn answered(
     let protection = Protection {
         signed,
         key: &idp.key,
-        encryption: &AssertionEncryption::Disabled,
+        encryption,
     };
     let Outgoing::Post { fields, .. } = response
         .send(
@@ -117,6 +134,8 @@ pub(crate) fn expected(
         signatures,
         now,
         clock_skew: TimeDelta::seconds(30),
+        decryption: &[],
+        encrypted: false,
     }
 }
 
@@ -279,7 +298,7 @@ fn responses_for_others_or_out_of_time_are_refused() {
             "<saml:EncryptedAssertion xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\"><x/></saml:EncryptedAssertion><saml:Assertion ",
         )
     });
-    assert_eq!(check(&encrypted, now), Err(SamlErrorKind::Unsupported));
+    assert_eq!(check(&encrypted, now), Err(SamlErrorKind::Malformed));
 }
 
 #[test]
@@ -321,4 +340,79 @@ fn sign_on_requests_ask_for_posted_responses() {
         Some("urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress")
     );
     assert!(read.force_authn && !read.is_passive);
+}
+
+#[test]
+fn encrypted_assertions_are_decrypted_with_the_realms_keys() {
+    let idp = idp();
+    let now = issued_at() + TimeDelta::minutes(1);
+    let realm_key = |_| {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        let stored = generate_key(
+            RealmKeyId::generate(),
+            realm,
+            EncryptionAlgorithm::RsaOaep,
+            Utc::now(),
+        )
+        .unwrap();
+        DecryptionKey::load(&stored).unwrap()
+    };
+    let [ours, theirs] = [0, 1].map(realm_key);
+    let encryption = AssertionEncryption::Enabled {
+        certificate: X509Certificate::new(kc_crypto::base64(ours.certificate().unwrap().der())),
+        method: AssertionCipher::Aes256Gcm,
+    };
+    let check = |received: &Received, decryption: &[DecryptionKey], encrypted| {
+        ExpectedResponse {
+            decryption,
+            encrypted,
+            ..expected(&idp, ProviderSignatures::ResponseOrAssertion, now)
+        }
+        .asserted(received)
+        .map(|user| user.name_id.map(|name| name.value))
+        .map_err(|err| err.kind())
+    };
+    for signed in [SignedParts::Assertions, SignedParts::Response] {
+        let received = answered_with(&idp, signed, &encryption, &Status::Success, str::to_owned);
+        assert!(serialize(received.document().root()).contains("EncryptedAssertion"));
+        let decryption = std::slice::from_ref(&ours);
+        assert_eq!(
+            check(&received, decryption, true),
+            Ok(Some("pairwise-1".to_owned())),
+            "{signed:?}"
+        );
+        assert_eq!(
+            check(&received, decryption, false),
+            Ok(Some("pairwise-1".to_owned()))
+        );
+        assert_eq!(
+            check(&received, std::slice::from_ref(&theirs), true),
+            Err(SamlErrorKind::Malformed)
+        );
+    }
+    let plain = answered(
+        &idp,
+        SignedParts::Assertions,
+        &Status::Success,
+        str::to_owned,
+    );
+    assert_eq!(
+        check(&plain, std::slice::from_ref(&ours), true),
+        Err(SamlErrorKind::Malformed)
+    );
+    let corrupted = answered_with(
+        &idp,
+        SignedParts::Assertions,
+        &encryption,
+        &Status::Success,
+        |xml| {
+            let at = xml.rfind(CIPHER_VALUE_CLOSE).unwrap() - CORRUPTED_FROM_END;
+            let flipped = if &xml[at..=at] == "A" { "B" } else { "A" };
+            [&xml[..at], flipped, &xml[at + 1..]].concat()
+        },
+    );
+    assert_eq!(
+        check(&corrupted, std::slice::from_ref(&ours), false),
+        Err(SamlErrorKind::Malformed)
+    );
 }
