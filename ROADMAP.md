@@ -695,7 +695,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 
 **Tests / docs**
 - [ ] OpenID conformance: FAPI 2.0 Security Profile, Message Signing, DCR plans in CI
-- [ ] `docs/migration/m17-registration-policies.md`
+- [x] `docs/migration/m17-registration-policies.md`
 
 ### M18 — Additional grants
 
@@ -723,7 +723,7 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       client
 - [x] Introspection enrichment for lightweight tokens (moved from M6 deferred)
       *(every access token's response is rebuilt from mappers targeting introspection)*
-- [ ] Tests and `docs/migration/m18-grants.md`
+- [x] Tests and `docs/migration/m18-grants.md`
 - [x] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonated_by`, a
       new impersonation revokes the previous one, targeting oneself stops it, unknown and
       forbidden targets answer alike
