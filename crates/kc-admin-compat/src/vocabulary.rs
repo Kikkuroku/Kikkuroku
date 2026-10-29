@@ -183,6 +183,9 @@ pub(crate) mod client {
     pub(crate) const AUTHORIZATION_RESPONSE_ALGORITHM: &str = "authorizationResponseAlgorithm";
     pub(crate) const REQUIRED: &str = "required";
     pub(crate) const SIGNING_ALGORITHM: &str = "signingAlgorithm";
+    pub(crate) const CIBA: &str = "ciba";
+    pub(crate) const DELIVERY_MODE: &str = "deliveryMode";
+    pub(crate) const NOTIFICATION_ENDPOINT: &str = "notificationEndpoint";
     pub(crate) const POST_LOGOUT_REDIRECTS: &str = "postLogoutRedirects";
     pub(crate) const POST_LOGOUT_REDIRECT_URIS: &str = "postLogoutRedirectUris";
     pub(crate) const ALSO_REDIRECT_URIS: &str = "also_redirect_uris";
@@ -222,6 +225,11 @@ pub(crate) mod attribute {
     pub(crate) const ACCESS_TOKEN_LIFESPAN: &str = "access.token.lifespan";
     pub(crate) const DEVICE_GRANT: &str = "oauth2.device.authorization.grant.enabled";
     pub(crate) const TOKEN_EXCHANGE: &str = "standard.token.exchange.enabled";
+    pub(crate) const CIBA_GRANT: &str = "oidc.ciba.grant.enabled";
+    /// `poll` or `ping`, as natively.
+    pub(crate) const CIBA_DELIVERY_MODE: &str = "ciba.backchannel.token.delivery.mode";
+    pub(crate) const CIBA_NOTIFICATION_ENDPOINT: &str =
+        "ciba.backchannel.client.notification.endpoint";
     /// Whether token exchange issues refresh tokens: `NO` or `SAME_SESSION`.
     pub(crate) const EXCHANGED_REFRESH_TOKENS: &str =
         "standard.token.exchange.enableRefreshRequestedTokenType";

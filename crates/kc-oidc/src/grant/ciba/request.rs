@@ -3,6 +3,7 @@ use std::time::Duration;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use serde::Serialize;
 
+use super::ping::NotificationToken;
 use crate::error::{OAuthResult, Reason};
 use crate::params::Params;
 use crate::scope::ScopeRequest;
@@ -17,17 +18,15 @@ pub(super) struct BackchannelRequest {
     pub(super) requested_expiry: Option<Duration>,
     /// Space-delimited, as requested.
     pub(super) acr_values: Option<String>,
+    pub(super) notification_token: Option<NotificationToken>,
 }
 
 impl BackchannelRequest {
-    /// Refuses user codes, client notification tokens and hints other than `login_hint`; the
-    /// scope has to contain `openid`.
+    /// Refuses user codes and hints other than `login_hint`; the scope has to contain
+    /// `openid`.
     pub(super) fn parse(params: &Params) -> OAuthResult<Self> {
         if params.get(param::USER_CODE).is_some() {
             return Err(Reason::UserCodeUnsupported.into());
-        }
-        if params.get(param::CLIENT_NOTIFICATION_TOKEN).is_some() {
-            return Err(Reason::PingModeUnsupported.into());
         }
         if [param::ID_TOKEN_HINT, param::LOGIN_HINT_TOKEN]
             .into_iter()
@@ -60,6 +59,10 @@ impl BackchannelRequest {
                         .join(SPACE_DELIMITED)
                 })
                 .filter(|values| !values.is_empty()),
+            notification_token: params
+                .get(param::CLIENT_NOTIFICATION_TOKEN)
+                .map(NotificationToken::parse)
+                .transpose()?,
         })
     }
 }
@@ -165,10 +168,6 @@ mod tests {
             (param::USER_CODE, Reason::UserCodeUnsupported),
             (param::ID_TOKEN_HINT, Reason::UnsupportedUserHint),
             (param::LOGIN_HINT_TOKEN, Reason::UnsupportedUserHint),
-            (
-                param::CLIENT_NOTIFICATION_TOKEN,
-                Reason::PingModeUnsupported,
-            ),
             (param::REQUESTED_EXPIRY, Reason::InvalidRequestedExpiry),
         ] {
             assert_eq!(

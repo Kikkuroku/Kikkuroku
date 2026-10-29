@@ -12,7 +12,9 @@ use kc_login::LoginService;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
-use kc_oidc::grant::ciba::{AuthenticationChannel, NoAuthenticationChannel};
+use kc_oidc::grant::ciba::{
+    AuthenticationChannel, ClientNotifier, NoAuthenticationChannel, NoClientNotifier,
+};
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::registration::HostResolver;
 use kc_oidc::{KeySource, MapperRegistry};
@@ -68,6 +70,9 @@ pub struct OidcServices {
     pub backchannel: Arc<dyn BackchannelNotifier>,
     /// Tells users' authentication devices about backchannel authentication requests.
     pub channel: Arc<dyn AuthenticationChannel>,
+    /// Tells clients in the ping mode that their backchannel authentication requests were
+    /// decided.
+    pub client_notifier: Arc<dyn ClientNotifier>,
     /// Renders the e-mails logins send.
     pub emails: Arc<dyn EmailRenderer>,
     /// Sends them through each realm's mail settings.
@@ -95,6 +100,7 @@ impl Default for OidcServices {
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
             backchannel: Arc::new(NoBackchannel),
             channel: Arc::new(NoAuthenticationChannel),
+            client_notifier: Arc::new(NoClientNotifier),
             emails: Arc::new(
                 EmailTemplates::built_in().expect("the built-in e-mail templates are valid"),
             ),
@@ -163,6 +169,9 @@ impl OidcServices {
         Ok(Self {
             mappers: extensions.protocol_mappers(defaults.mappers.clone()),
             jwks,
+            client_notifier: backchannel
+                .clone()
+                .map_or(defaults.client_notifier.clone(), |http| Arc::new(http)),
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
             channel: channel.map_or(defaults.channel.clone(), |http| Arc::new(http)),
             login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),

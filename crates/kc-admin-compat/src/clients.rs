@@ -228,6 +228,22 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
             Some(granted(grants, GrantType::TokenExchange).to_string()),
         ),
         (
+            attribute::CIBA_GRANT,
+            Some(granted(grants, GrantType::Ciba).to_string()),
+        ),
+        (
+            attribute::CIBA_DELIVERY_MODE,
+            oidc[client::CIBA][client::DELIVERY_MODE]
+                .as_str()
+                .map(str::to_owned),
+        ),
+        (
+            attribute::CIBA_NOTIFICATION_ENDPOINT,
+            oidc[client::CIBA][client::NOTIFICATION_ENDPOINT]
+                .as_str()
+                .map(str::to_owned),
+        ),
+        (
             attribute::POST_LOGOUT_REDIRECT_URIS,
             Some(post_logout_attribute(oidc)),
         ),
@@ -376,6 +392,7 @@ impl KcClient {
             .attribute(attribute::DPOP_BOUND_ACCESS_TOKENS)
             .map(|value| Value::Bool(value == attribute::TRUE));
         let request_objects = self.request_objects_onto(&oidc[client::REQUEST_OBJECTS]);
+        let ciba = self.ciba_onto(&oidc[client::CIBA]);
         let response_algorithm = self
             .attribute(attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG)
             .map(Value::from);
@@ -386,6 +403,7 @@ impl KcClient {
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (client::REQUIRE_DPOP, require_dpop),
                 (client::REQUEST_OBJECTS, request_objects),
+                (client::CIBA, ciba),
                 (client::AUTHORIZATION_RESPONSE_ALGORITHM, response_algorithm),
                 (
                     client::REDIRECT_URIS,
@@ -431,6 +449,29 @@ impl KcClient {
         })
     }
 
+    /// The native CIBA settings `current` with what this representation's attributes say, when
+    /// they say anything; an empty value clears the setting.
+    fn ciba_onto(&self, current: &Value) -> Option<Value> {
+        let setting = |name| {
+            self.attribute(name).map(|value| {
+                Some(value)
+                    .filter(|value| !value.is_empty())
+                    .map_or(Value::Null, Value::from)
+            })
+        };
+        let mode = setting(attribute::CIBA_DELIVERY_MODE);
+        let endpoint = setting(attribute::CIBA_NOTIFICATION_ENDPOINT);
+        (mode.is_some() || endpoint.is_some()).then(|| {
+            with_members(
+                current.clone(),
+                [
+                    (client::DELIVERY_MODE, mode),
+                    (client::NOTIFICATION_ENDPOINT, endpoint),
+                ],
+            )
+        })
+    }
+
     /// `grants` with the grant types this representation turns on or off.
     fn grants_onto(&self, grants: Vec<String>) -> Vec<String> {
         let flag = |name: &str| self.attribute(name).map(|value| value == attribute::TRUE);
@@ -448,6 +489,7 @@ impl KcClient {
                 &[GrantType::TokenExchange][..],
                 flag(attribute::TOKEN_EXCHANGE),
             ),
+            (&[GrantType::Ciba][..], flag(attribute::CIBA_GRANT)),
         ]
         .into_iter()
         .fold(grants, |grants, (kinds, enabled)| {

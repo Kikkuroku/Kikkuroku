@@ -8,6 +8,7 @@ use kc_storage::TenantTransaction;
 use serde::Serialize;
 
 use super::channel::{ChannelRequest, Consent};
+use super::ping::Ping;
 use super::record::{
     AuthenticationStatus, PendingAuthentication, callback_entry, callback_key, request_key,
 };
@@ -67,8 +68,10 @@ impl StartedAuthentication {
 /// Stores a backchannel authentication request (CIBA section 7.1) of `client` for the enabled
 /// user its `login_hint` names by username or, where the realm allows logging in with it,
 /// e-mail. The request expires after the realm's CIBA `expires_in`, or after the shorter
-/// `requested_expiry`. The client must be confidential and have the CIBA grant, and the realm
-/// must deliver tokens in the poll mode. The authentication device answers at `callback_uri`.
+/// `requested_expiry`. The client must be confidential and have the CIBA grant. In the ping
+/// mode (the client's, else the realm's) the client sends a `client_notification_token` and
+/// has a notification endpoint; in the poll mode it sends none. The authentication device
+/// answers at `callback_uri`.
 pub async fn start_authentication(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -87,10 +90,21 @@ pub async fn start_authentication(
         return Err(Reason::PublicClientBackchannel.into());
     }
     let policy = &realm.oauth.ciba;
-    if policy.delivery_mode != CibaDeliveryMode::Poll {
-        return Err(Reason::PingModeUnsupported.into());
-    }
     let request = BackchannelRequest::parse(params)?;
+    let ciba = client.oidc().map(|settings| &settings.ciba);
+    let mode = ciba
+        .and_then(|ciba| ciba.delivery_mode)
+        .unwrap_or(policy.delivery_mode);
+    let notification = match (mode, request.notification_token) {
+        (CibaDeliveryMode::Poll, None) => None,
+        (CibaDeliveryMode::Poll, Some(_)) => return Err(Reason::NotificationTokenInPollMode.into()),
+        (CibaDeliveryMode::Ping, None) => return Err(Reason::NotificationTokenRequired.into()),
+        (CibaDeliveryMode::Ping, Some(token)) => Some((
+            ciba.and_then(|ciba| ciba.notification_endpoint.clone())
+                .ok_or(Reason::NotificationEndpointMissing)?,
+            token,
+        )),
+    };
     let context = realm.context();
     let scopes = GrantedScopes::grant(
         client,
@@ -116,6 +130,11 @@ pub async fn start_authentication(
         scope: request.scope,
         status: AuthenticationStatus::Pending,
         polled_at: None,
+        ping: notification.map(|(endpoint, token)| Ping {
+            endpoint,
+            token,
+            auth_req_id: auth_req_id.expose().to_owned(),
+        }),
     };
     let fresh = tx
         .single_use()

@@ -56,8 +56,8 @@ pub use client::{
     PostLogoutRedirects, StoredSecret, WebOrigins,
 };
 pub use client::{
-    ClientRegistration, ExchangedRefreshTokens, ImpersonationExchange, RegistrationAccessToken,
-    RegistrationAuth, RequestObjectRequirement, RequestObjects,
+    ClientCiba, ClientRegistration, ExchangedRefreshTokens, ImpersonationExchange,
+    RegistrationAccessToken, RegistrationAuth, RequestObjectRequirement, RequestObjects,
 };
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};

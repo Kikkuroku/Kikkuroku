@@ -45,9 +45,9 @@ pub use self::authentication::{
 pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggregate_members};
 pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation, AppliedClient,
-    BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientRepresentation,
-    ClientResponse, ClientSecretResponse, OidcRepresentation, PostLogoutRedirectsRepresentation,
-    RequestObjectsRepresentation, ScopeBindingRepresentation,
+    BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientCibaRepresentation,
+    ClientRepresentation, ClientResponse, ClientSecretResponse, OidcRepresentation,
+    PostLogoutRedirectsRepresentation, RequestObjectsRepresentation, ScopeBindingRepresentation,
 };
 pub use self::client_scope::{
     ClientScopeRepresentation, ConsentRepresentation, ScopeParameterRepresentation,

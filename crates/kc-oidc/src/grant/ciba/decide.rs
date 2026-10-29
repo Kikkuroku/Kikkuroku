@@ -6,6 +6,7 @@ use kc_model::{
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
 
+use super::ping::Ping;
 use super::record::{AuthenticationStatus, PendingAuthentication, callback_key};
 use crate::error::{OAuthResult, Reason};
 use crate::scope::{GrantedScopes, ScopeRequest};
@@ -35,6 +36,8 @@ pub struct Decision {
     pub client_id: ClientIdentifier,
     pub user_id: UserId,
     pub verdict: Verdict,
+    /// To send once the decision is committed, for a client in the ping mode.
+    pub ping: Option<Ping>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -111,6 +114,7 @@ pub async fn decide_authentication(
         Verdict::Unauthorized | Verdict::Cancelled => AuthenticationStatus::Denied,
     };
     let user_id = record.user_id;
+    let ping = record.ping.clone();
     let decided = PendingAuthentication { status, ..record };
     tx.single_use()
         .put_if_absent(decided.entry(context, key, entry.expires_at)?, now)
@@ -119,6 +123,7 @@ pub async fn decide_authentication(
         client_id: client.client_id,
         user_id,
         verdict,
+        ping,
     })
 }
 

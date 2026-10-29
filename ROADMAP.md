@@ -706,7 +706,9 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       approval callback; `CibaPolicy`
       *(`login_hint` only; no signed authentication requests; HTTP channel with an opaque
       single-use callback token)*
-- [ ] CIBA ping mode
+- [x] CIBA ping mode: per-client delivery mode and notification endpoint, `ClientNotifier`
+      port, pings after the decision over the back-channel HTTP notifier
+      *(pings retried with backoff; the endpoint is required up front)*
 - [ ] Token exchange (RFC 8693, moved from M6): access token → token for another audience,
       scope narrowing, optional refresh token, per-client allowed audiences, `act` delegation
       *(internal exchange, audiences kept to the available ones, scope narrowing, refresh and ID

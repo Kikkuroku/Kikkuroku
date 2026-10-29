@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_crypto::{JwkSet, hash_secret};
+use kc_model::realm::CibaDeliveryMode;
 use kc_model::validation::{Refused, Validated, validated};
 use kc_model::{
     AccessTokenFormat, AccessTokenProfile, AcrLevels, AcrValue, AuthenticationFlowId,
@@ -10,7 +11,7 @@ use kc_model::{
     WebOrigins,
 };
 use kc_model::{
-    ExchangedRefreshTokens, ImpersonationExchange, Invalid, RequestObjectRequirement,
+    ClientCiba, ExchangedRefreshTokens, ImpersonationExchange, Invalid, RequestObjectRequirement,
     RequestObjects,
 };
 use schemars::JsonSchema;
@@ -153,6 +154,9 @@ pub struct OidcRepresentation {
     /// Signed request objects (RFC 9101), verified with the client's `private_key_jwt` keys.
     #[serde(default)]
     pub request_objects: RequestObjectsRepresentation,
+    /// Backchannel authentication (CIBA).
+    #[serde(default)]
+    pub ciba: ClientCibaRepresentation,
     /// Signs JWT-secured authorization responses (JARM); `None`: the realm's algorithm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization_response_algorithm: Option<SigningAlgorithm>,
@@ -166,6 +170,35 @@ pub struct RequestObjectsRepresentation {
     /// The only algorithm they may be signed with; `None`: any asymmetric one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signing_algorithm: Option<SigningAlgorithm>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct ClientCibaRepresentation {
+    /// `None`: the realm's mode.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_mode: Option<CibaDeliveryMode>,
+    /// Where the ping mode tells the client that a request was decided.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notification_endpoint: Option<Url>,
+}
+
+impl From<&ClientCiba> for ClientCibaRepresentation {
+    fn from(ciba: &ClientCiba) -> Self {
+        Self {
+            delivery_mode: ciba.delivery_mode,
+            notification_endpoint: ciba.notification_endpoint.clone(),
+        }
+    }
+}
+
+impl From<ClientCibaRepresentation> for ClientCiba {
+    fn from(ciba: ClientCibaRepresentation) -> Self {
+        Self {
+            delivery_mode: ciba.delivery_mode,
+            notification_endpoint: ciba.notification_endpoint,
+        }
+    }
 }
 
 impl From<RequestObjects> for RequestObjectsRepresentation {
@@ -403,6 +436,7 @@ impl From<&OidcSettings> for OidcRepresentation {
                 }
             },
             request_objects: oidc.request_objects.into(),
+            ciba: (&oidc.ciba).into(),
             authorization_response_algorithm: oidc.authorization_response_algorithm.map(Into::into),
         }
     }
@@ -479,6 +513,7 @@ impl OidcRepresentation {
                 }
             },
             request_objects: self.request_objects.into(),
+            ciba: self.ciba.into(),
             authorization_response_algorithm: self.authorization_response_algorithm.map(Into::into),
         };
         validated(settings, errors)
