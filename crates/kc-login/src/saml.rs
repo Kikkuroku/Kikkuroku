@@ -16,8 +16,8 @@ use kc_oidc::organization::OrganizationSelection;
 use kc_oidc::{Issuer, MapperRegistry, Reason};
 use kc_saml::vocabulary::{ID_PREFIX, UNSPECIFIED_CONTEXT, note};
 use kc_saml::{
-    Assertion, Authentication, AuthnRequest, LogoutNotice, LogoutRequest, NameId, Outgoing,
-    Protection, Received, Response, SamlError, Status, StatusCode, StatusDetail, Subject,
+    AssertedName, Assertion, Authentication, AuthnRequest, LogoutNotice, LogoutRequest, NameId,
+    Outgoing, Protection, Received, Response, SamlError, Status, StatusCode, StatusDetail, Subject,
     mapped_attributes, unsolicited,
 };
 use kc_storage::{ClientQuery, Page};
@@ -288,10 +288,10 @@ pub fn logout_urls(issuer: &Issuer<'_>, realm: &Realm, logged_out: &LoggedOut) -
                 issuer: issuer.url,
                 destination,
                 issued_at: issuer.now,
-                name_id: &name_id,
-                session_index: &participant.session.to_string(),
+                name_id: &AssertedName::from(&name_id),
+                session_index: Some(&participant.session.to_string()),
             };
-            match notice.send(key, SamlBinding::HttpRedirect) {
+            match notice.send(Some(key), SamlBinding::HttpRedirect, None) {
                 Ok(Outgoing::Redirect { location }) => Some(location),
                 Ok(Outgoing::Post { .. }) => None,
                 Err(err) => {

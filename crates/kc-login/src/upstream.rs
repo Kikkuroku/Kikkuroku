@@ -9,10 +9,12 @@ use kc_model::{
     Alias, EventId, EventKind, IdentityProvider, KeyAlgorithm, LoginEvent, RealmContext,
     UserSession,
 };
+use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
 use kc_oidc::logout::{LoggedOut, log_out_session};
 use kc_oidc::vocabulary::param;
 use kc_oidc::{Issuer, OAuthResult, Params, Reason, TokenClaims, sign, verify};
+use kc_saml::vocabulary::parameter;
 use kc_storage::{Page, SessionQuery, TenantTransaction};
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -51,25 +53,25 @@ pub enum BackchannelLogout {
 }
 
 impl LoginService {
-    /// Where the browser logs out at the provider the ended session came from before it goes
+    /// How the browser logs out at the provider the ended session came from before it goes
     /// on to `next`; `None` when the provider is not to be told, or cannot be reached.
-    pub(crate) async fn upstream_logout_url(
+    pub(crate) async fn upstream_logout(
         &self,
         browser: Browser<'_>,
         logged_out: &LoggedOut,
         next: Option<&Url>,
-    ) -> LoginResult<Option<Url>> {
-        let Some(session) = logged_out
+    ) -> LoginResult<Option<AuthorizationResponse>> {
+        let Some((session, broker)) = logged_out
             .sessions
             .iter()
-            .find_map(|session| session.broker.as_ref())
+            .find_map(|session| Some((session, session.broker.as_ref()?)))
         else {
             return Ok(None);
         };
         let Some(provider) = enabled_provider(
             browser.tx,
             browser.realm.context(),
-            &session.identity_provider,
+            &broker.identity_provider,
         )
         .await?
         else {
@@ -83,10 +85,10 @@ impl LoginService {
         };
         match self
             .broker
-            .logout_url(context, &provider, session, &state)
+            .logout_request(context, &provider, session, &state)
             .await
         {
-            Ok(url) => Ok(url),
+            Ok(request) => Ok(request),
             Err(err) if err.is_infrastructure() => Err(err.into()),
             Err(err) => {
                 tracing::warn!(kind = ?err.kind(), error = %err, "logging out at the provider failed");
@@ -96,7 +98,8 @@ impl LoginService {
     }
 
     /// Goes on with a logout the provider `alias` sends the browser back from
-    /// (`…/broker/{alias}/logout-response`): to where the logout's `state` says.
+    /// (`…/broker/{alias}/logout-response`, or a SAML `LogoutResponse` to the broker endpoint):
+    /// to where the logout's `state`, or `RelayState`, says.
     pub fn broker_logged_out(
         &self,
         browser: Browser<'_>,
@@ -105,6 +108,7 @@ impl LoginService {
     ) -> Logout {
         let returned = params
             .get(param::STATE)
+            .or_else(|| params.get(parameter::RELAY_STATE))
             .and_then(|state| verify::<BrokerLogoutState>(state, browser.issuer.keys).ok())
             .filter(|state| {
                 state.iss == browser.issuer.url

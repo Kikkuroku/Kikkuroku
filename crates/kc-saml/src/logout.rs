@@ -2,12 +2,13 @@ use kc_crypto::SigningKey;
 use kc_model::{SamlBinding, SamlSettings, Timestamp};
 use url::Url;
 
+use crate::asserted::AssertedName;
 use crate::binding::{MessageKind, Received};
 use crate::element::{child, children};
 use crate::error::{SamlError, SamlResult};
 use crate::outgoing::{Outgoing, send};
 use crate::request::{header, instant, trusted};
-use crate::response::{NameId, assertion_element, instant as written, protocol};
+use crate::response::{assertion_element, instant as written, protocol};
 use crate::vocabulary::{
     ASSERTION_NAMESPACE, PROTOCOL_NAMESPACE, USER_LOGOUT, VERSION, saml, samlp,
 };
@@ -78,7 +79,8 @@ impl LogoutRequest {
     }
 }
 
-/// A logout request the realm sends a provider for a session that ended (SAML Core 3.7.1).
+/// A logout request the realm sends a provider, or an identity provider, for a session that
+/// ended (SAML Core 3.7.1).
 #[derive(Debug, Clone, Copy)]
 pub struct LogoutNotice<'a> {
     /// A fresh `xs:ID`.
@@ -88,16 +90,21 @@ pub struct LogoutNotice<'a> {
     /// The provider's logout endpoint.
     pub destination: &'a Url,
     pub issued_at: Timestamp,
-    /// The name the provider knows the user by.
-    pub name_id: &'a NameId,
-    /// The ended session, as assertions name it.
-    pub session_index: &'a str,
+    /// The `NameID` of the user in the assertions of the session.
+    pub name_id: &'a AssertedName,
+    /// The ended session, as assertions name it; none for every session of the user.
+    pub session_index: Option<&'a str>,
 }
 
 impl LogoutNotice<'_> {
-    /// The request, for a user who logged out, by `binding`, signed by `key`: enveloped over
-    /// HTTP-POST, in the query over HTTP-Redirect.
-    pub fn send(&self, key: &SigningKey, binding: SamlBinding) -> SamlResult<Outgoing> {
+    /// The request, for a user who logged out, by `binding` with `relay_state`, signed by
+    /// `key` when given: enveloped over HTTP-POST, in the query over HTTP-Redirect.
+    pub fn send(
+        &self,
+        key: Option<&SigningKey>,
+        binding: SamlBinding,
+        relay_state: Option<&str>,
+    ) -> SamlResult<Outgoing> {
         let message = protocol(samlp::LOGOUT_REQUEST)
             .with_attribute(saml::ID, self.id)
             .with_attribute(saml::VERSION, VERSION)
@@ -107,18 +114,26 @@ impl LogoutNotice<'_> {
             .with_child(assertion_element(saml::ISSUER).with_text(self.issuer))
             .with_child(
                 assertion_element(saml::NAME_ID)
-                    .with_attribute(saml::FORMAT, self.name_id.format.uri())
+                    .with_attribute_if(saml::FORMAT, self.name_id.format.as_deref())
+                    .with_attribute_if(saml::NAME_QUALIFIER, self.name_id.name_qualifier.as_deref())
+                    .with_attribute_if(
+                        saml::SP_NAME_QUALIFIER,
+                        self.name_id.sp_name_qualifier.as_deref(),
+                    )
                     .with_text(self.name_id.value.clone()),
             )
-            .with_child(protocol(samlp::SESSION_INDEX).with_text(self.session_index))
+            .with_children(
+                self.session_index
+                    .map(|index| protocol(samlp::SESSION_INDEX).with_text(index)),
+            )
             .build();
         send(
             message,
             MessageKind::Request,
             self.destination,
             binding,
-            None,
-            Some(key),
+            relay_state,
+            key,
         )
     }
 }

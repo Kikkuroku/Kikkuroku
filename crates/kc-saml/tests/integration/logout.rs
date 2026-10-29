@@ -2,7 +2,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use kc_crypto::{VerificationKey, base64};
 use kc_model::{NameIdFormat, RequestSigning, SamlBinding, SamlSettings, X509Certificate};
 use kc_saml::{
-    LogoutNotice, LogoutRequest, NameId, Outgoing, Received, Response, SamlErrorKind, Status,
+    AssertedName, LogoutNotice, LogoutRequest, NameId, Outgoing, Received, Response, SamlErrorKind,
+    Status,
 };
 use kc_xmlsec::Limits;
 use url::Url;
@@ -106,6 +107,54 @@ fn logout_requests_are_checked_like_authentication_requests() {
 }
 
 #[test]
+fn notices_to_identity_providers_give_back_their_name() {
+    let destination = Url::parse(SLO).unwrap();
+    let name_id = AssertedName {
+        format: Some("urn:example:custom".to_owned()),
+        name_qualifier: Some("https://idp.example".to_owned()),
+        sp_name_qualifier: Some(ENDPOINT.to_owned()),
+        value: "jane".to_owned(),
+    };
+    let notes = name_id.notes().collect();
+    assert_eq!(AssertedName::from_notes(&notes), Some(name_id.clone()));
+    let notice = LogoutNotice {
+        id: "ID_notice",
+        issuer: ENDPOINT,
+        destination: &destination,
+        issued_at: Utc::now(),
+        name_id: &name_id,
+        session_index: None,
+    };
+    let Outgoing::Redirect { location } = notice
+        .send(None, SamlBinding::HttpRedirect, Some("state"))
+        .unwrap()
+    else {
+        panic!("a redirect")
+    };
+    let received = Received::from_redirect(location.query().unwrap(), &Limits::default()).unwrap();
+    assert!(!received.is_signed());
+    assert_eq!(received.relay_state(), Some("state"));
+    let request = received.document().root();
+    let sent = request
+        .child_elements()
+        .find(|child| child.name().is(Some(ASSERTION), "NameID"))
+        .unwrap();
+    assert_eq!(
+        ["Format", "NameQualifier", "SPNameQualifier"].map(|name| sent.attribute(None, name)),
+        [
+            Some("urn:example:custom"),
+            Some("https://idp.example"),
+            Some(ENDPOINT)
+        ]
+    );
+    assert_eq!(sent.text(), "jane");
+    assert_eq!(
+        LogoutRequest::read(&received).unwrap().session_indexes,
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn notices_and_responses_are_signed_for_the_provider() {
     let key = signing_key();
     let trusted = certificate(&key);
@@ -119,10 +168,12 @@ fn notices_and_responses_are_signed_for_the_provider() {
         issuer: ENDPOINT,
         destination: &destination,
         issued_at: Utc::now(),
-        name_id: &name_id,
-        session_index: "session-1",
+        name_id: &AssertedName::from(&name_id),
+        session_index: Some("session-1"),
     };
-    let Outgoing::Redirect { location } = notice.send(&key, SamlBinding::HttpRedirect).unwrap()
+    let Outgoing::Redirect { location } = notice
+        .send(Some(&key), SamlBinding::HttpRedirect, None)
+        .unwrap()
     else {
         panic!("a redirect")
     };
@@ -150,7 +201,10 @@ fn notices_and_responses_are_signed_for_the_provider() {
         received.document().root().attribute(None, "Reason"),
         Some("urn:oasis:names:tc:SAML:2.0:logout:user")
     );
-    let Outgoing::Post { fields, .. } = notice.send(&key, SamlBinding::HttpPost).unwrap() else {
+    let Outgoing::Post { fields, .. } = notice
+        .send(Some(&key), SamlBinding::HttpPost, None)
+        .unwrap()
+    else {
         panic!("a form")
     };
     let fields: Vec<(&str, &str)> = fields

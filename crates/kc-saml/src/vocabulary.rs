@@ -121,6 +121,8 @@ pub(crate) mod saml {
     pub(crate) const VERSION: &str = "Version";
     pub(crate) const ISSUE_INSTANT: &str = "IssueInstant";
     pub(crate) const FORMAT: &str = "Format";
+    pub(crate) const NAME_QUALIFIER: &str = "NameQualifier";
+    pub(crate) const SP_NAME_QUALIFIER: &str = "SPNameQualifier";
     pub(crate) const METHOD: &str = "Method";
     pub(crate) const NOT_BEFORE: &str = "NotBefore";
     pub(crate) const NOT_ON_OR_AFTER: &str = "NotOnOrAfter";
@@ -142,6 +144,15 @@ pub mod note {
     pub const NAME_ID: &str = "saml_name_id";
     /// The format of that name, by its URI.
     pub const NAME_ID_FORMAT: &str = "saml_name_id_format";
+}
+
+/// Notes of a user session that came from a SAML identity provider: the `NameID` it gave the
+/// user, which its logout requests carry.
+pub mod broker_note {
+    pub const NAME_ID: &str = "saml_broker_name_id";
+    pub const NAME_ID_FORMAT: &str = "saml_broker_name_id_format";
+    pub const NAME_QUALIFIER: &str = "saml_broker_name_qualifier";
+    pub const SP_NAME_QUALIFIER: &str = "saml_broker_sp_name_qualifier";
 }
 
 /// Starts the IDs of messages and assertions, which are `xs:ID`s.

@@ -109,7 +109,10 @@ impl LoginService {
             user_session_notes: self
                 .broker
                 .session_notes(context(browser), &provider)
-                .await?,
+                .await?
+                .into_iter()
+                .chain(identity.session_notes.clone())
+                .collect(),
             ..session
         };
         let sso = sso_session(

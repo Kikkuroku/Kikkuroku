@@ -270,16 +270,13 @@ impl LoginService {
             .try_collect()
             .await?;
         let next = request.redirect.as_ref().map(PostLogoutRedirect::location);
-        let redirect = match self
-            .upstream_logout_url(browser, &logged_out, next.as_ref())
+        let then = self
+            .upstream_logout(browser, &logged_out, next.as_ref())
             .await?
-        {
-            Some(upstream) => Some(upstream),
-            None => next,
-        };
-        Ok(Logout::going_on(
+            .or_else(|| next.map(AuthorizationResponse::Redirect));
+        Ok(Logout::answered(
             logged_out,
-            redirect,
+            then,
             request.ui_locales,
             events,
         ))

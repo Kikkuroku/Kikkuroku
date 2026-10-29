@@ -242,7 +242,7 @@ impl Fixture {
             .await
             .unwrap();
         let logged_in = match arrival {
-            Arrival::SignedIn(user) => LoggedIn::SignedIn(user),
+            Arrival::SignedIn(user) => LoggedIn::SignedIn(*user),
             Arrival::Refused(refusal) => LoggedIn::Refused(refusal),
             Arrival::FirstLogin(first) => self.first_login(tx.as_ref(), session, &first).await,
         };
