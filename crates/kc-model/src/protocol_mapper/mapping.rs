@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use super::TokenTarget;
 use super::claim::{Claim, ClaimPath};
+use super::saml::SamlAttributeMapping;
 use crate::StringMap;
 use crate::ids::{ClientId, RoleId};
 use crate::names::{AttributeName, ProviderId, RoleName};
@@ -40,6 +42,8 @@ pub enum Mapping {
     HardcodedRole(HardcodedRole),
     RoleRename(RoleRename),
     Custom(CustomMapping),
+    /// An attribute of SAML assertions; only for the `SamlAssertion` target.
+    SamlAttribute(SamlAttributeMapping),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,7 +213,18 @@ impl Mapping {
                 audience: Audience::Custom(_),
             })
             | Self::Organizations(_)
-            | Self::Custom(_) => None,
+            | Self::Custom(_)
+            | Self::SamlAttribute(_) => None,
+        }
+    }
+
+    /// Whether a mapper with this mapping may contribute to `target`: SAML attributes to SAML
+    /// assertions alone, role mappers to every target, claims to the tokens of OpenID Connect.
+    pub fn fits(&self, target: TokenTarget) -> bool {
+        match (self, target) {
+            (Self::SamlAttribute(_), target) => target == TokenTarget::SamlAssertion,
+            (Self::HardcodedRole(_) | Self::RoleRename(_), _) => true,
+            (_, target) => target != TokenTarget::SamlAssertion,
         }
     }
 }

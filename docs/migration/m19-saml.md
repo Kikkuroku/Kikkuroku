@@ -40,6 +40,32 @@
   (`oidc()` is none): the authorization endpoint as unknown clients, the token endpoint as
   clients without the grant type.
 
+## SAML mappers
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `saml-user-property-mapper`, `saml-user-attribute-mapper` | `SamlValue::User { field }` (admin API `user_property`, `user_attribute`) |
+| `saml-role-list-mapper` (`single`) | `SamlValue::Roles`, `AttributeValues::{OneAttribute, AttributePerValue}` |
+| `saml-group-membership-mapper` (`full.path`, `single`) | `SamlValue::Groups { full_path }` |
+| `saml-hardcode-attribute-mapper` | `SamlValue::Hardcoded { value }` |
+| `saml-user-session-note-mapper` | `SamlValue::SessionNote { note }` |
+| `saml-organization-membership-mapper` | `SamlValue::Organizations` (aliases) |
+| `attribute.name`, `friendly.name`, `attribute.nameformat` | `SamlAttribute { name, friendly_name, name_format: AttributeNameFormat::{Basic, Uri, Unspecified} }` |
+| `saml-hardcode-role-mapper`, `saml-role-name-mapper` | the protocol-independent `hardcoded_role` and `role_rename` mappers with the `saml_assertion` target |
+
+- A SAML attribute is `Mapping::SamlAttribute(SamlAttributeMapping { value, attribute })` with
+  the new target `TokenTarget::SamlAssertion`; it lives where claim mappers live (clients and
+  client scopes), so the realm's default client scopes can carry SAML attributes too.
+- **Targets:** SAML attributes target `saml_assertion` alone (the default when `targets` is
+  unset), claims every other target, role mappers any (`Mapping::fits`); the admin API refuses
+  other combinations at `targets`. Keycloak keeps mappers of each protocol apart by the
+  `protocol` member of mappers and client scopes.
+- Claims ignore SAML attributes; the subject loads the groups and organizations SAML attributes
+  read (`MapperRegistry::needs`).
+- Role lists name realm and client roles by their names alone, as Keycloak's role list does.
+- **Not ported:** the JavaScript mapper and the audience mappers (assertions name their
+  service provider as audience).
+
 ## XML security (`kc-xmlsec`)
 
 | Keycloak | keycloak-rs |

@@ -2,7 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use kc_model::{Mapping, ProtocolMapper, ProviderId, RoleId, RoleName, StringMap, TokenTarget};
+use kc_model::{
+    Mapping, ProtocolMapper, ProviderId, RoleId, RoleName, SamlAttributeMapping, SamlValue,
+    StringMap, TokenTarget,
+};
 
 use super::builtin::{
     AcrMapper, AddressMapper, AllowedWebOriginsMapper, AmrMapper, AudienceResolveMapper,
@@ -95,6 +98,7 @@ impl MapperRegistry {
                     .get(&custom.provider)
                     .map(|implementation| implementation.needs(&custom.config))
                     .unwrap_or_default(),
+                Mapping::SamlAttribute(saml) => saml_needs(saml),
                 mapping => claim_mapper(mapping)
                     .map(ClaimMapper::needs)
                     .unwrap_or_default(),
@@ -144,7 +148,22 @@ fn claim_mapper(mapping: &Mapping) -> Option<&dyn ClaimMapper> {
         Mapping::Groups(mapper) => Some(mapper),
         Mapping::Audience(mapper) => Some(mapper),
         Mapping::Organizations(mapper) => Some(mapper),
-        Mapping::HardcodedRole(_) | Mapping::RoleRename(_) | Mapping::Custom(_) => None,
+        Mapping::HardcodedRole(_)
+        | Mapping::RoleRename(_)
+        | Mapping::Custom(_)
+        | Mapping::SamlAttribute(_) => None,
+    }
+}
+
+/// What a SAML attribute reads of the subject that is loaded only on demand.
+fn saml_needs(mapping: &SamlAttributeMapping) -> BTreeSet<SubjectData> {
+    match mapping.value {
+        SamlValue::Groups { .. } => BTreeSet::from([SubjectData::Groups]),
+        SamlValue::Organizations => BTreeSet::from([SubjectData::Organizations]),
+        SamlValue::User { .. }
+        | SamlValue::Roles
+        | SamlValue::Hardcoded { .. }
+        | SamlValue::SessionNote { .. } => BTreeSet::new(),
     }
 }
 
@@ -243,5 +262,49 @@ mod tests {
         );
         assert_eq!(registry.needs([&custom(UNKNOWN)]), BTreeSet::new());
         assert_eq!(registry.needs([&mapper(Mapping::Subject)]), BTreeSet::new());
+    }
+
+    #[test]
+    fn saml_attributes_read_the_subject_but_add_no_claims() {
+        use kc_model::{SamlAttribute, SamlAttributeMapping, SamlValue};
+
+        let registry = MapperRegistry::default();
+        let saml = |value| {
+            ProtocolMapper::new(
+                Mapping::SamlAttribute(SamlAttributeMapping {
+                    value,
+                    attribute: SamlAttribute {
+                        name: GROUPS.to_owned(),
+                        friendly_name: None,
+                        name_format: kc_model::AttributeNameFormat::Basic,
+                        values: kc_model::AttributeValues::OneAttribute,
+                    },
+                }),
+                [TokenTarget::SamlAssertion],
+            )
+        };
+        let groups = saml(SamlValue::Groups { full_path: false });
+        let organizations = saml(SamlValue::Organizations);
+        let roles = saml(SamlValue::Roles);
+        assert_eq!(
+            registry.needs([&groups, &organizations, &roles]),
+            BTreeSet::from([SubjectData::Groups, SubjectData::Organizations])
+        );
+        assert!(
+            Mapping::Groups(GroupsClaim {
+                claim: claim(GROUPS),
+                full_path: false,
+            })
+            .fits(TokenTarget::AccessToken)
+        );
+        assert!(!groups.mapping.fits(TokenTarget::AccessToken));
+        assert!(groups.mapping.fits(TokenTarget::SamlAssertion));
+        assert!(
+            !Mapping::Groups(GroupsClaim {
+                claim: claim(GROUPS),
+                full_path: false,
+            })
+            .fits(TokenTarget::SamlAssertion)
+        );
     }
 }

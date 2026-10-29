@@ -466,7 +466,8 @@ printable characters); Keycloak's mapper ids are gone. `PUT .../protocol-mappers
 creates (201) or replaces (200) it and answers the mapper; a `name` in the body is ignored. The
 body is `{"mapping": {...}, "targets": [...]}`: `mapping` is tagged by `type` and carries typed
 members instead of Keycloak's string `config`, and `targets` (default `id_token`,
-`access_token`, `user_info`, `introspection`) replaces the `*.claim` switches. Claims are
+`access_token`, `user_info`, `introspection`; `saml_assertion` for SAML attributes, M19)
+replaces the `*.claim` switches. Claims are
 `{"path", "type", "multivalued"}` with `type` one of `string`, `long`, `int`, `boolean`,
 `json` (Keycloak's `claim.name`, `jsonType.label`, `multivalued`). Referenced roles and clients
 are ids and must exist in the realm, else a field error on `mapping.role` or `mapping.client`.

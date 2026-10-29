@@ -235,6 +235,12 @@ pub mod field {
     pub const MAPPING_ROLE: &str = "mapping.role";
     pub const MAPPING_CLIENT: &str = "mapping.client";
     pub const MAPPING_NOTE: &str = "mapping.note";
+    pub const MAPPING_ATTRIBUTE_NAME: &str = "mapping.attribute.name";
+    pub const MAPPER_TARGETS: &str = "targets";
+    pub const MAPPING_VALUE_NOTE: &str = "mapping.value.note";
+    /// Why a mapper's targets are refused.
+    pub const SAML_TARGETS: &str =
+        "SAML attributes target saml_assertion alone, and claims every target but it";
     pub const MAPPING_AUDIENCE: &str = "mapping.audience";
     pub const ALIAS: &str = "alias";
     pub const DOMAINS: &str = "domains";
