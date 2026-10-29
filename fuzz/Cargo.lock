@@ -1116,6 +1116,7 @@ dependencies = [
  "kc-email",
  "kc-model",
  "kc-oidc",
+ "kc-saml",
  "kc-storage",
  "serde",
  "tracing",

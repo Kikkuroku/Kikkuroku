@@ -85,7 +85,7 @@ impl Response<'_> {
             .transpose()?;
         let message = assertion
             .into_iter()
-            .fold(self.envelope(), ElementBuilder::with_element)
+            .fold(self.envelope(samlp::RESPONSE), ElementBuilder::with_element)
             .build();
         send(
             message,
@@ -97,8 +97,26 @@ impl Response<'_> {
         )
     }
 
-    /// The response without assertions: its issuer and status.
-    fn envelope(&self) -> ElementBuilder {
+    /// This response as the answer to a logout request (`LogoutResponse`, SAML Core 3.7.2)
+    /// with `relay_state`, to its destination by `binding`, signed by `signer` when given.
+    pub fn send_logout(
+        &self,
+        signer: Option<&SigningKey>,
+        binding: SamlBinding,
+        relay_state: Option<&str>,
+    ) -> SamlResult<Outgoing> {
+        send(
+            self.envelope(samlp::LOGOUT_RESPONSE).build(),
+            MessageKind::Response,
+            self.destination,
+            binding,
+            relay_state,
+            signer,
+        )
+    }
+
+    /// The response `local` without assertions: its issuer and status.
+    fn envelope(&self, local: &'static str) -> ElementBuilder {
         let status = match self.status {
             Status::Success => {
                 protocol(samlp::STATUS_CODE).with_attribute(samlp::VALUE, self.status.uri())
@@ -116,7 +134,7 @@ impl Response<'_> {
             } => Some(protocol(samlp::STATUS_MESSAGE).with_text(message.clone())),
             _ => None,
         };
-        protocol(samlp::RESPONSE)
+        protocol(local)
             .with_attribute(saml::ID, self.id)
             .with_attribute(saml::VERSION, VERSION)
             .with_attribute(saml::ISSUE_INSTANT, instant(self.issued_at))
@@ -252,11 +270,11 @@ fn attribute(mapped: &MappedAttribute) -> ElementBuilder {
         )
 }
 
-fn protocol(local: &'static str) -> ElementBuilder {
+pub(crate) fn protocol(local: &'static str) -> ElementBuilder {
     ElementBuilder::new(PROTOCOL_NAMESPACE, prefix::SAMLP, local)
 }
 
-fn assertion_element(local: &'static str) -> ElementBuilder {
+pub(crate) fn assertion_element(local: &'static str) -> ElementBuilder {
     ElementBuilder::new(ASSERTION_NAMESPACE, prefix::SAML, local)
 }
 

@@ -70,6 +70,11 @@ pub(crate) mod prefix {
 pub(crate) mod samlp {
     pub(crate) const AUTHN_REQUEST: &str = "AuthnRequest";
     pub(crate) const RESPONSE: &str = "Response";
+    pub(crate) const LOGOUT_REQUEST: &str = "LogoutRequest";
+    pub(crate) const LOGOUT_RESPONSE: &str = "LogoutResponse";
+    pub(crate) const SESSION_INDEX: &str = "SessionIndex";
+    pub(crate) const NOT_ON_OR_AFTER: &str = "NotOnOrAfter";
+    pub(crate) const REASON: &str = "Reason";
     pub(crate) const STATUS: &str = "Status";
     pub(crate) const STATUS_CODE: &str = "StatusCode";
     pub(crate) const STATUS_MESSAGE: &str = "StatusMessage";
@@ -129,6 +134,9 @@ pub(crate) mod saml {
 
 /// Starts the IDs of messages and assertions, which are `xs:ID`s.
 pub const ID_PREFIX: &str = "ID_";
+
+/// Why a logout request is sent (SAML Core 3.7.3): the user logged out.
+pub(crate) const USER_LOGOUT: &str = "urn:oasis:names:tc:SAML:2.0:logout:user";
 
 /// The authentication context class of a login that reached no requested one.
 pub const UNSPECIFIED_CONTEXT: &str = "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified";
