@@ -1,9 +1,9 @@
 use chrono::TimeDelta;
-use kc_crypto::VerificationKey;
 use kc_crypto::x509::Certificate;
+use kc_crypto::{DecryptionKey, VerificationKey};
 use kc_model::{ProviderSignatures, StringMap, Timestamp};
 use kc_xmlsec::vocabulary::{DSIG_NAMESPACE, dsig};
-use kc_xmlsec::{Element, verify_enveloped};
+use kc_xmlsec::{Document, Element, Limits, decrypt_element, verify_enveloped};
 
 use crate::binding::{MessageKind, Received};
 use crate::element::{child, children};
@@ -32,6 +32,10 @@ pub struct ExpectedResponse<'a> {
     pub now: Timestamp,
     /// Tolerated clock difference.
     pub clock_skew: TimeDelta,
+    /// The realm's keys the provider encrypts assertions for.
+    pub decryption: &'a [DecryptionKey],
+    /// Only encrypted assertions are taken.
+    pub encrypted: bool,
 }
 
 /// The user a provider's assertion vouches for.
@@ -106,9 +110,10 @@ impl ExpectedResponse<'_> {
     /// - a SAML 2.0 `Response` to the request, from the provider when it names its issuer, to
     ///   the recipient, which it names when it is signed;
     /// - with status Success (else refused as `Denied`);
-    /// - with exactly one assertion, not encrypted (refused as `Unsupported`);
+    /// - with exactly one assertion, encrypted for one of the decryption keys when `encrypted`
+    ///   asks for it;
     /// - signed as `signatures` asks by one of the certificates' keys, every signature present
-    ///   verifying (else refused as `Signature`);
+    ///   verifying (else refused as `Signature`), the assertion's within its decrypted form;
     /// - whose assertion the provider issued, with a bearer subject confirmation for the
     ///   recipient, the request and a time not passed, and conditions naming the audience,
     ///   with times the clock skew allows.
@@ -153,47 +158,64 @@ impl ExpectedResponse<'_> {
         if code != status::SUCCESS {
             return Err(SamlError::denied(format!("the provider answered {code}")));
         }
-        if children(response, ASSERTION_NAMESPACE, saml::ENCRYPTED_ASSERTION)
-            .next()
-            .is_some()
-        {
-            return Err(SamlError::unsupported("encrypted assertions"));
-        }
-        let assertions: Vec<&Element> =
+        let plain: Vec<&Element> =
             children(response, ASSERTION_NAMESPACE, saml::ASSERTION).collect();
-        let [assertion] = assertions[..] else {
-            return Err(SamlError::malformed(
+        let encrypted: Vec<&Element> =
+            children(response, ASSERTION_NAMESPACE, saml::ENCRYPTED_ASSERTION).collect();
+        let response_signed = self.verified(received.document(), response)?;
+        match (&plain[..], &encrypted[..]) {
+            ([_], []) if self.encrypted => Err(SamlError::malformed(
+                "the provider's assertions come encrypted",
+            )),
+            ([assertion], []) => {
+                let assertion_signed = self.verified(received.document(), assertion)?;
+                self.given(response_signed, assertion_signed)?;
+                self.checked(assertion)
+            }
+            ([], [container]) => {
+                let decrypted = decrypt_element(container, self.decryption, &Limits::default())
+                    .map_err(|_| {
+                        SamlError::malformed(
+                            "the encrypted assertion does not decrypt with the realm's keys",
+                        )
+                    })?;
+                let assertion = decrypted.root();
+                if !assertion
+                    .name()
+                    .is(Some(ASSERTION_NAMESPACE), saml::ASSERTION)
+                {
+                    return Err(SamlError::malformed(
+                        "the encrypted element is no assertion",
+                    ));
+                }
+                let assertion_signed = self.verified(&decrypted, assertion)?;
+                self.given(response_signed, assertion_signed)?;
+                self.checked(assertion)
+            }
+            _ => Err(SamlError::malformed(
                 "a response carries exactly one assertion",
-            ));
-        };
-        self.verify(received, response, assertion)?;
-        self.checked(assertion)
+            )),
+        }
     }
 
-    /// Whether the signatures of `response` and its `assertion` verify and are those the
-    /// provider gives.
-    fn verify(
-        &self,
-        received: &Received,
-        response: &Element,
-        assertion: &Element,
-    ) -> SamlResult<()> {
+    /// Whether `element` of `document` is signed; refused when its signature does not verify
+    /// with one of the provider's keys.
+    fn verified(&self, document: &Document, element: &Element) -> SamlResult<bool> {
+        if !signed(element) {
+            return Ok(false);
+        }
         let keys: Vec<&dyn VerificationKey> = self
             .certificates
             .iter()
             .map(|certificate| certificate as &dyn VerificationKey)
             .collect();
-        let verified = |element: &Element| -> SamlResult<bool> {
-            if signed(element) {
-                verify_enveloped(received.document(), element, &keys)
-                    .map(|_| true)
-                    .map_err(|err| SamlError::signature(err.to_string()))
-            } else {
-                Ok(false)
-            }
-        };
-        let response_signed = verified(response)?;
-        let assertion_signed = verified(assertion)?;
+        verify_enveloped(document, element, &keys)
+            .map(|_| true)
+            .map_err(|err| SamlError::signature(err.to_string()))
+    }
+
+    /// Refused unless the signatures given are those the provider gives.
+    fn given(&self, response_signed: bool, assertion_signed: bool) -> SamlResult<()> {
         let given = match self.signatures {
             ProviderSignatures::ResponseOrAssertion => response_signed || assertion_signed,
             ProviderSignatures::Assertion => assertion_signed,

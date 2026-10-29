@@ -11,7 +11,7 @@ use kc_saml::vocabulary::parameter;
 use kc_saml::{AuthnRequest, ExpectedResponse, LogoutRequest, Received};
 use kc_xmlsec::Limits;
 
-use crate::xml::KEY;
+use crate::xml::{DECRYPTION_KEY, KEY};
 
 const PROVIDER: &str = "https://idp.example/saml";
 const REALM: &str = "https://auth.example/realms/main";
@@ -36,8 +36,8 @@ static CERTIFICATE: LazyLock<Certificate> = LazyLock::new(|| {
 
 /// Reads `data` as the query of an HTTP-Redirect message and as the message field of an
 /// HTTP-POST form, and what either carries as an authentication or logout request. No message
-/// received any way verifies with our key, asserts a user for a provider signing with it, or
-/// is a logout request such a provider sent.
+/// received any way verifies with our key, asserts a user for a provider signing with it (with
+/// our key decrypting), or is a logout request such a provider sent.
 pub fn saml_binding(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
@@ -55,6 +55,8 @@ pub fn saml_binding(data: &[u8]) {
         signatures: ProviderSignatures::ResponseOrAssertion,
         now,
         clock_skew: TimeDelta::seconds(CLOCK_SKEW_SECONDS),
+        decryption: std::slice::from_ref(&*DECRYPTION_KEY),
+        encrypted: false,
     };
     let provider = RequestSigning::Required {
         certificates: vec![X509Certificate::new(base64(CERTIFICATE.der()))],
