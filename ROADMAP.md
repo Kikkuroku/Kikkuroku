@@ -83,7 +83,8 @@ server-rendered pages in M7.
 - [x] Argon2id password hashing with rehash detection; SHA-256 client secret hashing
 - [x] TOTP/HOTP (RFC test vectors), single-use codes, provisioning URIs
 - [x] Default realm keys (RS256, HS512) at provisioning
-- [ ] Key material encryption at rest, X.509 certificates, key import, JWE
+- [ ] Key material encryption at rest, X.509 certificates, key import, JWE *(X.509 certificates
+      done in M17: parsing, chain validation, `x5c` on JWKs; realm keys have no certificates)*
 - [x] Rehash on successful login: hashes with outdated Argon2 parameters are replaced
 - [x] Password verifier registry (`HashVerifier`/`HashVerifiers`): Argon2id stays the only
       encoder; Keycloak's PBKDF2-SHA-256/512 hashes verify and convert for imports
@@ -686,7 +687,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 - [x] DPoP (RFC 9449, moved from M6): proof checks (`htm`, `htu`, `iat`, single-use `jti`,
       nonces), `cnf.jkt` tokens, DPoP-bound refresh tokens for public clients, `dpop_jkt` in PAR
       *(no server nonces, as in Keycloak; the admin and account APIs refuse bound tokens)*
-- [ ] X.509 in `kc-crypto`: parsing, chain validation, `x5c` (part of the M3 open item)
+- [x] X.509 in `kc-crypto`: parsing, chain validation, `x5c` (part of the M3 open item)
 - [ ] mTLS (RFC 8705, moved from M6): certificate from rustls client auth or a trusted-proxy
       header, `tls_client_auth`, `self_signed_tls_client_auth`, `cnf.x5t#S256` tokens
 - [ ] X.509 client-certificate user authenticator (browser)

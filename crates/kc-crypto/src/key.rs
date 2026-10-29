@@ -153,6 +153,7 @@ impl SigningKey {
             kid: Some(self.kid.clone()),
             alg: Some(self.algorithm),
             usage: Some(SIGNATURE_USE.to_owned()),
+            x5c: None,
         })
     }
 }
