@@ -6,6 +6,7 @@ use kc_admin_api::transfer::{
     plan,
 };
 use kc_broker::Presets;
+use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::PasswordHashing;
 use kc_model::{Realm, RealmId, Tenant, TenantId, Timestamp};
@@ -72,10 +73,25 @@ impl Fixture {
             .await
             .unwrap();
         let presets = Presets::built_in();
-        let first = plan(document, &snapshot, CONVERGING, &presets, self.now);
+        let validators = ValidatorRegistry::new();
+        let first = plan(
+            document,
+            &snapshot,
+            CONVERGING,
+            &presets,
+            &validators,
+            self.now,
+        );
         assert_eq!(
             first,
-            plan(document, &snapshot, CONVERGING, &presets, self.now)
+            plan(
+                document,
+                &snapshot,
+                CONVERGING,
+                &presets,
+                &validators,
+                self.now
+            )
         );
         let Ok(first) = first else {
             tx.rollback().await.unwrap();
@@ -91,8 +107,15 @@ impl Fixture {
             let after = Snapshot::load(tx.as_ref(), first.realm.clone(), document)
                 .await
                 .unwrap();
-            let again = plan(document, &after, CONVERGING, &presets, self.now)
-                .expect("an imported document plans again");
+            let again = plan(
+                document,
+                &after,
+                CONVERGING,
+                &presets,
+                &validators,
+                self.now,
+            )
+            .expect("an imported document plans again");
             assert_eq!(
                 again.steps,
                 [],

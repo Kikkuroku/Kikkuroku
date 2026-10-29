@@ -731,7 +731,7 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 Goal: SAML 2.0 identity provider for service providers, and brokering to SAML IdPs.
 Needs: M7, M8, M14 (connector framework), M17 (X.509).
 
-- [ ] `kc-xmlsec` (decision 13): strict XML parsing (no DTDs or entities, size and depth limits),
+- [x] `kc-xmlsec` (decision 13): strict XML parsing (no DTDs or entities, size and depth limits),
       exclusive canonicalization
 - [ ] XML signatures: enveloped sign/verify with RSA-SHA256/512 and ECDSA, SHA-1 rejected,
       signature-wrapping defences (verify exactly the element consumed)

@@ -7,7 +7,7 @@ use proptest::prelude::*;
 
 type Harness = fn(&[u8]);
 
-const HARNESSES: [(&str, Harness); 9] = [
+const HARNESSES: [(&str, Harness); 10] = [
     ("jws", kc_fuzz::jws),
     ("form", kc_fuzz::form),
     ("claim_path", kc_fuzz::claim_path),
@@ -17,6 +17,7 @@ const HARNESSES: [(&str, Harness); 9] = [
     ("realm_document_yaml", kc_fuzz::realm_document_yaml),
     ("authorization_request", kc_fuzz::authorization_request),
     ("cookies", kc_fuzz::cookies),
+    ("xml", kc_fuzz::xml),
 ];
 
 fn seeds(target: &str) -> Vec<Vec<u8>> {
