@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::{built_in_client_role, client_session_expiry, effective_roles};
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
-use kc_model::vocabulary::{claim, management, scope};
+use kc_model::vocabulary::{management, scope};
 use kc_model::{
     Client, ClientIdentifier, ClientSession, ConsentScreen, ExchangedRefreshTokens, GrantType,
     Impersonation, ImpersonationExchange, ProtocolMapper, SessionKind, TokenTarget, User, UserId,
@@ -20,13 +20,16 @@ use crate::issue::{Issuance, TokenResponse};
 use crate::organization::OrganizationSelection;
 use crate::params::Params;
 use crate::scope::{GrantedScopes, ScopeRequest};
+use crate::token::Actor;
 use crate::vocabulary::{NOT_APPLICABLE, dpop, exchanged_token_type, note, param};
 
 /// Internal token exchange (RFC 8693): a confidential client in the audience of a user's access
 /// token gets tokens of its own for the same user and session: an access token by default,
 /// optionally kept to requested audiences and narrower scopes, a refresh token bound to the
 /// session when the client allows it, or an ID token. With `requested_subject`, a client that
-/// allows impersonation gets a token for another user the token's user may act for.
+/// allows impersonation gets a token for another user the token's user may act for. With an
+/// `actor_token` of the delegate the subject token's `may_act` names, the client (then also
+/// the subject token's holder) gets an access token naming the delegate in `act`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TokenExchangeGrant;
 
@@ -69,6 +72,8 @@ struct Exchange<'a> {
     granted: &'a GrantedScopes,
     acr: Option<&'a str>,
     audience: Option<&'a BTreeSet<String>>,
+    /// The delegate acting for `user`.
+    actor: Option<&'a Actor>,
 }
 
 #[async_trait]
@@ -104,9 +109,13 @@ impl Grant for TokenExchangeGrant {
                     err
                 }
             })?;
-        if subject.claims.act.is_some() || subject.claims.claims.contains_key(claim::MAY_ACT) {
-            return Err(Reason::DelegatedSubjectToken.into());
-        }
+        let actor = match params.get(param::ACTOR_TOKEN) {
+            Some(token) => Some(delegated_actor(ctx, &endpoint, params, &subject, token).await?),
+            None if subject.claims.act.is_some() || subject.claims.may_act.is_some() => {
+                return Err(Reason::DelegatedSubjectToken.into());
+            }
+            None => None,
+        };
         if let Some(bound) = &subject.claims.cnf {
             if subject.claims.client_id != ctx.client.client_id {
                 return Err(Reason::ForeignBoundSubjectToken.into());
@@ -115,36 +124,43 @@ impl Grant for TokenExchangeGrant {
                 return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
             }
         }
-        if !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
+        let holder = actor.is_some() && subject.claims.client_id == ctx.client.client_id;
+        if !holder && !subject.claims.aud.contains(ctx.client.client_id.as_str()) {
             return Err(Reason::SubjectTokenNotForClient.into());
         }
         let audience = requested_audience(ctx, params).await?;
         let granted = granted_within(ctx, params, &subject).await?;
         consented(ctx, &subject.user, &granted).await?;
-        let response = if let Some(requested_subject) = params.get(param::REQUESTED_SUBJECT) {
-            if requested != Requested::Access {
-                return Err(Reason::UnsupportedTokenType.into());
+        let requested_subject = params.get(param::REQUESTED_SUBJECT);
+        if (requested_subject.is_some() || actor.is_some()) && requested != Requested::Access {
+            return Err(Reason::UnsupportedTokenType.into());
+        }
+        let response = match (requested_subject, &actor) {
+            (Some(_), Some(_)) => Err(Reason::DelegationWithImpersonation.into()),
+            (Some(requested_subject), None) => {
+                impersonate(
+                    ctx,
+                    &subject,
+                    &granted,
+                    audience.as_ref(),
+                    requested_subject,
+                )
+                .await
             }
-            impersonate(
-                ctx,
-                &subject,
-                &granted,
-                audience.as_ref(),
-                requested_subject,
-            )
-            .await
-        } else {
-            let exchange = Exchange {
-                user: &subject.user,
-                session: subject.session.as_ref().map(|(session, _)| session),
-                granted: &granted,
-                acr: acr(&subject),
-                audience: audience.as_ref(),
-            };
-            match requested {
-                Requested::Access => exchange.access_token(ctx).await,
-                Requested::Id => exchange.id_token(ctx).await,
-                Requested::Refresh => exchange.refreshable(ctx).await,
+            (None, actor) => {
+                let exchange = Exchange {
+                    user: &subject.user,
+                    session: subject.session.as_ref().map(|(session, _)| session),
+                    granted: &granted,
+                    acr: acr(&subject),
+                    audience: audience.as_ref(),
+                    actor: actor.as_ref(),
+                };
+                match requested {
+                    Requested::Access => exchange.access_token(ctx).await,
+                    Requested::Id => exchange.id_token(ctx).await,
+                    Requested::Refresh => exchange.refreshable(ctx).await,
+                }
             }
         };
         response.map(|response| TokenResponse {
@@ -152,6 +168,59 @@ impl Grant for TokenExchangeGrant {
             ..response
         })
     }
+}
+
+/// Who acts for the subject in a delegation: the user of `token`, an access token issued to the
+/// requesting client or naming it as audience. The subject token's `may_act` has to name that
+/// user, and its `client_id`, if any, both the actor token's holder and the requesting client.
+/// The actor keeps the `act` of their own token.
+async fn delegated_actor(
+    ctx: &GrantContext<'_>,
+    endpoint: &EndpointContext<'_>,
+    params: &Params,
+    subject: &ActiveToken,
+    token: &str,
+) -> OAuthResult<Actor> {
+    if params.require(param::ACTOR_TOKEN_TYPE)? != exchanged_token_type::ACCESS_TOKEN {
+        return Err(Reason::UnsupportedTokenType.into());
+    }
+    let actor = active(endpoint, token).await.map_err(|err| {
+        if err.kind() == OAuthErrorKind::InvalidToken {
+            Reason::InvalidActorToken.into()
+        } else {
+            err
+        }
+    })?;
+    let holder = actor.claims.client_id == ctx.client.client_id;
+    if let Some(bound) = &actor.claims.cnf {
+        if !holder {
+            return Err(Reason::ActorTokenNotForClient.into());
+        }
+        if ctx.dpop != Some(bound) {
+            return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
+        }
+    }
+    if !holder && !actor.claims.aud.contains(ctx.client.client_id.as_str()) {
+        return Err(Reason::ActorTokenNotForClient.into());
+    }
+    let may_act = subject
+        .claims
+        .may_act
+        .as_ref()
+        .ok_or(Reason::ActorNotAllowed)?;
+    let allowed = may_act.sub == actor.user.id
+        && actor.user.id != subject.user.id
+        && may_act.client_id.as_ref().is_none_or(|client_id| {
+            *client_id == actor.claims.client_id && *client_id == ctx.client.client_id
+        });
+    if !allowed {
+        return Err(Reason::ActorNotAllowed.into());
+    }
+    Ok(Actor {
+        sub: may_act.sub,
+        client_id: may_act.client_id.clone(),
+        act: actor.claims.act.map(Box::new),
+    })
 }
 
 /// The client ids of the `audience` parameters; each has to be an enabled client.
@@ -297,6 +366,7 @@ async fn impersonate(
             granted,
             acr: acr(subject),
             audience,
+            actor: None,
         }
         .access_token(ctx)
         .await;
@@ -337,6 +407,7 @@ async fn impersonate(
         granted,
         acr: None,
         audience,
+        actor: None,
     }
     .access_token(ctx)
     .await
@@ -404,6 +475,7 @@ impl Exchange<'_> {
             registry: ctx.registry,
             requested_audience: self.audience,
             confirmation: ctx.dpop,
+            actor: self.actor,
         })?;
         Ok(ctx.issuer.response(access, None, None))
     }
@@ -423,6 +495,7 @@ impl Exchange<'_> {
                 registry: ctx.registry,
                 requested_audience: self.audience,
                 confirmation: ctx.dpop,
+                actor: self.actor,
             },
             None,
             None,

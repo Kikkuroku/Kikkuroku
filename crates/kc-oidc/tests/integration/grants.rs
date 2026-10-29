@@ -1070,7 +1070,14 @@ async fn token_exchange_impersonates_users_for_clients_that_allow_it() {
         token.claims[claim::SUBJECT],
         Value::String(bob.id.to_string())
     );
-    assert_eq!(token.act, Some(kc_oidc::Actor { sub: login.user.id }));
+    assert_eq!(
+        token.act,
+        Some(kc_oidc::Actor {
+            sub: login.user.id,
+            client_id: None,
+            act: None,
+        })
+    );
     let impersonation_session = token.sid.unwrap();
     assert_ne!(impersonation_session, login.session.id);
     assert!(f.active(&impersonated.access_token, now).await);

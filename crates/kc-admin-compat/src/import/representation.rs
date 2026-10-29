@@ -171,12 +171,18 @@ impl KcClientScope {
         })
     }
 
-    /// Keycloak's built-in `organization` scope takes an organization alias as argument.
+    /// Keycloak's built-in `organization` scope takes an organization alias as argument, and
+    /// its delegation scope types a username or client id.
     fn parameter(&self) -> ScopeParameterRepresentation {
-        if self.name == ORGANIZATION_SCOPE {
-            ScopeParameterRepresentation::Organization
-        } else {
-            ScopeParameterRepresentation::None
+        match self
+            .attributes
+            .get(import::PARAMETERIZED_SCOPE_TYPE)
+            .map(String::as_str)
+        {
+            Some(import::USER_DELEGATION_TYPE) => ScopeParameterRepresentation::UserDelegation,
+            Some(import::CLIENT_DELEGATION_TYPE) => ScopeParameterRepresentation::ClientDelegation,
+            _ if self.name == ORGANIZATION_SCOPE => ScopeParameterRepresentation::Organization,
+            _ => ScopeParameterRepresentation::None,
         }
     }
 

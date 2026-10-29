@@ -355,6 +355,7 @@ impl Harness {
             sid,
             scope: String::new(),
             act: None,
+            may_act: None,
             cnf: None,
             claims: Claims::new(),
         };

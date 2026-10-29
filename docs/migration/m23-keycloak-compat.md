@@ -69,7 +69,7 @@ transaction, so an import either completes or leaves nothing behind.
 | Keycloak export | Realm document |
 |-----------------|----------------|
 | `realm`, `displayName`, `enabled`, `sslRequired` (`all`, anything else is `external`), `organizationsEnabled` | `realm` |
-| `clientScopes` of OpenID Connect (`include.in.token.scope`, `display.on.consent.screen`, `consent.screen.text`) | `clientScopes`, without mappers |
+| `clientScopes` of OpenID Connect (`include.in.token.scope`, `display.on.consent.screen`, `consent.screen.text`, `parameterized.scope.type` `user-delegation`/`client-delegation`) | `clientScopes` (the delegation types as `parameter`), without mappers |
 | `roles.realm` with `composites` | `roles` |
 | `clients` as `POST /clients` takes them, with written secrets, and `roles.client` | `clients` with their `roles`; default and optional client scopes by name |
 | users with `serviceAccountClientId` | `serviceAccountRoles` of that client |

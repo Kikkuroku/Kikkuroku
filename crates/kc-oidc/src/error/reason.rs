@@ -67,6 +67,18 @@ pub enum Reason {
     SubjectTokenNotForClient,
     /// A subject token of a delegation (`act` or `may_act`) in an exchange without an actor.
     DelegatedSubjectToken,
+    InvalidActorToken,
+    ActorTokenNotForClient,
+    /// The subject token's `may_act` does not name the actor and the client.
+    ActorNotAllowed,
+    /// An exchange with both an `actor_token` and a `requested_subject`.
+    DelegationWithImpersonation,
+    /// Delegation scopes asked for without exactly one delegate.
+    InvalidDelegation,
+    /// Delegation scopes asked for by a client that does not ask for consent.
+    DelegationWithoutConsent,
+    /// The delegate is unknown, disabled, the user, or may not act for the user.
+    DelegateRefused,
     /// Requested audiences the client's token would not have.
     AudienceNotAvailable(Vec<String>),
     /// A refresh token asked for without an online session to bind it to.
@@ -180,6 +192,9 @@ impl Reason {
             | Self::UnsupportedTokenType
             | Self::InvalidSubjectToken
             | Self::DelegatedSubjectToken
+            | Self::InvalidActorToken
+            | Self::ActorNotAllowed
+            | Self::DelegationWithImpersonation
             | Self::ForeignBoundSubjectToken
             | Self::PolicyViolation(_)
             | Self::RequestObjectRequired
@@ -215,9 +230,10 @@ impl Reason {
             Self::LoginRequired => OAuthErrorKind::LoginRequired,
             Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
             Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
-            Self::AccessDenied | Self::SubjectTokenNotForClient | Self::ImpersonationRefused => {
-                OAuthErrorKind::AccessDenied
-            }
+            Self::AccessDenied
+            | Self::SubjectTokenNotForClient
+            | Self::ActorTokenNotForClient
+            | Self::ImpersonationRefused => OAuthErrorKind::AccessDenied,
             Self::UnmetAuthenticationRequirements => {
                 OAuthErrorKind::UnmetAuthenticationRequirements
             }
@@ -259,9 +275,12 @@ impl Reason {
             | Self::ImpersonationDisabled
             | Self::PublicClientBackchannel => OAuthErrorKind::UnauthorizedClient,
             Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
-            Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) | Self::ExchangeConsentMissing => {
-                OAuthErrorKind::InvalidScope
-            }
+            Self::UnknownScopes(_)
+            | Self::ScopesOutsideGrant(_)
+            | Self::ExchangeConsentMissing
+            | Self::InvalidDelegation
+            | Self::DelegationWithoutConsent
+            | Self::DelegateRefused => OAuthErrorKind::InvalidScope,
             Self::InvalidClientMetadata(_) => OAuthErrorKind::InvalidClientMetadata,
             Self::InvalidDpopProof(_) => OAuthErrorKind::InvalidDpopProof,
             Self::InvalidRequestObject(_) => OAuthErrorKind::InvalidRequestObject,
@@ -367,6 +386,21 @@ impl fmt::Display for Reason {
             Self::DelegatedSubjectToken => {
                 f.write_str("subject tokens with act or may_act need an actor_token")
             }
+            Self::InvalidActorToken => f.write_str("invalid actor_token"),
+            Self::ActorTokenNotForClient => f.write_str(
+                "the actor token was neither issued to the client nor is it an audience",
+            ),
+            Self::ActorNotAllowed => {
+                f.write_str("the subject token's may_act does not allow the actor")
+            }
+            Self::DelegationWithImpersonation => {
+                f.write_str("actor_token and requested_subject exclude each other")
+            }
+            Self::InvalidDelegation => f.write_str("delegation scopes name exactly one delegate"),
+            Self::DelegationWithoutConsent => {
+                f.write_str("delegation scopes need a client that asks for consent")
+            }
+            Self::DelegateRefused => f.write_str("the delegate may not act for the user"),
             Self::ForeignBoundSubjectToken => {
                 f.write_str("the sender-constrained subject token was issued to another client")
             }

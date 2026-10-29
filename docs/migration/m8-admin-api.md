@@ -265,12 +265,14 @@ with a unique name) holds:
   groups `GroupTargets`, which can also name `Subtrees(ids)`: the groups and every group below
   them, present and future) and what it allows on them, typed per type so no access of another
   type can be named:
-  `Users` (`view`, `manage`, `impersonate`, `map_roles`, `manage_group_membership`,
+  `Users` (`view`, `manage`, `impersonate`, `delegate`, `map_roles`, `manage_group_membership`,
   `reset_password`), `Groups` (`view`, `manage`, `manage_membership`, and for their members
-  `view_members`, `manage_members`, `impersonate_members`, `manage_membership_of_members`),
+  `view_members`, `manage_members`, `impersonate_members`, `delegate_members`,
+  `manage_membership_of_members`),
   `Clients` (`view`, `manage`, `map_roles`, `map_roles_client_scope`, `map_roles_composite`),
   `Roles` (`map_role`, `map_role_client_scope`, `map_role_composite`) and `Organizations`
-  (`view`, `manage`); Keycloak's `delegate` scopes wait for delegation in token exchange;
+  (`view`, `manage`); `delegate` and `delegate_members` let the permitted users and service
+  accounts act for the users as delegates (M18, token exchange delegation);
 - an `Effect`: `permit` or `deny`; Keycloak has no effect and denies through policies that do
   not match;
 - the policies that select the admins it applies to, combined by a decision strategy (Keycloak

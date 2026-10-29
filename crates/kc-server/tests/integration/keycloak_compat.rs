@@ -844,6 +844,8 @@ fn keycloak_export(realm: &str, client_secret: &str) -> Value {
              "attributes": {"display.on.consent.screen": "true", "consent.screen.text": "Your orders"},
              "protocolMappers": [{"name": "audience", "protocolMapper": "oidc-audience-mapper"}]},
             {"name": "role_list", "protocol": "saml", "attributes": {}},
+            {"name": "act-for:user", "protocol": "openid-connect",
+             "attributes": {"is.parameterized.scope": "true", "parameterized.scope.type": "user-delegation"}},
         ],
         "roles": {
             "realm": [
@@ -980,6 +982,20 @@ async fn keycloak_realm_exports_are_imported() {
             .contains(&json!("orders"))
     );
     let backend_id = backend["id"].as_str().unwrap();
+    let scopes = server
+        .call(
+            Method::GET,
+            "/t/system/admin/v1/realms/imported/client-scopes",
+            None,
+        )
+        .await;
+    let delegation = scopes.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|scope| scope["name"] == "act-for:user")
+        .unwrap_or_else(|| panic!("{}", scopes.body));
+    assert_eq!(delegation["parameter"], "user_delegation");
 
     let admin = server
         .call(

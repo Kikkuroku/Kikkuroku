@@ -223,6 +223,8 @@ pub enum UserAccess {
     View,
     Manage,
     Impersonate,
+    /// Acting for the user through token exchange, once the user consented to it.
+    Delegate,
     MapRoles,
     ManageGroupMembership,
     ResetPassword,
@@ -244,6 +246,8 @@ pub enum GroupAccess {
     ManageMembers,
     /// [`UserAccess::Impersonate`] on the members.
     ImpersonateMembers,
+    /// [`UserAccess::Delegate`] on the members.
+    DelegateMembers,
     /// [`UserAccess::ManageGroupMembership`] on the members.
     ManageMembershipOfMembers,
 }
@@ -255,6 +259,7 @@ impl GroupAccess {
             Self::ViewMembers => Some(UserAccess::View),
             Self::ManageMembers => Some(UserAccess::Manage),
             Self::ImpersonateMembers => Some(UserAccess::Impersonate),
+            Self::DelegateMembers => Some(UserAccess::Delegate),
             Self::ManageMembershipOfMembers => Some(UserAccess::ManageGroupMembership),
             Self::View | Self::Manage | Self::ManageMembership => None,
         }

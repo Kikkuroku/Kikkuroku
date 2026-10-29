@@ -125,6 +125,11 @@ pub mod scope {
     pub const PHONE: &str = "phone";
     pub const OFFLINE_ACCESS: &str = "offline_access";
     pub const ORGANIZATION: &str = "organization";
+    /// Lets a user act for the signed-in one (`delegation:user:<username>`).
+    pub const USER_DELEGATION: &str = "delegation:user";
+    /// Lets a client's service account act for the signed-in user
+    /// (`delegation:client:<client id>`).
+    pub const CLIENT_DELEGATION: &str = "delegation:client";
     /// Grants the admin API's audience; not a realm default.
     pub const ADMIN_API: &str = "admin-api";
 }

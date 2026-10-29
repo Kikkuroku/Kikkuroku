@@ -37,6 +37,9 @@ pub mod param {
     pub const POST_LOGOUT_REDIRECT_URI: &str = "post_logout_redirect_uri";
     pub const SUBJECT_TOKEN: &str = "subject_token";
     pub const SUBJECT_TOKEN_TYPE: &str = "subject_token_type";
+    /// The token of whoever acts for the subject (RFC 8693 section 2.1).
+    pub const ACTOR_TOKEN: &str = "actor_token";
+    pub const ACTOR_TOKEN_TYPE: &str = "actor_token_type";
     pub const REQUESTED_TOKEN_TYPE: &str = "requested_token_type";
     pub const AUDIENCE: &str = "audience";
     /// The thumbprint of the DPoP key the authorization code is bound to (RFC 9449 section 10).
@@ -229,6 +232,10 @@ pub mod note {
     /// The ids of the organizations the login chose for the organization scope,
     /// space-delimited.
     pub const ORGANIZATIONS: &str = "organizations";
+    /// The id of the user the login lets act for its user.
+    pub const DELEGATE: &str = "delegate";
+    /// The client id of the client whose service account the delegate is.
+    pub const DELEGATE_CLIENT: &str = "delegate-client";
 }
 
 /// Scopes requested with an argument, as `name:argument`.

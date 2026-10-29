@@ -12,8 +12,8 @@
 - **Requesting client:** it must be confidential, have the token exchange grant, and be in the
   subject token's `aud`, as in Keycloak's standard token exchange.
 - **Delegated subject tokens:** subject tokens carrying `act` (impersonation) or `may_act`
-  answer `invalid_request` (`DelegatedSubjectToken`), as Keycloak's standard exchange does.
-  Delegation with `actor_token` is a separate item.
+  answer `invalid_request` (`DelegatedSubjectToken`) without an `actor_token`, as Keycloak's
+  standard exchange does. With one, the exchange is a delegation (below).
 
 ### Requested token type
 
@@ -214,6 +214,66 @@
 - **Compatibility profile:** `oidc.ciba.grant.enabled` ↔ the CIBA grant,
   `ciba.backchannel.token.delivery.mode` and `ciba.backchannel.client.notification.endpoint` ↔
   `oidc.ciba` (an empty value clears it).
+
+## Delegation
+
+Keycloak 26.8's token exchange delegation (preview features `token-exchange-delegation` and
+`parameterized-scopes`): a user consents at login to a delegate, and the delegate's token then
+exchanges the user's token for one naming the delegate in `act` (RFC 8693 sections 4.1 and 4.4).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| client scopes `delegation:user` (`user-delegation`) and `delegation:client` (`client-delegation`), optional realm defaults | the same names, `ScopeParameter::UserDelegation` / `ClientDelegation`, optional realm defaults |
+| `DelegationScopeType.validateParameterWithUser`, `ClientDelegationScopeType` | `DelegateRequest::of` and `DelegateRequest::resolve` (`kc_oidc::delegation`), asked by the login's `DelegationChoice` question |
+| FGAP v2 `delegate` / `delegate-members` | `UserAccess::Delegate`, `GroupAccess::DelegateMembers`, decided by `kc_core::may_delegate` |
+| mappers `may_act sub`, `client may_act sub`, `client may_act client_id`, client delegation audience | the `may_act` claim and the delegate client's audience, set by the issuer from the client session |
+| `TokenExchangeDelegationProvider` | `TokenExchangeGrant` with `actor_token` |
+
+### Login
+
+- **Asking:** `delegation:user:<username>` or `delegation:client:<client id>`, exactly one
+  delegate per login. A scope's argument is everything after its name and `:`, so client ids
+  may contain `:`. No delegate, several, or both scopes: `invalid_scope` (`InvalidDelegation`).
+- **Client:** it must ask for consent (Keycloak's always-consent scopes); otherwise
+  `invalid_scope` (`DelegationWithoutConsent`).
+- **Delegate:** an enabled user other than the signing-in one that is no service account, or
+  the enabled service account of an enabled client. The realm's admin permissions must grant
+  the delegate `delegate` on the user (directly or through `delegate_members` on a group); for
+  a service account the policies see its client. Anything else ends the login with
+  `invalid_scope` (`DelegateRefused`), without saying why.
+- **Consent:** the consent page lists the delegation scope with the delegate's name ("Let
+  another user act for you: bob") at every login, and the consent is not stored, so a later
+  login asks again. `prompt=none` with a delegation scope is `consent_required`.
+- **Pinned:** the delegate is kept in the client session (notes `delegate`, `delegate-client`),
+  so refreshed tokens name the same one.
+
+### Tokens
+
+- Access tokens issued while the delegation scope is granted carry `may_act: {"sub": <delegate
+  id>}`, for a client delegate also `"client_id"`, and the client delegate's client joins `aud`
+  so it can exchange the token. ID tokens and userinfo do not carry `may_act` (Keycloak's
+  mappers put it there too).
+- `may_act` and `act` are reserved claims: mappers cannot set them.
+
+### Exchange
+
+- `actor_token` with `actor_token_type=urn:ietf:params:oauth:token-type:access_token` (other
+  types: `invalid_request`). The actor token must be active (`invalid_request`,
+  `InvalidActorToken`) and issued to the requesting client or name it as audience
+  (`access_denied`, `ActorTokenNotForClient`); a sender-constrained actor token must be the
+  client's and come with its DPoP proof.
+- The requesting client may also be the subject token's holder (its `client_id`), as in
+  Keycloak; the standard exchange still needs it in `aud`.
+- The subject token's `may_act` must name the actor token's user, and its `client_id`, if
+  present, both the actor token's client and the requesting client; the actor is never the
+  subject. Otherwise `invalid_request` (`ActorNotAllowed`).
+- Only access tokens (`invalid_request` for other requested types), and not together with
+  `requested_subject` (`DelegationWithImpersonation`).
+- The token is the subject's, in the subject token's session (`sid`), with `act: {"sub":
+  <delegate id>, "client_id"?}` as `may_act` said, and the actor token's own `act` nested in
+  it. Keycloak issues it in a transient session.
+- **Not ported:** Keycloak's `may_act.iss`, which it checks against the realm when present (no
+  token here carries it), and the `reject-may-act` client policy executor.
 
 ## Impersonation
 

@@ -25,6 +25,19 @@ pub enum ScopeParameter {
     None,
     /// An organization by alias, or `*` for every organization of the user.
     Organization,
+    /// A user, by username, who may act for the signed-in user through token exchange.
+    UserDelegation,
+    /// A client, by client id, whose service account may act for the signed-in user through
+    /// token exchange.
+    ClientDelegation,
+}
+
+impl ScopeParameter {
+    /// Whether the scope lets someone act for the user; such scopes are consented to at every
+    /// login and take exactly one argument.
+    pub const fn delegates(self) -> bool {
+        matches!(self, Self::UserDelegation | Self::ClientDelegation)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

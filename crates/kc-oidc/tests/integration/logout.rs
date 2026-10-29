@@ -316,6 +316,7 @@ async fn hints_must_be_id_tokens_of_this_issuer() {
         sid: Some(login.session.id),
         scope: String::new(),
         act: None,
+        may_act: None,
         cnf: None,
         claims: Claims::new(),
     };

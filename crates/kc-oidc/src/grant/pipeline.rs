@@ -136,6 +136,7 @@ impl SessionTokens<'_> {
             registry: ctx.registry,
             requested_audience: self.requested_audience,
             confirmation: ctx.dpop,
+            actor: None,
         };
         let issuer = ctx.issuer;
         let access = issuer.access_token(&issuance)?;
