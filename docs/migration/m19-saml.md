@@ -49,3 +49,36 @@ of bindings to libxml2/xmlsec1, fuzzed (`fuzz/fuzz_targets/xml.rs`).
   canonicalization asks.
 - Inclusive canonicalization (`http://www.w3.org/TR/2001/REC-xml-c14n-20010315`) and
   canonicalization with comments are not ported: SAML profiles use the exclusive form.
+
+### Signatures
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `XMLSignatureUtil.sign` / `validateSingleNode` (Santuario `XMLSignature`) | `kc_xmlsec::sign_enveloped` / `verify_enveloped` → `Verified` |
+| algorithm URIs as strings (`SignatureAlgorithm`) | `SignatureMethod`, `DigestMethod` enums with `uri()` and `parse()` |
+
+- **Profile:** enveloped signatures only, as SAML uses them: the `ds:Signature` is a child of
+  the element it signs, with one `ds:Reference` to that element's `ID` through exactly the
+  enveloped-signature transform and exclusive canonicalization (an `InclusiveNamespaces`
+  `PrefixList` allowed), and exclusive canonicalization of `ds:SignedInfo`. A `ds:Signature`
+  holds `ds:SignedInfo`, `ds:SignatureValue` and at most a `ds:KeyInfo`, nothing else
+  (no `ds:Object`).
+- **Algorithms:** RSA PKCS #1 v1.5 and RSA-PSS (RFC 6931 `sha*-rsa-MGF1`), ECDSA and Ed25519
+  (RFC 9231) with SHA-256, SHA-384 or SHA-512; digests SHA-256, SHA-384 and SHA-512. SHA-1
+  (`rsa-sha1`, `dsa-sha1`, `xmldsig#sha1`), HMAC and inclusive canonicalization are refused
+  (`UnsupportedAlgorithm`). Keycloak still verifies SHA-1 signatures. Signatures are written
+  with the method of the realm key's algorithm and the digest of its hash size.
+- **Signature wrapping:** verification is bound to the element the caller consumes and
+  returns it as `Verified`: the signature must be that element's own child, its reference must
+  name that element's `ID`, the `ID` must be unique among the document's elements, and the
+  element must belong to the document verified. A signed element moved elsewhere, a copied
+  signature, or an evil element sharing the `ID` fail; Santuario resolves the reference by ID
+  and leaves the binding to the caller.
+- **Keys:** only the keys the caller trusts (certificates and keys from metadata); a
+  `ds:KeyInfo` in the message is ignored for trust. Signing can add the signing certificate as
+  `ds:X509Certificate`.
+- **Placement:** SAML wants the signature right after `Issuer`; `Placement::AfterFirst`
+  inserts it after the first child element when it has that name, else first.
+- **Wire form:** a signed element is written in its canonical form, which parses back to the
+  same tree, so its signature verifies again.
+- Interoperability is checked against a response Keycloak signed with Santuario (RSA-SHA256).

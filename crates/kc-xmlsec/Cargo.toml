@@ -1,15 +1,19 @@
 [package]
 name = "kc-xmlsec"
-description = "Strict XML parsing and exclusive canonicalization for SAML"
+description = "Strict XML parsing, exclusive canonicalization and XML signatures for SAML"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+aws-lc-rs.workspace = true
+kc-crypto.workspace = true
+kc-model.workspace = true
 quick-xml.workspace = true
 
 [dev-dependencies]
+chrono.workspace = true
 proptest.workspace = true
 
 [lints]

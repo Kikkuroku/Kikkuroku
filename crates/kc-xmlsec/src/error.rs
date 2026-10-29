@@ -20,6 +20,13 @@ pub enum XmlErrorKind {
     Namespace,
     /// Beyond the [`Limits`](crate::Limits) of the parse.
     TooLarge,
+    /// An element that must be signed has no signature.
+    Unsigned,
+    /// A signature that is not as required, refers to anything but its element, or does not
+    /// verify with any of the trusted keys.
+    InvalidSignature,
+    /// A signature or digest algorithm that is not accepted, SHA-1 among them.
+    UnsupportedAlgorithm,
 }
 
 impl XmlError {
@@ -44,6 +51,18 @@ impl XmlError {
 
     pub(crate) fn too_large(message: impl Into<String>) -> Self {
         Self::new(XmlErrorKind::TooLarge, message)
+    }
+
+    pub(crate) fn unsigned(message: impl Into<String>) -> Self {
+        Self::new(XmlErrorKind::Unsigned, message)
+    }
+
+    pub(crate) fn invalid_signature(message: impl Into<String>) -> Self {
+        Self::new(XmlErrorKind::InvalidSignature, message)
+    }
+
+    pub(crate) fn unsupported_algorithm(message: impl Into<String>) -> Self {
+        Self::new(XmlErrorKind::UnsupportedAlgorithm, message)
     }
 
     pub fn kind(&self) -> XmlErrorKind {

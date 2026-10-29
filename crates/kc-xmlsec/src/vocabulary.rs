@@ -5,11 +5,45 @@ pub const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 /// The namespace of namespace declarations, which nothing may be bound to.
 pub const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
 
+/// The namespace of XML signatures (XML Signature Syntax and Processing 1.1).
+pub const DSIG_NAMESPACE: &str = "http://www.w3.org/2000/09/xmldsig#";
+/// Exclusive canonicalization without comments, also the namespace of `InclusiveNamespaces`.
+pub const EXC_C14N: &str = "http://www.w3.org/2001/10/xml-exc-c14n#";
+/// The ID attribute SAML elements are signed by (unqualified).
+pub const SAML_ID: &str = "ID";
+
 pub(crate) mod prefix {
     pub(crate) const XML: &str = "xml";
     pub(crate) const XMLNS: &str = "xmlns";
     /// The default namespace's key among the namespaces in scope.
     pub(crate) const DEFAULT: &str = "";
+    /// Of the XML signature namespace in signatures this crate writes.
+    pub(crate) const DSIG: &str = "ds";
+    /// Stands for the default namespace in an `InclusiveNamespaces` `PrefixList`.
+    pub(crate) const DEFAULT_TOKEN: &str = "#default";
+}
+
+/// Elements and attributes of XML signatures.
+pub(crate) mod dsig {
+    pub(crate) const SIGNATURE: &str = "Signature";
+    pub(crate) const SIGNED_INFO: &str = "SignedInfo";
+    pub(crate) const CANONICALIZATION_METHOD: &str = "CanonicalizationMethod";
+    pub(crate) const SIGNATURE_METHOD: &str = "SignatureMethod";
+    pub(crate) const REFERENCE: &str = "Reference";
+    pub(crate) const TRANSFORMS: &str = "Transforms";
+    pub(crate) const TRANSFORM: &str = "Transform";
+    pub(crate) const DIGEST_METHOD: &str = "DigestMethod";
+    pub(crate) const DIGEST_VALUE: &str = "DigestValue";
+    pub(crate) const SIGNATURE_VALUE: &str = "SignatureValue";
+    pub(crate) const KEY_INFO: &str = "KeyInfo";
+    pub(crate) const X509_DATA: &str = "X509Data";
+    pub(crate) const X509_CERTIFICATE: &str = "X509Certificate";
+    pub(crate) const INCLUSIVE_NAMESPACES: &str = "InclusiveNamespaces";
+    pub(crate) const ALGORITHM: &str = "Algorithm";
+    pub(crate) const URI: &str = "URI";
+    pub(crate) const PREFIX_LIST: &str = "PrefixList";
+    /// Before the ID in a same-document reference.
+    pub(crate) const FRAGMENT: &str = "#";
 }
 
 pub(crate) mod separator {
