@@ -6,7 +6,9 @@ use kc_model::{
     UserEmail, UserId, UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
-use kc_storage::{Access, Page, StorageError, StorageResult, UserQuery, UserRepository};
+use kc_storage::{
+    Access, OriginFilter, Page, StorageError, StorageResult, UserQuery, UserRepository,
+};
 use sea_query::extension::postgres::PgExpr;
 use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order, SelectStatement};
 use sqlx::PgConnection;
@@ -253,14 +255,24 @@ fn relations(scope: Scope, query: &UserQuery) -> OpResult<Condition> {
         .add_option(linked_to)
         .add_option(organization)
         .add_option(credential)
-        .add_option(
-            query
-                .federation
-                .map(|component| col(Users::FederationComponentId).eq(uuid(component))),
-        )
+        .add_option(query.origin.map(origin_condition))
         .add_option(query.after.as_ref().map(|after| {
             byte_order(col(Users::Username)).gt(byte_order(Expr::val(after.as_str())))
         })))
+}
+
+fn origin_condition(origin: OriginFilter) -> Condition {
+    match origin {
+        OriginFilter::Local => Condition::all()
+            .add(col(Users::FederationComponentId).is_null())
+            .add(col(Users::ServiceAccountClientId).is_null()),
+        OriginFilter::Federated => {
+            Condition::all().add(col(Users::FederationComponentId).is_not_null())
+        }
+        OriginFilter::FederatedBy(component) => {
+            Condition::all().add(col(Users::FederationComponentId).eq(uuid(component)))
+        }
+    }
 }
 
 async fn fields(conn: &mut PgConnection, scope: Scope, user: &User) -> OpResult<Fields<Users>> {

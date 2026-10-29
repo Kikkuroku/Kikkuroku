@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use kc_core::Reference;
 use kc_model::{Alias, ComponentId, CredentialKind, FieldPath, GroupId, OrganizationId, RoleId};
+use kc_storage::OriginFilter;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -47,14 +48,47 @@ pub struct UserCriteria {
     /// Holds a credential of this kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential: Option<CredentialKind>,
-    /// Imported from this user storage component.
-    #[serde(default)]
-    pub federation: Option<ComponentId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<OriginCriterion>,
+}
+
+/// Where users come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum OriginCriterion {
+    /// Created in the realm: neither imported nor service accounts.
+    Local,
+    /// Imported from the user federation provider `component`, or from any.
+    Federated {
+        #[serde(default)]
+        component: Option<ComponentId>,
+    },
+}
+
+impl From<OriginCriterion> for OriginFilter {
+    fn from(criterion: OriginCriterion) -> Self {
+        match criterion {
+            OriginCriterion::Local => Self::Local,
+            OriginCriterion::Federated { component: None } => Self::Federated,
+            OriginCriterion::Federated {
+                component: Some(component),
+            } => Self::FederatedBy(component),
+        }
+    }
 }
 
 impl UserCriteria {
     /// The entities the criteria name, at their members.
     pub fn references(&self) -> Vec<(FieldPath, Reference)> {
+        let federation = match self.origin {
+            Some(OriginCriterion::Federated {
+                component: Some(component),
+            }) => Some((
+                FieldPath::member(field::ORIGIN).at(field::COMPONENT),
+                Reference::Component(component),
+            )),
+            _ => None,
+        };
         [
             self.role
                 .as_ref()
@@ -70,12 +104,11 @@ impl UserCriteria {
             }),
             self.organization
                 .map(|id| (field::ORGANIZATION, Reference::Organization(id))),
-            self.federation
-                .map(|id| (field::FEDERATION, Reference::Component(id))),
         ]
         .into_iter()
         .flatten()
         .map(|(member, reference)| (FieldPath::member(member), reference))
+        .chain(federation)
         .collect()
     }
 }

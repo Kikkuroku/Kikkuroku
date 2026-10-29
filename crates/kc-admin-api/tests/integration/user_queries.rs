@@ -1,7 +1,10 @@
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use axum::http::StatusCode;
 use chrono::Utc;
-use kc_model::{Group, GroupId, Role, RoleId, User, UserId};
+use kc_model::{
+    Component, ComponentId, CustomComponent, FederationLink, Group, GroupId, Role, RoleId, User,
+    UserId, UserOrigin,
+};
 use serde_json::{Value, json};
 
 const READER: &str = "reader";
@@ -11,6 +14,9 @@ const LEADS: &str = "leads";
 const ALICE: &str = "alice";
 const BOB: &str = "bob";
 const CAROL: &str = "carol";
+const DAVE: &str = "dave";
+const DIRECTORY: &str = "directory";
+const FEDERATION_TYPE: &str = "user-federation";
 const QUERY: &str = "/users/query";
 const COUNT: &str = "/users/query/count";
 
@@ -157,5 +163,81 @@ async fn unknown_entities_broken_cursors_and_large_pages_are_refused() {
             .await;
         assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{page}");
         assert_eq!(refused.fields(), [field], "{page}");
+    }
+}
+
+/// `dave`, imported from a new federation provider, whose id is returned.
+async fn federated(harness: &Harness) -> ComponentId {
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let ctx = realm.context();
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let provider = tx
+        .components()
+        .create(Component::new(
+            ComponentId::generate(),
+            ctx,
+            DIRECTORY,
+            CustomComponent::new(FEDERATION_TYPE.parse().unwrap(), DIRECTORY.parse().unwrap()),
+        ))
+        .await
+        .unwrap();
+    tx.users()
+        .create(
+            User::new(UserId::generate(), ctx, DAVE.parse().unwrap(), Utc::now()).with_origin(
+                UserOrigin::Federated(FederationLink {
+                    provider: provider.id,
+                    external_id: DAVE.to_owned(),
+                }),
+            ),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    provider.id
+}
+
+#[tokio::test]
+async fn local_and_federated_users_are_told_apart() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    populated(&harness).await;
+    let provider = federated(&harness).await;
+    let query = |criteria: Value| {
+        let (harness, admin) = (&harness, &admin);
+        async move {
+            let found = harness.post(&admin_path(QUERY), admin, criteria).await;
+            assert_eq!(found.status, StatusCode::OK, "{}", found.body);
+            found.body
+        }
+    };
+
+    let local = query(json!({"origin": {"type": "local"}})).await;
+    assert_eq!(usernames(&local), [ALICE, BOB, CAROL]);
+    let federated = query(json!({"origin": {"type": "federated"}})).await;
+    assert_eq!(usernames(&federated), [DAVE]);
+    assert_eq!(
+        federated["items"][0]["origin"]["component"],
+        json!(provider)
+    );
+    let by_provider = query(json!({"origin": {"type": "federated", "component": provider}})).await;
+    assert_eq!(usernames(&by_provider), [DAVE]);
+
+    let unknown = harness
+        .post(
+            &admin_path(QUERY),
+            &admin,
+            json!({"origin": {"type": "federated", "component": ComponentId::generate()}}),
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+    assert_eq!(unknown.fields(), ["origin.component"]);
+
+    for (origin, expected) in [("local", &[ALICE, BOB, CAROL][..]), ("federated", &[DAVE])] {
+        let listed = harness
+            .get(&admin_path(&format!("/users?origin={origin}")), &admin)
+            .await;
+        assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
+        assert_eq!(usernames(&listed.body), expected, "{origin}");
     }
 }

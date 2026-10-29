@@ -76,7 +76,7 @@ tenant routes.
 | `GET /users?q=name:value …` | whitespace-separated pairs, all must match, at most 16; no quoting, so names and values cannot contain spaces; a pair without `:` is a 400 |
 | `GET /roles/{name}/users` needs view of the role's container and `query-users` | `view-users` alone (it already shows every user's role mappings) |
 | `/groups/{id}/role-mappings/realm`, `.../clients/{client}` | `/groups/{id}/role-mappings`, `PUT/DELETE .../role-mappings/{role}` |
-| `/users`, `/users/count` | same filters (`search`, `username`, `email`, `firstName`, `lastName`, `exact`, `enabled`, `emailVerified`, `serviceAccounts`) |
+| `/users`, `/users/count` | same filters (`search`, `username`, `email`, `firstName`, `lastName`, `exact`, `enabled`, `emailVerified`, `serviceAccounts`), and `origin` (`local` or `federated`) |
 | `/users/{id}/role-mappings/...`, `.../composite` | `/users/{id}/role-mappings` (direct), `.../effective`, `PUT/DELETE .../role-mappings/{role}` |
 | `/users/{id}/groups/{group}` | same |
 | `PUT /users/{id}/reset-password` (`CredentialRepresentation`) | `PUT /users/{id}/password` (`{"password", "temporary"}`) |
@@ -606,8 +606,10 @@ token (Swagger UI's "Authorize").
 `POST /users/query` finds users by every criterion its body gives: the name and e-mail filters
 of `GET /users`, attribute values, `role` (`{"id", "holding": "direct" | "effective"}`), `group`
 (`{"id", "members": "direct" | "subtree"}`), `identityProvider` (a linked alias),
-`organization`, `credential` (a kind the user holds) and `federation` (a user storage
-component). Answers are pages by username of at most 100 (`max`, default 20) with an opaque
+`organization`, `credential` (a kind the user holds) and `origin`: `{"type": "local"}` for users
+created in the realm (neither imported nor service accounts), `{"type": "federated"}` for users
+imported from any user federation provider, with `"component"` from that one. Keycloak has no
+such filter; its users carry a `federationLink` only. Answers are pages by username of at most 100 (`max`, default 20) with an opaque
 `cursor` continuing after the page's last user (keyset, not offsets, so pages stay stable while
 users are added); `POST /users/query/count` counts the same users. `view-users` allows both.
 

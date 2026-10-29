@@ -2,7 +2,7 @@ use axum::Json;
 use kc_core::{ExpansionError, GroupMembers, Holders, RoleHolding, member_groups, role_holders};
 use kc_model::validation::{Refused, validated};
 use kc_model::{Invalid, Rule, Username, Violation};
-use kc_storage::UserQuery;
+use kc_storage::{OriginFilter, UserQuery};
 
 use super::realm_route;
 use crate::api::{Api, Doc, post};
@@ -166,7 +166,7 @@ async fn storage_query<P: Sync>(
         linked_to: criteria.identity_provider,
         organization: criteria.organization,
         credential: criteria.credential,
-        federation: criteria.federation,
+        origin: criteria.origin.map(OriginFilter::from),
         after: None,
     })
 }

@@ -10,7 +10,7 @@ use kc_model::{
 };
 
 use super::{Fixture, assert_kind, at, expect_err, parse};
-use crate::{ErrorKind, Holding, Page, Store, UserQuery};
+use crate::{ErrorKind, Holding, OriginFilter, Page, Store, UserQuery};
 
 pub async fn users(store: &dyn Store) {
     let f = Fixture::new(store, "acme").await;
@@ -567,12 +567,14 @@ mod query_names {
     pub(super) const BOB: &str = "bob";
     pub(super) const CAROL: &str = "carol";
     pub(super) const DAVE: &str = "dave";
+    pub(super) const SERVICE: &str = "svc";
+    pub(super) const SERVICE_ACCOUNT: &str = "service-account-svc";
 }
 
 pub async fn user_queries(store: &dyn Store) {
     use query_names::{
         ADMIN, ALICE, BOB, CAROL, DAVE, LEADS, ORGANIZATION, ORGANIZATION_ALIAS, PASSWORD_HASH,
-        PROVIDER, READER, STAFF, STORAGE, STORAGE_TYPE, SUBJECT, TENANT,
+        PROVIDER, READER, SERVICE, SERVICE_ACCOUNT, STAFF, STORAGE, STORAGE_TYPE, SUBJECT, TENANT,
     };
 
     let f = Fixture::new(store, TENANT).await;
@@ -628,6 +630,12 @@ pub async fn user_queries(store: &dyn Store) {
                 provider: component.id,
                 external_id: DAVE.to_owned(),
             })),
+    )
+    .await;
+    let client = tx.clients().create(f.client(SERVICE)).await.unwrap();
+    create(
+        f.user(SERVICE_ACCOUNT)
+            .with_origin(UserOrigin::ServiceAccount(client.id)),
     )
     .await;
     tx.users()
@@ -727,13 +735,30 @@ pub async fn user_queries(store: &dyn Store) {
         .await,
         [DAVE]
     );
+    for (origin, expected) in [
+        (OriginFilter::FederatedBy(component.id), &[DAVE][..]),
+        (OriginFilter::Federated, &[DAVE]),
+        (OriginFilter::Local, &[ALICE, BOB, CAROL]),
+    ] {
+        assert_eq!(
+            found(UserQuery {
+                origin: Some(origin),
+                ..UserQuery::default()
+            })
+            .await,
+            expected,
+            "{origin:?}"
+        );
+    }
     assert_eq!(
         found(UserQuery {
-            federation: Some(component.id),
+            origin: Some(OriginFilter::Local),
+            include_service_accounts: true,
             ..UserQuery::default()
         })
         .await,
-        [DAVE]
+        [ALICE, BOB, CAROL],
+        "service accounts are not local users"
     );
     assert_eq!(
         found(UserQuery {

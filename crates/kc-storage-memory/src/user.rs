@@ -239,10 +239,8 @@ fn related(state: &TenantState, user: &User, query: &UserQuery) -> bool {
                 .any(|credential| credential.user_id == user.id && credential.kind() == kind)
         })
         && query
-            .federation
-            .is_none_or(|component| {
-                matches!(&user.origin, UserOrigin::Federated(link) if link.provider == component)
-            })
+            .origin
+            .is_none_or(|origin| origin.matches(&user.origin))
         && query
             .after
             .as_ref()
