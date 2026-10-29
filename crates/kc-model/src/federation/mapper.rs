@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::membership::LdapMembership;
-use super::provider::LdapAttribute;
+use super::provider::{LdapAttribute, LdapVendor};
 use crate::error::ValidationError;
 use crate::ids::{GroupId, RoleId};
 use crate::names::AttributeName;
@@ -30,6 +30,9 @@ pub enum LdapMapper {
     HardcodedGroup { group: GroupId },
     /// Roles, groups or attribute values translated from the names of the user's groups.
     Membership(Box<LdapMembership>),
+    /// Active Directory's account controls: users whose account is disabled there are
+    /// disabled.
+    AccountControl,
 }
 
 impl LdapMapper {
@@ -42,6 +45,7 @@ impl LdapMapper {
             Self::HardcodedRole { .. } => component::mapper::HARDCODED_ROLE,
             Self::HardcodedGroup { .. } => component::mapper::HARDCODED_GROUP,
             Self::Membership(_) => component::mapper::MEMBERSHIP,
+            Self::AccountControl => component::mapper::ACCOUNT_CONTROL,
         }
     }
 
@@ -60,13 +64,14 @@ impl LdapMapper {
         }
     }
 
-    /// The mappers a new provider starts with, by name: the e-mail from `mail`, the first name
-    /// from `givenName` and the last name from `sn`.
+    /// The mappers a new provider of `vendor` starts with, by name: the e-mail from `mail`, the
+    /// first name from `givenName` and the last name from `sn`, and Active Directory's account
+    /// controls for its directories.
     ///
     /// # Panics
     ///
     /// Only if the built-in attribute names stopped being valid.
-    pub fn defaults() -> Vec<(&'static str, Self)> {
+    pub fn defaults(vendor: LdapVendor) -> Vec<(&'static str, Self)> {
         component::mapper::DEFAULTS
             .iter()
             .map(|(name, user_attribute, ldap_attribute)| {
@@ -80,6 +85,10 @@ impl LdapMapper {
                     },
                 )
             })
+            .chain((vendor == LdapVendor::ActiveDirectory).then_some((
+                component::mapper::ACCOUNT_CONTROL_NAME,
+                Self::AccountControl,
+            )))
             .collect()
     }
 }
@@ -116,8 +125,13 @@ mod tests {
             .validate()
             .is_ok()
         );
-        let defaults = LdapMapper::defaults();
+        let defaults = LdapMapper::defaults(LdapVendor::Other);
         assert_eq!(defaults.len(), 3);
         assert!(defaults.iter().all(|(_, mapper)| mapper.validate().is_ok()));
+        let active_directory = LdapMapper::defaults(LdapVendor::ActiveDirectory);
+        assert_eq!(
+            active_directory.last().map(|(_, mapper)| mapper),
+            Some(&LdapMapper::AccountControl)
+        );
     }
 }

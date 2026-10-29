@@ -423,11 +423,12 @@ async fn group_at(
     Ok(found)
 }
 
-/// `user` with the username and the attributes of `found`.
+/// `user` with the username, the attributes and the enabled state of `found`.
 fn profiled(user: User, settings: ProviderSettings, found: &FederatedUser) -> User {
     found.attributes.iter().fold(
         User {
             username: found.username.clone(),
+            enabled: found.enabled.unwrap_or(user.enabled),
             ..user
         },
         |user, (name, values)| with_attribute(user, settings, name, values),

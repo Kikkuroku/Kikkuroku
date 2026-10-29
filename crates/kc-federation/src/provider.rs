@@ -21,6 +21,8 @@ pub struct FederatedUser {
     pub roles: BTreeSet<RoleRef>,
     /// The groups the provider makes the user a member of, in place of those it did before.
     pub groups: BTreeSet<GroupRef>,
+    /// Whether the user is enabled, when the provider says.
+    pub enabled: Option<bool>,
 }
 
 /// A role a provider grants: by id, or by name among the realm's or a client's roles.
@@ -62,6 +64,15 @@ impl FederatedUser {
             attributes: Attributes::new(),
             roles: BTreeSet::new(),
             groups: BTreeSet::new(),
+            enabled: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_enabled(self, enabled: bool) -> Self {
+        Self {
+            enabled: Some(enabled),
+            ..self
         }
     }
 

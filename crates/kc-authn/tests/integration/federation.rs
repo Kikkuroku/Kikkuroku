@@ -105,3 +105,25 @@ async fn users_of_unreachable_providers_are_kept_but_refused() {
     assert_eq!(login_message(&refused), Some(Message::InvalidCredentials));
     assert_eq!(stored(&f).await, Some(imported));
 }
+
+#[tokio::test]
+async fn users_their_provider_disables_are_refused() {
+    let (f, _) =
+        federated(FakeFederation::default().with_user(jane().with_enabled(false), PASSWORD)).await;
+    let first = f.run(f.session(&[]), None, None).await;
+    let refused = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    assert_eq!(login_message(&refused), Some(Message::AccountDisabled));
+    assert!(stored(&f).await.is_some_and(|user| !user.enabled));
+
+    let f = reaching(
+        f,
+        FakeFederation::default().with_user(jane().with_enabled(true), PASSWORD),
+    );
+    let first = f.run(f.session(&[]), None, None).await;
+    let done = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    assert!(matches!(done.result, FlowResult::Authenticated(user) if user.enabled));
+}

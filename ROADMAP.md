@@ -645,9 +645,9 @@ Needs: M8, M11, M12; M7's validation engine.
       refresh, password by bind, unsynced local passwords done; read-only enforcement open)*
 - [ ] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
       `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
-      and group, and membership translation from `memberOf` done, with provider-owned grants and
-      `MapperKind` for extensions; nested groups, group-entry memberships and AD account
-      controls open)*
+      and group, membership translation from `memberOf` and AD account controls (disabled
+      accounts) done, with provider-owned grants and `MapperKind` for extensions; nested groups,
+      group-entry memberships and AD password expiry open)*
 - [ ] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
       lock or an advisory lock)
 - [ ] Writable mode: create and update users, password changes, group membership

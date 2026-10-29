@@ -54,6 +54,10 @@ pub(crate) mod user {
     pub(crate) const OBJECT_CLASS: &str = "objectClass";
     /// Separates the first and the last name in a full name.
     pub(crate) const FULL_NAME_SEPARATOR: char = ' ';
+    /// Active Directory's account flags, as a decimal integer.
+    pub(crate) const ACCOUNT_CONTROL: &str = "userAccountControl";
+    /// The account control flag of disabled accounts (`ACCOUNTDISABLE`).
+    pub(crate) const ACCOUNT_DISABLED: i64 = 0x0002;
     /// Active Directory's binary id of an entry.
     pub(crate) const OBJECT_GUID: &str = "objectGUID";
     /// The byte length of a GUID.
