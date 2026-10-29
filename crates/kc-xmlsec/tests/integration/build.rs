@@ -66,3 +66,29 @@ fn key_info_names_the_key_and_carries_its_certificate() {
         )
     );
 }
+
+#[test]
+fn inserted_elements_keep_their_bindings() {
+    let signed_elsewhere = parse(
+        format!("<md:Inner xmlns:md=\"{OTHER}\" xmlns:x=\"urn:x\"><x:Leaf>v</x:Leaf></md:Inner>")
+            .as_bytes(),
+        &Limits::default(),
+    )
+    .unwrap();
+    let built = ElementBuilder::new(MD, "md", "Outer")
+        .with_attribute_if("present", Some("yes"))
+        .with_attribute_if("absent", None::<&str>)
+        .with_element(signed_elsewhere.root().clone())
+        .build();
+    let xml = serialize(&built);
+    assert_eq!(
+        xml,
+        "<md:Outer xmlns:md=\"urn:oasis:names:tc:SAML:2.0:metadata\" present=\"yes\">\
+         <md:Inner xmlns:md=\"urn:example:other\"><x:Leaf xmlns:x=\"urn:x\">v</x:Leaf></md:Inner>\
+         </md:Outer>"
+    );
+    let inner = built.child_elements().next().unwrap();
+    assert_eq!(inner.namespace_of("md"), Some(OTHER));
+    let reparsed = parse(xml.as_bytes(), &Limits::default()).unwrap();
+    assert_eq!(serialize(reparsed.root()), xml);
+}

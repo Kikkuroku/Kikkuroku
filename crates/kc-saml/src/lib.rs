@@ -2,14 +2,23 @@
 //! providers, messages over the HTTP-Redirect and HTTP-POST bindings, and authentication
 //! requests.
 
+mod attributes;
 mod authn_request;
 mod binding;
+mod cipher;
 mod element;
 mod error;
 mod metadata;
+mod outgoing;
+mod response;
+mod status;
 pub mod vocabulary;
 
+pub use attributes::{MappedAttribute, mapped_attributes};
 pub use authn_request::AuthnRequest;
 pub use binding::{MessageKind, Received};
 pub use error::{SamlError, SamlErrorKind, SamlResult};
 pub use metadata::{IdentityProvider, ServiceProvider};
+pub use outgoing::Outgoing;
+pub use response::{Assertion, Authentication, NameId, Protection, Response};
+pub use status::{Status, StatusCode, StatusDetail};

@@ -60,9 +60,21 @@ pub(crate) mod query {
     pub(crate) const SPACE: &str = "+";
 }
 
+/// Prefixes of the namespaces in messages this crate writes.
+pub(crate) mod prefix {
+    pub(crate) const SAMLP: &str = "samlp";
+    pub(crate) const SAML: &str = "saml";
+}
+
 /// Elements and attributes of protocol messages (SAML Core 3).
 pub(crate) mod samlp {
     pub(crate) const AUTHN_REQUEST: &str = "AuthnRequest";
+    pub(crate) const RESPONSE: &str = "Response";
+    pub(crate) const STATUS: &str = "Status";
+    pub(crate) const STATUS_CODE: &str = "StatusCode";
+    pub(crate) const STATUS_MESSAGE: &str = "StatusMessage";
+    pub(crate) const IN_RESPONSE_TO: &str = "InResponseTo";
+    pub(crate) const VALUE: &str = "Value";
     pub(crate) const NAME_ID_POLICY: &str = "NameIDPolicy";
     pub(crate) const REQUESTED_AUTHN_CONTEXT: &str = "RequestedAuthnContext";
     pub(crate) const ID: &str = "ID";
@@ -77,12 +89,63 @@ pub(crate) mod samlp {
     pub(crate) const COMPARISON: &str = "Comparison";
 }
 
-/// Elements of assertions (SAML Core 2).
+/// Elements and attributes of assertions (SAML Core 2).
 pub(crate) mod saml {
+    pub(crate) const ASSERTION: &str = "Assertion";
+    pub(crate) const ENCRYPTED_ASSERTION: &str = "EncryptedAssertion";
     pub(crate) const ISSUER: &str = "Issuer";
     pub(crate) const SUBJECT: &str = "Subject";
     pub(crate) const NAME_ID: &str = "NameID";
+    pub(crate) const SUBJECT_CONFIRMATION: &str = "SubjectConfirmation";
+    pub(crate) const SUBJECT_CONFIRMATION_DATA: &str = "SubjectConfirmationData";
+    pub(crate) const CONDITIONS: &str = "Conditions";
+    pub(crate) const AUDIENCE_RESTRICTION: &str = "AudienceRestriction";
+    pub(crate) const AUDIENCE: &str = "Audience";
+    pub(crate) const ONE_TIME_USE: &str = "OneTimeUse";
+    pub(crate) const AUTHN_STATEMENT: &str = "AuthnStatement";
+    pub(crate) const AUTHN_CONTEXT: &str = "AuthnContext";
     pub(crate) const AUTHN_CONTEXT_CLASS_REF: &str = "AuthnContextClassRef";
+    pub(crate) const ATTRIBUTE_STATEMENT: &str = "AttributeStatement";
+    pub(crate) const ATTRIBUTE: &str = "Attribute";
+    pub(crate) const ATTRIBUTE_VALUE: &str = "AttributeValue";
+    pub(crate) const ID: &str = "ID";
+    pub(crate) const VERSION: &str = "Version";
+    pub(crate) const ISSUE_INSTANT: &str = "IssueInstant";
+    pub(crate) const FORMAT: &str = "Format";
+    pub(crate) const METHOD: &str = "Method";
+    pub(crate) const NOT_BEFORE: &str = "NotBefore";
+    pub(crate) const NOT_ON_OR_AFTER: &str = "NotOnOrAfter";
+    pub(crate) const RECIPIENT: &str = "Recipient";
+    pub(crate) const IN_RESPONSE_TO: &str = "InResponseTo";
+    pub(crate) const AUTHN_INSTANT: &str = "AuthnInstant";
+    pub(crate) const SESSION_INDEX: &str = "SessionIndex";
+    pub(crate) const SESSION_NOT_ON_OR_AFTER: &str = "SessionNotOnOrAfter";
+    pub(crate) const NAME: &str = "Name";
+    pub(crate) const NAME_FORMAT: &str = "NameFormat";
+    pub(crate) const FRIENDLY_NAME: &str = "FriendlyName";
+    /// The subject confirmation of bearer assertions (SAML Profiles 3.3).
+    pub(crate) const BEARER: &str = "urn:oasis:names:tc:SAML:2.0:cm:bearer";
+}
+
+/// The authentication context class of a login that reached no requested one.
+pub const UNSPECIFIED_CONTEXT: &str = "urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified";
+
+/// Status codes of responses (SAML Core 3.2.2.2).
+pub(crate) mod status {
+    pub(crate) const SUCCESS: &str = "urn:oasis:names:tc:SAML:2.0:status:Success";
+    pub(crate) const REQUESTER: &str = "urn:oasis:names:tc:SAML:2.0:status:Requester";
+    pub(crate) const RESPONDER: &str = "urn:oasis:names:tc:SAML:2.0:status:Responder";
+    pub(crate) const VERSION_MISMATCH: &str = "urn:oasis:names:tc:SAML:2.0:status:VersionMismatch";
+    pub(crate) const AUTHN_FAILED: &str = "urn:oasis:names:tc:SAML:2.0:status:AuthnFailed";
+    pub(crate) const INVALID_NAME_ID_POLICY: &str =
+        "urn:oasis:names:tc:SAML:2.0:status:InvalidNameIDPolicy";
+    pub(crate) const NO_AUTHN_CONTEXT: &str = "urn:oasis:names:tc:SAML:2.0:status:NoAuthnContext";
+    pub(crate) const NO_PASSIVE: &str = "urn:oasis:names:tc:SAML:2.0:status:NoPassive";
+    pub(crate) const REQUEST_DENIED: &str = "urn:oasis:names:tc:SAML:2.0:status:RequestDenied";
+    pub(crate) const REQUEST_UNSUPPORTED: &str =
+        "urn:oasis:names:tc:SAML:2.0:status:RequestUnsupported";
+    pub(crate) const UNSUPPORTED_BINDING: &str =
+        "urn:oasis:names:tc:SAML:2.0:status:UnsupportedBinding";
 }
 
 /// `Comparison` values of `RequestedAuthnContext` (SAML Core 3.3.2.2.1).

@@ -13,7 +13,9 @@ pub struct ElementBuilder {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Content {
-    Element(ElementBuilder),
+    Builder(ElementBuilder),
+    /// Built elsewhere, e.g. signed or encrypted.
+    Element(Element),
     Text(String),
 }
 
@@ -45,6 +47,15 @@ impl ElementBuilder {
         }
     }
 
+    /// With the attribute `local` set to `value` when there is one.
+    #[must_use]
+    pub fn with_attribute_if(self, local: &'static str, value: Option<impl Into<String>>) -> Self {
+        match value {
+            Some(value) => self.with_attribute(local, value),
+            None => self,
+        }
+    }
+
     #[must_use]
     pub fn with_child(self, child: ElementBuilder) -> Self {
         self.with_children([child])
@@ -56,7 +67,21 @@ impl ElementBuilder {
             children: self
                 .children
                 .into_iter()
-                .chain(children.into_iter().map(Content::Element))
+                .chain(children.into_iter().map(Content::Builder))
+                .collect(),
+            ..self
+        }
+    }
+
+    /// With `element` as the next child, as it is: its namespaces stay bound as they are, and
+    /// those of its new ancestors come into scope where it binds none of the same prefixes.
+    #[must_use]
+    pub fn with_element(self, element: Element) -> Self {
+        Self {
+            children: self
+                .children
+                .into_iter()
+                .chain([Content::Element(element)])
                 .collect(),
             ..self
         }
@@ -97,7 +122,8 @@ impl ElementBuilder {
             .children
             .into_iter()
             .map(|content| match content {
-                Content::Element(child) => Node::Element(child.scoped(&namespaces)),
+                Content::Builder(child) => Node::Element(child.scoped(&namespaces)),
+                Content::Element(child) => Node::Element(child.within(&namespaces)),
                 Content::Text(text) => Node::Text(text),
             })
             .collect();

@@ -1170,6 +1170,7 @@ dependencies = [
  "chrono",
  "kc-crypto",
  "kc-model",
+ "kc-oidc",
  "kc-xmlsec",
  "miniz_oxide",
  "percent-encoding",

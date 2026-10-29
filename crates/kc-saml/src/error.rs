@@ -17,6 +17,8 @@ pub enum SamlErrorKind {
     Unsupported,
     /// A signature that does not verify with any trusted key, or none where one is needed.
     Signature,
+    /// The cryptographic library failed, e.g. without randomness.
+    Internal,
 }
 
 impl SamlError {
@@ -37,6 +39,13 @@ impl SamlError {
     pub(crate) fn signature(message: impl Into<String>) -> Self {
         Self {
             kind: SamlErrorKind::Signature,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn internal(message: impl Into<String>) -> Self {
+        Self {
+            kind: SamlErrorKind::Internal,
             message: message.into(),
         }
     }
