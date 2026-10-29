@@ -161,3 +161,23 @@
   redirect URI cannot be trusted.
 - **Discovery:** `request_parameter_supported: true`, `request_uri_parameter_supported: false`
   and `request_object_signing_alg_values_supported`.
+
+## JWT-secured authorization responses (JARM)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `OIDCResponseMode` `jwt`, `query.jwt`, `fragment.jwt`, `form_post.jwt` | the same `response_mode` values; `AuthorizationRequest::response_jwt` |
+| client attribute `authorization.signed.response.alg` | `OidcSettings::authorization_response_algorithm` |
+| `authorization.encrypted.response.*` | not ported |
+
+- **The response:** one `response` parameter instead of the usual ones, delivered in the query,
+  the fragment or a form post (`jwt` means the query for codes, as in Keycloak). Its claims are
+  the response parameters (`code` or `error` and `error_description`, `state`, `iss`) with
+  `aud` (the client) and `exp`.
+- **Signing:** with the realm's key for the client's algorithm, else the realm's default
+  algorithm. Without such a key the browser gets the error page.
+- **Lifetime:** `exp` lies the realm's authorization code lifespan ahead, as in Keycloak.
+- **Errors:** errors sent to the client are JWT-secured too, once the client and its redirect
+  URI are known. Errors before that show the error page, as with the other modes.
+- **Discovery:** `response_modes_supported` lists the four modes;
+  `authorization_signing_alg_values_supported` lists the realm's signing algorithms.

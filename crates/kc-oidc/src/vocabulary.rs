@@ -31,6 +31,8 @@ pub mod param {
     pub const ERROR: &str = "error";
     pub const ERROR_DESCRIPTION: &str = "error_description";
     pub const ISSUER: &str = "iss";
+    /// The JWT carrying a JWT-secured authorization response (JARM section 2.3).
+    pub const RESPONSE: &str = "response";
     pub const ID_TOKEN_HINT: &str = "id_token_hint";
     pub const POST_LOGOUT_REDIRECT_URI: &str = "post_logout_redirect_uri";
     pub const SUBJECT_TOKEN: &str = "subject_token";
@@ -65,6 +67,11 @@ pub mod response_mode {
     pub const QUERY: &str = "query";
     pub const FRAGMENT: &str = "fragment";
     pub const FORM_POST: &str = "form_post";
+    /// JWT-secured responses (JARM) in the response type's default mode: the query for codes.
+    pub const JWT: &str = "jwt";
+    pub const QUERY_JWT: &str = "query.jwt";
+    pub const FRAGMENT_JWT: &str = "fragment.jwt";
+    pub const FORM_POST_JWT: &str = "form_post.jwt";
 }
 
 /// `prompt` values.

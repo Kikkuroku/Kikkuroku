@@ -25,15 +25,15 @@ use kc_model::{
     UserSessionId,
 };
 use kc_oidc::authorize::{
-    AuthorizationResponse, AuthorizeError, Completion, RequestObjectContext, ResponseTarget,
-    complete, establish_session, resolve, validate, with_id_token_hint,
+    AuthorizationResponse, AuthorizeError, Completion, RequestObjectContext, Responder,
+    ResponseTarget, complete, establish_session, resolve, validate, with_id_token_hint,
 };
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::{decide_device, pending_device};
 use kc_oidc::logout::{LoggedOut, log_out_session};
 use kc_oidc::organization::OrganizationScope;
 use kc_oidc::vocabulary::param;
-use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, Params, Reason, ScopeRequest};
+use kc_oidc::{GrantedScopes, Issuer, MapperRegistry, OAuthResult, Params, Reason, ScopeRequest};
 use kc_storage::TenantTransaction;
 use url::Url;
 
@@ -66,6 +66,27 @@ pub struct Browser<'a> {
     pub restart: Option<&'a str>,
     /// The locale the user picked on this request (`kc_locale`), one the realm supports.
     pub locale: Option<&'a Locale>,
+}
+
+impl<'a> Browser<'a> {
+    /// Answers the client's authorization request on this browser's realm.
+    pub(crate) fn responder(&self) -> Responder<'a> {
+        Responder {
+            issuer: self.issuer,
+            realm: self.realm,
+        }
+    }
+}
+
+/// The client's authorization response, or the error page when signing it failed.
+pub(crate) fn responded(response: OAuthResult<AuthorizationResponse>) -> Outcome {
+    response.map_or_else(
+        |error| {
+            tracing::error!(%error, "authorization response not signed");
+            Outcome::Error(Message::InvalidRequest)
+        },
+        Outcome::Respond,
+    )
 }
 
 impl Browser<'_> {
@@ -541,8 +562,28 @@ impl LoginService {
         .await
     }
 
+    /// The parameters of the authorization request in `params`: pushed, from a request object,
+    /// or as sent.
+    async fn resolved(
+        &self,
+        browser: Browser<'_>,
+        client: Option<&Client>,
+        params: &Params,
+    ) -> Result<Params, AuthorizeError> {
+        let objects = RequestObjectContext {
+            issuer: browser.issuer.url,
+            jwks: self.client_keys.0.as_ref(),
+            now: browser.issuer.now,
+        };
+        resolve(browser.tx, browser.realm, client, params, &objects).await
+    }
+
     /// Starts a login for the authorization request in `params`.
     pub async fn authorize(&self, browser: Browser<'_>, params: &Params) -> LoginResult<Login> {
+        Box::pin(self.start(browser, params)).await
+    }
+
+    async fn start(&self, browser: Browser<'_>, params: &Params) -> LoginResult<Login> {
         let context = browser.realm.context();
         let client = match params
             .get(param::CLIENT_ID)
@@ -551,16 +592,10 @@ impl LoginService {
             Some(id) => browser.tx.clients().get_by_client_id(context, &id).await?,
             None => None,
         };
-        let objects = RequestObjectContext {
-            issuer: browser.issuer.url,
-            jwks: self.client_keys.0.as_ref(),
-            now: browser.issuer.now,
+        let params = match self.resolved(browser, client.as_ref(), params).await {
+            Ok(params) => params,
+            Err(err) => return Ok(refused(browser, err)),
         };
-        let params =
-            match resolve(browser.tx, browser.realm, client.as_ref(), params, &objects).await {
-                Ok(params) => params,
-                Err(err) => return Ok(refused(browser, err)),
-            };
         let realm_scopes = browser.tx.client_scopes().list(context).await?;
         let hint = client
             .as_ref()
@@ -582,8 +617,8 @@ impl LoginService {
             Err(unknown) => {
                 tracing::debug!(acr = %unknown, "essential acr value without a level");
                 let target = ResponseTarget::of(&request);
-                return Ok(Login::shown(Outcome::Respond(target.error(
-                    browser.issuer.url,
+                return Ok(Login::shown(responded(target.error(
+                    &browser.responder(),
                     &Reason::UnmetAuthenticationRequirements.into(),
                 ))));
             }
@@ -1295,8 +1330,8 @@ impl LoginService {
     ) -> LoginResult<Login> {
         let target = ResponseTarget::of(&session.request);
         let refuse = |reason: Reason| {
-            Login::shown(Outcome::Respond(
-                target.error(browser.issuer.url, &reason.into()),
+            Login::shown(responded(
+                target.error(&browser.responder(), &reason.into()),
             ))
         };
         let Some((sso, user)) = sso else {
@@ -1359,8 +1394,8 @@ impl LoginService {
             )
             .await?;
         let target = ResponseTarget::of(&session.request);
-        Ok(Login::shown(Outcome::Respond(target.error(
-            browser.issuer.url,
+        Ok(Login::shown(responded(target.error(
+            &browser.responder(),
             &Reason::UnmetAuthenticationRequirements.into(),
         )))
         .with_event(Some(event)))
@@ -1497,8 +1532,8 @@ impl LoginService {
             ]
         });
         Ok(Login {
-            outcome: Outcome::Respond(completed.target.success_with(
-                browser.issuer.url,
+            outcome: responded(completed.target.success_with(
+                &browser.responder(),
                 completed.code.expose(),
                 reported,
             )),
@@ -1717,7 +1752,7 @@ fn refused(browser: Browser<'_>, err: AuthorizeError) -> Login {
             Login::shown(Outcome::Error(Message::InvalidRequest))
         }
         AuthorizeError::Redirect { target, error } => {
-            Login::shown(Outcome::Respond(target.error(browser.issuer.url, &error)))
+            Login::shown(responded(target.error(&browser.responder(), &error)))
         }
     }
 }

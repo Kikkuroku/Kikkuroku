@@ -894,3 +894,44 @@ async fn authorization_requests_come_as_signed_request_objects() {
     .await;
     assert_eq!(plain.status, StatusCode::BAD_REQUEST);
 }
+
+const LOGIN_REQUIRED: &str = "login_required";
+const QUERY_JWT: &str = "query.jwt";
+const NO_PROMPT: &str = "none";
+const RESPONSE: &str = "response";
+const ERROR: &str = "error";
+const AUDIENCE: &str = "aud";
+
+#[tokio::test]
+async fn jwt_response_modes_sign_the_authorization_response() {
+    let app = server().await;
+    let challenge = s256_challenge(VERIFIER);
+    let query = encoded(&[
+        (param::CLIENT_ID, SPA),
+        (param::RESPONSE_TYPE, response_type::CODE),
+        (param::REDIRECT_URI, REDIRECT_URI),
+        (param::CODE_CHALLENGE, &challenge),
+        (param::CODE_CHALLENGE_METHOD, pkce::S256),
+        (param::PROMPT, NO_PROMPT),
+        (param::RESPONSE_MODE, QUERY_JWT),
+    ]);
+    let refused = send(
+        &app,
+        Request::get(format!("{PROTOCOL}/auth?{query}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    let location = Url::parse(refused.headers[LOCATION].to_str().unwrap()).unwrap();
+    let pairs: Vec<(String, String)> = location.query_pairs().into_owned().collect();
+    assert!(pairs.iter().all(|(name, _)| name != ERROR), "{location}");
+    let response = pairs
+        .iter()
+        .find(|(name, _)| name == RESPONSE)
+        .map(|(_, value)| value.clone())
+        .unwrap();
+    let jws = kc_crypto::UnverifiedJws::parse(&response).unwrap();
+    let claims: serde_json::Value = serde_json::from_slice(jws.untrusted_payload()).unwrap();
+    assert_eq!(claims[ERROR], LOGIN_REQUIRED);
+    assert_eq!(claims[AUDIENCE], SPA);
+}

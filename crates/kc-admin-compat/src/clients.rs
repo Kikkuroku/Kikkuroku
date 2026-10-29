@@ -209,6 +209,12 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
                 }),
         ),
         (
+            attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG,
+            oidc[client::AUTHORIZATION_RESPONSE_ALGORITHM]
+                .as_str()
+                .map(str::to_owned),
+        ),
+        (
             attribute::REQUEST_OBJECT_SIGNATURE_ALG,
             Some(
                 oidc[client::REQUEST_OBJECTS][client::SIGNING_ALGORITHM]
@@ -370,6 +376,9 @@ impl KcClient {
             .attribute(attribute::DPOP_BOUND_ACCESS_TOKENS)
             .map(|value| Value::Bool(value == attribute::TRUE));
         let request_objects = self.request_objects_onto(&oidc[client::REQUEST_OBJECTS]);
+        let response_algorithm = self
+            .attribute(attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG)
+            .map(Value::from);
         with_members(
             oidc,
             [
@@ -377,6 +386,7 @@ impl KcClient {
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (client::REQUIRE_DPOP, require_dpop),
                 (client::REQUEST_OBJECTS, request_objects),
+                (client::AUTHORIZATION_RESPONSE_ALGORITHM, response_algorithm),
                 (
                     client::REDIRECT_URIS,
                     self.redirect_uris.clone().map(Value::from),

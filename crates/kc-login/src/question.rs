@@ -15,7 +15,7 @@ use kc_oidc::{GrantedScopes, Reason, ScopeRequest};
 
 use crate::consent;
 use crate::error::LoginResult;
-use crate::service::{Browser, Login, LoginService, Outcome, with_note};
+use crate::service::{Browser, Login, LoginService, responded, with_note};
 use crate::vocabulary::{event_detail, note};
 
 /// The login a question is asked in.
@@ -132,8 +132,8 @@ fn without_note(session: AuthenticationSession, key: &str) -> AuthenticationSess
 /// The client's error response for `reason`.
 fn refusal(browser: Browser<'_>, session: &AuthenticationSession, reason: Reason) -> Login {
     let target = ResponseTarget::of(&session.request);
-    Login::shown(Outcome::Respond(
-        target.error(browser.issuer.url, &reason.into()),
+    Login::shown(responded(
+        target.error(&browser.responder(), &reason.into()),
     ))
 }
 

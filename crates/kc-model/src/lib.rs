@@ -48,7 +48,7 @@ pub use authentication::{
 };
 pub use authentication_session::{
     ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt,
-    RequestedAction, ResponseMode, StepStatus,
+    RequestedAction, ResponseMode, ResponseSigning, StepStatus,
 };
 pub use client::{
     AccessTokenFormat, AccessTokenProfile, BackchannelLogout, Client, ClientAuthentication,

@@ -47,6 +47,9 @@ pub struct OidcSettings {
     pub exchanged_refresh_tokens: ExchangedRefreshTokens,
     #[serde(default)]
     pub request_objects: RequestObjects,
+    /// Signs JWT-secured authorization responses (JARM); the realm's algorithm when absent.
+    #[serde(default)]
+    pub authorization_response_algorithm: Option<SignatureAlgorithm>,
 }
 
 /// The signed request objects (RFC 9101) the client sends authorization requests in.
@@ -164,6 +167,7 @@ impl Default for OidcSettings {
             impersonation: ImpersonationExchange::Disabled,
             exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
             request_objects: RequestObjects::default(),
+            authorization_response_algorithm: None,
         }
     }
 }

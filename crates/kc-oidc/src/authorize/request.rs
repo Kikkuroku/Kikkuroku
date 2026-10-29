@@ -5,7 +5,7 @@ use std::time::Duration;
 use kc_model::vocabulary::separator::SPACE_DELIMITED;
 use kc_model::{
     Alias, AuthorizationRequest, Client, ClientScope, GrantType, Locale, OidcSettings, Prompt,
-    RequestedAction, ResponseMode,
+    RequestedAction, ResponseMode, ResponseSigning,
 };
 use url::Url;
 
@@ -47,20 +47,24 @@ pub fn validate(
         registered_redirect_uri(settings, params.get(param::REDIRECT_URI)).map_err(show)?;
     let state = params.get(param::STATE).map(str::to_owned);
     let mode = params.get(param::RESPONSE_MODE).map(parse_response_mode);
+    let (response_mode, secured) = mode.flatten().unwrap_or_default();
+    let response_jwt = secured.then(|| ResponseSigning {
+        audience: client.client_id.clone(),
+        algorithm: settings.authorization_response_algorithm,
+    });
     let target = ResponseTarget {
         redirect_uri: redirect_uri.clone(),
-        mode: mode.flatten().unwrap_or_default(),
+        mode: response_mode,
         state: state.clone(),
+        jwt: response_jwt.clone(),
     };
     let fail = |reason: Reason| AuthorizeError::Redirect {
         target: Box::new(target.clone()),
         error: reason.into(),
     };
-    let response_mode = match mode {
-        Some(Some(mode)) => mode,
-        Some(None) => return Err(fail(Reason::UnsupportedResponseMode)),
-        None => ResponseMode::default(),
-    };
+    if mode == Some(None) {
+        return Err(fail(Reason::UnsupportedResponseMode));
+    }
     if params.get(param::REQUEST).is_some() {
         return Err(fail(Reason::RequestObjectUnsupported));
     }
@@ -118,6 +122,7 @@ pub fn validate(
             .and_then(|alias| Alias::parse(alias).ok()),
         action,
         dpop_jkt: params.get(param::DPOP_JKT).map(str::to_owned),
+        response_jwt,
         ..AuthorizationRequest::new(redirect_uri)
     })
 }
@@ -160,11 +165,15 @@ fn registered_redirect_uri(settings: &OidcSettings, given: Option<&str>) -> Resu
     }
 }
 
-fn parse_response_mode(raw: &str) -> Option<ResponseMode> {
+/// How the response is delivered, and whether as a signed JWT (JARM).
+fn parse_response_mode(raw: &str) -> Option<(ResponseMode, bool)> {
     match raw {
-        response_mode::QUERY => Some(ResponseMode::Query),
-        response_mode::FRAGMENT => Some(ResponseMode::Fragment),
-        response_mode::FORM_POST => Some(ResponseMode::FormPost),
+        response_mode::QUERY => Some((ResponseMode::Query, false)),
+        response_mode::FRAGMENT => Some((ResponseMode::Fragment, false)),
+        response_mode::FORM_POST => Some((ResponseMode::FormPost, false)),
+        response_mode::JWT | response_mode::QUERY_JWT => Some((ResponseMode::Query, true)),
+        response_mode::FRAGMENT_JWT => Some((ResponseMode::Fragment, true)),
+        response_mode::FORM_POST_JWT => Some((ResponseMode::FormPost, true)),
         _ => None,
     }
 }
@@ -386,5 +395,29 @@ mod tests {
                 other => panic!("the action should be refused, got {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn jwt_response_modes_sign_the_response_for_the_client() {
+        let cases = [
+            (response_mode::JWT, ResponseMode::Query),
+            (response_mode::QUERY_JWT, ResponseMode::Query),
+            (response_mode::FRAGMENT_JWT, ResponseMode::Fragment),
+            (response_mode::FORM_POST_JWT, ResponseMode::FormPost),
+        ];
+        for (mode, delivered) in cases {
+            let request = validate(
+                Some(&client()),
+                Vec::new(),
+                &params(&[(param::RESPONSE_MODE, mode)]),
+            )
+            .unwrap();
+            assert_eq!(request.response_mode, delivered, "{mode}");
+            let signing = request.response_jwt.unwrap();
+            assert_eq!(signing.audience.as_str(), client().client_id.as_str());
+            assert_eq!(signing.algorithm, None);
+        }
+        let plain = validate(Some(&client()), Vec::new(), &params(&[])).unwrap();
+        assert_eq!(plain.response_jwt, None);
     }
 }
