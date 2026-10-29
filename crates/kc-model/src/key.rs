@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Timestamp;
+use crate::certificate::X509Certificate;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{RealmId, RealmKeyId, TenantId};
 use crate::realm::SignatureAlgorithm;
@@ -19,6 +20,9 @@ pub struct RealmKey {
     pub priority: i32,
     /// Immutable once stored.
     pub material: KeyMaterial,
+    /// A certificate of the public key of an asymmetric key; immutable once stored.
+    #[serde(default)]
+    pub certificate: Option<X509Certificate>,
     pub created_at: Timestamp,
 }
 
@@ -41,7 +45,16 @@ impl RealmKey {
             status: KeyStatus::Active,
             priority: 0,
             material,
+            certificate: None,
             created_at,
+        }
+    }
+
+    #[must_use]
+    pub fn with_certificate(self, certificate: X509Certificate) -> Self {
+        Self {
+            certificate: Some(certificate),
+            ..self
         }
     }
 

@@ -23,9 +23,31 @@ Decisions:
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
   happens at the edge, the realm blueprint stays pure.
 
-Not done yet: encryption of key material at rest (envelope encryption / KMS), JWE, key import,
-certificates for realm keys (Keycloak publishes a self-signed certificate as `x5c` for each RSA
-realm key). X.509 certificates themselves arrived with M17, see below.
+Not done yet: encryption of key material at rest (envelope encryption / KMS), JWE, key import.
+X.509 certificates arrived with M17 and realm key certificates with M19, see below.
+
+## Realm key certificates (M19)
+
+SAML metadata and signatures carry the realm's signing keys as X.509 certificates, so every
+asymmetric realm key now has one: `RealmKey::certificate`, the standard base64 of the DER,
+immutable once stored like the material (Keycloak: the `certificate` entry of the key
+provider's component config).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `CertificateUtils.generateV1SelfSignedCertificate`: v1, `CN=<realm name>`, serial from the clock, valid from 100 s before now for 10 years, signed with SHA-256 | v3 (rcgen), `CN=<kid>`, serial derived from the public key, valid from the key's `created_at` for 10 years, signed with SHA-256 (RSA, P-256), SHA-384 (P-384), SHA-512 (P-521) or Ed25519, key usage `digitalSignature` |
+| RSA keys always, ECDSA keys with `ecGenerateCertificate`, EdDSA keys never | every generated asymmetric key; HMAC keys never |
+| JWKS: `x5c` and `x5t`/`x5t#S256` for keys with a certificate | JWKS: `x5c` for keys with a certificate |
+| `KeysMetadataRepresentation.certificate` | `KeyRepresentation.certificate`, and `x5c` in its `publicKey` |
+
+Decisions:
+
+- **`CN=<kid>`.** The kid is unique, names the same key in JWKS and metadata, and stays right
+  when the realm is renamed; realm names repeat across tenants.
+- **Loading checks the certificate.** `SigningKey::load` refuses a certificate that does not
+  parse or holds another key (`InvalidKey`); `SigningKey::certificate` gives it to SAML.
+- **No backfill.** Keys stored before the certificate column have none; rotating the algorithm
+  gives one.
 
 ## Password rehashing
 

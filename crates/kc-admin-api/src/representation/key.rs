@@ -20,6 +20,9 @@ pub struct KeyRepresentation {
     /// The public key as a JWK; none for symmetric keys.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub public_key: Option<Value>,
+    /// The certificate of the public key, as the standard base64 of its DER.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<String>,
 }
 
 impl KeyRepresentation {
@@ -38,6 +41,10 @@ impl KeyRepresentation {
             priority: key.priority,
             created_at: key.created_at,
             public_key,
+            certificate: key
+                .certificate
+                .as_ref()
+                .map(|certificate| certificate.as_str().to_owned()),
         }
     }
 }

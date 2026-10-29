@@ -23,7 +23,6 @@ pub use self::registration::{ClientRegistration, RegistrationAccessToken, Regist
 pub use self::saml::{
     AssertionCipher, AssertionEncryption, IdpInitiatedSso, NameIdFormat, NameIdPolicy,
     RequestSigning, ResponseBinding, SamlBinding, SamlEndpoints, SamlSettings, SignedParts,
-    X509Certificate,
 };
 use crate::Timestamp;
 use crate::acr::AcrLevels;

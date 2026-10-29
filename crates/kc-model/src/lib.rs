@@ -3,6 +3,7 @@ mod assurance;
 mod authentication;
 mod authentication_session;
 pub mod authz;
+mod certificate;
 mod client;
 mod client_initial_access;
 mod client_scope;
@@ -50,12 +51,13 @@ pub use authentication_session::{
     ActionStatus, AuthenticationSession, AuthorizationRequest, FlowProgress, Prompt,
     RequestedAction, ResponseMode, ResponseSigning, StepStatus,
 };
+pub use certificate::X509Certificate;
 pub use client::{
     AccessTokenFormat, AccessTokenProfile, AssertionCipher, AssertionEncryption, BackchannelLogout,
     CertificateIdentity, Client, ClientAuthentication, ClientProtocol, ClientSecret, GrantType,
     HeadlessLogin, IdpInitiatedSso, JwksSource, NameIdFormat, NameIdPolicy, OidcSettings,
     PostLogoutRedirects, RequestSigning, ResponseBinding, SamlBinding, SamlEndpoints, SamlSettings,
-    SignedParts, StoredSecret, WebOrigins, X509Certificate,
+    SignedParts, StoredSecret, WebOrigins,
 };
 pub use client::{
     CertificateBinding, ClientCiba, ClientRegistration, ExchangedRefreshTokens,

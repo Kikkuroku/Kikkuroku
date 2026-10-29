@@ -140,7 +140,7 @@ realm_tables! {
     ClientInitialAccess { Id, Secret, CreatedAt, ExpiresAt, Count, Remaining }
     RevokedTokens { TokenId, ExpiresAt }
     LocalizedTexts { Locale, Texts }
-    RealmKeys { Id, Kid, Algorithm, Status, Priority, Material, CreatedAt }
+    RealmKeys { Id, Kid, Algorithm, Status, Priority, Material, Certificate, CreatedAt }
     UserSessions {
         Id, UserId, Kind, StartedAt, AuthenticatedAt, ExpiresAt, State, BrokerProvider,
         BrokerSessionId, BrokerSubject

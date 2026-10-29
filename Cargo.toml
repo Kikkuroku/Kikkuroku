@@ -71,6 +71,7 @@ serde_path_to_error = "0.1"
 serde-saphyr = { version = "2.0", default-features = false, features = ["serialize", "deserialize"] }
 sqlx = { version = "0.9", default-features = false }
 testcontainers-modules = { version = "0.15", default-features = false }
+time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = "0.1"
 tokio-util = "0.7"

@@ -24,8 +24,11 @@ async fn keys_are_listed_with_their_public_parts_only() {
     assert_eq!(rsa[0]["status"], "active");
     assert_eq!(rsa[0]["publicKey"]["kty"], "RSA");
     assert_eq!(rsa[0]["publicKey"].get("d"), None);
+    assert!(rsa[0]["certificate"].is_string());
+    assert_eq!(rsa[0]["publicKey"]["x5c"][0], rsa[0]["certificate"]);
     let hmac = by_algorithm(&listed.body, "HS512");
     assert_eq!(hmac[0].get("publicKey"), None);
+    assert_eq!(hmac[0].get("certificate"), None);
     assert!(!listed.body.to_string().contains("material"));
     let forbidden = harness
         .post(&admin_path("/keys"), &viewer, json!({"algorithm": "ES256"}))

@@ -102,7 +102,8 @@ pub(crate) mod message {
     pub(crate) const ROLE_CONTAINER_IMMUTABLE: &str = "the container of a role cannot change";
     pub(crate) const INVITATION_ORGANIZATION_IMMUTABLE: &str =
         "the organization of an invitation cannot change";
-    pub(crate) const KEY_IMMUTABLE: &str = "the kid, algorithm and material of a key cannot change";
+    pub(crate) const KEY_IMMUTABLE: &str =
+        "the kid, algorithm, material and certificate of a key cannot change";
     pub(crate) const ALIAS_IN_USE: &str =
         "the alias cannot change while mappers or federated identities use it";
     pub(crate) const SUBGROUP_ORGANIZATION: &str =
