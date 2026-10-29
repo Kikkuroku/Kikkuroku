@@ -1,6 +1,7 @@
 use std::fmt;
 
 use super::OAuthErrorKind;
+use crate::vocabulary::ciba;
 
 const LIST_SEPARATOR: &str = ", ";
 
@@ -33,6 +34,27 @@ pub enum Reason {
     SlowDown,
     ExpiredDeviceCode,
     DeviceClientMismatch,
+    /// A backchannel authentication request with a `user_code`.
+    UserCodeUnsupported,
+    /// A backchannel authentication request naming its user by `id_token_hint` or
+    /// `login_hint_token`.
+    UnsupportedUserHint,
+    /// A backchannel authentication request without the `openid` scope.
+    BackchannelWithoutOpenId,
+    InvalidRequestedExpiry,
+    InvalidBindingMessage,
+    /// A backchannel authentication request in, or for, the ping delivery mode.
+    PingModeUnsupported,
+    PublicClientBackchannel,
+    /// No enabled user matches the `login_hint`.
+    UnknownUser,
+    /// The user's authentication device could not be told about the request.
+    AuthenticationChannelUnavailable,
+    /// An unknown, used or expired `auth_req_id`.
+    ExpiredAuthenticationRequest,
+    AuthenticationRequestClientMismatch,
+    /// The authentication device's answer is not a known status.
+    InvalidChannelResponse,
     UnsupportedTokenType,
     InvalidSubjectToken,
     SubjectTokenNotForClient,
@@ -161,12 +183,22 @@ impl Reason {
             | Self::InvalidLogoutToken
             | Self::LogoutClientMismatch
             | Self::PostLogoutRedirectWithoutClient
-            | Self::PostLogoutRedirectUriMismatch => OAuthErrorKind::InvalidRequest,
+            | Self::PostLogoutRedirectUriMismatch
+            | Self::UserCodeUnsupported
+            | Self::UnsupportedUserHint
+            | Self::BackchannelWithoutOpenId
+            | Self::InvalidRequestedExpiry
+            | Self::PingModeUnsupported
+            | Self::InvalidChannelResponse => OAuthErrorKind::InvalidRequest,
+            Self::InvalidBindingMessage => OAuthErrorKind::InvalidBindingMessage,
+            Self::UnknownUser => OAuthErrorKind::UnknownUserId,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
             Self::InvalidAudience | Self::AudienceNotAvailable(_) => OAuthErrorKind::InvalidTarget,
             Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
             Self::SlowDown => OAuthErrorKind::SlowDown,
-            Self::ExpiredDeviceCode => OAuthErrorKind::ExpiredToken,
+            Self::ExpiredDeviceCode | Self::ExpiredAuthenticationRequest => {
+                OAuthErrorKind::ExpiredToken
+            }
             Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
             Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
             Self::RequestUriUnsupported => OAuthErrorKind::RequestUriNotSupported,
@@ -204,6 +236,7 @@ impl Reason {
             | Self::InvalidCode
             | Self::RedirectUriMismatch
             | Self::DeviceClientMismatch
+            | Self::AuthenticationRequestClientMismatch
             | Self::PkceRequired
             | Self::MissingCodeVerifier
             | Self::InvalidCodeVerifier
@@ -213,7 +246,8 @@ impl Reason {
             | Self::PublicClientIntrospection
             | Self::TokenNotIssuedToClient
             | Self::NoServiceAccount
-            | Self::ImpersonationDisabled => OAuthErrorKind::UnauthorizedClient,
+            | Self::ImpersonationDisabled
+            | Self::PublicClientBackchannel => OAuthErrorKind::UnauthorizedClient,
             Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
             Self::UnknownScopes(_) | Self::ScopesOutsideGrant(_) | Self::ExchangeConsentMissing => {
                 OAuthErrorKind::InvalidScope
@@ -230,7 +264,9 @@ impl Reason {
                 OAuthErrorKind::InsufficientScope
             }
             Self::NoSigningKey | Self::Internal => OAuthErrorKind::ServerError,
-            Self::ConcurrentRequest => OAuthErrorKind::TemporarilyUnavailable,
+            Self::ConcurrentRequest | Self::AuthenticationChannelUnavailable => {
+                OAuthErrorKind::TemporarilyUnavailable
+            }
         }
     }
 }
@@ -272,10 +308,39 @@ impl fmt::Display for Reason {
             Self::PushedRequestRequired => {
                 f.write_str("the client must push its authorization requests")
             }
-            Self::AuthorizationPending => f.write_str("the user has not approved the device yet"),
-            Self::SlowDown => f.write_str("the device polls too often"),
+            Self::AuthorizationPending => f.write_str("the user has not decided yet"),
+            Self::SlowDown => f.write_str("polling faster than the interval allows"),
             Self::ExpiredDeviceCode => f.write_str("the device code expired"),
             Self::DeviceClientMismatch => f.write_str("the device code belongs to another client"),
+            Self::UserCodeUnsupported => f.write_str("user_code is not supported"),
+            Self::UnsupportedUserHint => f.write_str("only login_hint can name the user"),
+            Self::BackchannelWithoutOpenId => f.write_str("the scope must contain openid"),
+            Self::InvalidRequestedExpiry => {
+                f.write_str("requested_expiry must be a positive number of seconds")
+            }
+            Self::InvalidBindingMessage => write!(
+                f,
+                "binding_message must be at most {} characters: letters, digits and \"{}\"",
+                ciba::BINDING_MESSAGE_MAX_CHARS,
+                String::from_iter(ciba::BINDING_MESSAGE_SYMBOLS)
+            ),
+            Self::PingModeUnsupported => {
+                f.write_str("only the poll token delivery mode is supported")
+            }
+            Self::PublicClientBackchannel => {
+                f.write_str("public clients cannot use backchannel authentication")
+            }
+            Self::UnknownUser => f.write_str("no enabled user matches login_hint"),
+            Self::AuthenticationChannelUnavailable => {
+                f.write_str("the user's authentication device cannot be reached")
+            }
+            Self::ExpiredAuthenticationRequest => f.write_str("the auth_req_id expired"),
+            Self::AuthenticationRequestClientMismatch => {
+                f.write_str("the auth_req_id belongs to another client")
+            }
+            Self::InvalidChannelResponse => {
+                f.write_str("the status must be SUCCEED, UNAUTHORIZED or CANCELLED")
+            }
             Self::UnsupportedTokenType => f.write_str("unsupported token type"),
             Self::InvalidSubjectToken => f.write_str("invalid subject_token"),
             Self::SubjectTokenNotForClient => {

@@ -702,8 +702,10 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
 
 - [x] Device authorization grant (RFC 8628, moved from M6): device endpoint, user code
       alphabet/length constants, verification page, polling and `slow_down`, consent, events
-- [ ] CIBA poll mode: backchannel authentication endpoint, hints, `AuthenticationChannel` port,
+- [x] CIBA poll mode: backchannel authentication endpoint, hints, `AuthenticationChannel` port,
       approval callback; `CibaPolicy`
+      *(`login_hint` only; no signed authentication requests; HTTP channel with an opaque
+      single-use callback token)*
 - [ ] CIBA ping mode
 - [ ] Token exchange (RFC 8693, moved from M6): access token → token for another audience,
       scope narrowing, optional refresh token, per-client allowed audiences, `act` delegation

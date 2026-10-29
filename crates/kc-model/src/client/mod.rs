@@ -247,11 +247,20 @@ mod tests {
 
     #[test]
     fn public_clients_cannot_use_client_credentials() {
-        let settings = OidcSettings {
-            grant_types: BTreeSet::from([GrantType::ClientCredentials]),
-            ..OidcSettings::default()
-        };
-        assert!(client().with_oidc(settings).validate().is_err());
+        for grant in [
+            GrantType::ClientCredentials,
+            GrantType::TokenExchange,
+            GrantType::Ciba,
+        ] {
+            let settings = OidcSettings {
+                grant_types: BTreeSet::from([grant]),
+                ..OidcSettings::default()
+            };
+            assert!(
+                client().with_oidc(settings).validate().is_err(),
+                "{grant:?}"
+            );
+        }
         assert!(
             client().validate().is_err(),
             "authorization code without redirect URI"

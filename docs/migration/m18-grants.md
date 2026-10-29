@@ -78,6 +78,109 @@
   realm's interval gets `slow_down`. Token requests roll back on errors, except
   `authorization_pending` and `slow_down`, which keep the recorded poll time.
 
+## Client-initiated backchannel authentication (CIBA), poll mode
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `BackchannelAuthenticationEndpoint`, `POST …/protocol/openid-connect/ext/ciba/auth` | same path; `ciba::start_authentication` (`kc-oidc`) |
+| `BackchannelAuthenticationCallbackEndpoint`, `POST …/ext/ciba/auth/callback` | same path; `ciba::decide_authentication` |
+| `AuthenticationChannelProvider` SPI | `AuthenticationChannel` port (`kc-oidc`); `NoAuthenticationChannel` by default |
+| `HttpAuthenticationChannelProvider` (`httpAuthenticationChannelUri`) | `HttpAuthenticationChannel` (`kc-server`), configured by `[authentication_channel]` |
+| `CIBALoginUserResolver` (default: `login_hint` as username or e-mail) | `login_hint` only, as username or e-mail |
+| `CibaGrantType` (`urn:openid:params:grant-type:ciba`) | `CibaGrant` in `TokenEndpoint::standard()` |
+| `CibaConfig` (realm attributes `cibaExpiresIn`, `cibaInterval`, `cibaBackchannelTokenDeliveryMode`) | `CibaPolicy` (`realm.oauth.ciba`, admin settings group `oauth`) |
+| `OAuth2DeviceCodeModel` and `OAuth2DeviceUserCodeModel` in the single-use store; `auth_req_id` an encrypted, signed JWT | `PendingAuthentication` in single-use entries under the hash of a random `auth_req_id`, and a link to it under the hash of the callback token |
+
+### Backchannel authentication request
+
+- **Client:** authenticated as at the token endpoint; client assertions may name the issuer,
+  the token endpoint or this endpoint. It must be confidential and have the CIBA grant
+  (`unauthorized_client` otherwise). Public clients cannot be given the CIBA grant at all, as
+  Keycloak's grant is confidential-only.
+- **Delivery mode:** only `poll`. In a realm whose `CibaPolicy` is set to `ping`, and with a
+  `client_notification_token`, requests answer `invalid_request` until ping mode exists. The
+  per-client delivery mode of Keycloak is not modelled.
+- **Scope:** required and must contain `openid` (`invalid_request`); scopes are granted as at
+  the token endpoint (`invalid_scope` for unknown ones). Keycloak adds the client's scopes shown
+  on consent screens to the scope it passes on; here the channel gets the granted scopes.
+- **User:** `login_hint` names an enabled user, not a service account, by username, then by
+  e-mail where the realm allows logging in with it. Anyone else is `unknown_user_id` (CIBA
+  section 13; Keycloak: `invalid_request` "invalid_user"). Users locked by brute-force
+  detection are not refused here (Keycloak refuses them).
+- **Other hints:** `id_token_hint` and `login_hint_token` answer `invalid_request`; Keycloak's
+  default resolver finds no user for them either.
+- **`user_code`:** refused with `invalid_request`, as in Keycloak.
+- **`binding_message`:** up to 50 ASCII letters, digits, spaces and `-._+/!?#`, not blank;
+  otherwise `invalid_binding_message`. Keycloak allows no spaces.
+- **`requested_expiry`:** positive seconds; it shortens the request below the realm's
+  `expires_in`, never lengthens it, and `expires_in` in the response says so. Keycloak only
+  writes it into the encrypted `auth_req_id` and answers the realm's `expires_in`.
+- **`acr_values`:** passed on to the channel; tokens carry no `acr` from it, as for the
+  device grant.
+- **Not ported:** signed authentication requests (`request`), Keycloak's CIBA client policy
+  executors, and passing unknown parameters on to the channel. Client policies apply to the
+  token requests.
+- **Response:** `auth_req_id` (256 random bits), `expires_in` and `interval` from the realm's
+  `CibaPolicy`; `interval` is always present (Keycloak leaves out zero).
+- **Order:** the request is committed first, then the channel is told, so a device answering at
+  once finds it. A channel that refuses the request or cannot be reached gets it withdrawn, and
+  the client gets 503 `temporarily_unavailable` (Keycloak: 503 `server_error`). Without
+  `[authentication_channel]` every request ends so.
+
+### Authentication channel
+
+- **Port:** `AuthenticationChannel::request_authentication(&ChannelRequest) -> ChannelDelivery`
+  (`Delivered`, `Refused`, `Unreachable`). The request names the callback URI, the callback
+  token, the user (`login_hint`, the username, as Keycloak's resolver sends it), the client, the
+  granted scope, whether the client asks for consent (`Consent`), the binding message, the
+  requested ACR values and the time left.
+- **Callback token:** Keycloak signs a JWT naming the request (`jti`, `azp`, `aud` = issuer,
+  `exp`) and verifies it on the callback. Here it is an opaque random token (256 bits) whose
+  hash names the request: usable once, until the request expires. It carries no issuer, so the
+  channel is told the callback URI.
+- **HTTP adapter:** `POST` of a JSON object with `login_hint`, `client_id`, `scope`,
+  `is_consent_required`, `binding_message`, `acr_values`, `expires_in` and `callback_uri` (the
+  first members as in Keycloak's `AuthenticationChannelRequest`), `Authorization: Bearer
+  <callback token>`. Any 2xx answer delivers (Keycloak: only 201). No redirects are followed;
+  only `https` URLs unless `allow_http` is set (development); tokens never reach the logs.
+- **Configuration** (`[authentication_channel]`, `KC_AUTHENTICATION_CHANNEL__*`): `url`
+  (required), `allow_http = false`, `timeout_secs = 5`. `OidcServices::for_config` builds the
+  HTTP channel when the section is present; `OidcServices::default()` reaches no device.
+
+### Callback
+
+- `POST …/ext/ciba/auth/callback` with `Authorization: Bearer <callback token>` and a JSON body
+  `{"status": "SUCCEED" | "UNAUTHORIZED" | "CANCELLED"}`. Other members are ignored (Keycloak
+  keeps them as client session notes).
+- A missing, unknown or used token, and one of an expired request or of a disabled client, is
+  401 `invalid_token` (Keycloak: 403). An unknown status is 400 `invalid_request`.
+- **Approval** starts an online user session of the user (bound to no browser, so it gives no
+  single sign-on) with the client's part in it, holding the requested scopes. When the client
+  asks for consent, the scopes shown on consent screens join the user's consent, as Keycloak
+  grants consent for CIBA. Keycloak creates the session at the first token request after the
+  approval; here it is created on approval, as for the device grant.
+- **Refusal** (`UNAUTHORIZED`, `CANCELLED`) denies the request.
+- **Events:** an approval records `login` with the client, the user and the new session; a
+  refusal a failed `login` with `consent_denied` (`UNAUTHORIZED`) or `not_allowed`
+  (`CANCELLED`), the errors Keycloak records.
+- The answer is 200 without a body.
+
+### Token requests
+
+- `grant_type=urn:openid:params:grant-type:ciba` with `auth_req_id`.
+- Pending: `authorization_pending`; polling again within the realm's CIBA interval:
+  `slow_down`; refused: `access_denied`; unknown, used or expired: `expired_token` (Keycloak
+  answers `invalid_grant` for unknown ones); another client's request: `invalid_grant`.
+- Approved: access, refresh and ID tokens of the new session, once. As for the device grant,
+  errors roll back except `authorization_pending` and `slow_down`, which keep the poll time, and
+  token requests are counted, not stored as events (Keycloak: `AUTHREQID_TO_TOKEN`).
+
+### Discovery
+
+- `backchannel_authentication_endpoint`, `backchannel_token_delivery_modes_supported:
+  ["poll"]`, `backchannel_user_code_parameter_supported: false`, and the CIBA grant type in
+  `grant_types_supported`. Keycloak also lists `ping` and the request signing algorithms.
+
 ## Impersonation
 
 Keycloak's impersonation (admin endpoint `/users/{id}/impersonation` and token exchange with

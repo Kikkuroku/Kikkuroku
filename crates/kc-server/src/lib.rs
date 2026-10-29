@@ -1,5 +1,6 @@
 mod account;
 mod admin;
+mod authentication_channel;
 mod backchannel;
 pub mod bootstrap;
 pub mod cli;
@@ -42,6 +43,7 @@ use kc_storage_memory::MemoryStore;
 use kc_storage_postgres::{PgInvalidationBus, PgStore};
 use tower_http::trace::TraceLayer;
 
+pub use crate::authentication_channel::HttpAuthenticationChannel;
 pub use crate::backchannel::HttpBackchannelNotifier;
 pub use crate::config::ServerConfig;
 use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
@@ -55,7 +57,7 @@ pub use crate::keys::CachedKeys;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
-use crate::routes::{cors, login, logout, oidc, registration};
+use crate::routes::{ciba, cors, login, logout, oidc, registration};
 pub use crate::smtp_tokens::HttpSmtpTokens;
 pub use crate::state::LOG_LISTENER;
 pub use crate::state::{AppState, OidcServices};
@@ -186,6 +188,14 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
         .route(
             &protocol(paths::oidc::DEVICE_AUTHORIZATION),
             post(oidc::device_authorization),
+        )
+        .route(
+            &protocol(paths::oidc::BACKCHANNEL_AUTHENTICATION),
+            post(ciba::backchannel_authentication),
+        )
+        .route(
+            &protocol(paths::oidc::BACKCHANNEL_CALLBACK),
+            post(ciba::callback),
         )
         .route(
             &protocol(paths::oidc::HEADLESS_START),

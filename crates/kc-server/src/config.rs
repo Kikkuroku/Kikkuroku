@@ -64,6 +64,11 @@ mod defaults {
     pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
     pub(super) const BROKERING_TIMEOUT_SECS: u64 = 10;
     pub(super) const BROKERING_MAX_BYTES: usize = 256 * 1024;
+    pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: u64 = 5;
+
+    pub(super) const fn authentication_channel_timeout_secs() -> u64 {
+        AUTHENTICATION_CHANNEL_TIMEOUT_SECS
+    }
 }
 
 /// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
@@ -90,6 +95,9 @@ pub struct ServerConfig {
     pub event_webhook: Option<WebhookConfig>,
     /// Talking to identity providers; `None` turns brokering off.
     pub brokering: Option<BrokeringConfig>,
+    /// Reaching users' authentication devices for backchannel authentication (CIBA); `None`
+    /// refuses such requests as unreachable.
+    pub authentication_channel: Option<AuthenticationChannelConfig>,
     /// Obtaining access tokens for SMTP's `XOAUTH2`; `None` leaves such mail settings unusable.
     pub smtp_tokens: Option<SmtpTokensConfig>,
     /// A PEM file of certificate authorities SMTP servers are verified against besides the
@@ -141,6 +149,7 @@ impl Default for ServerConfig {
             backchannel_logout: Some(BackchannelLogoutConfig::default()),
             event_webhook: None,
             brokering: Some(BrokeringConfig::default()),
+            authentication_channel: None,
             smtp_tokens: Some(SmtpTokensConfig::default()),
             smtp_trust_anchors: None,
             admin: AdminConfig::default(),
@@ -404,6 +413,18 @@ impl Default for SmtpTokensConfig {
             cache_entries: defaults::SMTP_TOKENS_CACHE_ENTRIES,
         }
     }
+}
+
+/// Where backchannel authentication requests are posted for the users' authentication devices.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthenticationChannelConfig {
+    pub url: Url,
+    /// Allows an `http` URL besides `https` (for development).
+    #[serde(default)]
+    pub allow_http: bool,
+    /// Seconds the channel has to answer.
+    #[serde(default = "defaults::authentication_channel_timeout_secs")]
+    pub timeout_secs: u64,
 }
 
 /// Realm documents imported at startup, before serving.
@@ -789,6 +810,30 @@ max_entries = 10
                     .cache
                     .map(|cache| cache.invalidation),
                 Some(CacheInvalidation::Local)
+            );
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "figment::Jail returns figment errors"
+    )]
+    fn the_authentication_channel_needs_only_a_url() {
+        const URL_VARIABLE: &str = "KC_AUTHENTICATION_CHANNEL__URL";
+        const URL: &str = "https://devices.example/ciba";
+        Jail::expect_with(|jail| {
+            assert_eq!(ServerConfig::default().authentication_channel, None);
+            jail.set_env(URL_VARIABLE, URL);
+            let config: ServerConfig = ServerConfig::figment(None).extract()?;
+            assert_eq!(
+                config.authentication_channel,
+                Some(AuthenticationChannelConfig {
+                    url: Url::parse(URL).unwrap(),
+                    allow_http: false,
+                    timeout_secs: defaults::AUTHENTICATION_CHANNEL_TIMEOUT_SECS,
+                })
             );
             Ok(())
         });

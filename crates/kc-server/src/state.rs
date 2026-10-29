@@ -12,12 +12,14 @@ use kc_login::LoginService;
 use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::TokenEndpoint;
+use kc_oidc::grant::ciba::{AuthenticationChannel, NoAuthenticationChannel};
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_oidc::registration::HostResolver;
 use kc_oidc::{KeySource, MapperRegistry};
 use kc_storage::Store;
 use kc_theme::{PageRenderer, Theme};
 
+use crate::authentication_channel::HttpAuthenticationChannel;
 use crate::backchannel::HttpBackchannelNotifier;
 use crate::config::{BrokeringConfig, ServerConfig};
 use crate::email_events::{EMAIL_LISTENER, EmailEventListener};
@@ -64,6 +66,8 @@ pub struct OidcServices {
     pub login: LoginService,
     pub theme: Arc<dyn PageRenderer>,
     pub backchannel: Arc<dyn BackchannelNotifier>,
+    /// Tells users' authentication devices about backchannel authentication requests.
+    pub channel: Arc<dyn AuthenticationChannel>,
     /// Renders the e-mails logins send.
     pub emails: Arc<dyn EmailRenderer>,
     /// Sends them through each realm's mail settings.
@@ -90,6 +94,7 @@ impl Default for OidcServices {
             ),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
             backchannel: Arc::new(NoBackchannel),
+            channel: Arc::new(NoAuthenticationChannel),
             emails: Arc::new(
                 EmailTemplates::built_in().expect("the built-in e-mail templates are valid"),
             ),
@@ -102,7 +107,8 @@ impl Default for OidcServices {
 
 impl OidcServices {
     /// The defaults, with remote client JWK Sets fetched, logout tokens sent, identity
-    /// providers reached and SMTP access tokens obtained over HTTP when configured.
+    /// providers and authentication devices reached and SMTP access tokens obtained over HTTP
+    /// when configured.
     pub fn for_config(config: &ServerConfig) -> reqwest::Result<Self> {
         Self::extended(config, &Extensions::default())
     }
@@ -125,6 +131,11 @@ impl OidcServices {
             .backchannel_logout
             .clone()
             .map(HttpBackchannelNotifier::new)
+            .transpose()?;
+        let channel = config
+            .authentication_channel
+            .clone()
+            .map(HttpAuthenticationChannel::new)
             .transpose()?;
         let broker = config
             .brokering
@@ -153,6 +164,7 @@ impl OidcServices {
             mappers: extensions.protocol_mappers(defaults.mappers.clone()),
             jwks,
             backchannel: backchannel.map_or(defaults.backchannel.clone(), |http| Arc::new(http)),
+            channel: channel.map_or(defaults.channel.clone(), |http| Arc::new(http)),
             login: broker.map_or(login.clone(), |broker| login.with_broker(broker)),
             webhook: webhook.map(|webhook| Arc::new(webhook) as Arc<dyn EventSink>),
             senders: Arc::new(SmtpSenders {
