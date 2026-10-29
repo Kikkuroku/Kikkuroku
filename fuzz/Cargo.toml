@@ -22,6 +22,7 @@ kc-crypto = { path = "../crates/kc-crypto", features = ["testkit"] }
 kc-login = { path = "../crates/kc-login" }
 kc-model = { path = "../crates/kc-model" }
 kc-oidc = { path = "../crates/kc-oidc" }
+kc-saml = { path = "../crates/kc-saml" }
 kc-storage = { path = "../crates/kc-storage" }
 kc-storage-memory = { path = "../crates/kc-storage-memory" }
 kc-xmlsec = { path = "../crates/kc-xmlsec" }
@@ -109,6 +110,13 @@ bench = false
 [[bin]]
 name = "xml"
 path = "fuzz_targets/xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "saml_binding"
+path = "fuzz_targets/saml_binding.rs"
 test = false
 doc = false
 bench = false

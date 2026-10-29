@@ -15,6 +15,8 @@ pub enum SamlErrorKind {
     Malformed,
     /// Asking for what the realm does not support, such as only the artifact binding.
     Unsupported,
+    /// A signature that does not verify with any trusted key, or none where one is needed.
+    Signature,
 }
 
 impl SamlError {
@@ -28,6 +30,13 @@ impl SamlError {
     pub(crate) fn unsupported(message: impl Into<String>) -> Self {
         Self {
             kind: SamlErrorKind::Unsupported,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn signature(message: impl Into<String>) -> Self {
+        Self {
+            kind: SamlErrorKind::Signature,
             message: message.into(),
         }
     }

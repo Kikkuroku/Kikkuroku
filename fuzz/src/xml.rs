@@ -6,7 +6,7 @@ use kc_crypto::{Jwk, from_base64url, generate_key};
 use kc_model::{KeyAlgorithm, KeyMaterial, RealmId, RealmKeyId, TenantContext, TenantId};
 use kc_xmlsec::{DecryptionKey, Limits, canonicalize, decrypt_element, parse, verify_enveloped};
 
-static KEY: LazyLock<Jwk> = LazyLock::new(|| {
+pub(crate) static KEY: LazyLock<Jwk> = LazyLock::new(|| {
     let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
     generate_key(
         RealmKeyId::generate(),
