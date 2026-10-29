@@ -261,3 +261,80 @@ async fn client_registration_policies_are_checked() {
         RegistrationPolicies::default().authenticated
     );
 }
+
+const CLIENT_POLICIES: &str = "/settings/client-policies";
+const STRICT: &str = "strict";
+const MISSING: &str = "missing";
+const PUBLIC_POLICY: &str = "public-clients";
+const SPA: &str = "spa";
+const REDIRECT: &str = "https://app.example/callback";
+const PLAIN_REDIRECT: &str = "http://app.example/callback";
+
+#[tokio::test]
+async fn client_policies_set_up_and_refuse_clients() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let empty = harness.get(&admin_path(CLIENT_POLICIES), &admin).await;
+    assert_eq!(empty.body, json!({"profiles": [], "policies": []}));
+
+    let broken = harness
+        .put(
+            &admin_path(CLIENT_POLICIES),
+            &admin,
+            json!({
+                "profiles": [{"name": STRICT}, {"name": STRICT}],
+                "policies": [
+                    {"name": PUBLIC_POLICY, "conditions": [], "profiles": [MISSING]},
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(broken.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        broken.fields(),
+        [
+            "profiles[1].name",
+            "policies[0].profiles[0]",
+            "policies[0].conditions"
+        ]
+    );
+
+    let set = harness
+        .put(
+            &admin_path(CLIENT_POLICIES),
+            &admin,
+            json!({
+                "profiles": [{"name": STRICT, "executors": [
+                    {"type": "consent_required", "autoConfigure": true},
+                    {"type": "secure_redirect_uris"},
+                ]}],
+                "policies": [{
+                    "name": PUBLIC_POLICY,
+                    "conditions": [{"type": "client_access_type", "types": ["public"]}],
+                    "profiles": [STRICT],
+                }],
+            }),
+        )
+        .await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+
+    let created = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            json!({"clientId": SPA, "oidc": {"redirectUris": [REDIRECT]}}),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["consentRequired"], true);
+
+    let refused = harness
+        .post(
+            &admin_path("/clients"),
+            &admin,
+            json!({"clientId": MISSING, "oidc": {"redirectUris": [PLAIN_REDIRECT]}}),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), ["oidc"]);
+}

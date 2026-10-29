@@ -29,6 +29,7 @@ use kc_oidc::authorize::{
     ResponseTarget, complete, establish_session, resolve, validate, with_id_token_hint,
 };
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
+use kc_oidc::client_policy::{PolicyEvent, enforce};
 use kc_oidc::grant::{decide_device, pending_device};
 use kc_oidc::logout::{LoggedOut, log_out_session};
 use kc_oidc::organization::OrganizationScope;
@@ -592,6 +593,7 @@ impl LoginService {
             Some(id) => browser.tx.clients().get_by_client_id(context, &id).await?,
             None => None,
         };
+        let pushed = params.get(param::REQUEST_URI).is_some();
         let params = match self.resolved(browser, client.as_ref(), params).await {
             Ok(params) => params,
             Err(err) => return Ok(refused(browser, err)),
@@ -611,6 +613,15 @@ impl LoginService {
             Ok(request) => request,
             Err(err) => return Ok(refused(browser, err)),
         };
+        let event = PolicyEvent::Authorize {
+            client: &client,
+            request: &request,
+            pushed,
+        };
+        if let Err(error) = enforce(browser.tx, browser.realm, event).await {
+            let target = Box::new(ResponseTarget::of(&request));
+            return Ok(refused(browser, AuthorizeError::Redirect { target, error }));
+        }
         let acr = request.acr.clone().or_defaults(client.default_acr_values());
         let requested_level = match acr.level(client.acr_levels(browser.realm)) {
             Ok(level) => level,

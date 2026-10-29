@@ -1,0 +1,84 @@
+use std::collections::BTreeSet;
+
+use kc_model::realm::ClientPolicies;
+use kc_model::validation::{Refused, Validated, validated};
+use kc_model::{FieldPath, Invalid, Realm};
+
+use super::SettingsGroup;
+use crate::vocabulary::{field, settings};
+
+/// The realm's client policies: profiles of executors, and the policies applying them to the
+/// clients and requests their conditions select.
+pub type ClientPoliciesRepresentation = ClientPolicies;
+
+impl SettingsGroup for ClientPolicies {
+    const SEGMENT: &'static str = settings::CLIENT_POLICIES;
+
+    fn read(realm: &Realm) -> Self {
+        realm.client_policies.clone()
+    }
+
+    /// Profile and policy names are unique, and policies select by at least one condition and
+    /// apply profiles of the realm.
+    fn apply(self, realm: Realm) -> Validated<Realm> {
+        let profiles = FieldPath::member(field::PROFILES);
+        let policies = FieldPath::member(field::POLICIES);
+        let named: BTreeSet<_> = self.profiles.iter().map(|profile| &profile.name).collect();
+        let duplicates = |names: Vec<&kc_model::Alias>, at: &FieldPath| -> Vec<Refused> {
+            names
+                .iter()
+                .enumerate()
+                .filter(|(index, name)| names[..*index].contains(name))
+                .map(|(index, _)| Refused::new(at.index(index).at(field::NAME), Invalid::Duplicate))
+                .collect()
+        };
+        let unknown = self
+            .policies
+            .iter()
+            .enumerate()
+            .flat_map(|(index, policy)| {
+                let at = policies.index(index);
+                policy
+                    .profiles
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, name)| !named.contains(name))
+                    .map(move |(position, _)| {
+                        Refused::new(
+                            at.at(field::PROFILES).index(position),
+                            Invalid::Malformed {
+                                reason: field::UNKNOWN_PROFILE.to_owned(),
+                            },
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            });
+        let unconditional = self
+            .policies
+            .iter()
+            .enumerate()
+            .filter(|(_, policy)| policy.conditions.is_empty())
+            .map(|(index, _)| {
+                Refused::new(policies.index(index).at(field::CONDITIONS), Invalid::Empty)
+            });
+        let errors: Vec<Refused> = duplicates(
+            self.profiles.iter().map(|profile| &profile.name).collect(),
+            &profiles,
+        )
+        .into_iter()
+        .chain(duplicates(
+            self.policies.iter().map(|policy| &policy.name).collect(),
+            &policies,
+        ))
+        .chain(unknown)
+        .chain(unconditional)
+        .collect();
+        validated(
+            Realm {
+                client_policies: self,
+                ..realm
+            },
+            errors,
+        )
+    }
+}

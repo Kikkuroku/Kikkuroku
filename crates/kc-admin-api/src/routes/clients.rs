@@ -3,12 +3,14 @@ use axum::http::StatusCode;
 use chrono::TimeDelta;
 use kc_core::service_account;
 use kc_crypto::generate_secret;
+use kc_model::realm::UpdaterContext;
 use kc_model::validation::Refused;
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
     AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, StoredSecret,
     UserId,
 };
+use kc_oidc::client_policy;
 use kc_storage::ClientQuery;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -139,7 +141,8 @@ async fn create(
         |client, (scope, binding)| client.with_scope(*scope, *binding),
     );
     let applied = body.apply(base, Some(&hash))?;
-    let client = request.tx.clients().create(applied.client).await?;
+    let configured = by_policies(&request, applied.client).await?;
+    let client = request.tx.clients().create(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
     let id = client.id.to_string();
@@ -153,6 +156,26 @@ async fn create(
             secret: applied.secret_issued.then_some(secret),
         }),
     ))
+}
+
+/// `client` as the realm's client policies set it up for an administrator; a policy refusing
+/// it is a field error on `oidc`.
+async fn by_policies<P>(request: &AdminRequest<P>, client: Client) -> Result<Client, AdminError> {
+    client_policy::configured(
+        request.tx.as_ref(),
+        &request.realm,
+        client,
+        UpdaterContext::Administrator,
+    )
+    .await
+    .map_err(|err| {
+        AdminError::validation(vec![Refused::new(
+            field::OIDC,
+            Refusal::ClientPolicy {
+                reason: err.description(),
+            },
+        )])
+    })
 }
 
 async fn read(
@@ -177,7 +200,8 @@ async fn update(
     }
     let (secret, hash) = generate_secret()?;
     let applied = body.apply(existing, Some(&hash))?;
-    let client = request.tx.clients().update(applied.client).await?;
+    let configured = by_policies(&request, applied.client).await?;
+    let client = request.tx.clients().update(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);
     let id = client.id.to_string();

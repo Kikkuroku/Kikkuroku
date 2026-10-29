@@ -46,6 +46,8 @@ kc_model::violations! {
         InvertedBounds = INVERTED_BOUNDS,
         /// `username` or `email` declared multi-valued.
         MultivaluedIdentity = MULTIVALUED_IDENTITY,
+        /// A client policy refuses the client as it would be stored.
+        ClientPolicy { reason: String } = CLIENT_POLICY,
         /// A default value for username, e-mail, first or last name.
         DefaultForRootAttribute = DEFAULT_FOR_ROOT_ATTRIBUTE,
         /// A default value the attribute's validations refuse.

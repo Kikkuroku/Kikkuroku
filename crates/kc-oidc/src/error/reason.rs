@@ -50,6 +50,8 @@ pub enum Reason {
     RegistrationRefused(String),
     InvalidDpopProof(&'static str),
     InvalidRequestObject(&'static str),
+    /// A client policy refuses the request.
+    PolicyViolation(&'static str),
     /// The client sends authorization requests only as request objects.
     RequestObjectRequired,
     /// A subject token bound to a key of another client.
@@ -127,6 +129,7 @@ pub enum Reason {
 }
 
 impl Reason {
+    #[expect(clippy::too_many_lines, reason = "one arm per reason")]
     pub const fn kind(&self) -> OAuthErrorKind {
         match self {
             Self::RepeatedParameter(_)
@@ -149,6 +152,7 @@ impl Reason {
             | Self::InvalidSubjectToken
             | Self::DelegatedSubjectToken
             | Self::ForeignBoundSubjectToken
+            | Self::PolicyViolation(_)
             | Self::RequestObjectRequired
             | Self::RefreshNeedsOnlineSession
             | Self::OfflineAccessExchange
@@ -305,9 +309,9 @@ impl fmt::Display for Reason {
             Self::InvalidClientMetadata(reason)
             | Self::InvalidRedirectUri(reason)
             | Self::RegistrationRefused(reason) => f.write_str(reason),
-            Self::InvalidDpopProof(reason) | Self::InvalidRequestObject(reason) => {
-                f.write_str(reason)
-            }
+            Self::InvalidDpopProof(reason)
+            | Self::InvalidRequestObject(reason)
+            | Self::PolicyViolation(reason) => f.write_str(reason),
             Self::RequestObjectRequired => {
                 f.write_str("the client sends authorization requests as request objects only")
             }

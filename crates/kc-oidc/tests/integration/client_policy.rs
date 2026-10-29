@@ -1,0 +1,291 @@
+use chrono::Utc;
+use kc_core::{default_keys, provision_tenant};
+use kc_model::realm::{
+    AccessType, ClientPolicies, ClientPolicy, ClientProfile, Condition, Executor, PolicyState,
+    UpdaterContext,
+};
+use kc_model::{
+    AuthorizationRequest, Client, ClientId, GrantType, OidcSettings, Realm, RealmId, Tenant,
+    TenantId,
+};
+use kc_oidc::client_policy::{PolicyEvent, configured, enforce};
+use kc_oidc::vocabulary::client_policy as refusal;
+use kc_oidc::{OAuthResult, Reason};
+use kc_storage::Store;
+use kc_storage_memory::MemoryStore;
+use url::Url;
+
+const SECURE_REDIRECT: &str = "https://app.example/callback";
+const PLAIN_REDIRECT: &str = "http://app.example/callback";
+const LOOPBACK_REDIRECT: &str = "http://127.0.0.1:8000/callback";
+const CLIENT_ID: &str = "app";
+const PROFILE: &str = "strict";
+const POLICY: &str = "everyone";
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+struct Fixture {
+    store: MemoryStore,
+    tenant: Tenant,
+    realm: Realm,
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let store = MemoryStore::new();
+        let now = Utc::now();
+        let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
+        let realm_id = RealmId::generate();
+        let keys = default_keys(tenant.context().realm(realm_id), now)
+            .await
+            .unwrap();
+        let (tenant, realm) =
+            provision_tenant(&store, tenant, realm_id, "main".parse().unwrap(), keys)
+                .await
+                .unwrap();
+        Self {
+            store,
+            tenant,
+            realm,
+        }
+    }
+
+    /// The fixture with one policy applying `executors` where `conditions` select.
+    fn with(self, conditions: Vec<Condition>, executors: Vec<Executor>) -> Self {
+        let client_policies = ClientPolicies {
+            profiles: vec![ClientProfile {
+                name: PROFILE.parse().unwrap(),
+                description: None,
+                executors,
+            }],
+            policies: vec![ClientPolicy {
+                name: POLICY.parse().unwrap(),
+                description: None,
+                state: PolicyState::Enabled,
+                conditions,
+                profiles: vec![PROFILE.parse().unwrap()],
+            }],
+        };
+        Self {
+            realm: Realm {
+                client_policies,
+                ..self.realm
+            },
+            ..self
+        }
+    }
+
+    async fn configured(&self, client: Client, context: UpdaterContext) -> OAuthResult<Client> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let configured = configured(tx.as_ref(), &self.realm, client, context).await;
+        tx.rollback().await.unwrap();
+        configured
+    }
+
+    async fn enforce(&self, event: PolicyEvent<'_>) -> OAuthResult<()> {
+        let tx = self.store.begin(self.tenant.context()).await.unwrap();
+        let enforced = enforce(tx.as_ref(), &self.realm, event).await;
+        tx.rollback().await.unwrap();
+        enforced
+    }
+
+    fn client(&self, redirect: &str) -> Client {
+        Client::new(
+            ClientId::generate(),
+            self.realm.context(),
+            CLIENT_ID.parse().unwrap(),
+        )
+        .with_oidc(OidcSettings {
+            redirect_uris: [Url::parse(redirect).unwrap()].into(),
+            ..OidcSettings::default()
+        })
+    }
+}
+
+fn reason<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
+    result.unwrap_err().reason().clone()
+}
+
+#[tokio::test]
+async fn auto_configuring_executors_set_clients_up() {
+    let f = Fixture::new().await.with(
+        vec![Condition::UpdaterContext {
+            contexts: [UpdaterContext::InitialAccessToken].into(),
+        }],
+        vec![
+            Executor::PushedRequests {
+                auto_configure: true,
+            },
+            Executor::Dpop {
+                auto_configure: true,
+            },
+            Executor::ConsentRequired {
+                auto_configure: true,
+            },
+            Executor::FullScopeDisabled {
+                auto_configure: true,
+            },
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let configured = f
+        .configured(client.clone(), UpdaterContext::InitialAccessToken)
+        .await
+        .unwrap();
+    let settings = configured.oidc().unwrap();
+    assert!(settings.require_par && settings.require_dpop);
+    assert!(configured.consent_required && !configured.full_scope_allowed);
+
+    let untouched = f
+        .configured(client.clone(), UpdaterContext::Administrator)
+        .await
+        .unwrap();
+    assert_eq!(untouched, client);
+}
+
+#[tokio::test]
+async fn refusing_executors_keep_clients_out() {
+    let f = Fixture::new().await.with(
+        vec![Condition::ClientAccessType {
+            types: [AccessType::Public].into(),
+        }],
+        vec![
+            Executor::ConfidentialClient,
+            Executor::SecureRedirectUris {
+                allow_loopback: true,
+            },
+        ],
+    );
+    let public = f.client(SECURE_REDIRECT);
+    assert!(matches!(
+        reason(f.configured(public, UpdaterContext::Administrator).await),
+        Reason::InvalidClientMetadata(_)
+    ));
+
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![Executor::SecureRedirectUris {
+            allow_loopback: true,
+        }],
+    );
+    for (redirect, allowed) in [
+        (SECURE_REDIRECT, true),
+        (LOOPBACK_REDIRECT, true),
+        (PLAIN_REDIRECT, false),
+    ] {
+        let outcome = f
+            .configured(f.client(redirect), UpdaterContext::Anonymous)
+            .await;
+        assert_eq!(outcome.is_ok(), allowed, "{redirect}");
+    }
+}
+
+#[tokio::test]
+async fn requests_are_checked_where_policies_select_them() {
+    let f = Fixture::new().await.with(
+        vec![Condition::AnyClient],
+        vec![
+            Executor::Pkce {
+                auto_configure: false,
+            },
+            Executor::PushedRequests {
+                auto_configure: false,
+            },
+        ],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let request = AuthorizationRequest::new(Url::parse(SECURE_REDIRECT).unwrap());
+    assert_eq!(
+        reason(
+            f.enforce(PolicyEvent::Authorize {
+                client: &client,
+                request: &request,
+                pushed: true,
+            })
+            .await
+        ),
+        Reason::PolicyViolation(refusal::PKCE)
+    );
+    let with_pkce = AuthorizationRequest {
+        code_challenge: Some(CHALLENGE.to_owned()),
+        ..request
+    };
+    assert_eq!(
+        reason(
+            f.enforce(PolicyEvent::Authorize {
+                client: &client,
+                request: &with_pkce,
+                pushed: false,
+            })
+            .await
+        ),
+        Reason::PolicyViolation(refusal::PUSHED)
+    );
+    assert!(
+        f.enforce(PolicyEvent::Authorize {
+            client: &client,
+            request: &with_pkce,
+            pushed: true,
+        })
+        .await
+        .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn token_requests_are_checked_by_grant() {
+    let f = Fixture::new().await.with(
+        vec![Condition::GrantType {
+            grant_types: [GrantType::ClientCredentials].into(),
+        }],
+        vec![Executor::Dpop {
+            auto_configure: false,
+        }],
+    );
+    let client = f.client(SECURE_REDIRECT);
+    let token = |grant, dpop| PolicyEvent::Token {
+        client: &client,
+        grant,
+        dpop,
+    };
+    assert_eq!(
+        reason(f.enforce(token(GrantType::ClientCredentials, false)).await),
+        Reason::PolicyViolation(refusal::DPOP)
+    );
+    assert!(
+        f.enforce(token(GrantType::ClientCredentials, true))
+            .await
+            .is_ok()
+    );
+    assert!(
+        f.enforce(token(GrantType::RefreshToken, false))
+            .await
+            .is_ok()
+    );
+
+    let disabled = Fixture {
+        realm: Realm {
+            client_policies: ClientPolicies {
+                policies: f
+                    .realm
+                    .client_policies
+                    .policies
+                    .iter()
+                    .cloned()
+                    .map(|policy| ClientPolicy {
+                        state: PolicyState::Disabled,
+                        ..policy
+                    })
+                    .collect(),
+                ..f.realm.client_policies.clone()
+            },
+            ..f.realm.clone()
+        },
+        ..f
+    };
+    assert!(
+        disabled
+            .enforce(token(GrantType::ClientCredentials, false))
+            .await
+            .is_ok()
+    );
+}

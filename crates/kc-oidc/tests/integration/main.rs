@@ -1,3 +1,4 @@
+mod client_policy;
 mod dpop;
 mod grants;
 mod logout;

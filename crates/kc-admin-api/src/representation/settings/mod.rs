@@ -3,6 +3,7 @@
 mod account;
 mod acr;
 mod brute_force;
+mod client_policies;
 mod defaults;
 mod email;
 mod events;
@@ -32,6 +33,7 @@ pub use self::brute_force::{
     BackoffRepresentation, BruteForcePolicyRepresentation, BruteForceRepresentation,
     LockoutRepresentation,
 };
+pub use self::client_policies::ClientPoliciesRepresentation;
 pub use self::defaults::{DefaultClientScopesRepresentation, DefaultGroupsRepresentation};
 pub use self::email::{EmailSettingsRepresentation, SmtpAuthRepresentation, SmtpRepresentation};
 pub use self::events::{
