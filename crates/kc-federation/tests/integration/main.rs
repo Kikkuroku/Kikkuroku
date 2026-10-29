@@ -4,11 +4,11 @@ use std::sync::Arc;
 use chrono::Utc;
 use kc_federation::testkit::{FakeFederation, settings};
 use kc_federation::{FederatedUser, FederationErrorKind, Federations, GroupRef, Lookup, RoleRef};
-use kc_model::vocabulary::{attribute, component};
+use kc_model::vocabulary::{attribute, component, management};
 use kc_model::{
-    Client, ClientId, Component, ComponentId, Email, FederationEditMode, FederationLink, Group,
-    GroupId, LdapFederation, Realm, RealmId, Role, RoleId, Tenant, TenantId, User, UserId,
-    UserOrigin, Username,
+    AdminRoleMapping, Client, ClientId, Component, ComponentId, Email, FederationEditMode,
+    FederationLink, Group, GroupId, LdapFederation, Realm, RealmContext, RealmId, Role, RoleId,
+    Tenant, TenantId, User, UserId, UserOrigin, Username,
 };
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -590,5 +590,163 @@ async fn roles_and_groups_are_also_named_by_name_and_path() {
             .await
             .unwrap(),
         BTreeSet::from([meters])
+    );
+}
+
+/// What the admin role test grants: `boss` (composite of `manage-users`), `reader`,
+/// `operators` (below `admins`, which maps `manage-users`) and `staff`.
+struct AdminGrants {
+    boss: RoleId,
+    reader: RoleId,
+    operators: GroupId,
+    staff: GroupId,
+}
+
+async fn admin_grants(tx: &dyn TenantTransaction, realm: RealmContext) -> AdminGrants {
+    let management = tx
+        .clients()
+        .create(Client::new(
+            ClientId::generate(),
+            realm,
+            management::CLIENT_ID.parse().unwrap(),
+        ))
+        .await
+        .unwrap();
+    let manage_users = tx
+        .roles()
+        .create(Role::client_role(
+            RoleId::generate(),
+            realm,
+            management.id,
+            management::role::MANAGE_USERS.parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let boss = tx
+        .roles()
+        .create(
+            Role::realm_role(RoleId::generate(), realm, "boss".parse().unwrap())
+                .with_composites([manage_users]),
+        )
+        .await
+        .unwrap()
+        .id;
+    let reader = tx
+        .roles()
+        .create(Role::realm_role(
+            RoleId::generate(),
+            realm,
+            "reader".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let admins = tx
+        .groups()
+        .create(Group {
+            role_mappings: [manage_users].into(),
+            ..Group::new(GroupId::generate(), realm, "admins".parse().unwrap())
+        })
+        .await
+        .unwrap();
+    let operators = tx
+        .groups()
+        .create(Group::child_of(
+            &admins,
+            GroupId::generate(),
+            "operators".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let staff = tx
+        .groups()
+        .create(Group::new(
+            GroupId::generate(),
+            realm,
+            "staff".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    AdminGrants {
+        boss,
+        reader,
+        operators,
+        staff,
+    }
+}
+
+#[tokio::test]
+async fn providers_grant_admin_roles_only_when_allowed() {
+    let fixture = Fixture::new().await;
+    let provider = fixture.provider("directory", |settings| settings).await;
+    let tx = fixture.tx().await;
+    let realm = fixture.realm.context();
+    let AdminGrants {
+        boss,
+        reader,
+        operators,
+        staff,
+    } = admin_grants(tx.as_ref(), realm).await;
+    let jane = person("1", "jane")
+        .with_role(boss)
+        .with_role(reader)
+        .with_group(operators)
+        .with_group(staff);
+    let granting = federations(FakeFederation::default().with_user(jane, PASSWORD));
+    let name = username("jane");
+    let imported = granting
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&name)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        tx.users().role_mappings(realm, imported.id).await.unwrap(),
+        BTreeSet::from([reader]),
+        "roles reaching realm-management through composites are admin roles"
+    );
+    assert_eq!(
+        tx.users()
+            .group_memberships(realm, imported.id)
+            .await
+            .unwrap(),
+        BTreeSet::from([staff]),
+        "groups inherit their ancestors' admin roles"
+    );
+
+    let settings = provider.config.ldap_federation().unwrap().clone();
+    tx.components()
+        .update(Component::new(
+            provider.id,
+            realm,
+            provider.name.clone(),
+            LdapFederation {
+                admin_roles: AdminRoleMapping::Allowed,
+                ..settings
+            },
+        ))
+        .await
+        .unwrap();
+    granting
+        .refresh(tx.as_ref(), &fixture.realm, imported.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        tx.users().role_mappings(realm, imported.id).await.unwrap(),
+        BTreeSet::from([boss, reader])
+    );
+    assert_eq!(
+        tx.users()
+            .group_memberships(realm, imported.id)
+            .await
+            .unwrap(),
+        BTreeSet::from([operators, staff])
     );
 }

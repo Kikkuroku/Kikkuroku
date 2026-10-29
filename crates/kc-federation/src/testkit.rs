@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    Component, FederationEditMode, LdapAttribute, LdapBind, LdapConnection, LdapDn, LdapFederation,
-    LdapScope, LdapUrl, LdapUsers,
+    AdminRoleMapping, Component, FederationEditMode, LdapAttribute, LdapBind, LdapConnection,
+    LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
@@ -23,6 +23,7 @@ const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
     priority: 0,
     edit_mode: FederationEditMode::ReadOnly,
     trust_email: false,
+    admin_roles: AdminRoleMapping::Refused,
 };
 
 /// A kind of federation provider whose providers all have the same users and passwords; LDAP

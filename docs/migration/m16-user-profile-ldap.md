@@ -62,6 +62,7 @@ storage derives from the config.
 | `editMode` (`READ_ONLY`, `WRITABLE`, `UNSYNCED`) | `edit_mode: FederationEditMode::{ReadOnly, Writable, Unsynced}` |
 | `vendor` (`ad`, `rhds`, `tivoli`, `edirectory`, `other`) | `vendor: LdapVendor::{ActiveDirectory, Other}`: the others only differ by their UUID attribute, which is configured |
 | `trustEmail` | `trust_email` |
+| (none) | `admin_roles: AdminRoleMapping::{Refused, Allowed}` (default refused): whether mappers may grant admin roles (see Mappers) |
 | `importEnabled` (no-import mode) | not ported: users are always imported (decision 14) |
 | `cachePolicy`, `evictionDay`, ... | not ported: imported users are refreshed from the directory instead |
 
@@ -168,6 +169,12 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
   passed over with a warning. Keycloak's hardcoded mappers add their role or group to the user
   as read, without storing it. Deleting the provider leaves its grants without an owner, as for
   identity providers (m14).
+- **Admin roles** (not in Keycloak): unless the provider's `admin_roles` is `Allowed`, its
+  mappers do not grant roles of `realm-management` or composites including one, nor groups
+  whose roles or ancestors' roles include one; they are dropped with a warning and the rest
+  applies. Translated names are only known at login, so a directory group cannot make anyone an
+  administrator unless the provider says so. Identity providers apply the same rule, through
+  the same `kc_core::admin_roles_among` and `admin_groups_among`.
 - **Order:** mappers apply in the order of their names; a later one setting the same attribute
   wins.
 - **Extensions:** a kind of mapper is a `MapperKind` (`kc_federation_ldap`), making an

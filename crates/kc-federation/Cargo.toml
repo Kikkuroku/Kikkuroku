@@ -11,6 +11,7 @@ testkit = []
 
 [dependencies]
 async-trait.workspace = true
+kc-core.workspace = true
 kc-model.workspace = true
 kc-storage.workspace = true
 tracing.workspace = true

@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_model::{
-    Attributes, ClientIdentifier, Component, Email, FederationEditMode, GroupId, LdapFederation,
-    RoleId, Username,
+    AdminRoleMapping, Attributes, ClientIdentifier, Component, Email, FederationEditMode, GroupId,
+    LdapFederation, RoleId, Username,
 };
 
 use crate::error::FederationResult;
@@ -129,6 +129,8 @@ pub struct ProviderSettings {
     pub edit_mode: FederationEditMode,
     /// E-mail addresses read from the provider count as verified.
     pub trust_email: bool,
+    /// Whether the provider may grant the realm's admin roles.
+    pub admin_roles: AdminRoleMapping,
 }
 
 impl From<&LdapFederation> for ProviderSettings {
@@ -138,6 +140,7 @@ impl From<&LdapFederation> for ProviderSettings {
             priority: federation.priority,
             edit_mode: federation.edit_mode,
             trust_email: federation.trust_email,
+            admin_roles: federation.admin_roles,
         }
     }
 }

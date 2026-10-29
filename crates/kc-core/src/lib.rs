@@ -1,3 +1,4 @@
+mod admin_grants;
 pub mod authorization;
 pub mod blueprint;
 pub mod brute_force;
@@ -17,6 +18,7 @@ pub mod sessions;
 pub mod user_profile;
 mod vocabulary;
 
+pub use admin_grants::{admin_groups_among, admin_roles_among};
 pub use authorization::{AuthorizationFacts, StoredFacts, lineage_of, may_delegate};
 pub use blueprint::{
     Administration, RealmBlueprint, built_in_client, built_in_client_role, built_in_role,
