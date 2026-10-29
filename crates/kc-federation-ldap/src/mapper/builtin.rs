@@ -1,9 +1,12 @@
+use std::collections::BTreeSet;
+
 use kc_federation::{FederatedUser, FederationError, FederationErrorKind, FederationResult};
 use kc_model::vocabulary::attribute;
-use kc_model::{Component, GroupId, LdapMapper, RoleId};
+use kc_model::{Component, GroupId, LdapMapper, RoleId, User};
 
 use super::membership::MembershipMapper;
 use super::{EntryMapper, MapperKind};
+use crate::directory::Change;
 use crate::entry::Entry;
 use crate::vocabulary::user::{self, FULL_NAME_SEPARATOR};
 
@@ -63,6 +66,24 @@ impl EntryMapper for AttributeMapper {
         vec![self.attribute.clone()]
     }
 
+    fn writes(&self) -> Vec<String> {
+        vec![self.attribute.clone()]
+    }
+
+    fn written(&self, entry: &Entry, user: &User) -> Vec<Change> {
+        let values = user_values(user, &self.attribute);
+        let current: BTreeSet<&str> = entry
+            .values(&self.ldap_attribute)
+            .iter()
+            .map(String::as_str)
+            .collect();
+        if values.iter().map(String::as_str).collect::<BTreeSet<_>>() == current {
+            Vec::new()
+        } else {
+            vec![Change::replace(self.ldap_attribute.clone(), values)]
+        }
+    }
+
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser {
         user.with_attribute(
             self.attribute.clone(),
@@ -86,6 +107,26 @@ impl EntryMapper for FullNameMapper {
             attribute::FIRST_NAME.to_owned(),
             attribute::LAST_NAME.to_owned(),
         ]
+    }
+
+    fn writes(&self) -> Vec<String> {
+        self.sets()
+    }
+
+    /// The full name is the first and last name joined by a space; an empty one is not
+    /// written.
+    fn written(&self, entry: &Entry, user: &User) -> Vec<Change> {
+        let name = [user.first_name.as_deref(), user.last_name.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(&FULL_NAME_SEPARATOR.to_string());
+        if name.is_empty() || entry.first(&self.ldap_attribute) == Some(name.as_str()) {
+            Vec::new()
+        } else {
+            vec![Change::replace(self.ldap_attribute.clone(), [name])]
+        }
     }
 
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser {
@@ -130,6 +171,27 @@ impl EntryMapper for AccountControlMapper {
         vec![user::ACCOUNT_CONTROL.to_owned()]
     }
 
+    /// Sets or clears the disabled flag as the user is enabled; entries without readable
+    /// flags are left alone.
+    fn written(&self, entry: &Entry, found: &User) -> Vec<Change> {
+        let Some(flags) = entry
+            .first(user::ACCOUNT_CONTROL)
+            .and_then(|flags| flags.trim().parse::<i64>().ok())
+        else {
+            return Vec::new();
+        };
+        let wanted = if found.enabled {
+            flags & !user::ACCOUNT_DISABLED
+        } else {
+            flags | user::ACCOUNT_DISABLED
+        };
+        if wanted == flags {
+            Vec::new()
+        } else {
+            vec![Change::replace(user::ACCOUNT_CONTROL, [wanted.to_string()])]
+        }
+    }
+
     fn map(&self, entry: &Entry, found: FederatedUser) -> FederatedUser {
         match entry
             .first(user::ACCOUNT_CONTROL)
@@ -138,6 +200,22 @@ impl EntryMapper for AccountControlMapper {
             Some(flags) => found.with_enabled(flags & user::ACCOUNT_DISABLED == 0),
             None => found,
         }
+    }
+}
+
+/// The values of the user attribute `name` of `user`: the username, e-mail and names from their
+/// fields, the others from their attributes.
+fn user_values(user: &User, name: &str) -> Vec<String> {
+    match name {
+        attribute::USERNAME => vec![user.username.to_string()],
+        attribute::EMAIL => user
+            .email_address()
+            .map(ToString::to_string)
+            .into_iter()
+            .collect(),
+        attribute::FIRST_NAME => user.first_name.iter().cloned().collect(),
+        attribute::LAST_NAME => user.last_name.iter().cloned().collect(),
+        _ => user.attributes.get(name).cloned().unwrap_or_default(),
     }
 }
 
@@ -162,6 +240,8 @@ impl EntryMapper for HardcodedGroupMapper {
 #[cfg(test)]
 mod tests {
     use kc_model::{AttributeName, ComponentId, LdapAttribute, RealmId, TenantContext, TenantId};
+
+    use crate::directory::Change;
 
     use super::*;
 
@@ -280,5 +360,53 @@ mod tests {
         assert_eq!(enabled(&["66050"]), Some(false));
         assert_eq!(enabled(&["garbage"]), None);
         assert_eq!(enabled(&[]), None);
+    }
+
+    #[test]
+    fn mappers_write_back_what_changed() {
+        let user = User::new(
+            kc_model::UserId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            "jane".parse().unwrap(),
+            chrono::Utc::now(),
+        )
+        .with_email("jane@example.org".parse().unwrap(), true)
+        .with_name("Mary Jane", "Watson");
+        let current = entry(&[
+            ("mail", &["jane@example.org"]),
+            ("cn", &["Jane Watson"]),
+            ("userAccountControl", &["512"]),
+        ]);
+        let email = configured(LdapMapper::Attribute {
+            attribute: AttributeName::parse(attribute::EMAIL).unwrap(),
+            ldap_attribute: LdapAttribute::parse("mail").unwrap(),
+        });
+        assert_eq!(email.writes(), [attribute::EMAIL]);
+        assert_eq!(email.written(&current, &user), Vec::new(), "unchanged");
+        let moved = User {
+            email: None,
+            ..user.clone()
+        };
+        assert_eq!(
+            email.written(&current, &moved),
+            [Change::Replace {
+                attribute: "mail".to_owned(),
+                values: Vec::new(),
+            }]
+        );
+        assert_eq!(
+            configured(full_name()).written(&current, &user),
+            [Change::replace("cn", ["Mary Jane Watson".to_owned()])]
+        );
+        let disabled = User {
+            enabled: false,
+            ..user.clone()
+        };
+        let controls = configured(LdapMapper::AccountControl);
+        assert_eq!(
+            controls.written(&current, &disabled),
+            [Change::replace("userAccountControl", ["514".to_owned()])]
+        );
+        assert_eq!(controls.written(&current, &user), Vec::new());
     }
 }

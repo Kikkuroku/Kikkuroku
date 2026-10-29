@@ -1,6 +1,9 @@
 use async_trait::async_trait;
-use kc_core::{PasswordChange, PasswordChangeError, PolicyViolation, change_password};
+use kc_core::{
+    PasswordChange, PasswordChangeError, PolicyViolation, change_password, password_violations,
+};
 use kc_crypto::PasswordHashing;
+use kc_federation::{FederationErrorKind, PasswordHandling};
 use kc_model::{
     Credential, CredentialData, CredentialId, RealmScoped, SecretHash, Timestamp, User,
 };
@@ -100,18 +103,16 @@ impl RequiredActionProvider for UpdatePassword {
     }
 
     async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
-        let message = ctx
-            .locked()
-            .await?
-            .password
+        let message = (ctx.locked().await?.password == PasswordHandling::Locked)
             .then_some(Message::PasswordReadOnly);
         Ok(page(message, Vec::new()))
     }
 
-    /// A password the user's federation provider owns is not changed; the action stays
-    /// pending.
+    /// A password a read-only federation provider owns is not changed, and the action stays
+    /// pending; a writable provider takes the new password once the realm's policy accepts it.
     async fn process(&self, ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
-        if ctx.locked().await?.password {
+        let handling = ctx.locked().await?.password;
+        if handling == PasswordHandling::Locked {
             return Ok(page(Some(Message::PasswordReadOnly), Vec::new()));
         }
         let password = match confirmed_password(form, field::PASSWORD_NEW) {
@@ -126,22 +127,48 @@ impl RequiredActionProvider for UpdatePassword {
                 return Ok(page(Some(Message::PasswordPolicy), violations));
             }
         };
+        if handling == PasswordHandling::Provider {
+            return provider_password(ctx, password).await;
+        }
         let change = PasswordChange {
             policy: &ctx.flow.realm.credentials.password,
             hashing: PasswordHashing::default(),
             now: ctx.flow.request.now,
         };
         match change_password(ctx.flow.tx, ctx.user, password, change).await {
-            Ok(Ok(())) => Ok(ActionOutcome::CompletedWith(
-                ActionEvent::new(EventKind::UpdatePassword).with_detail(
-                    event_detail::CREDENTIAL_TYPE,
-                    CredentialKind::Password.as_str(),
-                ),
-            )),
+            Ok(Ok(())) => Ok(updated()),
             Ok(Err(violations)) => Ok(page(Some(Message::PasswordPolicy), violations)),
             Err(PasswordChangeError::Storage(err)) => Err(err.into()),
             Err(PasswordChangeError::Hashing(err)) => Err(err.into()),
         }
+    }
+}
+
+fn updated() -> ActionOutcome {
+    ActionOutcome::CompletedWith(ActionEvent::new(EventKind::UpdatePassword).with_detail(
+        event_detail::CREDENTIAL_TYPE,
+        CredentialKind::Password.as_str(),
+    ))
+}
+
+/// Writes `password` to the user's writable provider once the realm's policy accepts it; a
+/// password the directory refuses, e.g. by its own policy, is shown as against the policy.
+async fn provider_password(ctx: &ActionContext<'_>, password: &str) -> AuthResult<ActionOutcome> {
+    let violations = password_violations(&ctx.flow.realm.credentials.password, password, ctx.user);
+    if !violations.is_empty() {
+        return Ok(page(Some(Message::PasswordPolicy), violations));
+    }
+    match ctx
+        .flow
+        .federation
+        .write_password(ctx.flow.tx, ctx.flow.realm, ctx.user, password)
+        .await
+    {
+        Ok(()) => Ok(updated()),
+        Err(err) if err.kind() == FederationErrorKind::Refused => {
+            Ok(page(Some(Message::PasswordPolicy), Vec::new()))
+        }
+        Err(err) => Err(err.into()),
     }
 }
 

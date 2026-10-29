@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use kc_core::{
     FieldError, MemberDomains, ProfileContext, ProfileTarget, UserProfile, taken_identities,
 };
+use kc_federation::FederationErrorKind;
 use kc_model::{EventKind, FieldPath, Realm, Refusals, Refused};
 use kc_openapi::{Doc, get};
 
@@ -93,6 +94,14 @@ async fn replace(
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(EVENT_DETAIL_LIST_SEPARATOR);
+    state
+        .federations()
+        .write_profile(request.tx.as_ref(), &request.realm, update.user())
+        .await
+        .map_err(|err| match err.kind() {
+            FederationErrorKind::Refused => AccountError::invalid_request(err.to_string()),
+            _ => AccountError::internal(),
+        })?;
     let user = request.tx.users().update(update.into_user()).await?;
     let event = request
         .event(EventKind::UpdateProfile)

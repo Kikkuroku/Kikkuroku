@@ -77,6 +77,10 @@ impl RequiredActionProvider for UpdateEmail {
         }
         if !ctx.flow.realm.login.verify_email {
             let previous = current(ctx.user).unwrap_or_default();
+            ctx.flow
+                .federation
+                .write_profile(ctx.flow.tx, ctx.flow.realm, &user)
+                .await?;
             ctx.flow.tx.users().update(user).await?;
             return Ok(ActionOutcome::CompletedWith(
                 ActionEvent::new(EventKind::UpdateEmail)

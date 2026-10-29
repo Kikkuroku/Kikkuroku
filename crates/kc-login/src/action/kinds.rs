@@ -151,25 +151,27 @@ impl ActionKind for UpdateEmailLink {
         else {
             return Ok(stale());
         };
-        ctx.tx
-            .users()
-            .update(User {
-                email: Some(UserEmail {
-                    address: self.eml.clone(),
-                    verified: true,
-                }),
-                required_actions: user
-                    .required_actions
-                    .iter()
-                    .filter(|action| {
-                        ![required_action::UPDATE_EMAIL, required_action::VERIFY_EMAIL]
-                            .contains(&action.as_str())
-                    })
-                    .cloned()
-                    .collect(),
-                ..user
-            })
-            .await?;
+        let confirmed = User {
+            email: Some(UserEmail {
+                address: self.eml.clone(),
+                verified: true,
+            }),
+            required_actions: user
+                .required_actions
+                .iter()
+                .filter(|action| {
+                    ![required_action::UPDATE_EMAIL, required_action::VERIFY_EMAIL]
+                        .contains(&action.as_str())
+                })
+                .cloned()
+                .collect(),
+            ..user
+        };
+        ctx.federations
+            .write_profile(ctx.tx, ctx.realm, &confirmed)
+            .await
+            .map_err(kc_authn::AuthError::from)?;
+        ctx.tx.users().update(confirmed).await?;
         Ok(Applied {
             then: if ctx.resumable {
                 Continuation::Resume {

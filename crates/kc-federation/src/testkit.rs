@@ -1,12 +1,13 @@
 //! An in-memory kind of federation provider for tests.
 
 use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use kc_model::vocabulary::attribute;
 use kc_model::{
     AdminRoleMapping, Component, FederationEditMode, FederationSync, LdapAttribute, LdapBind,
-    LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, Timestamp,
+    LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, Timestamp, User,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
@@ -37,6 +38,20 @@ const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
 pub struct FakeFederation {
     users: Vec<(FederatedUser, String)>,
     unavailable: BTreeSet<String>,
+    writes: Arc<Mutex<Vec<FakeWrite>>>,
+}
+
+/// What a fake provider was asked to write; clones share them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FakeWrite {
+    Profile {
+        external_id: String,
+        user: Box<User>,
+    },
+    Password {
+        external_id: String,
+        password: String,
+    },
 }
 
 impl FakeFederation {
@@ -65,6 +80,22 @@ impl FakeFederation {
                 .collect(),
             ..self
         }
+    }
+
+    /// The writes asked of this fake and its clones, in order.
+    ///
+    /// # Panics
+    ///
+    /// When a test holding the writes panicked.
+    pub fn writes(&self) -> Vec<FakeWrite> {
+        self.writes.lock().expect("the writes are readable").clone()
+    }
+
+    fn written_down(&self, write: FakeWrite) {
+        self.writes
+            .lock()
+            .expect("the writes are writable")
+            .push(write);
     }
 
     fn reachable(
@@ -156,6 +187,39 @@ impl UserFederation for FakeFederation {
             .iter()
             .flat_map(|(user, _)| user.attributes.keys().cloned())
             .collect())
+    }
+
+    /// Every attribute it manages.
+    fn written(&self, provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>> {
+        self.managed(provider)
+    }
+
+    async fn update(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        user: &User,
+    ) -> FederationResult<()> {
+        self.reachable(provider)?;
+        self.written_down(FakeWrite::Profile {
+            external_id: external_id.to_owned(),
+            user: Box::new(user.clone()),
+        });
+        Ok(())
+    }
+
+    async fn set_password(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        password: &str,
+    ) -> FederationResult<()> {
+        self.reachable(provider)?;
+        self.written_down(FakeWrite::Password {
+            external_id: external_id.to_owned(),
+            password: password.to_owned(),
+        });
+        Ok(())
     }
 
     /// Every user, whatever `changed_since` says.

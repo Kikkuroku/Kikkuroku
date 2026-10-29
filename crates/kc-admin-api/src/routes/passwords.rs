@@ -2,9 +2,10 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{PasswordChange, PolicyViolation, change_password, password_violations};
 use kc_crypto::verifiable_password_hash;
+use kc_federation::{FederationErrorKind, PasswordHandling};
 use kc_model::validation::{Refusals, Refused};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
-use kc_model::{AdminResource, Alias, Realm, User, UserId};
+use kc_model::{AdminResource, Alias, Invalid, Realm, User, UserId};
 
 use super::users::{self, UserPath, user_route};
 use crate::api::{Api, Doc, post, put};
@@ -90,6 +91,16 @@ async fn set_password(
             Refusal::MissingPassword,
         )]));
     }
+    match users::locked(&request, &user).await?.password {
+        PasswordHandling::Locked => {
+            return Err(AdminError::conflict(&Refusal::FederatedPassword));
+        }
+        PasswordHandling::Provider => {
+            provider_password(&request, &user, password).await?;
+            return password_changed(request, user, body.temporary, segment::PASSWORD).await;
+        }
+        PasswordHandling::Realm => {}
+    }
     let change = PasswordChange {
         policy: &request.realm.credentials.password,
         hashing: request.state.hashing(),
@@ -112,6 +123,9 @@ async fn import_password_hash(
     Body(body): Body<PasswordHashImport>,
 ) -> Result<StatusCode, AdminError> {
     let user = password_owner(&request, path.user).await?;
+    if users::locked(&request, &user).await?.password != PasswordHandling::Realm {
+        return Err(AdminError::conflict(&Refusal::FederatedPassword));
+    }
     if !verifiable_password_hash(&body.hash) {
         return Err(AdminError::validation(vec![Refused::new(
             field::HASH,
@@ -129,6 +143,34 @@ async fn import_password_hash(
     password_changed(request, user, body.temporary, segment::PASSWORD_HASH).await
 }
 
+/// Writes `password` to the writable provider of `user` once the realm's policy accepts it;
+/// a password the directory refuses is a field error.
+async fn provider_password(
+    request: &AdminRequest<ManageUser>,
+    user: &User,
+    password: &str,
+) -> Result<(), AdminError> {
+    let violations = policy_errors(&request.realm, user, password);
+    if !violations.is_empty() {
+        return Err(AdminError::validation(violations));
+    }
+    request
+        .state
+        .federations()
+        .write_password(request.tx.as_ref(), &request.realm, user, password)
+        .await
+        .map_err(|err| match err.kind() {
+            FederationErrorKind::Refused => AdminError::validation(vec![Refused::new(
+                field::PASSWORD,
+                Invalid::Malformed {
+                    reason: err.to_string(),
+                },
+            )]),
+            FederationErrorKind::Storage => AdminError::internal(),
+            _ => AdminError::bad_gateway(err.to_string()),
+        })
+}
+
 /// The user whose password is set; service accounts have none.
 async fn password_owner(
     request: &AdminRequest<ManageUser>,
@@ -137,9 +179,6 @@ async fn password_owner(
     let user = users::find(request, id).await?;
     if user.is_service_account() {
         return Err(AdminError::conflict(&Refusal::ServiceAccount));
-    }
-    if users::locked(request, &user).await?.password {
-        return Err(AdminError::conflict(&Refusal::FederatedPassword));
     }
     Ok(user)
 }

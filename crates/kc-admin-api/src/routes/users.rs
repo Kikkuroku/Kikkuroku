@@ -361,6 +361,12 @@ async fn update(
     if let Some(error) = outside {
         return Err(Refusals::from_iter([profile_error(&error)]).into());
     }
+    request
+        .state
+        .federations()
+        .write_profile(request.tx.as_ref(), &request.realm, &applied)
+        .await
+        .map_err(|err| federation_error(&err))?;
     let user = request.tx.users().update(applied).await?;
     let representation = UserRepresentation::of(&user, &request.realm);
     let id = user.id.to_string();
@@ -368,6 +374,16 @@ async fn update(
         .with_representation(&representation);
     request.commit([change]).await?;
     Versioned::new(representation)
+}
+
+/// A federation provider's failure as the admin API answers it: the directory refusing a
+/// write is the client's to fix, an unreachable one a bad gateway.
+fn federation_error(err: &kc_federation::FederationError) -> AdminError {
+    match err.kind() {
+        FederationErrorKind::Refused => AdminError::invalid_request(err.to_string()),
+        FederationErrorKind::Storage => AdminError::internal(),
+        _ => AdminError::bad_gateway(err.to_string()),
+    }
 }
 
 /// What the realm may not change of `user`, their federation provider owning it.
@@ -380,10 +396,7 @@ pub(super) async fn locked<P>(
         .federations()
         .locked(request.tx.as_ref(), &request.realm, user)
         .await
-        .map_err(|err| match err.kind() {
-            FederationErrorKind::Storage => AdminError::internal(),
-            _ => AdminError::bad_gateway(err.to_string()),
-        })
+        .map_err(|err| federation_error(&err))
 }
 
 /// Also deletes credentials, sessions, consents and memberships.

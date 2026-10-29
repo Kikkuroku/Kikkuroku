@@ -2,10 +2,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use chrono::Utc;
-use kc_federation::testkit::{FakeFederation, settings};
+use kc_federation::testkit::{FakeFederation, FakeWrite, settings};
 use kc_federation::{
-    FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, RoleRef, SyncMode,
-    SyncOutcome, remove_imported, unlink_imported,
+    FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, PasswordHandling,
+    RoleRef, SyncMode, SyncOutcome, remove_imported, unlink_imported,
 };
 use kc_model::vocabulary::{attribute, component, management};
 use kc_model::{
@@ -895,7 +895,7 @@ async fn read_only_providers_lock_what_they_set() {
         .map(str::to_owned)
         .into()
     );
-    assert!(locked.password);
+    assert_eq!(locked.password, PasswordHandling::Locked);
     let local = tx
         .users()
         .create(User::new(
@@ -1071,4 +1071,90 @@ async fn imported_users_are_removed_or_made_local() {
             .unwrap(),
         2
     );
+}
+
+#[tokio::test]
+async fn writable_providers_take_profiles_and_passwords() {
+    let fixture = Fixture::new().await;
+    fixture
+        .provider("directory", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            ..settings
+        })
+        .await;
+    let directory = FakeFederation::default().with_user(person("1", "jane"), PASSWORD);
+    let writing = federations(directory.clone());
+    let tx = fixture.tx().await;
+    let jane = username("jane");
+    let imported = writing
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&jane)],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        writing
+            .locked(tx.as_ref(), &fixture.realm, &imported)
+            .await
+            .unwrap(),
+        Locked {
+            attributes: [attribute::USERNAME.to_owned()].into(),
+            password: PasswordHandling::Provider,
+        },
+        "what the provider writes back is the realm's to change"
+    );
+    let renamed = User {
+        last_name: Some("Roe".to_owned()),
+        ..imported.clone()
+    };
+    writing
+        .write_profile(tx.as_ref(), &fixture.realm, &renamed)
+        .await
+        .unwrap();
+    writing
+        .write_password(tx.as_ref(), &fixture.realm, &imported, "new password")
+        .await
+        .unwrap();
+    assert_eq!(
+        directory.writes(),
+        [
+            FakeWrite::Profile {
+                external_id: "1".to_owned(),
+                user: Box::new(renamed),
+            },
+            FakeWrite::Password {
+                external_id: "1".to_owned(),
+                password: "new password".to_owned(),
+            },
+        ]
+    );
+
+    let local = tx
+        .users()
+        .create(User::new(
+            UserId::generate(),
+            fixture.realm.context(),
+            username("local"),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    writing
+        .write_profile(tx.as_ref(), &fixture.realm, &local)
+        .await
+        .unwrap();
+    assert_eq!(
+        writing
+            .write_password(tx.as_ref(), &fixture.realm, &local, "new password")
+            .await
+            .err()
+            .map(|err| err.kind()),
+        Some(FederationErrorKind::Misconfigured),
+        "a local user's password is the realm's"
+    );
+    assert_eq!(directory.writes().len(), 2);
 }

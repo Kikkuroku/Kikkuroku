@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use kc_federation::testkit::FakeFederation;
+use kc_federation::testkit::{FakeFederation, FakeWrite};
 use kc_federation::{FederatedUser, Federations};
 use kc_model::vocabulary::{component, management};
 use kc_model::{FederationLink, LdapBind, RoleId, User, UserId, UserOrigin};
@@ -576,4 +576,71 @@ async fn transitive_memberships_need_members_by_dn() {
         ["mapper"],
         "transitive memberships go by DN"
     );
+}
+
+#[tokio::test]
+async fn writable_providers_take_their_users_profiles_and_passwords() {
+    let directory = FakeFederation::default().with_user(
+        FederatedUser::new("1", "jane".parse().unwrap())
+            .with_attribute("lastName", vec!["Doe".to_owned()]),
+        "secret",
+    );
+    let federations = Federations::default().with(component::LDAP, Arc::new(directory.clone()));
+    let harness = Harness::configured(|state| state.with_federations(federations)).await;
+    let admin = harness.admin().await;
+    let mut writable = provider("corp", "other");
+    writable["editMode"] = json!("writable");
+    let created = harness.post(&path(""), &admin, writable).await;
+    let provider_id = created.body["id"].as_str().unwrap().to_owned();
+    let tenant = harness.find_tenant(TENANT).await;
+    let realm = harness.realm(TENANT, REALM).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    let jane = tx
+        .users()
+        .create(
+            User::new(
+                UserId::generate(),
+                realm.context(),
+                "jane".parse().unwrap(),
+                chrono::Utc::now(),
+            )
+            .with_name("Jane", "Doe")
+            .with_origin(UserOrigin::Federated(FederationLink {
+                provider: provider_id.parse().unwrap(),
+                external_id: "1".to_owned(),
+            })),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let user = admin_path(&format!("/users/{}", jane.id));
+
+    let mut renamed = harness.get(&user, &admin).await.body;
+    renamed["lastName"] = json!("Roe");
+    let changed = harness.put(&user, &admin, renamed).await;
+    assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
+    let password = harness
+        .put(
+            &format!("{user}/password"),
+            &admin,
+            json!({"password": "Another-Secret-42"}),
+        )
+        .await;
+    assert_eq!(password.status, StatusCode::NO_CONTENT, "{}", password.body);
+    let hash = harness
+        .put(
+            &format!("{user}/password-hash"),
+            &admin,
+            json!({"hash": "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$aGFzaA"}),
+        )
+        .await;
+    assert_eq!(hash.status, StatusCode::CONFLICT, "{}", hash.body);
+
+    assert!(matches!(
+        &directory.writes()[..],
+        [
+            FakeWrite::Profile { user: written, .. },
+            FakeWrite::Password { password, .. },
+        ] if written.last_name.as_deref() == Some("Roe") && password == "Another-Secret-42"
+    ));
 }
