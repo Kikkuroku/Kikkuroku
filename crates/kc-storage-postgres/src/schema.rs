@@ -120,8 +120,8 @@ realm_tables! {
     GroupRoleMappings { GroupId, RoleId }
     Users {
         Id, Username, Email, EmailVerified, EmailKey, FirstName, LastName, Enabled,
-        FederationComponentId, ServiceAccountClientId, Attributes, RequiredActions, RevokedBefore,
-        CreatedAt,
+        FederationComponentId, FederationExternalId, ServiceAccountClientId, Attributes,
+        RequiredActions, RevokedBefore, CreatedAt,
     }
     UserRoleMappings { UserId, RoleId, Owner }
     UserGroupMemberships { UserId, GroupId, Owner }

@@ -53,7 +53,7 @@ pub struct UserRepresentation {
     pub created_at: Option<Timestamp>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "type",
     rename_all = "snake_case",
@@ -62,9 +62,10 @@ pub struct UserRepresentation {
 )]
 pub enum UserOriginRepresentation {
     Local,
-    /// Imported from a user storage component.
+    /// Imported from a user federation provider, where its id is `external_id`.
     Federated {
         component: ComponentId,
+        external_id: String,
     },
     /// The service account of a client.
     ServiceAccount {
@@ -149,13 +150,14 @@ impl UserRepresentation {
             enabled: user.enabled,
             attributes: user.attributes.clone(),
             required_actions: user.required_actions.clone(),
-            origin: Some(match user.origin {
+            origin: Some(match &user.origin {
                 UserOrigin::Local => UserOriginRepresentation::Local,
-                UserOrigin::Federated(component) => {
-                    UserOriginRepresentation::Federated { component }
-                }
+                UserOrigin::Federated(link) => UserOriginRepresentation::Federated {
+                    component: link.provider,
+                    external_id: link.external_id.clone(),
+                },
                 UserOrigin::ServiceAccount(client) => {
-                    UserOriginRepresentation::ServiceAccount { client }
+                    UserOriginRepresentation::ServiceAccount { client: *client }
                 }
             }),
             created_at: Some(user.created_at),

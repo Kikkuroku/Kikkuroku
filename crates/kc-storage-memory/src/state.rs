@@ -113,10 +113,10 @@ impl TenantState {
         let clients = keep(&self.clients, |_, c| live(c.realm_id));
         let users = keep(&self.users, |_, u| {
             live(u.realm_id)
-                && match u.origin {
+                && match &u.origin {
                     UserOrigin::Local => true,
-                    UserOrigin::Federated(component) => components.contains_key(&component),
-                    UserOrigin::ServiceAccount(client) => clients.contains_key(&client),
+                    UserOrigin::Federated(link) => components.contains_key(&link.provider),
+                    UserOrigin::ServiceAccount(client) => clients.contains_key(client),
                 }
         });
         let roles = keep(&self.roles, |_, r| {

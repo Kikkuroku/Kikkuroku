@@ -4,9 +4,9 @@ use std::time::Duration;
 use kc_model::realm::{EmailUsage, LoginSettings};
 use kc_model::{
     AttestationFormat, AuthenticatorTransport, BackupState, Component, ComponentId, Credential,
-    CredentialData, CredentialId, CredentialKind, FederatedIdentity, MembershipType,
-    OrganizationMember, OtpCredential, OtpMode, Realm, RealmId, RoleId, Secret, SecretHash, User,
-    UserConsent, UserId, UserOrigin, WebAuthnCredential,
+    CredentialData, CredentialId, CredentialKind, CustomComponent, FederatedIdentity,
+    FederationLink, MembershipType, OrganizationMember, OtpCredential, OtpMode, Realm, RealmId,
+    RoleId, Secret, SecretHash, User, UserConsent, UserId, UserOrigin, WebAuthnCredential,
 };
 
 use super::{Fixture, assert_kind, at, expect_err, parse};
@@ -611,8 +611,7 @@ pub async fn user_queries(store: &dyn Store) {
             ComponentId::generate(),
             f.realm,
             STORAGE,
-            parse(STORAGE_TYPE),
-            parse(STORAGE),
+            CustomComponent::new(parse(STORAGE_TYPE), parse(STORAGE)),
         ))
         .await
         .unwrap();
@@ -625,7 +624,10 @@ pub async fn user_queries(store: &dyn Store) {
     let carol = create(f.user(CAROL)).await;
     let dave = create(
         f.user(DAVE)
-            .with_origin(UserOrigin::Federated(component.id)),
+            .with_origin(UserOrigin::Federated(FederationLink {
+                provider: component.id,
+                external_id: DAVE.to_owned(),
+            })),
     )
     .await;
     tx.users()

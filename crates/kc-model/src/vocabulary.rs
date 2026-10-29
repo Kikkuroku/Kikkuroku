@@ -161,6 +161,12 @@ pub mod role {
     pub const DEFAULT_ROLES_PREFIX: &str = "default-roles-";
 }
 
+/// Kinds of built-in components (`provider_type`) and their providers.
+pub mod component {
+    pub const USER_FEDERATION: &str = "user-federation";
+    pub const LDAP: &str = "ldap";
+}
+
 /// LDAP URLs (RFC 4516) and distinguished names (RFC 4514).
 pub mod ldap {
     pub const SCHEME: &str = "ldap";

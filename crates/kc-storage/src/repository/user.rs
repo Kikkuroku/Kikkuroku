@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
-    Alias, ClientId, Credential, CredentialId, Email, FederatedIdentity, GroupId, RealmContext,
-    RoleId, User, UserConsent, UserId, Username,
+    Alias, ClientId, Credential, CredentialId, Email, FederatedIdentity, FederationLink, GroupId,
+    RealmContext, RoleId, User, UserConsent, UserId, Username,
 };
 
 use crate::error::StorageResult;
@@ -11,7 +11,8 @@ use crate::query::{Page, UserQuery};
 
 #[async_trait]
 pub trait UserRepository: Send + Sync {
-    /// Usernames are unique; e-mails too, unless the realm's e-mail usage is `Shared`.
+    /// Usernames are unique; e-mails too, unless the realm's e-mail usage is `Shared`; and a
+    /// federation link names one user at most.
     async fn create(&self, user: User) -> StorageResult<User>;
     async fn get(&self, realm: RealmContext, id: UserId) -> StorageResult<Option<User>>;
     async fn get_by_username(
@@ -26,6 +27,12 @@ pub trait UserRepository: Send + Sync {
         &self,
         realm: RealmContext,
         client: ClientId,
+    ) -> StorageResult<Option<User>>;
+    /// The user imported through `link`.
+    async fn get_federated(
+        &self,
+        realm: RealmContext,
+        link: &FederationLink,
     ) -> StorageResult<Option<User>>;
     /// Sorted by username.
     async fn search(
