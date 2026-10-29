@@ -26,6 +26,7 @@ use super::{Grant, GrantContext};
 use crate::error::{OAuthResult, Reason};
 use crate::issue::TokenResponse;
 use crate::params::Params;
+use crate::restriction::AudienceRestriction;
 use crate::vocabulary::param;
 
 /// Polling with an `auth_req_id` (CIBA section 10.1): pending until the authentication device
@@ -73,7 +74,14 @@ impl Grant for CibaGrant {
             }
             AuthenticationStatus::Denied => Err(Reason::AccessDenied.into()),
             AuthenticationStatus::Approved { user_session_id } => {
-                approved_tokens(ctx, user_session_id, Some(&record.scope)).await
+                approved_tokens(
+                    ctx,
+                    params,
+                    user_session_id,
+                    Some(&record.scope),
+                    AudienceRestriction::default(),
+                )
+                .await
             }
         }
     }

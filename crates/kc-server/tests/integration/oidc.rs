@@ -9,8 +9,8 @@ use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
 use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, JwksSource, KeyAlgorithm,
-    OidcSettings, RealmId, RealmKeyId, StoredSecret, Tenant, TenantContext, TenantId, User, UserId,
-    UserOrigin,
+    OidcSettings, RealmId, RealmKeyId, ResourceIndicator, StoredSecret, Tenant, TenantContext,
+    TenantId, User, UserId, UserOrigin,
 };
 use kc_oidc::vocabulary::{JWT_BEARER_ASSERTION, dpop, param, scheme, separator};
 use kc_server::config::ClientJwksConfig;
@@ -40,6 +40,24 @@ async fn server_with(
     authentication: ClientAuthentication,
     oidc: OidcServices,
 ) -> Router {
+    server_for(client_id, authentication, service_settings(), oidc).await
+}
+
+/// A client using the client credentials grant.
+fn service_settings() -> OidcSettings {
+    OidcSettings {
+        grant_types: [GrantType::ClientCredentials].into(),
+        ..OidcSettings::default()
+    }
+}
+
+/// A server with the client `client_id` and its service account.
+async fn server_for(
+    client_id: &str,
+    authentication: ClientAuthentication,
+    settings: OidcSettings,
+    oidc: OidcServices,
+) -> Router {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -65,10 +83,7 @@ async fn server_with(
             realm.context(),
             client_id.parse().unwrap(),
         )
-        .with_oidc(OidcSettings {
-            grant_types: [GrantType::ClientCredentials].into(),
-            ..OidcSettings::default()
-        })
+        .with_oidc(settings)
         .with_authentication(authentication),
         |client, (id, binding)| client.with_scope(*id, *binding),
     );
@@ -452,6 +467,48 @@ async fn dpop_bound_tokens_need_a_proof_of_their_key() {
             .iter()
             .any(|alg| *alg == serde_json::json!(KeyAlgorithm::Es256))
     );
+}
+
+const ORDERS: &str = "https://orders.example/api";
+const BILLING: &str = "https://billing.example/api";
+const STOCK: &str = "https://stock.example/api";
+const INVALID_TARGET: &str = "invalid_target";
+
+#[tokio::test]
+async fn token_requests_repeat_resource_and_get_tokens_for_those_resources() {
+    let settings = OidcSettings {
+        allowed_resources: [ORDERS, BILLING]
+            .iter()
+            .map(|resource| ResourceIndicator::parse(resource).unwrap())
+            .collect(),
+        ..service_settings()
+    };
+    let app = server_for(
+        "backend",
+        secret_authentication(),
+        settings,
+        OidcServices::default(),
+    )
+    .await;
+    let grant = (param::GRANT_TYPE, GrantType::ClientCredentials.as_str());
+    let both = authenticated(&[grant, (param::RESOURCE, ORDERS), (param::RESOURCE, BILLING)]);
+    let issued = send(&app, form(TOKEN_PATH, &both)).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.body);
+    let token = issued.body["access_token"].as_str().unwrap().to_owned();
+    let introspected = send(
+        &app,
+        form(INTROSPECT_PATH, &authenticated(&[(param::TOKEN, &token)])),
+    )
+    .await;
+    assert_eq!(
+        introspected.body["aud"],
+        serde_json::json!([BILLING, ORDERS])
+    );
+
+    let foreign = authenticated(&[grant, (param::RESOURCE, STOCK)]);
+    let refused = send(&app, form(TOKEN_PATH, &foreign)).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(refused.body["error"], INVALID_TARGET);
 }
 
 const CLIENT_CERT: &str = "client-cert";

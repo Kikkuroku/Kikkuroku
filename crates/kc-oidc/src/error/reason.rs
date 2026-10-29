@@ -117,6 +117,12 @@ pub enum Reason {
     /// The actor may not act for the requested subject, or there is no such subject.
     ImpersonationRefused,
     InvalidAudience,
+    /// A `resource` that is not an absolute URI without a fragment.
+    InvalidResource,
+    /// Resources the client may not ask for.
+    ResourcesNotAllowed(Vec<String>),
+    /// Resources beyond those the grant is for.
+    ResourcesOutsideGrant(Vec<String>),
     LoginRequired,
     InteractionRequired,
     ConsentRequired,
@@ -230,7 +236,11 @@ impl Reason {
             Self::InvalidBindingMessage => OAuthErrorKind::InvalidBindingMessage,
             Self::UnknownUser => OAuthErrorKind::UnknownUserId,
             Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
-            Self::InvalidAudience | Self::AudienceNotAvailable(_) => OAuthErrorKind::InvalidTarget,
+            Self::InvalidAudience
+            | Self::AudienceNotAvailable(_)
+            | Self::InvalidResource
+            | Self::ResourcesNotAllowed(_)
+            | Self::ResourcesOutsideGrant(_) => OAuthErrorKind::InvalidTarget,
             Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
             Self::SlowDown => OAuthErrorKind::SlowDown,
             Self::ExpiredDeviceCode | Self::ExpiredAuthenticationRequest => {
@@ -400,6 +410,19 @@ impl fmt::Display for Reason {
                 f.write_str("the client is not an audience of the subject token")
             }
             Self::InvalidAudience => f.write_str("unknown or disabled audience"),
+            Self::InvalidResource => {
+                f.write_str("resource must be an absolute URI without a fragment")
+            }
+            Self::ResourcesNotAllowed(resources) => write!(
+                f,
+                "resource not allowed for the client: {}",
+                resources.join(LIST_SEPARATOR)
+            ),
+            Self::ResourcesOutsideGrant(resources) => write!(
+                f,
+                "resource outside the original grant: {}",
+                resources.join(LIST_SEPARATOR)
+            ),
             Self::DelegatedSubjectToken => {
                 f.write_str("subject tokens with act or may_act need an actor_token")
             }

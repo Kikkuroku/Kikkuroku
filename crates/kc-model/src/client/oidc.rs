@@ -6,7 +6,7 @@ use url::Url;
 
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
-use crate::names::{AcrValue, WebOrigin};
+use crate::names::{AcrValue, ResourceIndicator, WebOrigin};
 use crate::realm::{CibaDeliveryMode, SignatureAlgorithm};
 use crate::serde_util;
 use crate::vocabulary::grant_type;
@@ -55,6 +55,9 @@ pub struct OidcSettings {
     /// Signs JWT-secured authorization responses (JARM); the realm's algorithm when absent.
     #[serde(default)]
     pub authorization_response_algorithm: Option<SignatureAlgorithm>,
+    /// The resources (RFC 8707) the client may ask tokens for, compared exactly.
+    #[serde(default)]
+    pub allowed_resources: BTreeSet<ResourceIndicator>,
 }
 
 /// How the client receives the tokens of backchannel authentication requests (CIBA).
@@ -206,6 +209,7 @@ impl Default for OidcSettings {
             request_objects: RequestObjects::default(),
             ciba: ClientCiba::default(),
             authorization_response_algorithm: None,
+            allowed_resources: BTreeSet::new(),
         }
     }
 }

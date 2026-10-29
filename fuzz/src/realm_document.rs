@@ -74,25 +74,18 @@ impl Fixture {
             .unwrap();
         let presets = Presets::built_in();
         let validators = ValidatorRegistry::new();
-        let first = plan(
-            document,
-            &snapshot,
-            CONVERGING,
-            &presets,
-            &validators,
-            self.now,
-        );
-        assert_eq!(
-            first,
+        let planned = |snapshot: &Snapshot| {
             plan(
                 document,
-                &snapshot,
+                snapshot,
                 CONVERGING,
                 &presets,
                 &validators,
-                self.now
+                self.now,
             )
-        );
+        };
+        let first = planned(&snapshot);
+        assert_eq!(first, planned(&snapshot));
         let Ok(first) = first else {
             tx.rollback().await.unwrap();
             return;
@@ -107,15 +100,7 @@ impl Fixture {
             let after = Snapshot::load(tx.as_ref(), first.realm.clone(), document)
                 .await
                 .unwrap();
-            let again = plan(
-                document,
-                &after,
-                CONVERGING,
-                &presets,
-                &validators,
-                self.now,
-            )
-            .expect("an imported document plans again");
+            let again = planned(&after).expect("an imported document plans again");
             assert_eq!(
                 again.steps,
                 [],

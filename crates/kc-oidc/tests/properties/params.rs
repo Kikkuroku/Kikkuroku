@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use kc_oidc::vocabulary::param;
 use kc_oidc::{Params, Reason};
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -64,4 +65,22 @@ proptest! {
         let with_empty: Vec<(String, String)> = pairs.iter().cloned().chain([(name, String::new())]).collect();
         prop_assert_eq!(Params::parse(with_empty), Params::parse(pairs));
     }
+
+    #[test]
+    fn serialized_parameters_read_back(pairs in repeating_pairs()) {
+        if let Ok(params) = Params::parse(pairs) {
+            let json = serde_json::to_string(&params).unwrap();
+            prop_assert_eq!(serde_json::from_str::<Params>(&json).unwrap(), params);
+        }
+    }
+}
+
+/// Pairs that may repeat the repeatable parameters.
+fn repeating_pairs() -> impl Strategy<Value = Vec<(String, String)>> {
+    let name = prop_oneof![
+        "[a-c]",
+        Just(param::RESOURCE.to_owned()),
+        Just(param::AUDIENCE.to_owned()),
+    ];
+    vec((name, "[a-z:/]{0,6}"), 0..10)
 }

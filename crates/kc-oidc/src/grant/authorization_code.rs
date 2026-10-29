@@ -1,10 +1,12 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use kc_core::{built_in_role, client_session_expiry, effective_roles, user_session_expiry};
 use kc_crypto::{hash_secret, random_token, s256_challenge};
 use kc_model::vocabulary::{role, scope};
 use kc_model::{
-    Client, ClientId, ClientSession, GrantType, RealmContext, Secret, SessionKind, SingleUseEntry,
-    Timestamp, UserSession, UserSessionId,
+    Client, ClientId, ClientSession, GrantType, RealmContext, ResourceIndicator, Secret,
+    SessionKind, SingleUseEntry, Timestamp, UserSession, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 use serde::{Deserialize, Serialize};
@@ -16,6 +18,7 @@ use crate::access::granted_roles;
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::issue::TokenResponse;
 use crate::params::Params;
+use crate::restriction::{AudienceRestriction, requested_resources};
 use crate::scope::GrantedScopes;
 use crate::single_use;
 use crate::vocabulary::{
@@ -38,6 +41,9 @@ pub struct AuthorizationCode {
     /// The DPoP key the token request has to prove possession of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dpop_jkt: Option<String>,
+    /// The resources the authorization request asked for.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub resources: BTreeSet<ResourceIndicator>,
 }
 
 impl AuthorizationCode {
@@ -85,7 +91,8 @@ fn entry_key(code: &str) -> String {
 }
 
 /// Exchanges a code for tokens of the session it was issued in; with `offline_access` the
-/// tokens belong to an offline session.
+/// tokens belong to an offline session. `resource` may narrow the code's resources for the
+/// access token.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AuthorizationCodeGrant;
 
@@ -118,6 +125,8 @@ impl Grant for AuthorizationCodeGrant {
         if code.dpop_jkt.is_some() && code.dpop_jkt.as_deref() != proven {
             return Err(Reason::InvalidDpopProof(dpop::KEY_MISMATCH).into());
         }
+        let granted = AudienceRestriction::of_resources(code.resources);
+        let restriction = granted.narrowed(requested_resources(params)?, ctx.client)?;
         let session = ctx
             .tx
             .user_sessions()
@@ -149,7 +158,8 @@ impl Grant for AuthorizationCodeGrant {
             scopes: &scopes,
             acr: code.acr.as_deref(),
             nonce: code.nonce.as_deref(),
-            requested_audience: None,
+            restriction,
+            refresh_restriction: granted,
         }
         .issue(ctx)
         .await

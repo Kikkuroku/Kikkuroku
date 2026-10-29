@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::codec::TokenClaims;
 use crate::binding::Confirmation;
 use crate::claims::Claims;
+use crate::restriction::AudienceRestriction;
 use crate::vocabulary::token_type;
 
 /// Claims the token structures set themselves; mappers cannot override them.
@@ -135,9 +136,9 @@ pub struct RefreshToken {
     pub client_id: ClientIdentifier,
     pub sid: UserSessionId,
     pub scope: String,
-    /// The audiences a token exchange asked for, which refreshed access tokens keep to.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub requested_audience: Option<BTreeSet<String>>,
+    /// The original grant's restriction, which refreshed access tokens keep to or narrow.
+    #[serde(flatten)]
+    pub restriction: AudienceRestriction,
     /// The DPoP key a refresh has to prove possession of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cnf: Option<Confirmation>,

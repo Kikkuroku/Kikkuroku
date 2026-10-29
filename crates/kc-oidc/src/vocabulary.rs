@@ -42,6 +42,8 @@ pub mod param {
     pub const ACTOR_TOKEN_TYPE: &str = "actor_token_type";
     pub const REQUESTED_TOKEN_TYPE: &str = "requested_token_type";
     pub const AUDIENCE: &str = "audience";
+    /// A protected resource the token is for (RFC 8707 section 2).
+    pub const RESOURCE: &str = "resource";
     /// The thumbprint of the DPoP key the authorization code is bound to (RFC 9449 section 10).
     pub const DPOP_JKT: &str = "dpop_jkt";
     /// The user a token exchange impersonates (as in Keycloak): an id or a username.

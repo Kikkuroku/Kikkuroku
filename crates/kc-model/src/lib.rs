@@ -96,8 +96,8 @@ pub use key::{
 pub use localized_texts::LocalizedTexts;
 pub use names::{
     AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
-    MapperName, MessageKey, PermissionName, PolicyName, ProviderId, RealmName, RoleName, ScopeName,
-    TenantName, Username, WebOrigin,
+    MapperName, MessageKey, PermissionName, PolicyName, ProviderId, RealmName, ResourceIndicator,
+    RoleName, ScopeName, TenantName, Username, WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,

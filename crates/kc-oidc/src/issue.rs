@@ -17,6 +17,7 @@ use crate::binding::Confirmation;
 use crate::claims::{Claims, MapperRegistry, TokenSubject};
 use crate::delegation::Delegate;
 use crate::error::{OAuthError, OAuthResult, Reason};
+use crate::restriction::AudienceRestriction;
 use crate::scope::GrantedScopes;
 use crate::token::{
     AccessToken, Actor, IdToken, RefreshToken, TokenClaims, TokenUse, sign, unreserved,
@@ -40,9 +41,9 @@ pub struct Issuance<'a> {
     pub client_session: Option<&'a ClientSession>,
     pub mappers: &'a [&'a ProtocolMapper],
     pub registry: &'a MapperRegistry,
-    /// The clients a token exchange asked for: access tokens keep only these audiences and
-    /// their roles, refresh tokens remember them.
-    pub requested_audience: Option<&'a BTreeSet<String>>,
+    /// The clients a token exchange and the resources a grant asked for, which access tokens
+    /// keep to.
+    pub requested_audience: &'a AudienceRestriction,
     /// The DPoP key the request proved possession of: access tokens are bound to it, and so
     /// are the refresh tokens of public clients.
     pub confirmation: Option<&'a Confirmation>,
@@ -140,9 +141,11 @@ impl Issuer<'_> {
                     .map(ToString::to_string),
             )
             .collect();
-        let (claims, audiences) = match issuance.requested_audience {
-            Some(requested) => restricted(claims, &audiences, requested),
-            None => (claims, audiences),
+        let restriction = issuance.requested_audience;
+        let (claims, audiences) = if restriction.is_unrestricted() {
+            (claims, audiences)
+        } else {
+            restricted(claims, restriction.kept(&audiences))
         };
         let compatible = subject.client.oidc().is_some_and(|settings| {
             settings.access_token_profile == AccessTokenProfile::KeycloakCompatible
@@ -212,12 +215,14 @@ impl Issuer<'_> {
         signed(claims, key)
     }
 
-    /// A refresh token valid as long as the client session; `scope` is the original grant's.
+    /// A refresh token valid as long as the client session; `scope` and `restriction` are the
+    /// original grant's.
     pub fn refresh_token(
         &self,
         issuance: &Issuance<'_>,
         client_session: &ClientSession,
         scope: String,
+        restriction: AudienceRestriction,
     ) -> OAuthResult<Signed<RefreshToken>> {
         let key = self
             .keys
@@ -232,7 +237,7 @@ impl Issuer<'_> {
             client_id: issuance.subject.client.client_id.clone(),
             sid: client_session.user_session_id,
             scope,
-            requested_audience: issuance.requested_audience.cloned(),
+            restriction,
             cnf: issuance
                 .confirmation
                 .filter(|_| issuance.subject.client.is_public())
@@ -308,14 +313,8 @@ impl Issuer<'_> {
     }
 }
 
-/// `claims` and `audiences` kept to the `requested` audiences: the others and their client
-/// roles go.
-fn restricted(
-    claims: Claims,
-    audiences: &BTreeSet<String>,
-    requested: &BTreeSet<String>,
-) -> (Claims, BTreeSet<String>) {
-    let kept: BTreeSet<String> = audiences.intersection(requested).cloned().collect();
+/// `claims` with the client roles of the `kept` audiences only.
+fn restricted(claims: Claims, kept: BTreeSet<String>) -> (Claims, BTreeSet<String>) {
     let claims = claims
         .into_iter()
         .map(|(name, value)| match (name.as_str(), value) {

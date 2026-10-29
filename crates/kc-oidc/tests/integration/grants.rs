@@ -26,19 +26,19 @@ use kc_storage_memory::MemoryStore;
 use serde_json::{Value, json};
 use url::Url;
 
-const ISSUER: &str = "https://idp.example/realms/main";
-const REDIRECT_URI: &str = "https://app.example/callback";
-const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const SECRET: &str = "backend-secret";
+pub(super) const ISSUER: &str = "https://idp.example/realms/main";
+pub(super) const REDIRECT_URI: &str = "https://app.example/callback";
+pub(super) const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+pub(super) const SECRET: &str = "backend-secret";
 
-struct Fixture {
-    store: MemoryStore,
-    tenant: Tenant,
-    realm: Realm,
+pub(super) struct Fixture {
+    pub(super) store: MemoryStore,
+    pub(super) tenant: Tenant,
+    pub(super) realm: Realm,
 }
 
 impl Fixture {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         let store = MemoryStore::new();
         let now = Utc::now();
         let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
@@ -57,7 +57,7 @@ impl Fixture {
         }
     }
 
-    async fn update_realm(&self, change: impl FnOnce(Realm) -> Realm) {
+    pub(super) async fn update_realm(&self, change: impl FnOnce(Realm) -> Realm) {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let realm = tx
             .realms()
@@ -69,7 +69,11 @@ impl Fixture {
         tx.commit().await.unwrap();
     }
 
-    fn client(&self, client_id: &str, grants: impl IntoIterator<Item = GrantType>) -> Client {
+    pub(super) fn client(
+        &self,
+        client_id: &str,
+        grants: impl IntoIterator<Item = GrantType>,
+    ) -> Client {
         let settings = OidcSettings {
             grant_types: grants.into_iter().collect(),
             redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
@@ -90,14 +94,17 @@ impl Fixture {
             })
     }
 
-    async fn create<T>(&self, f: impl AsyncFnOnce(&dyn kc_storage::TenantTransaction) -> T) -> T {
+    pub(super) async fn create<T>(
+        &self,
+        f: impl AsyncFnOnce(&dyn kc_storage::TenantTransaction) -> T,
+    ) -> T {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let created = f(tx.as_ref()).await;
         tx.commit().await.unwrap();
         created
     }
 
-    async fn keys(&self) -> Arc<KeyRing> {
+    pub(super) async fn keys(&self) -> Arc<KeyRing> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let ring = StoredKeys
             .key_ring(tx.as_ref(), self.realm.context())
@@ -130,7 +137,7 @@ impl Fixture {
             .is_ok()
     }
 
-    async fn token(
+    pub(super) async fn token(
         &self,
         client: &Client,
         params: &[(&str, &str)],
@@ -140,7 +147,7 @@ impl Fixture {
     }
 
     /// A token request whose DPoP proof showed the client holds the key of `dpop`.
-    async fn bound_token(
+    pub(super) async fn bound_token(
         &self,
         client: &Client,
         params: &[(&str, &str)],
@@ -243,7 +250,7 @@ impl Fixture {
 }
 
 impl Fixture {
-    async fn refresh(
+    pub(super) async fn refresh(
         &self,
         client: &Client,
         token: &str,
@@ -257,11 +264,11 @@ impl Fixture {
     }
 }
 
-fn reason<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
+pub(super) fn reason<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
     result.unwrap_err().reason().clone()
 }
 
-async fn backend(f: &Fixture, now: Timestamp) -> (Client, User) {
+pub(super) async fn backend(f: &Fixture, now: Timestamp) -> (Client, User) {
     let client = f
         .client("backend", [GrantType::ClientCredentials])
         .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
@@ -424,13 +431,13 @@ async fn client_credentials_reject_unknown_scopes_and_foreign_grants() {
     );
 }
 
-struct Login {
-    client: Client,
-    user: User,
-    session: UserSession,
+pub(super) struct Login {
+    pub(super) client: Client,
+    pub(super) user: User,
+    pub(super) session: UserSession,
 }
 
-async fn login(f: &Fixture, now: Timestamp, extra_scopes: &[&str]) -> Login {
+pub(super) async fn login(f: &Fixture, now: Timestamp, extra_scopes: &[&str]) -> Login {
     let client = f.client(
         "spa",
         [GrantType::AuthorizationCode, GrantType::RefreshToken],
@@ -485,7 +492,7 @@ async fn login(f: &Fixture, now: Timestamp, extra_scopes: &[&str]) -> Login {
 }
 
 async fn issue_code(f: &Fixture, login: &Login, now: Timestamp) -> String {
-    issue_bound_code(f, login, None, now).await
+    store_code(f, code_for(login), now).await
 }
 
 /// A code the token request has to prove the DPoP key `dpop_jkt` for.
@@ -495,27 +502,40 @@ async fn issue_bound_code(
     dpop_jkt: Option<&str>,
     now: Timestamp,
 ) -> String {
+    let code = AuthorizationCode {
+        dpop_jkt: dpop_jkt.map(str::to_owned),
+        ..code_for(login)
+    };
+    store_code(f, code, now).await
+}
+
+/// What a code from `login` stands for.
+pub(super) fn code_for(login: &Login) -> AuthorizationCode {
+    AuthorizationCode {
+        client_id: login.client.id,
+        user_session_id: login.session.id,
+        redirect_uri: Url::parse(REDIRECT_URI).unwrap(),
+        openid: true,
+        nonce: Some("n-0S6_WzA2Mj".to_owned()),
+        code_challenge: Some(s256_challenge(VERIFIER)),
+        acr: Some("1".to_owned()),
+        dpop_jkt: None,
+        resources: BTreeSet::new(),
+    }
+}
+
+pub(super) async fn store_code(f: &Fixture, code: AuthorizationCode, now: Timestamp) -> String {
     f.create(async |tx| {
-        AuthorizationCode {
-            client_id: login.client.id,
-            user_session_id: login.session.id,
-            redirect_uri: Url::parse(REDIRECT_URI).unwrap(),
-            openid: true,
-            nonce: Some("n-0S6_WzA2Mj".to_owned()),
-            code_challenge: Some(s256_challenge(VERIFIER)),
-            acr: Some("1".to_owned()),
-            dpop_jkt: dpop_jkt.map(str::to_owned),
-        }
-        .store(tx, f.realm.context(), now + TimeDelta::minutes(1), now)
-        .await
-        .unwrap()
-        .expose()
-        .to_owned()
+        code.store(tx, f.realm.context(), now + TimeDelta::minutes(1), now)
+            .await
+            .unwrap()
+            .expose()
+            .to_owned()
     })
     .await
 }
 
-fn code_params<'a>(code: &'a str, verifier: &'a str) -> [(&'static str, &'a str); 4] {
+pub(super) fn code_params<'a>(code: &'a str, verifier: &'a str) -> [(&'static str, &'a str); 4] {
     [
         (param::GRANT_TYPE, GrantType::AuthorizationCode.as_str()),
         (param::CODE, code),
