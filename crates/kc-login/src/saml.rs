@@ -28,7 +28,7 @@ use crate::identity::sso_session;
 use crate::service::{Browser, Outcome};
 
 /// Random bytes of message IDs and transient name IDs.
-const RANDOM_BYTES: usize = 16;
+pub(crate) const RANDOM_BYTES: usize = 16;
 
 /// The authentication request `received` carries for the realm's SAML `endpoint`, validated
 /// against its provider's settings, as the request a login answers, with the provider's
@@ -333,7 +333,7 @@ pub(crate) async fn logout_request(
     let Some(settings) = client.saml() else {
         return Ok(None);
     };
-    match request.validate(received, settings, endpoint, browser.issuer.now) {
+    match request.validate(received, &settings.requests, endpoint, browser.issuer.now) {
         Ok(request) => Ok(Some((client, request))),
         Err(err) => {
             tracing::debug!(error = %err, "SAML logout request refused");

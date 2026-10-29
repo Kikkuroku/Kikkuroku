@@ -93,7 +93,12 @@ impl AuthnRequest {
         settings: &SamlSettings,
         endpoint: &str,
     ) -> SamlResult<SamlAuthnRequest> {
-        trusted(received, settings, self.destination.as_deref(), endpoint)?;
+        trusted(
+            received,
+            &settings.requests,
+            self.destination.as_deref(),
+            endpoint,
+        )?;
         let binding = match settings.binding {
             ResponseBinding::Post => SamlBinding::HttpPost,
             ResponseBinding::Requested => self

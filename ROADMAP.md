@@ -756,12 +756,11 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       *(providers start logouts over HTTP-Redirect and HTTP-POST; providers are told in the
       logout page's iframes over HTTP-Redirect, those with only an HTTP-POST logout endpoint are
       not; no SOAP)*
-- [ ] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,
+- [x] SAML broker connector: signed AuthnRequests, assertion checks (audience, recipient, time,
       `InResponseTo` single use), attribute mappers, SLO with the IdP
-      *(provider configuration: `IdentityProviderConfig::Saml`, admin API, storage; sign-on
-      through the provider with attributes as claims for the claim mappers; logouts of the
-      realm end the provider's session; logout requests of the IdP and encrypted assertions not
-      yet)*
+      *(provider configuration: `IdentityProviderConfig::Saml`, admin API, storage; attributes
+      are claims for the generic claim mappers; SLO both ways over front-channel bindings;
+      encrypted assertions from providers and the realm's SP metadata not yet)*
 - [ ] Interop tests against a reference SP and IdP container; fuzz every XML entry point;
       signature-wrapping corpus
 - [ ] `docs/migration/m19-saml.md`

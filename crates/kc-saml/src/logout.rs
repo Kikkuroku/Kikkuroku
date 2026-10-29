@@ -1,5 +1,5 @@
 use kc_crypto::SigningKey;
-use kc_model::{SamlBinding, SamlSettings, Timestamp};
+use kc_model::{RequestSigning, SamlBinding, Timestamp};
 use url::Url;
 
 use crate::asserted::AssertedName;
@@ -60,17 +60,17 @@ impl LogoutRequest {
         })
     }
 
-    /// The request of the provider `settings` describe, received at the realm's SAML
+    /// The request of a provider signing as `requests` says, received at the realm's
     /// `endpoint` at `now`: its signature and destination as for authentication requests, and
     /// not expired (refused as `Malformed`).
     pub fn validate(
         self,
         received: &Received,
-        settings: &SamlSettings,
+        requests: &RequestSigning,
         endpoint: &str,
         now: Timestamp,
     ) -> SamlResult<Self> {
-        trusted(received, settings, self.destination.as_deref(), endpoint)?;
+        trusted(received, requests, self.destination.as_deref(), endpoint)?;
         if self.not_on_or_after.is_some_and(|expiry| now >= expiry) {
             Err(SamlError::malformed("the logout request expired"))
         } else {

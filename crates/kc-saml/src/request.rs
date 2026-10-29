@@ -1,7 +1,7 @@
 use chrono::DateTime;
 use kc_crypto::VerificationKey;
 use kc_crypto::x509::Certificate;
-use kc_model::{RequestSigning, SamlSettings, Timestamp};
+use kc_model::{RequestSigning, Timestamp};
 use kc_xmlsec::Element;
 
 use crate::binding::{MessageKind, Received};
@@ -65,11 +65,11 @@ pub(crate) fn instant(text: &str) -> SamlResult<Timestamp> {
 /// and a signed request has one (refused as `Malformed`).
 pub(crate) fn trusted(
     received: &Received,
-    settings: &SamlSettings,
+    requests: &RequestSigning,
     destination: Option<&str>,
     endpoint: &str,
 ) -> SamlResult<()> {
-    signature(received, &settings.requests)?;
+    signature(received, requests)?;
     match (destination, received.is_signed()) {
         (Some(destination), _) if destination != endpoint => Err(SamlError::malformed(
             "the request is for another destination",
