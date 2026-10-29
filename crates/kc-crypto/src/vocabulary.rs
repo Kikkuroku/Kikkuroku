@@ -20,6 +20,8 @@ pub(crate) mod jwk {
 
     /// `use` of signing keys.
     pub(crate) const SIGNATURE_USE: &str = "sig";
+    /// `use` of keys content is encrypted for.
+    pub(crate) const ENCRYPTION_USE: &str = "enc";
 
     /// Leading byte of an uncompressed elliptic curve point (SEC 1).
     pub(crate) const UNCOMPRESSED_POINT: u8 = 0x04;

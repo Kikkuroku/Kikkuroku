@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use kc_crypto::{CryptoResult, generate_key};
-use kc_model::{KeyAlgorithm, KeyStatus, RealmContext, RealmKey, RealmKeyId, Timestamp};
+use kc_model::{KeyStatus, RealmContext, RealmKey, RealmKeyAlgorithm, RealmKeyId, Timestamp};
 
 /// The priority of the first key of an algorithm.
 pub(crate) const DEFAULT_KEY_PRIORITY: i32 = 100;
@@ -9,7 +9,7 @@ pub(crate) const DEFAULT_KEY_PRIORITY: i32 = 100;
 /// A fresh key of `algorithm`. Key generation is CPU-bound and runs on the blocking thread pool.
 pub async fn new_key(
     realm: RealmContext,
-    algorithm: KeyAlgorithm,
+    algorithm: RealmKeyAlgorithm,
     created_at: Timestamp,
 ) -> CryptoResult<RealmKey> {
     tokio::task::spawn_blocking(move || {
@@ -20,7 +20,7 @@ pub async fn new_key(
 }
 
 /// The priority above every key of `algorithm` in `keys`.
-pub fn priority_above(keys: &[RealmKey], algorithm: KeyAlgorithm) -> i32 {
+pub fn priority_above(keys: &[RealmKey], algorithm: RealmKeyAlgorithm) -> i32 {
     keys.iter()
         .filter(|key| key.algorithm == algorithm)
         .map(|key| key.priority)
@@ -28,12 +28,13 @@ pub fn priority_above(keys: &[RealmKey], algorithm: KeyAlgorithm) -> i32 {
         .map_or(DEFAULT_KEY_PRIORITY, |highest| highest.saturating_add(1))
 }
 
-/// A new signing key and the keys it retires.
+/// A new key and the keys it retires.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rotation {
     /// Active, above every key of its algorithm.
     pub created: RealmKey,
-    /// The algorithm's other active keys, now passive: they still verify what they signed.
+    /// The algorithm's other active keys, now passive: they still verify what they signed, or
+    /// decrypt what was encrypted for them.
     pub retired: Vec<RealmKey>,
 }
 
@@ -50,28 +51,27 @@ pub fn rotation(keys: &[RealmKey], key: RealmKey) -> Rotation {
 }
 
 /// The algorithms with an active key in `before` and none in `after`; the realm could no
-/// longer sign with them.
-pub fn signers_lost(before: &[RealmKey], after: &[RealmKey]) -> BTreeSet<KeyAlgorithm> {
-    let signing = |keys: &[RealmKey]| -> BTreeSet<KeyAlgorithm> {
+/// longer sign with them, or be encrypted for.
+pub fn active_keys_lost(before: &[RealmKey], after: &[RealmKey]) -> BTreeSet<RealmKeyAlgorithm> {
+    let active = |keys: &[RealmKey]| -> BTreeSet<RealmKeyAlgorithm> {
         keys.iter()
             .filter(|key| key.signs())
             .map(|key| key.algorithm)
             .collect()
     };
-    signing(before)
-        .difference(&signing(after))
-        .copied()
-        .collect()
+    active(before).difference(&active(after)).copied().collect()
 }
 
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
-    use kc_model::{KeyMaterial, RealmId, Secret, TenantContext, TenantId};
+    use kc_model::{
+        EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, RealmId, Secret, TenantContext, TenantId,
+    };
 
     use super::*;
 
-    fn key(algorithm: KeyAlgorithm, status: KeyStatus, priority: i32) -> RealmKey {
+    fn key(algorithm: impl Into<RealmKeyAlgorithm>, status: KeyStatus, priority: i32) -> RealmKey {
         let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
         RealmKey::new(
             RealmKeyId::generate(),
@@ -92,9 +92,9 @@ mod tests {
             key(KeyAlgorithm::Rs256, KeyStatus::Disabled, 140),
             key(KeyAlgorithm::Hs512, KeyStatus::Active, 500),
         ];
-        assert_eq!(priority_above(&keys, KeyAlgorithm::Rs256), 141);
+        assert_eq!(priority_above(&keys, KeyAlgorithm::Rs256.into()), 141);
         assert_eq!(
-            priority_above(&keys, KeyAlgorithm::Es256),
+            priority_above(&keys, KeyAlgorithm::Es256.into()),
             DEFAULT_KEY_PRIORITY
         );
     }
@@ -118,17 +118,26 @@ mod tests {
     fn losing_the_last_active_key_of_an_algorithm_is_detected() {
         let signer = key(KeyAlgorithm::Rs256, KeyStatus::Active, 100);
         let hmac = key(KeyAlgorithm::Hs512, KeyStatus::Active, 100);
-        let before = [signer.clone(), hmac.clone()];
-        let passive = [signer.clone().with_status(KeyStatus::Passive), hmac.clone()];
+        let encryption = key(EncryptionAlgorithm::RsaOaep, KeyStatus::Active, 100);
+        let before = [signer.clone(), hmac.clone(), encryption.clone()];
+        let passive = [
+            signer.clone().with_status(KeyStatus::Passive),
+            hmac.clone(),
+            encryption.clone().with_status(KeyStatus::Disabled),
+        ];
         assert_eq!(
-            signers_lost(&before, &passive),
-            BTreeSet::from([KeyAlgorithm::Rs256])
+            active_keys_lost(&before, &passive),
+            BTreeSet::from([
+                KeyAlgorithm::Rs256.into(),
+                EncryptionAlgorithm::RsaOaep.into()
+            ])
         );
         let rotated = [
             signer.with_status(KeyStatus::Passive),
             key(KeyAlgorithm::Rs256, KeyStatus::Active, 101),
             hmac,
+            encryption,
         ];
-        assert!(signers_lost(&before, &rotated).is_empty());
+        assert!(active_keys_lost(&before, &rotated).is_empty());
     }
 }

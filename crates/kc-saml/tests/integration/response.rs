@@ -1,5 +1,5 @@
 use chrono::{DateTime, TimeDelta, Utc};
-use kc_crypto::{SigningKey, VerificationKey, base64, from_base64url, generate_key};
+use kc_crypto::{DecryptionKey, SigningKey, VerificationKey, base64, from_base64url, generate_key};
 use kc_model::{
     AssertionCipher, AssertionEncryption, AttributeNameFormat, AttributeValues, KeyAlgorithm,
     KeyMaterial, NameIdFormat, RealmId, RealmKeyId, SamlAttribute, SamlBinding, SignedParts,
@@ -10,7 +10,7 @@ use kc_saml::{
     Status, StatusCode, StatusDetail,
 };
 use kc_xmlsec::vocabulary::DSIG_NAMESPACE;
-use kc_xmlsec::{DecryptionKey, Element, Limits, decrypt_element, verify_enveloped};
+use kc_xmlsec::{Element, Limits, decrypt_element, verify_enveloped};
 use url::Url;
 
 use crate::common::{certificate, signing_key};

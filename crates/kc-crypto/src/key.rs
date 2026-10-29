@@ -9,8 +9,8 @@ use aws_lc_rs::signature::{
     UnparsedPublicKey,
 };
 use kc_model::{
-    KeyAlgorithm, KeyMaterial, KeyStatus, RealmContext, RealmKey, RealmKeyId, Secret, Timestamp,
-    X509Certificate,
+    EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, KeyStatus, RealmContext, RealmKey,
+    RealmKeyAlgorithm, RealmKeyId, Secret, Timestamp, X509Certificate,
 };
 
 use crate::encoding::{base64url, from_base64url};
@@ -22,6 +22,8 @@ use crate::vocabulary::jwk::SIGNATURE_USE;
 use crate::x509::{Certificate, CertificateChain, self_signed};
 
 const SYMMETRIC_KID_BYTES: usize = 16;
+/// What the self-signed certificates of RSA-OAEP keys are signed with, by the key itself.
+pub(crate) const ENCRYPTION_CERTIFICATE_ALGORITHM: KeyAlgorithm = KeyAlgorithm::Rs256;
 
 /// A realm key parsed for use. Loading is comparatively expensive: keep loaded keys around
 /// (see [`KeyRing`](crate::KeyRing)).
@@ -33,7 +35,7 @@ pub struct SigningKey {
     certificate: Option<Certificate>,
 }
 
-enum PrivateKey {
+pub(crate) enum PrivateKey {
     Rsa(RsaKeyPair),
     Ecdsa(EcdsaKeyPair, EcCurve),
     Ed25519(Ed25519KeyPair),
@@ -43,7 +45,11 @@ enum PrivateKey {
 impl SigningKey {
     /// Fails for material that does not fit the algorithm and for a certificate of another key.
     pub fn load(key: &RealmKey) -> CryptoResult<Self> {
-        let private = match (&key.material, key.algorithm) {
+        let algorithm = key
+            .algorithm
+            .signing()
+            .ok_or_else(|| CryptoError::invalid_key("not a signing key"))?;
+        let private = match (&key.material, algorithm) {
             (KeyMaterial::Symmetric(secret), algorithm) if algorithm.is_symmetric() => {
                 from_base64url(secret.expose()).map(|bytes| {
                     PrivateKey::Hmac(Box::new(hmac::Key::new(hmac_algorithm(algorithm), &bytes)))
@@ -63,7 +69,7 @@ impl SigningKey {
             .transpose()?;
         Ok(Self {
             kid: key.kid.clone(),
-            algorithm: key.algorithm,
+            algorithm,
             status: key.status,
             private,
             certificate,
@@ -182,7 +188,7 @@ impl PrivateKey {
 }
 
 /// `certificate` parsed, failing unless it holds the public key of `private`.
-fn certificate_of(
+pub(crate) fn certificate_of(
     private: &PrivateKey,
     certificate: &X509Certificate,
 ) -> CryptoResult<Certificate> {
@@ -241,14 +247,24 @@ impl fmt::Debug for SigningKey {
 }
 
 /// A new realm key with fresh key material. Asymmetric keys get their RFC 7638 thumbprint as
-/// `kid` and a self-signed certificate naming the `kid`, valid from `created_at`.
+/// `kid` and a self-signed certificate naming the `kid`, valid from `created_at`; RSA-OAEP
+/// keys are RSA keys of 2048 bits.
 pub fn generate_key(
     id: RealmKeyId,
     realm: RealmContext,
-    algorithm: KeyAlgorithm,
+    algorithm: impl Into<RealmKeyAlgorithm>,
     created_at: Timestamp,
 ) -> CryptoResult<RealmKey> {
-    match generate_material(algorithm)? {
+    let algorithm = algorithm.into();
+    let (signing, material) = match algorithm {
+        RealmKeyAlgorithm::Signing(signing) => (signing, generate_material(signing)?),
+        RealmKeyAlgorithm::Encryption(EncryptionAlgorithm::RsaOaep) => (
+            ENCRYPTION_CERTIFICATE_ALGORITHM,
+            rsa_pkcs8(KeySize::Rsa2048)
+                .map(|der| KeyMaterial::Pkcs8(Secret::new(base64url(&der))))?,
+        ),
+    };
+    match material {
         material @ KeyMaterial::Symmetric(_) => {
             let kid = random_token(SYMMETRIC_KID_BYTES)?;
             Ok(RealmKey::new(
@@ -262,11 +278,11 @@ pub fn generate_key(
         }
         KeyMaterial::Pkcs8(encoded) => {
             let der = from_base64url(encoded.expose())?;
-            let kid = load_pkcs8(algorithm, &der)?
+            let kid = load_pkcs8(signing, &der)?
                 .public_params()
                 .map(thumbprint)
                 .ok_or_else(|| CryptoError::internal("asymmetric key without public key"))?;
-            let certificate = self_signed(&der, algorithm, &kid, created_at)?;
+            let certificate = self_signed(&der, signing, &kid, created_at)?;
             Ok(RealmKey::new(
                 id,
                 realm,
@@ -328,7 +344,7 @@ fn rsa_pkcs8(size: KeySize) -> CryptoResult<Vec<u8>> {
         .map_err(|_| CryptoError::internal("RSA key generation failed"))
 }
 
-fn load_pkcs8(algorithm: KeyAlgorithm, der: &[u8]) -> CryptoResult<PrivateKey> {
+pub(crate) fn load_pkcs8(algorithm: KeyAlgorithm, der: &[u8]) -> CryptoResult<PrivateKey> {
     let rejected = |e: aws_lc_rs::error::KeyRejected| {
         CryptoError::invalid_key(format!("invalid private key: {e}"))
     };

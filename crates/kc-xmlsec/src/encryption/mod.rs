@@ -5,5 +5,5 @@ mod decrypt;
 mod encrypt;
 
 pub use algorithm::DataEncryption;
-pub use decrypt::{DecryptionKey, decrypt_element};
+pub use decrypt::decrypt_element;
 pub use encrypt::encrypt_element;

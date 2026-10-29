@@ -125,3 +125,47 @@ async fn the_last_active_key_of_an_algorithm_stays() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn encryption_keys_are_listed_generated_and_kept() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let listed = harness.get(&admin_path("/keys"), &admin).await;
+    let [encryption] = by_algorithm(&listed.body, "RSA-OAEP")[..] else {
+        panic!("one RSA-OAEP key in {}", listed.body)
+    };
+    assert_eq!(encryption["publicKey"]["kty"], "RSA");
+    assert_eq!(encryption["publicKey"]["use"], "enc");
+    assert_eq!(encryption["publicKey"].get("alg"), None);
+    assert!(encryption["certificate"].is_string());
+    let path = admin_path(&format!("/keys/{}", encryption["id"].as_str().unwrap()));
+    let disabled = harness
+        .put(
+            &path,
+            &admin,
+            json!({"status": "disabled", "priority": 100}),
+        )
+        .await;
+    assert_eq!(disabled.status, StatusCode::CONFLICT, "{}", disabled.body);
+    assert!(
+        disabled.body["detail"]
+            .as_str()
+            .unwrap()
+            .contains("RSA-OAEP")
+    );
+
+    let rotated = harness
+        .post(
+            &admin_path("/keys/rotations"),
+            &admin,
+            json!({"algorithm": "RSA-OAEP"}),
+        )
+        .await;
+    assert_eq!(rotated.status, StatusCode::CREATED, "{}", rotated.body);
+    assert_eq!(rotated.body["algorithm"], "RSA-OAEP");
+    assert_eq!(rotated.body["publicKey"]["use"], "enc");
+    let after = harness.get(&admin_path("/keys"), &admin).await;
+    let keys = by_algorithm(&after.body, "RSA-OAEP");
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[1]["status"], "passive");
+}

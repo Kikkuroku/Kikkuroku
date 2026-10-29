@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use kc_model::{
-    EntityKind, KeyAlgorithm, KeyMaterial, RealmContext, RealmKey, RealmKeyId, X509Certificate,
+    EntityKind, KeyMaterial, RealmContext, RealmKey, RealmKeyAlgorithm, RealmKeyId, X509Certificate,
 };
 use kc_storage::{KeyRepository, StorageError, StorageResult};
 use sea_query::{Condition, Expr, ExprTrait, Order, SelectStatement};
@@ -134,7 +134,7 @@ impl KeyRepository for PgTenantTransaction {
             .await?
             .ok_or_else(|| StorageError::not_found(KIND, key.id))?;
             let unchanged = value::<String>(&stored, Table::Kid)? == key.kid
-                && json::<KeyAlgorithm>(&stored, Table::Algorithm)? == key.algorithm
+                && json::<RealmKeyAlgorithm>(&stored, Table::Algorithm)? == key.algorithm
                 && json::<KeyMaterial>(&stored, Table::Material)? == key.material
                 && value::<Option<String>>(&stored, Table::Certificate)?.as_deref()
                     == certificate(&key);

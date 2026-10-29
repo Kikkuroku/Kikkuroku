@@ -92,6 +92,16 @@ impl OaepHash {
             .ok_or_else(|| XmlError::unsupported_algorithm(format!("the OAEP mask function {uri}")))
     }
 
+    /// The same hash as `kc-crypto` names it.
+    pub(crate) const fn of_crypto(self) -> kc_crypto::OaepHash {
+        match self {
+            Self::Sha1 => kc_crypto::OaepHash::Sha1,
+            Self::Sha256 => kc_crypto::OaepHash::Sha256,
+            Self::Sha384 => kc_crypto::OaepHash::Sha384,
+            Self::Sha512 => kc_crypto::OaepHash::Sha512,
+        }
+    }
+
     pub(crate) fn algorithm(self) -> &'static OaepAlgorithm {
         match self {
             Self::Sha1 => &OAEP_SHA1_MGF1SHA1,
