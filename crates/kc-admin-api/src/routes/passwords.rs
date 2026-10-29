@@ -138,6 +138,9 @@ async fn password_owner(
     if user.is_service_account() {
         return Err(AdminError::conflict(&Refusal::ServiceAccount));
     }
+    if users::locked(request, &user).await?.password {
+        return Err(AdminError::conflict(&Refusal::FederatedPassword));
+    }
     Ok(user)
 }
 

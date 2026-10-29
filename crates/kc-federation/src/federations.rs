@@ -17,6 +17,14 @@ use crate::provider::{
     FederatedUser, FederationProvider, GroupRef, Lookup, ProviderSettings, RoleRef, UserFederation,
 };
 
+/// What the realm may not change of a federated user itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Locked {
+    /// User profile attributes, by name.
+    pub attributes: BTreeSet<String>,
+    pub password: bool,
+}
+
 /// The kinds of federation provider the server knows, by provider id, and what a realm does
 /// with their users: looking them up, importing them, refreshing their imported copies and
 /// checking their passwords.
@@ -209,6 +217,38 @@ impl Federations {
             .map(Some)
     }
 
+    /// What the realm may not change of `user` itself, their provider owning it: the
+    /// username, the attributes its mappers set and the password, unless the provider is
+    /// unsynced. Local users and the users of deleted providers have nothing locked.
+    pub async fn locked(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        user: &User,
+    ) -> FederationResult<Locked> {
+        let UserOrigin::Federated(link) = &user.origin else {
+            return Ok(Locked::default());
+        };
+        let Some(component) = tx.components().get(realm.context(), link.provider).await? else {
+            return Ok(Locked::default());
+        };
+        let Some((kind, settings)) = self.known(&component) else {
+            return Ok(Locked::default());
+        };
+        if settings.edit_mode == FederationEditMode::Unsynced {
+            return Ok(Locked::default());
+        }
+        let provider = configured(tx, realm, component, settings).await?;
+        let managed = kind.managed(provider.provider())?;
+        Ok(Locked {
+            attributes: [attribute::USERNAME.to_owned()]
+                .into_iter()
+                .chain(managed)
+                .collect(),
+            password: true,
+        })
+    }
+
     /// Whether the provider `component` configures can be reached with its settings.
     pub async fn check(&self, component: &Component) -> FederationResult<()> {
         self.installed(component)?
@@ -286,7 +326,8 @@ pub(crate) async fn imported(
     }
 }
 
-/// `user` with the profile and grants of `found`, stored when the profile changed.
+/// `user` with the profile and grants of `found`, stored when the profile changed. The users
+/// of an unsynced provider keep their own profile, only their enabled state follows.
 async fn updated(
     tx: &dyn TenantTransaction,
     realm: &Realm,
@@ -294,7 +335,13 @@ async fn updated(
     user: User,
     found: FederatedUser,
 ) -> FederationResult<User> {
-    let refreshed = profiled(user.clone(), provider.settings, &found);
+    let refreshed = match provider.settings.edit_mode {
+        FederationEditMode::Unsynced => User {
+            enabled: found.enabled.unwrap_or(user.enabled),
+            ..user.clone()
+        },
+        _ => profiled(user.clone(), provider.settings, &found),
+    };
     let user = if refreshed == user {
         user
     } else {

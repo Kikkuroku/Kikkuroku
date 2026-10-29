@@ -180,6 +180,9 @@ pub trait UserFederation: Send + Sync {
     /// Whether `provider` can be reached with its settings.
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()>;
 
+    /// The user attributes `provider` sets on its users, besides the username.
+    fn managed(&self, provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>>;
+
     /// Every user `provider` has; with `changed_since`, those it changed since then.
     async fn users(
         &self,

@@ -127,6 +127,13 @@ impl EntryMapper for MembershipMapper {
         vec![self.membership_attribute.clone()]
     }
 
+    fn sets(&self) -> Vec<String> {
+        match &self.target {
+            MembershipTarget::Attribute { attribute } => vec![attribute.as_str().to_owned()],
+            _ => Vec::new(),
+        }
+    }
+
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser {
         let selected = self.selected(&self.group_names(entry));
         match &self.target {

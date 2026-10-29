@@ -376,6 +376,7 @@ pub mod violation {
         pub const ADMIN_REALM: &str = "error-admin-realm";
         pub const LAST_SIGNER: &str = "error-last-signer";
         pub const SERVICE_ACCOUNT: &str = "error-service-account";
+        pub const FEDERATED_PASSWORD: &str = "error-federated-password";
         pub const ORGANIZATIONS_DISABLED: &str = "error-organizations-disabled";
         pub const ORGANIZATION_DISABLED: &str = "error-organization-disabled";
         pub const UNDELIVERABLE: &str = "error-undeliverable";
@@ -437,6 +438,8 @@ pub mod violation {
         pub const ADMIN_REALM: &str = "the tenant's admin realm cannot be deleted";
         pub const LAST_SIGNER: &str = "the realm would have no active key left for {0}";
         pub const SERVICE_ACCOUNT: &str = "service accounts cannot do this";
+        pub const FEDERATED_PASSWORD: &str =
+            "the user's password belongs to their user federation provider";
         pub const ORGANIZATIONS_DISABLED: &str = "organizations are disabled in this realm";
         pub const ORGANIZATION_DISABLED: &str = "the organization is disabled";
         pub const UNDELIVERABLE: &str = "e-mails cannot be sent in this realm";

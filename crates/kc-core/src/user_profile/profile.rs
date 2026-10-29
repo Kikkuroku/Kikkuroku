@@ -8,7 +8,7 @@ use kc_model::realm::{
 use kc_model::vocabulary::attribute;
 use kc_model::{AttributeName, Realm, ScopeName, User};
 
-use super::access::{Access, Situation, unmanaged_access};
+use super::access::{Access, Situation};
 use super::changes::AttributeChanges;
 use super::context::{ProfileContext, ProfileTarget};
 use super::error::FieldError;
@@ -20,6 +20,7 @@ use super::vocabulary::LOCALE_DISPLAY_NAME;
 static DEFAULT_PROFILE: LazyLock<UserProfileConfig> = LazyLock::new(UserProfileConfig::default);
 static NO_SCOPES: BTreeSet<ScopeName> = BTreeSet::new();
 static BUILT_IN_VALIDATORS: ValidatorRegistry = ValidatorRegistry::new();
+static NOTHING_LOCKED: BTreeSet<String> = BTreeSet::new();
 
 /// A realm's user profile as one context sees it.
 #[derive(Debug, Clone, Copy)]
@@ -30,6 +31,7 @@ pub struct UserProfile<'a> {
     scopes: &'a BTreeSet<ScopeName>,
     validators: &'a ValidatorRegistry,
     context: ProfileContext,
+    locked: &'a BTreeSet<String>,
 }
 
 /// An attribute of the profile and what the context may do with it.
@@ -86,6 +88,7 @@ impl<'a> UserProfile<'a> {
             scopes: &NO_SCOPES,
             validators: &BUILT_IN_VALIDATORS,
             context,
+            locked: &NOTHING_LOCKED,
         }
     }
 
@@ -116,6 +119,13 @@ impl<'a> UserProfile<'a> {
     #[must_use]
     pub fn with_validators(self, validators: &'a ValidatorRegistry) -> Self {
         Self { validators, ..self }
+    }
+
+    /// With `locked` read-only whatever the configuration says, e.g. the attributes a user
+    /// federation provider owns.
+    #[must_use]
+    pub fn with_locked(self, locked: &'a BTreeSet<String>) -> Self {
+        Self { locked, ..self }
     }
 
     /// The attribute group `name` of the configuration.
@@ -151,16 +161,15 @@ impl<'a> UserProfile<'a> {
             .definitions()
             .map(|definition| definition.name.to_string())
             .collect();
-        unmanaged_access(self.config.unmanaged_attributes, self.context)
-            .into_iter()
-            .flat_map(|access| {
-                user.attributes
-                    .keys()
-                    .filter(|name| {
-                        !profiled.contains(*name) && !ROOT_ATTRIBUTES.contains(&name.as_str())
-                    })
-                    .filter(|name| AttributeName::parse(name).is_ok())
-                    .map(move |name| ProfileAttribute {
+        let situation = self.situation(target);
+        user.attributes
+            .keys()
+            .filter(|name| !profiled.contains(*name) && !ROOT_ATTRIBUTES.contains(&name.as_str()))
+            .filter(|name| AttributeName::parse(name).is_ok())
+            .filter_map(|name| {
+                situation
+                    .unmanaged(self.config.unmanaged_attributes, name)
+                    .map(|access| ProfileAttribute {
                         definition: Cow::Owned(AttributeDefinition {
                             display_name: None,
                             multivalued: true,
@@ -168,7 +177,6 @@ impl<'a> UserProfile<'a> {
                         }),
                         access,
                     })
-                    .collect::<Vec<_>>()
             })
             .collect()
     }
@@ -213,6 +221,7 @@ impl<'a> UserProfile<'a> {
             login: self.login,
             scopes: self.scopes,
             target,
+            locked: self.locked,
         }
     }
 

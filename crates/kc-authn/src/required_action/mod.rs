@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
+use kc_federation::Locked;
 use kc_model::vocabulary::{action_status, required_action};
 use kc_model::{
     ActionStatus, Alias, AuthenticationSession, Credential, CredentialKind, EventKind, ProviderId,
@@ -59,6 +60,17 @@ pub struct ActionContext<'a> {
     pub action: &'a RequiredAction,
     /// The client's request for the action (`kc_action`), when it asked for it.
     pub requested: Option<&'a RequestedAction>,
+}
+
+impl ActionContext<'_> {
+    /// What the realm may not change of the user, their federation provider owning it.
+    pub(crate) async fn locked(&self) -> AuthResult<Locked> {
+        Ok(self
+            .flow
+            .federation
+            .locked(self.flow.tx, self.flow.realm, self.user)
+            .await?)
+    }
 }
 
 impl<'a> ActionContext<'a> {

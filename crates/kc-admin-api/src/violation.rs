@@ -12,6 +12,8 @@ kc_model::violations! {
         AdminRealm = ADMIN_REALM,
         LastSigner { algorithms: String } = LAST_SIGNER,
         ServiceAccount = SERVICE_ACCOUNT,
+        /// A password the user's federation provider owns.
+        FederatedPassword = FEDERATED_PASSWORD,
         OrganizationsDisabled = ORGANIZATIONS_DISABLED,
         OrganizationDisabled = ORGANIZATION_DISABLED,
         Undeliverable = UNDELIVERABLE,

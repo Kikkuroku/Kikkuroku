@@ -4,7 +4,7 @@ use kc_model::realm::{AttributeDefinition, UserProfileConfig, Validation};
 use kc_model::vocabulary::attribute;
 use kc_model::{AttributeName, User, Username};
 
-use super::access::{Access, Situation, unmanaged_access};
+use super::access::{Access, Situation};
 use super::changes::AttributeChanges;
 use super::context::{NewUser, ProfileTarget};
 use super::error::{FieldError, FieldErrorKind};
@@ -136,7 +136,10 @@ impl Run<'_, '_> {
         let current = self.current(name);
         let managed = self.config.attribute(name).is_some() || ROOT_ATTRIBUTES.contains(&name);
         let access = (!managed && AttributeName::parse(name).is_ok())
-            .then(|| unmanaged_access(self.config.unmanaged_attributes, self.situation.context))
+            .then(|| {
+                self.situation
+                    .unmanaged(self.config.unmanaged_attributes, name)
+            })
             .flatten();
         match access {
             Some(access) if access.is_editable() => {

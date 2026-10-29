@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta};
 use kc_core::user_profile::ValidatorRegistry;
@@ -41,10 +43,11 @@ impl RequiredActionProvider for UpdateEmail {
             return Ok(ActionOutcome::Completed);
         }
         let submitted = form.get(attribute::EMAIL).unwrap_or_default();
+        let locked = ctx.locked().await?.attributes;
         let user = match changed_email(
             ctx.flow.tx,
             ctx.flow.realm,
-            ctx.flow.validators,
+            (ctx.flow.validators, &locked),
             ctx.user,
             submitted,
         )
@@ -93,16 +96,18 @@ impl RequiredActionProvider for UpdateEmail {
 }
 
 /// `user` with `address` as their e-mail address, as the realm's user profile accepts it in the
-/// update e-mail context, or what is wrong with it.
+/// update e-mail context with `validators` and the `locked` attributes read-only, or what is
+/// wrong with it.
 pub async fn changed_email(
     tx: &dyn TenantTransaction,
     realm: &Realm,
-    validators: &ValidatorRegistry,
+    (validators, locked): (&ValidatorRegistry, &BTreeSet<String>),
     user: &User,
     address: &str,
 ) -> AuthResult<Result<User, Vec<FormError>>> {
-    let profile =
-        UserProfile::for_realm(realm, ProfileContext::UpdateEmail).with_validators(validators);
+    let profile = UserProfile::for_realm(realm, ProfileContext::UpdateEmail)
+        .with_validators(validators)
+        .with_locked(locked);
     let changes = AttributeChanges::new().with(attribute::EMAIL, [address]);
     let update = match profile.validate(ProfileTarget::Existing(user), &changes) {
         Ok(update) => update,

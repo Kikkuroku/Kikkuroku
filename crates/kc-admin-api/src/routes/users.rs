@@ -4,6 +4,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{MemberDomains, effective_roles};
+use kc_federation::{FederationErrorKind, Locked};
 use kc_model::{AdminResource, Alias, Invalid, Refusals, Rule, User, UserId, Violation};
 use kc_storage::{OriginFilter, UserQuery};
 use schemars::JsonSchema;
@@ -298,7 +299,12 @@ async fn create(
         realm: request.context(),
         created_at: request.now,
     });
-    let applied = body.apply(target, &request.realm, &enabled, request.state.validators())?;
+    let applied = body.apply(
+        target,
+        &request.realm,
+        &enabled,
+        (request.state.validators(), &BTreeSet::new()),
+    )?;
     let defaults = actions
         .into_iter()
         .filter(|action| action.enabled && action.default_action)
@@ -342,11 +348,12 @@ async fn update(
     let existing = find(&request, path.user).await?;
     precondition.check(&UserRepresentation::of(&existing, &request.realm))?;
     let actions = enabled_actions(&request).await?;
+    let locked = locked(&request, &existing).await?.attributes;
     let applied = body.apply(
         ProfileTarget::Existing(&existing),
         &request.realm,
         &actions,
-        request.state.validators(),
+        (request.state.validators(), &locked),
     )?;
     let outside = MemberDomains::of_member(request.tx.as_ref(), &request.realm, &applied)
         .await?
@@ -361,6 +368,22 @@ async fn update(
         .with_representation(&representation);
     request.commit([change]).await?;
     Versioned::new(representation)
+}
+
+/// What the realm may not change of `user`, their federation provider owning it.
+pub(super) async fn locked<P>(
+    request: &AdminRequest<P>,
+    user: &User,
+) -> Result<Locked, AdminError> {
+    request
+        .state
+        .federations()
+        .locked(request.tx.as_ref(), &request.realm, user)
+        .await
+        .map_err(|err| match err.kind() {
+            FederationErrorKind::Storage => AdminError::internal(),
+            _ => AdminError::bad_gateway(err.to_string()),
+        })
 }
 
 /// Also deletes credentials, sessions, consents and memberships.
@@ -389,7 +412,8 @@ async fn profile(
     Ids(path): Ids<UserPath>,
 ) -> Result<Json<ProfileMetadataRepresentation>, AdminError> {
     let user = find(&request, path.user).await?;
-    let metadata = ProfileMetadataRepresentation::of(&request.realm, &user);
+    let locked = locked(&request, &user).await?.attributes;
+    let metadata = ProfileMetadataRepresentation::of(&request.realm, &user, &locked);
     request.close().await?;
     Ok(Json(metadata))
 }

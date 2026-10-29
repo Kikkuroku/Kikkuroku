@@ -99,11 +99,21 @@ impl RequiredActionProvider for UpdatePassword {
         Some(CredentialAction::SetsUp(CredentialKind::Password))
     }
 
-    async fn challenge(&self, _: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
-        Ok(page(None, Vec::new()))
+    async fn challenge(&self, ctx: &ActionContext<'_>) -> AuthResult<ActionOutcome> {
+        let message = ctx
+            .locked()
+            .await?
+            .password
+            .then_some(Message::PasswordReadOnly);
+        Ok(page(message, Vec::new()))
     }
 
+    /// A password the user's federation provider owns is not changed; the action stays
+    /// pending.
     async fn process(&self, ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcome> {
+        if ctx.locked().await?.password {
+            return Ok(page(Some(Message::PasswordReadOnly), Vec::new()));
+        }
         let password = match confirmed_password(form, field::PASSWORD_NEW) {
             Ok(password) => password,
             Err(PasswordProblem::Missing) => {

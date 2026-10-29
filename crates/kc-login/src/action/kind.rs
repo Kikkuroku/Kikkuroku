@@ -5,6 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use kc_authn::Message;
 use kc_core::user_profile::ValidatorRegistry;
+use kc_federation::Federations;
 use kc_model::{Alias, EventKind, Realm, StringMap, Timestamp, User};
 use kc_storage::TenantTransaction;
 use serde::Serialize;
@@ -39,6 +40,8 @@ pub struct LinkContext<'a> {
     pub realm: &'a Realm,
     /// The user profile's validators, custom ones included.
     pub validators: &'a ValidatorRegistry,
+    /// The kinds of user federation provider, which may own parts of the user.
+    pub federations: &'a Federations,
     pub user: &'a User,
     pub now: Timestamp,
     /// The login the link was sent from goes on in this browser.

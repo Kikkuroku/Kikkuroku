@@ -32,6 +32,11 @@ pub trait EntryMapper: Send + Sync {
         None
     }
 
+    /// The user attributes the mapper sets, which the realm then leaves to the provider.
+    fn sets(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// `user` with what the mapper reads from `entry`.
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser;
 }

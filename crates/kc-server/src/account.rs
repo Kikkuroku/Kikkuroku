@@ -54,7 +54,8 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         .with_authenticators(state.oidc().login.engine().registry().clone())
         .with_required_actions(state.oidc().login.actions().clone())
         .with_backchannel(Arc::clone(&state.oidc().backchannel))
-        .with_validators(state.extensions().validators()),
+        .with_validators(state.extensions().validators())
+        .with_federations(state.oidc().login.federations().clone()),
     )
 }
 

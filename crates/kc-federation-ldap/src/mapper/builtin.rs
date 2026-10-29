@@ -59,6 +59,10 @@ impl EntryMapper for AttributeMapper {
         (user_attribute == self.attribute).then(|| self.ldap_attribute.clone())
     }
 
+    fn sets(&self) -> Vec<String> {
+        vec![self.attribute.clone()]
+    }
+
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser {
         user.with_attribute(
             self.attribute.clone(),
@@ -75,6 +79,13 @@ struct FullNameMapper {
 impl EntryMapper for FullNameMapper {
     fn attributes(&self) -> Vec<String> {
         vec![self.ldap_attribute.clone()]
+    }
+
+    fn sets(&self) -> Vec<String> {
+        vec![
+            attribute::FIRST_NAME.to_owned(),
+            attribute::LAST_NAME.to_owned(),
+        ]
     }
 
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser {
@@ -101,6 +112,10 @@ struct HardcodedAttributeMapper {
 }
 
 impl EntryMapper for HardcodedAttributeMapper {
+    fn sets(&self) -> Vec<String> {
+        vec![self.attribute.clone()]
+    }
+
     fn map(&self, _: &Entry, user: FederatedUser) -> FederatedUser {
         user.with_attribute(self.attribute.clone(), vec![self.value.clone()])
     }

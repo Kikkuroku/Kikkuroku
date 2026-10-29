@@ -388,7 +388,7 @@ impl Context<'_> {
             }),
             &self.snapshot.realm,
             &self.snapshot.enabled_actions,
-            self.validators,
+            (self.validators, &BTreeSet::new()),
         )
         .map_err(|errors| within(field, errors));
         let password_field = field.at(member::PASSWORD);

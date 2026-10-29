@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
-use kc_authn::{FlowResult, Message};
+use kc_authn::vocabulary::field;
+use kc_authn::{ActionsResult, FlowResult, Form, Message, Page};
 use kc_federation::testkit::{FakeFederation, settings};
 use kc_federation::{FederatedUser, Federations};
-use kc_model::vocabulary::{attribute, component};
-use kc_model::{Component, ComponentId, User, UserOrigin};
+use kc_model::vocabulary::{attribute, component, required_action};
+use kc_model::{Alias, Component, ComponentId, User, UserOrigin};
 use kc_storage::Store;
 
 use crate::common::{Fixture, PASSWORD, credentials, login_message};
@@ -126,4 +127,81 @@ async fn users_their_provider_disables_are_refused() {
         .run(first.session, Some(credentials(PASSWORD)), None)
         .await;
     assert!(matches!(done.result, FlowResult::Authenticated(user) if user.enabled));
+}
+
+fn page(result: ActionsResult) -> Page {
+    match result {
+        ActionsResult::Challenge { page, .. } => page,
+        other => panic!("a page was expected, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn federated_users_keep_their_providers_password_and_profile() {
+    let (f, _) = federated(FakeFederation::default().with_user(jane(), PASSWORD)).await;
+    let first = f.run(f.session(&[]), None, None).await;
+    let done = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    let FlowResult::Authenticated(user) = done.result else {
+        panic!("the federated user signs in");
+    };
+    let action = |name: &str| Alias::parse(name).unwrap();
+
+    let updating_password = f
+        .save(User {
+            required_actions: [action(required_action::UPDATE_PASSWORD)].into(),
+            ..user.clone()
+        })
+        .await;
+    let new_password = Form::new([
+        (
+            field::PASSWORD_NEW.to_owned(),
+            "Another-Secret-42".to_owned(),
+        ),
+        (
+            field::PASSWORD_CONFIRM.to_owned(),
+            "Another-Secret-42".to_owned(),
+        ),
+    ]);
+    for answer in [None, Some(new_password)] {
+        assert!(matches!(
+            page(
+                f.actions(f.session(&[]), updating_password.clone(), answer)
+                    .await
+            ),
+            Page::UpdatePassword {
+                message: Some(Message::PasswordReadOnly),
+                ..
+            }
+        ));
+    }
+
+    let updating_profile = f
+        .save(User {
+            required_actions: [action(required_action::UPDATE_PROFILE)].into(),
+            ..user
+        })
+        .await;
+    let renamed = Form::new([
+        (attribute::EMAIL.to_owned(), "jane@example.org".to_owned()),
+        (attribute::FIRST_NAME.to_owned(), "Janet".to_owned()),
+        (attribute::LAST_NAME.to_owned(), "Doe".to_owned()),
+    ]);
+    let ActionsResult::Challenge { session, .. } = f
+        .actions(f.session(&[]), updating_profile.clone(), None)
+        .await
+    else {
+        panic!("the profile page was expected");
+    };
+    let ActionsResult::Done { user, .. } =
+        f.actions(session, updating_profile, Some(renamed)).await
+    else {
+        panic!("the action completes");
+    };
+    assert_eq!(
+        user.first_name.as_deref(),
+        Some("Jane"),
+        "the provider's first name stays"
+    );
 }

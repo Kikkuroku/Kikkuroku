@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 
@@ -172,6 +173,15 @@ impl UserFederation for LdapUserFederation {
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {
         let (_, directory) = self.provider(provider.component)?;
         directory.check().await.map_err(failed)
+    }
+
+    fn managed(&self, provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>> {
+        Ok(self
+            .mappers
+            .configured(provider.mappers)?
+            .iter()
+            .flat_map(|mapper| mapper.sets())
+            .collect())
     }
 
     async fn users(

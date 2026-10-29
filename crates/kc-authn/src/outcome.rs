@@ -414,6 +414,8 @@ pub enum Message {
     MissingPassword,
     PasswordMismatch,
     PasswordPolicy,
+    /// The password is the user federation provider's, which the realm does not change.
+    PasswordReadOnly,
     SessionExpired,
     AuthenticationFailed,
     InvalidRequest,
@@ -462,6 +464,7 @@ impl Message {
             Self::MissingUsername => message::MISSING_USERNAME,
             Self::MissingPassword => message::MISSING_PASSWORD,
             Self::PasswordMismatch => message::PASSWORD_MISMATCH,
+            Self::PasswordReadOnly => message::PASSWORD_READ_ONLY,
             Self::TermsRequired => message::TERMS_REQUIRED,
             Self::RegistrationNotAllowed => message::REGISTRATION_NOT_ALLOWED,
             Self::HumanCheckFailed => message::HUMAN_CHECK_FAILED,

@@ -48,6 +48,8 @@ pub(crate) struct Situation<'a> {
     pub(crate) login: &'a LoginSettings,
     pub(crate) scopes: &'a BTreeSet<ScopeName>,
     pub(crate) target: ProfileTarget<'a>,
+    /// Attributes nobody edits here, e.g. those a user federation provider owns.
+    pub(crate) locked: &'a BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -71,9 +73,21 @@ impl Situation<'_> {
             let identity = self.is_identity_of_new_user(name);
             let configured = configured_rights(name, &definition.permissions, self.context.role());
             let built_in = self.built_in_rights(name);
-            let editable = built_in.edit && (configured.edit || identity);
+            let editable =
+                built_in.edit && (configured.edit || identity) && !self.locked.contains(name);
             let visible = editable || (built_in.view && (configured.view || identity));
             Access::of(visible, editable, editable && self.is_required(definition))
+        })
+    }
+
+    /// What the context may do with the unmanaged attribute `name` under `policy`.
+    pub(crate) fn unmanaged(&self, policy: UnmanagedAttributes, name: &str) -> Option<Access> {
+        unmanaged_access(policy, self.context).map(|access| {
+            if access.is_editable() && self.locked.contains(name) {
+                Access::ReadOnly
+            } else {
+                access
+            }
         })
     }
 

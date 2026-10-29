@@ -78,6 +78,7 @@ pub mod message {
     pub const MISSING_USERNAME: &str = "missingUsernameMessage";
     pub const MISSING_PASSWORD: &str = "missingPasswordMessage";
     pub const PASSWORD_MISMATCH: &str = "notMatchPasswordMessage";
+    pub const PASSWORD_READ_ONLY: &str = "readOnlyPasswordMessage";
     pub const TERMS_REQUIRED: &str = "termsAcceptanceRequired";
     pub const REGISTRATION_NOT_ALLOWED: &str = "registrationNotAllowed";
     pub const HUMAN_CHECK_FAILED: &str = "humanCheckFailed";

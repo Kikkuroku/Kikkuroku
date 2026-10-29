@@ -129,8 +129,7 @@ context (`LoginService::with_federations`).
 - **Other lookups** (admin user searches, CIBA login hints, token exchange subjects, X.509 user
   mapping) see users already imported; Keycloak also asks the providers there. Sync jobs fill
   the realm ahead of logins.
-- **Not yet:** read-only enforcement (profile edits, password changes and resets of users of
-  read-only providers are not refused yet), writable mode and sync jobs.
+- **Not yet:** writable mode (see Edit modes).
 - **Tests:** `Federations` against the in-memory store with `kc_federation::testkit`'s
   `FakeFederation` (`kc-federation/tests/integration`); logins of federated users in
   `kc-authn/tests/integration/federation.rs`; `LdapUserFederation` against the OpenLDAP
@@ -274,3 +273,26 @@ providers are not synced.
   leaves it, so changed-users syncs do not see membership changes; full syncs and logins do.
 - **Directory size:** the users of one sync are read into memory at once (paged by the
   directory when `page_size` is set).
+
+## Edit modes
+
+`Federations::locked` says what the realm leaves to a user's provider (`Locked`): the username,
+the user attributes the provider's mappers set (`UserFederation::managed`, LDAP mappers'
+`EntryMapper::sets`) and the password.
+
+| Keycloak `editMode` | keycloak-rs |
+|----------|-------------|
+| `READ_ONLY`: the user model is read-only where mappers map it; password updates fail | `ReadOnly`: the locked attributes are read-only wherever the user profile applies (admin API, account API, `update-profile`, `verify-profile`, `update-email` and its link), whatever the profile's permissions say; the password is not changed |
+| `WRITABLE`: changes go to the directory | `Writable`: locked as `ReadOnly` until writes to the directory exist, since a refresh would undo local changes |
+| `UNSYNCED`: changes stay local | `Unsynced`: nothing is locked; the realm keeps its own copy after the import: refreshes leave the profile alone, grants and the enabled state still follow the directory, and a local password is checked instead of the directory's |
+
+- **Profile:** `UserProfile::with_locked` makes attributes read-only (`ReadOnly` access, a
+  `readOnly` field error when an admin or account request submits other values, ignored in
+  login forms). Profile metadata (admin `GET /users/{id}/profile`, account `GET /account`)
+  shows them read-only. An empty locked attribute the profile requires does not block
+  `verify-profile`.
+- **Password:** the admin API refuses `PUT /users/{id}/password` and `password-hash` with 409
+  (`error-federated-password`); `update-password` shows `readOnlyPasswordMessage` and stays
+  pending, also at the end of a reset-credentials flow, so an e-mailed link does not sign in a
+  directory user who did not change their directory password. Keycloak fails the same way with
+  a model exception.
