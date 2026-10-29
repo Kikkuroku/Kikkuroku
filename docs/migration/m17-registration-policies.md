@@ -189,7 +189,7 @@
 | realm attributes `client-policies.profiles` / `client-policies.policies` (JSON) | `Realm::client_policies: ClientPolicies { profiles, policies }`; admin API `GET/PUT /settings/client-policies` |
 | `ClientPolicyConditionProvider` / `ClientPolicyExecutorProvider` (SPI, configured by provider id and string maps) | typed `Condition` and `Executor` enums; `kc_oidc::client_policy` votes per condition and runs one `PolicyExecutor` per executor |
 | `ClientPolicyEvent` (register, update, authorization request, token request, …) | `PolicyEvent::{Configure, Authorize, Token}` |
-| global profiles (`fapi-2-security-profile`, …) | not yet |
+| global profiles | built-in profiles every realm has (`built_in_profiles`); realm profiles may not take their names |
 
 - **Selection:** a policy applies to an event when it is enabled, no condition votes against it
   and at least one votes for it (conditions that do not concern the event abstain), as in
@@ -208,3 +208,21 @@
   token requests.
 - **Refusals:** a registration answers `invalid_client_metadata`, the admin API a field error on
   `oidc` (`error-client-policy`), requests `invalid_request` with the policy's reason.
+
+### Built-in profiles
+
+| Profile | Executors |
+|---------|-----------|
+| `fapi-2-dpop-security-profile` | confidential client, `private_key_jwt` only, `https` redirect URIs, PS256/ES256/EdDSA (default PS256), and auto-configured consent, no full scope, PKCE, PAR and DPoP |
+| `fapi-2-dpop-message-signing` | the above and auto-configured signed request objects |
+| `oauth-2-1-for-confidential-client` | confidential client, `private_key_jwt` only, `https` or loopback redirect URIs, auto-configured PKCE |
+| `oauth-2-1-for-public-client` | `https` or loopback redirect URIs, auto-configured PKCE and DPoP |
+
+- **Differences to Keycloak's global profiles:**
+  - `client-x509` (mutual TLS) is not an allowed authenticator yet;
+  - the `holder-of-key-enforcer` is missing from `oauth-2-1-for-confidential-client`, and
+    `fapi-2-security-profile`/`fapi-2-message-signing` (mutual TLS) wait for mutual TLS;
+  - the FAPI profiles require PAR outright, where Keycloak checks the content of pushed requests
+    (`secure-par-content`);
+  - `reject-implicit-grant` and `reject-ropc-grant` are not needed: neither grant exists here;
+  - private-use URI schemes are not allowed as redirect URIs.
