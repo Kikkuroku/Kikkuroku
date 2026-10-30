@@ -225,6 +225,8 @@ impl UserFederation for LdapUserFederation {
         directory.modify(&entry.dn, &changes).await.map_err(failed)
     }
 
+    /// Writes the password as the vendor takes it, then what the mappers change of the entry
+    /// once it is set.
     async fn set_password(
         &self,
         provider: FederationProvider<'_>,
@@ -232,7 +234,8 @@ impl UserFederation for LdapUserFederation {
         password: &str,
     ) -> FederationResult<()> {
         let (federation, directory) = self.provider(provider.component)?;
-        let entry = user_entry(directory.as_ref(), federation, &[], external_id).await?;
+        let mappers = self.mappers.configured(provider.mappers)?;
+        let entry = user_entry(directory.as_ref(), federation, &mappers, external_id).await?;
         let write = match federation.vendor {
             LdapVendor::ActiveDirectory => PasswordWrite::ActiveDirectory,
             LdapVendor::Other => PasswordWrite::ModifyOperation,
@@ -240,7 +243,16 @@ impl UserFederation for LdapUserFederation {
         directory
             .set_password(&entry.dn, &Secret::new(password), write)
             .await
-            .map_err(failed)
+            .map_err(failed)?;
+        let changes: Vec<Change> = mappers
+            .iter()
+            .flat_map(|mapper| mapper.password_set(&entry))
+            .collect();
+        if changes.is_empty() {
+            Ok(())
+        } else {
+            directory.modify(&entry.dn, &changes).await.map_err(failed)
+        }
     }
 
     /// Adds the entry below the users' base, named by its RDN attribute's value, with the

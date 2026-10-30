@@ -170,7 +170,7 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
 | `hardcoded-ldap-role-mapper` (`role` as `name` or `clientId.name`) | `HardcodedRole { role }` by `RoleId`, `hardcoded-role` |
 | `hardcoded-ldap-group-mapper` (`group` as a path) | `HardcodedGroup { group }` by `GroupId`, `hardcoded-group` |
 | `group-ldap-mapper`, `role-ldap-mapper` (LDAP groups imported as groups or roles of the same name) | `Membership(LdapMembership)`, `membership`: the names of the user's groups translated into existing roles, groups or attribute values (see below); groups and roles are not created from the directory |
-| `msad-user-account-control-mapper` (`always.read.enabled.value.from.ldap`) | `AccountControl`, `ad-account-control`: a user whose `userAccountControl` has `ACCOUNTDISABLE` is disabled, enabled again once it is cleared; the directory wins over local changes at each login, as with Keycloak's default `always.read.enabled.value.from.ldap`. Unreadable flags leave the user as they are. Bind errors (532, 773, 533, 775) are read with every password check (see Imported users); `pwdLastSet` is not read yet; `ldap.password.policy.hints.enabled` is not ported |
+| `msad-user-account-control-mapper` (`always.read.enabled.value.from.ldap`) | `AccountControl`, `ad-account-control`: a user whose `userAccountControl` has `ACCOUNTDISABLE` is disabled, enabled again once it is cleared; the directory wins over local changes at each login, as with Keycloak's default `always.read.enabled.value.from.ldap`. Unreadable flags leave the user as they are. Bind errors (532, 773, 533, 775) are read with every password check (see Imported users). For writable providers `pwdLastSet` follows `update-password` both ways (see Edit modes); `ldap.password.policy.hints.enabled` is not ported |
 | `read.only`, `always.read.value.from.ldap`, `is.mandatory.in.ldap`, `attribute.default.value`, `is.binary.attribute`, `write.only` | not ported: they concern writes (writable mode) or no-import providers; binary attributes are not mapped |
 | `hardcoded-ldap-attribute-mapper`, `certificate-ldap-mapper`, `kerberos-principal-attribute-mapper` | not ported yet: writable mode and X.509/Kerberos lookups |
 
@@ -348,6 +348,17 @@ the user attributes the provider's mappers set (`UserFederation::managed`, LDAP 
   deletion) deletes the entry first (`Federations::delete_user`); an entry already gone is no
   error. For read-only and unsynced providers only the realm's copy is deleted, as in Keycloak,
   and the next login or sync imports the user again.
+- **Passwords to change** (Active Directory, with the account controls mapper): a `pwdLastSet`
+  of `0` or an expired password puts `update-password` among the required actions of a
+  writable provider's user at each refresh, and takes it away once the directory no longer
+  asks; other providers' users are left alone. The other way, saving a user with
+  `update-password` writes `pwdLastSet` `0`, and saving one without it writes `-1` (now), unless
+  the account may have no password (`PASSWD_NOTREQD`), as for an account the realm created and
+  has not set a password for yet. A new password clears `PASSWD_NOTREQD` and `PASSWORD_EXPIRED`
+  and sets `pwdLastSet` to now (`EntryMapper::password_set`), as Keycloak's `passwordUpdated`
+  does. `Federations::write_password` takes the user as the realm stores them afterwards: a
+  temporary password set by an admin keeps `update-password` and so writes `pwdLastSet` `0`;
+  the `update-password` action drops it first.
 - **Password:** the admin API refuses `PUT /users/{id}/password` and `password-hash` with 409
   (`error-federated-password`); `update-password` shows `readOnlyPasswordMessage` and stays
   pending, also at the end of a reset-credentials flow, so an e-mailed link does not sign in a

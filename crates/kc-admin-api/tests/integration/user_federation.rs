@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use kc_federation::testkit::{FakeFederation, FakeWrite};
 use kc_federation::{FederatedUser, Federations};
-use kc_model::vocabulary::{component, management};
+use kc_model::vocabulary::{component, management, required_action};
 use kc_model::{FederationLink, LdapBind, RoleId, User, UserId, UserOrigin};
 use serde_json::{Value, json};
 
@@ -635,15 +635,42 @@ async fn writable_providers_take_their_users_profiles_and_passwords() {
         )
         .await;
     assert_eq!(hash.status, StatusCode::CONFLICT, "{}", hash.body);
+    let temporary = harness
+        .put(
+            &format!("{user}/password"),
+            &admin,
+            json!({"password": "Temporary-Secret-42", "temporary": true}),
+        )
+        .await;
+    assert_eq!(
+        temporary.status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        temporary.body
+    );
 
-    assert!(matches!(
-        &directory.writes()[..],
-        [
-            FakeWrite::Profile { user: written, .. },
-            FakeWrite::Password { password, .. },
-            FakeWrite::Profile { .. },
-        ] if written.last_name.as_deref() == Some("Roe") && password == "Another-Secret-42"
-    ));
+    let asked = |user: &User| {
+        user.required_actions
+            .iter()
+            .any(|action| action.as_str() == required_action::UPDATE_PASSWORD)
+    };
+    let writes = directory.writes();
+    assert!(
+        matches!(
+            &writes[..],
+            [
+                FakeWrite::Profile { user: written, .. },
+                FakeWrite::Password { password, .. },
+                FakeWrite::Profile { user: kept, .. },
+                FakeWrite::Password { .. },
+                FakeWrite::Profile { user: to_change, .. },
+            ] if written.last_name.as_deref() == Some("Roe")
+                && password == "Another-Secret-42"
+                && !asked(kept)
+                && asked(to_change)
+        ),
+        "{writes:?}"
+    );
 }
 
 #[tokio::test]

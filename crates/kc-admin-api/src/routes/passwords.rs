@@ -96,7 +96,8 @@ async fn set_password(
             return Err(AdminError::conflict(&Refusal::FederatedPassword));
         }
         PasswordHandling::Provider => {
-            provider_password(&request, &user, password).await?;
+            let stored = with_update_password(user.clone(), body.temporary);
+            provider_password(&request, &stored, password).await?;
             return password_changed(request, user, body.temporary, segment::PASSWORD).await;
         }
         PasswordHandling::Realm => {}

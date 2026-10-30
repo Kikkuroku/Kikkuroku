@@ -4,6 +4,7 @@ use kc_core::{
 };
 use kc_crypto::PasswordHashing;
 use kc_federation::{FederationErrorKind, PasswordHandling};
+use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
     Credential, CredentialData, CredentialId, RealmScoped, SecretHash, Timestamp, User,
 };
@@ -161,7 +162,7 @@ async fn provider_password(ctx: &ActionContext<'_>, password: &str) -> AuthResul
     match ctx
         .flow
         .federation
-        .write_password(ctx.flow.tx, ctx.flow.realm, ctx.user, password)
+        .write_password(ctx.flow.tx, ctx.flow.realm, &changed(ctx.user), password)
         .await
     {
         Ok(()) => Ok(updated()),
@@ -169,6 +170,19 @@ async fn provider_password(ctx: &ActionContext<'_>, password: &str) -> AuthResul
             Ok(page(Some(Message::PasswordPolicy), Vec::new()))
         }
         Err(err) => Err(err.into()),
+    }
+}
+
+/// `user` once their new password answers a pending change.
+fn changed(user: &User) -> User {
+    User {
+        required_actions: user
+            .required_actions
+            .iter()
+            .filter(|action| action.as_str() != UPDATE_PASSWORD)
+            .cloned()
+            .collect(),
+        ..user.clone()
     }
 }
 

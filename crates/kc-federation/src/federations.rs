@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use kc_core::{admin_groups_among, admin_roles_among};
 use kc_model::vocabulary::separator::GROUP_PATH;
-use kc_model::vocabulary::{attribute, component};
+use kc_model::vocabulary::{attribute, component, required_action};
 use kc_model::{
-    AdminRoleMapping, Component, Email, FederationEditMode, FederationLink, GrantOwner, GroupId,
-    NewUsers, ProviderId, Realm, RoleContainer, RoleId, RoleName, Timestamp, User, UserEmail,
-    UserId, UserOrigin,
+    AdminRoleMapping, Alias, Component, Email, FederationEditMode, FederationLink, GrantOwner,
+    GroupId, NewUsers, ProviderId, Realm, RoleContainer, RoleId, RoleName, Timestamp, User,
+    UserEmail, UserId, UserOrigin,
 };
 use kc_storage::{ComponentParent, ComponentQuery, GroupParent, Page, TenantTransaction};
 
@@ -340,7 +340,9 @@ impl Federations {
 
     /// Makes `password` the password of `user` at their writable provider, then writes their
     /// profile back, e.g. to enable an Active Directory account that waited for a password;
-    /// refused for other users, whose password is not the provider's to take.
+    /// refused for other users, whose password is not the provider's to take. `user` is the
+    /// user as the realm stores them once the password is set, their required actions telling
+    /// whether the new password is to be changed again.
     pub async fn write_password(
         &self,
         tx: &dyn TenantTransaction,
@@ -633,16 +635,43 @@ async fn group_at(
     Ok(found)
 }
 
-/// `user` with the username, the attributes and the enabled state of `found`.
+/// `user` with the username, the attributes, the enabled state and, from a writable provider,
+/// the pending password change of `found`.
 fn profiled(user: User, settings: ProviderSettings, found: &FederatedUser) -> User {
-    found.attributes.iter().fold(
+    let profiled = found.attributes.iter().fold(
         User {
             username: found.username.clone(),
             enabled: found.enabled.unwrap_or(user.enabled),
             ..user
         },
         |user, (name, values)| with_attribute(user, settings, name, values),
-    )
+    );
+    match found.password_change {
+        Some(required) if settings.edit_mode == FederationEditMode::Writable => {
+            with_update_password(profiled, required)
+        }
+        _ => profiled,
+    }
+}
+
+/// `user` asked to change their password at the next sign-in when `required`, and no longer
+/// asked otherwise.
+fn with_update_password(user: User, required: bool) -> User {
+    let required_actions = user
+        .required_actions
+        .iter()
+        .filter(|action| action.as_str() != required_action::UPDATE_PASSWORD)
+        .cloned()
+        .chain(
+            Alias::parse(required_action::UPDATE_PASSWORD)
+                .ok()
+                .filter(|_| required),
+        )
+        .collect();
+    User {
+        required_actions,
+        ..user
+    }
 }
 
 /// `user` with the attribute `name` set to `values`: the e-mail and names go to their

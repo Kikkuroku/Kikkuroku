@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use kc_federation::{FederatedUser, FederationError, FederationErrorKind, FederationResult};
 use kc_model::vocabulary::attribute;
+use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{Component, GroupId, LdapMapper, RoleId, User};
 
 use super::membership::MembershipMapper;
@@ -162,45 +163,101 @@ impl EntryMapper for HardcodedAttributeMapper {
     }
 }
 
-/// Active Directory's account controls: a disabled account disables its user; an entry
-/// without readable flags leaves the user as they are.
+/// Active Directory's account controls: a disabled account disables its user, and a password
+/// to be changed at the next sign-in (`pwdLastSet` of `0`, or an expired one) asks the user for a
+/// new one; an entry without readable values leaves the user as they are.
 struct AccountControlMapper;
 
 impl EntryMapper for AccountControlMapper {
     fn attributes(&self) -> Vec<String> {
-        vec![user::ACCOUNT_CONTROL.to_owned()]
+        vec![
+            user::ACCOUNT_CONTROL.to_owned(),
+            user::PASSWORD_LAST_SET.to_owned(),
+        ]
     }
 
-    /// Sets or clears the disabled flag as the user is enabled; entries without readable
-    /// flags are left alone.
+    /// Sets or clears the disabled flag as the user is enabled, and asks for a new password at
+    /// the next sign-in as long as the user has `update-password` among their required actions;
+    /// an account that may have no password is not asked for one. Values that do not read are
+    /// left alone.
     fn written(&self, entry: &Entry, found: &User) -> Vec<Change> {
-        let Some(flags) = entry
-            .first(user::ACCOUNT_CONTROL)
-            .and_then(|flags| flags.trim().parse::<i64>().ok())
-        else {
-            return Vec::new();
-        };
-        let wanted = if found.enabled {
-            flags & !user::ACCOUNT_DISABLED
-        } else {
-            flags | user::ACCOUNT_DISABLED
-        };
-        if wanted == flags {
-            Vec::new()
-        } else {
-            vec![Change::replace(user::ACCOUNT_CONTROL, [wanted.to_string()])]
-        }
+        let flags = account_flags(entry);
+        let enabled = flags
+            .map(|flags| {
+                if found.enabled {
+                    flags & !user::ACCOUNT_DISABLED
+                } else {
+                    flags | user::ACCOUNT_DISABLED
+                }
+            })
+            .filter(|wanted| Some(*wanted) != flags)
+            .map(|wanted| Change::replace(user::ACCOUNT_CONTROL, [wanted.to_string()]));
+        let required = found
+            .required_actions
+            .iter()
+            .any(|action| action.as_str() == UPDATE_PASSWORD);
+        let established =
+            flags.is_some_and(|flags| flags != 0 && flags & user::PASSWORD_NOT_REQUIRED == 0);
+        let last_set = password_last_set(entry)
+            .map(|last_set| last_set == user::PASSWORD_CHANGE_REQUIRED)
+            .and_then(|pending| match (required, pending) {
+                (true, false) => Some(user::PASSWORD_CHANGE_REQUIRED),
+                (false, true) if established => Some(user::PASSWORD_SET_NOW),
+                _ => None,
+            })
+            .map(|value| Change::replace(user::PASSWORD_LAST_SET, [value.to_string()]));
+        enabled.into_iter().chain(last_set).collect()
+    }
+
+    /// Requires a password of the account from now on, the password no longer expired, and
+    /// makes the new one count from now.
+    fn password_set(&self, entry: &Entry) -> Vec<Change> {
+        let flags = account_flags(entry)
+            .map(|flags| {
+                (
+                    flags,
+                    flags & !(user::PASSWORD_NOT_REQUIRED | user::PASSWORD_EXPIRED),
+                )
+            })
+            .filter(|(flags, wanted)| flags != wanted)
+            .map(|(_, wanted)| Change::replace(user::ACCOUNT_CONTROL, [wanted.to_string()]));
+        let last_set = password_last_set(entry)
+            .filter(|last_set| *last_set == user::PASSWORD_CHANGE_REQUIRED)
+            .map(|_| {
+                Change::replace(
+                    user::PASSWORD_LAST_SET,
+                    [user::PASSWORD_SET_NOW.to_string()],
+                )
+            });
+        flags.into_iter().chain(last_set).collect()
     }
 
     fn map(&self, entry: &Entry, found: FederatedUser) -> FederatedUser {
-        match entry
-            .first(user::ACCOUNT_CONTROL)
-            .and_then(|flags| flags.trim().parse::<i64>().ok())
-        {
+        let flags = account_flags(entry);
+        let found = match flags {
             Some(flags) => found.with_enabled(flags & user::ACCOUNT_DISABLED == 0),
+            None => found,
+        };
+        match password_last_set(entry) {
+            Some(last_set) => found.with_password_change(
+                last_set == user::PASSWORD_CHANGE_REQUIRED
+                    || flags.is_some_and(|flags| flags & user::PASSWORD_EXPIRED != 0),
+            ),
             None => found,
         }
     }
+}
+
+fn account_flags(entry: &Entry) -> Option<i64> {
+    entry
+        .first(user::ACCOUNT_CONTROL)
+        .and_then(|flags| flags.trim().parse().ok())
+}
+
+fn password_last_set(entry: &Entry) -> Option<i64> {
+    entry
+        .first(user::PASSWORD_LAST_SET)
+        .and_then(|last_set| last_set.trim().parse().ok())
 }
 
 /// The values of the user attribute `name` of `user`: the username, e-mail and names from their
@@ -410,5 +467,64 @@ mod tests {
             [Change::replace("userAccountControl", ["514".to_owned()])]
         );
         assert_eq!(controls.written(&current, &user), Vec::new());
+    }
+
+    #[test]
+    fn active_directory_passwords_to_change_follow_update_password() {
+        let controls = configured(LdapMapper::AccountControl);
+        let account = |flags: &str, last_set: &str| {
+            entry(&[
+                ("userAccountControl", &[flags]),
+                ("pwdLastSet", &[last_set]),
+            ])
+        };
+        let change = |entry: &Entry| {
+            controls
+                .map(entry, FederatedUser::new("1", "jane".parse().unwrap()))
+                .password_change
+        };
+        assert_eq!(change(&account("512", "0")), Some(true));
+        assert_eq!(
+            change(&account("8389120", "133500000000000000")),
+            Some(true)
+        );
+        assert_eq!(change(&account("512", "133500000000000000")), Some(false));
+        assert_eq!(change(&entry(&[("userAccountControl", &["512"])])), None);
+
+        let user = User::new(
+            kc_model::UserId::generate(),
+            TenantContext::new(TenantId::generate()).realm(RealmId::generate()),
+            "jane".parse().unwrap(),
+            chrono::Utc::now(),
+        );
+        let asked = User {
+            required_actions: [kc_model::Alias::parse(UPDATE_PASSWORD).unwrap()].into(),
+            ..user.clone()
+        };
+        let set = account("512", "133500000000000000");
+        let pending = account("512", "0");
+        assert_eq!(
+            controls.written(&set, &asked),
+            [Change::replace("pwdLastSet", ["0".to_owned()])]
+        );
+        assert_eq!(controls.written(&pending, &asked), Vec::new());
+        assert_eq!(
+            controls.written(&pending, &user),
+            [Change::replace("pwdLastSet", ["-1".to_owned()])]
+        );
+        assert_eq!(
+            controls.written(&account("544", "0"), &user),
+            Vec::new(),
+            "a new account without a password is left to get one"
+        );
+
+        assert_eq!(
+            controls.password_set(&account("544", "0")),
+            [
+                Change::replace("userAccountControl", ["512".to_owned()]),
+                Change::replace("pwdLastSet", ["-1".to_owned()]),
+            ]
+        );
+        assert_eq!(controls.password_set(&set), Vec::new());
     }
 }

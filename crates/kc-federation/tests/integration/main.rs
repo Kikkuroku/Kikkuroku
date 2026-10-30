@@ -7,7 +7,7 @@ use kc_federation::{
     FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, PasswordCheck,
     PasswordHandling, RoleRef, SyncMode, SyncOutcome, remove_imported, unlink_imported,
 };
-use kc_model::vocabulary::{attribute, component, management};
+use kc_model::vocabulary::{attribute, component, management, required_action};
 use kc_model::{
     AdminRoleMapping, Client, ClientId, Component, ComponentId, Email, FederationEditMode,
     FederationLink, Group, GroupId, LdapFederation, NewUsers, Realm, RealmContext, RealmId, Role,
@@ -439,6 +439,70 @@ async fn expired_passwords_are_changed_at_writable_providers_only() {
         ..jane
     };
     assert_eq!(check(moved).await, Some(PasswordCheck::Expired));
+}
+
+#[tokio::test]
+async fn writable_providers_ask_their_users_for_new_passwords() {
+    let fixture = Fixture::new().await;
+    let read_only = fixture.provider("read-only", |settings| settings).await;
+    let writable = fixture
+        .provider("writable", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            priority: 1,
+            ..settings
+        })
+        .await;
+    let asking = |change| {
+        federations(
+            FakeFederation::default()
+                .with_user(person("1", "jane").with_password_change(change), PASSWORD),
+        )
+    };
+    let tx = fixture.tx().await;
+    let imported = asking(true)
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&username("jane"))],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let update_password = |user: &User| {
+        user.required_actions
+            .iter()
+            .any(|action| action.as_str() == required_action::UPDATE_PASSWORD)
+    };
+    assert_eq!(link(&imported).provider, read_only.id);
+    assert!(
+        !update_password(&imported),
+        "a read-only provider takes no password"
+    );
+
+    let moved = tx
+        .users()
+        .update(User {
+            origin: UserOrigin::Federated(FederationLink {
+                provider: writable.id,
+                ..link(&imported).clone()
+            }),
+            ..imported
+        })
+        .await
+        .unwrap();
+    let asked = asking(true)
+        .refresh(tx.as_ref(), &fixture.realm, moved)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(update_password(&asked));
+    let changed = asking(false)
+        .refresh(tx.as_ref(), &fixture.realm, asked)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!update_password(&changed));
 }
 
 #[tokio::test]

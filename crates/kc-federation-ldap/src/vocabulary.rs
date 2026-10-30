@@ -91,6 +91,16 @@ pub(crate) mod user {
     pub(crate) const ACCOUNT_CONTROL: &str = "userAccountControl";
     /// The account control flag of disabled accounts (`ACCOUNTDISABLE`).
     pub(crate) const ACCOUNT_DISABLED: i64 = 0x0002;
+    /// The account control flag of accounts that may have no password (`PASSWD_NOTREQD`).
+    pub(crate) const PASSWORD_NOT_REQUIRED: i64 = 0x0020;
+    /// The account control flag of expired passwords (`PASSWORD_EXPIRED`).
+    pub(crate) const PASSWORD_EXPIRED: i64 = 0x0080_0000;
+    /// Active Directory's time of the last password change.
+    pub(crate) const PASSWORD_LAST_SET: &str = "pwdLastSet";
+    /// `pwdLastSet` of passwords to be changed at the next sign-in.
+    pub(crate) const PASSWORD_CHANGE_REQUIRED: i64 = 0;
+    /// `pwdLastSet` written to make it the current time.
+    pub(crate) const PASSWORD_SET_NOW: i64 = -1;
     /// When an entry last changed (RFC 4512 section 3.3.14), and Active Directory's own.
     pub(crate) const MODIFY_TIMESTAMP: &str = "modifyTimestamp";
     pub(crate) const WHEN_CHANGED: &str = "whenChanged";
