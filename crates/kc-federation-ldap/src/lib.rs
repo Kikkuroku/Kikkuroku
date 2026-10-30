@@ -6,6 +6,7 @@ mod directory;
 mod entry;
 mod error;
 mod filter;
+mod pool;
 mod tls;
 mod vocabulary;
 

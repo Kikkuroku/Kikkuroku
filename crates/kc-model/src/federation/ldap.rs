@@ -7,6 +7,7 @@ use url::Url;
 
 use crate::certificate::X509Certificate;
 use crate::error::ValidationError;
+use crate::escaped;
 use crate::secret::Secret;
 use crate::serde_util;
 use crate::vocabulary::ldap;
@@ -60,7 +61,8 @@ impl LdapConnection {
         }
     }
 
-    /// Refused without a URL, or with StartTLS for an `ldaps://` URL.
+    /// Refused without a URL, with StartTLS for an `ldaps://` URL, with a simple bind
+    /// without a password, or with a zero timeout.
     pub fn validate(&self) -> Result<(), ValidationError> {
         const FIELD: &str = "connection";
         if self.urls.is_empty() {
@@ -73,6 +75,18 @@ impl LdapConnection {
             return Err(ValidationError::malformed(
                 FIELD,
                 "StartTLS applies to ldap:// URLs only",
+            ));
+        }
+        if matches!(&self.bind, LdapBind::Simple { password, .. } if password.expose().is_empty()) {
+            return Err(ValidationError::malformed(
+                FIELD,
+                "a simple bind needs a password",
+            ));
+        }
+        if self.connect_timeout.is_zero() || self.read_timeout.is_zero() {
+            return Err(ValidationError::malformed(
+                FIELD,
+                "timeouts must be longer than zero",
             ));
         }
         Ok(())
@@ -171,8 +185,18 @@ impl LdapDn {
         if trimmed.is_empty() {
             return Err(ValidationError::empty(FIELD));
         }
-        let pairs = unescaped_split(trimmed, &[ldap::RDN_SEPARATOR, ldap::MULTI_VALUE_SEPARATOR])
-            .ok_or_else(|| ValidationError::malformed(FIELD, "a dangling escape"))?;
+        if !has_valid_escapes(trimmed) {
+            return Err(ValidationError::malformed(
+                FIELD,
+                "a \\ escapes a character RFC 4514 does not let it escape, or nothing",
+            ));
+        }
+        let pairs = escaped::split(
+            trimmed,
+            ldap::ESCAPE,
+            &[ldap::RDN_SEPARATOR, ldap::MULTI_VALUE_SEPARATOR],
+        )
+        .ok_or_else(|| ValidationError::malformed(FIELD, "a dangling escape"))?;
         if pairs.iter().all(|pair| is_type_and_value(pair)) {
             Ok(Self(trimmed.to_owned()))
         } else {
@@ -208,22 +232,28 @@ impl fmt::Display for LdapDn {
     }
 }
 
-/// `raw` split at the `separators` no `\` escapes; `None` when it ends in an escape.
-fn unescaped_split(raw: &str, separators: &[char]) -> Option<Vec<String>> {
-    let (parts, current, escaped) = raw.chars().fold(
-        (Vec::new(), String::new(), false),
-        |(parts, current, escaped), c| match (escaped, c) {
-            (true, _) => (parts, [current, c.to_string()].concat(), false),
-            (false, ldap::ESCAPE) => (parts, [current, c.to_string()].concat(), true),
-            (false, c) if separators.contains(&c) => (
-                parts.into_iter().chain([current]).collect(),
-                String::new(),
-                false,
-            ),
-            (false, c) => (parts, [current, c.to_string()].concat(), false),
-        },
-    );
-    (!escaped).then(|| parts.into_iter().chain([current]).collect())
+/// Where a distinguished name is in an escape.
+#[derive(Clone, Copy)]
+enum Escape {
+    Outside,
+    Started,
+    /// After the first of two hex digits.
+    Hex,
+}
+
+/// Whether every `\` in `dn` escapes a character RFC 4514 lets it escape or starts two hex
+/// digits (section 3, `pair`).
+fn has_valid_escapes(dn: &str) -> bool {
+    dn.chars()
+        .try_fold(Escape::Outside, |state, c| match (state, c) {
+            (Escape::Outside, ldap::ESCAPE) => Some(Escape::Started),
+            (Escape::Outside, _) => Some(Escape::Outside),
+            (Escape::Started, c) if ldap::ESCAPABLE.contains(&c) => Some(Escape::Outside),
+            (Escape::Started, c) if c.is_ascii_hexdigit() => Some(Escape::Hex),
+            (Escape::Hex, c) if c.is_ascii_hexdigit() => Some(Escape::Outside),
+            _ => None,
+        })
+        .is_some_and(|state| matches!(state, Escape::Outside))
 }
 
 /// Whether `pair` is an attribute type (a descriptor or a numeric OID), `=` and a value.
@@ -277,6 +307,7 @@ mod tests {
             "cn=admin,dc=example,dc=org",
             "uid=jane+ou=people , dc=example",
             r"cn=Doe\, Jane,ou=people,dc=example",
+            r"cn=\#1\2C\5c\ ,dc=example",
             "2.5.4.3=jane,dc=example",
             "cn=",
         ] {
@@ -287,6 +318,8 @@ mod tests {
             "admin",
             "cn=admin,",
             r"cn=admin\",
+            r"cn=a\zz,dc=example",
+            r"cn=a\2,dc=example",
             "1cn=admin",
             "cn=a,=b",
             "2..5=x",
@@ -312,5 +345,29 @@ mod tests {
         };
         assert!(mixed.validate().is_err());
         assert!(LdapConnection::new(Vec::new(), bind).validate().is_err());
+    }
+
+    #[test]
+    fn connections_need_bind_passwords_and_timeouts() {
+        let url = vec![LdapUrl::parse("ldap://a.example").unwrap()];
+        let bind = |password: &str| LdapBind::Simple {
+            dn: LdapDn::parse("cn=realm,dc=example").unwrap(),
+            password: Secret::new(password),
+        };
+        assert!(
+            LdapConnection::new(url.clone(), bind("secret"))
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            LdapConnection::new(url.clone(), bind(""))
+                .validate()
+                .is_err()
+        );
+        let instant = LdapConnection {
+            read_timeout: Duration::ZERO,
+            ..LdapConnection::new(url, LdapBind::Anonymous)
+        };
+        assert!(instant.validate().is_err());
     }
 }
