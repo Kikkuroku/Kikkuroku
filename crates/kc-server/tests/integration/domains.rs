@@ -3,14 +3,15 @@ use std::collections::BTreeMap;
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::{HOST, LOCATION};
-use axum::http::{Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
+use axum::routing::get as get_route;
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_model::{AliasMode, RealmId, Tenant, TenantDomains, TenantId};
 use kc_server::config::{CacheConfig, StorageConfig, TenancyConfig};
 use kc_server::tenancy::TenantResolution;
-use kc_server::{AppState, ServerConfig, app, open_store};
+use kc_server::{AppState, Extensions, ServerConfig, app, open_store};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -20,6 +21,9 @@ const SERVING: &str = "old.acme.test";
 const ISSUER: &str = "http://login.acme.test:8080/realms/main";
 const DISCOVERY: &str = "/realms/main/.well-known/openid-configuration";
 const CERTS: &str = "/realms/main/protocol/openid-connect/certs";
+const EXTENSION_PATH: &str = "/ping";
+const EXTENSION_ROUTE: &str = "/realms/main/ext/ping";
+const PONG: &str = "pong";
 
 fn host_mode() -> TenantResolution {
     TenantResolution::Host {
@@ -63,7 +67,9 @@ async fn server(resolution: TenantResolution) -> Router {
         },
         ..ServerConfig::default()
     };
-    app(AppState::new(store, config))
+    let extensions =
+        Extensions::default().with_realm_route(EXTENSION_PATH, get_route(async || PONG));
+    app(AppState::new(store, config).with_extensions(extensions))
 }
 
 struct Response {
@@ -73,7 +79,13 @@ struct Response {
 }
 
 async fn get(app: &Router, host: &str, path: &str) -> Response {
-    let request = Request::get(path)
+    send(app, Method::GET, host, path).await
+}
+
+async fn send(app: &Router, method: Method, host: &str, path: &str) -> Response {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
         .header(HOST, host)
         .body(Body::empty())
         .unwrap();
@@ -148,4 +160,49 @@ async fn redirecting_aliases_send_browsers_to_the_canonical_domain() {
         StatusCode::OK,
         "serving aliases answer browsers too"
     );
+}
+
+#[tokio::test]
+async fn machine_endpoints_answer_in_place_at_redirecting_aliases() {
+    let app = server(TenantResolution::Path).await;
+    let protocol = |path: &str| ["/realms/main/protocol/openid-connect", path].concat();
+    let endpoints = [
+        (Method::POST, protocol("/token")),
+        (Method::POST, protocol("/token/introspect")),
+        (Method::POST, protocol("/revoke")),
+        (Method::GET, protocol("/userinfo")),
+        (Method::POST, protocol("/userinfo")),
+        (Method::POST, protocol("/ext/par/request")),
+        (Method::POST, protocol("/auth/device")),
+        (Method::POST, protocol("/ext/ciba/auth")),
+        (Method::GET, CERTS.to_owned()),
+        (Method::POST, "/realms/main/broker/corp/token".to_owned()),
+        (Method::GET, "/admin/v1/realms".to_owned()),
+        (
+            Method::GET,
+            "/realms/main/account/v1/credentials".to_owned(),
+        ),
+        (Method::GET, EXTENSION_ROUTE.to_owned()),
+    ];
+    for (method, path) in endpoints {
+        let answer = send(&app, method.clone(), REDIRECTING, &path).await;
+        assert!(
+            !answer.status.is_redirection(),
+            "{method} {path} answered {}",
+            answer.status
+        );
+    }
+    let extension = app
+        .clone()
+        .oneshot(
+            Request::get(EXTENSION_ROUTE)
+                .header(HOST, REDIRECTING)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(extension.status(), StatusCode::OK);
+    let body = extension.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body.as_ref(), PONG.as_bytes());
 }

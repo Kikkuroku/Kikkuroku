@@ -35,7 +35,7 @@ domain. Operators set a tenant's domains through the tenant API (m8-admin-api.md
 | no domains | the server's address of the tenant only, issuers on it |
 | `canonical` | issuers on that host; the server's address and the aliases keep working |
 | alias `serve` | answers everything in place, under the tenant's issuers; without a canonical domain this is a plain alias |
-| alias `redirect` | browser entry points (discovery, authorization, device page, login pages, action links, logout, broker endpoints) answer `307` to the same path on the canonical domain, so logins, SSO cookies and discovery live on the issuer's host; tokens, keys, user info, introspection, revocation, PAR, device authorization and the admin API answer in place. Needs a canonical domain |
+| alias `redirect` | browser entry points (discovery, authorization, device page, login pages, action links, logout, broker endpoints) answer `307` to the same path on the canonical domain, so logins, SSO cookies and discovery live on the issuer's host; tokens, keys, user info, introspection, revocation, PAR, device authorization, CIBA, stored provider tokens, the admin and account APIs and extension routes answer in place, never with a `3xx` (an integration test asks each of them at a redirecting alias). Needs a canonical domain |
 
 A domain belongs to one tenant (storage refuses duplicates), and the server's own names (its
 public host and, in host mode, its domain and every name below it) cannot be a tenant's.

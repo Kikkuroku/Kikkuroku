@@ -8,7 +8,7 @@ use axum::http::{Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{built_in_client_role, built_in_scope, default_keys, provision_tenant};
-use kc_crypto::hash_secret;
+use kc_crypto::{UnverifiedJws, hash_secret};
 use kc_model::vocabulary::{account, admin_cli, management, scope};
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, OidcSettings, Realm,
@@ -411,5 +411,26 @@ async fn rotated_keys_sign_new_tokens_while_old_ones_still_verify() {
             .introspect(&format!("{protocol}/token/introspect"), token)
             .await;
         assert_eq!(introspected["active"], true);
+    }
+    let (status, jwks) = server
+        .send(
+            Request::get(format!("{protocol}/certs"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let published: Vec<&str> = jwks["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|key| key["kid"].as_str())
+        .collect();
+    for token in [&before, &after] {
+        let kid = UnverifiedJws::parse(token).unwrap().header().kid.clone();
+        assert!(
+            kid.as_deref().is_some_and(|kid| published.contains(&kid)),
+            "the rotated-out key stays published while its tokens live: {kid:?}"
+        );
     }
 }

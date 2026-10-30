@@ -17,7 +17,8 @@ Decisions:
 - Verification always requires the token's `alg` to match the key (own keys and JWKs), rejects
   `none` and `crit` headers — no algorithm confusion.
 - `KeyRing` loads a realm's keys once: the highest-priority active key per algorithm signs,
-  active and passive keys verify, the JWKS lists active and passive asymmetric keys.
+  active and passive keys verify, the JWKS lists active and passive asymmetric keys, so a
+  rotated-out key stays published while its tokens live (tested after a rotation).
 - An HOTP counter at `u64::MAX` accepts no further code instead of wrapping to zero, which
   would make every earlier code valid again.
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
