@@ -11,6 +11,7 @@ mod federation;
 mod filter;
 mod guid;
 mod mapper;
+mod pool;
 mod tls;
 mod vocabulary;
 

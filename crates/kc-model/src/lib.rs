@@ -12,6 +12,7 @@ mod context;
 mod credential;
 pub mod duration;
 mod error;
+mod escaped;
 mod event;
 mod federation;
 mod group;

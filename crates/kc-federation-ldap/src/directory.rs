@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use kc_model::LdapDn;
+use kc_model::{LdapDn, Secret};
 
 use crate::entry::Entry;
 use crate::error::LdapResult;
@@ -32,7 +32,7 @@ pub trait Directory: Send + Sync {
 
     /// Whether `password` binds as `dn`, on a connection of its own; an empty password binds
     /// nobody, since LDAP takes it as an unauthenticated bind.
-    async fn authenticate(&self, dn: &str, password: &str) -> LdapResult<bool>;
+    async fn authenticate(&self, dn: &LdapDn, password: &Secret) -> LdapResult<bool>;
 
     /// Connects and binds as the realm does, then disconnects.
     async fn check(&self) -> LdapResult<()>;
