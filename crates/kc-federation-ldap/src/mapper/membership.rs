@@ -160,7 +160,7 @@ impl EntryMapper for MembershipMapper {
 
 #[cfg(test)]
 mod tests {
-    use kc_model::{AttributeName, LdapAttribute, NamePattern};
+    use kc_model::{AttributeName, LdapAttribute, LdapDn, NamePattern};
 
     use super::*;
 
@@ -196,7 +196,7 @@ mod tests {
 
     fn member_of(groups: &[&str]) -> Entry {
         Entry::new(
-            "cn=jane,dc=example,dc=org",
+            LdapDn::parse("cn=jane,dc=example,dc=org").unwrap(),
             [(
                 "memberOf".to_owned(),
                 groups
