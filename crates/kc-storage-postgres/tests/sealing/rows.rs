@@ -4,7 +4,7 @@ use kc_model::TenantId;
 use sea_query::{Alias as Name, Expr, ExprTrait, Func, Iden, Query};
 use sqlx::PgConnection;
 
-use super::seed::{DATA_KEYS, SEALED};
+use super::secrets::{DATA_KEYS, SEALED};
 use crate::row_level_security::{bind_tenant, scalars, tenant_tables};
 
 #[derive(Iden)]

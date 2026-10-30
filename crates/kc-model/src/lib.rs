@@ -149,4 +149,7 @@ pub type Timestamp = chrono::DateTime<chrono::Utc>;
 
 pub type StringMap = BTreeMap<String, String>;
 
+/// Secrets by name.
+pub type SecretMap = BTreeMap<String, Secret>;
+
 pub type Attributes = BTreeMap<String, Vec<String>>;

@@ -3,7 +3,7 @@ use kc_model::{
     Assurance, AuthenticationLevel, AuthenticationMethod, AuthenticationSession,
     AuthenticationSessionId, AuthnContextComparison, AuthorizationRequest, ClientId, FlowStepId,
     NameIdFormat, RequestedAcr, RequestedAuthnContext, RequestedLevel, SamlAuthnRequest,
-    SamlBinding, SecretHash, StepStatus, UserId,
+    SamlBinding, Secret, SecretHash, StepStatus, UserId,
 };
 use url::Url;
 
@@ -14,6 +14,7 @@ const REDIRECT_URI: &str = "https://app.example/callback";
 const BROWSER_BINDING: &str = "$test$browser";
 const NOTE: &str = "tenant";
 const NOTE_VALUE: &str = "acme";
+const SECRET_NOTE_VALUE: &str = "seed";
 
 fn session(f: &Fixture, client: ClientId, ttl_minutes: i64) -> AuthenticationSession {
     AuthenticationSession::new(
@@ -39,10 +40,13 @@ pub async fn authentication_sessions(store: &dyn Store) {
     let alice = tx.users().create(f.user("alice")).await.unwrap();
 
     let created = sessions
-        .create(AuthenticationSession {
-            user_session_notes: [(NOTE.to_owned(), NOTE_VALUE.to_owned())].into(),
-            ..session(&f, client.id, 30)
-        })
+        .create(
+            AuthenticationSession {
+                user_session_notes: [(NOTE.to_owned(), NOTE_VALUE.to_owned())].into(),
+                ..session(&f, client.id, 30)
+            }
+            .with_secret_note(NOTE, Secret::new(SECRET_NOTE_VALUE)),
+        )
         .await
         .unwrap();
     assert_eq!(created.version, 0);

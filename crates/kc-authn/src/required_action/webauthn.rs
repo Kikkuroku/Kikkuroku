@@ -5,7 +5,8 @@ use kc_crypto::webauthn::{
     Ceremony, CreationOptions, CredentialDescriptor, UserEntity, WebAuthnErrorKind, user_handle,
 };
 use kc_model::{
-    Credential, CredentialData, CredentialId, CredentialKind, EventKind, User, WebAuthnCredential,
+    Credential, CredentialData, CredentialId, CredentialKind, EventKind, SecretMap, User,
+    WebAuthnCredential,
 };
 
 use super::{ActionContext, ActionEvent, ActionOutcome, CredentialAction, RequiredActionProvider};
@@ -76,6 +77,7 @@ impl RegisterWebAuthn {
         Ok(ActionOutcome::Challenge {
             page,
             notes,
+            secret_notes: SecretMap::new(),
             notifications: Vec::new(),
             events: Vec::new(),
         })

@@ -348,9 +348,9 @@ fn message(settings: &SmtpSettings, email: &OutgoingEmail) -> Email {
         settings,
         Mailbox::new(email.to.clone()),
         Content {
-            subject: HeaderText::new(&email.subject),
-            text: email.text.clone(),
-            html: email.html.clone(),
+            subject: HeaderText::new(email.subject.expose()),
+            text: email.text.expose().to_owned(),
+            html: email.html.expose().to_owned(),
         },
     )
 }

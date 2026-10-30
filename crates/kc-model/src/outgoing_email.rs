@@ -4,18 +4,20 @@ use crate::Timestamp;
 use crate::context::{RealmContext, impl_realm_scoped};
 use crate::ids::{OutgoingEmailId, RealmId, TenantId};
 use crate::names::Email;
+use crate::secret::Secret;
 
 /// An e-mail waiting in the outbox: rendered when it was asked for, in the transaction of the
-/// work that asked, and sent by a job through the realm's mail settings as they are then.
+/// work that asked, and sent by a job through the realm's mail settings as they are then. Its
+/// subject and bodies are secrets: they carry action links and codes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutgoingEmail {
     pub id: OutgoingEmailId,
     pub tenant_id: TenantId,
     pub realm_id: RealmId,
     pub to: Email,
-    pub subject: String,
-    pub text: String,
-    pub html: String,
+    pub subject: Secret,
+    pub text: Secret,
+    pub html: Secret,
     /// Attempts started so far.
     pub attempts: u32,
     /// When the next attempt may start.
@@ -43,9 +45,9 @@ impl OutgoingEmail {
             tenant_id: realm.tenant_id(),
             realm_id: realm.realm_id(),
             to,
-            subject: subject.into(),
-            text: text.into(),
-            html: html.into(),
+            subject: Secret::new(subject),
+            text: Secret::new(text),
+            html: Secret::new(html),
             attempts: 0,
             next_attempt_at: created_at,
             last_error: None,

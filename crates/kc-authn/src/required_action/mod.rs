@@ -22,7 +22,7 @@ use kc_federation::Locked;
 use kc_model::vocabulary::{action_status, required_action};
 use kc_model::{
     ActionStatus, Alias, AuthenticationSession, Credential, CredentialKind, EventKind, ProviderId,
-    RequestedAction, RequiredAction, StringMap, User, UserId,
+    RequestedAction, RequiredAction, SecretMap, StringMap, User, UserId,
 };
 
 pub use self::delete_account::DeleteAccount;
@@ -142,12 +142,13 @@ pub enum ActionOutcome {
     CompletedWith(ActionEvent),
     /// Does not apply to this login; stays pending for later ones.
     Skipped,
-    /// Show the page; `notes` are kept on the authentication session until the answer, the
-    /// `notifications` are sent and the `events` recorded once the request's transaction
-    /// committed.
+    /// Show the page; `notes` and `secret_notes` are kept on the authentication session until
+    /// the answer, the `notifications` are sent and the `events` recorded once the request's
+    /// transaction committed.
     Challenge {
         page: Page,
         notes: StringMap,
+        secret_notes: SecretMap,
         notifications: Vec<Notification>,
         events: Vec<ActionEvent>,
     },
@@ -168,6 +169,7 @@ impl ActionOutcome {
         Self::Challenge {
             page,
             notes: StringMap::new(),
+            secret_notes: SecretMap::new(),
             notifications: Vec::new(),
             events: Vec::new(),
         }
@@ -557,13 +559,14 @@ impl RequiredActions {
                 ActionOutcome::Challenge {
                     page,
                     notes,
+                    secret_notes,
                     notifications,
                     events,
                 } => Ok(events
                     .into_iter()
                     .fold(progress, Progress::recording)
                     .ended(ActionsResult::Challenge {
-                        session: showing(session, &action.alias, notes),
+                        session: showing(session, &action.alias, notes, secret_notes),
                         page,
                         notifications,
                     })),
@@ -571,7 +574,7 @@ impl RequiredActions {
                     Ok(progress.ended(ActionsResult::Failed { session, failure }))
                 }
                 ActionOutcome::Redirect(redirect) => Ok(progress.ended(ActionsResult::Redirect {
-                    session: showing(session, &action.alias, StringMap::new()),
+                    session: showing(session, &action.alias, StringMap::new(), SecretMap::new()),
                     redirect,
                 })),
                 ActionOutcome::Ended { message, event } => {
@@ -680,6 +683,7 @@ fn showing(
     session: AuthenticationSession,
     alias: &Alias,
     notes: StringMap,
+    secret_notes: SecretMap,
 ) -> AuthenticationSession {
     AuthenticationSession {
         notes: session
@@ -687,6 +691,11 @@ fn showing(
             .into_iter()
             .chain(notes)
             .chain([(note::REQUIRED_ACTION.to_owned(), alias.to_string())])
+            .collect(),
+        secret_notes: session
+            .secret_notes
+            .into_iter()
+            .chain(secret_notes)
             .collect(),
         ..session
     }

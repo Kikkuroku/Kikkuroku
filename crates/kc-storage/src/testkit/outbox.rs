@@ -2,7 +2,7 @@ use chrono::Duration;
 use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, Email, Event, EventId, EventKind,
     LoginEvent, OutgoingEmail, OutgoingEmailId, OutgoingEvent, OutgoingEventId, ProviderId, Realm,
-    RealmContext, RealmId, Timestamp,
+    RealmContext, RealmId, Secret, Timestamp,
 };
 
 use super::{Fixture, assert_kind, at, parse};
@@ -72,14 +72,18 @@ pub async fn outgoing_emails(store: &dyn Store) {
 
     let claimed = outbox
         .update(OutgoingEmail {
-            subject: OTHER_SUBJECT.to_owned(),
+            subject: Secret::new(OTHER_SUBJECT),
             ..first.clone().attempting(at() + Duration::minutes(30))
         })
         .await
         .unwrap();
     assert_eq!(claimed.version, first.version + 1);
     assert_eq!(claimed.attempts, 1);
-    assert_eq!(claimed.subject, SUBJECT, "the message stays as enqueued");
+    assert_eq!(
+        claimed.subject.expose(),
+        SUBJECT,
+        "the message stays as enqueued"
+    );
     assert_kind(
         outbox.update(first.clone().attempting(now)).await,
         ErrorKind::StaleVersion,

@@ -1,52 +1,24 @@
-//! A tenant holding every kind of secret, and its secrets read back.
+//! A tenant holding every kind of secret.
 
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
 use kc_model::realm::{OtpAlgorithm, OtpDigits, SmtpAuth, SmtpEncryption, SmtpSettings};
 use kc_model::{
+    AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientId,
     Component, ComponentId, Credential, CredentialData, CredentialId, FederatedIdentity,
     IdentityProvider, IdentityProviderId, KeyAlgorithm, KeyMaterial, LdapAttribute, LdapBind,
     LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers,
-    OidcProviderConfig, OtpCredential, OtpMode, ProviderClientAuthentication, Realm, RealmContext,
-    RealmId, RealmKey, RealmKeyId, Secret, Tenant, TenantId, Timestamp, User, UserId,
+    OidcProviderConfig, OtpCredential, OtpMode, OutgoingEmail, OutgoingEmailId,
+    ProviderClientAuthentication, Realm, RealmContext, RealmId, RealmKey, RealmKeyId, Secret,
+    SecretHash, Tenant, TenantId, User, UserId,
 };
-use kc_storage::{StorageError, Store};
+use kc_storage::{Store, TenantTransaction};
 
-pub(super) const SMTP_PASSWORD: &str = "smtp-Pa55-7qX9";
-pub(super) const IDENTIFIER_SECRET: &str = "ident-S3cret-4Lb2";
-pub(super) const PROVIDER_SECRET: &str = "idp-S3cret-9Hk1";
-pub(super) const BIND_PASSWORD: &str = "ldap-Bind-2Wm8";
-pub(super) const OTP_SEED: &str = "OTPSEEDJBSWY3DPE";
-pub(super) const KEY_MATERIAL: &str = "hmac-K3y-8Jd5";
-pub(super) const BROKER_TOKEN: &str = "broker-T0ken-3Zq6";
-pub(super) const SECRETS: [&str; 7] = [
-    SMTP_PASSWORD,
-    IDENTIFIER_SECRET,
-    PROVIDER_SECRET,
-    BIND_PASSWORD,
-    OTP_SEED,
-    KEY_MATERIAL,
-    BROKER_TOKEN,
-];
-pub(super) const SEALED: &str = "$kc-sealed$";
-pub(super) const PROVIDER: &str = "corp";
-pub(super) const REALMS: &str = "realms";
-pub(super) const NAME: &str = "name";
-pub(super) const SETTINGS: &str = "settings";
-pub(super) const FEDERATED_IDENTITIES: &str = "federated_identities";
-pub(super) const TOKEN: &str = "token";
-pub(super) const DATA_KEYS: &str = "data_keys";
-
-pub(super) fn at() -> Timestamp {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
-        .single()
-        .expect("valid timestamp")
-}
-
-pub(super) fn parse<T: std::str::FromStr<Err: std::fmt::Debug>>(raw: &str) -> T {
-    raw.parse().expect("valid test value")
-}
+use super::secrets::{
+    BIND_PASSWORD, BROKER_TOKEN, BROWSER_BINDING, IDENTIFIER_SECRET, KEY_MATERIAL, LOGIN_DAYS,
+    MAIL_HTML, MAIL_SUBJECT, MAIL_TEXT, OTP_SEED, PROVIDER, PROVIDER_SECRET, SETUP_NOTE,
+    SETUP_SEED, SMTP_PASSWORD, at, parse,
+};
 
 /// What a seeded tenant's secrets are found by.
 pub(super) struct Seeded {
@@ -56,6 +28,8 @@ pub(super) struct Seeded {
     pub(super) component: ComponentId,
     pub(super) credential: CredentialId,
     pub(super) key: RealmKeyId,
+    pub(super) email: OutgoingEmailId,
+    pub(super) login: AuthenticationSessionId,
 }
 
 pub(super) fn smtp() -> SmtpSettings {
@@ -110,7 +84,7 @@ pub(super) fn otp() -> CredentialData {
 
 /// A tenant holding every kind of secret storage keeps: the realm's SMTP password and
 /// identifier secret, an identity provider's client secret, an LDAP bind password, an OTP seed,
-/// realm key material and a brokered token.
+/// realm key material, a brokered token, a queued e-mail and a login's secret note.
 pub(super) async fn seed(store: &dyn Store, name: &str) -> Seeded {
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
@@ -195,6 +169,8 @@ pub(super) async fn seed(store: &dyn Store, name: &str) -> Seeded {
         )
         .await
         .unwrap();
+    let email = queue_mail(tx.as_ref(), realm).await;
+    let login = start_login(tx.as_ref(), realm).await;
     tx.commit().await.unwrap();
     Seeded {
         tenant: tenant.id,
@@ -203,67 +179,49 @@ pub(super) async fn seed(store: &dyn Store, name: &str) -> Seeded {
         component,
         credential,
         key,
+        email,
+        login,
     }
 }
 
-/// The secrets of `seeded` as `store` reads them back.
-pub(super) async fn read_back(
-    store: &dyn Store,
-    seeded: &Seeded,
-) -> Result<Vec<String>, StorageError> {
-    let tx = store.begin(seeded.realm.tenant()).await?;
-    let realm = tx.realms().get(seeded.realm).await?.unwrap();
-    let Some(SmtpAuth::Password { password, .. }) = realm.email.and_then(|email| email.auth) else {
-        panic!("the realm keeps its SMTP password");
-    };
-    let provider = tx
-        .identity_providers()
-        .get_by_alias(seeded.realm, &parse(PROVIDER))
-        .await?
-        .unwrap();
-    let component = tx
-        .components()
-        .get(seeded.realm, seeded.component)
-        .await?
-        .unwrap();
-    let credential = tx
-        .credentials()
-        .get(seeded.realm, seeded.credential)
-        .await?
-        .unwrap();
-    let key = tx.keys().get(seeded.realm, seeded.key).await?.unwrap();
-    let identity = tx
-        .federated_identities()
-        .get(seeded.realm, seeded.user, &parse(PROVIDER))
-        .await?
-        .unwrap();
-    tx.rollback().await?;
-    let LdapBind::Simple {
-        password: bind_password,
-        ..
-    } = &component.config.ldap_federation().unwrap().connection.bind
-    else {
-        panic!("a simple bind");
-    };
-    let CredentialData::Otp(otp) = credential.data else {
-        panic!("an OTP credential");
-    };
-    let KeyMaterial::Symmetric(material) = key.material else {
-        panic!("symmetric material");
-    };
-    Ok(vec![
-        password.expose().to_owned(),
-        realm.identifier_secret.unwrap().expose().to_owned(),
-        provider
-            .config
-            .client_authentication()
-            .and_then(ProviderClientAuthentication::secret)
-            .unwrap()
-            .expose()
-            .to_owned(),
-        bind_password.expose().to_owned(),
-        otp.secret.expose().to_owned(),
-        material.expose().to_owned(),
-        identity.token.unwrap().expose().to_owned(),
-    ])
+async fn queue_mail(tx: &dyn TenantTransaction, realm: RealmContext) -> OutgoingEmailId {
+    tx.outgoing_emails()
+        .enqueue(OutgoingEmail::new(
+            OutgoingEmailId::generate(),
+            realm,
+            parse("jane@example.com"),
+            MAIL_SUBJECT,
+            MAIL_TEXT,
+            MAIL_HTML,
+            at(),
+        ))
+        .await
+        .unwrap()
+        .id
+}
+
+/// A login setting up a code generator, its seed kept as a secret note.
+async fn start_login(tx: &dyn TenantTransaction, realm: RealmContext) -> AuthenticationSessionId {
+    let client = tx
+        .clients()
+        .create(Client::new(ClientId::generate(), realm, parse("web-app")))
+        .await
+        .unwrap()
+        .id;
+    tx.authentication_sessions()
+        .create(
+            AuthenticationSession::new(
+                AuthenticationSessionId::generate(),
+                realm,
+                SecretHash::from_phc(BROWSER_BINDING).unwrap(),
+                client,
+                AuthorizationRequest::openid_connect(parse("https://app.example/callback")),
+                at(),
+                at() + chrono::Duration::days(LOGIN_DAYS),
+            )
+            .with_secret_note(SETUP_NOTE, Secret::new(SETUP_SEED)),
+        )
+        .await
+        .unwrap()
+        .id
 }

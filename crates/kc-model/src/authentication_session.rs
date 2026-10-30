@@ -14,9 +14,9 @@ use crate::ids::{AuthenticationSessionId, ClientId, FlowStepId, RealmId, TenantI
 use crate::names::{Alias, ClientIdentifier, Locale, ResourceIndicator};
 use crate::realm::SignatureAlgorithm;
 use crate::saml_request::SamlAuthnRequest;
-use crate::secret::SecretHash;
+use crate::secret::{Secret, SecretHash};
 use crate::vocabulary::{action_status, separator};
-use crate::{StringMap, Timestamp, ValidationError, serde_util};
+use crate::{SecretMap, StringMap, Timestamp, ValidationError, serde_util};
 
 /// A login in progress: one client's request in one browser, until it yields the client's
 /// answer or expires. Storage treats it as missing once `expires_at` passed.
@@ -40,6 +40,9 @@ pub struct AuthenticationSession {
     /// Required actions the user still has to complete in this session.
     pub required_actions: BTreeSet<Alias>,
     pub notes: StringMap,
+    /// Notes holding secrets, such as a code generator's seed before it is registered.
+    #[serde(default)]
+    pub secret_notes: SecretMap,
     /// Notes the user session the login ends in takes.
     #[serde(default)]
     pub user_session_notes: StringMap,
@@ -73,6 +76,7 @@ impl AuthenticationSession {
             user_id: None,
             required_actions: BTreeSet::new(),
             notes: StringMap::new(),
+            secret_notes: SecretMap::new(),
             user_session_notes: StringMap::new(),
             created_at,
             expires_at,
@@ -84,6 +88,32 @@ impl AuthenticationSession {
     pub fn with_requested_level(self, requested_level: Option<RequestedLevel>) -> Self {
         Self {
             requested_level,
+            ..self
+        }
+    }
+
+    /// The session keeping `secret` as its secret note `key`.
+    #[must_use]
+    pub fn with_secret_note(self, key: impl Into<String>, secret: Secret) -> Self {
+        Self {
+            secret_notes: self
+                .secret_notes
+                .into_iter()
+                .chain([(key.into(), secret)])
+                .collect(),
+            ..self
+        }
+    }
+
+    /// The session without its secret note `key`.
+    #[must_use]
+    pub fn without_secret_note(self, key: &str) -> Self {
+        Self {
+            secret_notes: self
+                .secret_notes
+                .into_iter()
+                .filter(|(existing, _)| existing != key)
+                .collect(),
             ..self
         }
     }

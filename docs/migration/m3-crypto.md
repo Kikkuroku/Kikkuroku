@@ -179,7 +179,7 @@ writes, transparently to the core and the other backends:
 
 | Aspect | keycloak-rs |
 |--------|-------------|
-| Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens |
+| Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens, the subject and bodies of queued e-mails (action links, codes), and the secret notes of logins |
 | Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |
 | Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
 | Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port; the server reads them from files |
@@ -227,5 +227,8 @@ characters other than space, unique among the configured keys. New data keys are
 
 Not done yet: rewrapping data keys with the current key encryption key and sealing values still
 stored as they are (a re-encryption job), new data key versions, key encryption keys in a cloud
-KMS. Not sealed yet: settings of custom components (string maps of extensions), queued
-e-mails in the outbox and authentication session notes.
+KMS. Not sealed yet: settings of custom components (string maps of extensions).
+
+Logins keep secrets apart from their other notes (`AuthenticationSession::secret_notes`): the
+seed of a code generator being set up (Keycloak's `totpSecret` note) and the nonce and PKCE
+verifier of a login sent to an identity provider. Their other notes hold no secrets.

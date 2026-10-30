@@ -5,7 +5,7 @@ use chrono::{DateTime, TimeDelta};
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{AttributeChanges, ProfileContext, ProfileTarget, UserProfile};
 use kc_model::vocabulary::attribute;
-use kc_model::{Email, EventKind, Realm, StringMap, Timestamp, User};
+use kc_model::{Email, EventKind, Realm, SecretMap, StringMap, Timestamp, User};
 use kc_storage::TenantTransaction;
 
 use super::verify_email::RESEND_COOLDOWN;
@@ -204,6 +204,7 @@ fn send(ctx: &ActionContext<'_>, address: Email, now: Timestamp) -> ActionOutcom
                 now.timestamp().to_string(),
             ),
         ]),
+        secret_notes: SecretMap::new(),
         notifications: vec![Notification::UpdateEmail {
             user: ctx.user.id,
             previous: ctx.user.email.as_ref().map(|email| email.address.clone()),

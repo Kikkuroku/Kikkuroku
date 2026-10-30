@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use kc_model::{
     Alias, Assurance, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
-    EntityKind, FlowProgress, RealmContext, RequestedLevel, StringMap, Timestamp,
+    EntityKind, FlowProgress, RealmContext, RequestedLevel, SecretMap, StringMap, Timestamp,
 };
 use kc_storage::{AuthenticationSessionRepository, StorageError, StorageResult};
 use sea_query::{Expr, ExprTrait, SelectStatement};
@@ -48,6 +48,8 @@ struct State {
     required_actions: BTreeSet<Alias>,
     notes: StringMap,
     #[serde(default)]
+    secret_notes: SecretMap,
+    #[serde(default)]
     user_session_notes: StringMap,
 }
 
@@ -66,6 +68,7 @@ fn session(row: &PgRow) -> OpResult<AuthenticationSession> {
         user_id: optional_id(row, Table::UserId)?,
         required_actions: state.required_actions,
         notes: state.notes,
+        secret_notes: state.secret_notes,
         user_session_notes: state.user_session_notes,
         created_at: value(row, Table::CreatedAt)?,
         expires_at: value(row, Table::ExpiresAt)?,
@@ -87,6 +90,7 @@ fn fields(session: &AuthenticationSession) -> OpResult<Fields<Table>> {
                 assurance: session.assurance.clone(),
                 required_actions: session.required_actions.clone(),
                 notes: session.notes.clone(),
+                secret_notes: session.secret_notes.clone(),
                 user_session_notes: session.user_session_notes.clone(),
             })?),
         ),

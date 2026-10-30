@@ -1,7 +1,9 @@
 //! Secrets at rest: sealed in every row that holds one, opened by the tenant's own data keys
 //! only, and refused when changed or when the key encryption key is missing.
 
+mod read_back;
 mod rows;
+mod secrets;
 mod seed;
 mod tenants;
 
@@ -11,11 +13,13 @@ use kc_storage::{ErrorKind, KeyEncryptionKeys, StorageError, Store};
 use kc_storage_postgres::PgStore;
 use sea_query::{Alias as Name, Query};
 
+use self::read_back::read_back;
 use self::rows::{rows_of, sealed_values};
-use self::seed::{
-    BROKER_TOKEN, FEDERATED_IDENTITIES, NAME, PROVIDER, REALMS, SEALED, SECRETS, SETTINGS,
-    SMTP_PASSWORD, TOKEN, parse, read_back, seed,
+use self::secrets::{
+    BROKER_TOKEN, FEDERATED_IDENTITIES, NAME, PROVIDER, QUEUED_MESSAGE, REALMS, SEALED, SECRETS,
+    SETTINGS, SMTP_PASSWORD, TOKEN, at, parse,
 };
+use self::seed::seed;
 use crate::row_level_security::{bind_tenant, scalars};
 use crate::support::{TestKey, TestStore, fresh_store};
 
@@ -100,6 +104,13 @@ async fn secrets_are_sealed_anew_when_their_rows_are_written_again() {
         .unwrap()
         .unwrap();
     tx.federated_identities().update(identity).await.unwrap();
+    let login = tx
+        .authentication_sessions()
+        .get(seeded.realm, seeded.login, at())
+        .await
+        .unwrap()
+        .unwrap();
+    tx.authentication_sessions().update(login).await.unwrap();
     tx.commit().await.unwrap();
 
     let mut conn = base.pool().begin().await.unwrap();
@@ -111,8 +122,8 @@ async fn secrets_are_sealed_anew_when_their_rows_are_written_again() {
             .iter()
             .filter(|sealed| before.contains(sealed))
             .count(),
-        1,
-        "all but the key material, which an update compares and keeps, sealed anew"
+        1 + QUEUED_MESSAGE,
+        "all but the key material and the queued message, which updates keep, sealed anew"
     );
     assert!(
         SECRETS
