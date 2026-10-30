@@ -9,7 +9,7 @@ use kc_federation::{
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret,
+    Component, ComponentId, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapVendor, Secret,
     Timestamp, User, Username,
 };
 use moka::sync::Cache;
@@ -265,6 +265,12 @@ impl UserFederation for LdapUserFederation {
             users.dn.as_str(),
         ]
         .concat();
+        let dn = LdapDn::parse(&dn).map_err(|_| {
+            FederationError::new(
+                FederationErrorKind::Misconfigured,
+                format!("the new entry's name {dn} is no distinguished name"),
+            )
+        })?;
         directory.add(&dn, &attributes).await.map_err(failed)?;
         let username = Filter::equals(users.username_attribute.as_str(), user.username.as_str());
         let entry = only_entry(directory.as_ref(), federation, &mappers, username)
@@ -337,7 +343,7 @@ fn new_entry(
     user: &User,
 ) -> Vec<(String, Vec<Vec<u8>>)> {
     let users = &federation.users;
-    let blank = Entry::new("", [], []);
+    let blank = Entry::new(users.dn.clone(), [], []);
     let written = mappers
         .iter()
         .flat_map(|mapper| mapper.written(&blank, user))
