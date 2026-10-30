@@ -33,7 +33,7 @@ use crate::sql::{Run, col, has_rows};
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::setting;
 
-pub use crate::invalidation::PgInvalidationBus;
+pub use crate::invalidation::{Liveness, PgInvalidationBus};
 pub use crate::pool::PoolSettings;
 
 /// `set_config(name, value, true)`: a setting that ends with the transaction.

@@ -26,12 +26,17 @@ pub(crate) const MAX_CONNECTIONS: u32 = 5;
 
 pub(crate) struct TestStore {
     store: PgStore,
-    _container: Option<ContainerAsync<Postgres>>,
+    container: Option<ContainerAsync<Postgres>>,
 }
 
 impl TestStore {
     pub(crate) fn pool(&self) -> &PgPool {
         self.store.pool()
+    }
+
+    /// The container serving the database; none on a shared server (`KC_TEST_DATABASE_URL`).
+    pub(crate) fn container(&self) -> Option<&ContainerAsync<Postgres>> {
+        self.container.as_ref()
     }
 
     pub(crate) fn pool_stats(&self) -> PoolStats {
@@ -182,8 +187,5 @@ pub(crate) async fn fresh_store() -> TestStore {
         .expect("connect as kc_app");
     let store = PgStore::new(pool);
     store.migrate().await.expect("migrate");
-    TestStore {
-        store,
-        _container: container,
-    }
+    TestStore { store, container }
 }

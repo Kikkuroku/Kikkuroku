@@ -37,7 +37,8 @@ pub enum ErrorKind {
     /// value was changed.
     Encryption,
     /// The storage cannot do the work now: it is unreachable, restarting, failing over or
-    /// overloaded. The unit of work did not take effect; retrying it later may succeed.
+    /// overloaded; retrying it later may succeed. A unit of work that failed so before its
+    /// commit did not take effect; when the commit itself failed so, it may have.
     Unavailable,
     Backend,
 }
