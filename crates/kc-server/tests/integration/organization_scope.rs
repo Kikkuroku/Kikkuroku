@@ -143,8 +143,10 @@ fn clients(realm: &Realm) -> [Client; 3] {
         [TokenTarget::AccessToken],
     );
     [
-        client("spa"),
-        client("portal").with_mapper("orgs".parse().unwrap(), detailed.clone()),
+        client("spa").with_full_scope(),
+        client("portal")
+            .with_full_scope()
+            .with_mapper("orgs".parse().unwrap(), detailed.clone()),
         Client {
             full_scope_allowed: false,
             ..client("narrow").with_mapper("orgs".parse().unwrap(), detailed)

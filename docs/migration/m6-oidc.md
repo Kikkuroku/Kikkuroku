@@ -9,6 +9,7 @@
 | `jsonType.label` | `ClaimType` (`String`, `Long`, `Int`, `Boolean`, `Json`); values that do not convert are left out |
 | `TokenManager.getRequestedClientScopes` | `GrantedScopes::grant` (defaults + requested optional scopes; unknown scopes are `invalid_scope`) |
 | `TokenManager.getAccess` | `granted_roles` (full scope, or the intersection with the expanded scope mappings) |
+| `fullScopeAllowed`, `true` for new clients | `Client::full_scope_allowed`, `false` for new clients (`Client::new`, the admin API and realm documents when they leave it out): a client's tokens carry the roles of its role scope until it is given full scope (`with_full_scope`, `fullScopeAllowed: true`). `admin-cli` and the bootstrap admin client keep full scope, so administrators' tokens carry their admin roles; clients created through the Keycloak compatibility API get Keycloak's `true` when the representation leaves it out |
 | `ProtocolMapper` SPI | `ClaimMapper` / `RoleMapper` traits implemented by every built-in mapping; `CustomMapper` + `MapperRegistry` for extensions. A token's subject loads groups, organizations and the groups and roles in them only when a mapper declares it reads them (`needs`, also for custom mappers); Keycloak mappers read the models lazily |
 | `OAuth2GrantType` SPI | `Grant` trait; `TokenEndpoint` is a registry of grants |
 | `ClientAuthenticator` SPI | `CredentialCheck` trait, implemented for public clients, `ClientSecret` and `JwksSource` |

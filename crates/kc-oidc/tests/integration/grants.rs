@@ -271,6 +271,7 @@ pub(super) fn reason<T: std::fmt::Debug>(result: OAuthResult<T>) -> Reason {
 pub(super) async fn backend(f: &Fixture, now: Timestamp) -> (Client, User) {
     let client = f
         .client("backend", [GrantType::ClientCredentials])
+        .with_full_scope()
         .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
             StoredSecret {
                 hash: hash_secret(SECRET),

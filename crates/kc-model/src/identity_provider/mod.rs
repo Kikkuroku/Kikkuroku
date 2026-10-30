@@ -215,6 +215,14 @@ mod tests {
     }
 
     #[test]
+    fn new_providers_trust_no_e_mail_and_keep_no_tokens() {
+        let provider = provider(LoginVisibility::Shown);
+        assert!(!provider.trust_email);
+        assert!(!provider.store_token);
+        assert_eq!(provider.assertion_trust(), None);
+    }
+
+    #[test]
     fn link_only_providers_do_not_sign_users_in() {
         assert!(provider(LoginVisibility::Hidden).allows_login());
         assert!(!provider(LoginVisibility::LinkOnly).allows_login());

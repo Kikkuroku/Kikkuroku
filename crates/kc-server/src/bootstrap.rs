@@ -139,6 +139,7 @@ async fn create_admin_client(
                     built_in_scope(realm.id, scope::ADMIN_API),
                     ScopeBinding::Default,
                 )
+                .with_full_scope()
                 .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
                     StoredSecret {
                         hash: hash_secret(secret.expose()),

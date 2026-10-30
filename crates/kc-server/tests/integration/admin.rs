@@ -95,6 +95,7 @@ impl Server {
                         grant_types: BTreeSet::from([GrantType::ClientCredentials]),
                         ..OidcSettings::default()
                     })
+                    .with_full_scope()
                     .with_scope(
                         built_in_scope(self.master.id, scope::ADMIN_API),
                         ScopeBinding::Default,

@@ -65,7 +65,8 @@ pub struct Client {
 }
 
 impl Client {
-    /// An enabled, public OpenID Connect client using the authorization code flow.
+    /// An enabled, public OpenID Connect client using the authorization code flow, without full
+    /// scope.
     #[must_use]
     pub fn new(id: ClientId, realm: RealmContext, client_id: ClientIdentifier) -> Self {
         Self {
@@ -81,13 +82,22 @@ impl Client {
             root_url: None,
             home_url: None,
             consent_required: false,
-            full_scope_allowed: true,
+            full_scope_allowed: false,
             client_scopes: BTreeMap::new(),
             scope_mappings: BTreeSet::new(),
             protocol_mappers: ProtocolMappers::new(),
             browser_flow: None,
             revoked_before: None,
             registration: None,
+        }
+    }
+
+    /// The client with full scope: every role of the user reaches its tokens.
+    #[must_use]
+    pub fn with_full_scope(self) -> Self {
+        Self {
+            full_scope_allowed: true,
+            ..self
         }
     }
 
@@ -242,6 +252,27 @@ mod tests {
             realm,
             ClientIdentifier::parse("web").unwrap(),
         )
+    }
+
+    #[test]
+    fn new_clients_are_locked_down() {
+        let client = client();
+        assert!(!client.full_scope_allowed);
+        assert!(client.with_full_scope().full_scope_allowed);
+        let oidc = OidcSettings::default();
+        assert_eq!(
+            oidc.grant_types,
+            BTreeSet::from([GrantType::AuthorizationCode, GrantType::RefreshToken]),
+            "no exchange, assertion, service account, device or backchannel grants"
+        );
+        assert_eq!(oidc.impersonation, ImpersonationExchange::Disabled);
+        assert_eq!(
+            oidc.exchanged_refresh_tokens,
+            ExchangedRefreshTokens::Disabled
+        );
+        assert!(oidc.require_pkce);
+        assert!(oidc.assertion_providers.is_empty());
+        assert!(oidc.stored_token_providers.is_empty());
     }
 
     #[test]

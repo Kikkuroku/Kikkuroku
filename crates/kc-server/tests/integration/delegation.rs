@@ -152,7 +152,7 @@ async fn server() -> (Router, Delegates) {
     )
 }
 
-/// A confidential client with [`SECRET`], the realm's default scopes and `grants`.
+/// A confidential client with [`SECRET`], full scope, the realm's default scopes and `grants`.
 fn client<const N: usize>(realm: &Realm, client_id: &str, grants: [GrantType; N]) -> Client {
     realm.defaults.client_scopes.iter().fold(
         Client::new(
@@ -165,6 +165,7 @@ fn client<const N: usize>(realm: &Realm, client_id: &str, grants: [GrantType; N]
             redirect_uris: BTreeSet::from([Url::parse(REDIRECT_URI).unwrap()]),
             ..OidcSettings::default()
         })
+        .with_full_scope()
         .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
             StoredSecret {
                 hash: hash_secret(SECRET),

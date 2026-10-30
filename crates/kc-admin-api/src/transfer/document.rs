@@ -207,7 +207,7 @@ pub struct ClientDocument {
     pub home_url: Option<Url>,
     #[serde(default)]
     pub consent_required: bool,
-    #[serde(default = "yes")]
+    #[serde(default)]
     pub full_scope_allowed: bool,
     /// Client scopes by name. Unset: the realm's default scopes.
     #[serde(default, skip_serializing_if = "Option::is_none")]

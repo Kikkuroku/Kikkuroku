@@ -54,8 +54,8 @@ pub struct ClientRepresentation {
     pub home_url: Option<Url>,
     #[serde(default)]
     pub consent_required: bool,
-    /// `false`: only roles in the scope mappings reach tokens.
-    #[serde(default = "yes")]
+    /// `false` (the default): only roles in the scope mappings reach tokens.
+    #[serde(default)]
     pub full_scope_allowed: bool,
     /// Client scopes by id. Unset: the realm's default scopes for a new client, unchanged for an
     /// existing one.

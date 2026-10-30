@@ -44,6 +44,7 @@ fn automation_client(ctx: RealmContext) -> Client {
             grant_types: BTreeSet::from([GrantType::ClientCredentials]),
             ..OidcSettings::default()
         })
+        .with_full_scope()
         .with_scope(
             built_in_scope(ctx.realm_id(), scope::ADMIN_API),
             ScopeBinding::Default,

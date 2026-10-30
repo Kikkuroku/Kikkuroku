@@ -231,6 +231,7 @@ impl Harness {
                     grant_types: BTreeSet::from([GrantType::ClientCredentials]),
                     ..OidcSettings::default()
                 })
+                .with_full_scope()
                 .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
                     StoredSecret {
                         hash: hash_secret("secret"),
