@@ -59,13 +59,21 @@ pub enum OAuthErrorKind {
     /// The binding message is too long or holds characters outside the allowed set (CIBA
     /// section 13).
     InvalidBindingMessage,
+    /// The user's account is not linked to the identity provider whose tokens are asked for.
+    NotLinked,
+    /// The identity provider's tokens of the user are not kept, or expired and were not
+    /// refreshed.
+    ProviderTokenExpired,
 }
 
 impl OAuthErrorKind {
-    /// Whether the error answers a poll that goes on as usual, so the request's writes (such as
-    /// the poll time) are kept.
+    /// Whether the request's writes are kept with the error: a poll that goes on as usual keeps
+    /// the poll time, expired provider tokens stay cleared.
     pub const fn keeps_writes(self) -> bool {
-        matches!(self, Self::AuthorizationPending | Self::SlowDown)
+        matches!(
+            self,
+            Self::AuthorizationPending | Self::SlowDown | Self::ProviderTokenExpired
+        )
     }
 
     /// The `error` value of the response.
@@ -100,6 +108,8 @@ impl OAuthErrorKind {
             Self::InvalidRequestObject => "invalid_request_object",
             Self::UnknownUserId => "unknown_user_id",
             Self::InvalidBindingMessage => "invalid_binding_message",
+            Self::NotLinked => "not_linked",
+            Self::ProviderTokenExpired => "token_expired",
         }
     }
 }

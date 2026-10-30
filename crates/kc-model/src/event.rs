@@ -134,6 +134,8 @@ pub enum EventKind {
     SendIdentityProviderLink,
     FederatedIdentityLink,
     RemoveFederatedIdentity,
+    /// A client retrieved a user's stored tokens of an identity provider.
+    RetrieveProviderToken,
     GrantConsent,
     RevokeGrant,
     UserDisabledByTemporaryLockout,

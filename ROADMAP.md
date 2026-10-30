@@ -546,8 +546,6 @@ Needs: M7; M12 for credential management.
 Goal: users sign in through external OpenID Providers and OAuth 2.0 social providers, with
 first broker login, account linking and IdP mappers. SAML IdPs follow in M19.
 Needs: M7, M8, M11 (e-mail verification for linking), M12 (linked accounts).
-In progress: connectors, presets, IdP mappers, the first and post broker login flows, brokered
-logout and linking from applications are in; stored tokens and the remaining tests follow.
 
 **Model / storage**
 - [x] Typed IdP configuration replacing the config map (M1 deferred): OIDC kind, client
@@ -556,7 +554,7 @@ logout and linking from applications are in; stored tokens and the remaining tes
 - [x] Typed IdP mappers replacing their config map: hardcoded role/attribute,
       claim → attribute/role; sync modes
 - [x] … hardcoded group/session note, claim → group (+ JSON matching), username template
-- [ ] Stored brokered tokens (optional per IdP), encrypted at rest (needs the M3 encryption item)
+- [x] Stored brokered tokens (optional per IdP), encrypted at rest (needs the M3 encryption item)
 
 **Core** (`kc-broker`)
 - [x] `IdentityProviderConnector` trait + registry: start login, callback, identity (logout:
@@ -580,7 +578,8 @@ logout and linking from applications are in; stored tokens and the remaining tes
 - [x] `…/broker/{alias}/login` (login page buttons)
 - [x] Brokered logout: RP-initiated logout at the IdP; upstream back-channel logout ends linked
       sessions (`BrokerSession`)
-- [ ] Token retrieval endpoint for stored brokered tokens (role-gated)
+- [x] Token retrieval endpoint for stored brokered tokens (per-client allow-list, as
+      Keycloak's Identity Brokering API V2)
 - [x] Admin: IdPs, mappers, federated identities; account: linked accounts; export/import
 - [x] Login page: IdP buttons by `LoginVisibility`
 

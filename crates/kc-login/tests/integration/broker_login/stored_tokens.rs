@@ -18,7 +18,7 @@ const ACCESS_TOKEN_PREFIX: &str = "at.";
 
 impl Fixture {
     /// The fixture whose provider stores tokens when `store` says so.
-    async fn storing_tokens(self, store: bool) -> Self {
+    pub(super) async fn storing_tokens(self, store: bool) -> Self {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let provider = tx
             .identity_providers()
@@ -38,7 +38,7 @@ impl Fixture {
     }
 
     /// The tokens the link of `subject` keeps.
-    async fn stored_tokens(&self, subject: &str) -> Option<ProviderTokens> {
+    pub(super) async fn stored_tokens(&self, subject: &str) -> Option<ProviderTokens> {
         let tx = self.store.begin(self.tenant.context()).await.unwrap();
         let link = tx
             .federated_identities()
@@ -52,7 +52,7 @@ impl Fixture {
     }
 
     /// Signs `subject` in through the provider; the login ends with a code.
-    async fn signs_in(&self, subject: &str) {
+    pub(super) async fn signs_in(&self, subject: &str) {
         let (jar, answer) = self.at_provider(subject).await;
         let done = self.callback(&jar, &answer).await;
         assert!(

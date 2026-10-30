@@ -10,6 +10,7 @@ mod invitation;
 mod logout;
 mod mail;
 mod membership;
+mod provider_tokens;
 mod question;
 mod restart;
 pub mod saml;

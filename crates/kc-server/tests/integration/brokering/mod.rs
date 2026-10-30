@@ -23,6 +23,8 @@ use tokio::net::TcpListener;
 use tower::ServiceExt;
 use url::Url;
 
+mod stored_tokens;
+
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -234,14 +236,14 @@ fn authorization_for(scope: &str, extra: &[(&str, &str)]) -> String {
 }
 
 /// Follows the answer of the provider `alias` for `subject` back to the server, which must send
-/// the browser on to the client with a code.
+/// the browser on to the client with a code: where it sends the browser.
 async fn returned_from(
     app: &Router,
     idp: &FakeIdp,
     (alias, subject): (&str, &str),
     at_provider: &Url,
     jar: String,
-) {
+) -> Url {
     let back = idp.sign_in(at_provider, subject).await;
     assert_eq!(
         back.path(),
@@ -260,6 +262,7 @@ async fn returned_from(
     assert!(done.as_str().starts_with(REDIRECT_URI));
     assert!(done.query_pairs().any(|(name, _)| name == param::CODE));
     assert!(cookies(&headers).contains("KC_IDENTITY="));
+    done
 }
 
 #[tokio::test]

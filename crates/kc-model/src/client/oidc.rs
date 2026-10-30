@@ -66,6 +66,9 @@ pub struct OidcSettings {
     /// grant (RFC 7523 section 2.1), by alias.
     #[serde(default)]
     pub assertion_providers: BTreeSet<Alias>,
+    /// The identity providers whose stored tokens of a user the client may retrieve, by alias.
+    #[serde(default)]
+    pub stored_token_providers: BTreeSet<Alias>,
 }
 
 /// How the client receives the tokens of backchannel authentication requests (CIBA).
@@ -226,6 +229,7 @@ impl Default for OidcSettings {
             authorization_response_algorithm: None,
             allowed_resources: BTreeSet::new(),
             assertion_providers: BTreeSet::new(),
+            stored_token_providers: BTreeSet::new(),
         }
     }
 }
