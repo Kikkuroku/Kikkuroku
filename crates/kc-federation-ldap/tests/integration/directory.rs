@@ -2,16 +2,22 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use kc_federation_ldap::{Directory, Filter, LdapDirectory, LdapErrorKind, Scope, Search};
-use kc_model::{LdapConnection, LdapDn, LdapTransport, LdapUrl, X509Certificate};
+use kc_model::{LdapConnection, LdapDn, LdapTransport, LdapUrl, Secret, X509Certificate};
 
-use crate::common::{PEOPLE, PERSON_CLASS, USERS, admin, person, server};
+use crate::common::{PEOPLE, PERSON_CLASS, USERS, admin, person, refer_elsewhere, server};
 
 /// A port nothing listens on.
 const CLOSED: &str = "ldap://127.0.0.1:1";
 const PAGE_SIZE: u32 = 2;
 
-fn kind(result: Result<(), kc_federation_ldap::LdapError>) -> Option<LdapErrorKind> {
+fn kind<T>(result: Result<T, kc_federation_ldap::LdapError>) -> Option<LdapErrorKind> {
     result.err().map(|err| err.kind())
+}
+
+/// The distinguished name and password of the person `index`.
+fn credentials(index: usize) -> (LdapDn, Secret) {
+    let (_, dn, password) = person(index);
+    (LdapDn::parse(&dn).unwrap(), Secret::new(password))
 }
 
 #[tokio::test]
@@ -73,12 +79,42 @@ async fn searches_read_every_page_and_passwords_are_checked_by_binding() {
     assert_eq!(named("*").await, 0);
     assert_eq!(named("user1)(uid=*").await, 0);
 
-    let (_, dn, password) = person(1);
+    let (dn, password) = credentials(1);
     assert!(paged.authenticate(&dn, &password).await.unwrap());
-    assert!(!paged.authenticate(&dn, "wrong").await.unwrap());
-    assert!(!paged.authenticate(&dn, "").await.unwrap());
-    let (_, other, _) = person(2);
+    assert!(
+        !paged
+            .authenticate(&dn, &Secret::new("wrong"))
+            .await
+            .unwrap()
+    );
+    assert!(!paged.authenticate(&dn, &Secret::new("")).await.unwrap());
+    let (other, _) = credentials(2);
     assert!(!paged.authenticate(&other, &password).await.unwrap());
+}
+
+#[tokio::test]
+async fn searches_pass_over_references_to_other_servers() {
+    let server = server().await;
+    refer_elsewhere(&server).await;
+    let people = LdapDn::parse(PEOPLE).unwrap();
+    let everyone = Filter::equals("objectClass", PERSON_CLASS);
+    for page_size in [NonZeroU32::new(PAGE_SIZE), None] {
+        let directory = LdapDirectory::new(&LdapConnection {
+            page_size,
+            ..server.connection()
+        })
+        .unwrap();
+        let found = directory
+            .search(&Search {
+                base: &people,
+                scope: Scope::Subtree,
+                filter: &everyone,
+                attributes: &["uid"],
+            })
+            .await
+            .unwrap();
+        assert_eq!(found.len(), USERS, "{page_size:?}");
+    }
 }
 
 #[tokio::test]
@@ -99,14 +135,11 @@ async fn the_realm_binds_as_configured_at_the_first_server_that_answers() {
         Some(LdapErrorKind::Credentials)
     );
     assert_eq!(
-        kind(
-            check(LdapConnection {
-                bind: admin(""),
-                ..server.connection()
-            })
-            .await
-        ),
-        Some(LdapErrorKind::Credentials)
+        kind(LdapDirectory::new(&LdapConnection {
+            bind: admin(""),
+            ..server.connection()
+        })),
+        Some(LdapErrorKind::Configuration)
     );
     let closed = LdapUrl::parse(CLOSED).unwrap();
     assert_eq!(
@@ -149,7 +182,7 @@ async fn tls_connections_trust_the_given_certificates() {
     for connection in [trusting(start_tls.clone()), trusting(ldaps.clone())] {
         let directory = LdapDirectory::new(&connection).unwrap();
         assert_eq!(kind(directory.check().await), None);
-        let (_, dn, password) = person(0);
+        let (dn, password) = credentials(0);
         assert!(directory.authenticate(&dn, &password).await.unwrap());
     }
     for untrusted in [start_tls, ldaps] {
@@ -163,7 +196,7 @@ async fn tls_connections_trust_the_given_certificates() {
         ..server.connection()
     };
     assert_eq!(
-        LdapDirectory::new(&broken).err().map(|err| err.kind()),
+        kind(LdapDirectory::new(&broken)),
         Some(LdapErrorKind::Configuration)
     );
 }

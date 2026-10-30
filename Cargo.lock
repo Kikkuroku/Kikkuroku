@@ -2102,8 +2102,6 @@ dependencies = [
  "ldap3",
  "rcgen",
  "rustls",
- "rustls-pki-types",
- "rustls-webpki",
  "testcontainers-modules",
  "tokio",
  "tracing",
