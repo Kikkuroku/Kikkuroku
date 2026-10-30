@@ -365,6 +365,12 @@ pub enum LdapMappingRepresentation {
     HardcodedRole { role: RoleId },
     /// Every user is a member of `group`.
     HardcodedGroup { group: GroupId },
+    /// The users' entries hold `value` in `ldapAttribute`, written to new entries and to those
+    /// holding none.
+    HardcodedLdapAttribute {
+        ldap_attribute: LdapAttribute,
+        value: String,
+    },
     /// Roles, groups or attribute values translated from the names of the user's groups.
     Membership {
         /// Where the names of the user's groups come from.
@@ -615,6 +621,13 @@ impl From<LdapMapper> for LdapMappingRepresentation {
             }
             LdapMapper::HardcodedRole { role } => Self::HardcodedRole { role },
             LdapMapper::HardcodedGroup { group } => Self::HardcodedGroup { group },
+            LdapMapper::HardcodedLdapAttribute {
+                ldap_attribute,
+                value,
+            } => Self::HardcodedLdapAttribute {
+                ldap_attribute,
+                value,
+            },
             LdapMapper::Membership(membership) => Self::Membership {
                 source: membership.source.into(),
                 rules: membership
@@ -664,6 +677,13 @@ fn built_in(mapping: LdapMappingRepresentation) -> Result<LdapMapper, (ProviderI
         }
         LdapMappingRepresentation::HardcodedRole { role } => LdapMapper::HardcodedRole { role },
         LdapMappingRepresentation::HardcodedGroup { group } => LdapMapper::HardcodedGroup { group },
+        LdapMappingRepresentation::HardcodedLdapAttribute {
+            ldap_attribute,
+            value,
+        } => LdapMapper::HardcodedLdapAttribute {
+            ldap_attribute,
+            value,
+        },
         LdapMappingRepresentation::Membership {
             source,
             rules,

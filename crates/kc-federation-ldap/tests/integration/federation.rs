@@ -4,7 +4,10 @@ use kc_federation::{
     FederatedUser, FederationErrorKind, FederationProvider, FederationResult, GroupRef, Lookup,
     PasswordCheck, RoleRef, UserFederation,
 };
-use kc_federation_ldap::{Entry, EntryMapper, LdapMappers, LdapUserFederation, MapperKind};
+use kc_federation_ldap::{
+    Directory, Entry, EntryMapper, Filter, LdapDirectory, LdapMappers, LdapUserFederation,
+    MapperKind, Scope, Search,
+};
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
     Component, ComponentId, CustomComponent, FederationEditMode, GroupEntries, GroupMember,
@@ -18,6 +21,8 @@ use crate::common::{
 };
 
 const CLOSED: &str = "ldap://127.0.0.1:1";
+/// What the hardcoded LDAP attribute mapper writes to new entries.
+const MANAGED: &str = "managed by the realm";
 /// The provider id of the extension's mapper.
 const SHOUTING: &str = "shouting-name";
 const DISPLAY: &str = "display";
@@ -693,7 +698,17 @@ async fn writable_providers_create_and_delete_entries() {
         },
     )
     .child_of(directory.id);
-    let mappers = mappers(&directory, vec![full_name]);
+    let managed = Component::new(
+        ComponentId::generate(),
+        realm(),
+        "managed",
+        LdapMapper::HardcodedLdapAttribute {
+            ldap_attribute: attribute("description"),
+            value: MANAGED.to_owned(),
+        },
+    )
+    .child_of(directory.id);
+    let mappers = mappers(&directory, vec![full_name, managed]);
     let provider = FederationProvider {
         component: &directory,
         mappers: &mappers,
@@ -715,6 +730,17 @@ async fn writable_providers_create_and_delete_entries() {
     assert_eq!(found.username, newbie.username);
     assert_eq!(found.attributes[attribute::EMAIL], ["newbie@example.org"]);
     assert_eq!(found.attributes[attribute::LAST_NAME], ["Bie"]);
+    let entries = LdapDirectory::new(&settings(&server).connection)
+        .unwrap()
+        .search(&Search {
+            base: &LdapDn::parse(PEOPLE).unwrap(),
+            scope: Scope::OneLevel,
+            filter: &Filter::equals("uid", "newbie"),
+            attributes: &["description"],
+        })
+        .await
+        .unwrap();
+    assert_eq!(entries[0].values("description"), [MANAGED]);
     assert_eq!(
         federation
             .authenticate(provider, &external_id, "anything")

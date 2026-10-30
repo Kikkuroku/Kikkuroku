@@ -204,6 +204,12 @@ async fn mappers_are_typed_and_checked() {
         )
         .await;
     assert_eq!(username.fields(), ["mapper"]);
+    let managed = |value: &str| json!({"name": "managed", "mapper": {"type": "hardcoded_ldap_attribute", "ldapAttribute": "description", "value": value}});
+    let valueless = harness.post(&mappers, &admin, managed("")).await;
+    assert_eq!(valueless.fields(), ["mapper"]);
+    let created = harness.post(&mappers, &admin, managed("realm")).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["mapper"]["ldapAttribute"], "description");
 
     let membership = json!({
         "name": "roles",
