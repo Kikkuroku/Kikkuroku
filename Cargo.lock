@@ -2121,8 +2121,6 @@ dependencies = [
  "rcgen",
  "regex",
  "rustls",
- "rustls-pki-types",
- "rustls-webpki",
  "testcontainers-modules",
  "tokio",
  "tracing",

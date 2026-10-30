@@ -125,7 +125,9 @@ impl EntryMapper for HardcodedGroupMapper {
 
 #[cfg(test)]
 mod tests {
-    use kc_model::{AttributeName, ComponentId, LdapAttribute, RealmId, TenantContext, TenantId};
+    use kc_model::{
+        AttributeName, ComponentId, LdapAttribute, LdapDn, RealmId, TenantContext, TenantId,
+    };
 
     use super::*;
 
@@ -143,7 +145,7 @@ mod tests {
 
     fn entry(attributes: &[(&str, &[&str])]) -> Entry {
         Entry::new(
-            "uid=jane,dc=example",
+            LdapDn::parse("uid=jane,dc=example").unwrap(),
             attributes.iter().map(|(name, values)| {
                 (
                     (*name).to_owned(),
