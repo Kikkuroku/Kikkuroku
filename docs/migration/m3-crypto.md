@@ -66,7 +66,8 @@ with `POST /keys/imports`, `kc_crypto::import_key`:
   to hold its public key, and an HMAC secret has at least as many bytes as the hash puts out
   (RFC 7518 section 3.2). Anything else is a 400 with code `error-unusable-key`.
 - The same key imported twice has the same kid: a 409.
-- The imported key is stored like a generated one, sealed at rest, and never shown again.
+- The imported key is stored like a generated one (sealed at rest when storage encryption is
+  configured); key representations hold no private part.
 
 ## Realm encryption keys (M19)
 
