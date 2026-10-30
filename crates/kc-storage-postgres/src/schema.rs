@@ -220,10 +220,26 @@ pub(crate) enum Function {
     ConvertTo,
 }
 
+/// Columns PostgreSQL keeps for every row.
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum System {
+    /// The place of a row version in its table.
+    Ctid,
+}
+
+/// Types values are cast to.
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum Cast {
+    Tid,
+    Text,
+}
+
 /// Names of computed columns and common table expressions.
 #[derive(Debug, Clone, Copy, Iden)]
 pub(crate) enum Derived {
     Result,
+    /// A row's place in its table, as text.
+    Position,
     Ancestors,
     Depth,
 }

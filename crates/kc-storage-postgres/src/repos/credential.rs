@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
-use kc_model::{Credential, CredentialId, EntityKind, RealmContext, UserId};
+use kc_model::{Credential, CredentialData, CredentialId, EntityKind, RealmContext, UserId};
 use kc_storage::{CredentialRepository, StorageError, StorageResult};
 use sea_query::{Expr, ExprTrait};
 use sqlx::postgres::PgRow;
@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::error::OpResult;
 use crate::rows::{ensure, id, json, next_version, signed, touched, unsigned, uuid, value};
 use crate::schema::Credentials;
+use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, col, insert, json as to_json, matching, scope_fields, scoped, select,
     update,
@@ -18,6 +19,12 @@ use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::Credential;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    vec![Box::new(JsonColumn::<_, CredentialData>::new(
+        Credentials::Data,
+    ))]
+}
 
 const COLUMNS: [Credentials; 8] = [
     Credentials::TenantId,

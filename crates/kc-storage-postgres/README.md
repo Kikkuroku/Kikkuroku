@@ -35,7 +35,9 @@ REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction sta
 - With `PgStore::with_encryption`, every `Secret` in a row (JSONB values and the brokered token
   column) is sealed with the tenant's newest data key (`data_keys`, wrapped by a key encryption
   key); `src/sealing/` runs each operation's (de)serialization with its transaction's sealing.
-  Format and behaviour: `docs/migration/m3-crypto.md`.
+  `PgStore` implements `kc_storage::Rekeying` (`src/sealing/reseal`, `src/sealing/rotation.rs`):
+  repositories list their secret columns (`repos::secret_columns`), which rekeying reseals page
+  by page. Format and behaviour: `docs/migration/m3-crypto.md`.
 - Lists sort by `convert_to(column, 'UTF8')`, i.e. byte-wise like Rust's string order and
   independent of the database collation. E-mail uniqueness uses `users.email_key`, set only
   while the realm requires unique e-mails.

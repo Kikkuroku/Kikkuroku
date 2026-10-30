@@ -1,6 +1,7 @@
 //! The server's command line: serve, import, export, schema. The stock binary runs it without
 //! extensions; servers with compiled-in extensions run [`main`] from their own binary.
 
+mod rekey;
 mod serve;
 mod transfer;
 
@@ -14,6 +15,7 @@ use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tracing_appender::non_blocking::NonBlocking;
 
+use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
 use self::transfer::{ExportArgs, ImportArgs, export, import};
 use crate::ServerConfig;
@@ -41,6 +43,9 @@ enum Command {
     Export(ExportArgs),
     /// Print the JSON Schema of realm documents.
     Schema,
+    /// Wrap the stored data keys with the current key encryption key and seal every stored
+    /// secret with its tenant's newest data key.
+    Rekey(RekeyArgs),
 }
 
 /// Runs the command line with `extensions` compiled in.
@@ -51,7 +56,7 @@ pub fn main(extensions: &[Box<dyn Extension>]) -> ExitCode {
         .and_then(|config| {
             let (writer, _guard) = match command {
                 Command::Serve => tracing_appender::non_blocking(io::stdout()),
-                Command::Import(_) | Command::Export(_) | Command::Schema => {
+                Command::Import(_) | Command::Export(_) | Command::Schema | Command::Rekey(_) => {
                     tracing_appender::non_blocking(io::stderr())
                 }
             };
@@ -95,6 +100,7 @@ async fn run_command(
         }
         Command::Export(args) => export(config, args).await,
         Command::Schema => print(&document_schema()).await,
+        Command::Rekey(args) => rekey(config, args).await,
     }
 }
 

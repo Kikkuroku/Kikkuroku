@@ -40,7 +40,7 @@ use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::{get, post};
 use kc_broker::vocabulary::path as broker_path;
 use kc_cache::{CachedStore, InvalidationBus};
-use kc_storage::{StorageError, StorageResult, Store};
+use kc_storage::{Rekeying, StorageError, StorageResult, Store};
 use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
 use kc_storage_postgres::{PgInvalidationBus, PgStore};
@@ -271,6 +271,8 @@ pub struct Storage {
     /// The cache, when other instances invalidate it; run it with
     /// [`jobs::spawn_invalidations`].
     pub invalidations: Option<Arc<dyn FollowsInvalidations>>,
+    /// Moves the sealed secrets onto the current keys, when the backend seals them.
+    pub rekeying: Option<Arc<dyn Rekeying>>,
 }
 
 impl fmt::Debug for Storage {
@@ -280,6 +282,7 @@ impl fmt::Debug for Storage {
             .field("cached", &self.cache.is_some())
             .field("pooled", &self.pool.is_some())
             .field("invalidated", &self.invalidations.is_some())
+            .field("sealed", &self.rekeying.is_some())
             .finish()
     }
 }
@@ -310,6 +313,9 @@ pub async fn open_storage(
                 );
                 store
             };
+            let rekeying = encryption
+                .is_some()
+                .then(|| Arc::new(store.clone()) as Arc<dyn Rekeying>);
             store.migrate().await?;
             let bus = (invalidation == Some(CacheInvalidation::Postgres)).then(|| {
                 Arc::new(PgInvalidationBus::new(store.pool().clone())) as Arc<dyn InvalidationBus>
@@ -317,6 +323,7 @@ pub async fn open_storage(
             let pool: Arc<dyn PoolStatistics> = Arc::new(store.clone());
             Ok(Storage {
                 pool: Some(pool),
+                rekeying,
                 ..cached(store, cache, bus)
             })
         }
@@ -381,6 +388,7 @@ fn cached<S: Store>(
                 cache: Some(cached),
                 pool: None,
                 invalidations: followed.then_some(invalidations),
+                rekeying: None,
             }
         }
         None => Storage {
@@ -388,6 +396,7 @@ fn cached<S: Store>(
             cache: None,
             pool: None,
             invalidations: None,
+            rekeying: None,
         },
     }
 }

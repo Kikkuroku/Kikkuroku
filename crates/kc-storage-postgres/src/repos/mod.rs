@@ -23,3 +23,22 @@ mod role;
 mod session;
 mod tenant;
 mod user;
+
+use crate::sealing::SecretColumn;
+
+/// The columns whose values hold secrets.
+pub(crate) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    [
+        realm::secret_columns(),
+        identity_provider::secret_columns(),
+        component::secret_columns(),
+        credential::secret_columns(),
+        key::secret_columns(),
+        federated_identity::secret_columns(),
+        outbox::secret_columns(),
+        authentication_session::secret_columns(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}

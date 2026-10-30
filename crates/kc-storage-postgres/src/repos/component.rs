@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use kc_model::{Component, ComponentId, EntityKind, RealmContext};
+use kc_model::{Component, ComponentConfig, ComponentId, EntityKind, RealmContext};
 use kc_storage::{
     ComponentParent, ComponentQuery, ComponentRepository, StorageError, StorageResult,
 };
@@ -9,6 +9,7 @@ use sqlx::postgres::PgRow;
 use crate::error::OpResult;
 use crate::rows::{ensure, id, json, optional_id, touched, uuid, value};
 use crate::schema::Components;
+use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, byte_order, closes_cycle, col, equals_optional, insert, json as to_json,
     scope_fields, scoped, select, update,
@@ -17,6 +18,12 @@ use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::Component;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    vec![Box::new(JsonColumn::<_, ComponentConfig>::new(
+        Components::Config,
+    ))]
+}
 
 const COLUMNS: [Components; 8] = [
     Components::TenantId,

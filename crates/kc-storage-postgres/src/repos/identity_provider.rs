@@ -17,6 +17,7 @@ use crate::schema::{
     FederatedIdentities, IdentityProviderMappers, IdentityProviders, UserGroupMemberships,
     UserRoleMappings,
 };
+use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
     Fields, Paged, Run, by_id, byte_order, col, contains_ignoring_case, count, has_rows, insert,
     json as to_json, scope_fields, scoped, select, update,
@@ -25,6 +26,12 @@ use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::IdentityProvider;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    vec![Box::new(JsonColumn::<_, ProviderSettings>::new(
+        IdentityProviders::Settings,
+    ))]
+}
 const MAPPER: EntityKind = EntityKind::IdentityProviderMapper;
 
 const PROVIDER_COLUMNS: [IdentityProviders; 8] = [

@@ -9,11 +9,15 @@ use uuid::Uuid;
 use crate::error::OpResult;
 use crate::rows::{id, parsed, touched, uuid, value};
 use crate::schema::FederatedIdentities;
-use crate::sealing::{opened_text, sealed_text};
+use crate::sealing::{SecretColumn, TextColumn, opened_text, sealed_text};
 use crate::sql::{Fields, Run, byte_order, col, insert, matching, scope_fields, select, update};
 use crate::tx::{PgTenantTransaction, Scope};
 
 const KIND: EntityKind = EntityKind::FederatedIdentity;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    vec![Box::new(TextColumn(FederatedIdentities::Token))]
+}
 
 const COLUMNS: [FederatedIdentities; 7] = [
     FederatedIdentities::TenantId,
