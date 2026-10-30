@@ -4,14 +4,15 @@ use std::sync::Arc;
 use chrono::Utc;
 use kc_federation::testkit::{CREATED_PREFIX, FakeFederation, FakeWrite, settings};
 use kc_federation::{
-    FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, PasswordCheck,
-    PasswordHandling, RoleRef, SyncMode, SyncOutcome, remove_imported, unlink_imported,
+    FederatedUser, FederationErrorKind, Federations, GrantChange, GrantRef, GroupRef, Locked,
+    Lookup, PasswordCheck, PasswordHandling, RoleRef, SyncMode, SyncOutcome, remove_imported,
+    unlink_imported,
 };
 use kc_model::vocabulary::{attribute, component, management, required_action};
 use kc_model::{
     AdminRoleMapping, Client, ClientId, Component, ComponentId, Email, FederationEditMode,
-    FederationLink, Group, GroupId, LdapFederation, NewUsers, Realm, RealmContext, RealmId, Role,
-    RoleId, Tenant, TenantId, User, UserId, UserOrigin, Username,
+    FederationLink, GrantOwner, Group, GroupId, LdapFederation, NewUsers, Realm, RealmContext,
+    RealmId, Role, RoleId, Tenant, TenantId, User, UserId, UserOrigin, Username,
 };
 use kc_storage::{Page, Store, TenantTransaction, UserQuery};
 use kc_storage_memory::MemoryStore;
@@ -503,6 +504,105 @@ async fn writable_providers_ask_their_users_for_new_passwords() {
         .unwrap()
         .unwrap();
     assert!(!update_password(&changed));
+}
+
+#[tokio::test]
+async fn writable_providers_take_the_grants_their_mappers_translate_back() {
+    let fixture = Fixture::new().await;
+    let read_only = fixture.provider("read-only", |settings| settings).await;
+    let writable = fixture
+        .provider("writable", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            priority: 1,
+            ..settings
+        })
+        .await;
+    let tx = fixture.tx().await;
+    let realm = fixture.realm.context();
+    let role = |name: &str| Role::realm_role(RoleId::generate(), realm, name.parse().unwrap());
+    let admin = tx.roles().create(role("admin")).await.unwrap().id;
+    let reader = tx.roles().create(role("reader")).await.unwrap().id;
+    let staff = tx
+        .groups()
+        .create(Group::new(
+            GroupId::generate(),
+            realm,
+            "staff".parse().unwrap(),
+        ))
+        .await
+        .unwrap()
+        .id;
+    let directory = FakeFederation::default()
+        .with_user(person("1", "jane"), PASSWORD)
+        .with_translated(GrantRef::Role(RoleRef::Realm("admin".to_owned())))
+        .with_translated(GrantRef::Group(GroupRef::Path("/staff".to_owned())));
+    let federations = federations(directory.clone());
+    let imported = federations
+        .import(
+            tx.as_ref(),
+            &fixture.realm,
+            &[Lookup::Username(&username("jane"))],
+            Utc::now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let write = |user: User, change: GrantChange| {
+        let federations = &federations;
+        let (tx, realm) = (tx.as_ref(), &fixture.realm);
+        async move {
+            federations
+                .write_grant(tx, realm, &user, &change)
+                .await
+                .unwrap()
+        }
+    };
+    let granted = |role| GrantChange::Grant(GrantRef::Role(RoleRef::Id(role)));
+    assert_eq!(link(&imported).provider, read_only.id);
+    assert_eq!(
+        write(imported.clone(), granted(admin)).await,
+        None,
+        "a read-only provider takes no grants"
+    );
+
+    let jane = User {
+        origin: UserOrigin::Federated(FederationLink {
+            provider: writable.id,
+            ..link(&imported).clone()
+        }),
+        ..imported
+    };
+    let owner = Some(GrantOwner::Federation {
+        provider: writable.id,
+    });
+    assert_eq!(write(jane.clone(), granted(admin)).await, owner);
+    assert_eq!(
+        write(
+            jane.clone(),
+            GrantChange::Revoke(GrantRef::Group(GroupRef::Id(staff)))
+        )
+        .await,
+        owner
+    );
+    assert_eq!(
+        write(jane.clone(), granted(reader)).await,
+        None,
+        "no mapper translates the role back"
+    );
+    assert_eq!(write(jane, granted(RoleId::generate())).await, None);
+    assert_eq!(
+        directory.writes(),
+        [
+            FakeWrite::Grant {
+                external_id: "1".to_owned(),
+                change: GrantChange::Grant(GrantRef::Role(RoleRef::Realm("admin".to_owned()))),
+            },
+            FakeWrite::Grant {
+                external_id: "1".to_owned(),
+                change: GrantChange::Revoke(GrantRef::Group(GroupRef::Path("/staff".to_owned()))),
+            },
+        ]
+    );
 }
 
 #[tokio::test]

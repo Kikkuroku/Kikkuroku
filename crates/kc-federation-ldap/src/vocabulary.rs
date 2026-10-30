@@ -47,6 +47,9 @@ pub(crate) mod bind_refusal {
     pub(crate) const ACCOUNT_LOCKED: &str = "775";
 }
 
+/// The attribute list asking a search for no attributes (RFC 4511 section 4.5.1.8).
+pub(crate) const NO_ATTRIBUTES: &str = "1.1";
+
 /// Result codes (RFC 4511 section 4.1.9).
 pub(crate) mod result {
     pub(crate) const SUCCESS: u32 = 0;

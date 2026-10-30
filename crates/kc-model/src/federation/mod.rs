@@ -6,8 +6,8 @@ mod provider;
 pub use self::ldap::{LdapBind, LdapBindName, LdapConnection, LdapDn, LdapTransport, LdapUrl};
 pub use self::mapper::LdapMapper;
 pub use self::membership::{
-    GroupEntries, GroupMember, LdapMembership, MembershipSource, MembershipTarget, NamePattern,
-    NameRule, Nesting, Selection,
+    GroupEntries, GroupMember, LdapMembership, MembershipEdits, MembershipSource, MembershipTarget,
+    NamePattern, NameRule, Nesting, Selection,
 };
 pub use self::provider::{
     FederationEditMode, FederationSync, LdapAttribute, LdapFederation, LdapScope, LdapUsers,

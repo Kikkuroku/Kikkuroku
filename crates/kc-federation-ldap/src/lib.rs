@@ -22,4 +22,4 @@ pub use entry::Entry;
 pub use error::{LdapError, LdapErrorKind, LdapResult};
 pub use federation::LdapUserFederation;
 pub use filter::Filter;
-pub use mapper::{BuiltIn, EntryMapper, LdapMappers, MapperKind, RelatedSearch};
+pub use mapper::{BuiltIn, EntryMapper, LdapMappers, MapperKind, RelatedSearch, RelatedWrite};

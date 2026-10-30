@@ -253,8 +253,21 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 - **Ranges:** Active Directory sends large multi-valued attributes in ranges
   (`memberOf;range=0-1499`); the mapper reads the first range and warns. Values whose first
   relative name lacks `name_attribute` are passed over with a warning.
+- **Edits** (`edits`, Keycloak's group and role mapper `mode`): with `Realm` (the default,
+  Keycloak's `IMPORT` and `READ_ONLY`) the realm's own grants of a translated role or group
+  stay in the realm, and the directory's come back at the next refresh. With `Directory`
+  (Keycloak's `LDAP_ONLY`), for a writable provider and a `GroupEntries` source, granting a
+  role or group an `Exact` rule translates to adds the user to the directory group of the first
+  such rule, and revoking it removes them from the groups of every such rule
+  (`Federations::write_grant`, `EntryMapper::grant_writes`); the realm keeps such a grant as
+  the provider's, so refreshes keep it while the directory does. The admin API's role mappings
+  and group memberships of users do this. The searches leave out groups that are already as
+  the change wants them (`(!(member=…))` when adding), so a repeated change writes nothing.
+  Translations by `Pattern` cannot be reversed and stay in the realm, and so do the edits of
+  mappers reading `memberOf`, which the directory maintains itself; `Directory` with such a
+  source, or with an `Attribute` target, is refused.
 - **Not ported:** creating groups or roles from the directory, nested groups outside Active
-  Directory, and writing memberships back.
+  Directory.
 - **Extensions:** a mapper reads entries besides the user's through `EntryMapper::related`
   (a `RelatedSearch` the federation runs) and `map_related`, as the group entries source does.
 
@@ -264,7 +277,7 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 |----------|-------------|
 | `GET/POST /components?type=org.keycloak.storage.UserStorageProvider` with string config lists | `GET/POST /user-federation`: typed `UserFederationRepresentation` (`connection`, `users`, `editMode`, `newUsers`, `vendor`, `trustEmail`, `adminRoles`, `sync` with `fullEverySeconds` and `changedEverySeconds`) |
 | `GET/PUT/DELETE /components/{id}` | `GET/PUT/DELETE /user-federation/{federationProvider}`, versioned (`ETag`/`If-Match`); deleting removes the mappers and the users imported from the provider |
-| `GET /components?parent={id}&type=…LDAPStorageMapper`, `POST /components` | `GET/POST /user-federation/{federationProvider}/mappers`: `LdapMapperRepresentation` with a typed `mapper` (`attribute`, `full_name`, `hardcoded_attribute`, `hardcoded_role`, `hardcoded_group`, `hardcoded_ldap_attribute`, `membership`, `account_control`, `custom` for extensions' kinds) |
+| `GET /components?parent={id}&type=…LDAPStorageMapper`, `POST /components` | `GET/POST /user-federation/{federationProvider}/mappers`: `LdapMapperRepresentation` with a typed `mapper` (`attribute`, `full_name`, `hardcoded_attribute`, `hardcoded_role`, `hardcoded_group`, `hardcoded_ldap_attribute`, `membership` with `edits`, `account_control`, `custom` for extensions' kinds) |
 | `GET/PUT/DELETE /components/{id}` (mappers) | `GET/PUT/DELETE /user-federation/{federationProvider}/mappers/{federationMapper}` |
 | `POST /user-storage/{id}/sync?action=triggerFullSync\|triggerChangedUsersSync` | `POST /user-federation/{federationProvider}/syncs` with `{"mode": "full"}` or `{"mode": "changed", "since"?}` (by default the last day); answers `{"added", "refreshed", "removed", "failed"}`, 502 when the directory cannot be reached, 400 for a disabled provider |
 | `POST /user-storage/{id}/remove-imported-users` | `DELETE /user-federation/{federationProvider}/users`: `{"count"}` deleted |

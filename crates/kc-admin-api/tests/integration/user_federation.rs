@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use kc_federation::testkit::{FakeFederation, FakeWrite};
-use kc_federation::{FederatedUser, Federations};
+use kc_federation::{FederatedUser, Federations, GrantChange, GrantRef, GroupRef, RoleRef};
 use kc_model::vocabulary::{component, management, required_action};
 use kc_model::{FederationLink, LdapBind, RoleId, User, UserId, UserOrigin};
 use serde_json::{Value, json};
@@ -222,8 +222,18 @@ async fn mappers_are_typed_and_checked() {
             ],
             "target": {"type": "client_role", "client": "app"},
             "selection": "all",
+            "edits": "realm",
         },
     });
+    let mut written_to_member_of = membership.clone();
+    written_to_member_of["mapper"]["edits"] = json!("directory");
+    let refused = harness.post(&mappers, &admin, written_to_member_of).await;
+    assert_eq!(
+        refused.status,
+        StatusCode::BAD_REQUEST,
+        "memberOf is not written: {}",
+        refused.body
+    );
     let added = harness.post(&mappers, &admin, membership.clone()).await;
     assert_eq!(added.status, StatusCode::CREATED, "{}", added.body);
     let mapper_id = added.body["id"].as_str().unwrap().to_owned();
@@ -782,6 +792,75 @@ async fn writable_providers_take_users_admins_create_and_delete() {
             FakeWrite::Deleted {
                 external_id: "created-newbie".to_owned(),
             },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn writable_providers_take_the_grants_admins_make() {
+    let directory = FakeFederation::default()
+        .with_translated(GrantRef::Role(RoleRef::Realm("admin".to_owned())))
+        .with_translated(GrantRef::Group(GroupRef::Path("/staff".to_owned())));
+    let federations = Federations::default().with(component::LDAP, Arc::new(directory.clone()));
+    let harness = Harness::configured(|state| state.with_federations(federations)).await;
+    let admin = harness.admin().await;
+    let mut taking = provider("corp", "other");
+    taking["editMode"] = json!("writable");
+    taking["newUsers"] = json!("provider");
+    let created = harness.post(&path(""), &admin, taking).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let created_id = |path: &str, body: Value| {
+        let (harness, admin, path) = (&harness, &admin, admin_path(path));
+        async move {
+            let created = harness.post(&path, admin, body).await;
+            assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+            created.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+    let user = created_id(
+        "/users",
+        json!({"username": "newbie", "email": "newbie@example.org", "firstName": "New", "lastName": "Bie"}),
+    )
+    .await;
+    let role = created_id("/roles", json!({"name": "admin"})).await;
+    let group = created_id("/groups", json!({"name": "staff"})).await;
+    let mapped = admin_path(&format!("/users/{user}/role-mappings/{role}"));
+    let joined = admin_path(&format!("/users/{user}/groups/{group}"));
+    let status = |response: crate::common::Response| response.status;
+    assert_eq!(
+        status(harness.put(&mapped, &admin, json!({})).await),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        status(harness.put(&joined, &admin, json!({})).await),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        status(harness.delete(&joined, &admin).await),
+        StatusCode::NO_CONTENT
+    );
+
+    let grant = |change| FakeWrite::Grant {
+        external_id: "created-newbie".to_owned(),
+        change,
+    };
+    let grants: Vec<FakeWrite> = directory
+        .writes()
+        .into_iter()
+        .filter(|write| matches!(write, FakeWrite::Grant { .. }))
+        .collect();
+    assert_eq!(
+        grants,
+        [
+            grant(GrantChange::Grant(GrantRef::Role(RoleRef::Realm(
+                "admin".to_owned()
+            )))),
+            grant(GrantChange::Grant(GrantRef::Group(GroupRef::Path(
+                "/staff".to_owned()
+            )))),
+            grant(GrantChange::Revoke(GrantRef::Group(GroupRef::Path(
+                "/staff".to_owned()
+            )))),
         ]
     );
 }

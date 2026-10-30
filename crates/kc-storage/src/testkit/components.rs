@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use kc_model::{
     Component, ComponentId, CustomComponent, FederationEditMode, FederationLink, GrantOwner,
     GroupEntries, GroupMember, LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn,
-    LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapUrl, LdapUsers, MembershipSource,
-    MembershipTarget, NamePattern, NameRule, Nesting, RoleId, Secret, Selection, UserId,
-    UserOrigin,
+    LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapUrl, LdapUsers, MembershipEdits,
+    MembershipSource, MembershipTarget, NamePattern, NameRule, Nesting, RoleId, Secret, Selection,
+    UserId, UserOrigin,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -117,6 +117,7 @@ pub async fn components(store: &dyn Store) {
                         client: parse("app"),
                     },
                     selection: Selection::First,
+                    edits: MembershipEdits::Directory,
                 })),
             )
             .child_of(ldap.id),

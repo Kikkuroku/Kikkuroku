@@ -8,8 +8,8 @@ use kc_model::{
     ComponentId, CustomComponent, FederationEditMode, FederationSync, GroupEntries, GroupId,
     GroupMember, Invalid, LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn,
     LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapTransport, LdapUrl, LdapUsers,
-    LdapVendor, MembershipSource, MembershipTarget, NamePattern, NameRule, Nesting, NewUsers,
-    ProviderId, RealmContext, RoleId, Secret, Selection, X509Certificate,
+    LdapVendor, MembershipEdits, MembershipSource, MembershipTarget, NamePattern, NameRule,
+    Nesting, NewUsers, ProviderId, RealmContext, RoleId, Secret, Selection, X509Certificate,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -380,6 +380,9 @@ pub enum LdapMappingRepresentation {
         target: MembershipTargetRepresentation,
         #[serde(default)]
         selection: Selection,
+        /// Where the realm's changes to the translated roles or groups go.
+        #[serde(default)]
+        edits: MembershipEdits,
     },
     /// Active Directory's account controls disable users whose account is disabled there.
     AccountControl,
@@ -653,6 +656,7 @@ impl From<LdapMapper> for LdapMappingRepresentation {
                     }
                 },
                 selection: membership.selection,
+                edits: membership.edits,
             },
             LdapMapper::AccountControl => Self::AccountControl,
         }
@@ -689,6 +693,7 @@ fn built_in(mapping: LdapMappingRepresentation) -> Result<LdapMapper, (ProviderI
             rules,
             target,
             selection,
+            edits,
         } => LdapMapper::Membership(Box::new(LdapMembership {
             source: source.into(),
             rules: rules
@@ -713,6 +718,7 @@ fn built_in(mapping: LdapMappingRepresentation) -> Result<LdapMapper, (ProviderI
                 }
             },
             selection,
+            edits,
         })),
         LdapMappingRepresentation::AccountControl => LdapMapper::AccountControl,
         LdapMappingRepresentation::Custom { provider, config } => return Err((provider, config)),

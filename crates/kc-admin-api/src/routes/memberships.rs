@@ -1,11 +1,12 @@
 use axum::Json;
 use axum::http::StatusCode;
 use futures::{StreamExt, TryStreamExt, stream};
+use kc_federation::{GrantChange, GrantRef, GroupRef};
 use kc_model::AdminResource;
 
 use super::group_owners::{GroupOwner, owner_path, owner_route};
 use super::groups::{self, GroupPath};
-use super::users::UserPath;
+use super::users::{UserPath, provider_grant};
 use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::extract::Ids;
@@ -83,11 +84,23 @@ async fn join<O: GroupOwner>(
     let group = groups::find(&request, &owner, group.group).await?;
     request.may_hand_out_groups([group.id]).await?;
     request.may_supervise_groups([group.id]).await?;
-    request
-        .tx
-        .users()
-        .join_group(request.context(), user.id, group.id)
-        .await?;
+    let joined = GrantChange::Grant(GrantRef::Group(GroupRef::Id(group.id)));
+    match provider_grant(&request, &user, joined).await? {
+        Some(owner) => {
+            request
+                .tx
+                .users()
+                .join_group_through(request.context(), user.id, group.id, &owner)
+                .await?;
+        }
+        None => {
+            request
+                .tx
+                .users()
+                .join_group(request.context(), user.id, group.id)
+                .await?;
+        }
+    }
     let (user_id, group_id) = (user.id.to_string(), group.id.to_string());
     let change = Change::create(
         AdminResource::GroupMembership,
@@ -108,6 +121,8 @@ async fn leave<O: GroupOwner>(
     let group = groups::find(&request, &owner, group.group).await?;
     request.may_hand_out_groups([group.id]).await?;
     request.may_supervise_groups([group.id]).await?;
+    let left = GrantChange::Revoke(GrantRef::Group(GroupRef::Id(group.id)));
+    provider_grant(&request, &user, left).await?;
     if !request
         .tx
         .users()
