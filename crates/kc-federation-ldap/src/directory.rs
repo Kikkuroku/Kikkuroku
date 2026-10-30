@@ -78,13 +78,18 @@ pub trait Directory: Send + Sync {
     async fn check(&self) -> LdapResult<()>;
 
     /// Adds the entry `dn` with `attributes`, each with at least one value.
-    async fn add(&self, dn: &str, attributes: &[(String, Vec<Vec<u8>>)]) -> LdapResult<()>;
+    async fn add(&self, dn: &LdapDn, attributes: &[(String, Vec<Vec<u8>>)]) -> LdapResult<()>;
 
     /// Applies `changes` to the entry `dn`, all or none.
-    async fn modify(&self, dn: &str, changes: &[Change]) -> LdapResult<()>;
+    async fn modify(&self, dn: &LdapDn, changes: &[Change]) -> LdapResult<()>;
 
-    async fn delete(&self, dn: &str) -> LdapResult<()>;
+    async fn delete(&self, dn: &LdapDn) -> LdapResult<()>;
 
     /// Makes `password` the password of the entry `dn`, written as `write` says.
-    async fn set_password(&self, dn: &str, password: &str, write: PasswordWrite) -> LdapResult<()>;
+    async fn set_password(
+        &self,
+        dn: &LdapDn,
+        password: &Secret,
+        write: PasswordWrite,
+    ) -> LdapResult<()>;
 }

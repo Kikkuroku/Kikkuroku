@@ -44,8 +44,8 @@ behind the `Directory` port (search, password check, connection check).
   values as RFC 4515 asks (`*`, `(`, `)`, `\`, NUL), so user input cannot change a filter's
   structure; `Raw` is for filters administrators configure, written as given.
 - **Distinguished names** (`LdapDn`) are `type=value` pairs whose escapes RFC 4514 allows: `\`
-  before a special character or two hex digits; entries and password checks take them typed,
-  so an empty name never reaches a bind.
+  before a special character or two hex digits; entries, password checks and writes take them
+  typed, so an empty name never reaches a bind.
 - **Entries** keep attribute names lowercased (LDAP compares them without case) and values that
   are not UTF-8, such as Active Directory's `objectGUID`, apart as bytes.
 - **Errors** are `LdapError`s by kind: `Unavailable` (no server answered, TLS failed, a

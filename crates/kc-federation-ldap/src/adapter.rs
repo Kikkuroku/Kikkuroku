@@ -236,7 +236,7 @@ impl Directory for LdapDirectory {
         Ok(())
     }
 
-    async fn add(&self, dn: &str, attributes: &[(String, Vec<Vec<u8>>)]) -> LdapResult<()> {
+    async fn add(&self, dn: &LdapDn, attributes: &[(String, Vec<Vec<u8>>)]) -> LdapResult<()> {
         let timeout = self.pool.connector().connection.read_timeout;
         self.on_pooled(|mut ldap| {
             let attributes: Vec<(Vec<u8>, HashSet<Vec<u8>>)> = attributes
@@ -245,7 +245,7 @@ impl Directory for LdapDirectory {
                 .collect();
             async move {
                 ldap.with_timeout(timeout)
-                    .add(dn, attributes)
+                    .add(dn.as_str(), attributes)
                     .await?
                     .success()
                     .map(|_| ())
@@ -254,13 +254,13 @@ impl Directory for LdapDirectory {
         .await
     }
 
-    async fn modify(&self, dn: &str, changes: &[Change]) -> LdapResult<()> {
+    async fn modify(&self, dn: &LdapDn, changes: &[Change]) -> LdapResult<()> {
         let timeout = self.pool.connector().connection.read_timeout;
         self.on_pooled(|mut ldap| {
             let mods: Vec<Mod<Vec<u8>>> = changes.iter().map(modification).collect();
             async move {
                 ldap.with_timeout(timeout)
-                    .modify(dn, mods)
+                    .modify(dn.as_str(), mods)
                     .await?
                     .success()
                     .map(|_| ())
@@ -269,11 +269,11 @@ impl Directory for LdapDirectory {
         .await
     }
 
-    async fn delete(&self, dn: &str) -> LdapResult<()> {
+    async fn delete(&self, dn: &LdapDn) -> LdapResult<()> {
         let timeout = self.pool.connector().connection.read_timeout;
         self.on_pooled(|mut ldap| async move {
             ldap.with_timeout(timeout)
-                .delete(dn)
+                .delete(dn.as_str())
                 .await?
                 .success()
                 .map(|_| ())
@@ -281,8 +281,13 @@ impl Directory for LdapDirectory {
         .await
     }
 
-    async fn set_password(&self, dn: &str, password: &str, write: PasswordWrite) -> LdapResult<()> {
-        if password.is_empty() {
+    async fn set_password(
+        &self,
+        dn: &LdapDn,
+        password: &Secret,
+        write: PasswordWrite,
+    ) -> LdapResult<()> {
+        if password.expose().is_empty() {
             return Err(LdapError::refused("an empty password is no password"));
         }
         match write {
@@ -291,9 +296,9 @@ impl Directory for LdapDirectory {
                 self.on_pooled(|mut ldap| async move {
                     ldap.with_timeout(timeout)
                         .extended(PasswordModify {
-                            user_id: Some(dn),
+                            user_id: Some(dn.as_str()),
                             old_pass: None,
-                            new_pass: Some(password),
+                            new_pass: Some(password.expose()),
                         })
                         .await?
                         .success()
@@ -306,7 +311,7 @@ impl Directory for LdapDirectory {
                     dn,
                     &[Change::Replace {
                         attribute: user::UNICODE_PASSWORD.to_owned(),
-                        values: vec![unicode_password(password)],
+                        values: vec![unicode_password(password.expose())],
                     }],
                 )
                 .await

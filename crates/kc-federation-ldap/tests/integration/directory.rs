@@ -207,7 +207,8 @@ async fn tls_connections_trust_the_given_certificates() {
 async fn entries_are_added_changed_given_passwords_and_deleted() {
     let server = server().await;
     let directory = LdapDirectory::new(&server.connection()).unwrap();
-    let dn = format!("uid=newcomer,{PEOPLE}");
+    let dn = LdapDn::parse(&format!("uid=newcomer,{PEOPLE}")).unwrap();
+    let new_password = Secret::new("a-new-password");
     let text = |values: &[&str]| {
         values
             .iter()
@@ -264,19 +265,14 @@ async fn entries_are_added_changed_given_passwords_and_deleted() {
     assert_eq!(found[0].values("cn"), ["Newcomer"]);
 
     directory
-        .set_password(&dn, "a-new-password", PasswordWrite::ModifyOperation)
+        .set_password(&dn, &new_password, PasswordWrite::ModifyOperation)
         .await
         .unwrap();
-    assert!(
-        directory
-            .authenticate(&LdapDn::parse(&dn).unwrap(), &Secret::new("a-new-password"))
-            .await
-            .unwrap()
-    );
+    assert!(directory.authenticate(&dn, &new_password).await.unwrap());
     assert_eq!(
         kind(
             directory
-                .set_password(&dn, "", PasswordWrite::ModifyOperation)
+                .set_password(&dn, &Secret::new(""), PasswordWrite::ModifyOperation)
                 .await
         ),
         Some(LdapErrorKind::Refused)
