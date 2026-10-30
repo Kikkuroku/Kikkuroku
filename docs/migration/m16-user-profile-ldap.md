@@ -333,16 +333,18 @@ the user attributes the provider's mappers set (`UserFederation::managed`, LDAP 
   password page; an unreachable directory is a 502 or an error page, and nothing is stored.
   `write_profile` runs on every save of a writable provider's user: admin and account profile
   updates, `update-profile`, `verify-profile` and `update-email`.
-- **New users:** a user created in the realm (registration, admin `POST /users`) gets an entry
-  in the first enabled writable provider with `newUsers: provider`, by priority
-  (`Federations::adopt`), and is stored as that provider's user; without one they stay local,
+- **New users:** a user created in the realm (registration, admin `POST /users`, a broker's
+  first login) gets an entry in the first enabled writable provider with `newUsers: provider`,
+  by priority (`Federations::adopt`), and is stored as that provider's user; without one they
+  stay local,
   as Keycloak does when no provider has `syncRegistrations`. The entry is named by its RDN
   attribute (value escaped as RFC 4514 asks) under the users' DN, with the user object classes,
   the username and what the mappers write; object classes that need more attributes
   (`inetOrgPerson` needs `cn` and `sn`) need mappers writing them, such as a full name mapper.
   With Active Directory, which adds accounts disabled, the account controls mapper enables the
   new account right after the add. Registration then writes the password to the provider.
-  Users created at a broker's first login stay local.
+  A brokered user's entry has no password, the user signing in at their identity provider, as
+  with Keycloak's `addUser` from a first broker login.
 - **Deleted users:** deleting a writable provider's user (admin `DELETE /users/{id}`, account
   deletion) deletes the entry first (`Federations::delete_user`); an entry already gone is no
   error. For read-only and unsynced providers only the realm's copy is deleted, as in Keycloak,
