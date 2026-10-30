@@ -11,9 +11,9 @@ use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
 use kc_storage_postgres::{PgInvalidationBus, PgStore};
 
-#[cfg(feature = "postgres")]
-use crate::config::PoolConfig;
 use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
+#[cfg(feature = "postgres")]
+use crate::config::{Migrations, PoolConfig};
 use crate::jobs::FollowsInvalidations;
 #[cfg(feature = "postgres")]
 use crate::key_files;
@@ -67,8 +67,9 @@ pub async fn open_storage(
             url,
             encryption,
             pool,
+            migrations,
         } => {
-            let store = connected(url, pool)
+            let store = connected(url, pool, *migrations)
                 .await?
                 .with_observer(Arc::new(StorageMetrics));
             let store = if let Some(encryption) = encryption {
@@ -102,15 +103,24 @@ pub async fn open_storage(
     }
 }
 
-/// The store at `url`, connected and migrated, trying again while the database cannot be
-/// reached (it is starting, restarting or failing over) as long as the next attempt starts
-/// within `pool.startup_timeout_secs`; an attempt takes up to the pool's acquire timeout.
+/// The store at `url`, connected, its schema migrated or verified as `migrations` says, trying
+/// again while the database cannot be reached (it is starting, restarting or failing over) as
+/// long as the next attempt starts within `pool.startup_timeout_secs`; an attempt takes up to
+/// the pool's acquire timeout.
 #[cfg(feature = "postgres")]
-async fn connected(url: &kc_model::Secret, pool: &PoolConfig) -> StorageResult<PgStore> {
+async fn connected(
+    url: &kc_model::Secret,
+    pool: &PoolConfig,
+    migrations: Migrations,
+) -> StorageResult<PgStore> {
     let settings = pool.settings();
     let attempt = || async {
         let store = PgStore::connect(url.expose(), &settings).await?;
-        store.migrate().await.map(|()| store)
+        match migrations {
+            Migrations::Apply => store.migrate().await,
+            Migrations::Verify => store.verify_schema().await,
+        }
+        .map(|()| store)
     };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(pool.startup_timeout_secs);
     let mut delays = startup_delays();
@@ -243,6 +253,7 @@ mod tests {
         let refused = connected(
             &kc_model::Secret::new("postgres://kc@127.0.0.1:1/kc"),
             &pool,
+            Migrations::Apply,
         )
         .await
         .unwrap_err();
@@ -254,6 +265,7 @@ mod tests {
         let misconfigured = connected(
             &kc_model::Secret::new("postgres://kc@127.0.0.1:1/kc?sslmode=bogus"),
             &pool,
+            Migrations::Apply,
         )
         .await
         .unwrap_err();

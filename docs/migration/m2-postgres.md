@@ -32,4 +32,7 @@ Operational notes:
   server-side TCP keepalives and `application_name = keycloak-rs`. Connection-level failures
   (I/O, pool timeout, class 08, `57P01`–`57P03`, `25006` after a failover, class 53, `57014`)
   are `Unavailable`; see [m21-ha.md](m21-ha.md#database-outages).
+- Migrations: `PgStore::migrate` applies those of this build under `sqlx`'s advisory lock and
+  tolerates migrations of newer builds; `PgStore::verify_schema` checks that every migration of
+  this build is applied with its contents ([m21-ha.md](m21-ha.md#upgrades-without-downtime)).
 - Not done yet: query-driven indexes.

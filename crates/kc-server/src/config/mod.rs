@@ -33,7 +33,7 @@ pub use self::outbound::{
 };
 pub use self::storage::{
     CacheConfig, CacheInvalidation, EncryptionConfig, KeyFileConfig, KeyId, MAX_KEY_ID_CHARS,
-    PoolConfig, StorageConfig,
+    Migrations, PoolConfig, StorageConfig,
 };
 pub use self::telemetry::{LogConfig, LogFormat, SampleRatio, TelemetryConfig};
 pub use self::webhook::{WebhookConfig, WebhookDeliveryConfig, WebhookSecret};

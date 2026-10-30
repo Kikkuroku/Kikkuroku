@@ -20,7 +20,21 @@ pub enum StorageConfig {
         encryption: Option<EncryptionConfig>,
         #[serde(default)]
         pool: PoolConfig,
+        #[serde(default)]
+        migrations: Migrations,
     },
+}
+
+/// What startup does with the database schema.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Migrations {
+    /// Applies the migrations of this build that are missing, one instance at a time.
+    #[default]
+    Apply,
+    /// Refuses to start unless every migration of this build is applied, by
+    /// `kc-server migrate` (e.g. a Kubernetes job ahead of a rolling update); changes nothing.
+    Verify,
 }
 
 /// The connections to PostgreSQL and the limits of their sessions.
@@ -207,6 +221,7 @@ mod tests {
             url: kc_model::Secret::new("postgres://db"),
             encryption: None,
             pool: PoolConfig::default(),
+            migrations: Migrations::default(),
         };
         assert_eq!(postgres.invalidation(), CacheInvalidation::Postgres);
     }

@@ -1,6 +1,8 @@
-//! The server's command line: serve, import, export, schema. The stock binary runs it without
-//! extensions; servers with compiled-in extensions run [`main`] from their own binary.
+//! The server's command line: serve, import, export, schema, migrate, rekey. The stock binary
+//! runs it without extensions; servers with compiled-in extensions run [`main`] from their own
+//! binary.
 
+mod migrate;
 mod rekey;
 mod serve;
 mod transfer;
@@ -15,6 +17,7 @@ use serde::Serialize;
 use tokio::io::AsyncWriteExt;
 use tracing_appender::non_blocking::NonBlocking;
 
+use self::migrate::migrate;
 use self::rekey::{RekeyArgs, rekey};
 use self::serve::serve;
 use self::transfer::{ExportArgs, ImportArgs, export, import};
@@ -46,6 +49,9 @@ enum Command {
     /// Wrap the stored data keys with the current key encryption key and seal every stored
     /// secret with its tenant's newest data key.
     Rekey(RekeyArgs),
+    /// Apply the database migrations of this build and exit, ahead of a rolling update of
+    /// instances that verify the schema.
+    Migrate,
 }
 
 /// Runs the command line with `extensions` compiled in.
@@ -56,9 +62,11 @@ pub fn main(extensions: &[Box<dyn Extension>]) -> ExitCode {
         .and_then(|config| {
             let (writer, _guard) = match command {
                 Command::Serve => tracing_appender::non_blocking(io::stdout()),
-                Command::Import(_) | Command::Export(_) | Command::Schema | Command::Rekey(_) => {
-                    tracing_appender::non_blocking(io::stderr())
-                }
+                Command::Import(_)
+                | Command::Export(_)
+                | Command::Schema
+                | Command::Rekey(_)
+                | Command::Migrate => tracing_appender::non_blocking(io::stderr()),
             };
             tokio::runtime::Runtime::new()
                 .map_err(|err| Box::new(err) as BoxError)
@@ -101,6 +109,7 @@ async fn run_command(
         Command::Export(args) => export(config, args).await,
         Command::Schema => print(&document_schema()).await,
         Command::Rekey(args) => rekey(config, args).await,
+        Command::Migrate => migrate(config).await,
     }
 }
 

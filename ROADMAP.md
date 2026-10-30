@@ -835,8 +835,9 @@ Needs: M10; ideally M7–M13 in place.
       sessions, authentication sessions, single-use entries and login failures
 - [ ] Per-tenant rate limits (decision 19) and quotas (realms, clients, users) enforced in the
       admin API
-- [ ] Zero-downtime upgrades: expand/contract migration policy, migration lock, separate
-      `kc-server migrate`
+- [x] Zero-downtime upgrades: expand/contract migration policy, migration lock, separate
+      `kc-server migrate` *(older builds tolerate newer migrations; `storage.migrations =
+      "verify"`; a test refuses breaking statements outside `*_contract.sql` migrations)*
 - [ ] Container image: minimal, non-root, read-only file system, multi-arch, SBOM
 - [ ] Failure tests: instance kills during logins, database failover → retryable errors only
       *(database: dropped connections, a server turned read-only and a frozen server end as
