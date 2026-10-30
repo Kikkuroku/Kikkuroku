@@ -84,5 +84,8 @@ kc_model::violations! {
         PlaintextCredentials = PLAINTEXT_CREDENTIALS,
         /// An `acr` value the realm maps to no level and that names none.
         UnmappedAcr = UNMAPPED_ACR,
+        /// Key material that does not parse, does not fit the algorithm or comes with the
+        /// certificate of another key.
+        UnusableKey { reason: String } = UNUSABLE_KEY,
     }
 }

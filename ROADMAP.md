@@ -86,7 +86,8 @@ server-rendered pages in M7.
 - [x] Default realm keys (RS256, HS512) at provisioning
 - [ ] Key material encryption at rest, X.509 certificates, key import, JWE *(X.509 certificates
       done in M17: parsing, chain validation, `x5c` on JWKs; asymmetric realm keys carry
-      self-signed certificates since M19; key material sealed at rest in PostgreSQL since M22)*
+      self-signed certificates since M19; key material sealed at rest in PostgreSQL since M22;
+      `POST /keys/imports` imports PKCS #8 keys with their certificates and HMAC secrets)*
 - [x] Rehash on successful login: hashes with outdated Argon2 parameters are replaced
 - [x] Password verifier registry (`HashVerifier`/`HashVerifiers`): Argon2id stays the only
       encoder; Keycloak's PBKDF2-SHA-256/512 hashes verify and convert for imports

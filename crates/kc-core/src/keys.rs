@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use kc_crypto::{CryptoResult, generate_key};
+use kc_crypto::{CryptoResult, ImportedMaterial, generate_key, import_key};
 use kc_model::{KeyStatus, RealmContext, RealmKey, RealmKeyAlgorithm, RealmKeyId, Timestamp};
 
 /// The priority of the first key of an algorithm.
@@ -14,6 +14,27 @@ pub async fn new_key(
 ) -> CryptoResult<RealmKey> {
     tokio::task::spawn_blocking(move || {
         generate_key(RealmKeyId::generate(), realm, algorithm, created_at)
+    })
+    .await
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
+}
+
+/// `material`, made elsewhere, as a key of `algorithm`. Parsing it is CPU-bound and runs on the
+/// blocking thread pool.
+pub async fn imported_key(
+    realm: RealmContext,
+    algorithm: RealmKeyAlgorithm,
+    material: ImportedMaterial,
+    created_at: Timestamp,
+) -> CryptoResult<RealmKey> {
+    tokio::task::spawn_blocking(move || {
+        import_key(
+            RealmKeyId::generate(),
+            realm,
+            algorithm,
+            material,
+            created_at,
+        )
     })
     .await
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))

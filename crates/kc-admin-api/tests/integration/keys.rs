@@ -169,3 +169,119 @@ async fn encryption_keys_are_listed_generated_and_kept() {
     assert_eq!(keys.len(), 2);
     assert_eq!(keys[1]["status"], "passive");
 }
+
+/// An ES256 key made outside the realm: its PKCS #8 private key and certificate in PEM, and the
+/// kid the realm names it by.
+fn made_elsewhere() -> (String, String, String) {
+    let key = kc_crypto::generate_key(
+        kc_model::RealmKeyId::generate(),
+        kc_model::TenantContext::new(kc_model::TenantId::generate())
+            .realm(kc_model::RealmId::generate()),
+        kc_model::KeyAlgorithm::Es256,
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    let kc_model::KeyMaterial::Pkcs8(der) = &key.material else {
+        panic!("an asymmetric key");
+    };
+    let der = kc_crypto::from_base64url(der.expose()).unwrap();
+    let pem = format!(
+        "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
+        kc_crypto::base64(&der)
+    );
+    let certificate = kc_crypto::x509::Certificate::from_base64(key.certificate.unwrap().as_str())
+        .unwrap()
+        .to_pem();
+    (pem, certificate, key.kid)
+}
+
+#[tokio::test]
+async fn keys_made_elsewhere_are_imported() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let (pem, certificate, kid) = made_elsewhere();
+    let body = json!({
+        "algorithm": "ES256",
+        "material": {"privateKey": {"pem": pem, "certificate": certificate}},
+        "status": "passive",
+    });
+    let imported = harness
+        .post(&admin_path("/keys/imports"), &admin, body.clone())
+        .await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.body);
+    assert_eq!(imported.body["kid"], kid);
+    assert_eq!(imported.body["status"], "passive");
+    assert_eq!(imported.body["publicKey"]["crv"], "P-256");
+    assert!(!imported.body.to_string().contains("PRIVATE"));
+    let again = harness
+        .post(&admin_path("/keys/imports"), &admin, body)
+        .await;
+    assert_eq!(again.status, StatusCode::CONFLICT, "the same key twice");
+
+    let secret = harness
+        .post(
+            &admin_path("/keys/imports"),
+            &admin,
+            json!({
+                "algorithm": "HS256",
+                "material": {"secret": {"base64": kc_crypto::base64(&[7; 32])}},
+            }),
+        )
+        .await;
+    assert_eq!(secret.status, StatusCode::CREATED, "{}", secret.body);
+    assert_eq!(secret.body.get("publicKey"), None);
+}
+
+#[tokio::test]
+async fn unusable_key_material_is_refused() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let (pem, _, _) = made_elsewhere();
+    let (_, other_certificate, _) = made_elsewhere();
+    for material in [
+        json!({"secret": {"base64": kc_crypto::base64(&[7; 31])}}),
+        json!({"secret": {"base64": "not base64!"}}),
+    ] {
+        let refused = harness
+            .post(
+                &admin_path("/keys/imports"),
+                &admin,
+                json!({"algorithm": "HS256", "material": material}),
+            )
+            .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+        assert_eq!(refused.body["code"], "error-unusable-key");
+    }
+    for (algorithm, material) in [
+        ("RS256", json!({"privateKey": {"pem": pem}})),
+        (
+            "ES256",
+            json!({"privateKey": {"pem": pem, "certificate": other_certificate}}),
+        ),
+        (
+            "ES256",
+            json!({"privateKey": {"pem": "-----BEGIN PRIVATE KEY-----"}}),
+        ),
+    ] {
+        let refused = harness
+            .post(
+                &admin_path("/keys/imports"),
+                &admin,
+                json!({"algorithm": algorithm, "material": material}),
+            )
+            .await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+        assert_eq!(refused.body["code"], "error-unusable-key");
+    }
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_REALM])
+        .await;
+    let forbidden = harness
+        .post(
+            &admin_path("/keys/imports"),
+            &viewer,
+            json!({"algorithm": "ES256", "material": {"privateKey": {"pem": pem}}}),
+        )
+        .await;
+    assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+}

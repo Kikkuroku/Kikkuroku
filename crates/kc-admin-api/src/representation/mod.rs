@@ -78,7 +78,10 @@ pub use self::initial_access::{
 pub use self::invitation::{
     InvitationRepresentation, InvitationStatusRepresentation, NewInvitation,
 };
-pub use self::key::{KeyChange, KeyRepresentation, KeyRotation, NewKey};
+pub(crate) use self::key::unusable;
+pub use self::key::{
+    KeyChange, KeyImport, KeyImportMaterial, KeyRepresentation, KeyRotation, NewKey,
+};
 pub use self::localization::{LocalizedTextRepresentation, LocalizedTextsRepresentation};
 pub use self::organization::{
     AdminAppointment, DomainRepresentation, IdentityProviderLinkRepresentation, MembershipOptions,

@@ -60,6 +60,7 @@ pub mod key {
     pub const DANGLING_REFERENCE: &str = "error-dangling-reference";
     pub const PLAINTEXT_CREDENTIALS: &str = "error-plaintext-credentials";
     pub const UNMAPPED_ACR: &str = "error-unmapped-acr";
+    pub const UNUSABLE_KEY: &str = "error-unusable-key";
 }
 
 /// English messages; `{0}`, `{1}`, … are the arguments.
@@ -128,4 +129,5 @@ pub mod template {
     pub const DANGLING_REFERENCE: &str = "{0} refers to a role or client that no longer exists";
     pub const PLAINTEXT_CREDENTIALS: &str = "credentials need an encrypted connection";
     pub const UNMAPPED_ACR: &str = "the realm maps no level to this acr value";
+    pub const UNUSABLE_KEY: &str = "the key cannot be imported: {0}";
 }
