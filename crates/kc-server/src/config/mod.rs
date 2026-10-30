@@ -1,0 +1,157 @@
+mod administration;
+mod defaults;
+mod jobs;
+mod listeners;
+mod outbound;
+mod storage;
+mod telemetry;
+#[cfg(test)]
+mod tests;
+mod webhook;
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use figment::Figment;
+use figment::providers::{Env, Format, Serialized, Toml};
+use serde::{Deserialize, Serialize};
+
+pub use self::administration::{
+    AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
+};
+pub use self::jobs::{JobsConfig, OutboxConfig};
+pub use self::listeners::{
+    CertificateHeader, ClientCertificateConfig, HttpConfig, ManagementConfig, ShutdownConfig,
+    TenancyConfig,
+};
+pub use self::outbound::{
+    AuthenticationChannelConfig, BackchannelLogoutConfig, BrokeringConfig, ClientJwksConfig,
+    SmtpTokensConfig,
+};
+pub use self::storage::{
+    CacheConfig, CacheInvalidation, EncryptionConfig, KeyFileConfig, KeyId, MAX_KEY_ID_CHARS,
+    StorageConfig,
+};
+pub use self::telemetry::{LogConfig, LogFormat, SampleRatio, TelemetryConfig};
+pub use self::webhook::{WebhookConfig, WebhookDeliveryConfig, WebhookSecret};
+
+/// Names of the configuration sources.
+mod source {
+    /// Variable holding the path of the TOML file.
+    pub(super) const FILE_VARIABLE: &str = "KC_CONFIG";
+    pub(super) const ENV_PREFIX: &str = "KC_";
+    /// [`FILE_VARIABLE`] without the prefix, so it is not read as a setting.
+    pub(super) const FILE_KEY: &str = "CONFIG";
+    pub(super) const ENV_SECTION_SEPARATOR: &str = "__";
+}
+
+/// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
+/// environment variables with `__` as the section separator (`KC_HTTP__BIND=0.0.0.0:80`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ServerConfig {
+    pub http: HttpConfig,
+    pub management: ManagementConfig,
+    pub shutdown: ShutdownConfig,
+    pub tenancy: TenancyConfig,
+    pub storage: StorageConfig,
+    pub cache: Option<CacheConfig>,
+    pub bootstrap: BootstrapConfig,
+    pub jobs: JobsConfig,
+    pub log: LogConfig,
+    pub telemetry: TelemetryConfig,
+    /// Fetching of clients' `jwks_uri`; `None` accepts inline JWK Sets only.
+    pub client_jwks: Option<ClientJwksConfig>,
+    /// Delivery of logout tokens and backchannel authentication (CIBA) pings to clients;
+    /// `None` sends neither.
+    pub backchannel_logout: Option<BackchannelLogoutConfig>,
+    /// Posting the events of realms that name the `webhook` sink; `None` leaves that
+    /// sink unknown.
+    pub event_webhook: Option<WebhookConfig>,
+    /// Talking to identity providers; `None` turns brokering off.
+    pub brokering: Option<BrokeringConfig>,
+    /// Reaching users' authentication devices for backchannel authentication (CIBA); `None`
+    /// refuses such requests as unreachable.
+    pub authentication_channel: Option<AuthenticationChannelConfig>,
+    /// Obtaining access tokens for SMTP's `XOAUTH2`; `None` leaves such mail settings unusable.
+    pub smtp_tokens: Option<SmtpTokensConfig>,
+    /// A PEM file of certificate authorities SMTP servers are verified against besides the
+    /// Mozilla root store, read at startup.
+    pub smtp_trust_anchors: Option<PathBuf>,
+    /// TLS client certificates passed on by a TLS-terminating proxy (RFC 8705 mutual TLS);
+    /// `None` takes none.
+    pub client_certificates: Option<ClientCertificateConfig>,
+    pub admin: AdminConfig,
+    pub account: AccountConfig,
+    pub import: ImportConfig,
+    /// The sections of compiled-in extensions, by extension name.
+    pub extensions: BTreeMap<String, serde_json::Value>,
+}
+
+impl ServerConfig {
+    pub fn load() -> Result<Self, ConfigError> {
+        let file = std::env::var(source::FILE_VARIABLE).ok();
+        Self::figment(file.as_deref().map(Path::new))
+            .extract()
+            .map_err(|e| ConfigError(Box::new(e)))
+    }
+
+    fn figment(file: Option<&Path>) -> Figment {
+        file.into_iter()
+            .fold(
+                Figment::from(Serialized::defaults(Self::default())),
+                |figment, file| figment.merge(Toml::file(file)),
+            )
+            .merge(
+                Env::prefixed(source::ENV_PREFIX)
+                    .ignore(&[source::FILE_KEY])
+                    .split(source::ENV_SECTION_SEPARATOR),
+            )
+    }
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            http: HttpConfig::default(),
+            management: ManagementConfig::default(),
+            shutdown: ShutdownConfig::default(),
+            tenancy: TenancyConfig::default(),
+            storage: StorageConfig::Memory,
+            cache: Some(CacheConfig::default()),
+            bootstrap: BootstrapConfig::default(),
+            jobs: JobsConfig::default(),
+            log: LogConfig::default(),
+            telemetry: TelemetryConfig::default(),
+            client_jwks: Some(ClientJwksConfig::default()),
+            backchannel_logout: Some(BackchannelLogoutConfig::default()),
+            event_webhook: None,
+            brokering: Some(BrokeringConfig::default()),
+            authentication_channel: None,
+            smtp_tokens: Some(SmtpTokensConfig::default()),
+            smtp_trust_anchors: None,
+            client_certificates: None,
+            admin: AdminConfig::default(),
+            account: AccountConfig::default(),
+            import: ImportConfig::default(),
+            extensions: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ConfigError(Box<figment::Error>);
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid configuration: {}", self.0)
+    }
+}
+
+impl Error for ConfigError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(self.0.as_ref())
+    }
+}
