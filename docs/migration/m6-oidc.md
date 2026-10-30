@@ -87,6 +87,31 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
 - Userinfo requires the `openid` scope.
 - Realm key rings are parsed once per key set (`CachedKeys`), off the async workers.
 
+## Encryption for clients (M22)
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| client attributes `id.token.encrypted.response.alg`, `.enc` | `OidcSettings::encryption.id_token` (`oidc.encryption.idToken {keyManagement, content}`) |
+| `user.info.encrypted.response.alg`, `.enc` | `encryption.userinfo` |
+| `use.jwks.url`, `jwks.url`, `use.jwks.string`, `jwks.string` shared with client authentication | `encryption.keys` (`jwksUri` or `jwks`); without them, the keys of `private_key_jwt` or `self_signed_tls_client_auth` |
+| no key: a runtime exception (500) | `server_error` naming the missing key; the request's changes are rolled back, so an authorization code stays unused |
+
+- **ID tokens** are signed, then encrypted (`cty: JWT`, OpenID Connect Core 10.2) at the token
+  endpoint, also an ID token token exchange issues as `access_token`. Access and refresh tokens
+  stay signed only.
+- **User info** of an encrypting client is the JWE of its JSON claims, `application/jwt`; user
+  info signing is not done yet.
+- **Keys:** the first RSA key with `use: enc` that the algorithm may use, else the set's only key
+  when it names no use; a remote set is fetched again when it has none. `alg`/`enc` default to
+  OpenID Connect's `A128CBC-HS256` for `enc`.
+- **JWK Sets** leave out keys they do not understand (RFC 7517 section 5), so a client set
+  holding `RSA-OAEP` or unknown keys still works for client authentication, which takes signing
+  keys only.
+- **Discovery:** `id_token_encryption_alg_values_supported`, `..._enc_values_supported`,
+  `userinfo_encryption_alg_values_supported` and `..._enc_values_supported`.
+- **Not done yet:** these metadata in dynamic client registration, and the Keycloak client
+  attributes in the compatibility API.
+
 ## Deferred
 
 Authorization endpoint, PAR and logout come with the login flow (M7). Device grant, CIBA, token

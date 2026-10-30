@@ -64,7 +64,7 @@ pub use client::{
     SignedParts, StoredSecret, WebOrigins,
 };
 pub use client::{
-    CertificateBinding, ClientCiba, ClientRegistration, ExchangedRefreshTokens,
+    CertificateBinding, ClientCiba, ClientEncryption, ClientRegistration, ExchangedRefreshTokens,
     ImpersonationExchange, RegistrationAccessToken, RegistrationAuth, RequestObjectRequirement,
     RequestObjects,
 };

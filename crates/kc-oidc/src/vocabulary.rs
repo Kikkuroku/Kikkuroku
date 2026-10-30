@@ -100,6 +100,18 @@ pub mod prompt {
 pub const JWT_BEARER_ASSERTION: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
 /// `token_type_hint` values (RFC 7009 section 2.1).
+/// Media types of responses.
+pub mod media {
+    /// A JWT, signed or encrypted (RFC 7519 section 10.3.1).
+    pub const JWT: &str = "application/jwt";
+}
+
+/// JWE header values (RFC 7516).
+pub mod jwe {
+    /// The `cty` of a JWE holding a signed JWT (OpenID Connect Core section 10.2).
+    pub const NESTED_JWT: &str = "JWT";
+}
+
 /// Token type identifiers of token exchange (RFC 8693 section 3).
 pub mod exchanged_token_type {
     pub const ACCESS_TOKEN: &str = "urn:ietf:params:oauth:token-type:access_token";

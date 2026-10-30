@@ -241,6 +241,9 @@ impl fmt::Display for Reason {
             Self::InvalidToken => f.write_str("invalid token"),
             Self::OpenIdScopeRequired => f.write_str("the token lacks the openid scope"),
             Self::NoSigningKey => f.write_str("no active key for the signature algorithm"),
+            Self::NoClientEncryptionKey => f.write_str(
+                "the client publishes no key its ID tokens or user info can be encrypted for",
+            ),
             Self::Internal => f.write_str("internal error"),
             Self::ConcurrentRequest => f.write_str("concurrent request, retry"),
         }

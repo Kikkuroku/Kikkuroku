@@ -136,7 +136,9 @@ impl Reason {
             Self::OpenIdScopeRequired | Self::RegistrationRefused(_) => {
                 OAuthErrorKind::InsufficientScope
             }
-            Self::NoSigningKey | Self::Internal => OAuthErrorKind::ServerError,
+            Self::NoSigningKey | Self::NoClientEncryptionKey | Self::Internal => {
+                OAuthErrorKind::ServerError
+            }
             Self::ConcurrentRequest | Self::AuthenticationChannelUnavailable => {
                 OAuthErrorKind::TemporarilyUnavailable
             }

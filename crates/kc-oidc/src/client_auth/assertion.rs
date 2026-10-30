@@ -69,13 +69,23 @@ pub(crate) async fn client_key(
     kid: Option<&str>,
     jwks: &dyn JwksResolver,
 ) -> OAuthResult<Jwk> {
+    picked_client_key(source, jwks, |keys| select(keys, kid)).await
+}
+
+/// The key `pick` takes from the client's keys of `source`; a remote set is fetched again when
+/// `pick` takes none.
+pub(crate) async fn picked_client_key(
+    source: &JwksSource,
+    jwks: &dyn JwksResolver,
+    pick: impl Fn(&JwkSet) -> Option<Jwk> + Send,
+) -> OAuthResult<Jwk> {
     match source {
         JwksSource::Inline(document) => serde_json::from_str::<JwkSet>(document)
             .map_err(|_| Reason::InvalidClientKeys)
-            .map(|keys| select(&keys, kid))?,
-        JwksSource::Url(url) => match select(&jwks.resolve(url).await?, kid) {
+            .map(|keys| pick(&keys))?,
+        JwksSource::Url(url) => match pick(&jwks.resolve(url).await?) {
             Some(key) => Some(key),
-            None => select(&jwks.refresh(url).await?, kid),
+            None => pick(&jwks.refresh(url).await?),
         },
     }
     .ok_or_else(|| Reason::NoMatchingClientKey.into())

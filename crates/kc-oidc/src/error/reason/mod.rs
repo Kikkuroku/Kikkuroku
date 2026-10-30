@@ -184,6 +184,8 @@ pub enum Reason {
     OpenIdScopeRequired,
 
     NoSigningKey,
+    /// The client asks for encrypted content but publishes no key it can be encrypted for.
+    NoClientEncryptionKey,
     Internal,
     ConcurrentRequest,
 }

@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::ClientEncryption;
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
 use crate::jwe::JweAlgorithms;
@@ -51,6 +52,8 @@ pub struct OidcSettings {
     pub exchanged_refresh_tokens: ExchangedRefreshTokens,
     #[serde(default)]
     pub request_objects: RequestObjects,
+    #[serde(default)]
+    pub encryption: ClientEncryption,
     #[serde(default)]
     pub ciba: ClientCiba,
     /// Signs JWT-secured authorization responses (JARM); the realm's algorithm when absent.
@@ -218,6 +221,7 @@ impl Default for OidcSettings {
             impersonation: ImpersonationExchange::Disabled,
             exchanged_refresh_tokens: ExchangedRefreshTokens::Disabled,
             request_objects: RequestObjects::default(),
+            encryption: ClientEncryption::default(),
             ciba: ClientCiba::default(),
             authorization_response_algorithm: None,
             allowed_resources: BTreeSet::new(),

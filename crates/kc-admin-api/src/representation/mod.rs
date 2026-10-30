@@ -52,8 +52,9 @@ pub use self::authz::{AdminPermissionRepresentation, PolicyRepresentation, aggre
 pub use self::client::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation,
     BackchannelLogoutRepresentation, ClientAuthenticationRepresentation, ClientCibaRepresentation,
-    ClientRepresentation, ClientResponse, ClientSecretResponse, OidcRepresentation,
-    PostLogoutRedirectsRepresentation, RequestObjectsRepresentation, ScopeBindingRepresentation,
+    ClientEncryptionRepresentation, ClientRepresentation, ClientResponse, ClientSecretResponse,
+    EncryptionRepresentation, OidcRepresentation, PostLogoutRedirectsRepresentation,
+    RequestObjectsRepresentation, ScopeBindingRepresentation,
 };
 pub use self::client_scope::{
     ClientScopeRepresentation, ConsentRepresentation, ScopeParameterRepresentation,

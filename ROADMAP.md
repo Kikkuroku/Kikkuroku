@@ -88,7 +88,8 @@ server-rendered pages in M7.
       done in M17: parsing, chain validation, `x5c` on JWKs; asymmetric realm keys carry
       self-signed certificates since M19; key material sealed at rest in PostgreSQL since M22;
       `POST /keys/imports` imports PKCS #8 keys with their certificates and HMAC secrets; JWE
-      with RSA-OAEP(-256) and AES-CBC-HMAC/GCM reads encrypted request objects)*
+      with RSA-OAEP(-256) and AES-CBC-HMAC/GCM reads encrypted request objects and encrypts ID
+      tokens and user info for clients; dynamic registration of those metadata to come)*
 - [x] Rehash on successful login: hashes with outdated Argon2 parameters are replaced
 - [x] Password verifier registry (`HashVerifier`/`HashVerifiers`): Argon2id stays the only
       encoder; Keycloak's PBKDF2-SHA-256/512 hashes verify and convert for imports
@@ -926,7 +927,7 @@ Deferred beyond 1.0 (revisit then): OpenID for Verifiable Credentials (OID4VCI i
 broker) and Workflows (both preview in Keycloak 26.x, specs moving); client types, dynamic
 scopes and Rich Authorization Requests (experimental in Keycloak); workload-identity client
 authentication (Kubernetes service account tokens, SPIFFE); Client ID Metadata Documents;
-transient brokered users; LDAP no-import mode; JWE-encrypted ID tokens; admin and account GUIs.
+transient brokered users; LDAP no-import mode; admin and account GUIs.
 
 ## Open decisions
 

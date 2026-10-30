@@ -1,11 +1,14 @@
 use axum::Json;
 
 use axum::extract::State;
-use axum::http::{HeaderMap, Method};
-use axum::response::Response;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, HeaderValue, Method};
+use axum::response::{IntoResponse, Response};
 use kc_model::EventKind;
 use kc_oidc::dpop::ProofTarget;
 use kc_oidc::endpoint::userinfo;
+use kc_oidc::vocabulary::media;
+use kc_oidc::{UserInfoResponse, userinfo_response_for};
 use serde_json::Value;
 
 use super::{Protocol, counted, no_store, presented, realm_labels, settle, with_cors};
@@ -27,7 +30,7 @@ pub(crate) async fn user_info(
             method: method.as_str(),
             url: &url,
         };
-        userinfo(
+        let info = userinfo(
             &protocol.context(&state, &request),
             presented(&headers, target)?,
             request
@@ -35,16 +38,24 @@ pub(crate) async fn user_info(
                 .as_ref()
                 .map(|chain| chain.leaf().thumbprint()),
         )
-        .await
+        .await?;
+        let response =
+            userinfo_response_for(&info.client, info.claims, state.oidc().jwks.as_ref()).await?;
+        Ok((info.client, response))
     }
     .await;
-    let client = result.as_ref().ok().map(|info| info.client.clone());
+    let client = result.as_ref().ok().map(|(client, _)| client.clone());
     let realm = realm_labels(&state, &request);
     let response = counted(
         EventKind::UserInfoRequest,
         realm,
         settle(request.tx, result).await,
     )
-    .map(|info| no_store(Json(Value::Object(info.claims))));
+    .map(|(_, response)| match response {
+        UserInfoResponse::Json(claims) => no_store(Json(Value::Object(claims))).into_response(),
+        UserInfoResponse::Encrypted(jwe) => {
+            no_store(([(CONTENT_TYPE, HeaderValue::from_static(media::JWT))], jwe)).into_response()
+        }
+    });
     Ok(with_cors(&headers, client.as_ref(), response))
 }
