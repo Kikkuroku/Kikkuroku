@@ -36,6 +36,9 @@ pub enum ErrorKind {
     /// Stored data could not be sealed or opened: a key is missing or wrong, or the stored
     /// value was changed.
     Encryption,
+    /// The storage cannot do the work now: it is unreachable, restarting, failing over or
+    /// overloaded. The unit of work did not take effect; retrying it later may succeed.
+    Unavailable,
     Backend,
 }
 
@@ -118,6 +121,14 @@ impl StorageError {
         )
     }
 
+    pub fn unavailable(source: impl Error + Send + Sync + 'static) -> Self {
+        let message = format!("storage unavailable: {source}");
+        Self(Box::new(Repr {
+            source: Some(Box::new(source)),
+            ..*Self::new(ErrorKind::Unavailable, None, message).0
+        }))
+    }
+
     pub fn backend(source: impl Error + Send + Sync + 'static) -> Self {
         let message = format!("storage backend error: {source}");
         Self(Box::new(Repr {
@@ -139,8 +150,18 @@ impl StorageError {
         self.0.referenced
     }
 
+    /// Whether the storage could not do the work now ([`ErrorKind::Unavailable`]).
+    pub fn is_unavailable(&self) -> bool {
+        self.0.kind == ErrorKind::Unavailable
+    }
+
+    /// Whether the unit of work may succeed when done again: after a conflict at once, while
+    /// the storage is unavailable later.
     pub fn is_retryable(&self) -> bool {
-        matches!(self.0.kind, ErrorKind::Conflict | ErrorKind::StaleVersion)
+        matches!(
+            self.0.kind,
+            ErrorKind::Conflict | ErrorKind::StaleVersion | ErrorKind::Unavailable
+        )
     }
 }
 

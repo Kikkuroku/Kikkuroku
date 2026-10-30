@@ -24,6 +24,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::binding::bound_repeatable;
+use crate::error::{backend, migration};
 use crate::schema::{Function, Tenants};
 use crate::sealing::{Encryption, NO_TENANT, Refusing, Unsealed};
 use crate::session::{Session, timed};
@@ -81,17 +82,14 @@ impl PgStore {
     }
 
     pub async fn connect(url: &str) -> StorageResult<Self> {
-        PgPool::connect(url)
-            .await
-            .map(Self::new)
-            .map_err(StorageError::backend)
+        PgPool::connect(url).await.map(Self::new).map_err(backend)
     }
 
     pub async fn migrate(&self) -> StorageResult<()> {
         sqlx::migrate!("./migrations")
             .run(&self.pool)
             .await
-            .map_err(StorageError::backend)
+            .map_err(migration)
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -164,16 +162,16 @@ impl PgStore {
         if encryption.holds_newest(&mut tx, &sealing).await? {
             return Ok(Some((tx, sealing)));
         }
-        tx.rollback().await.map_err(StorageError::backend)?;
+        tx.rollback().await.map_err(backend)?;
         Ok(None)
     }
 
     async fn begin_system_session(&self) -> StorageResult<Session> {
-        let mut tx = self.pool.begin().await.map_err(StorageError::backend)?;
+        let mut tx = self.pool.begin().await.map_err(backend)?;
         set_local(setting::SYSTEM, setting::ON)
             .run(&mut tx)
             .await
-            .map_err(StorageError::backend)?;
+            .map_err(backend)?;
         let sealing: Arc<dyn SecretSealing> = match &self.encryption {
             Some(_) => Arc::new(Refusing(NO_TENANT)),
             None => Arc::new(Unsealed),

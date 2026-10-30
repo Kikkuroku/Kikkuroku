@@ -7,7 +7,7 @@ use std::time::Duration;
 use chrono::{TimeDelta, Utc};
 use futures::StreamExt;
 use kc_model::{InstanceId, JobLease, JobName, Timestamp};
-use kc_storage::{StorageResult, Store};
+use kc_storage::{ErrorKind, StorageResult, Store};
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
@@ -50,7 +50,9 @@ impl Leased {
             Err(err) => Err(err),
         };
         match held {
-            Err(err) if err.is_retryable() => Ok(false),
+            Err(err) if matches!(err.kind(), ErrorKind::Conflict | ErrorKind::StaleVersion) => {
+                Ok(false)
+            }
             held => held,
         }
         .inspect(|&held| self.note(held))

@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::data_keys::{Encryption, StoredDataKey, stored_data_keys, unknown_key};
 use super::tenant::data_key_context;
 use crate::binding::bound;
+use crate::error::backend;
 use crate::schema::DataKeys;
 use crate::sql::{Run, col, update};
 use crate::vocabulary::sealing::FIRST_DATA_KEY;
@@ -51,10 +52,10 @@ impl Encryption {
             )
             .run(&mut tx)
             .await
-            .map_err(StorageError::backend)?
+            .map_err(backend)?
             .rows_affected();
         }
-        tx.commit().await.map_err(StorageError::backend)?;
+        tx.commit().await.map_err(backend)?;
         self.forget(tenant);
         Ok(stored)
     }

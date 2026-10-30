@@ -60,6 +60,19 @@ pub(crate) mod sqlstate {
     pub(crate) const SERIALIZATION_FAILURE: &str = "40001";
     pub(crate) const DEADLOCK_DETECTED: &str = "40P01";
     pub(crate) const LOCK_NOT_AVAILABLE: &str = "55P03";
+    /// Class 08, connection exceptions: the connection was lost or could not be made.
+    pub(crate) const CONNECTION_EXCEPTION_CLASS: &str = "08";
+    /// The server is shutting down, crashed, or is starting and refuses connections.
+    pub(crate) const ADMIN_SHUTDOWN: &str = "57P01";
+    pub(crate) const CRASH_SHUTDOWN: &str = "57P02";
+    pub(crate) const CANNOT_CONNECT_NOW: &str = "57P03";
+    /// A write on a server that became a standby, e.g. a former primary after a failover.
+    pub(crate) const READ_ONLY_SQL_TRANSACTION: &str = "25006";
+    pub(crate) const TOO_MANY_CONNECTIONS: &str = "53300";
+    /// `statement_timeout` passed, or the statement was cancelled.
+    pub(crate) const QUERY_CANCELED: &str = "57014";
+    /// The server has no room left: disk full, out of memory.
+    pub(crate) const INSUFFICIENT_RESOURCES_CLASS: &str = "53";
 }
 
 /// Constraints are named `<table>__<label>`; the label names the unique field, the referenced

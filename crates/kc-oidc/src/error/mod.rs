@@ -146,7 +146,10 @@ impl Error for OAuthError {}
 /// Storage failures are logged here and reach clients without details.
 impl From<StorageError> for OAuthError {
     fn from(err: StorageError) -> Self {
-        if err.is_retryable() {
+        if err.is_unavailable() {
+            tracing::warn!(error = %err, "storage unavailable");
+            Reason::StorageUnavailable.into()
+        } else if err.is_retryable() {
             Reason::ConcurrentRequest.into()
         } else {
             tracing::error!(error = %err, "storage failure");

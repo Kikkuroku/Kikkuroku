@@ -146,6 +146,7 @@ impl Reason {
                 OAuthErrorKind::ServerError
             }
             Self::ConcurrentRequest
+            | Self::StorageUnavailable
             | Self::AuthenticationChannelUnavailable
             | Self::ProviderUnavailable => OAuthErrorKind::TemporarilyUnavailable,
         }

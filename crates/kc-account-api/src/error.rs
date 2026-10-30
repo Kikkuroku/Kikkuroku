@@ -25,6 +25,7 @@ mod detail {
     pub(super) const FORBIDDEN: &str = "not allowed";
     pub(super) const VALIDATION: &str = "the request has invalid fields";
     pub(super) const RETRY: &str = "concurrent modification, retry";
+    pub(super) const STORAGE_UNAVAILABLE: &str = "the storage is unavailable, retry later";
     pub(super) const INTERNAL: &str = "internal error";
     pub(super) const INSUFFICIENT_AUTHENTICATION: &str =
         "the operation needs a more recent or stronger authentication";
@@ -247,6 +248,10 @@ impl From<StorageError> for AccountError {
             ErrorKind::NotFound => Self::not_found(),
             ErrorKind::StaleVersion | ErrorKind::Conflict => {
                 Self::new(AccountErrorKind::Conflict, detail::RETRY)
+            }
+            ErrorKind::Unavailable => {
+                tracing::warn!(error = %err, "storage unavailable");
+                Self::new(AccountErrorKind::Unavailable, detail::STORAGE_UNAVAILABLE)
             }
             _ => {
                 tracing::error!(error = %err, "storage failure");

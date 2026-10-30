@@ -1,0 +1,117 @@
+//! The database dropping connections or failing over to a server that refuses writes: the work
+//! in progress fails as `Unavailable`, which is retryable, and the store recovers by itself.
+
+use chrono::Utc;
+use kc_model::{Tenant, TenantId};
+use kc_storage::{ErrorKind, StorageError, Store};
+use sea_query::{Expr, ExprTrait, Func, Iden, PostgresQueryBuilder, Query};
+use sea_query_sqlx::SqlxBinder;
+use sqlx::{AssertSqlSafe, PgPool};
+
+use crate::support::{TestStore, fresh_store};
+
+#[derive(Iden)]
+enum PgStatActivity {
+    Table,
+    Pid,
+    Datname,
+}
+
+#[derive(Iden)]
+enum Function {
+    CurrentDatabase,
+    PgBackendPid,
+    PgTerminateBackend,
+}
+
+/// Ends every other connection to the test database, as a restart or failover of the server
+/// would.
+async fn terminate_connections(pool: &PgPool) {
+    let (sql, values) = Query::select()
+        .expr(Func::cust(Function::PgTerminateBackend).arg(Expr::col(PgStatActivity::Pid)))
+        .from(PgStatActivity::Table)
+        .and_where(Expr::col(PgStatActivity::Datname).eq(Func::cust(Function::CurrentDatabase)))
+        .and_where(Expr::col(PgStatActivity::Pid).ne(Func::cust(Function::PgBackendPid)))
+        .build_sqlx(PostgresQueryBuilder);
+    sqlx::query_with(AssertSqlSafe(sql), values)
+        .execute(pool)
+        .await
+        .expect("terminate connections");
+}
+
+/// New connections to the test database accept only reads (`on`) or everything again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "ALTER DATABASE is DDL that sea-query cannot build"
+)]
+async fn read_only(pool: &PgPool, on: bool) {
+    let database: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(pool)
+        .await
+        .expect("database name");
+    let setting = if on {
+        "SET default_transaction_read_only = on"
+    } else {
+        "RESET default_transaction_read_only"
+    };
+    let mut conn = pool.acquire().await.expect("connection");
+    sqlx::query("SET default_transaction_read_only = off")
+        .execute(&mut *conn)
+        .await
+        .expect("writable session");
+    sqlx::query(AssertSqlSafe(format!(
+        "ALTER DATABASE {database} {setting}"
+    )))
+    .execute(&mut *conn)
+    .await
+    .expect("alter database");
+}
+
+async fn create_tenant(store: &TestStore, name: &str) -> Result<Tenant, StorageError> {
+    let sys = store.begin_system().await?;
+    let tenant = sys
+        .tenants()
+        .create(Tenant::new(
+            TenantId::generate(),
+            name.parse().unwrap(),
+            Utc::now(),
+        ))
+        .await?;
+    sys.commit().await?;
+    Ok(tenant)
+}
+
+fn assert_unavailable(error: &StorageError) {
+    assert_eq!(error.kind(), ErrorKind::Unavailable, "{error}");
+    assert!(error.is_retryable());
+}
+
+#[tokio::test]
+async fn a_dropped_connection_fails_its_transaction_and_the_next_one_works() {
+    let store = fresh_store().await;
+    let tenant = create_tenant(&store, "acme").await.unwrap();
+    let tx = store.begin(tenant.context()).await.unwrap();
+    tx.realms().list().await.unwrap();
+
+    terminate_connections(store.pool()).await;
+    assert_unavailable(&tx.realms().list().await.unwrap_err());
+    drop(tx);
+
+    let tx = store.begin(tenant.context()).await.unwrap();
+    assert!(tx.realms().list().await.unwrap().is_empty());
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn writes_to_a_server_that_turned_read_only_fail_as_unavailable() {
+    let store = fresh_store().await;
+    create_tenant(&store, "acme").await.unwrap();
+
+    read_only(store.pool(), true).await;
+    terminate_connections(store.pool()).await;
+    assert_unavailable(&create_tenant(&store, "beta").await.unwrap_err());
+
+    read_only(store.pool(), false).await;
+    terminate_connections(store.pool()).await;
+    create_tenant(&store, "beta").await.unwrap();
+}
