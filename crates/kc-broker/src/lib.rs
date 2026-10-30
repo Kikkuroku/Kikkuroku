@@ -11,6 +11,7 @@ mod mapper;
 pub mod preset;
 mod profile;
 mod query;
+mod retrieval;
 mod tokens;
 pub mod vocabulary;
 
@@ -22,7 +23,7 @@ pub use broker::{
 };
 pub use connector::{
     Connectors, IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart,
-    OAuth2Connector, OidcConnector, SamlConnector,
+    OAuth2Connector, OidcConnector, SamlConnector, TokenRefresh,
 };
 pub use error::{BrokerError, BrokerErrorKind, BrokerResult};
 pub use first_login::{
@@ -38,4 +39,5 @@ pub use login::{
 pub use mapper::{CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase, session_notes};
 pub use preset::{PresetClient, PresetError, PresetParameter, Presets, ProviderPreset};
 pub use profile::{new_user, updated_user, username};
+pub use retrieval::StoredTokens;
 pub use tokens::ProviderTokens;

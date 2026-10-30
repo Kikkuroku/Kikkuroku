@@ -27,6 +27,7 @@ pub use self::oidc::OidcConnector;
 pub use self::saml::SamlConnector;
 use crate::error::{BrokerError, BrokerResult};
 use crate::identity::BrokeredIdentity;
+use crate::tokens::ProviderTokens;
 
 /// What sending the browser to a provider needs.
 #[derive(Debug, Clone, Copy)]
@@ -114,6 +115,15 @@ pub struct LogoutNotice<'a> {
     pub now: Timestamp,
 }
 
+/// What refreshing a user's tokens at a provider needs.
+#[derive(Debug, Clone, Copy)]
+pub struct TokenRefresh<'a> {
+    pub provider: &'a IdentityProvider,
+    pub refresh_token: &'a Secret,
+    /// The realm, for client assertions: its keys and the time.
+    pub realm: Issuer<'a>,
+}
+
 /// Talks to one kind of identity provider.
 #[async_trait]
 pub trait IdentityProviderConnector: Send + Sync {
@@ -129,6 +139,14 @@ pub trait IdentityProviderConnector: Send + Sync {
         &self,
         _logout: &LogoutStart<'_>,
     ) -> BrokerResult<Option<AuthorizationResponse>> {
+        Ok(None)
+    }
+
+    /// The tokens the provider issues for the refresh token, as kept; `None` for providers
+    /// whose tokens are not refreshed. A refusal is [`BrokerErrorKind::Denied`].
+    ///
+    /// [`BrokerErrorKind::Denied`]: crate::BrokerErrorKind::Denied
+    async fn refreshed(&self, _refresh: &TokenRefresh<'_>) -> BrokerResult<Option<ProviderTokens>> {
         Ok(None)
     }
 

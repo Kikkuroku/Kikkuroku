@@ -12,6 +12,8 @@ pub mod path {
     pub const LOGOUT_RESPONSE: &str = "/logout-response";
     /// After the alias: where the provider posts back-channel logout requests.
     pub const BACKCHANNEL_LOGOUT: &str = "/backchannel-logout";
+    /// After the alias: where clients retrieve a user's stored tokens of the provider.
+    pub const TOKEN: &str = "/token";
     pub const SEPARATOR: &str = "/";
 }
 
@@ -58,6 +60,10 @@ pub mod assertion {
 
 /// How long after it was issued a logout token from a provider is accepted.
 pub const LOGOUT_TOKEN_MAX_AGE_SECS: i64 = 300;
+
+/// A stored provider access token expiring within this many seconds is refreshed before it is
+/// handed out.
+pub const TOKEN_MIN_VALIDITY_SECS: i64 = 5;
 
 /// HTTP status codes counted as success.
 pub const SUCCESS_STATUSES: std::ops::RangeInclusive<u16> = 200..=299;

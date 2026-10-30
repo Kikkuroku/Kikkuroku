@@ -1,5 +1,6 @@
 //! A provider's tokens as the realm keeps them for a user.
 
+use chrono::TimeDelta;
 use kc_model::{Secret, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -74,6 +75,32 @@ impl ProviderTokens {
     pub fn from_stored(stored: &Secret) -> BrokerResult<Self> {
         serde_json::from_str(stored.expose()).map_err(BrokerError::internal)
     }
+
+    /// Whether the access token is still valid `margin` after `now`; one without a known
+    /// expiry is.
+    pub(crate) fn valid_after(&self, now: Timestamp, margin: TimeDelta) -> bool {
+        self.expires_at
+            .is_none_or(|expires_at| expires_at > (now + margin).timestamp())
+    }
+
+    /// The seconds from `now` until the access token expires.
+    pub fn expires_in(&self, now: Timestamp) -> Option<i64> {
+        self.expires_at
+            .map(|expires_at| expires_at.saturating_sub(now.timestamp()).max(0))
+    }
+
+    /// These tokens as `refreshed` replaces them: the token type, refresh token and scope stay
+    /// when the provider sent none, the ID token stays the login's.
+    #[must_use]
+    pub(crate) fn refreshed_by(self, refreshed: Self) -> Self {
+        Self {
+            token_type: refreshed.token_type.or(self.token_type),
+            refresh_token: refreshed.refresh_token.or(self.refresh_token),
+            id_token: self.id_token,
+            scope: refreshed.scope.or(self.scope),
+            ..refreshed
+        }
+    }
 }
 
 #[cfg(test)]
@@ -108,5 +135,45 @@ mod tests {
             ProviderTokens::from_stored(&Secret::new(r#"{"access_token":"at-Zq81"}"#)).unwrap()
         );
         assert!(!shown.contains("at-Zq81"), "{shown}");
+    }
+
+    #[test]
+    fn refreshed_tokens_keep_what_the_provider_left_out() {
+        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).single().unwrap();
+        let login = ProviderTokens {
+            access_token: Secret::new("at-1"),
+            token_type: Some("Bearer".to_owned()),
+            expires_at: Some(now.timestamp() + 5),
+            refresh_token: Some(Secret::new("rt-1")),
+            id_token: Some(Secret::new("id-1")),
+            scope: Some("openid email".to_owned()),
+        };
+        assert!(login.valid_after(now, TimeDelta::seconds(4)));
+        assert!(!login.valid_after(now, TimeDelta::seconds(5)));
+        assert_eq!(login.expires_in(now + TimeDelta::seconds(9)), Some(0));
+        let refreshed = ProviderTokens {
+            access_token: Secret::new("at-2"),
+            token_type: None,
+            expires_at: Some(now.timestamp() + 300),
+            refresh_token: None,
+            id_token: Some(Secret::new("unverified")),
+            scope: None,
+        };
+        assert_eq!(
+            login.clone().refreshed_by(refreshed.clone()),
+            ProviderTokens {
+                access_token: Secret::new("at-2"),
+                expires_at: Some(now.timestamp() + 300),
+                ..login.clone()
+            }
+        );
+        let rotated = ProviderTokens {
+            refresh_token: Some(Secret::new("rt-2")),
+            ..refreshed
+        };
+        assert_eq!(
+            login.refreshed_by(rotated).refresh_token,
+            Some(Secret::new("rt-2"))
+        );
     }
 }

@@ -16,21 +16,22 @@ use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::grant::ProviderKeys;
 use kc_oidc::vocabulary::{grant_assertion, param, pkce, response_mode, response_type};
-use kc_oidc::{OAuthError, OAuthResult, Reason};
+use kc_oidc::{Issuer, OAuthError, OAuthResult, Reason};
 use kc_storage::BrokerMatch;
 use url::Url;
 
-use self::endpoints::Discovered;
+use self::endpoints::{Discovered, Endpoints};
 use self::id_token::Expected;
-use super::token::{self, CodeExchange, RealmClient};
+use super::token::{self, CodeExchange, RealmClient, TokenEndpoint};
 use super::{
-    IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart, prompt,
-    refusal,
+    IdentityProviderConnector, LoginCallback, LoginStart, LogoutNotice, LogoutStart, TokenRefresh,
+    prompt, refusal,
 };
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::HttpClient;
 use crate::identity::BrokeredIdentity;
 use crate::query::with_params;
+use crate::tokens::ProviderTokens;
 
 /// OpenID Connect providers: the authorization code flow with PKCE and a nonce, a verified ID
 /// token, optionally the userinfo endpoint. Discovery documents are cached; provider keys come
@@ -56,6 +57,24 @@ fn config(provider: &IdentityProvider) -> BrokerResult<&OidcProviderConfig> {
     provider.config.oidc().ok_or_else(|| {
         BrokerError::misconfigured(format!("{} is no OpenID Connect provider", provider.alias))
     })
+}
+
+fn token_endpoint<'a>(
+    config: &'a OidcProviderConfig,
+    endpoints: &'a Endpoints,
+    realm: Issuer<'a>,
+) -> TokenEndpoint<'a> {
+    TokenEndpoint {
+        client: RealmClient {
+            client_id: &config.client_id,
+            authentication: &config.client_authentication,
+            pkce: config.pkce,
+        },
+        url: &endpoints.token,
+        realm,
+        provider_issuer: Some(&config.issuer),
+        parameters: &config.token_parameters,
+    }
 }
 
 /// `openid` and the configured scopes.
@@ -145,18 +164,10 @@ impl IdentityProviderConnector for OidcConnector {
         let tokens = token::exchange(
             self.http.as_ref(),
             CodeExchange {
-                client: RealmClient {
-                    client_id: &config.client_id,
-                    authentication: &config.client_authentication,
-                    pkce: config.pkce,
-                },
-                token_endpoint: &endpoints.token,
+                endpoint: token_endpoint(config, &endpoints, callback.realm),
                 code,
                 redirect_uri: callback.redirect_uri,
                 code_verifier: callback.code_verifier,
-                realm: callback.realm,
-                provider_issuer: Some(&config.issuer),
-                parameters: &config.token_parameters,
             },
         )
         .await?;
@@ -188,6 +199,21 @@ impl IdentityProviderConnector for OidcConnector {
         BrokeredIdentity::from_claims(callback.provider.alias.clone(), claims)
             .map(|identity| identity.with_tokens(tokens.kept(callback.realm.now)))
             .ok_or_else(|| BrokerError::invalid_response("the identity has no subject"))
+    }
+
+    async fn refreshed(&self, refresh: &TokenRefresh<'_>) -> BrokerResult<Option<ProviderTokens>> {
+        let config = config(refresh.provider)?;
+        let endpoints = self
+            .discovered
+            .endpoints(self.http.as_ref(), config)
+            .await?;
+        token::refresh(
+            self.http.as_ref(),
+            token_endpoint(config, &endpoints, refresh.realm),
+            refresh.refresh_token,
+        )
+        .await
+        .map(|tokens| Some(tokens.kept(refresh.realm.now)))
     }
 
     /// The provider's end-session endpoint with the realm's client id, where to come back and

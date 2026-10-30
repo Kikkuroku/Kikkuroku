@@ -1,6 +1,6 @@
 //! A fake OpenID Provider for tests: an axum router that signs users in without asking,
-//! issues authorization codes and RS256 ID tokens signed with a `kc-crypto` key, plus an
-//! [`HttpClient`] and a [`JwksResolver`] that reach it in process.
+//! issues authorization codes, refresh tokens and RS256 ID tokens signed with a `kc-crypto` key,
+//! plus an [`HttpClient`] and a [`JwksResolver`] that reach it in process.
 
 #![allow(
     clippy::missing_panics_doc,
@@ -55,8 +55,12 @@ pub mod path {
 /// The query parameter naming the user who signs in at the fake provider.
 pub const SUBJECT_PARAM: &str = "fake_subject";
 
+/// Ends the access tokens the fake provider issues for refresh tokens, after the subject.
+pub const REFRESHED_SUFFIX: &str = ".refreshed";
+
 const FORM: &str = "application/x-www-form-urlencoded";
 const CODE_TYPE: &str = "code+jwt";
+const REFRESH_TYPE: &str = "refresh+jwt";
 const ACCESS_TOKEN_PREFIX: &str = "at.";
 const TOKEN_LIFESPAN_SECS: i64 = 300;
 const SESSION_PREFIX: &str = "sid-";
@@ -67,6 +71,7 @@ const ACCESS_DENIED: &str = "access_denied";
 const INVALID_CLIENT: &str = "invalid_client";
 const INVALID_GRANT: &str = "invalid_grant";
 const INVALID_REQUEST: &str = "invalid_request";
+const UNSUPPORTED_GRANT_TYPE: &str = "unsupported_grant_type";
 
 /// How the fake provider authenticates the realm at its token endpoint.
 #[derive(Debug, Clone)]
@@ -93,6 +98,12 @@ struct Inner {
     users: BTreeMap<String, Claims>,
     /// Parameters token requests must carry.
     token_parameters: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Refresh {
+    sub: String,
+    client_id: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -520,6 +531,36 @@ async fn token(
     {
         return oauth_error(INVALID_REQUEST);
     }
+    match get(param::GRANT_TYPE) {
+        Some(grant_type::AUTHORIZATION_CODE) => code_tokens(&idp, &form),
+        Some(grant_type::REFRESH_TOKEN) => refreshed_tokens(&idp, &form),
+        _ => oauth_error(UNSUPPORTED_GRANT_TYPE),
+    }
+}
+
+/// A fresh access token for the user of a refresh token the provider issued; no new refresh
+/// or ID token.
+fn refreshed_tokens(idp: &Inner, form: &BTreeMap<String, String>) -> Response {
+    let refresh = form
+        .get(param::REFRESH_TOKEN)
+        .and_then(|token| UnverifiedJws::parse(token).ok())
+        .and_then(|jws| jws.verify(&idp.key).ok())
+        .and_then(|payload| serde_json::from_slice::<Refresh>(&payload).ok())
+        .filter(|refresh| refresh.client_id == idp.client_id);
+    let Some(refresh) = refresh else {
+        return oauth_error(INVALID_GRANT);
+    };
+    let access_token = [ACCESS_TOKEN_PREFIX, &refresh.sub, REFRESHED_SUFFIX].concat();
+    Json(json!({
+        "access_token": access_token,
+        "token_type": scheme::BEARER,
+        "expires_in": TOKEN_LIFESPAN_SECS,
+    }))
+    .into_response()
+}
+
+fn code_tokens(idp: &Inner, form: &BTreeMap<String, String>) -> Response {
+    let get = |name: &str| form.get(name).map(String::as_str);
     let code = get(param::CODE)
         .and_then(|code| UnverifiedJws::parse(code).ok())
         .and_then(|jws| jws.verify(&idp.key).ok())
@@ -530,8 +571,7 @@ async fn token(
     let pkce_ok = code.challenge.as_deref().is_none_or(|challenge| {
         get(param::CODE_VERIFIER).is_some_and(|verifier| s256_challenge(verifier) == challenge)
     });
-    if get(param::GRANT_TYPE) != Some(grant_type::AUTHORIZATION_CODE)
-        || get(param::REDIRECT_URI) != Some(code.redirect_uri.as_str())
+    if get(param::REDIRECT_URI) != Some(code.redirect_uri.as_str())
         || code.client_id != idp.client_id
         || code.exp < Utc::now().timestamp()
         || !pkce_ok
@@ -566,10 +606,15 @@ async fn token(
                 .map(|nonce| (claim::NONCE.to_owned(), json!(nonce))),
         )
         .collect();
+    let refresh = Refresh {
+        sub: code.sub,
+        client_id: idp.client_id.clone(),
+    };
     Json(json!({
         "access_token": access_token,
         "token_type": scheme::BEARER,
         "expires_in": TOKEN_LIFESPAN_SECS,
+        "refresh_token": signed(&idp.key, &refresh, Some(REFRESH_TYPE)),
         "id_token": signed(&idp.key, &id_token, Some(kc_oidc::vocabulary::token_type::ID)),
     }))
     .into_response()

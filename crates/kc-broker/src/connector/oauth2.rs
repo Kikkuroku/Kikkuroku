@@ -5,18 +5,19 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::vocabulary::{claim, separator};
 use kc_model::{ClaimPath, IdentityProvider, OAuth2ProviderConfig, UserClaims};
-use kc_oidc::Claims;
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
+use kc_oidc::{Claims, Issuer};
 use serde_json::Value;
 
-use super::token::{self, CodeExchange, RealmClient};
+use super::token::{self, CodeExchange, RealmClient, TokenEndpoint};
 use super::user::about_user;
-use super::{IdentityProviderConnector, LoginCallback, LoginStart, prompt, refusal};
+use super::{IdentityProviderConnector, LoginCallback, LoginStart, TokenRefresh, prompt, refusal};
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::HttpClient;
 use crate::identity::BrokeredIdentity;
 use crate::query::with_params;
+use crate::tokens::ProviderTokens;
 
 /// The claims an OAuth 2.0 provider's identity is read into, from the paths its configuration
 /// names.
@@ -47,6 +48,20 @@ fn config(provider: &IdentityProvider) -> BrokerResult<&OAuth2ProviderConfig> {
     provider.config.oauth2().ok_or_else(|| {
         BrokerError::misconfigured(format!("{} is no OAuth 2.0 provider", provider.alias))
     })
+}
+
+fn token_endpoint<'a>(config: &'a OAuth2ProviderConfig, realm: Issuer<'a>) -> TokenEndpoint<'a> {
+    TokenEndpoint {
+        client: RealmClient {
+            client_id: &config.client_id,
+            authentication: &config.client_authentication,
+            pkce: config.pkce,
+        },
+        url: &config.endpoints.token,
+        realm,
+        provider_issuer: None,
+        parameters: &config.token_parameters,
+    }
 }
 
 #[async_trait]
@@ -98,18 +113,10 @@ impl IdentityProviderConnector for OAuth2Connector {
         let tokens = token::exchange(
             self.http.as_ref(),
             CodeExchange {
-                client: RealmClient {
-                    client_id: &config.client_id,
-                    authentication: &config.client_authentication,
-                    pkce: config.pkce,
-                },
-                token_endpoint: &config.endpoints.token,
+                endpoint: token_endpoint(config, callback.realm),
                 code,
                 redirect_uri: callback.redirect_uri,
                 code_verifier: callback.code_verifier,
-                realm: callback.realm,
-                provider_issuer: None,
-                parameters: &config.token_parameters,
             },
         )
         .await?;
@@ -125,6 +132,17 @@ impl IdentityProviderConnector for OAuth2Connector {
         )
         .map(|identity| identity.with_tokens(tokens.kept(callback.realm.now)))
         .ok_or_else(|| BrokerError::invalid_response("the user answer names no subject"))
+    }
+
+    async fn refreshed(&self, refresh: &TokenRefresh<'_>) -> BrokerResult<Option<ProviderTokens>> {
+        let config = config(refresh.provider)?;
+        token::refresh(
+            self.http.as_ref(),
+            token_endpoint(config, refresh.realm),
+            refresh.refresh_token,
+        )
+        .await
+        .map(|tokens| Some(tokens.kept(refresh.realm.now)))
     }
 }
 

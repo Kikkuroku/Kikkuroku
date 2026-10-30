@@ -107,7 +107,7 @@ impl Broker {
         Self { mappers, ..self }
     }
 
-    fn connector(
+    pub(crate) fn connector(
         &self,
         provider: &IdentityProvider,
     ) -> BrokerResult<&dyn IdentityProviderConnector> {

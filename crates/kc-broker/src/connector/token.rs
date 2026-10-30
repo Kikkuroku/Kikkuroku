@@ -30,20 +30,33 @@ struct ErrorResponse {
     error_description: Option<String>,
 }
 
-/// What redeeming an authorization code needs.
+/// Where the realm asks the provider for tokens, and who it is there.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct CodeExchange<'a> {
+pub(super) struct TokenEndpoint<'a> {
     pub(super) client: RealmClient<'a>,
-    pub(super) token_endpoint: &'a Url,
-    pub(super) code: &'a str,
-    pub(super) redirect_uri: &'a Url,
-    pub(super) code_verifier: &'a Secret,
+    pub(super) url: &'a Url,
     pub(super) realm: Issuer<'a>,
     /// The provider's issuer, the audience of signed client secrets; OAuth 2.0 providers
     /// have none.
     pub(super) provider_issuer: Option<&'a str>,
     /// The provider's extra parameters.
     pub(super) parameters: &'a TokenParameters,
+}
+
+/// What redeeming an authorization code needs.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CodeExchange<'a> {
+    pub(super) endpoint: TokenEndpoint<'a>,
+    pub(super) code: &'a str,
+    pub(super) redirect_uri: &'a Url,
+    pub(super) code_verifier: &'a Secret,
+}
+
+/// How the token endpoint answered.
+enum Answer {
+    Issued(IssuedTokens),
+    /// An OAuth error response (RFC 6749 section 5.2), as `error (description)`.
+    Refused(String),
 }
 
 /// Redeems the code at the token endpoint, authenticated as configured.
@@ -57,30 +70,70 @@ pub(super) async fn exchange(
         (param::REDIRECT_URI, exchange.redirect_uri.to_string()),
     ]
     .into_iter()
-    .chain(exchange.client.pkce.then(|| {
+    .chain(exchange.endpoint.client.pkce.then(|| {
         (
             param::CODE_VERIFIER,
             exchange.code_verifier.expose().to_owned(),
         )
     }))
-    .chain(
-        exchange
-            .parameters
-            .iter()
-            .map(|(name, value)| (name, value.to_owned())),
-    )
     .map(|(name, value)| (name.to_owned(), value))
     .collect();
-    let (authorization, form) = authenticated(exchange, form)?;
+    match requested(http, exchange.endpoint, form).await? {
+        Answer::Issued(tokens) => Ok(tokens),
+        Answer::Refused(error) => Err(BrokerError::invalid_response(format!(
+            "the token endpoint refused the code: {error}"
+        ))),
+    }
+}
+
+/// Refreshes tokens with `refresh_token` at the token endpoint, authenticated as configured;
+/// a refusal is [`BrokerErrorKind::Denied`](crate::BrokerErrorKind::Denied).
+pub(super) async fn refresh(
+    http: &dyn HttpClient,
+    endpoint: TokenEndpoint<'_>,
+    refresh_token: &Secret,
+) -> BrokerResult<IssuedTokens> {
+    let form = [
+        (param::GRANT_TYPE, grant_type::REFRESH_TOKEN.to_owned()),
+        (param::REFRESH_TOKEN, refresh_token.expose().to_owned()),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value))
+    .collect();
+    match requested(http, endpoint, form).await? {
+        Answer::Issued(tokens) => Ok(tokens),
+        Answer::Refused(error) => Err(BrokerError::denied(format!(
+            "the token endpoint refused the refresh token: {error}"
+        ))),
+    }
+}
+
+/// How the endpoint answers `form`, the provider's extra parameters added.
+async fn requested(
+    http: &dyn HttpClient,
+    endpoint: TokenEndpoint<'_>,
+    form: Form,
+) -> BrokerResult<Answer> {
+    let form = form
+        .into_iter()
+        .chain(
+            endpoint
+                .parameters
+                .iter()
+                .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        )
+        .collect();
+    let (authorization, form) = authenticated(endpoint, form)?;
     let response = http
         .send(HttpRequest::PostForm {
-            url: exchange.token_endpoint.clone(),
+            url: endpoint.url.clone(),
             authorization,
             form,
         })
         .await?;
     if response.is_success() {
         serde_json::from_slice(&response.body)
+            .map(Answer::Issued)
             .map_err(|err| BrokerError::invalid_response(format!("invalid token response: {err}")))
     } else if response.status >= SERVER_ERROR_STATUS {
         Err(BrokerError::unavailable(format!(
@@ -98,17 +151,15 @@ pub(super) async fn exchange(
                 )
             },
         );
-        Err(BrokerError::invalid_response(format!(
-            "the token endpoint refused the code: {error}"
-        )))
+        Ok(Answer::Refused(error))
     }
 }
 
 type Form = Vec<(String, String)>;
 
 /// The `Authorization` header and form that authenticate the realm as the provider's client.
-fn authenticated(exchange: CodeExchange<'_>, form: Form) -> BrokerResult<(Option<Secret>, Form)> {
-    let client_id = exchange.client.client_id;
+fn authenticated(endpoint: TokenEndpoint<'_>, form: Form) -> BrokerResult<(Option<Secret>, Form)> {
+    let client_id = endpoint.client.client_id;
     let with = |extra: Vec<(&str, String)>| -> Form {
         form.iter()
             .cloned()
@@ -119,7 +170,7 @@ fn authenticated(exchange: CodeExchange<'_>, form: Form) -> BrokerResult<(Option
             )
             .collect()
     };
-    match exchange.client.authentication {
+    match endpoint.client.authentication {
         ProviderClientAuthentication::ClientSecretBasic { secret } => {
             Ok((Some(basic(client_id, secret)), form))
         }
@@ -140,12 +191,12 @@ fn authenticated(exchange: CodeExchange<'_>, form: Form) -> BrokerResult<(Option
                 (param::CLIENT_ID, client_id.to_string()),
                 (
                     param::CLIENT_SECRET,
-                    signed_client_secret(exchange, issuer, key_id, private_key)?,
+                    signed_client_secret(endpoint, issuer, key_id, private_key)?,
                 ),
             ]),
         )),
         ProviderClientAuthentication::PrivateKeyJwt { algorithm } => {
-            let assertion = client_assertion(exchange, KeyAlgorithm::from(*algorithm))?;
+            let assertion = client_assertion(endpoint, KeyAlgorithm::from(*algorithm))?;
             Ok((
                 None,
                 with(vec![
@@ -183,21 +234,21 @@ struct SignedSecret<'a> {
 }
 
 fn signed_client_secret(
-    exchange: CodeExchange<'_>,
+    endpoint: TokenEndpoint<'_>,
     issuer: &str,
     key_id: &str,
     private_key: &Secret,
 ) -> BrokerResult<String> {
-    let audience = exchange.provider_issuer.ok_or_else(|| {
+    let audience = endpoint.provider_issuer.ok_or_else(|| {
         BrokerError::misconfigured("signed client secrets are for providers with an issuer")
     })?;
     let key = pkcs8_from_pem(private_key.expose())
         .and_then(|der| SigningKey::imported(key_id, KeyAlgorithm::Es256, &der))
         .map_err(|err| BrokerError::misconfigured(format!("the client secret key: {err}")))?;
-    let now = exchange.realm.now;
+    let now = endpoint.realm.now;
     let claims = SignedSecret {
         iss: issuer,
-        sub: exchange.client.client_id.as_str(),
+        sub: endpoint.client.client_id.as_str(),
         aud: audience,
         iat: now.timestamp(),
         exp: (now + TimeDelta::seconds(assertion::LIFESPAN_SECS)).timestamp(),
@@ -206,18 +257,18 @@ fn signed_client_secret(
     Ok(kc_crypto::sign(&JwsHeader::for_key(&key), &payload, &key)?)
 }
 
-fn client_assertion(exchange: CodeExchange<'_>, algorithm: KeyAlgorithm) -> BrokerResult<String> {
-    let key = exchange.realm.keys.signer(algorithm).ok_or_else(|| {
+fn client_assertion(endpoint: TokenEndpoint<'_>, algorithm: KeyAlgorithm) -> BrokerResult<String> {
+    let key = endpoint.realm.keys.signer(algorithm).ok_or_else(|| {
         BrokerError::misconfigured(format!(
             "the realm has no active {algorithm:?} key for client assertions"
         ))
     })?;
-    let now = exchange.realm.now;
-    let client_id = exchange.client.client_id.as_str();
+    let now = endpoint.realm.now;
+    let client_id = endpoint.client.client_id.as_str();
     let claims = ClientAssertion {
         iss: client_id,
         sub: client_id,
-        aud: exchange.token_endpoint.as_str(),
+        aud: endpoint.url.as_str(),
         jti: base64url(&random_bytes(assertion::JWT_ID_BYTES)?),
         iat: now.timestamp(),
         exp: (now + TimeDelta::seconds(assertion::LIFESPAN_SECS)).timestamp(),
