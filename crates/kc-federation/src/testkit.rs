@@ -7,13 +7,17 @@ use async_trait::async_trait;
 use kc_model::vocabulary::attribute;
 use kc_model::{
     AdminRoleMapping, Component, FederationEditMode, FederationSync, LdapAttribute, LdapBind,
-    LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, Timestamp, User,
+    LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, NewUsers, Timestamp,
+    User,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
 use crate::provider::{
     FederatedUser, FederationProvider, Lookup, ProviderSettings, UserFederation,
 };
+
+/// Starts the ids of the users a fake provider creates.
+pub const CREATED_PREFIX: &str = "created-";
 
 /// The URL of the directory [`settings`] point at, which nothing answers.
 pub const DIRECTORY: &str = "ldap://directory.invalid";
@@ -29,6 +33,7 @@ const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
         full_every: None,
         changed_every: None,
     },
+    new_users: NewUsers::Realm,
 };
 
 /// A kind of federation provider whose providers all have the same users and passwords; LDAP
@@ -51,6 +56,13 @@ pub enum FakeWrite {
     Password {
         external_id: String,
         password: String,
+    },
+    Created {
+        external_id: String,
+        username: String,
+    },
+    Deleted {
+        external_id: String,
     },
 }
 
@@ -218,6 +230,33 @@ impl UserFederation for FakeFederation {
         self.written_down(FakeWrite::Password {
             external_id: external_id.to_owned(),
             password: password.to_owned(),
+        });
+        Ok(())
+    }
+
+    /// Creates `created-<username>`.
+    async fn create(
+        &self,
+        provider: FederationProvider<'_>,
+        user: &User,
+    ) -> FederationResult<String> {
+        self.reachable(provider)?;
+        let external_id = [CREATED_PREFIX, user.username.as_str()].concat();
+        self.written_down(FakeWrite::Created {
+            external_id: external_id.clone(),
+            username: user.username.to_string(),
+        });
+        Ok(external_id)
+    }
+
+    async fn delete(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+    ) -> FederationResult<()> {
+        self.reachable(provider)?;
+        self.written_down(FakeWrite::Deleted {
+            external_id: external_id.to_owned(),
         });
         Ok(())
     }

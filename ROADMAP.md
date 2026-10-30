@@ -653,8 +653,8 @@ Needs: M8, M11, M12; M7's validation engine.
       lock or an advisory lock) *(`Federations::sync`, `FederationSyncJob`; single runner by a
       single-use claim expiring with the period)*
 - [ ] Writable mode: create and update users, password changes, group membership *(profile
-      updates and password changes written to the directory done; creating and deleting
-      entries, AD password expiry and group membership open)*
+      updates, password changes and creating and deleting entries done; AD password expiry and
+      group membership open)*
 - [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
       *(provider and mapper CRUD with typed representations, connection checks, sync triggers,
       removal and unlinking done; checks of unsaved settings and credentials open)*

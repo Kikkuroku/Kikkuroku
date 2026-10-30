@@ -67,6 +67,7 @@ storage derives from the config.
 | `customUserSearchFilter` | `users.filter`, a filter as written |
 | `usernameLDAPAttribute`, `rdnLDAPAttribute`, `uuidLDAPAttribute` | `users.username_attribute`, `users.rdn_attribute`, `users.uuid_attribute` (`LdapAttribute`: a descriptor or a numeric OID) |
 | `editMode` (`READ_ONLY`, `WRITABLE`, `UNSYNCED`) | `edit_mode: FederationEditMode::{ReadOnly, Writable, Unsynced}` |
+| `syncRegistrations` | `new_users: NewUsers::{Realm, Provider}` (default realm): whether users created in the realm get an entry of this provider (see Edit modes) |
 | `vendor` (`ad`, `rhds`, `tivoli`, `edirectory`, `other`) | `vendor: LdapVendor::{ActiveDirectory, Other}`: the others only differ by their UUID attribute, which is configured |
 | `trustEmail` | `trust_email` |
 | (none) | `admin_roles: AdminRoleMapping::{Refused, Allowed}` (default refused): whether mappers may grant admin roles (see Mappers) |
@@ -136,8 +137,6 @@ context (`LoginService::with_federations`).
 - **Other lookups** (admin user searches, CIBA login hints, token exchange subjects, X.509 user
   mapping) see users already imported; Keycloak also asks the providers there. Sync jobs fill
   the realm ahead of logins.
-- **Not yet:** creating and deleting the entries of writable providers' users (see Edit
-  modes).
 - **Tests:** `Federations` against the in-memory store with `kc_federation::testkit`'s
   `FakeFederation` (`kc-federation/tests/integration`); logins of federated users in
   `kc-authn/tests/integration/federation.rs`; `LdapUserFederation` against the OpenLDAP
@@ -248,7 +247,7 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `GET/POST /components?type=org.keycloak.storage.UserStorageProvider` with string config lists | `GET/POST /user-federation`: typed `UserFederationRepresentation` (`connection`, `users`, `editMode`, `vendor`, `trustEmail`, `adminRoles`) |
+| `GET/POST /components?type=org.keycloak.storage.UserStorageProvider` with string config lists | `GET/POST /user-federation`: typed `UserFederationRepresentation` (`connection`, `users`, `editMode`, `newUsers`, `vendor`, `trustEmail`, `adminRoles`, `sync` with `fullEverySeconds` and `changedEverySeconds`) |
 | `GET/PUT/DELETE /components/{id}` | `GET/PUT/DELETE /user-federation/{federationProvider}`, versioned (`ETag`/`If-Match`); deleting removes the mappers and the users imported from the provider |
 | `GET /components?parent={id}&type=…LDAPStorageMapper`, `POST /components` | `GET/POST /user-federation/{federationProvider}/mappers`: `LdapMapperRepresentation` with a typed `mapper` (`attribute`, `full_name`, `hardcoded_attribute`, `hardcoded_role`, `hardcoded_group`, `membership`, `account_control`, `custom` for extensions' kinds) |
 | `GET/PUT/DELETE /components/{id}` (mappers) | `GET/PUT/DELETE /user-federation/{federationProvider}/mappers/{federationMapper}` |
@@ -321,6 +320,20 @@ the user attributes the provider's mappers set (`UserFederation::managed`, LDAP 
   password page; an unreachable directory is a 502 or an error page, and nothing is stored.
   `write_profile` runs on every save of a writable provider's user: admin and account profile
   updates, `update-profile`, `verify-profile` and `update-email`.
+- **New users:** a user created in the realm (registration, admin `POST /users`) gets an entry
+  in the first enabled writable provider with `newUsers: provider`, by priority
+  (`Federations::adopt`), and is stored as that provider's user; without one they stay local,
+  as Keycloak does when no provider has `syncRegistrations`. The entry is named by its RDN
+  attribute (value escaped as RFC 4514 asks) under the users' DN, with the user object classes,
+  the username and what the mappers write; object classes that need more attributes
+  (`inetOrgPerson` needs `cn` and `sn`) need mappers writing them, such as a full name mapper.
+  With Active Directory, which adds accounts disabled, the account controls mapper enables the
+  new account right after the add. Registration then writes the password to the provider.
+  Users created at a broker's first login stay local.
+- **Deleted users:** deleting a writable provider's user (admin `DELETE /users/{id}`, account
+  deletion) deletes the entry first (`Federations::delete_user`); an entry already gone is no
+  error. For read-only and unsynced providers only the realm's copy is deleted, as in Keycloak,
+  and the next login or sync imports the user again.
 - **Password:** the admin API refuses `PUT /users/{id}/password` and `password-hash` with 409
   (`error-federated-password`); `update-password` shows `readOnlyPasswordMessage` and stays
   pending, also at the end of a reset-credentials flow, so an e-mailed link does not sign in a

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use kc_model::{
     AdminRoleMapping, Attributes, ClientIdentifier, Component, Email, FederationEditMode,
-    FederationSync, GroupId, LdapFederation, RoleId, Timestamp, User, Username,
+    FederationSync, GroupId, LdapFederation, NewUsers, RoleId, Timestamp, User, Username,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
@@ -132,6 +132,7 @@ pub struct ProviderSettings {
     /// Whether the provider may grant the realm's admin roles.
     pub admin_roles: AdminRoleMapping,
     pub sync: FederationSync,
+    pub new_users: NewUsers,
 }
 
 impl From<&LdapFederation> for ProviderSettings {
@@ -143,6 +144,7 @@ impl From<&LdapFederation> for ProviderSettings {
             trust_email: federation.trust_email,
             admin_roles: federation.admin_roles,
             sync: federation.sync,
+            new_users: federation.new_users,
         }
     }
 }
@@ -215,6 +217,32 @@ pub trait UserFederation: Send + Sync {
         Err(FederationError::new(
             FederationErrorKind::Misconfigured,
             "the provider writes no passwords",
+        ))
+    }
+
+    /// Creates an entry for `user` at `provider`; the user's id there.
+    async fn create(
+        &self,
+        provider: FederationProvider<'_>,
+        user: &User,
+    ) -> FederationResult<String> {
+        let _ = (provider, user);
+        Err(FederationError::new(
+            FederationErrorKind::Misconfigured,
+            "the provider creates no users",
+        ))
+    }
+
+    /// Deletes `provider`'s user `external_id`; nothing when it has none.
+    async fn delete(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+    ) -> FederationResult<()> {
+        let _ = (provider, external_id);
+        Err(FederationError::new(
+            FederationErrorKind::Misconfigured,
+            "the provider deletes no users",
         ))
     }
 

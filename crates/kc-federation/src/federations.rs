@@ -7,8 +7,8 @@ use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
     AdminRoleMapping, Component, Email, FederationEditMode, FederationLink, GrantOwner, GroupId,
-    ProviderId, Realm, RoleContainer, RoleId, RoleName, Timestamp, User, UserEmail, UserId,
-    UserOrigin,
+    NewUsers, ProviderId, Realm, RoleContainer, RoleId, RoleName, Timestamp, User, UserEmail,
+    UserId, UserOrigin,
 };
 use kc_storage::{ComponentParent, ComponentQuery, GroupParent, Page, TenantTransaction};
 
@@ -286,8 +286,53 @@ impl Federations {
         }
     }
 
-    /// Makes `password` the password of `user` at their writable provider; refused for other
-    /// users, whose password is not the provider's to take.
+    /// `user`, a user the realm is about to create, with an entry at the first writable
+    /// provider taking new users, by priority, and imported from it; as they are when no
+    /// provider takes them.
+    pub async fn adopt(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        user: User,
+    ) -> FederationResult<User> {
+        let taking = self
+            .providers(tx, realm)
+            .await?
+            .into_iter()
+            .find(|provider| {
+                provider.settings.edit_mode == FederationEditMode::Writable
+                    && provider.settings.new_users == NewUsers::Provider
+            });
+        let Some(provider) = taking else {
+            return Ok(user);
+        };
+        let kind = self.installed(&provider.component)?;
+        let external_id = kind.create(provider.provider(), &user).await?;
+        Ok(user.with_origin(UserOrigin::Federated(FederationLink {
+            provider: provider.component.id,
+            external_id,
+        })))
+    }
+
+    /// Deletes the entry of `user` at their writable provider; nothing for other users,
+    /// whose provider keeps them and would import them again.
+    pub async fn delete_user(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        user: &User,
+    ) -> FederationResult<()> {
+        match self.writable(tx, realm, user).await? {
+            Some((kind, provider, external_id)) => {
+                kind.delete(provider.provider(), &external_id).await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Makes `password` the password of `user` at their writable provider, then writes their
+    /// profile back, e.g. to enable an Active Directory account that waited for a password;
+    /// refused for other users, whose password is not the provider's to take.
     pub async fn write_password(
         &self,
         tx: &dyn TenantTransaction,
@@ -303,7 +348,8 @@ impl Federations {
                 )
             })?;
         kind.set_password(provider.provider(), &external_id, password)
-            .await
+            .await?;
+        kind.update(provider.provider(), &external_id, user).await
     }
 
     /// The kind, provider and external id of `user` when their provider is enabled and

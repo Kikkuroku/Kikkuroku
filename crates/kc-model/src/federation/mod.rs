@@ -11,5 +11,5 @@ pub use self::membership::{
 };
 pub use self::provider::{
     FederationEditMode, FederationSync, LdapAttribute, LdapFederation, LdapScope, LdapUsers,
-    LdapVendor,
+    LdapVendor, NewUsers,
 };

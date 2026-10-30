@@ -37,8 +37,17 @@ pub(super) fn routes() -> Api {
     )
 }
 
-/// Deletes the user with their credentials and sessions; the event keeps the username.
-async fn delete(request: AccountRequest<DeleteAccount>) -> Result<StatusCode, AccountError> {
+/// Deletes the user with their credentials and sessions, and their entry at a writable
+/// federation provider; the event keeps the username.
+async fn delete(
+    request: AccountRequest<DeleteAccount>,
+    State(state): State<AccountState>,
+) -> Result<StatusCode, AccountError> {
+    state
+        .federations()
+        .delete_user(request.tx.as_ref(), &request.realm, &request.user)
+        .await
+        .map_err(|_| AccountError::internal())?;
     let event = request
         .event(EventKind::DeleteAccount)
         .with_detail(event_detail::USERNAME, request.user.username.as_str());

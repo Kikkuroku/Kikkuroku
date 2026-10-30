@@ -5,6 +5,7 @@ use kc_core::{
     AttributeChanges, FieldError, ProfileContext, ProfileTarget, ProfileUpdate, UserProfile,
     password_violations,
 };
+use kc_federation::PasswordHandling;
 use kc_model::vocabulary::{attribute, authenticator};
 use kc_model::{FlowStep, Requirement, StepAction, User, UserId};
 
@@ -139,10 +140,14 @@ impl FormAction for RegistrationUserCreation {
             .filter(|action| action.enabled && action.default_action)
             .map(|action| action.alias);
         let user = ctx
-            .tx
-            .users()
-            .create(defaults.fold(user, User::with_required_action))
+            .federation
+            .adopt(
+                ctx.tx,
+                ctx.realm,
+                defaults.fold(user, User::with_required_action),
+            )
             .await?;
+        let user = ctx.tx.users().create(user).await?;
         stream::iter(ctx.realm.defaults.group_ids.iter().copied().map(Ok))
             .try_for_each(|group| ctx.tx.users().join_group(realm, user.id, group))
             .await?;
@@ -194,7 +199,21 @@ impl FormAction for RegistrationPassword {
         else {
             return Err(changed_form());
         };
-        store_password(ctx.tx, user, password, ctx.request.now).await?;
+        match ctx
+            .federation
+            .locked(ctx.tx, ctx.realm, user)
+            .await?
+            .password
+        {
+            PasswordHandling::Provider => {
+                ctx.federation
+                    .write_password(ctx.tx, ctx.realm, user, password)
+                    .await?;
+            }
+            PasswordHandling::Realm | PasswordHandling::Locked => {
+                store_password(ctx.tx, user, password, ctx.request.now).await?;
+            }
+        }
         Ok(None)
     }
 }

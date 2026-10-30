@@ -309,11 +309,17 @@ async fn create(
         .into_iter()
         .filter(|action| action.enabled && action.default_action)
         .map(|action| action.alias);
-    let user = request
-        .tx
-        .users()
-        .create(defaults.fold(applied, User::with_required_action))
-        .await?;
+    let adopted = request
+        .state
+        .federations()
+        .adopt(
+            request.tx.as_ref(),
+            &request.realm,
+            defaults.fold(applied, User::with_required_action),
+        )
+        .await
+        .map_err(|err| federation_error(&err))?;
+    let user = request.tx.users().create(adopted).await?;
     for group in &request.realm.defaults.group_ids {
         request
             .tx
@@ -408,6 +414,12 @@ async fn remove(
     if existing.is_service_account() {
         return Err(AdminError::conflict(&Refusal::ServiceAccount));
     }
+    request
+        .state
+        .federations()
+        .delete_user(request.tx.as_ref(), &request.realm, &existing)
+        .await
+        .map_err(|err| federation_error(&err))?;
     request
         .tx
         .users()

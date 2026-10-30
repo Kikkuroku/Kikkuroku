@@ -1,8 +1,9 @@
-//! Reading values out of distinguished names (RFC 4514).
+//! Reading values out of distinguished names and writing them in (RFC 4514).
 
 use crate::vocabulary::HEX_RADIX;
 use crate::vocabulary::dn::{
-    ESCAPE, HEX_ESCAPE_DIGITS, RDN_SEPARATOR, TYPE_VALUE_SEPARATOR, VALUE_SEPARATOR,
+    ESCAPE, HEX_ESCAPE_DIGITS, LEADING_HASH, RDN_SEPARATOR, RESERVED, SPACE, TYPE_VALUE_SEPARATOR,
+    VALUE_SEPARATOR,
 };
 
 /// The value of `attribute` in the first relative name of the distinguished name `value`,
@@ -20,6 +21,22 @@ pub(crate) fn first_value_of(value: &str, attribute: &str) -> Option<String> {
                 .filter(|(name, _)| name.trim().eq_ignore_ascii_case(attribute))
                 .map(|(_, value)| unescaped(value.trim()))
         })
+}
+
+/// `value` as an attribute value of a relative name (RFC 4514 section 2.4): `\` before the
+/// characters it reserves, and before a leading `#` or space and a trailing space.
+pub(crate) fn escaped_value(value: &str) -> String {
+    let last = value.chars().count().saturating_sub(1);
+    value
+        .chars()
+        .enumerate()
+        .flat_map(|(index, c)| {
+            let escape = RESERVED.contains(&c)
+                || (index == 0 && (c == LEADING_HASH || c == SPACE))
+                || (index == last && c == SPACE);
+            escape.then_some(ESCAPE).into_iter().chain([c])
+        })
+        .collect()
 }
 
 /// `raw` split at the `separator`s no `\` escapes, the escapes kept.
@@ -92,5 +109,19 @@ mod tests {
         assert_eq!(name("ou=x+cn=multi,dc=org").as_deref(), Some("multi"));
         assert_eq!(name("ou=Groups,dc=example").as_deref(), None);
         assert_eq!(name("plain-name").as_deref(), Some("plain-name"));
+    }
+
+    #[test]
+    fn values_are_escaped_for_relative_names() {
+        assert_eq!(escaped_value("Doe, Jane"), r"Doe\, Jane");
+        assert_eq!(
+            escaped_value(r#"a+b"c\d<e>f;g=h"#),
+            r#"a\+b\"c\\d\<e\>f\;g\=h"#
+        );
+        assert_eq!(escaped_value("#1 "), r"\#1\ ");
+        assert_eq!(
+            first_value_of(&format!("cn={}", escaped_value("Doe, Jane")), "cn").as_deref(),
+            Some("Doe, Jane")
+        );
     }
 }

@@ -641,6 +641,63 @@ async fn writable_providers_take_their_users_profiles_and_passwords() {
         [
             FakeWrite::Profile { user: written, .. },
             FakeWrite::Password { password, .. },
+            FakeWrite::Profile { .. },
         ] if written.last_name.as_deref() == Some("Roe") && password == "Another-Secret-42"
     ));
+}
+
+#[tokio::test]
+async fn writable_providers_take_users_admins_create_and_delete() {
+    let directory = FakeFederation::default();
+    let federations = Federations::default().with(component::LDAP, Arc::new(directory.clone()));
+    let harness = Harness::configured(|state| state.with_federations(federations)).await;
+    let admin = harness.admin().await;
+    let mut taking = provider("corp", "other");
+    taking["editMode"] = json!("writable");
+    taking["newUsers"] = json!("provider");
+    taking["sync"] = json!({"fullEverySeconds": 3600});
+    let created = harness.post(&path(""), &admin, taking).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(created.body["newUsers"], "provider");
+    assert_eq!(created.body["sync"], json!({"fullEverySeconds": 3600}));
+    let mut renamed = created.body.clone();
+    renamed["name"] = json!("corporate");
+    let updated = harness
+        .put(
+            &path(&format!("/{}", created.body["id"].as_str().unwrap())),
+            &admin,
+            renamed,
+        )
+        .await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.body);
+    assert_eq!(updated.body["newUsers"], "provider");
+    assert_eq!(updated.body["sync"], json!({"fullEverySeconds": 3600}));
+
+    let user = harness
+        .post(
+            &admin_path("/users"),
+            &admin,
+            json!({"username": "newbie", "email": "newbie@example.org", "firstName": "New", "lastName": "Bie"}),
+        )
+        .await;
+    assert_eq!(user.status, StatusCode::CREATED, "{}", user.body);
+    assert_eq!(user.body["origin"]["type"], "federated");
+    assert_eq!(user.body["origin"]["externalId"], "created-newbie");
+    let id = user.body["id"].as_str().unwrap();
+    let deleted = harness
+        .delete(&admin_path(&format!("/users/{id}")), &admin)
+        .await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.body);
+    assert_eq!(
+        directory.writes(),
+        [
+            FakeWrite::Created {
+                external_id: "created-newbie".to_owned(),
+                username: "newbie".to_owned(),
+            },
+            FakeWrite::Deleted {
+                external_id: "created-newbie".to_owned(),
+            },
+        ]
+    );
 }
