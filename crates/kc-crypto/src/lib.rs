@@ -30,7 +30,7 @@ pub use encoding::{
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
 pub use import::{ImportedMaterial, import_key};
 pub use jwe::{EncryptedJwe, EncryptionKey, JweHeader, encrypt, is_jwe};
-pub use jwk::{EcCurve, Jwk, JwkParams, JwkSet, OkpCurve};
+pub use jwk::{EcCurve, Jwk, JwkAlgorithm, JwkParams, JwkSet, OkpCurve};
 pub use jws::{JwsHeader, UnverifiedJws, VerificationKey, sign};
 pub use key::{SigningKey, generate_key};
 pub use keycloak::KeycloakPassword;

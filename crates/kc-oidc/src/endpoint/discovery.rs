@@ -1,3 +1,4 @@
+use kc_crypto::JwkAlgorithm;
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::{
@@ -117,8 +118,15 @@ impl ProviderMetadata {
         keys: &KeyRing,
         scopes: &[ClientScope],
     ) -> Self {
-        let signing: Vec<KeyAlgorithm> =
-            keys.jwks().keys.iter().filter_map(|key| key.alg).collect();
+        let signing: Vec<KeyAlgorithm> = keys
+            .jwks()
+            .keys
+            .iter()
+            .filter_map(|key| match key.alg {
+                Some(JwkAlgorithm::Signature(algorithm)) => Some(algorithm),
+                _ => None,
+            })
+            .collect();
         let encrypted = keys.encrypted_for().is_some();
         Self {
             issuer: issuer.to_owned(),

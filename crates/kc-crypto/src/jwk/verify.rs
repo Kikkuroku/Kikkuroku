@@ -3,7 +3,7 @@ use aws_lc_rs::signature::{
 };
 use kc_model::KeyAlgorithm;
 
-use super::{EcCurve, Jwk, JwkParams};
+use super::{EcCurve, Jwk, JwkAlgorithm, JwkParams};
 use crate::encoding::from_base64url;
 use crate::error::{CryptoError, CryptoResult};
 use crate::jws::VerificationKey;
@@ -16,7 +16,10 @@ impl VerificationKey for Jwk {
         message: &[u8],
         signature: &[u8],
     ) -> CryptoResult<()> {
-        if self.alg.is_some_and(|alg| alg != algorithm) {
+        if self
+            .alg
+            .is_some_and(|alg| alg != JwkAlgorithm::Signature(algorithm))
+        {
             return Err(CryptoError::algorithm_mismatch(
                 "the key is bound to another algorithm",
             ));

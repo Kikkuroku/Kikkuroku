@@ -38,11 +38,7 @@ fn audiences<'de, D: serde::Deserializer<'de>>(
 
 /// The key named by `kid`, or the only key when the assertion names none.
 fn select(keys: &JwkSet, kid: Option<&str>) -> Option<Jwk> {
-    match (kid, keys.keys.as_slice()) {
-        (Some(kid), _) => keys.find(kid).cloned(),
-        (None, [only]) => Some(only.clone()),
-        (None, _) => None,
-    }
+    keys.signing_key(kid).cloned()
 }
 
 /// The client's key set from `source`, fetched again when remote and `wanted` finds nothing

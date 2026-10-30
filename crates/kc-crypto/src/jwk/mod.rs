@@ -6,7 +6,7 @@ mod verify;
 use std::collections::BTreeMap;
 
 use aws_lc_rs::digest::{SHA256, digest};
-use kc_model::KeyAlgorithm;
+use kc_model::{KeyAlgorithm, KeyManagementAlgorithm};
 use serde::{Deserialize, Serialize};
 
 use crate::encoding::{base64url, from_base64url};
@@ -28,13 +28,22 @@ pub struct Jwk {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kid: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alg: Option<KeyAlgorithm>,
+    pub alg: Option<JwkAlgorithm>,
     #[serde(rename = "use", default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<String>,
     /// The certificate of this key, then the ones leading to a trust anchor (RFC 7517 section
     /// 4.7). Deserialization and [`Jwk::with_x5c`] check that the first one holds `params`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x5c: Option<CertificateChain>,
+}
+
+/// What a JWK is meant for (`alg`): signatures of one algorithm, or receiving content
+/// encryption keys encrypted with one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum JwkAlgorithm {
+    Signature(KeyAlgorithm),
+    KeyManagement(KeyManagementAlgorithm),
 }
 
 #[derive(Deserialize)]
@@ -44,7 +53,7 @@ struct JwkMembers {
     #[serde(default)]
     kid: Option<String>,
     #[serde(default)]
-    alg: Option<KeyAlgorithm>,
+    alg: Option<JwkAlgorithm>,
     #[serde(rename = "use", default)]
     usage: Option<String>,
     #[serde(default)]
