@@ -136,6 +136,16 @@ repository operation and commit to a `kc_storage::StorageObserver`; the server's
   latency are recorded as signed integers because the exporter turns unsigned ones into strings.
   At shutdown the provider is flushed on a blocking thread. Without the feature a configured
   endpoint only produces a warning.
+- Storage work of the PostgreSQL backend runs in `INFO` spans `storage` below the span it is
+  done for (`timed` in `kc-storage-postgres`): beginning a transaction, each repository
+  operation and the commit. Their attributes follow OpenTelemetry's database conventions
+  (`db.system.name = "postgresql"`, `db.operation.name` = `begin`, `read`, `write`, `delete` or
+  `commit`, `db.collection.name` = the entity) with `tenant_id` for tenant transactions; they are
+  named `{operation} {entity}` (`read user`), kind `client`, status `error` when the work failed.
+  The realm is the request span's: repository operations take it as an argument the session
+  does not keep. Keycloak traces JDBC statements through Quarkus (`quarkus.datasource.jdbc.tracing`)
+  instead, one span per statement; here one span covers an operation, whatever statements it
+  runs, and the cache answers without one. The in-memory backend has no spans.
 - The `tracing` filter (`log.filter`) also decides which spans are exported.
 - Trace context goes through `TraceContextPropagator` with small adapters over `http::HeaderMap`
   (no `opentelemetry-http` dependency); `outbound::traced` adds it to every outgoing request
@@ -219,4 +229,4 @@ adapt.
 | no request id | `X-Request-Id`: taken from the request when it is printable ASCII without spaces and at most 128 characters, else a new UUIDv7; sent back on every answer of the public listener |
 | secrets masked case by case | `Debug` of types holding secrets prints `***`: `Secret`, `SecretHash` (its algorithm only), OAuth request parameters (`Params`: only non-secret parameters such as `client_id`, `scope`, `redirect_uri` show their values), login forms (`Form`: field names only), signed tokens and token responses, the device authorization's codes, the identity cookie and imported Keycloak password hashes. Each has a test |
 
-Not done yet: storage spans with tenant and realm attributes, the Kafka sink.
+Not done yet: the Kafka sink.

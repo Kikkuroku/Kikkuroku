@@ -121,3 +121,29 @@ pub(crate) mod message {
         "a group with subgroups cannot change its organization";
     pub(crate) const COMPONENT_CYCLE: &str = "a component cannot be its own ancestor";
 }
+
+/// The spans of storage work, named and described as OpenTelemetry's database conventions ask.
+pub(crate) mod span {
+    pub(crate) const STORAGE: &str = "storage";
+    /// Between the operation and the entity in a span's name, as in `read user`.
+    pub(crate) const NAME_SEPARATOR: &str = " ";
+
+    pub(crate) mod field {
+        pub(crate) const SYSTEM: &str = "db.system.name";
+        pub(crate) const OPERATION: &str = "db.operation.name";
+        pub(crate) const COLLECTION: &str = "db.collection.name";
+        pub(crate) const TENANT: &str = "tenant_id";
+        /// Read by `tracing-opentelemetry`.
+        pub(crate) const OTEL_NAME: &str = "otel.name";
+        pub(crate) const OTEL_KIND: &str = "otel.kind";
+        pub(crate) const OTEL_STATUS: &str = "otel.status_code";
+    }
+
+    pub(crate) mod value {
+        pub(crate) const POSTGRESQL: &str = "postgresql";
+        pub(crate) const BEGIN: &str = "begin";
+        pub(crate) const COMMIT: &str = "commit";
+        pub(crate) const CLIENT: &str = "client";
+        pub(crate) const ERROR: &str = "error";
+    }
+}

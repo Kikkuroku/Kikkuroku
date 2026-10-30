@@ -106,7 +106,7 @@ impl PgStore {
         )
         .await
         .map_err(|failure| failure.into_storage(EntityKind::Tenant, Access::Read))?
-        .then(|| PgTenantTransaction::new(tenant, self.session(tx)))
+        .then(|| PgTenantTransaction::new(tenant, self.session(tx, Some(tenant.tenant_id()))))
         .ok_or_else(|| StorageError::not_found(EntityKind::Tenant, tenant_id))
     }
 
@@ -116,11 +116,15 @@ impl PgStore {
             .run(&mut tx)
             .await
             .map_err(StorageError::backend)?;
-        Ok(self.session(tx))
+        Ok(self.session(tx, None))
     }
 
-    fn session(&self, tx: Transaction<'static, Postgres>) -> Session {
-        Session::new(tx, Arc::clone(&self.observer))
+    fn session(
+        &self,
+        tx: Transaction<'static, Postgres>,
+        tenant: Option<kc_model::TenantId>,
+    ) -> Session {
+        Session::new(tx, Arc::clone(&self.observer), tenant)
     }
 }
 
@@ -129,6 +133,7 @@ impl Store for PgStore {
     async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>> {
         timed(
             self.observer.as_ref(),
+            Some(tenant.tenant_id()),
             Work::Begin,
             self.begin_tenant(tenant),
         )
@@ -139,6 +144,7 @@ impl Store for PgStore {
     async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
         timed(
             self.observer.as_ref(),
+            None,
             Work::Begin,
             self.begin_system_session(),
         )

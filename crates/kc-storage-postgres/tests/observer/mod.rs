@@ -1,9 +1,15 @@
+use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{TimeZone, Utc};
 use kc_model::{EntityKind, Realm, RealmId, SingleUseEntry, Tenant, TenantId, Timestamp};
 use kc_storage::{Access, StorageError, StorageObserver, Store, Work};
+use tracing::Subscriber;
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id};
+use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 use crate::support::{MAX_CONNECTIONS, fresh_store};
 
@@ -113,4 +119,72 @@ async fn conflicts_reach_the_observer() {
         "{:?}",
         recorder.observed()
     );
+}
+
+/// The fields of every span opened, by name, in order.
+#[derive(Debug, Clone, Default)]
+struct Spans(Arc<Mutex<Vec<BTreeMap<String, String>>>>);
+
+impl Spans {
+    fn opened(&self) -> Vec<BTreeMap<String, String>> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+struct Fields(BTreeMap<String, String>);
+
+impl Visit for Fields {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().to_owned(), value.to_owned());
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        self.0.insert(field.name().to_owned(), format!("{value:?}"));
+    }
+}
+
+impl<S: Subscriber> Layer<S> for Spans {
+    fn on_new_span(&self, attributes: &Attributes<'_>, _: &Id, _: Context<'_, S>) {
+        let mut fields = Fields(BTreeMap::new());
+        attributes.record(&mut fields);
+        self.0.lock().unwrap().push(fields.0);
+    }
+}
+
+#[tokio::test]
+async fn storage_work_runs_in_spans_named_by_operation_and_entity() {
+    let store = fresh_store().await;
+    let sys = store.begin_system().await.unwrap();
+    let tenant = sys
+        .tenants()
+        .create(Tenant::new(
+            TenantId::generate(),
+            TENANT.parse().unwrap(),
+            at(),
+        ))
+        .await
+        .unwrap();
+    sys.commit().await.unwrap();
+
+    let spans = Spans::default();
+    let _traced =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
+    let tx = store.begin(tenant.context()).await.unwrap();
+    tx.realms()
+        .get_by_name(&REALM.parse().unwrap())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let opened = spans.opened();
+    let names: Vec<&str> = opened
+        .iter()
+        .map(|span| span["otel.name"].as_str())
+        .collect();
+    assert_eq!(names, ["begin", "read realm", "commit"]);
+    assert!(opened.iter().all(|span| {
+        span["db.system.name"] == "postgresql" && span["tenant_id"] == tenant.id.to_string()
+    }));
+    assert_eq!(opened[1]["db.operation.name"], "read");
+    assert_eq!(opened[1]["db.collection.name"], "realm");
 }

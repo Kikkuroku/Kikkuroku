@@ -25,6 +25,7 @@ uuid.workspace = true
 [dev-dependencies]
 chrono.workspace = true
 kc-storage = { workspace = true, features = ["testkit"] }
+tracing-subscriber.workspace = true
 testcontainers-modules = { workspace = true, features = ["postgres", "ring"] }
 
 [lints]
