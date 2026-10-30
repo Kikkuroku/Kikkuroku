@@ -21,6 +21,8 @@ pub mod note {
     pub const PENDING_LOGIN: &str = "broker-login";
     /// The first broker login of an identity no account is linked to yet.
     pub const FIRST_LOGIN: &str = "broker-first-login";
+    /// The provider's tokens during a first broker login, a secret note.
+    pub const FIRST_LOGIN_TOKENS: &str = "broker-first-login-tokens";
     /// The provider whose post broker login flow the signed-in user goes through.
     pub const POST_LOGIN: &str = "broker-post-login";
     /// How linking an identity at the client's request (`idp-link`) ended: the provider's

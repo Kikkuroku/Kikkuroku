@@ -311,6 +311,7 @@ fn identity(
         session_id: user.session_index,
         claims,
         session_notes: user.name_id.iter().flat_map(AssertedName::notes).collect(),
+        tokens: None,
     })
 }
 

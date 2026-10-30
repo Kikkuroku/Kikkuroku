@@ -11,16 +11,8 @@ use url::Url;
 
 use crate::error::{BrokerError, BrokerResult};
 use crate::http::{HttpClient, HttpRequest, basic};
+use crate::tokens::IssuedTokens;
 use crate::vocabulary::{SERVER_ERROR_STATUS, assertion};
-
-/// The members of a token response (RFC 6749 section 5.1) the broker uses.
-#[derive(Deserialize)]
-pub(super) struct TokenResponse {
-    pub(super) access_token: Secret,
-    /// Only from OpenID Providers.
-    #[serde(default)]
-    pub(super) id_token: Option<String>,
-}
 
 /// Who the realm is at the provider's token endpoint.
 #[derive(Debug, Clone, Copy)]
@@ -58,7 +50,7 @@ pub(super) struct CodeExchange<'a> {
 pub(super) async fn exchange(
     http: &dyn HttpClient,
     exchange: CodeExchange<'_>,
-) -> BrokerResult<TokenResponse> {
+) -> BrokerResult<IssuedTokens> {
     let form = [
         (param::GRANT_TYPE, grant_type::AUTHORIZATION_CODE.to_owned()),
         (param::CODE, exchange.code.to_owned()),

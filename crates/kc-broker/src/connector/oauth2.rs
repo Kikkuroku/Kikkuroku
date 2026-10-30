@@ -123,6 +123,7 @@ impl IdentityProviderConnector for OAuth2Connector {
             callback.provider.alias.clone(),
             with_standard_claims(user, &config.claims),
         )
+        .map(|identity| identity.with_tokens(tokens.kept(callback.realm.now)))
         .ok_or_else(|| BrokerError::invalid_response("the user answer names no subject"))
     }
 }

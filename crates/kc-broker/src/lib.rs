@@ -11,6 +11,7 @@ mod mapper;
 pub mod preset;
 mod profile;
 mod query;
+mod tokens;
 pub mod vocabulary;
 
 #[cfg(feature = "testkit")]
@@ -37,3 +38,4 @@ pub use login::{
 pub use mapper::{CustomIdpMapper, IdpMapper, IdpMappers, MappedUser, MapperPhase, session_notes};
 pub use preset::{PresetClient, PresetError, PresetParameter, Presets, ProviderPreset};
 pub use profile::{new_user, updated_user, username};
+pub use tokens::ProviderTokens;

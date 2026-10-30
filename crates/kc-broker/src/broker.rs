@@ -183,6 +183,7 @@ impl Broker {
         provider: &IdentityProvider,
         identity: &BrokeredIdentity,
     ) -> BrokerResult<Arrival> {
+        let identity = &identity.clone().kept_by(provider);
         let mappers = self.mappers_of(ctx, provider).await?;
         match accounts::linked(ctx.tx, ctx.realm, identity).await? {
             Some(user) if !user.enabled => Ok(Arrival::Refused(Refusal::UserDisabled)),
@@ -234,6 +235,7 @@ impl Broker {
         identity: &BrokeredIdentity,
         user: User,
     ) -> BrokerResult<Result<User, Refusal>> {
+        let identity = &identity.clone().kept_by(provider);
         match accounts::linked(ctx.tx, ctx.realm, identity).await? {
             Some(linked) if linked.id == user.id => return Ok(Ok(user)),
             Some(_) => return Ok(Err(Refusal::AlreadyLinked)),

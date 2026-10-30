@@ -186,6 +186,7 @@ impl IdentityProviderConnector for OidcConnector {
             _ => claims,
         };
         BrokeredIdentity::from_claims(callback.provider.alias.clone(), claims)
+            .map(|identity| identity.with_tokens(tokens.kept(callback.realm.now)))
             .ok_or_else(|| BrokerError::invalid_response("the identity has no subject"))
     }
 

@@ -1,9 +1,10 @@
-use kc_model::{Alias, FederatedIdentity, GrantOwner, Realm, User};
+use kc_model::{Alias, FederatedIdentity, GrantOwner, Realm, Secret, User};
 use kc_storage::TenantTransaction;
 
 use crate::error::BrokerResult;
 use crate::identity::BrokeredIdentity;
 use crate::mapper::MappedUser;
+use crate::tokens::ProviderTokens;
 
 /// The user the identity is linked to.
 pub(crate) async fn linked(
@@ -71,34 +72,46 @@ pub(crate) async fn link(
         identity.provider.clone(),
         identity.subject.clone(),
     );
-    let link = match &identity.username {
-        Some(username) => link.with_username(username.clone()),
-        None => link,
+    let link = FederatedIdentity {
+        username: identity.username.clone(),
+        token: stored_tokens(identity)?,
+        ..link
     };
     Ok(tx.federated_identities().create(link).await?)
 }
 
-/// Keeps the link's provider username current.
+/// Keeps the link's provider username and stored tokens current.
 pub(crate) async fn refresh_link(
     tx: &dyn TenantTransaction,
     realm: &Realm,
     identity: &BrokeredIdentity,
     user: &User,
 ) -> BrokerResult<()> {
+    let token = stored_tokens(identity)?;
     let stale = tx
         .federated_identities()
         .get(realm.context(), user.id, &identity.provider)
         .await?
-        .filter(|link| link.username != identity.username);
+        .filter(|link| link.username != identity.username || link.token != token);
     if let Some(link) = stale {
         tx.federated_identities()
             .update(FederatedIdentity {
                 username: identity.username.clone(),
+                token,
                 ..link
             })
             .await?;
     }
     Ok(())
+}
+
+/// The tokens the identity's link keeps: those it carries.
+fn stored_tokens(identity: &BrokeredIdentity) -> BrokerResult<Option<Secret>> {
+    identity
+        .tokens
+        .as_ref()
+        .map(ProviderTokens::stored)
+        .transpose()
 }
 
 /// Saves `updated` when it differs from `user`, and applies the mapped roles and groups for

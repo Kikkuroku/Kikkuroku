@@ -95,8 +95,7 @@ pub(crate) fn with_pending_login(
     session: AuthenticationSession,
     login: &PendingLogin,
 ) -> BrokerResult<AuthenticationSession> {
-    let json = serde_json::to_string(login).map_err(BrokerError::internal)?;
-    Ok(session.with_secret_note(note::PENDING_LOGIN, Secret::new(json)))
+    with_secret_record(session, note::PENDING_LOGIN, login)
 }
 
 /// The login `state` names for `provider`, and `session` without it. Fails unless the session
@@ -106,10 +105,7 @@ pub fn take_pending_login(
     provider: &Alias,
     state: &LoginState,
 ) -> BrokerResult<(AuthenticationSession, PendingLogin)> {
-    let pending = session
-        .secret_notes
-        .get(note::PENDING_LOGIN)
-        .and_then(|json| serde_json::from_str::<PendingLogin>(json.expose()).ok())
+    let pending = secret_record::<PendingLogin>(&session, note::PENDING_LOGIN)
         .filter(|login| login.provider == *provider)
         .filter(|login| verify_secret(&login.state, state.secret.expose()))
         .filter(|_| state.session == session.id)
@@ -168,6 +164,26 @@ pub(crate) fn record<T: DeserializeOwned>(session: &AuthenticationSession, key: 
         .notes
         .get(key)
         .and_then(|json| serde_json::from_str(json).ok())
+}
+
+/// `session` keeping `value` as its secret note `key`, as JSON.
+pub(crate) fn with_secret_record<T: Serialize>(
+    session: AuthenticationSession,
+    key: &str,
+    value: &T,
+) -> BrokerResult<AuthenticationSession> {
+    let json = serde_json::to_string(value).map_err(BrokerError::internal)?;
+    Ok(session.with_secret_note(key, Secret::new(json)))
+}
+
+pub(crate) fn secret_record<T: DeserializeOwned>(
+    session: &AuthenticationSession,
+    key: &str,
+) -> Option<T> {
+    session
+        .secret_notes
+        .get(key)
+        .and_then(|json| serde_json::from_str(json.expose()).ok())
 }
 
 pub(crate) fn without(session: AuthenticationSession, key: &str) -> AuthenticationSession {

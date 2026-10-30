@@ -24,6 +24,7 @@ use crate::error::BrokerResult;
 use crate::identity::BrokeredIdentity;
 use crate::login::{record, with_record, without};
 use crate::mapper::MappedUser;
+use crate::tokens::ProviderTokens;
 use crate::vocabulary::note;
 
 /// A brokered identity no account is linked to yet, while the first broker login flow runs for
@@ -91,21 +92,37 @@ impl FirstLogin {
     }
 }
 
-/// `session` running the first broker login of `first`.
+/// `session` running the first broker login of `first`; the provider's tokens are kept among
+/// its secret notes.
 pub fn with_first_login(
     session: AuthenticationSession,
     first: &FirstLogin,
 ) -> BrokerResult<AuthenticationSession> {
-    with_record(session, note::FIRST_LOGIN, first)
+    let session = with_record(session, note::FIRST_LOGIN, first)?;
+    Ok(match &first.identity.tokens {
+        Some(tokens) => session.with_secret_note(note::FIRST_LOGIN_TOKENS, tokens.stored()?),
+        None => session.without_secret_note(note::FIRST_LOGIN_TOKENS),
+    })
 }
 
-/// The first broker login `session` runs.
+/// The first broker login `session` runs, with the provider's tokens.
 pub fn first_login(session: &AuthenticationSession) -> Option<FirstLogin> {
-    record(session, note::FIRST_LOGIN)
+    let first: FirstLogin = record(session, note::FIRST_LOGIN)?;
+    let tokens = session
+        .secret_notes
+        .get(note::FIRST_LOGIN_TOKENS)
+        .and_then(|stored| ProviderTokens::from_stored(stored).ok());
+    Some(FirstLogin {
+        identity: BrokeredIdentity {
+            tokens,
+            ..first.identity
+        },
+        ..first
+    })
 }
 
 pub fn without_first_login(session: AuthenticationSession) -> AuthenticationSession {
-    without(session, note::FIRST_LOGIN)
+    without(session, note::FIRST_LOGIN).without_secret_note(note::FIRST_LOGIN_TOKENS)
 }
 
 /// `registry` with the steps of first broker login flows.
