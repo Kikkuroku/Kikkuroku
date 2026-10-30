@@ -2120,8 +2120,6 @@ dependencies = [
  "moka",
  "rcgen",
  "rustls",
- "rustls-pki-types",
- "rustls-webpki",
  "testcontainers-modules",
  "tokio",
  "tracing",

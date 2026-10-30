@@ -9,6 +9,7 @@ mod error;
 mod federation;
 mod filter;
 mod guid;
+mod pool;
 mod tls;
 mod vocabulary;
 

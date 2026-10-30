@@ -6,6 +6,14 @@ pub(crate) const HEX_RADIX: u32 = 16;
 /// Hex digits a byte is written with.
 pub(crate) const BYTE_DIGITS: usize = 2;
 
+/// How error messages list the failures behind them.
+pub(crate) mod report {
+    /// Between what failed and why.
+    pub(crate) const CAUSE: &str = ": ";
+    /// Between failures.
+    pub(crate) const SEPARATOR: &str = "; ";
+}
+
 /// Result codes (RFC 4511 section 4.1.9).
 pub(crate) mod result {
     pub(crate) const SUCCESS: u32 = 0;
