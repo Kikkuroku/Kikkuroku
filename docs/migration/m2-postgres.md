@@ -19,6 +19,10 @@ Operational notes:
 - The application role must own the schema and must not be superuser or `BYPASSRLS`.
 - RLS protects against application bugs; it is not a boundary against arbitrary SQL from the
   application role.
+- Job leases live in `job_leases` (`0028`), seen by system transactions only: one
+  `INSERT … ON CONFLICT (job) DO UPDATE … WHERE` takes a free or expired lease, or renews the
+  holder's, and returns a row when it did; a concurrent taker fails with a serialization error
+  (retryable) or sees the lease taken.
 - Cache invalidation between instances uses `LISTEN/NOTIFY` on the store's database
   (`PgInvalidationBus`, see [m2-cache.md](m2-cache.md#several-instances)).
 - Secrets are sealed with per-tenant data keys when key encryption keys are configured

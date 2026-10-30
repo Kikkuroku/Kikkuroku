@@ -7,12 +7,13 @@ use kc_storage::{
     AuthenticationSessionRepository, ClientInitialAccessRepository, ClientRepository,
     ClientScopeRepository, ClientSessionRepository, ComponentRepository, CredentialRepository,
     EventRepository, FederatedIdentityRepository, GroupRepository,
-    IdentityProviderMapperRepository, IdentityProviderRepository, KeyRepository,
-    LocalizationRepository, LoginFailureRepository, OrganizationInvitationRepository,
-    OrganizationRepository, OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository,
-    RealmRepository, RequiredActionRepository, RevokedTokenRepository, RoleRepository,
-    SingleUseRepository, StorageError, StorageResult, SystemTransaction, TenantRepository,
-    TenantTransaction, UserConsentRepository, UserRepository, UserSessionRepository,
+    IdentityProviderMapperRepository, IdentityProviderRepository, JobLeaseRepository,
+    KeyRepository, LocalizationRepository, LoginFailureRepository,
+    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
+    OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
+    RevokedTokenRepository, RoleRepository, SingleUseRepository, StorageError, StorageResult,
+    SystemTransaction, TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
+    UserSessionRepository,
 };
 use sea_query::{Condition, SelectStatement};
 use sqlx::PgConnection;
@@ -291,6 +292,10 @@ pub(crate) struct PgSystemTransaction {
 #[async_trait]
 impl SystemTransaction for PgSystemTransaction {
     fn tenants(&self) -> &dyn TenantRepository {
+        self
+    }
+
+    fn job_leases(&self) -> &dyn JobLeaseRepository {
         self
     }
 

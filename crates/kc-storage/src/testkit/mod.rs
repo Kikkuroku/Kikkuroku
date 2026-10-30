@@ -18,6 +18,7 @@ mod ephemeral;
 mod events;
 mod flows;
 mod groups;
+mod jobs;
 mod keys;
 mod organizations;
 mod outbox;
@@ -49,6 +50,7 @@ pub use self::ephemeral::*;
 pub use self::events::*;
 pub use self::flows::*;
 pub use self::groups::*;
+pub use self::jobs::*;
 pub use self::keys::*;
 pub use self::organizations::*;
 pub use self::outbox::*;
@@ -76,6 +78,8 @@ macro_rules! conformance_tests {
             tenant_isolation,
             commit_and_rollback,
             concurrent_writers_conflict,
+            job_leases,
+            concurrent_lease_takers_conflict,
             realm_crud_and_cascade,
             clients,
             client_scopes,

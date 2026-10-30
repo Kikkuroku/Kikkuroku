@@ -14,6 +14,7 @@ mod ephemeral;
 mod event;
 mod group;
 mod invitation;
+mod jobs;
 mod key;
 mod localization;
 mod organization;

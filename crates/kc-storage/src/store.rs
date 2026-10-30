@@ -9,11 +9,11 @@ use crate::repository::{
     ClientInitialAccessRepository, ClientRepository, ClientScopeRepository,
     ClientSessionRepository, ComponentRepository, CredentialRepository, EventRepository,
     FederatedIdentityRepository, GroupRepository, IdentityProviderMapperRepository,
-    IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
-    OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
-    OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
-    RevokedTokenRepository, RoleRepository, SingleUseRepository, TenantRepository,
-    UserConsentRepository, UserRepository, UserSessionRepository,
+    IdentityProviderRepository, JobLeaseRepository, KeyRepository, LocalizationRepository,
+    LoginFailureRepository, OrganizationInvitationRepository, OrganizationRepository,
+    OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository, RealmRepository,
+    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    TenantRepository, UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
 #[async_trait]
@@ -69,6 +69,7 @@ pub trait TenantTransaction: Send + Sync + Debug {
 #[async_trait]
 pub trait SystemTransaction: Send + Sync + Debug {
     fn tenants(&self) -> &dyn TenantRepository;
+    fn job_leases(&self) -> &dyn JobLeaseRepository;
 
     async fn commit(self: Box<Self>) -> StorageResult<()>;
     async fn rollback(self: Box<Self>) -> StorageResult<()>;

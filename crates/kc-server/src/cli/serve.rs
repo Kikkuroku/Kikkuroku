@@ -10,6 +10,7 @@ use axum::Router;
 use chrono::Utc;
 use futures::future::OptionFuture;
 use kc_email::TrustAnchors;
+use kc_model::InstanceId;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
@@ -51,15 +52,18 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     };
     let public = TcpListener::bind(config.http.bind).await?;
     let management = TcpListener::bind(config.management.bind).await?;
+    let instance = InstanceId::generate();
     tracing::info!(
         address = %config.http.bind,
         management = %config.management.bind,
+        %instance,
         "listening"
     );
 
     let shutdown = CancellationToken::new();
     let purge = jobs::spawn_purge(
         storage.store.clone(),
+        instance,
         Duration::from_secs(config.jobs.purge_interval_secs.get()),
         shutdown.clone(),
     );

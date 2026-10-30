@@ -23,3 +23,30 @@ instance alone.
   bounds how long an instance can serve outdated configuration when an invalidation is lost
   (see "Publishing after commit" in [m2-cache.md](m2-cache.md)).
 - `cache.invalidation = "local"` with PostgreSQL is for exactly one instance.
+
+## Periodic jobs
+
+Keycloak runs scheduled tasks through its cluster: `ClusterProvider.executeIfNotExecuted`
+takes a lock entry in the `work` cache. Here each job picks the coordination its work needs,
+and every instance starts every job:
+
+| Job | Instances that run it | How |
+|-----|----------------------|-----|
+| Purge of expired sessions, codes, revocations, initial access tokens, old events | one at a time | a job lease (below) |
+| E-mail and event outboxes | all | each entry is claimed by an update of its version before delivery; the loser of a claim skips it, so an entry goes out once |
+| User federation syncs | one per provider and period | a single-use entry per provider and mode that lives for the period |
+| Cache invalidations, metric upkeep | each its own | local work |
+
+A job lease (`JobLease`, `SystemTransaction::job_leases`) names its holder, a random
+`InstanceId` each server start logs, and an expiry. Every round the holder renews it for
+three rounds and runs; the other instances find it held and skip the round. An instance that
+shuts down releases the lease after its round in progress, so another takes over at its next
+round; one that stops without releasing it is replaced once the lease expired, after at most
+three rounds. A round longer than three rounds may overlap with the next holder's; purging is
+idempotent. Instance clocks are compared through the leases, so they are expected to be in
+sync (NTP), within far less than a round.
+
+Leases are rows in the storage, not PostgreSQL advisory locks: an advisory lock lives on one
+connection, which the pool would have to keep out of rotation for the job's lifetime, and
+transaction-mode connection poolers (PgBouncer) do not keep session state at all. A row works
+with any backend, is covered by the storage contract and is visible in the database.
