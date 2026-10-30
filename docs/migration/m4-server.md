@@ -44,7 +44,9 @@ exactly one issuer, tokens work at every host of the tenant. TLS certificates an
 domains are the operator's, outside the server.
 - Storage: `storage.kind = "memory" | "postgres"`; the cache (`[cache]`) wraps either.
   `cache.invalidation = "postgres"` keeps the caches of several instances in step
-  ([m2-cache.md](m2-cache.md#several-instances)).
+  ([m2-cache.md](m2-cache.md#several-instances)). `[storage.encryption]` names the key
+  encryption keys sealing secrets in PostgreSQL
+  ([m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)).
 - Errors use the OAuth shape `{"error", "error_description"}`.
 
 Not done yet: provider registry (introduced with the first pluggable providers in M6/M7).

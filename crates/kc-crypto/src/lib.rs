@@ -11,6 +11,7 @@ pub mod otp;
 mod password;
 mod random;
 mod recovery;
+mod sealing;
 mod secret;
 mod token_hash;
 mod verifier;
@@ -34,9 +35,11 @@ pub use mac::hmac_sha256;
 pub use password::PasswordHashing;
 pub use random::{random_bytes, random_token};
 pub use recovery::{generate_recovery_codes, hash_recovery_code, verify_recovery_code};
+pub use sealing::{SEALING_KEY_LEN, SealingKey};
 pub use secret::{
     generate_secret, hash_secret, secret_mac, verifiable_secret_hash, verify_secret,
     verify_secret_mac,
 };
 pub use token_hash::{fingerprint, s256_challenge, token_hash};
 pub use verifier::{Argon2Verifier, HashVerifier, HashVerifiers, Pbkdf2Verifier};
+pub use zeroize::Zeroizing;

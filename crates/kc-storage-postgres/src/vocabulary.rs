@@ -147,3 +147,21 @@ pub(crate) mod span {
         pub(crate) const ERROR: &str = "error";
     }
 }
+
+/// How secrets are sealed at rest: `$kc-sealed$v1${data key version}${base64url of nonce,
+/// ciphertext and tag}`, sealed for the format, the tenant and the data key version.
+pub(crate) mod sealing {
+    pub(crate) const PREFIX: &str = "$kc-sealed$";
+    pub(crate) const FORMAT: &str = "v1";
+    pub(crate) const SEPARATOR: &str = "$";
+    /// Starts the data sealed values are bound to.
+    pub(crate) const SEALED_CONTEXT: &str = "kc-sealed";
+    /// Starts the data wrapped data keys are bound to.
+    pub(crate) const DATA_KEY_CONTEXT: &str = "kc-data-key";
+    /// The version of a tenant's first data key.
+    pub(crate) const FIRST_DATA_KEY: i32 = 1;
+    /// Tenants whose data keys are kept unwrapped.
+    pub(crate) const UNWRAPPED_TENANTS: u64 = 10_000;
+    /// How long unwrapped data keys are kept before they are unwrapped anew.
+    pub(crate) const UNWRAPPED_SECS: u64 = 300;
+}

@@ -32,7 +32,10 @@ REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction sta
   bound flow fails). Mappers and federated identities reference identity providers by alias.
 - Constraint names end in `__<label>` (referenced entity, unique field or check rule);
   `src/error.rs` maps SQLSTATE + label to `StorageError` kinds.
-- Realm key material is stored unencrypted (JSONB) for now; encryption at rest comes later.
+- With `PgStore::with_encryption`, every `Secret` in a row (JSONB values and the brokered token
+  column) is sealed with the tenant's newest data key (`data_keys`, wrapped by a key encryption
+  key); `src/sealing.rs` runs each operation's (de)serialization with its transaction's sealing.
+  Format and behaviour: `docs/migration/m3-crypto.md`.
 - Lists sort by `convert_to(column, 'UTF8')`, i.e. byte-wise like Rust's string order and
   independent of the database collation. E-mail uniqueness uses `users.email_key`, set only
   while the realm requires unique e-mails.
@@ -50,6 +53,7 @@ REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction sta
   referential-integrity triggers), so deleting a tenant cascades through all tenant tables;
   `tests/row_level_security` verifies it. Its `seed` writes a row into every tenant table, and the
   tests fail for any table without rows or without forced RLS — extend `seed` with new tables.
+  The tests seed through a sealing store, so `data_keys` has rows too.
 - RLS guards against application bugs, not against hostile SQL: any session of the app role can
   set `kc.tenant_id`.
 - Each repository write runs in a nested `sqlx` transaction (a savepoint), so a failed operation

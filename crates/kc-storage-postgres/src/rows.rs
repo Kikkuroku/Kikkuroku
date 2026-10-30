@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::error::{Failure, OpResult};
 use crate::schema::Derived;
+use crate::sealing::sealed_serde;
 use crate::vocabulary::VERSION_INCREMENT;
 
 pub(crate) fn value<T>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T>
@@ -97,8 +98,12 @@ pub(crate) fn url(row: &PgRow, column: impl Iden + Copy) -> OpResult<Url> {
     Url::parse(&value::<String>(row, column)?).map_err(|error| decode_error(column, error))
 }
 
+/// The JSON of `column`, its secrets opened for the storage operation running.
 pub(crate) fn json<T: DeserializeOwned>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T> {
-    Ok(row.try_get::<Json<T>, _>(column.to_string().as_str())?.0)
+    let stored = row
+        .try_get::<Json<serde_json::Value>, _>(column.to_string().as_str())?
+        .0;
+    sealed_serde(sqlx::Error::Decode, || serde_json::from_value(stored))
 }
 
 pub(crate) fn unsigned<T: TryFrom<i64>>(row: &PgRow, column: impl Iden + Copy) -> OpResult<T>

@@ -23,8 +23,8 @@ Decisions:
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
   happens at the edge, the realm blueprint stays pure.
 
-Not done yet: encryption of key material at rest (envelope encryption / KMS), JWE, key import.
-Encryption keys arrived with M19, see below.
+Not done yet: JWE, key import, key encryption keys in a cloud KMS. Encryption keys arrived with
+M19, key material and the other secrets are sealed at rest since M22, see below.
 X.509 certificates arrived with M17 and realm key certificates with M19, see below.
 
 ## Realm key certificates (M19)
@@ -169,3 +169,63 @@ Decisions:
 Not done yet: key usage bits, certificate policies and revocation (CRL, OCSP) of Keycloak's
 `CertificateValidator`; they come with the X.509 authenticator and mutual TLS, revocation
 sources as ports for their I/O.
+
+## Secrets at rest (M22)
+
+Keycloak stores secrets in its database as they are (SMTP and LDAP bind passwords, identity
+provider client secrets, realm private keys, OTP seeds, stored brokered tokens); the Vault SPI
+only lets some of them be references. Here the PostgreSQL adapter seals every `Secret` it
+writes, transparently to the core and the other backends:
+
+| Aspect | keycloak-rs |
+|--------|-------------|
+| Sealed | every `kc_model::Secret` a row holds: the realm's SMTP password and `XOAUTH2` client secret, its identifier secret, identity provider client secrets and private keys, LDAP bind passwords, OTP seeds, realm key material, stored brokered tokens |
+| Cipher | AES-256-GCM-SIV (RFC 8452) with a random 96-bit nonce per value (`kc_crypto::SealingKey`); a repeated nonce reveals no more than that two values were equal |
+| Data keys | one per tenant, versioned (`data_keys`), made on the tenant's first transaction and stored only wrapped |
+| Key encryption keys | outside the database, behind the `kc_storage::KeyEncryptionKey` port; the server reads them from files |
+| Stored form | `$kc-sealed$v1$<data key version>$<base64url(nonce, ciphertext, tag)>` |
+| Binding | a sealed value opens only for `kc-sealed$v1$<tenant id>$<data key version>`, a wrapped data key unwraps only for `kc-data-key$v1$<tenant id>$<version>`: values copied into another tenant's rows do not open |
+
+Behaviour:
+
+- **Without key encryption keys** secrets are stored as they are and the server warns at
+  startup. Sealed values then fail to read with `ErrorKind::Encryption`, as do values that were
+  changed or sealed for another tenant, and data keys whose key encryption key is not
+  configured; the APIs answer such failures as internal errors and log them.
+- **Values stored before** encryption was configured are read as they are and sealed when their
+  row is written next. Since values in the open are accepted, sealing keeps secrets confidential
+  but does not protect rows against those who can write them. A store without key encryption
+  keys refuses to write a secret starting with `$kc-sealed$`, which would not read back.
+- **Data keys** are unwrapped once per tenant and kept for five minutes (at most 10 000
+  tenants). Every tenant transaction checks within itself that the kept data key is still the
+  tenant's newest stored one, so a tenant deleted and created anew under the same id, or a
+  restored database, does not get secrets sealed with a data key that is gone. A tenant exists
+  while its data keys do, so this check replaces the tenant check of unsealed stores.
+- Deleting a tenant deletes its data keys. Transactions bound to no tenant neither seal nor
+  open, and nothing seals outside a storage operation.
+- The memory store keeps nothing at rest and seals nothing.
+
+Configuration (`storage.kind = "postgres"`):
+
+```toml
+[storage.encryption.key]
+id = "2026-10"
+file = "/run/secrets/kek-2026-10"   # openssl rand -base64 32
+
+[[storage.encryption.previous]]
+id = "2026-01"
+file = "/run/secrets/kek-2026-01"
+```
+
+or `KC_STORAGE__ENCRYPTION__KEY__ID`, `KC_STORAGE__ENCRYPTION__KEY__FILE` and
+`KC_STORAGE__ENCRYPTION__PREVIOUS='[{id="2026-01",file="/run/secrets/kek-2026-01"}]'`. A key
+file holds the base64 (standard alphabet) of 32 bytes, whitespace around it ignored; the server
+reads it at startup and warns when others than the file's owner may access it. A key's id is
+stored next to every data key it wraps, so a key keeps its id: up to 128 printable ASCII
+characters other than space, unique among the configured keys. New data keys are wrapped with
+`key`; `previous` keys still unwrap the data keys they wrapped.
+
+Not done yet: rewrapping data keys with the current key encryption key and sealing values still
+stored as they are (a re-encryption job), new data key versions, key encryption keys in a cloud
+KMS. Not sealed yet: settings of custom components (string maps of extensions), queued
+e-mails in the outbox and authentication session notes.

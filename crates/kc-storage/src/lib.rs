@@ -1,3 +1,4 @@
+mod encryption;
 mod error;
 mod observe;
 mod query;
@@ -8,6 +9,7 @@ pub mod vocabulary;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
+pub use encryption::{KeyEncryptionKey, KeyEncryptionKeys};
 pub use error::{ErrorKind, StorageError, StorageResult};
 pub use observe::{Access, PoolStats, StorageObserver, Unobserved, Work};
 pub use query::{
