@@ -212,6 +212,9 @@ pub mod ldap {
     pub const TLS_SCHEME: &str = "ldaps";
     pub const ROOT_PATH: &str = "/";
     pub const ESCAPE: char = '\\';
+    /// The characters an [`ESCAPE`] may precede in a distinguished name besides two hex digits
+    /// (RFC 4514 section 3).
+    pub const ESCAPABLE: [char; 10] = ['"', '+', ',', ';', '<', '>', ESCAPE, ' ', '#', '='];
     pub const RDN_SEPARATOR: char = ',';
     /// Joins the pairs of a multi-valued relative name.
     pub const MULTI_VALUE_SEPARATOR: char = '+';
