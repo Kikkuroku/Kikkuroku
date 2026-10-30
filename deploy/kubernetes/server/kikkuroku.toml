@@ -1,0 +1,30 @@
+# Every setting can also be given as a KC_* environment variable (KC_HTTP__PUBLIC_URL, ...).
+
+[http]
+public_url = "https://id.example.com"
+
+[http.proxies]
+# The ingress controller's pods; what they forward about clients is believed from them only.
+trusted = ["10.0.0.0/8"]
+
+[shutdown]
+# Requests are still served while Kubernetes stops routing to a terminating pod.
+delay_secs = 10
+timeout_secs = 25
+
+[storage]
+kind = "postgres"
+url = "file:/run/secrets/kikkuroku/database-url"
+# The migrate job applies the migrations; pods wait for them.
+migrations = "verify"
+
+[storage.encryption.key]
+id = "2026-10"
+file = "/run/secrets/kikkuroku/key-encryption-key"
+
+[bootstrap]
+# With KC_BOOTSTRAP__ADMIN_PASSWORD, from the secret's admin-password, on the first start.
+admin_username = "admin"
+
+[log]
+format = "json"

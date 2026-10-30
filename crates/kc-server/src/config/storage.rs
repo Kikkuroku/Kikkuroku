@@ -32,8 +32,9 @@ pub enum Migrations {
     /// Applies the migrations of this build that are missing, one instance at a time.
     #[default]
     Apply,
-    /// Refuses to start unless every migration of this build is applied, by
-    /// `kc-server migrate` (e.g. a Kubernetes job ahead of a rolling update); changes nothing.
+    /// Waits, up to `pool.startup_timeout_secs`, until every migration of this build is applied
+    /// by `kc-server migrate` (e.g. a Kubernetes job of the same rollout), and refuses to start
+    /// on one applied with other contents; changes nothing.
     Verify,
 }
 

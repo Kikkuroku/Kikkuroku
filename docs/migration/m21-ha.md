@@ -126,16 +126,52 @@ runs two releases at once: the old instances keep serving while new ones start.
 - **One migrator at a time.** Migrations run under `sqlx`'s advisory lock; instances starting at
   once wait for each other.
 - **`storage.migrations`:** `apply` (default) migrates at startup; `verify` changes nothing and
-  refuses to start unless every migration of the build is applied with the contents it has
-  (`kc-server migrate` ran). `kc-server migrate` applies the migrations and exits; it needs the
+  waits, as for an unreachable database (up to `storage.pool.startup_timeout_secs`), until every
+  migration of the build is applied (`kc-server migrate` ran); a migration applied with other
+  contents stops it at once. `kc-server migrate` applies the migrations and exits; it needs the
   database URL only, not the cache or the key encryption keys.
 
-Kubernetes: a Job (or a Helm pre-upgrade hook) runs `kc-server migrate` with the new image; the
-Deployment's pods run with `KC_STORAGE__MIGRATIONS=verify` and roll one at a time
-(`maxUnavailable: 0`). Readiness admits a new pod once its storage answers; an old pod that
-receives `SIGTERM` fails readiness for `shutdown.delay_secs`, so the load balancer stops sending
-it requests, then finishes those in flight within `shutdown.timeout_secs`.
+Kubernetes: a Job runs `kc-server migrate` with the new image, applied together with the
+Deployment; its pods run with `storage.migrations = "verify"`, wait for the Job, and roll one at
+a time (`maxUnavailable: 0`). Readiness admits a new pod once its storage answers; an old pod that
+receives `SIGTERM` fails readiness for `shutdown.delay_secs` while it still serves, so the load
+balancer stops sending it requests, then finishes those in flight within `shutdown.timeout_secs`.
 
 VMs: run `kc-server migrate` once with the new binary, then replace the instances behind the load
 balancer one at a time with the same draining on `SIGTERM` (systemd's `KillSignal=SIGTERM`, a
 `TimeoutStopSec` above both settings).
+
+## Deployment
+
+Keycloak ships a Quarkus distribution (`kc.sh build` bakes build options into the image) and an
+operator; its instances form an Infinispan cluster that needs discovery (JGroups `DNS_PING` over
+a headless service, or `JDBC_PING`) and, across sites, external Infinispan. Instances here share
+nothing but the database, so a plain Deployment or a group of VMs behind a load balancer is the
+whole setup; there is no build step, no discovery and no operator. `deploy/README.md` is the
+operator's guide.
+
+- **Image** (`Dockerfile`): `kc-server` on `gcr.io/distroless/cc-debian13:nonroot` (glibc,
+  CA certificates, no shell or package manager), as user 65532, entry point `kc-server` with
+  `serve`. Ports 8080 (public) and 9000 (management: health, metrics). Built for `linux/amd64`
+  and `linux/arm64` by cross-compiling on the build platform, with `cargo auditable` embedding
+  the dependency list in the binary, so `--sbom=true` (BuildKit's SPDX scanner) lists the crates
+  next to the Debian packages and scanners find vulnerable crates in the image. Base images are
+  pinned by digest. The server writes nothing to disk, so the root file system is read-only.
+- **Kubernetes** (`deploy/kubernetes`, kustomize): `server` (Deployment, services for the public
+  and the management port, PodDisruptionBudget, HorizontalPodAutoscaler, service account without
+  a token, the configuration file as a ConfigMap) and `migrate` (the Job); `example` applies both
+  for one release. Pods run as non-root with a read-only root file system, no capabilities, the
+  runtime's seccomp profile and no service account token; they spread over zones and nodes.
+  Startup probe on `/health/started` (covering the wait for the database and its migrations),
+  liveness on `/health/live`, readiness on `/health/ready`, all on the management port. Secrets
+  (database URL, key encryption key) are files of a Secret mounted for the pod's `fsGroup`; the
+  bootstrap password is an optional environment variable from the same Secret.
+- **VMs** (`deploy/systemd`): `kikkuroku.service` and `kikkuroku-migrate.service` read the
+  secrets as systemd credentials (`LoadCredential`, `file:%d/...`) and run as a dynamic user in a
+  sandbox (`systemd-analyze security`: 1.1, "OK"): read-only system, no capabilities, private
+  devices, users and `/tmp`, `@system-service` system calls, no writable executable memory.
+- **Connections:** each instance opens up to `storage.pool.max_connections` connections and one
+  more to listen for invalidations, so replicas × (`max_connections` + 1) stays below the
+  database's `max_connections`. `LISTEN` and the session settings need session pooling: behind
+  PgBouncer, use session mode or connect directly.
+- Helm, signed images and a CycloneDX SBOM per release are M22.
