@@ -659,7 +659,7 @@ Needs: M8, M11, M12; M7's validation engine.
       unsaved settings, sync triggers, removal and unlinking)*
 - [x] Tests against an OpenLDAP container *(`osixia/openldap` per test: client, TLS, import,
       mappers, memberships from both sources, writes, entries and membership writes)*
-- [ ] `docs/migration/m16-user-profile-ldap.md`
+- [x] `docs/migration/m16-user-profile-ldap.md`
 - [x] Membership mapper name translation: exact table, anchored pattern + template; realm role,
       client role or group as target *(`LdapMembership`: ordered exact and pattern rules, user
       attributes as a fourth target, all or the first rule's translation)*
