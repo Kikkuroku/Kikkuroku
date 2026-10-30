@@ -98,7 +98,7 @@ async fn a_dropped_connection_fails_its_transaction_and_the_next_one_works() {
     drop(tx);
 
     let tx = store.begin(tenant.context()).await.unwrap();
-    assert!(tx.realms().list().await.unwrap().is_empty());
+    assert_eq!(tx.realms().list().await.unwrap().len(), 0);
     tx.commit().await.unwrap();
 }
 
