@@ -656,9 +656,9 @@ Needs: M8, M11, M12; M7's validation engine.
 - [ ] Writable mode: create and update users, password changes, group membership *(profile
       updates, password changes, creating and deleting entries, changing expired AD passwords
       and `pwdLastSet` done; group membership open)*
-- [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
-      *(provider and mapper CRUD with typed representations, connection checks, sync triggers,
-      removal and unlinking done; checks of unsaved settings and credentials open)*
+- [x] Admin: test connection and authentication, trigger sync, remove or unlink imported users
+      *(provider and mapper CRUD with typed representations, connection checks of saved and
+      unsaved settings, sync triggers, removal and unlinking)*
 - [ ] Tests against an OpenLDAP container
 - [ ] `docs/migration/m16-user-profile-ldap.md`
 - [x] Membership mapper name translation: exact table, anchored pattern + template; realm role,

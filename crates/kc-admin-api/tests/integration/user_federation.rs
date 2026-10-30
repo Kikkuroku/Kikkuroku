@@ -292,6 +292,57 @@ async fn checks_tell_whether_providers_are_reachable() {
 }
 
 #[tokio::test]
+async fn settings_are_checked_before_they_are_saved() {
+    let harness = harness().await;
+    let admin = harness.admin().await;
+    let checks = path("/checks");
+    let reachable = harness
+        .post(&checks, &admin, provider("corp", "other"))
+        .await;
+    assert_eq!(reachable.status, StatusCode::OK, "{}", reachable.body);
+    assert_eq!(reachable.body, json!({"outcome": "reachable"}));
+    let unreachable = harness
+        .post(&checks, &admin, provider(UNREACHABLE, "other"))
+        .await;
+    assert_eq!(unreachable.body["outcome"], "unavailable");
+
+    let mut passwordless = provider("corp", "other");
+    passwordless["connection"]["bind"]
+        .as_object_mut()
+        .unwrap()
+        .remove("password");
+    let refused = harness.post(&checks, &admin, passwordless.clone()).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+    assert_eq!(refused.fields(), ["connection.bind.password"]);
+    let created = harness
+        .post(&path(""), &admin, provider("corp", "other"))
+        .await;
+    passwordless["id"] = created.body["id"].clone();
+    let kept = harness.post(&checks, &admin, passwordless).await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    assert_eq!(kept.body, json!({"outcome": "reachable"}));
+    assert_eq!(
+        harness
+            .get(&path(""), &admin)
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "checks save nothing"
+    );
+
+    let viewer = harness
+        .token(TENANT, REALM, &[management::role::VIEW_REALM])
+        .await;
+    let forbidden = harness
+        .post(&checks, &viewer, provider("corp", "other"))
+        .await;
+    assert_eq!(forbidden.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn providers_take_their_mappers_and_users_with_them() {
     let harness = harness().await;
     let admin = harness.admin().await;
