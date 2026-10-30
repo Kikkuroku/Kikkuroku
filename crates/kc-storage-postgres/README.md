@@ -34,7 +34,7 @@ REPEATABLE READ` (`src/vocabulary.rs`), since `sea-query` has no transaction sta
   `src/error.rs` maps SQLSTATE + label to `StorageError` kinds.
 - With `PgStore::with_encryption`, every `Secret` in a row (JSONB values and the brokered token
   column) is sealed with the tenant's newest data key (`data_keys`, wrapped by a key encryption
-  key); `src/sealing.rs` runs each operation's (de)serialization with its transaction's sealing.
+  key); `src/sealing/` runs each operation's (de)serialization with its transaction's sealing.
   Format and behaviour: `docs/migration/m3-crypto.md`.
 - Lists sort by `convert_to(column, 'UTF8')`, i.e. byte-wise like Rust's string order and
   independent of the database collation. E-mail uniqueness uses `users.email_key`, set only
