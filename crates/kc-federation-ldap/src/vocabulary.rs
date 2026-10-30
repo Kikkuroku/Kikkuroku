@@ -31,6 +31,14 @@ pub(crate) const IN_CHAIN: &str = "1.2.840.113556.1.4.1941";
 /// multi-valued attributes in ranges, as `member;range=0-1499`.
 pub(crate) const RANGE_OPTION: &str = ";range=";
 
+/// How error messages list the failures behind them.
+pub(crate) mod report {
+    /// Between what failed and why.
+    pub(crate) const CAUSE: &str = ": ";
+    /// Between failures.
+    pub(crate) const SEPARATOR: &str = "; ";
+}
+
 /// Result codes (RFC 4511 section 4.1.9).
 pub(crate) mod result {
     pub(crate) const SUCCESS: u32 = 0;

@@ -9,8 +9,8 @@ use kc_federation::{
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Timestamp, User,
-    Username,
+    Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret,
+    Timestamp, User, Username,
 };
 use moka::sync::Cache;
 
@@ -166,7 +166,7 @@ impl UserFederation for LdapUserFederation {
         .await?
         {
             Some(entry) => directory
-                .authenticate(&entry.dn, password)
+                .authenticate(&entry.dn, &Secret::new(password))
                 .await
                 .map_err(failed),
             None => Ok(false),
@@ -228,7 +228,7 @@ impl UserFederation for LdapUserFederation {
             LdapVendor::Other => PasswordWrite::ModifyOperation,
         };
         directory
-            .set_password(&entry.dn, password, write)
+            .set_password(&entry.dn, &Secret::new(password), write)
             .await
             .map_err(failed)
     }
@@ -617,7 +617,7 @@ mod tests {
         let federation = active_directory();
         let guid: Vec<u8> = (0..16).collect();
         let entry = Entry::new(
-            "cn=jane,cn=users,dc=example,dc=org",
+            LdapDn::parse("cn=jane,cn=users,dc=example,dc=org").unwrap(),
             [("sAMAccountName".to_owned(), vec!["jane".to_owned()])],
             [("objectGUID".to_owned(), vec![guid.clone()])],
         );

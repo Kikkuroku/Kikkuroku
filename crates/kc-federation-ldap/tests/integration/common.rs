@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use kc_crypto::base64;
 use kc_model::{LdapBind, LdapBindName, LdapConnection, LdapUrl, Secret, X509Certificate};
-use ldap3::LdapConnAsync;
+use ldap3::{Ldap, LdapConnAsync};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
 use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
@@ -17,6 +17,8 @@ pub(crate) const PEOPLE: &str = "ou=people,dc=example,dc=org";
 pub(crate) const GROUPS: &str = "ou=groups,dc=example,dc=org";
 pub(crate) const USERS: usize = 5;
 pub(crate) const PERSON_CLASS: &str = "inetOrgPerson";
+/// Below `PEOPLE`, a referral to another server.
+const ELSEWHERE: &str = "ou=elsewhere,ou=people,dc=example,dc=org";
 
 const IMAGE: &str = "osixia/openldap";
 const TAG: &str = "1.5.0";
@@ -113,8 +115,12 @@ pub(crate) async fn server() -> Server {
     }
 }
 
-/// Adds `PEOPLE` and its `USERS` people as the administrator.
-async fn seed(url: &LdapUrl) {
+fn values(value: &str) -> HashSet<String> {
+    HashSet::from([value.to_owned()])
+}
+
+/// A connection to `url` bound as the administrator.
+async fn as_admin(url: &LdapUrl) -> Ldap {
     let (connection, mut ldap) = LdapConnAsync::new(url.as_str()).await.unwrap();
     tokio::spawn(async move { connection.drive().await });
     ldap.simple_bind(ADMIN, ADMIN_PASSWORD)
@@ -122,7 +128,37 @@ async fn seed(url: &LdapUrl) {
         .unwrap()
         .success()
         .unwrap();
-    let values = |value: &str| HashSet::from([value.to_owned()]);
+    ldap
+}
+
+/// Adds `ELSEWHERE`, which subtree searches of `PEOPLE` answer with a reference besides the
+/// entries.
+pub(crate) async fn refer_elsewhere(server: &Server) {
+    let mut ldap = as_admin(&server.plain).await;
+    ldap.add(
+        ELSEWHERE,
+        vec![
+            (
+                "objectClass".to_owned(),
+                HashSet::from(["referral".to_owned(), "extensibleObject".to_owned()]),
+            ),
+            ("ou".to_owned(), values("elsewhere")),
+            (
+                "ref".to_owned(),
+                values("ldap://elsewhere.example/ou=people,dc=example,dc=org"),
+            ),
+        ],
+    )
+    .await
+    .unwrap()
+    .success()
+    .unwrap();
+    ldap.unbind().await.unwrap();
+}
+
+/// Adds `PEOPLE` and its `USERS` people as the administrator.
+async fn seed(url: &LdapUrl) {
+    let mut ldap = as_admin(url).await;
     ldap.add(
         PEOPLE,
         vec![
