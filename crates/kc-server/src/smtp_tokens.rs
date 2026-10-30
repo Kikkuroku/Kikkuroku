@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use futures::TryStreamExt;
 use kc_email::{EmailError, EmailErrorKind, EmailResult, Renewal, SmtpTokens};
 use kc_model::Secret;
 use kc_model::realm::SmtpTokenGrant;
@@ -17,7 +16,7 @@ use serde::Deserialize;
 use url::form_urlencoded::Serializer;
 
 use crate::config::SmtpTokensConfig;
-use crate::outbound::{self, HTTPS};
+use crate::outbound::{self, BodyError, HTTPS};
 
 const JSON: &str = "application/json";
 const FORM: &str = "application/x-www-form-urlencoded";
@@ -76,7 +75,7 @@ impl Expiry<SmtpTokenGrant, Arc<Issued>> for UntilRenewal {
 
 impl HttpSmtpTokens {
     pub fn new(config: SmtpTokensConfig) -> reqwest::Result<Self> {
-        let http = outbound::client(Duration::from_secs(config.timeout_secs))?;
+        let http = outbound::client(Duration::from_secs(config.timeout_secs.get()))?;
         let tokens = Cache::builder()
             .max_capacity(config.cache_entries)
             .expire_after(UntilRenewal)
@@ -101,19 +100,12 @@ impl HttpSmtpTokens {
             .await
             .map_err(unreachable)?;
         let status = response.status();
-        let limit = self.config.max_bytes;
-        let body = response
-            .bytes_stream()
-            .map_err(unreachable)
-            .try_fold(Vec::new(), |body, chunk| async move {
-                let body = [body, chunk.to_vec()].concat();
-                if body.len() > limit {
-                    Err(EmailError::new(EmailErrorKind::Protocol, TOO_LARGE))
-                } else {
-                    Ok(body)
-                }
-            })
-            .await?;
+        let body = outbound::limited_body(response, self.config.max_bytes)
+            .await
+            .map_err(|err| match err {
+                BodyError::Transport(err) => unreachable(err),
+                BodyError::TooLarge => EmailError::new(EmailErrorKind::Protocol, TOO_LARGE),
+            })?;
         if !status.is_success() {
             tracing::warn!(%url, %status, "the SMTP token endpoint refused");
             return Err(EmailError::new(refusal(status), status.to_string()));

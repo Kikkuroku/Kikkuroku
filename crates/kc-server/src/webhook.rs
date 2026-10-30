@@ -47,7 +47,7 @@ pub struct WebhookSink {
 impl WebhookSink {
     pub fn new(config: WebhookConfig) -> reqwest::Result<Self> {
         let delivery = config.delivery;
-        outbound::client(Duration::from_secs(delivery.timeout_secs)).map(|http| Self {
+        outbound::client(Duration::from_secs(delivery.timeout_secs.get())).map(|http| Self {
             http,
             url: Arc::new(config.url),
             key: config.secret.key().into(),

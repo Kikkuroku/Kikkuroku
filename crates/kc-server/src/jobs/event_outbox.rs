@@ -53,7 +53,7 @@ impl EventOutboxJob {
     /// `shutdown` is cancelled.
     pub fn spawn(self, shutdown: CancellationToken) -> JoinHandle<()> {
         let ticks = IntervalStream::new(tokio::time::interval(Duration::from_secs(
-            self.config.interval_secs,
+            self.config.interval_secs.get(),
         )))
         .map(drop);
         let woken = stream::unfold(self.events.clone(), |events| async move {

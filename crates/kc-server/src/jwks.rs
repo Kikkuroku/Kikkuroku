@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use futures::TryStreamExt;
 use kc_crypto::JwkSet;
 use kc_oidc::client_auth::JwksResolver;
 use kc_oidc::{OAuthResult, Reason};
@@ -11,7 +10,7 @@ use moka::sync::Cache;
 use url::Url;
 
 use crate::config::ClientJwksConfig;
-use crate::outbound::{self, HTTPS};
+use crate::outbound::{self, BodyError, HTTPS};
 
 /// Fetches clients' JWK Sets over HTTPS without following redirects, within a time and size
 /// limit, and caches them. A refresh refetches at most once per `min_refresh_interval`.
@@ -29,7 +28,7 @@ struct Fetched {
 
 impl HttpJwks {
     pub fn new(config: ClientJwksConfig) -> reqwest::Result<Self> {
-        let http = outbound::client(Duration::from_secs(config.timeout_secs))?;
+        let http = outbound::client(Duration::from_secs(config.timeout_secs.get()))?;
         let sets = Cache::builder()
             .max_capacity(config.cache_entries)
             .time_to_live(Duration::from_secs(config.cache_ttl_secs))
@@ -50,19 +49,12 @@ impl HttpJwks {
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|err| unavailable(&err))?;
-        let limit = self.config.max_bytes;
-        let body = response
-            .bytes_stream()
-            .map_err(|err| unavailable(&err))
-            .try_fold(Vec::new(), |body, chunk| async move {
-                let body = [body, chunk.to_vec()].concat();
-                if body.len() > limit {
-                    Err(Reason::RemoteKeysUnavailable)
-                } else {
-                    Ok(body)
-                }
-            })
-            .await?;
+        let body = outbound::limited_body(response, self.config.max_bytes)
+            .await
+            .map_err(|err| match err {
+                BodyError::Transport(err) => unavailable(&err),
+                BodyError::TooLarge => Reason::RemoteKeysUnavailable,
+            })?;
         let set: JwkSet = serde_json::from_slice(&body).map_err(|err| unavailable(&err))?;
         self.sets.insert(
             url.clone(),

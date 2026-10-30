@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fmt;
 use std::net::{IpAddr, SocketAddr};
-use std::num::{NonZeroU32, NonZeroUsize};
+use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -27,7 +27,7 @@ mod source {
 /// Defaults of the settings.
 mod defaults {
     use std::net::Ipv4Addr;
-    use std::num::{NonZeroU32, NonZeroUsize};
+    use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
 
     pub(super) const BIND_ADDRESS: Ipv4Addr = Ipv4Addr::UNSPECIFIED;
     pub(super) const PORT: u16 = 8080;
@@ -38,9 +38,12 @@ mod defaults {
     pub(super) const SYSTEM_TENANT: &str = "system";
     pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
     pub(super) const CACHE_TTL_SECS: u64 = 300;
-    pub(super) const PURGE_INTERVAL_SECS: u64 = 300;
-    pub(super) const FEDERATION_SYNC_INTERVAL_SECS: u64 = 60;
-    pub(super) const OUTBOX_INTERVAL_SECS: u64 = 30;
+    pub(super) const PURGE_INTERVAL_SECS: NonZeroU64 =
+        NonZeroU64::new(300).expect("five minutes are not zero");
+    pub(super) const FEDERATION_SYNC_INTERVAL_SECS: NonZeroU64 =
+        NonZeroU64::new(60).expect("a minute is not zero");
+    pub(super) const OUTBOX_INTERVAL_SECS: NonZeroU64 =
+        NonZeroU64::new(30).expect("thirty seconds are not zero");
     pub(super) const OUTBOX_BATCH: NonZeroUsize =
         NonZeroUsize::new(100).expect("a hundred entries are not zero");
     pub(super) const OUTBOX_CONCURRENCY: NonZeroUsize =
@@ -50,24 +53,30 @@ mod defaults {
     pub(super) const OUTBOX_BACKOFF_SECS: u64 = 60;
     pub(super) const OUTBOX_MAX_BACKOFF_SECS: u64 = 3600;
     pub(super) const LOG_FILTER: &str = "info";
-    pub(super) const JWKS_TIMEOUT_SECS: u64 = 5;
+    pub(super) const JWKS_TIMEOUT_SECS: NonZeroU64 =
+        NonZeroU64::new(5).expect("five seconds are not zero");
     pub(super) const JWKS_MAX_BYTES: usize = 64 * 1024;
     pub(super) const JWKS_CACHE_ENTRIES: u64 = 10_000;
     pub(super) const JWKS_CACHE_TTL_SECS: u64 = 600;
     pub(super) const JWKS_MIN_REFRESH_INTERVAL_SECS: u64 = 10;
-    pub(super) const BACKCHANNEL_TIMEOUT_SECS: u64 = 5;
+    pub(super) const BACKCHANNEL_TIMEOUT_SECS: NonZeroU64 =
+        NonZeroU64::new(5).expect("five seconds are not zero");
     pub(super) const BACKCHANNEL_ATTEMPTS: NonZeroU32 =
         NonZeroU32::new(3).expect("three attempts are not zero");
     pub(super) const BACKCHANNEL_BACKOFF_MILLIS: u64 = 500;
-    pub(super) const WEBHOOK_TIMEOUT_SECS: u64 = 5;
-    pub(super) const SMTP_TOKENS_TIMEOUT_SECS: u64 = 10;
+    pub(super) const WEBHOOK_TIMEOUT_SECS: NonZeroU64 =
+        NonZeroU64::new(5).expect("five seconds are not zero");
+    pub(super) const SMTP_TOKENS_TIMEOUT_SECS: NonZeroU64 =
+        NonZeroU64::new(10).expect("ten seconds are not zero");
     pub(super) const SMTP_TOKENS_MAX_BYTES: usize = 64 * 1024;
     pub(super) const SMTP_TOKENS_CACHE_ENTRIES: u64 = 10_000;
-    pub(super) const BROKERING_TIMEOUT_SECS: u64 = 10;
+    pub(super) const BROKERING_TIMEOUT_SECS: NonZeroU64 =
+        NonZeroU64::new(10).expect("ten seconds are not zero");
     pub(super) const BROKERING_MAX_BYTES: usize = 256 * 1024;
-    pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: u64 = 5;
+    pub(super) const AUTHENTICATION_CHANNEL_TIMEOUT_SECS: NonZeroU64 =
+        NonZeroU64::new(5).expect("five seconds are not zero");
 
-    pub(super) const fn authentication_channel_timeout_secs() -> u64 {
+    pub(super) const fn authentication_channel_timeout_secs() -> NonZeroU64 {
         AUTHENTICATION_CHANNEL_TIMEOUT_SECS
     }
 }
@@ -343,7 +352,7 @@ pub struct BrokeringConfig {
     /// Allows `http` URLs of providers besides `https` (for development).
     pub allow_http: bool,
     /// Per request to a provider.
-    pub timeout_secs: u64,
+    pub timeout_secs: NonZeroU64,
     /// Largest answer read from a provider.
     pub max_bytes: usize,
 }
@@ -374,7 +383,7 @@ impl BrokeringConfig {
 pub struct ClientJwksConfig {
     /// Allows `http` URLs besides `https` (for development).
     pub allow_http: bool,
-    pub timeout_secs: u64,
+    pub timeout_secs: NonZeroU64,
     pub max_bytes: usize,
     pub cache_entries: u64,
     pub cache_ttl_secs: u64,
@@ -400,7 +409,7 @@ pub struct BackchannelLogoutConfig {
     /// Allows `http` logout URLs besides `https` (for development).
     pub allow_http: bool,
     /// Seconds a client has to answer one attempt.
-    pub timeout_secs: u64,
+    pub timeout_secs: NonZeroU64,
     /// Attempts per logout token, the first included. Only unreachable clients and server
     /// errors are retried.
     pub attempts: NonZeroU32,
@@ -425,7 +434,7 @@ pub struct SmtpTokensConfig {
     /// Allows `http` token URLs besides `https` (for development).
     pub allow_http: bool,
     /// Per request to a token endpoint.
-    pub timeout_secs: u64,
+    pub timeout_secs: NonZeroU64,
     /// Largest answer read from a token endpoint.
     pub max_bytes: usize,
     /// Grants whose tokens are kept until shortly before they expire.
@@ -452,7 +461,7 @@ pub struct AuthenticationChannelConfig {
     pub allow_http: bool,
     /// Seconds the channel has to answer.
     #[serde(default = "defaults::authentication_channel_timeout_secs")]
-    pub timeout_secs: u64,
+    pub timeout_secs: NonZeroU64,
 }
 
 /// Realm documents imported at startup, before serving.
@@ -480,9 +489,9 @@ pub enum ExistingRealms {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct JobsConfig {
-    pub purge_interval_secs: u64,
+    pub purge_interval_secs: NonZeroU64,
     /// Seconds between looks for user federation providers due for a sync.
-    pub federation_sync_interval_secs: u64,
+    pub federation_sync_interval_secs: NonZeroU64,
     /// The job that sends queued e-mails.
     pub outbox: OutboxConfig,
     /// The job that delivers queued events to their sinks.
@@ -505,7 +514,7 @@ impl Default for JobsConfig {
 #[serde(default)]
 pub struct OutboxConfig {
     /// Seconds between rounds when no request wakes the job earlier.
-    pub interval_secs: u64,
+    pub interval_secs: NonZeroU64,
     /// Entries taken per tenant and round.
     pub batch: NonZeroUsize,
     /// Entries of one tenant delivered at the same time.
@@ -626,7 +635,7 @@ pub struct WebhookDeliveryConfig {
     /// Allows an `http` URL besides `https` (for development).
     pub allow_http: bool,
     /// Seconds the receiver has to answer one attempt.
-    pub timeout_secs: u64,
+    pub timeout_secs: NonZeroU64,
 }
 
 impl Default for WebhookDeliveryConfig {
@@ -808,6 +817,32 @@ mod tests {
                     .extract::<ServerConfig>()
                     .is_err()
             );
+            Ok(())
+        });
+    }
+
+    #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "figment::Jail returns figment errors"
+    )]
+    fn job_intervals_and_request_timeouts_are_longer_than_zero() {
+        Jail::expect_with(|jail| {
+            for variable in [
+                "KC_JOBS__PURGE_INTERVAL_SECS",
+                "KC_JOBS__OUTBOX__INTERVAL_SECS",
+                "KC_BROKERING__TIMEOUT_SECS",
+            ] {
+                jail.set_env(variable, "0");
+                assert!(
+                    ServerConfig::figment(None)
+                        .extract::<ServerConfig>()
+                        .is_err(),
+                    "{variable}"
+                );
+                jail.set_env(variable, "7");
+                ServerConfig::figment(None).extract::<ServerConfig>()?;
+            }
             Ok(())
         });
     }

@@ -25,7 +25,7 @@ pub struct HttpAuthenticationChannel {
 
 impl HttpAuthenticationChannel {
     pub fn new(config: AuthenticationChannelConfig) -> reqwest::Result<Self> {
-        outbound::client(Duration::from_secs(config.timeout_secs)).map(|http| Self {
+        outbound::client(Duration::from_secs(config.timeout_secs.get())).map(|http| Self {
             http,
             config: Arc::new(config),
         })
@@ -115,6 +115,7 @@ impl fmt::Debug for HttpAuthenticationChannel {
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddr};
+    use std::num::NonZeroU64;
 
     use axum::Router;
     use axum::extract::State;
@@ -139,7 +140,7 @@ mod tests {
     const SCOPE: &str = "openid profile";
     const MESSAGE: &str = "W4SCT";
     const EXPIRES_IN_SECS: u64 = 120;
-    const TIMEOUT_SECS: u64 = 5;
+    const TIMEOUT_SECS: NonZeroU64 = NonZeroU64::new(5).expect("five seconds are not zero");
 
     /// What the channel got: the `Authorization` header and the body.
     type Received = (Option<String>, Value);

@@ -53,9 +53,13 @@ impl fmt::Display for ClaimPath {
         let escaped: Vec<String> = self
             .0
             .iter()
-            .map(|segment| segment.replace('\\', "\\\\").replace('.', "\\."))
+            .map(|segment| {
+                segment
+                    .replace(ESCAPE, &[ESCAPE, ESCAPE].iter().collect::<String>())
+                    .replace(SEPARATOR, &[ESCAPE, SEPARATOR].iter().collect::<String>())
+            })
             .collect();
-        f.write_str(&escaped.join("."))
+        f.write_str(&escaped.join(&SEPARATOR.to_string()))
     }
 }
 
