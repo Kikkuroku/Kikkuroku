@@ -181,9 +181,10 @@ async fn path_mode_serves_realm_keys_per_tenant() {
     let (status, jwks) = server.get(&format!("/t/acme{CERTS}"), None).await;
     assert_eq!(status, StatusCode::OK);
     let keys = jwks["keys"].as_array().unwrap();
-    assert_eq!(keys.len(), 1);
+    assert_eq!(keys.len(), 2);
     assert_eq!(keys[0]["kty"], "RSA");
     assert_eq!(keys[0]["alg"], "RS256");
+    assert_eq!(keys[1]["use"], "enc");
 
     let (status, master) = server
         .get(

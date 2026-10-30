@@ -144,7 +144,13 @@ async fn provisioned_tenant_has_a_bootstrapped_realm() {
         ring.signer(realm.tokens.signature_algorithm.into())
             .is_some()
     );
-    assert_eq!(ring.jwks().keys.len(), 1);
+    let published: Vec<Option<String>> =
+        ring.jwks().keys.into_iter().map(|jwk| jwk.usage).collect();
+    assert_eq!(
+        published,
+        [Some("sig".to_owned()), Some("enc".to_owned())],
+        "the signing key, then the key content is encrypted for"
+    );
     assert_eq!(
         tx.groups()
             .list_children(ctx, GroupParent::Realm, None, Page::ALL)
