@@ -223,3 +223,73 @@ fn the_authentication_channel_needs_only_a_url() {
         Ok(())
     });
 }
+
+const DATABASE_URL: &str = "postgres://kc:s3cret@db/kc";
+const ADMIN_PASSWORD: &str = "correct horse battery staple";
+const CLIENT_SECRET: &str = "a-client-secret-of-at-least-32-characters";
+const HOOK_SECRET: &str = "hook-secret";
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn secret_settings_may_name_a_file_or_a_variable() {
+    Jail::expect_with(|jail| {
+        jail.create_file("db-url", &format!("{DATABASE_URL}\r\n"))?;
+        jail.create_file("client-secret", CLIENT_SECRET)?;
+        jail.create_file(
+            CONFIG_FILE,
+            "[storage]\nkind = \"postgres\"\nurl = \"file:db-url\"\n\
+             [bootstrap.admin_client]\nclient_id = \"automation\"\nsecret = \"file:client-secret\"\n\
+             [event_webhook]\nurl = \"https://hooks.example\"\nsecret = \"env:HOOK_SECRET\"\n",
+        )?;
+        jail.set_env("HOOK_SECRET", HOOK_SECRET);
+        jail.set_env("ADMIN_PASSWORD", ADMIN_PASSWORD);
+        jail.set_env("KC_BOOTSTRAP__ADMIN_PASSWORD", "env:ADMIN_PASSWORD");
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new(CONFIG_FILE))).extract()?;
+        assert!(matches!(
+            config.storage,
+            StorageConfig::Postgres { url, .. } if url == Secret::new(DATABASE_URL)
+        ));
+        assert_eq!(
+            config.bootstrap.admin_password,
+            Some(Secret::new(ADMIN_PASSWORD))
+        );
+        assert_eq!(
+            config
+                .bootstrap
+                .admin_client
+                .map(|client| client.secret.expose().to_owned()),
+            Some(CLIENT_SECRET.to_owned())
+        );
+        assert_eq!(
+            config
+                .event_webhook
+                .map(|webhook| webhook.secret.key().to_vec()),
+            Some(HOOK_SECRET.as_bytes().to_vec())
+        );
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
+fn missing_referenced_secrets_fail_the_configuration() {
+    Jail::expect_with(|jail| {
+        for (reference, named) in [
+            ("file:no-such-file", "no-such-file"),
+            ("env:NO_SUCH_VARIABLE", "NO_SUCH_VARIABLE"),
+        ] {
+            jail.set_env("KC_BOOTSTRAP__ADMIN_PASSWORD", reference);
+            let refused = ServerConfig::figment(None)
+                .extract::<ServerConfig>()
+                .expect_err("a missing secret");
+            assert!(refused.to_string().contains(named), "{refused}");
+        }
+        Ok(())
+    });
+}

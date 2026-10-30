@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use kc_model::{ClientIdentifier, ProvidedSecret, Secret, Username};
 use serde::{Deserialize, Serialize};
 
+use super::reference;
+
 /// What the server publishes about its admin API; nothing by default.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -25,6 +27,7 @@ pub struct AccountConfig {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BootstrapConfig {
     pub admin_username: Option<Username>,
+    #[serde(default, deserialize_with = "reference::optional_secret")]
     pub admin_password: Option<Secret>,
     /// A confidential client whose service account holds `realm-admin`, for automation through
     /// the client credentials grant.
@@ -35,6 +38,7 @@ pub struct BootstrapConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminClientConfig {
     pub client_id: ClientIdentifier,
+    #[serde(deserialize_with = "reference::secret")]
     pub secret: ProvidedSecret,
 }
 
