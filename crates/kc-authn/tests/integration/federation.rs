@@ -3,7 +3,7 @@ use std::sync::Arc;
 use kc_authn::vocabulary::field;
 use kc_authn::{ActionsResult, FlowResult, Form, Message, Page};
 use kc_federation::testkit::{FakeFederation, FakeWrite, settings};
-use kc_federation::{FederatedUser, Federations};
+use kc_federation::{FederatedUser, Federations, PasswordCheck};
 use kc_model::vocabulary::{attribute, component, required_action};
 use kc_model::{
     Alias, Component, ComponentId, FederationEditMode, LdapFederation, User, UserOrigin,
@@ -306,4 +306,49 @@ async fn writable_providers_take_their_users_passwords_and_profiles() {
         Vec::new(),
         "the realm keeps no password of its own"
     );
+}
+
+#[tokio::test]
+async fn expired_provider_passwords_are_changed_where_the_provider_takes_them() {
+    let expiring = |check| {
+        FakeFederation::default()
+            .with_user(jane(), PASSWORD)
+            .answering("jane-entry", check)
+    };
+    let (f, _) = federated_as(
+        expiring(PasswordCheck::Expired),
+        FederationEditMode::Writable,
+    )
+    .await;
+    let first = f.run(f.session(&[]), None, None).await;
+    let done = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    let FlowResult::Authenticated(user) = done.result else {
+        panic!("the user signs in to change their password");
+    };
+    assert!(
+        user.required_actions
+            .contains(&Alias::parse(required_action::UPDATE_PASSWORD).unwrap())
+    );
+
+    for (check, edit_mode, message) in [
+        (
+            PasswordCheck::Expired,
+            FederationEditMode::ReadOnly,
+            Message::InvalidCredentials,
+        ),
+        (
+            PasswordCheck::Disabled,
+            FederationEditMode::Writable,
+            Message::AccountDisabled,
+        ),
+    ] {
+        let (f, _) = federated_as(expiring(check), edit_mode).await;
+        let first = f.run(f.session(&[]), None, None).await;
+        let refused = f
+            .run(first.session, Some(credentials(PASSWORD)), None)
+            .await;
+        assert_eq!(login_message(&refused), Some(message), "{check:?}");
+    }
 }

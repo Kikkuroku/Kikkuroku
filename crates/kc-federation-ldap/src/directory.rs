@@ -4,6 +4,7 @@ use kc_model::{LdapDn, Secret};
 use crate::entry::Entry;
 use crate::error::LdapResult;
 use crate::filter::Filter;
+use crate::vocabulary::bind_refusal;
 
 /// How deep below its base a search looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -54,6 +55,52 @@ impl Change {
     }
 }
 
+/// What a directory answers a password check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Bind {
+    Accepted,
+    Refused(BindRefusal),
+}
+
+/// Why a directory refused a password check, as far as it tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BindRefusal {
+    /// The name or the password is wrong, or the directory tells nothing more.
+    Credentials,
+    /// The password is right but expired (Active Directory `532`).
+    PasswordExpired,
+    /// The password is right but was reset to be changed at the next sign-in (Active Directory
+    /// `773`).
+    PasswordReset,
+    /// The password is right but the account is disabled (Active Directory `533`).
+    AccountDisabled,
+    /// The account is locked out, whatever the password (Active Directory `775`).
+    AccountLocked,
+}
+
+impl BindRefusal {
+    /// The refusal a bind's diagnostic message tells: Active Directory names its reason, other
+    /// directories only refuse the credentials.
+    pub(crate) fn from_diagnostic(message: &str) -> Self {
+        let reason = message
+            .split_once(bind_refusal::MARKER)
+            .map(|(_, rest)| {
+                rest.split(|c: char| !c.is_ascii_hexdigit())
+                    .next()
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        match reason.as_str() {
+            bind_refusal::PASSWORD_EXPIRED => Self::PasswordExpired,
+            bind_refusal::PASSWORD_RESET => Self::PasswordReset,
+            bind_refusal::ACCOUNT_DISABLED => Self::AccountDisabled,
+            bind_refusal::ACCOUNT_LOCKED => Self::AccountLocked,
+            _ => Self::Credentials,
+        }
+    }
+}
+
 /// How a directory takes a new password.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PasswordWrite {
@@ -72,7 +119,7 @@ pub trait Directory: Send + Sync {
 
     /// Whether `password` binds as `dn`, on a connection of its own; an empty password binds
     /// nobody, since LDAP takes it as an unauthenticated bind.
-    async fn authenticate(&self, dn: &LdapDn, password: &Secret) -> LdapResult<bool>;
+    async fn authenticate(&self, dn: &LdapDn, password: &Secret) -> LdapResult<Bind>;
 
     /// Connects and binds as the realm does, then disconnects.
     async fn check(&self) -> LdapResult<()>;
@@ -92,4 +139,28 @@ pub trait Directory: Send + Sync {
         password: &Secret,
         write: PasswordWrite,
     ) -> LdapResult<()>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_directory_tells_why_it_refused_a_bind() {
+        let refusal = |data: &str| {
+            BindRefusal::from_diagnostic(&format!(
+                "80090308: LdapErr: DSID-0C09042A, comment: AcceptSecurityContext error, data {data}, v4563"
+            ))
+        };
+        assert_eq!(refusal("532"), BindRefusal::PasswordExpired);
+        assert_eq!(refusal("773"), BindRefusal::PasswordReset);
+        assert_eq!(refusal("533"), BindRefusal::AccountDisabled);
+        assert_eq!(refusal("775"), BindRefusal::AccountLocked);
+        assert_eq!(refusal("52e"), BindRefusal::Credentials);
+        assert_eq!(
+            BindRefusal::from_diagnostic("invalid credentials"),
+            BindRefusal::Credentials
+        );
+        assert_eq!(BindRefusal::from_diagnostic(""), BindRefusal::Credentials);
+    }
 }

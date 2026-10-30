@@ -25,6 +25,18 @@ pub struct FederatedUser {
     pub enabled: Option<bool>,
 }
 
+/// What a provider says of a password presented for one of its users.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PasswordCheck {
+    Valid,
+    Invalid,
+    /// The password is right but has to be changed before it signs the user in again:
+    /// expired, or reset to be changed at the next sign-in.
+    Expired,
+    /// The password is right but the provider disabled the account.
+    Disabled,
+}
+
 /// A role a provider grants: by id, or by name among the realm's or a client's roles.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RoleRef {
@@ -171,13 +183,14 @@ pub trait UserFederation: Send + Sync {
         external_id: &str,
     ) -> FederationResult<Option<FederatedUser>>;
 
-    /// Whether `password` is the password of `provider`'s user `external_id`.
+    /// What `provider` says of `password` for its user `external_id`; invalid for a user it
+    /// does not have.
     async fn authenticate(
         &self,
         provider: FederationProvider<'_>,
         external_id: &str,
         password: &str,
-    ) -> FederationResult<bool>;
+    ) -> FederationResult<PasswordCheck>;
 
     /// Whether `provider` can be reached with its settings.
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()>;

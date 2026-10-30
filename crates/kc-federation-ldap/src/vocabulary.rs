@@ -39,6 +39,16 @@ pub(crate) mod report {
     pub(crate) const SEPARATOR: &str = "; ";
 }
 
+/// What Active Directory tells in the diagnostic message of a refused bind, as
+/// `…AcceptSecurityContext error, data 532, v…`: the reason as hex digits after the marker.
+pub(crate) mod bind_refusal {
+    pub(crate) const MARKER: &str = "AcceptSecurityContext error, data ";
+    pub(crate) const PASSWORD_EXPIRED: &str = "532";
+    pub(crate) const ACCOUNT_DISABLED: &str = "533";
+    pub(crate) const PASSWORD_RESET: &str = "773";
+    pub(crate) const ACCOUNT_LOCKED: &str = "775";
+}
+
 /// Result codes (RFC 4511 section 4.1.9).
 pub(crate) mod result {
     pub(crate) const SUCCESS: u32 = 0;
