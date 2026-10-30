@@ -2,8 +2,10 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use chrono::{DateTime, TimeDelta};
-use kc_crypto::UnverifiedJws;
-use kc_model::{Client, ClientAuthentication, KeyAlgorithm, RequestObjectRequirement, Timestamp};
+use kc_crypto::{DecryptionKey, EncryptedJwe, UnverifiedJws, is_jwe};
+use kc_model::{
+    Client, ClientAuthentication, KeyAlgorithm, RequestObjectRequirement, RequestObjects, Timestamp,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -12,19 +14,20 @@ use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::params::Params;
 use crate::vocabulary::param;
 use crate::vocabulary::request_object::{
-    ALGORITHM, AUDIENCE, CLAIMS, EXPIRED, ISSUER, LIFETIME, MALFORMED, NESTED, NO_CLIENT_KEYS,
-    NOT_YET_VALID, SIGNATURE,
+    ALGORITHM, AUDIENCE, CLAIMS, ENCRYPTION, EXPIRED, ISSUER, LIFETIME, MALFORMED, NESTED,
+    NO_CLIENT_KEYS, NOT_YET_VALID, SIGNATURE, UNDECRYPTABLE,
 };
 
 /// The longest a request object may be valid for (FAPI 2.0 Message Signing).
 const MAX_LIFETIME: TimeDelta = TimeDelta::hours(1);
 
 /// What verifying request objects needs: the issuer they are addressed to, the clients' remote
-/// key sets and the time.
+/// key sets, the realm's keys encrypted ones are decrypted with, and the time.
 #[derive(Clone, Copy)]
 pub struct RequestObjectContext<'a> {
     pub issuer: &'a str,
     pub jwks: &'a dyn JwksResolver,
+    pub decryption: &'a [DecryptionKey],
     pub now: Timestamp,
 }
 
@@ -49,9 +52,10 @@ struct ObjectClaims {
 }
 
 /// The authorization request in `params`: the parameters of its signed request object
-/// (`request`, RFC 9101) and `client_id` when it has one, otherwise `params` themselves. Only
-/// a request object's parameters count (RFC 9101 section 6.3), and a repeatable one may be an
-/// array. Clients that require request objects must send one.
+/// (`request`, RFC 9101), encrypted for the realm or not, and `client_id` when it has one,
+/// otherwise `params` themselves. Only a request object's parameters count (RFC 9101 section
+/// 6.3), and a repeatable one may be an array. Clients that require request objects must send
+/// one.
 pub async fn unpacked(
     ctx: &RequestObjectContext<'_>,
     client: &Client,
@@ -64,7 +68,8 @@ pub async fn unpacked(
             RequestObjectRequirement::Required => Err(Reason::RequestObjectRequired.into()),
         };
     };
-    let jws = UnverifiedJws::parse(object).map_err(|_| refused(MALFORMED))?;
+    let signed = signed_object(ctx, settings.request_objects, object)?;
+    let jws = UnverifiedJws::parse(&signed).map_err(|_| refused(MALFORMED))?;
     let algorithm = jws.header().alg;
     let allowed = settings
         .request_objects
@@ -94,6 +99,30 @@ pub async fn unpacked(
         return Err(refused(NESTED));
     }
     Params::parse(members.into_iter().flat_map(parameters))
+}
+
+/// The signed request object in `object`: `object` itself, or decrypted with the realm's keys
+/// when encrypted for the realm with algorithms the client may use.
+fn signed_object(
+    ctx: &RequestObjectContext<'_>,
+    settings: RequestObjects,
+    object: &str,
+) -> OAuthResult<String> {
+    if !is_jwe(object) {
+        return Ok(object.to_owned());
+    }
+    let jwe = EncryptedJwe::parse(object).map_err(|_| refused(MALFORMED))?;
+    let header = jwe.header();
+    let allowed = settings.encryption.is_none_or(|required| {
+        required.key_management == header.alg && required.content == header.enc
+    });
+    if !allowed {
+        return Err(refused(ENCRYPTION));
+    }
+    let signed = jwe
+        .decrypt(ctx.decryption)
+        .map_err(|_| refused(UNDECRYPTABLE))?;
+    String::from_utf8(signed).map_err(|_| refused(MALFORMED))
 }
 
 /// The request parameters of one member: one per string of an array for a repeatable

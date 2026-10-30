@@ -30,6 +30,14 @@ pub(crate) mod jwk {
     pub(crate) const PRIVATE_MEMBERS: [&str; 8] = ["d", "p", "q", "dp", "dq", "qi", "oth", "k"];
 }
 
+/// JWE header members and shape (RFC 7516).
+pub(crate) mod jwe {
+    /// The compression of the content, which is not supported.
+    pub(crate) const COMPRESSION: &str = "zip";
+    /// Parts of the compact serialization.
+    pub(crate) const PARTS: usize = 5;
+}
+
 /// PEM encapsulation boundaries (RFC 7468).
 pub(crate) mod pem {
     /// Starts every boundary line.

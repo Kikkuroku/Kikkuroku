@@ -137,7 +137,7 @@
 | `AuthzEndpointRequestObjectParser`, request object values replacing query values one by one | `kc_oidc::authorize::unpacked`: only the request object's parameters count (RFC 9101 section 6.3) |
 | client attributes `request.object.required`, `request.object.signature.alg` | `OidcSettings::request_objects`: `requirement` (`optional`, `required`) and `signing_algorithm` |
 | `request_uri` fetched from the client's `request.uris` | not ported: `request_uri` only names pushed requests |
-| encrypted request objects (`request.object.encryption.*`) | not ported |
+| encrypted request objects (`request.object.encryption.alg`, `.enc`) | `request_objects.encryption` (`keyManagement`, `content` in the admin API): an encrypted object has to use them; any supported ones when unset |
 
 - **Where:** the `request` parameter works at the authorization endpoint and in pushed requests.
   A pushed request object is verified when it is pushed; the `request_uri` then stands for its
@@ -150,7 +150,11 @@
     which is stored hashed here);
   - `iss` and `client_id` name the client, `aud` names the realm's issuer, `exp` lies ahead, and
     with `nbf` the object is valid already and for at most an hour (FAPI 2.0 Message Signing);
-  - `request` and `request_uri` inside the object are refused.
+  - `request` and `request_uri` inside the object are refused;
+  - an object of five parts is a JWE encrypted for the realm (RSA-OAEP or RSA-OAEP-256 with
+    A128CBC-HS256, A256CBC-HS512, A128GCM or A256GCM): it is decrypted with the realm's
+    encryption keys, the one its `kid` names or each in turn, and has to hold a signed object,
+    verified as above.
 - **Parameters:** string members are taken as they are, others as JSON (`max_age`, `claims`);
   `client_id` comes from the object. Query parameters besides `client_id` and `request` are
   ignored.
@@ -160,8 +164,10 @@
 - **Refusals:** invalid objects answer `invalid_request_object`, a missing required one
   `invalid_request`; at the authorization endpoint both show the error page, since the object's
   redirect URI cannot be trusted.
-- **Discovery:** `request_parameter_supported: true`, `request_uri_parameter_supported: false`
-  and `request_object_signing_alg_values_supported`.
+- **Discovery:** `request_parameter_supported: true`, `request_uri_parameter_supported: false`,
+  `request_object_signing_alg_values_supported`, and with an encryption key
+  `request_object_encryption_alg_values_supported` and `..._enc_values_supported`. The JWKS lists
+  the realm's encryption keys with `use: enc`.
 
 ## JWT-secured authorization responses (JARM)
 

@@ -2,6 +2,7 @@ mod decryption;
 mod encoding;
 mod error;
 mod import;
+mod jwe;
 mod jwk;
 mod jws;
 mod key;
@@ -28,6 +29,7 @@ pub use encoding::{
 };
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
 pub use import::{ImportedMaterial, import_key};
+pub use jwe::{EncryptedJwe, EncryptionKey, JweHeader, encrypt, is_jwe};
 pub use jwk::{EcCurve, Jwk, JwkParams, JwkSet, OkpCurve};
 pub use jws::{JwsHeader, UnverifiedJws, VerificationKey, sign};
 pub use key::{SigningKey, generate_key};

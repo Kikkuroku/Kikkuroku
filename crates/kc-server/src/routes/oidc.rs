@@ -426,6 +426,7 @@ pub(crate) async fn pushed_request(
         let objects = RequestObjectContext {
             issuer: &protocol.issuer,
             jwks: state.oidc().jwks.as_ref(),
+            decryption: protocol.keys.decryption(),
             now: protocol.now,
         };
         let pushed = push(

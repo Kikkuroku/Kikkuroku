@@ -6,6 +6,7 @@ use url::Url;
 
 use crate::acr::AcrLevels;
 use crate::error::ValidationError;
+use crate::jwe::JweAlgorithms;
 use crate::names::{AcrValue, Alias, ResourceIndicator, WebOrigin};
 use crate::realm::{CibaDeliveryMode, SignatureAlgorithm};
 use crate::serde_util;
@@ -79,6 +80,10 @@ pub struct RequestObjects {
     pub requirement: RequestObjectRequirement,
     /// The only algorithm they may be signed with; any asymmetric one when absent.
     pub signing_algorithm: Option<SignatureAlgorithm>,
+    /// The only algorithms they may be encrypted for the realm with, when encrypted; any
+    /// supported ones when absent.
+    #[serde(default)]
+    pub encryption: Option<JweAlgorithms>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

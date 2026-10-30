@@ -1,6 +1,9 @@
 use kc_model::ScopeBinding;
 use kc_model::realm::CibaDeliveryMode;
-use kc_model::{ClientCiba, RequestObjectRequirement, RequestObjects};
+use kc_model::{
+    ClientCiba, ContentEncryptionAlgorithm, JweAlgorithms, KeyManagementAlgorithm,
+    RequestObjectRequirement, RequestObjects,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -24,6 +27,38 @@ pub struct RequestObjectsRepresentation {
     /// The only algorithm they may be signed with; `None`: any asymmetric one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signing_algorithm: Option<SigningAlgorithm>,
+    /// The only algorithms they may be encrypted for the realm with, when encrypted; `None`:
+    /// any supported ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub encryption: Option<EncryptionRepresentation>,
+}
+
+/// How content is encrypted: the JWE `alg` and `enc`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EncryptionRepresentation {
+    pub key_management: KeyManagementAlgorithm,
+    /// `A128CBC-HS256` when absent.
+    #[serde(default)]
+    pub content: ContentEncryptionAlgorithm,
+}
+
+impl From<JweAlgorithms> for EncryptionRepresentation {
+    fn from(algorithms: JweAlgorithms) -> Self {
+        Self {
+            key_management: algorithms.key_management,
+            content: algorithms.content,
+        }
+    }
+}
+
+impl From<EncryptionRepresentation> for JweAlgorithms {
+    fn from(encryption: EncryptionRepresentation) -> Self {
+        Self {
+            key_management: encryption.key_management,
+            content: encryption.content,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -60,6 +95,7 @@ impl From<RequestObjects> for RequestObjectsRepresentation {
         Self {
             required: objects.requirement == RequestObjectRequirement::Required,
             signing_algorithm: objects.signing_algorithm.map(Into::into),
+            encryption: objects.encryption.map(Into::into),
         }
     }
 }
@@ -73,6 +109,7 @@ impl From<RequestObjectsRepresentation> for RequestObjects {
                 RequestObjectRequirement::Optional
             },
             signing_algorithm: objects.signing_algorithm.map(Into::into),
+            encryption: objects.encryption.map(Into::into),
         }
     }
 }

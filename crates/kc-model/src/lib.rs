@@ -18,6 +18,7 @@ mod federation;
 mod group;
 mod identity_provider;
 mod ids;
+mod jwe;
 mod key;
 mod localized_texts;
 mod names;
@@ -100,6 +101,7 @@ pub use identity_provider::{
     UsernameTemplate, ValueMatching,
 };
 pub use ids::*;
+pub use jwe::{ContentEncryptionAlgorithm, JweAlgorithms, KeyManagementAlgorithm};
 pub use key::{
     EncryptionAlgorithm, KeyAlgorithm, KeyMaterial, KeyStatus, RealmKey, RealmKeyAlgorithm,
 };
