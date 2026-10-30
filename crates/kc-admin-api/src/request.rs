@@ -11,8 +11,8 @@ use futures::{StreamExt, TryStreamExt, future, stream};
 use kc_core::{Dispatch, Reference, StoredFacts};
 use kc_model::validation::validated;
 use kc_model::{
-    AdminEvent, AdminOperation, AdminResource, EventId, EventKind, FieldPath, LoginEvent, Realm,
-    RealmContext, RealmName, Tenant, Timestamp, UserId,
+    AdminEvent, AdminOperation, AdminResource, ClientAddress, EventId, EventKind, FieldPath,
+    LoginEvent, Realm, RealmContext, RealmName, Tenant, Timestamp, UserId,
 };
 use kc_openapi::Guard;
 use kc_storage::TenantTransaction;
@@ -352,10 +352,13 @@ async fn authorized<P: Permission, S: Scope>(
         .ok_or_else(AdminError::not_found)?;
     let issuing_realm =
         S::issuing_realm(&params, state.tenancy()).ok_or_else(AdminError::not_found)?;
-    let ip_address = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
-        .await
-        .ok()
-        .map(|ConnectInfo(address)| address.ip());
+    let ip_address = match parts.extensions.get::<ClientAddress>() {
+        Some(client) => client.ip(),
+        None => ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
+            .await
+            .ok()
+            .map(|ConnectInfo(address)| address.ip()),
+    };
     let token = bearer_token(&parts.headers)?;
     let now = Utc::now();
     let tenant = state.enabled_tenant(&address).await?;

@@ -5,7 +5,7 @@ use chrono::{TimeDelta, Utc};
 use kc_model::{EventKind, SessionKind, UserSession, UserSessionId, Username};
 use serde_json::{Value, json};
 
-use super::{CLIENT_ADDRESS, Response, SPA, Server, server};
+use super::{CLIENT_ADDRESS, Network, Response, SPA, Server, server, server_at};
 
 const SESSIONS: &str = "/t/acme/realms/main/account/v1/sessions";
 const SEPARATOR: &str = "/";
@@ -132,4 +132,17 @@ async fn sessions_of_other_users_are_not_found() {
     assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.body);
     assert_eq!(unknown.status, StatusCode::NOT_FOUND, "{}", unknown.body);
     assert_eq!(server.login_events(EventKind::Logout).await, 0);
+}
+
+#[tokio::test]
+async fn sessions_record_the_client_a_trusted_proxy_forwards() {
+    let server = server_at(Network::BehindProxy).await;
+    let token = server.token(SPA).await;
+    let sessions = server.sessions(&token).await;
+    assert_eq!(sessions.status, StatusCode::OK, "{}", sessions.body);
+    assert_eq!(
+        listed(&sessions)[0]["ipAddress"],
+        CLIENT_ADDRESS.to_string(),
+        "not the proxy, not what the client claimed"
+    );
 }

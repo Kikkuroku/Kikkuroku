@@ -31,7 +31,7 @@ use kc_model::{
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_openapi::testkit::Contract;
-use kc_server::config::{AccountConfig, StorageConfig};
+use kc_server::config::{AccountConfig, HttpConfig, ProxyConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
 use kc_storage::{LoginEventQuery, Page, Store};
 use serde_json::Value;
@@ -61,6 +61,12 @@ const BEARER: &str = "Bearer ";
 /// Where the test's browser connects from.
 const CLIENT_ADDRESS: IpAddr = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7));
 const CLIENT_PORT: u16 = 50_123;
+const PROXY_ADDRESS: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5));
+const PROXY_NETWORK: &str = "10.0.0.0/16";
+/// An address the client puts into `X-Forwarded-For` itself.
+const CLAIMED_ADDRESS: IpAddr = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 1));
+const X_FORWARDED_FOR: &str = "x-forwarded-for";
+const HOP_SEPARATOR: &str = ", ";
 const BROWSER: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:131.0) Gecko/20100101 Firefox/131.0";
 /// Has every `account` role it is granted.
 const SPA: &str = "spa";
@@ -137,9 +143,23 @@ fn user(realm: &Realm, username: &str, email: &str) -> User {
     .with_email(kc_model::Email::parse(email).unwrap(), true)
 }
 
-/// `acme/main` storing login events, with the clients [`SPA`], [`VIEWER`] and [`NOBODY`], the
-/// user `jane` with a password and the user `max`.
+/// How requests reach the server.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Network {
+    /// From [`CLIENT_ADDRESS`] itself.
+    Direct,
+    /// Through a trusted proxy, which forwards [`CLIENT_ADDRESS`] after an address the client
+    /// claims.
+    BehindProxy,
+}
+
 async fn server() -> Server {
+    server_at(Network::Direct).await
+}
+
+/// `acme/main` storing login events, with the clients [`SPA`], [`VIEWER`] and [`NOBODY`], the
+/// user `jane` with a password and the user `max`, reached over `network`.
+async fn server_at(network: Network) -> Server {
     let store = open_store(&StorageConfig::Memory, None).await.unwrap();
     let now = Utc::now();
     let tenant = Tenant::new(TenantId::generate(), "acme".parse().unwrap(), now);
@@ -208,15 +228,41 @@ async fn server() -> Server {
         account: AccountConfig { openapi: true },
         ..ServerConfig::default()
     };
+    let app = match network {
+        Network::Direct => app(AppState::new(store.clone(), config)).layer(MockConnectInfo(
+            SocketAddr::new(CLIENT_ADDRESS, CLIENT_PORT),
+        )),
+        Network::BehindProxy => {
+            let config = ServerConfig {
+                http: HttpConfig {
+                    proxies: ProxyConfig {
+                        trusted: [PROXY_NETWORK.parse().unwrap()].into(),
+                        ..ProxyConfig::default()
+                    },
+                    ..config.http.clone()
+                },
+                ..config
+            };
+            app(AppState::new(store.clone(), config))
+                .layer(axum::middleware::map_request(forwarded))
+                .layer(MockConnectInfo(SocketAddr::new(PROXY_ADDRESS, CLIENT_PORT)))
+        }
+    };
     Server {
-        app: app(AppState::new(store.clone(), config)).layer(MockConnectInfo(SocketAddr::new(
-            CLIENT_ADDRESS,
-            CLIENT_PORT,
-        ))),
+        app,
         store,
         tenant,
         realm,
     }
+}
+
+/// `request` as the proxy passes it on: with the address the client claims and its own.
+async fn forwarded(mut request: Request<Body>) -> Request<Body> {
+    let hops = [CLAIMED_ADDRESS.to_string(), CLIENT_ADDRESS.to_string()].join(HOP_SEPARATOR);
+    request
+        .headers_mut()
+        .insert(X_FORWARDED_FOR, hops.parse().unwrap());
+    request
 }
 
 fn encoded(pairs: &[(&str, &str)]) -> String {

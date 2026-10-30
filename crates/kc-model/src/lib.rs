@@ -5,6 +5,7 @@ mod authentication_session;
 pub mod authz;
 mod certificate;
 mod client;
+mod client_address;
 mod client_initial_access;
 mod client_scope;
 mod component;
@@ -69,6 +70,7 @@ pub use client::{
     ImpersonationExchange, RegistrationAccessToken, RegistrationAuth, RequestObjectRequirement,
     RequestObjects,
 };
+pub use client_address::ClientAddress;
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
 pub use component::{Component, ComponentConfig, CustomComponent};

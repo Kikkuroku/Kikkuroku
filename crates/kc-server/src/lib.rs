@@ -23,6 +23,7 @@ mod management;
 mod outbound;
 mod paths;
 mod provider_http;
+mod proxies;
 mod routes;
 mod smtp_tokens;
 mod state;
@@ -76,6 +77,7 @@ pub fn app(state: AppState) -> Router {
         tenant_routes
     };
     routes
+        .layer(from_fn_with_state(state.clone(), proxies::client_address))
         .layer(from_fn(telemetry::http::track))
         .layer(
             TraceLayer::new_for_http()

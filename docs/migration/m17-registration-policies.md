@@ -300,7 +300,7 @@
 
 | Keycloak | keycloak-rs |
 |----------|-------------|
-| `X509ClientCertificateLookup` providers (`default`, `haproxy`, `apache`, `nginx`, `envoy`, `rfc9440`) | `[client_certificates]`: `header = "rfc9440"` (`Client-Cert`, `Client-Cert-Chain`) or `"nginx"` (`ssl-client-cert`, URL-encoded PEM), honoured only from `trusted_proxies` |
+| `X509ClientCertificateLookup` providers (`default`, `haproxy`, `apache`, `nginx`, `envoy`, `rfc9440`) | `[client_certificates]`: `header = "rfc9440"` (`Client-Cert`, `Client-Cert-Chain`) or `"nginx"` (`ssl-client-cert`, URL-encoded PEM), honoured only from the trusted proxies (`http.proxies.trusted`, [m21-ha.md](m21-ha.md#client-addresses-behind-proxies)) |
 | TLS terminated by Keycloak with a truststore | not ported: the server terminates no TLS; a proxy passes the certificate on |
 | `client-x509` authenticator with `x509.subjectdn` (a regular expression) | `tls_client_auth` with one exact `CertificateIdentity`: the subject DN (compared attribute by attribute) or one SAN (DNS, URI, IP, e-mail), as RFC 8705 section 2.1.2 defines |
 | — | `self_signed_tls_client_auth`: the certificate is one in the `x5c` of the client's keys (`jwks` or `jwks_uri`) |

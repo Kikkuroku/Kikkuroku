@@ -1,11 +1,10 @@
-use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 use axum::http::HeaderMap;
 use kc_crypto::x509::{Certificate, CertificateChain, TrustAnchors, X509Result};
 use percent_encoding::percent_decode_str;
 
-use crate::config::{CertificateHeader, ClientCertificateConfig};
+use crate::config::{CertificateHeader, ClientCertificateConfig, ProxyConfig};
 
 /// Names of the headers proxies pass certificates in.
 mod header {
@@ -24,27 +23,29 @@ const LIST_SEPARATOR: char = ',';
 #[derive(Debug, Clone)]
 pub struct ClientCertificates {
     header: CertificateHeader,
-    trusted_proxies: BTreeSet<IpAddr>,
+    proxies: ProxyConfig,
     trust: Option<TrustAnchors>,
 }
 
 impl ClientCertificates {
+    /// Certificates in `header`, believed from `proxies`' trusted peers.
     #[must_use]
     pub fn new(
         header: CertificateHeader,
-        trusted_proxies: BTreeSet<IpAddr>,
+        proxies: ProxyConfig,
         trust: Option<TrustAnchors>,
     ) -> Self {
         Self {
             header,
-            trusted_proxies,
+            proxies,
             trust,
         }
     }
 
-    /// The certificates `config` describes, with its trust anchors read.
+    /// The certificates `config` describes, from `proxies`, with its trust anchors read.
     pub async fn load(
         config: &ClientCertificateConfig,
+        proxies: &ProxyConfig,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let trust = match &config.trust_anchors {
             Some(path) => Some(TrustAnchors::from_pem(
@@ -52,11 +53,7 @@ impl ClientCertificates {
             )?),
             None => None,
         };
-        Ok(Self::new(
-            config.header,
-            config.trusted_proxies.clone(),
-            trust,
-        ))
+        Ok(Self::new(config.header, proxies.clone(), trust))
     }
 
     pub fn trust(&self) -> Option<&TrustAnchors> {
@@ -67,7 +64,7 @@ impl ClientCertificates {
     /// that does not parse counts as none.
     #[must_use]
     pub fn presented(&self, peer: Option<IpAddr>, headers: &HeaderMap) -> Option<CertificateChain> {
-        let trusted = peer.is_some_and(|peer| self.trusted_proxies.contains(&peer));
+        let trusted = peer.is_some_and(|peer| self.proxies.trusts(peer));
         if !trusted {
             return None;
         }
@@ -110,6 +107,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use axum::http::HeaderValue;
+    use ipnet::IpNet;
     use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
     use super::*;
@@ -127,7 +125,14 @@ mod tests {
     }
 
     fn certificates(header: CertificateHeader) -> ClientCertificates {
-        ClientCertificates::new(header, [IpAddr::V4(PROXY)].into(), None)
+        ClientCertificates::new(
+            header,
+            ProxyConfig {
+                trusted: [IpNet::from(IpAddr::V4(PROXY))].into(),
+                ..ProxyConfig::default()
+            },
+            None,
+        )
     }
 
     fn headers(name: &'static str, value: &str) -> HeaderMap {

@@ -545,7 +545,10 @@ fn from_peer(request: Request<Body>, peer: [u8; 4]) -> Request<Body> {
 async fn clients_authenticate_with_certificates_from_trusted_proxies() {
     let certificates = kc_server::client_certificates::ClientCertificates::new(
         kc_server::config::CertificateHeader::Rfc9440,
-        [std::net::IpAddr::from(PROXY)].into(),
+        kc_server::config::ProxyConfig {
+            trusted: [ipnet::IpNet::from(std::net::IpAddr::from(PROXY))].into(),
+            ..kc_server::config::ProxyConfig::default()
+        },
         None,
     );
     let app = server_with(

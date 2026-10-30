@@ -14,8 +14,8 @@ use kc_core::{Dispatch, EventPublisher, effective_roles};
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::account;
 use kc_model::{
-    AuthenticationLevel, Client, ClientIdentifier, EventId, EventKind, LoginEvent, Realm,
-    RealmName, RoleContainer, Tenant, TenantAddress, Timestamp, User, UserSession,
+    AuthenticationLevel, Client, ClientAddress, ClientIdentifier, EventId, EventKind, LoginEvent,
+    Realm, RealmName, RoleContainer, Tenant, TenantAddress, Timestamp, User, UserSession,
 };
 use kc_oidc::endpoint::{ActiveToken, EndpointContext, active_access_token};
 use kc_oidc::vocabulary::{scheme, separator};
@@ -162,10 +162,13 @@ impl<P: Permission> FromRequestParts<AccountState> for AccountRequest<P> {
         if P::STEP_UP == StepUp::Required {
             stepped_up(&realm, &token, now)?;
         }
-        let ip_address = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
-            .await
-            .ok()
-            .map(|ConnectInfo(address)| address.ip());
+        let ip_address = match parts.extensions.get::<ClientAddress>() {
+            Some(client) => client.ip(),
+            None => ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
+                .await
+                .ok()
+                .map(|ConnectInfo(address)| address.ip()),
+        };
         Ok(Self {
             user: token.user.clone(),
             client: token.client.clone(),

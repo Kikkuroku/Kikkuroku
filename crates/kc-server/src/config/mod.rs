@@ -24,8 +24,8 @@ pub use self::administration::{
 };
 pub use self::jobs::{JobsConfig, OutboxConfig};
 pub use self::listeners::{
-    CertificateHeader, ClientCertificateConfig, HttpConfig, ManagementConfig, ShutdownConfig,
-    TenancyConfig,
+    CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
+    ProxyConfig, ShutdownConfig, TenancyConfig,
 };
 pub use self::outbound::{
     AuthenticationChannelConfig, BackchannelLogoutConfig, BrokeringConfig, ClientJwksConfig,
