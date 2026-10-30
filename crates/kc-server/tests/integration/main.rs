@@ -10,6 +10,7 @@ mod event_outbox;
 mod extensions;
 mod federation_sync;
 mod http;
+mod instances;
 mod invitations;
 mod journeys;
 mod jwt_bearer;
