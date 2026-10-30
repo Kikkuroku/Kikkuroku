@@ -6,7 +6,8 @@ use kc_federation::{
     FederatedUser, FederationError, FederationErrorKind, FederationResult, Lookup, UserFederation,
 };
 use kc_model::{
-    Component, ComponentId, Email, LdapConnection, LdapFederation, LdapScope, LdapVendor, Username,
+    Component, ComponentId, Email, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret,
+    Username,
 };
 use moka::sync::Cache;
 
@@ -130,7 +131,7 @@ impl UserFederation for LdapUserFederation {
         .await?
         {
             Some(entry) => directory
-                .authenticate(&entry.dn, password)
+                .authenticate(&entry.dn, &Secret::new(password))
                 .await
                 .map_err(failed),
             None => Ok(false),
@@ -286,7 +287,7 @@ mod tests {
         let federation = active_directory();
         let guid: Vec<u8> = (0..16).collect();
         let entry = Entry::new(
-            "cn=jane,cn=users,dc=example,dc=org",
+            LdapDn::parse("cn=jane,cn=users,dc=example,dc=org").unwrap(),
             [("sAMAccountName".to_owned(), vec!["jane".to_owned()])],
             [("objectGUID".to_owned(), vec![guid.clone()])],
         );
