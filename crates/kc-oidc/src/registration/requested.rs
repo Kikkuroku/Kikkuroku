@@ -5,11 +5,12 @@ use kc_model::realm::CibaDeliveryMode;
 use kc_model::{
     BackchannelLogout, CertificateBinding, CertificateIdentity, Client, ClientAuthentication,
     ClientCiba, ClientScope, ClientScopeId, ClientSecret, GrantType, JwksSource, OidcSettings,
-    ScopeBinding, SecretHash, StoredSecret,
+    RequestObjects, ScopeBinding, SecretHash, StoredSecret,
 };
 use serde_json::Value;
 use url::Url;
 
+use super::encryption::algorithms;
 use super::{ClientMetadata, DELIVERY_MODES, delivery_mode_name};
 use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::vocabulary::{metadata, registration as refusal};
@@ -33,6 +34,7 @@ impl ClientMetadata {
             return Err(Reason::InvalidRedirectUri(refusal::REDIRECT_URIS.to_owned()).into());
         }
         let authentication = self.authentication(&base.authentication, fresh_secret)?;
+        let encryption = self.encryption(&authentication)?;
         let client_scopes = self.client_scopes(&base, scopes)?;
         let base_oidc = base.oidc().cloned().unwrap_or_default();
         let oidc = OidcSettings {
@@ -62,6 +64,14 @@ impl ClientMetadata {
             } else {
                 CertificateBinding::Disabled
             },
+            request_objects: RequestObjects {
+                encryption: algorithms(
+                    self.request_object_encryption_alg.as_deref(),
+                    self.request_object_encryption_enc.as_deref(),
+                )?,
+                ..base_oidc.request_objects
+            },
+            encryption,
             ..base_oidc
         };
         let client = Client {
@@ -177,7 +187,7 @@ impl ClientMetadata {
     }
 
     /// The client's keys from `jwks_uri` or `jwks`.
-    fn keys(&self) -> OAuthResult<JwksSource> {
+    pub(super) fn keys(&self) -> OAuthResult<JwksSource> {
         match (&self.jwks_uri, &self.jwks) {
             (Some(uri), _) => Url::parse(uri)
                 .map(JwksSource::Url)

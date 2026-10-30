@@ -1,5 +1,6 @@
 //! Dynamic client registration (RFC 7591) and its management protocol (RFC 7592).
 
+mod encryption;
 mod information;
 mod policy;
 mod registrar;
@@ -8,14 +9,16 @@ mod requested;
 use std::fmt;
 
 use kc_model::realm::CibaDeliveryMode;
-use kc_model::{Client, REDACTED, RegistrationAccessToken, RegistrationAuth, Secret};
+use kc_model::{
+    Client, ContentEncryptionAlgorithm, KeyManagementAlgorithm, REDACTED, RegistrationAccessToken,
+    RegistrationAuth, Secret,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use self::policy::{HostResolver, NoHostResolution};
-use crate::vocabulary::metadata;
-
 pub use self::registrar::Registrar;
+use crate::vocabulary::metadata;
 
 /// `client_secret_expires_at` of a secret that does not expire (RFC 7591 section 3.2.1).
 const NEVER_EXPIRES: i64 = 0;
@@ -54,6 +57,14 @@ pub struct ClientMetadata {
     pub tls_client_auth_san_email: Option<String>,
     /// Tokens are bound to the TLS client certificate (RFC 8705 section 3.4).
     pub tls_client_certificate_bound_access_tokens: bool,
+    /// JWE `alg` and `enc` of what is encrypted for the client and of its request objects; an
+    /// `enc` needs its `alg`, and is `A128CBC-HS256` without one.
+    pub id_token_encrypted_response_alg: Option<String>,
+    pub id_token_encrypted_response_enc: Option<String>,
+    pub userinfo_encrypted_response_alg: Option<String>,
+    pub userinfo_encrypted_response_enc: Option<String>,
+    pub request_object_encryption_alg: Option<String>,
+    pub request_object_encryption_enc: Option<String>,
 }
 
 /// What the server registered for a client (RFC 7591 section 3.2.1, RFC 7592 section 3), with
@@ -105,6 +116,18 @@ pub struct ClientInformation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tls_client_auth_san_email: Option<String>,
     pub tls_client_certificate_bound_access_tokens: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id_token_encrypted_response_alg: Option<KeyManagementAlgorithm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id_token_encrypted_response_enc: Option<ContentEncryptionAlgorithm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub userinfo_encrypted_response_alg: Option<KeyManagementAlgorithm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub userinfo_encrypted_response_enc: Option<ContentEncryptionAlgorithm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_object_encryption_alg: Option<KeyManagementAlgorithm>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_object_encryption_enc: Option<ContentEncryptionAlgorithm>,
 }
 
 impl fmt::Debug for ClientInformation {

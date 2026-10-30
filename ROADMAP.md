@@ -89,7 +89,7 @@ server-rendered pages in M7.
       self-signed certificates since M19; key material sealed at rest in PostgreSQL since M22;
       `POST /keys/imports` imports PKCS #8 keys with their certificates and HMAC secrets; JWE
       with RSA-OAEP(-256) and AES-CBC-HMAC/GCM reads encrypted request objects and encrypts ID
-      tokens and user info for clients; dynamic registration of those metadata to come)*
+      tokens and user info for clients, with their dynamic registration metadata)*
 - [x] Rehash on successful login: hashes with outdated Argon2 parameters are replaced
 - [x] Password verifier registry (`HashVerifier`/`HashVerifiers`): Argon2id stays the only
       encoder; Keycloak's PBKDF2-SHA-256/512 hashes verify and convert for imports

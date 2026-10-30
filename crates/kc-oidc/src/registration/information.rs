@@ -28,18 +28,10 @@ impl ClientInformation {
             .scopes_bound_as(ScopeBinding::Optional)
             .filter_map(|id| names.get(&id).copied())
             .collect();
-        let (jwks_uri, jwks) = match &client.authentication {
-            ClientAuthentication::PrivateKeyJwt(JwksSource::Url(url))
-            | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Url(url)) => {
-                (Some(url.to_string()), None)
-            }
-            ClientAuthentication::PrivateKeyJwt(JwksSource::Inline(document))
-            | ClientAuthentication::SelfSignedTlsClientAuth(JwksSource::Inline(document)) => {
-                (None, serde_json::from_str(document).ok())
-            }
-            ClientAuthentication::None
-            | ClientAuthentication::ClientSecret(_)
-            | ClientAuthentication::TlsClientAuth(_) => (None, None),
+        let (jwks_uri, jwks) = match client.encryption_keys() {
+            Some(JwksSource::Url(url)) => (Some(url.to_string()), None),
+            Some(JwksSource::Inline(document)) => (None, serde_json::from_str(document).ok()),
+            None => (None, None),
         };
         let identity = match &client.authentication {
             ClientAuthentication::TlsClientAuth(identity) => Some(identity),
@@ -112,6 +104,15 @@ impl ClientInformation {
             }),
             tls_client_certificate_bound_access_tokens: oidc.certificate_binding
                 == CertificateBinding::Required,
+            id_token_encrypted_response_alg: oidc.encryption.id_token.map(|alg| alg.key_management),
+            id_token_encrypted_response_enc: oidc.encryption.id_token.map(|alg| alg.content),
+            userinfo_encrypted_response_alg: oidc.encryption.userinfo.map(|alg| alg.key_management),
+            userinfo_encrypted_response_enc: oidc.encryption.userinfo.map(|alg| alg.content),
+            request_object_encryption_alg: oidc
+                .request_objects
+                .encryption
+                .map(|alg| alg.key_management),
+            request_object_encryption_enc: oidc.request_objects.encryption.map(|alg| alg.content),
         }
     }
 }

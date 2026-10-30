@@ -1,3 +1,5 @@
+mod encryption;
+
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::num::NonZeroU32;
