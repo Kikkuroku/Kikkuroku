@@ -3,7 +3,6 @@ use kc_model::SecretHash;
 
 use crate::error::{CryptoError, CryptoResult};
 use crate::random::random_bytes;
-use crate::verifier::HashVerifiers;
 
 const VERSION: Version = Version::V0x13;
 const DEFAULT_MEMORY_KIB: u32 = 19_456;
@@ -67,21 +66,10 @@ impl PasswordHashing {
     }
 }
 
-/// Verifies with the built-in verifiers: Argon2 with any parameters, and PBKDF2 hashes imported
-/// from Keycloak.
-pub fn verify_password(hash: &SecretHash, password: &str) -> bool {
-    HashVerifiers::built_in().verify(hash, password)
-}
-
-/// Whether [`verify_password`] can check passwords against `hash`, e.g. one imported from
-/// another system.
-pub fn verifiable_password_hash(hash: &SecretHash) -> bool {
-    HashVerifiers::built_in().accepts(hash)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::verifier::HashVerifiers;
 
     const CHEAP: PasswordHashing = PasswordHashing {
         memory_kib: 64,
@@ -93,8 +81,8 @@ mod tests {
     fn hashes_verify_and_are_salted() {
         let hash = CHEAP.hash("correct horse").unwrap();
         assert!(hash.as_phc().starts_with("$argon2id$v=19$m=64,t=1,p=1$"));
-        assert!(verify_password(&hash, "correct horse"));
-        assert!(!verify_password(&hash, "wrong horse"));
+        assert!(HashVerifiers::built_in().verify(&hash, "correct horse"));
+        assert!(!HashVerifiers::built_in().verify(&hash, "wrong horse"));
         assert_ne!(CHEAP.hash("correct horse").unwrap(), hash);
     }
 

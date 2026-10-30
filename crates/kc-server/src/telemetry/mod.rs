@@ -6,6 +6,7 @@ pub(crate) mod http;
 mod names;
 #[cfg(feature = "otel")]
 pub(crate) mod otel;
+pub(crate) mod passwords;
 mod prometheus;
 pub(crate) mod request_id;
 mod storage;

@@ -1,6 +1,6 @@
 use futures::{TryStreamExt, stream};
 use kc_core::{PasswordChange, change_password};
-use kc_crypto::PasswordHashing;
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::validation::Refused;
 use kc_model::{OrganizationMember, Realm, RealmContext, Timestamp};
 use kc_storage::TenantTransaction;
@@ -15,6 +15,8 @@ pub struct Target<'a> {
     pub tx: &'a dyn TenantTransaction,
     pub realm: &'a Realm,
     pub hashing: PasswordHashing,
+    /// What the users' previous passwords are checked with.
+    pub verifiers: &'a HashVerifiers,
     pub now: Timestamp,
 }
 
@@ -47,6 +49,7 @@ impl Step {
                 let change = PasswordChange {
                     policy: &target.realm.credentials.password,
                     hashing: target.hashing,
+                    verifiers: target.verifiers,
                     now: target.now,
                 };
                 change_password(tx, &user, password.expose(), change)

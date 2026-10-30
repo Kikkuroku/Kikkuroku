@@ -7,7 +7,7 @@ use axum::http::{Request, StatusCode};
 use chrono::{Duration, Utc};
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::verify_password;
+use kc_crypto::HashVerifiers;
 use kc_model::realm::{EventSettings, LoginEventStorage};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
@@ -330,7 +330,7 @@ async fn bootstrap_is_idempotent_and_creates_a_working_admin() {
     let CredentialData::Password(hash) = &credentials[0].data else {
         panic!("password credential expected")
     };
-    assert!(verify_password(hash, "admin-password"));
+    assert!(HashVerifiers::built_in().verify(hash, "admin-password"));
 }
 
 #[tokio::test]

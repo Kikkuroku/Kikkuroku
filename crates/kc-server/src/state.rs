@@ -101,7 +101,8 @@ impl Default for OidcServices {
                 ))),
                 with_link_action(RequiredActions::built_in()),
             )
-            .with_federations(Extensions::default().federations()),
+            .with_federations(Extensions::default().federations())
+            .with_password_verifiers(Extensions::default().password_verifiers()),
             theme: Arc::new(Theme::built_in().expect("the built-in theme is valid")),
             backchannel: Arc::new(NoBackchannel),
             channel: Arc::new(NoAuthenticationChannel),
@@ -172,7 +173,8 @@ impl OidcServices {
             extensions.required_actions(with_link_action(RequiredActions::built_in())),
         )
         .with_client_keys(Arc::clone(&jwks))
-        .with_federations(extensions.federations());
+        .with_federations(extensions.federations())
+        .with_password_verifiers(extensions.password_verifiers());
         Ok(Self {
             tokens: broker
                 .as_ref()

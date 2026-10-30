@@ -81,6 +81,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     .with_presets(state.extensions().presets())
     .with_validators(state.extensions().validators())
     .with_federations(state.oidc().login.federations().clone())
+    .with_password_verifiers(state.oidc().login.password_verifiers().clone())
     .with_events(state.events().clone())
     .with_invitations(Arc::new(MailedInvitations::new(state.clone())))
     .with_user_mails(Arc::new(MailedUserNotices::new(state.clone())));

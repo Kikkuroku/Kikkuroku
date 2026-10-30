@@ -4,7 +4,7 @@ use crate::common::Fixture;
 use kc_authn::vocabulary::{field, message};
 use kc_authn::{FlowResult, Form, FormError, Message, Page, Run};
 use kc_core::{FieldErrorKind, PolicyViolation};
-use kc_crypto::verify_password;
+use kc_crypto::HashVerifiers;
 use kc_model::realm::PasswordPolicy;
 use kc_model::vocabulary::{attribute, authenticator};
 use kc_model::{
@@ -168,7 +168,7 @@ async fn accepted_forms_create_the_user_with_their_password() {
             _ => None,
         })
         .unwrap();
-    assert!(verify_password(&hash, PASSWORD));
+    assert!(HashVerifiers::built_in().verify(&hash, PASSWORD));
 }
 
 #[tokio::test]

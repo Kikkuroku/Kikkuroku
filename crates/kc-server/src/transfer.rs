@@ -18,7 +18,7 @@ use kc_admin_api::transfer::{
 };
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
-use kc_crypto::PasswordHashing;
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{RealmName, Tenant, TenantName, Timestamp};
 use kc_storage::{StorageError, Store, TenantTransaction};
 use serde::Serialize;
@@ -198,14 +198,17 @@ async fn tenant(store: &dyn Store, name: &str) -> Result<Tenant, TransferError> 
 pub struct ImportProviders {
     pub presets: Presets,
     pub validators: ValidatorRegistry,
+    /// What imported password hashes have to be checkable with.
+    pub verifiers: HashVerifiers,
 }
 
 impl Default for ImportProviders {
-    /// The built-in presets and validators.
+    /// The built-in presets, validators and password verifiers.
     fn default() -> Self {
         Self {
             presets: Presets::built_in(),
             validators: ValidatorRegistry::new(),
+            verifiers: HashVerifiers::built_in(),
         }
     }
 }
@@ -306,6 +309,7 @@ pub async fn import_tenant_document(
     let import = TenantImport {
         strategy: mode.strategy,
         hashing: PasswordHashing::default(),
+        verifiers: &providers.verifiers,
         presets: &providers.presets,
         validators: &providers.validators,
         now,
@@ -350,6 +354,7 @@ async fn imported(
     let run = ImportRun {
         run: mode.run,
         hashing: PasswordHashing::default(),
+        verifiers: &providers.verifiers,
         presets: &providers.presets,
         validators: &providers.validators,
         now,

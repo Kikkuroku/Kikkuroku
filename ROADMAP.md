@@ -90,8 +90,9 @@ server-rendered pages in M7.
 - [x] Rehash on successful login: hashes with outdated Argon2 parameters are replaced
 - [x] Password verifier registry (`HashVerifier`/`HashVerifiers`): Argon2id stays the only
       encoder; Keycloak's PBKDF2-SHA-256/512 hashes verify and convert for imports
-- [ ] Plugging in further verifiers (e.g. legacy salted SHA-256) through extension wiring (M4);
-      metric of credentials per algorithm
+- [x] Plugging in further verifiers (e.g. legacy salted SHA-256) through extension wiring (M4);
+      metric of credentials per algorithm *(`Extensions::with_password_verifier`;
+      `kc_password_verifications_total{algorithm}` counts checks by the stored hash's algorithm)*
 
 ### M4 — Runtime & server
 - [x] `kc-server` on `axum`: layered config (defaults, TOML, `KC_*` env), `tracing` (plain/JSON)

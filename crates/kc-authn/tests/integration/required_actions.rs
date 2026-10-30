@@ -5,7 +5,7 @@ use kc_authn::vocabulary::field;
 use kc_authn::{ActionsResult, CredentialAction, Form, Message, Page, RequiredActions};
 use kc_core::PolicyViolation;
 use kc_crypto::otp::{hotp, totp_step};
-use kc_crypto::{from_base32, verify_password};
+use kc_crypto::{HashVerifiers, from_base32};
 use kc_model::realm::{OtpAlgorithm, OtpDigits, PasswordPolicy};
 use kc_model::vocabulary::required_action;
 use kc_model::{
@@ -119,8 +119,8 @@ async fn update_password_enforces_confirmation_and_policy() {
         })
         .collect();
     assert_eq!(hashes.len(), 1);
-    assert!(verify_password(hashes[0], NEW_PASSWORD));
-    assert!(!verify_password(hashes[0], PASSWORD));
+    assert!(HashVerifiers::built_in().verify(hashes[0], NEW_PASSWORD));
+    assert!(!HashVerifiers::built_in().verify(hashes[0], PASSWORD));
 }
 
 #[tokio::test]

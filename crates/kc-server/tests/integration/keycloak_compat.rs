@@ -8,7 +8,7 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use std::sync::Arc;
 
-use kc_crypto::verify_password;
+use kc_crypto::HashVerifiers;
 use kc_model::{CredentialData, GrantType, ProvidedSecret, Realm, SecretHash, Tenant};
 use kc_server::bootstrap::bootstrap;
 use kc_server::config::{AdminClientConfig, BootstrapConfig, StorageConfig};
@@ -850,8 +850,8 @@ async fn keycloak_exports_move_in_with_their_secrets_and_password_hashes() {
         .unwrap()
         .to_owned();
     let hash = server.stored_password(&user).await;
-    assert!(verify_password(&hash, "Imported-horse-1"));
-    assert!(!verify_password(&hash, "Imported-horse-2"));
+    assert!(HashVerifiers::built_in().verify(&hash, "Imported-horse-1"));
+    assert!(!HashVerifiers::built_in().verify(&hash, "Imported-horse-2"));
 
     let sha1 = json!({
         "type": "password",

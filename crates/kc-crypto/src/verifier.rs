@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use aws_lc_rs::pbkdf2;
@@ -99,8 +100,10 @@ impl HashVerifier for Pbkdf2Verifier {
     }
 }
 
-/// The verifiers passwords are checked with, by the algorithm of the stored hash.
-pub struct HashVerifiers(Vec<Box<dyn HashVerifier>>);
+/// The verifiers passwords are checked with, by the algorithm of the stored hash; the first
+/// handling an algorithm checks its hashes.
+#[derive(Clone)]
+pub struct HashVerifiers(Vec<Arc<dyn HashVerifier>>);
 
 impl std::fmt::Debug for HashVerifiers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -108,22 +111,29 @@ impl std::fmt::Debug for HashVerifiers {
     }
 }
 
+impl Default for HashVerifiers {
+    fn default() -> Self {
+        Self::built_in()
+    }
+}
+
 impl HashVerifiers {
     /// Argon2 and PBKDF2.
     #[must_use]
     pub fn built_in() -> Self {
-        Self(vec![Box::new(Argon2Verifier), Box::new(Pbkdf2Verifier)])
+        Self(vec![Arc::new(Argon2Verifier), Arc::new(Pbkdf2Verifier)])
     }
 
     /// Also `verifier`, e.g. for hashes imported from another system.
     #[must_use]
-    pub fn with(self, verifier: impl HashVerifier + 'static) -> Self {
-        Self(
-            self.0
-                .into_iter()
-                .chain([Box::new(verifier) as Box<dyn HashVerifier>])
-                .collect(),
-        )
+    pub fn with(self, verifier: Arc<dyn HashVerifier>) -> Self {
+        Self(self.0.into_iter().chain([verifier]).collect())
+    }
+
+    /// Each verifier as `wrap` makes it, e.g. measured.
+    #[must_use]
+    pub fn wrapped(self, wrap: impl FnMut(Arc<dyn HashVerifier>) -> Arc<dyn HashVerifier>) -> Self {
+        Self(self.0.into_iter().map(wrap).collect())
     }
 
     /// Whether some verifier can check passwords against `hash`.
@@ -157,6 +167,8 @@ const MAX_PBKDF2_ITERATIONS: u32 = 10_000_000;
 #[cfg(test)]
 mod tests {
     use data_encoding::BASE64_NOPAD;
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::*;
     use crate::encoding::base64url;
@@ -219,5 +231,57 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    /// Hashes whose output is the password itself, as a stand-in for another system's.
+    struct Plain;
+
+    impl HashVerifier for Plain {
+        fn handles(&self, algorithm: &str) -> bool {
+            algorithm == "plain"
+        }
+
+        fn accepts(&self, hash: &PasswordHash) -> bool {
+            hash.hash.is_some()
+        }
+
+        fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
+            hash.hash
+                .is_some_and(|output| output.as_bytes() == password.as_bytes())
+        }
+    }
+
+    /// Counts the passwords the verifier it wraps checks.
+    struct Counted(Arc<dyn HashVerifier>, Arc<AtomicUsize>);
+
+    impl HashVerifier for Counted {
+        fn handles(&self, algorithm: &str) -> bool {
+            self.0.handles(algorithm)
+        }
+
+        fn accepts(&self, hash: &PasswordHash) -> bool {
+            self.0.accepts(hash)
+        }
+
+        fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            self.0.verify(hash, password)
+        }
+    }
+
+    #[test]
+    fn further_verifiers_check_the_hashes_of_their_algorithms() {
+        let plain = SecretHash::from_phc("$plain$c29tZXNhbHQ$Y29ycmVjdCBob3JzZQ").unwrap();
+        assert!(!HashVerifiers::built_in().accepts(&plain));
+        let verifiers = HashVerifiers::built_in().with(Arc::new(Plain));
+        assert!(verifiers.accepts(&plain));
+        assert!(verifiers.verify(&plain, "correct horse"));
+        assert!(!verifiers.verify(&plain, "other"));
+
+        let checked = Arc::new(AtomicUsize::new(0));
+        let counted =
+            verifiers.wrapped(|verifier| Arc::new(Counted(verifier, Arc::clone(&checked))));
+        assert!(counted.verify(&plain, "correct horse"));
+        assert_eq!(checked.load(Ordering::SeqCst), 1);
     }
 }

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use kc_broker::Presets;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{password_violations, service_account};
-use kc_crypto::{verifiable_password_hash, verifiable_secret_hash};
+use kc_crypto::{HashVerifiers, verifiable_secret_hash};
 use kc_model::validation::{FieldPath, Refusals, Refused, Validated, all, both, validated, within};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
@@ -37,6 +37,8 @@ pub(super) struct Context<'a> {
     pub(super) names: Names,
     pub(super) presets: &'a Presets,
     pub(super) validators: &'a ValidatorRegistry,
+    /// What imported password hashes have to be checkable with.
+    pub(super) verifiers: &'a HashVerifiers,
     /// Whether the realm has organizations on once the import is done.
     pub(super) organizations_enabled: bool,
     pub(super) now: Timestamp,
@@ -497,7 +499,7 @@ impl Context<'_> {
         user: UserId,
         hashed: &HashedPassword,
     ) -> Validated<PlannedPassword> {
-        if verifiable_password_hash(&hashed.hash) {
+        if self.verifiers.accepts(&hashed.hash) {
             Ok(PlannedPassword::Hashed(Credential::new(
                 ids::password(user),
                 self.realm(),

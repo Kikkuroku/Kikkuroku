@@ -67,6 +67,7 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `kc_storage_operation_duration_seconds` (histogram) | `entity`, `operation` = `read`/`write`/`delete` | — (Hibernate statistics are off) |
 | `kc_storage_commit_duration_seconds` (histogram) | — | — |
 | `kc_storage_conflicts_total` | `operation` = `begin`/`read`/`write`/`delete`/`commit` | — |
+| `kc_password_verifications_total` | `algorithm` (the stored hash's PHC id, e.g. `argon2id`, `pbkdf2-sha512`) | — (see m3-crypto.md) |
 | `kc_storage_pool_connections` (gauge) | `state` = `idle`/`in_use` | `agroal_available_count`, `agroal_active_count` |
 | `kc_storage_pool_max_connections` (gauge) | — | — (`db-pool-max-size` is configuration) |
 

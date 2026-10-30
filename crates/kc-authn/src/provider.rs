@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use kc_core::user_profile::ValidatorRegistry;
+use kc_crypto::HashVerifiers;
 use kc_crypto::x509::Certificate;
 use kc_federation::Federations;
 use kc_model::{
@@ -48,6 +49,8 @@ pub struct StepContext<'a> {
     pub validators: &'a ValidatorRegistry,
     /// The kinds of user federation provider, which users may come from.
     pub federation: &'a Federations,
+    /// What stored passwords are checked with.
+    pub verifiers: &'a HashVerifiers,
     /// The top-level flow being run.
     pub flow: &'a AuthenticationFlow,
     pub session: &'a AuthenticationSession,

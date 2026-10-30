@@ -1,7 +1,6 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{PasswordChange, PolicyViolation, change_password, password_violations};
-use kc_crypto::verifiable_password_hash;
 use kc_federation::{FederationErrorKind, PasswordHandling};
 use kc_model::validation::{Refusals, Refused};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
@@ -105,6 +104,7 @@ async fn set_password(
     let change = PasswordChange {
         policy: &request.realm.credentials.password,
         hashing: request.state.hashing(),
+        verifiers: request.state.verifiers(),
         now: request.now,
     };
     change_password(request.tx.as_ref(), &user, password, change)
@@ -127,7 +127,7 @@ async fn import_password_hash(
     if users::locked(&request, &user).await?.password != PasswordHandling::Realm {
         return Err(AdminError::conflict(&Refusal::FederatedPassword));
     }
-    if !verifiable_password_hash(&body.hash) {
+    if !request.state.verifiers().accepts(&body.hash) {
         return Err(AdminError::validation(vec![Refused::new(
             field::HASH,
             Refusal::UnsupportedPasswordHash,

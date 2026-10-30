@@ -6,7 +6,7 @@ use chrono::Utc;
 use kc_authn::vocabulary::field;
 use kc_authn::{Form, Message, Page};
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::{KeyRing, PasswordHashing, s256_challenge, verify_password};
+use kc_crypto::{HashVerifiers, KeyRing, PasswordHashing, s256_challenge};
 use kc_login::action::execute_actions_link;
 use kc_login::vocabulary::link;
 use kc_login::{Browser, Login, LoginFlow, LoginService, MailKind, Outcome};
@@ -235,7 +235,7 @@ impl Fixture {
             .unwrap();
         tx.rollback().await.unwrap();
         credentials.iter().any(|credential| match &credential.data {
-            CredentialData::Password(hash) => verify_password(hash, password),
+            CredentialData::Password(hash) => HashVerifiers::built_in().verify(hash, password),
             _ => false,
         })
     }
