@@ -102,8 +102,8 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
 - **User info** of an encrypting client is the JWE of its JSON claims, `application/jwt`; user
   info signing is not done yet.
 - **Keys:** the first RSA key with `use: enc` that the algorithm may use, else the set's only key
-  when it names no use; a remote set is fetched again when it has none. `alg`/`enc` default to
-  OpenID Connect's `A128CBC-HS256` for `enc`.
+  when it names no use; a remote set is fetched again when it has none. `content` defaults to
+  OpenID Connect's `A128CBC-HS256`.
 - **JWK Sets** leave out keys they do not understand (RFC 7517 section 5), so a client set
   holding `RSA-OAEP` or unknown keys still works for client authentication, which takes signing
   keys only.
