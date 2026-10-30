@@ -4,6 +4,10 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ValidationError;
+use crate::escaped;
+
+const SEPARATOR: char = '.';
+const ESCAPE: char = '\\';
 
 /// A claim name. Dots separate nested objects; a backslash makes the next character literal,
 /// so `a\.b` is the single claim `a.b`.
@@ -13,24 +17,18 @@ pub struct ClaimPath(Vec<String>);
 
 impl ClaimPath {
     pub fn parse(path: &str) -> Result<Self, ValidationError> {
-        let (segments, current, escaped) = path.chars().fold(
-            (Vec::new(), String::new(), false),
-            |(segments, current, escaped), c| match (escaped, c) {
-                (false, '\\') => (segments, current, true),
-                (false, '.') => (push_segment(segments, current), String::new(), false),
-                (_, c) => (segments, push(current, c), false),
-            },
-        );
-        let segments = push_segment(segments, current);
-        if escaped {
-            Err(ValidationError::malformed(
-                "claim path",
-                "ends with an escape character",
-            ))
-        } else if segments.iter().any(String::is_empty) {
+        let segments = escaped::split(path, ESCAPE, &[SEPARATOR]).ok_or_else(|| {
+            ValidationError::malformed("claim path", "ends with an escape character")
+        })?;
+        if segments.iter().any(|segment| segment.is_empty()) {
             Err(ValidationError::malformed("claim path", "empty segment"))
         } else {
-            Ok(Self(segments))
+            Ok(Self(
+                segments
+                    .into_iter()
+                    .map(|segment| escaped::unescaped(segment, ESCAPE))
+                    .collect(),
+            ))
         }
     }
 
@@ -48,14 +46,6 @@ impl ClaimPath {
                 .collect(),
         )
     }
-}
-
-fn push(current: String, c: char) -> String {
-    current + c.to_string().as_str()
-}
-
-fn push_segment(segments: Vec<String>, segment: String) -> Vec<String> {
-    segments.into_iter().chain([segment]).collect()
 }
 
 impl fmt::Display for ClaimPath {
