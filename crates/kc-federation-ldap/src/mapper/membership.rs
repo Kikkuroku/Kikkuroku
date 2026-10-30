@@ -97,7 +97,7 @@ fn listed_names(entry: &Entry, attribute: &str, name_attribute: &str) -> Vec<Str
 /// the value groups name it by.
 fn group_search(groups: &GroupEntries, entry: &Entry) -> Option<RelatedSearch> {
     let member = match &groups.member {
-        GroupMember::Dn => entry.dn.clone(),
+        GroupMember::Dn => entry.dn.to_string(),
         GroupMember::Attribute { attribute } => entry.first(attribute.as_str())?.to_owned(),
     };
     let attribute = groups.member_attribute.as_str().to_owned();
@@ -234,7 +234,7 @@ impl EntryMapper for MembershipMapper {
 
 #[cfg(test)]
 mod tests {
-    use kc_model::{AttributeName, LdapAttribute, NamePattern};
+    use kc_model::{AttributeName, LdapAttribute, LdapDn, NamePattern};
 
     use super::*;
 
@@ -272,7 +272,7 @@ mod tests {
 
     fn member_of(groups: &[&str]) -> Entry {
         Entry::new(
-            "cn=jane,dc=example,dc=org",
+            LdapDn::parse("cn=jane,dc=example,dc=org").unwrap(),
             [(
                 "memberOf".to_owned(),
                 groups
@@ -402,7 +402,11 @@ mod tests {
             name_attribute: LdapAttribute::parse("cn").unwrap(),
             nesting: Nesting::Transitive,
         };
-        let jane = Entry::new("cn=Jane,ou=people,dc=example", [], []);
+        let jane = Entry::new(
+            LdapDn::parse("cn=Jane,ou=people,dc=example").unwrap(),
+            [],
+            [],
+        );
         let search = group_search(&groups, &jane).unwrap();
         assert_eq!(
             search.filter.to_string(),
