@@ -4,6 +4,7 @@ use kc_model::GrantType;
 use serde_json::Value;
 
 use super::KcClient;
+use super::encryption::encryption_attributes;
 use crate::json::{members, present, reversed, strings, text, translated};
 use crate::vocabulary::{attribute, client, param};
 
@@ -74,93 +75,114 @@ fn keycloak_attributes(oidc: &Value, grants: &[String]) -> BTreeMap<String, Stri
         .as_str()
         .and_then(|native| translated(&reversed(&attribute::EXCHANGED_REFRESH_TOKEN_MODES), native))
         .map(str::to_owned);
-    present([
-        (attribute::ACCESS_TOKEN_LIFESPAN, lifespan),
-        (
-            attribute::EXCHANGED_REFRESH_TOKENS,
-            exchanged_refresh_tokens,
-        ),
-        (
-            attribute::DEVICE_GRANT,
-            Some(granted(grants, GrantType::DeviceCode).to_string()),
-        ),
-        (
-            attribute::DPOP_BOUND_ACCESS_TOKENS,
-            oidc[client::REQUIRE_DPOP]
-                .as_bool()
-                .map(|required| required.to_string()),
-        ),
-        (
-            attribute::CERTIFICATE_BOUND_ACCESS_TOKENS,
-            oidc[client::REQUIRE_CERTIFICATE_BINDING]
-                .as_bool()
-                .map(|required| required.to_string()),
-        ),
-        (
-            attribute::REQUEST_OBJECT_REQUIRED,
-            oidc[client::REQUEST_OBJECTS][client::REQUIRED]
-                .as_bool()
-                .map(|required| {
-                    if required {
-                        attribute::REQUEST_OR_REQUEST_URI
-                    } else {
-                        attribute::NOT_REQUIRED
-                    }
-                    .to_owned()
-                }),
-        ),
-        (
-            attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG,
-            oidc[client::AUTHORIZATION_RESPONSE_ALGORITHM]
-                .as_str()
-                .map(str::to_owned),
-        ),
-        (
-            attribute::REQUEST_OBJECT_SIGNATURE_ALG,
-            Some(
-                oidc[client::REQUEST_OBJECTS][client::SIGNING_ALGORITHM]
-                    .as_str()
-                    .unwrap_or(attribute::ANY_ALGORITHM)
-                    .to_owned(),
+    present(
+        [
+            (attribute::ACCESS_TOKEN_LIFESPAN, lifespan),
+            (
+                attribute::EXCHANGED_REFRESH_TOKENS,
+                exchanged_refresh_tokens,
             ),
-        ),
-        (
-            attribute::TOKEN_EXCHANGE,
-            Some(granted(grants, GrantType::TokenExchange).to_string()),
-        ),
-        (
-            attribute::CIBA_GRANT,
-            Some(granted(grants, GrantType::Ciba).to_string()),
-        ),
-        (
-            attribute::CIBA_DELIVERY_MODE,
-            oidc[client::CIBA][client::DELIVERY_MODE]
-                .as_str()
-                .map(str::to_owned),
-        ),
-        (
-            attribute::CIBA_NOTIFICATION_ENDPOINT,
-            oidc[client::CIBA][client::NOTIFICATION_ENDPOINT]
-                .as_str()
-                .map(str::to_owned),
-        ),
-        (
-            attribute::JWT_AUTHORIZATION_GRANT,
-            Some(granted(grants, GrantType::JwtBearer).to_string()),
-        ),
-        (
-            attribute::JWT_AUTHORIZATION_GRANT_PROVIDERS,
-            Some(strings(&oidc[client::ASSERTION_PROVIDERS]))
-                .filter(|aliases| !aliases.is_empty())
-                .map(|aliases| aliases.join(attribute::LIST_SEPARATOR)),
-        ),
-        (
-            attribute::POST_LOGOUT_REDIRECT_URIS,
-            Some(post_logout_attribute(oidc)),
-        ),
-    ])
+            (
+                attribute::DEVICE_GRANT,
+                Some(granted(grants, GrantType::DeviceCode).to_string()),
+            ),
+            (
+                attribute::DPOP_BOUND_ACCESS_TOKENS,
+                oidc[client::REQUIRE_DPOP]
+                    .as_bool()
+                    .map(|required| required.to_string()),
+            ),
+            (
+                attribute::CERTIFICATE_BOUND_ACCESS_TOKENS,
+                oidc[client::REQUIRE_CERTIFICATE_BINDING]
+                    .as_bool()
+                    .map(|required| required.to_string()),
+            ),
+            (
+                attribute::REQUEST_OBJECT_REQUIRED,
+                oidc[client::REQUEST_OBJECTS][client::REQUIRED]
+                    .as_bool()
+                    .map(|required| {
+                        if required {
+                            attribute::REQUEST_OR_REQUEST_URI
+                        } else {
+                            attribute::NOT_REQUIRED
+                        }
+                        .to_owned()
+                    }),
+            ),
+            (
+                attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG,
+                oidc[client::AUTHORIZATION_RESPONSE_ALGORITHM]
+                    .as_str()
+                    .map(str::to_owned),
+            ),
+            (
+                attribute::REQUEST_OBJECT_SIGNATURE_ALG,
+                Some(
+                    oidc[client::REQUEST_OBJECTS][client::SIGNING_ALGORITHM]
+                        .as_str()
+                        .unwrap_or(attribute::ANY_ALGORITHM)
+                        .to_owned(),
+                ),
+            ),
+            (
+                attribute::TOKEN_EXCHANGE,
+                Some(granted(grants, GrantType::TokenExchange).to_string()),
+            ),
+            (
+                attribute::CIBA_GRANT,
+                Some(granted(grants, GrantType::Ciba).to_string()),
+            ),
+            (
+                attribute::CIBA_DELIVERY_MODE,
+                oidc[client::CIBA][client::DELIVERY_MODE]
+                    .as_str()
+                    .map(str::to_owned),
+            ),
+            (
+                attribute::CIBA_NOTIFICATION_ENDPOINT,
+                oidc[client::CIBA][client::NOTIFICATION_ENDPOINT]
+                    .as_str()
+                    .map(str::to_owned),
+            ),
+            (
+                attribute::JWT_AUTHORIZATION_GRANT,
+                Some(granted(grants, GrantType::JwtBearer).to_string()),
+            ),
+            (
+                attribute::JWT_AUTHORIZATION_GRANT_PROVIDERS,
+                Some(strings(&oidc[client::ASSERTION_PROVIDERS]))
+                    .filter(|aliases| !aliases.is_empty())
+                    .map(|aliases| aliases.join(attribute::LIST_SEPARATOR)),
+            ),
+            (
+                attribute::POST_LOGOUT_REDIRECT_URIS,
+                Some(post_logout_attribute(oidc)),
+            ),
+        ]
+        .into_iter()
+        .chain(stored_token_attributes(oidc))
+        .chain(encryption_attributes(oidc)),
+    )
     .map(|(name, value)| (name.to_owned(), value))
     .collect()
+}
+
+/// Keycloak's `external.token.*`: on when the client may retrieve tokens of any provider.
+fn stored_token_attributes(oidc: &Value) -> [(&'static str, Option<String>); 2] {
+    let providers =
+        Some(strings(&oidc[client::STORED_TOKEN_PROVIDERS])).filter(|aliases| !aliases.is_empty());
+    [
+        (
+            attribute::EXTERNAL_TOKEN,
+            Some(providers.is_some().to_string()),
+        ),
+        (
+            attribute::EXTERNAL_TOKEN_PROVIDERS,
+            providers.map(|aliases| aliases.join(attribute::LIST_SEPARATOR)),
+        ),
+    ]
 }
 
 /// Keycloak's `post.logout.redirect.uris`: `+` for the redirect URIs, then the listed ones.

@@ -18,6 +18,16 @@ fn toggled(grants: Vec<String>, kinds: &[GrantType], enabled: Option<bool>) -> V
     kept.chain(added).collect()
 }
 
+/// The aliases of a `LIST_SEPARATOR`-separated list, as a JSON array.
+fn aliases(listed: &str) -> Value {
+    json!(
+        listed
+            .split(attribute::LIST_SEPARATOR)
+            .filter(|alias| !alias.is_empty())
+            .collect::<Vec<_>>()
+    )
+}
+
 /// The native post-logout mode and URIs of Keycloak's `post.logout.redirect.uris`.
 fn post_logout_members(listed: &str) -> (Value, Value) {
     let entries: Vec<&str> = listed
@@ -64,18 +74,21 @@ impl KcClient {
             .map(Value::from);
         let assertion_providers = self
             .attribute(attribute::JWT_AUTHORIZATION_GRANT_PROVIDERS)
-            .map(|aliases| {
-                aliases
-                    .split(attribute::LIST_SEPARATOR)
-                    .filter(|alias| !alias.is_empty())
-                    .collect::<Vec<_>>()
-            })
-            .map(|aliases| json!(aliases));
+            .map(aliases);
+        let stored_token_providers = match self.attribute(attribute::EXTERNAL_TOKEN) {
+            Some(attribute::FALSE) => Some(json!([])),
+            _ => self
+                .attribute(attribute::EXTERNAL_TOKEN_PROVIDERS)
+                .map(aliases),
+        };
+        let encryption = self.encryption_onto(&oidc[client::ENCRYPTION]);
         with_members(
             oidc,
             [
                 (client::GRANT_TYPES, Some(json!(grants))),
                 (client::ASSERTION_PROVIDERS, assertion_providers),
+                (client::STORED_TOKEN_PROVIDERS, stored_token_providers),
+                (client::ENCRYPTION, encryption),
                 (client::EXCHANGED_REFRESH_TOKENS, exchanged_refresh_tokens),
                 (client::REQUIRE_DPOP, require_dpop),
                 (
@@ -118,12 +131,14 @@ impl KcClient {
                 attribute::ANY_ALGORITHM | attribute::NO_ALGORITHM => Value::Null,
                 named => Value::from(named),
             });
-        (required.is_some() || algorithm.is_some()).then(|| {
+        let encryption = self.request_object_encryption_onto(&current[client::ENCRYPTION]);
+        (required.is_some() || algorithm.is_some() || encryption.is_some()).then(|| {
             with_members(
                 current.clone(),
                 [
                     (client::REQUIRED, required),
                     (client::SIGNING_ALGORITHM, algorithm),
+                    (client::ENCRYPTION, encryption),
                 ],
             )
         })
