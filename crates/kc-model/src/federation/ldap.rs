@@ -240,6 +240,12 @@ impl LdapDn {
         if trimmed.is_empty() {
             return Err(ValidationError::empty(FIELD));
         }
+        if trimmed.chars().any(char::is_control) {
+            return Err(ValidationError::malformed(
+                FIELD,
+                "a control character, which RFC 4514 writes as a \\ escape",
+            ));
+        }
         if !has_valid_escapes(trimmed) {
             return Err(ValidationError::malformed(
                 FIELD,
