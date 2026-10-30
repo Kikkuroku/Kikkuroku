@@ -695,7 +695,7 @@ Needs: M7 (PAR), M8 (client representations, initial access tokens).
 
 **Tests / docs**
 - [ ] OpenID conformance: FAPI 2.0 Security Profile, Message Signing, DCR plans in CI
-- [ ] `docs/migration/m17-registration-policies.md`
+- [x] `docs/migration/m17-registration-policies.md`
 
 ### M18 — Additional grants
 
@@ -723,7 +723,7 @@ Needs: M7 (verification pages), M17 (client policies hook into grants), M14 (ext
       client
 - [x] Introspection enrichment for lightweight tokens (moved from M6 deferred)
       *(every access token's response is rebuilt from mappers targeting introspection)*
-- [ ] Tests and `docs/migration/m18-grants.md`
+- [x] Tests and `docs/migration/m18-grants.md`
 - [x] Impersonation exchange details: `requested_subject`, typed `UserSession.impersonated_by`, a
       new impersonation revokes the previous one, targeting oneself stops it, unknown and
       forbidden targets answer alike
@@ -740,7 +740,7 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       signature-wrapping defences (verify exactly the element consumed)
       *(also RSA-PSS and Ed25519; SHA-384 and SHA-512 digests)*
 - [x] XML encryption of assertions: AES-GCM with RSA-OAEP *(element encryption and decryption
-      in `kc-xmlsec`; realm encryption keys come with the SAML client model)*
+      in `kc-xmlsec`; realm RSA-OAEP encryption keys, see M3)*
 - [x] Model: `ClientProtocol::Saml` with typed settings (entity id, ACS/SLO endpoints per
       binding, name ID format, signing and encryption requirements, certificates); typed SAML
       mappers (user field/attribute, roles, groups, hardcoded, organization)
@@ -769,7 +769,7 @@ Needs: M7, M8, M14 (connector framework), M17 (X.509).
       *(fuzz harnesses for XML, both bindings, broker responses, provider logout requests and
       SP metadata; XSW1–XSW8 corpus against the broker's response checks; interop containers
       not yet)*
-- [ ] `docs/migration/m19-saml.md`
+- [x] `docs/migration/m19-saml.md`
 
 ### M20 — Authorization Services (reduced)
 

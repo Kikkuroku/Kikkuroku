@@ -20,6 +20,7 @@ Code stays free of these explanations; this is where they live.
 | M7 — user profile validation | [m7-user-profile.md](m7-user-profile.md) |
 | M7 — step-up and levels of authentication | [m7-step-up.md](m7-step-up.md) |
 | M8 — admin API | [m8-admin-api.md](m8-admin-api.md) |
+| M9 — export and import | [m9-export-import.md](m9-export-import.md) |
 | M10 — observability & operations | [m10-observability.md](m10-observability.md) |
 | M11 — e-mail, action tokens, verification, credential reset, registration | [m11-email.md](m11-email.md) |
 | M12 — account API | [m12-account-api.md](m12-account-api.md) |
@@ -28,6 +29,7 @@ Code stays free of these explanations; this is where they live.
 | M15 — organizations | [m15-organizations.md](m15-organizations.md) |
 | M17 — client registration, client policies & FAPI 2.0 | [m17-registration-policies.md](m17-registration-policies.md) |
 | M18 — additional grants | [m18-grants.md](m18-grants.md) |
+| M19 — SAML 2.0 | [m19-saml.md](m19-saml.md) |
 | M23 — Keycloak compatibility profile | [m23-keycloak-compat.md](m23-keycloak-compat.md) |
 
 Ground rules for every stage:
