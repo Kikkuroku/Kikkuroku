@@ -9,6 +9,7 @@
 | `/health`, `/health/live`, `/health/ready`, `/health/started` | the same; `/health` answers like `/health/ready` |
 | MicroProfile health checks (`database connections health check`, cluster checks) | `{"status", "checks": [{"name", "status", "reason"?}]}`: `storage` (a system transaction opens and rolls back), `serving` (down once shutdown starts) and the extensions' checks (`Extensions::with_health_check`, the `HealthCheck` trait); each check gets 5 seconds |
 | `shutdown-delay` (default `1s`), `shutdown-timeout` (default `10s`) | `[shutdown] delay_secs` (default `1`), `timeout_secs` (default `10`) |
+| (none) | intervals of the jobs (`jobs.purge_interval_secs`, `jobs.federation_sync_interval_secs`, `jobs.outbox.interval_secs`, `jobs.events.interval_secs`) and timeouts of outbound requests (`brokering`, `client_jwks`, `backchannel_logout`, `smtp_tokens`, `authentication_channel`, `event_webhook.delivery`) are `NonZeroU64` seconds: zero fails the configuration, where it would stop a job at startup or fail every request |
 | Micrometer + Quarkus Prometheus registry | `metrics` facade + `metrics-exporter-prometheus`, rendered on scrape |
 | `tracing-enabled`, `tracing-endpoint` (default `http://localhost:4317`), `tracing-protocol=grpc` | cargo feature `otel` + `[telemetry] otlp_endpoint` (unset: no export); OTLP/gRPC only |
 | `tracing-service-name` (default `keycloak`) | fixed `service.name = keycloak-rs` |

@@ -1,9 +1,10 @@
 //! Reading values out of distinguished names and writing them in (RFC 4514).
 
+use kc_model::escaped;
+
 use crate::vocabulary::HEX_RADIX;
 use crate::vocabulary::dn::{
-    ESCAPE, HEX_ESCAPE_DIGITS, LEADING_HASH, RDN_SEPARATOR, RESERVED, SPACE, TYPE_VALUE_SEPARATOR,
-    VALUE_SEPARATOR,
+    ESCAPE, LEADING_HASH, RDN_SEPARATOR, RESERVED, SPACE, TYPE_VALUE_SEPARATOR, VALUE_SEPARATOR,
 };
 
 /// The value of `attribute` in the first relative name of the distinguished name `value`,
@@ -13,8 +14,10 @@ pub(crate) fn first_value_of(value: &str, attribute: &str) -> Option<String> {
     if !value.contains(TYPE_VALUE_SEPARATOR) {
         return Some(value.to_owned());
     }
-    let first = unescaped_parts(value, RDN_SEPARATOR).into_iter().next()?;
-    unescaped_parts(&first, VALUE_SEPARATOR)
+    let first = escaped::split(value, ESCAPE, &[RDN_SEPARATOR])?
+        .into_iter()
+        .next()?;
+    escaped::split(first, ESCAPE, &[VALUE_SEPARATOR])?
         .into_iter()
         .find_map(|pair| {
             pair.split_once(TYPE_VALUE_SEPARATOR)
@@ -39,55 +42,57 @@ pub(crate) fn escaped_value(value: &str) -> String {
         .collect()
 }
 
-/// `raw` split at the `separator`s no `\` escapes, the escapes kept.
-fn unescaped_parts(raw: &str, separator: char) -> Vec<String> {
-    let (parts, current, _) = raw.chars().fold(
-        (Vec::new(), String::new(), false),
-        |(parts, current, escaped), c| match (escaped, c) {
-            (false, ESCAPE) => (parts, current + &c.to_string(), true),
-            (false, c) if c == separator => (
-                parts.into_iter().chain([current]).collect(),
-                String::new(),
-                false,
-            ),
-            (_, c) => (parts, current + &c.to_string(), false),
-        },
-    );
-    parts.into_iter().chain([current]).collect()
+/// Where [`unescaped`] is in an escape.
+#[derive(Clone, Copy)]
+enum Pending {
+    Nothing,
+    Escape,
+    /// After the first of two hex digits.
+    HexDigit(char),
 }
 
 /// `value` with its escapes resolved: `\` before a character stands for that character, `\`
 /// before two hex digits for that byte.
 fn unescaped(value: &str) -> String {
-    let chars: Vec<char> = value.chars().collect();
-    let (bytes, _) = (0..chars.len()).fold((Vec::new(), 0), |(bytes, skip), index| {
-        if skip > 0 {
-            return (bytes, skip - 1);
-        }
-        match chars[index] {
-            ESCAPE => {
-                let hex: String = chars
-                    .get(index + 1..index + 1 + HEX_ESCAPE_DIGITS)
-                    .map(|digits| digits.iter().collect())
-                    .unwrap_or_default();
-                match u8::from_str_radix(&hex, HEX_RADIX) {
-                    Ok(byte) if hex.len() == HEX_ESCAPE_DIGITS => {
-                        ([bytes, vec![byte]].concat(), HEX_ESCAPE_DIGITS)
+    let (bytes, pending) =
+        value
+            .chars()
+            .fold((Vec::new(), Pending::Nothing), |(mut bytes, pending), c| {
+                let next = match (pending, c) {
+                    (Pending::Nothing, ESCAPE) => Pending::Escape,
+                    (Pending::Escape, c) if c.is_ascii_hexdigit() => Pending::HexDigit(c),
+                    (Pending::HexDigit(high), low) => {
+                        match hex_byte(high, low) {
+                            Some(byte) => bytes.push(byte),
+                            None => [high, low].iter().for_each(|c| push_char(&mut bytes, *c)),
+                        }
+                        Pending::Nothing
                     }
-                    _ => match chars.get(index + 1) {
-                        Some(next) => ([bytes, encoded(*next)].concat(), 1),
-                        None => (bytes, 0),
-                    },
-                }
-            }
-            c => ([bytes, encoded(c)].concat(), 0),
+                    (_, c) => {
+                        push_char(&mut bytes, c);
+                        Pending::Nothing
+                    }
+                };
+                (bytes, next)
+            });
+    let bytes = match pending {
+        Pending::HexDigit(high) => {
+            let mut bytes = bytes;
+            push_char(&mut bytes, high);
+            bytes
         }
-    });
+        Pending::Nothing | Pending::Escape => bytes,
+    };
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-fn encoded(c: char) -> Vec<u8> {
-    c.to_string().into_bytes()
+fn hex_byte(high: char, low: char) -> Option<u8> {
+    let digit = |c: char| c.to_digit(HEX_RADIX);
+    u8::try_from(digit(high)? * HEX_RADIX + digit(low)?).ok()
+}
+
+fn push_char(bytes: &mut Vec<u8>, c: char) {
+    bytes.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
 }
 
 #[cfg(test)]
@@ -106,6 +111,9 @@ mod tests {
             Some("Doe, Jane")
         );
         assert_eq!(name(r"cn=caf\C3\A9,ou=x").as_deref(), Some("café"));
+        assert_eq!(name(r"cn=a\Gb,ou=x").as_deref(), Some("aGb"));
+        assert_eq!(name(r"cn=a\4x,ou=x").as_deref(), Some("a4x"));
+        assert_eq!(name(r"cn=a\4").as_deref(), Some("a4"));
         assert_eq!(name("ou=x+cn=multi,dc=org").as_deref(), Some("multi"));
         assert_eq!(name("ou=Groups,dc=example").as_deref(), None);
         assert_eq!(name("plain-name").as_deref(), Some("plain-name"));

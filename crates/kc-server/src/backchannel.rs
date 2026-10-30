@@ -31,7 +31,8 @@ pub struct HttpBackchannelNotifier {
 
 impl HttpBackchannelNotifier {
     pub fn new(config: BackchannelLogoutConfig) -> reqwest::Result<Self> {
-        outbound::client(Duration::from_secs(config.timeout_secs)).map(|http| Self { http, config })
+        outbound::client(Duration::from_secs(config.timeout_secs.get()))
+            .map(|http| Self { http, config })
     }
 
     /// Posts to `url` what `prepare` adds, until the client takes it, rejects it for good or

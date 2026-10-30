@@ -2,7 +2,7 @@
 
 /// The parts of `raw` between the `separators` that `escape` does not precede, escapes kept;
 /// `None` when `raw` ends in an escape.
-pub(crate) fn split<'a>(raw: &'a str, escape: char, separators: &[char]) -> Option<Vec<&'a str>> {
+pub fn split<'a>(raw: &'a str, escape: char, separators: &[char]) -> Option<Vec<&'a str>> {
     let (cuts, dangling) =
         raw.char_indices()
             .fold((Vec::new(), false), |(mut cuts, escaped), (at, c)| {
@@ -29,7 +29,7 @@ pub(crate) fn split<'a>(raw: &'a str, escape: char, separators: &[char]) -> Opti
 }
 
 /// `part` without its escapes, each escaped character kept.
-pub(crate) fn unescaped(part: &str, escape: char) -> String {
+pub fn unescaped(part: &str, escape: char) -> String {
     part.chars()
         .fold(
             (String::with_capacity(part.len()), false),
