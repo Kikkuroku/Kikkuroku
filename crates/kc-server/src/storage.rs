@@ -2,6 +2,8 @@
 
 use std::fmt;
 use std::sync::Arc;
+#[cfg(feature = "postgres")]
+use std::time::Duration;
 
 use kc_cache::{CachedStore, InvalidationBus};
 use kc_storage::{Rekeying, StorageError, StorageResult, Store};
@@ -9,6 +11,8 @@ use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
 use kc_storage_postgres::{PgInvalidationBus, PgStore};
 
+#[cfg(feature = "postgres")]
+use crate::config::PoolConfig;
 use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
 use crate::jobs::FollowsInvalidations;
 #[cfg(feature = "postgres")]
@@ -59,8 +63,12 @@ pub async fn open_storage(
             Some(CacheInvalidation::Local) | None => Ok(cached(MemoryStore::new(), cache, None)),
         },
         #[cfg(feature = "postgres")]
-        StorageConfig::Postgres { url, encryption } => {
-            let store = PgStore::connect(url.expose())
+        StorageConfig::Postgres {
+            url,
+            encryption,
+            pool,
+        } => {
+            let store = connected(url, pool)
                 .await?
                 .with_observer(Arc::new(StorageMetrics));
             let store = if let Some(encryption) = encryption {
@@ -74,7 +82,6 @@ pub async fn open_storage(
             let rekeying = encryption
                 .is_some()
                 .then(|| Arc::new(store.clone()) as Arc<dyn Rekeying>);
-            store.migrate().await?;
             if invalidation == Some(CacheInvalidation::Local) {
                 tracing::info!(
                     "cache invalidations stay within this instance: run no other instance on this database"
@@ -93,6 +100,51 @@ pub async fn open_storage(
         #[cfg(not(feature = "postgres"))]
         StorageConfig::Postgres { .. } => Err(StorageError::backend(PostgresDisabled)),
     }
+}
+
+/// The store at `url`, connected and migrated, trying again while the database cannot be
+/// reached (it is starting, restarting or failing over) as long as the next attempt starts
+/// within `pool.startup_timeout_secs`; an attempt takes up to the pool's acquire timeout.
+#[cfg(feature = "postgres")]
+async fn connected(url: &kc_model::Secret, pool: &PoolConfig) -> StorageResult<PgStore> {
+    let settings = pool.settings();
+    let attempt = || async {
+        let store = PgStore::connect(url.expose(), &settings).await?;
+        store.migrate().await.map(|()| store)
+    };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(pool.startup_timeout_secs);
+    let mut delays = startup_delays();
+    loop {
+        match attempt().await {
+            Err(err) if err.is_unavailable() => {
+                let delay = delays.next().unwrap_or(startup::MAX_DELAY);
+                if tokio::time::Instant::now() + delay > deadline {
+                    return Err(err);
+                }
+                tracing::warn!(error = %err, retry_in_secs = delay.as_secs(), "the database is unavailable; trying again");
+                tokio::time::sleep(delay).await;
+            }
+            connected => return connected,
+        }
+    }
+}
+
+/// The pauses between attempts to reach the database at startup: doubling from
+/// [`startup::FIRST_DELAY`] up to [`startup::MAX_DELAY`].
+#[cfg(feature = "postgres")]
+fn startup_delays() -> impl Iterator<Item = Duration> {
+    std::iter::successors(Some(startup::FIRST_DELAY), |delay| {
+        Some((*delay * 2).min(startup::MAX_DELAY))
+    })
+}
+
+/// Pauses between attempts to reach the database at startup.
+#[cfg(feature = "postgres")]
+mod startup {
+    use std::time::Duration;
+
+    pub(super) const FIRST_DELAY: Duration = Duration::from_secs(1);
+    pub(super) const MAX_DELAY: Duration = Duration::from_secs(30);
 }
 
 /// `cache.invalidation = "postgres"` without the postgres storage.
@@ -161,5 +213,50 @@ fn cached<S: Store>(
             invalidations: None,
             rekeying: None,
         },
+    }
+}
+
+#[cfg(all(test, feature = "postgres"))]
+mod tests {
+    use kc_storage::ErrorKind;
+
+    use super::*;
+
+    #[test]
+    fn startup_waits_ever_longer_up_to_a_limit() {
+        let delays: Vec<u64> = startup_delays()
+            .take(7)
+            .map(|delay| delay.as_secs())
+            .collect();
+        assert_eq!(delays, [1, 2, 4, 8, 16, 30, 30]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unreachable_database_is_tried_until_the_startup_limit() {
+        let pool = PoolConfig {
+            startup_timeout_secs: 10,
+            ..PoolConfig::default()
+        };
+        let attempt = Duration::from_secs(pool.acquire_timeout_secs.get());
+        let limit = Duration::from_secs(pool.startup_timeout_secs);
+        let started = tokio::time::Instant::now();
+        let refused = connected(
+            &kc_model::Secret::new("postgres://kc@127.0.0.1:1/kc"),
+            &pool,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(refused.kind(), ErrorKind::Unavailable);
+        let waited = started.elapsed();
+        assert!(waited > attempt, "tried again: {waited:?}");
+        assert!(waited <= limit + attempt, "gave up in time: {waited:?}");
+
+        let misconfigured = connected(
+            &kc_model::Secret::new("postgres://kc@127.0.0.1:1/kc?sslmode=bogus"),
+            &pool,
+        )
+        .await
+        .unwrap_err();
+        assert_ne!(misconfigured.kind(), ErrorKind::Unavailable, "not retried");
     }
 }

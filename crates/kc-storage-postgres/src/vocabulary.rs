@@ -14,6 +14,23 @@ pub mod setting {
     pub const TRANSACTION_LOCAL: bool = true;
 }
 
+/// Server settings of every session (`PoolSettings`).
+pub(crate) mod session {
+    pub(crate) const APPLICATION_NAME: &str = "keycloak-rs";
+    pub(crate) const STATEMENT_TIMEOUT: &str = "statement_timeout";
+    pub(crate) const LOCK_TIMEOUT: &str = "lock_timeout";
+    pub(crate) const IDLE_IN_TRANSACTION_TIMEOUT: &str = "idle_in_transaction_session_timeout";
+    pub(crate) const TCP_KEEPALIVES_IDLE: &str = "tcp_keepalives_idle";
+    pub(crate) const TCP_KEEPALIVES_INTERVAL: &str = "tcp_keepalives_interval";
+    pub(crate) const TCP_KEEPALIVES_COUNT: &str = "tcp_keepalives_count";
+    /// The unit suffix of durations in milliseconds.
+    pub(crate) const MILLISECONDS: &str = "ms";
+    /// A client silent for this long is probed, every interval, until this many probes failed.
+    pub(crate) const KEEPALIVE_IDLE_SECS: u32 = 60;
+    pub(crate) const KEEPALIVE_INTERVAL_SECS: u32 = 10;
+    pub(crate) const KEEPALIVE_COUNT: u32 = 6;
+}
+
 /// `LISTEN/NOTIFY` channels.
 pub mod channel {
     /// Cache invalidations, one notification per invalidated scope.

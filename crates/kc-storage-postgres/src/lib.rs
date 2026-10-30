@@ -1,6 +1,7 @@
 mod binding;
 mod error;
 mod invalidation;
+mod pool;
 mod rekeying;
 mod repos;
 mod rows;
@@ -33,6 +34,7 @@ use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::setting;
 
 pub use crate::invalidation::PgInvalidationBus;
+pub use crate::pool::PoolSettings;
 
 /// `set_config(name, value, true)`: a setting that ends with the transaction.
 pub(crate) fn set_local(name: &str, value: &str) -> SelectStatement {
@@ -81,8 +83,10 @@ impl PgStore {
         Self { observer, ..self }
     }
 
-    pub async fn connect(url: &str) -> StorageResult<Self> {
-        PgPool::connect(url).await.map(Self::new).map_err(backend)
+    /// A store over a new pool of connections to `url`; a database that cannot be reached
+    /// now is `Unavailable`.
+    pub async fn connect(url: &str, settings: &PoolSettings) -> StorageResult<Self> {
+        pool::connect(url, settings).await.map(Self::new)
     }
 
     pub async fn migrate(&self) -> StorageResult<()> {

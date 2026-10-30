@@ -6,9 +6,12 @@ use kc_model::{Tenant, TenantId};
 use kc_storage::{ErrorKind, StorageError, Store};
 use sea_query::{Expr, ExprTrait, Func, Iden, PostgresQueryBuilder, Query};
 use sea_query_sqlx::SqlxBinder;
+use std::time::Duration;
+
+use kc_storage_postgres::{PgStore, PoolSettings};
 use sqlx::{AssertSqlSafe, PgPool};
 
-use crate::support::{TestStore, fresh_store};
+use crate::support::{TestStore, fresh_database, fresh_store};
 
 #[derive(Iden)]
 enum PgStatActivity {
@@ -20,6 +23,7 @@ enum PgStatActivity {
 #[derive(Iden)]
 enum Function {
     CurrentDatabase,
+    CurrentSetting,
     PgBackendPid,
     PgTerminateBackend,
 }
@@ -114,4 +118,31 @@ async fn writes_to_a_server_that_turned_read_only_fail_as_unavailable() {
     read_only(store.pool(), false).await;
     terminate_connections(store.pool()).await;
     create_tenant(&store, "beta").await.unwrap();
+}
+
+#[tokio::test]
+async fn sessions_run_under_the_configured_limits() {
+    let (url, _container) = fresh_database().await;
+    let settings = PoolSettings {
+        statement_timeout: Duration::from_secs(2),
+        lock_timeout: Duration::from_millis(1500),
+        ..PoolSettings::default()
+    };
+    let store = PgStore::connect(&url, &settings).await.unwrap();
+    let show = |setting: &'static str| {
+        let pool = store.pool().clone();
+        async move {
+            let (sql, values) = Query::select()
+                .expr(Func::cust(Function::CurrentSetting).arg(setting))
+                .build_sqlx(PostgresQueryBuilder);
+            sqlx::query_scalar_with::<_, String, _>(AssertSqlSafe(sql), values)
+                .fetch_one(&pool)
+                .await
+                .expect("setting")
+        }
+    };
+    assert_eq!(show("statement_timeout").await, "2s");
+    assert_eq!(show("lock_timeout").await, "1500ms");
+    assert_eq!(show("idle_in_transaction_session_timeout").await, "1min");
+    assert_eq!(show("application_name").await, "keycloak-rs");
 }
