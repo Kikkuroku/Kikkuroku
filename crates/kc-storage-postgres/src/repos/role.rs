@@ -144,6 +144,9 @@ impl RoleRepository for PgTenantTransaction {
         ids: &BTreeSet<RoleId>,
     ) -> StorageResult<Vec<Role>> {
         let scope = self.scope(realm, KIND)?;
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
         let condition =
             scoped::<Roles>(scope).add(col(Roles::Id).is_in(ids.iter().copied().map(uuid)));
         self.find_all(

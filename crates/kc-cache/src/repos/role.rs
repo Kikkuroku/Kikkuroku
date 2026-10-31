@@ -27,6 +27,9 @@ impl RoleRepository for CachedTenantTransaction {
     ) -> StorageResult<Vec<Role>> {
         match self.cached_many::<_, Role>(realm, ids.iter().copied(), Lookup::Role) {
             None => self.inner.roles().get_many(realm, ids).await,
+            Some((cached, missing)) if missing.is_empty() => {
+                Ok(sorted_by(cached, |role| role.name.clone()))
+            }
             Some((cached, missing)) => {
                 let missing: BTreeSet<RoleId> = missing.into_iter().collect();
                 let loaded = self.inner.roles().get_many(realm, &missing).await?;

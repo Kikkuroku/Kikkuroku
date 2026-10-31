@@ -33,6 +33,7 @@ mod outgoing_event;
 mod protocol_mapper;
 pub mod realm;
 mod required_action;
+mod resolved_tenant;
 pub mod resource_server;
 mod revoked_token;
 mod role;
@@ -135,6 +136,7 @@ pub use protocol_mapper::{
 };
 pub use realm::Realm;
 pub use required_action::RequiredAction;
+pub use resolved_tenant::ResolvedTenant;
 pub use revoked_token::RevokedToken;
 pub use role::{Role, RoleContainer};
 pub use saml_request::{AuthnContextComparison, RequestedAuthnContext, SamlAuthnRequest};

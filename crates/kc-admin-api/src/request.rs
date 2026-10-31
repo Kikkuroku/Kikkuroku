@@ -12,7 +12,7 @@ use kc_core::{Dispatch, Reference, StoredFacts};
 use kc_model::validation::validated;
 use kc_model::{
     AdminEvent, AdminOperation, AdminResource, ClientAddress, EventId, EventKind, FieldPath,
-    LoginEvent, Realm, RealmContext, RealmName, Tenant, Timestamp, UserId,
+    LoginEvent, Realm, RealmContext, RealmName, ResolvedTenant, Tenant, Timestamp, UserId,
 };
 use kc_openapi::Guard;
 use kc_storage::TenantTransaction;
@@ -361,7 +361,15 @@ async fn authorized<P: Permission, S: Scope>(
     };
     let token = bearer_token(&parts.headers)?;
     let now = Utc::now();
-    let tenant = state.enabled_tenant(&address).await?;
+    let resolved = parts
+        .extensions
+        .get::<ResolvedTenant>()
+        .and_then(|resolved| resolved.for_address(&address))
+        .cloned();
+    let tenant = match resolved {
+        Some(tenant) => Some(tenant),
+        None => state.enabled_tenant(&address).await?,
+    };
     let addressed = Addressed {
         tenant: tenant.as_ref(),
         realm: &issuing_realm,

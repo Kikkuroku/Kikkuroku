@@ -318,4 +318,31 @@ host; the shapes hold:
   request 2–4 ms.
 - No index is missing: the statements filter by primary keys or index prefixes. The only
   sequential scans read tables of under a hundred rows (role mappings, realms, authentication
-  sessions), where PostgreSQL prefers them to the index.
+  sessions), where PostgreSQL prefers them to the index. One plan was wrong, though: looking up
+  a client session by its primary key read every session of the client (below).
+- The admin API's user search matches substrings and so reads every user of the realm (as
+  Keycloak's `LIKE '%…%'` does): about 0.8 ms with 250 users. Realms with very many users would
+  need a trigram index and a search written as `LIKE`.
+
+### Fixes
+
+- **No lookups of empty id sets:** the cached role and group lookups load only the ids the
+  cache does not hold, and none when it holds all of them; the PostgreSQL repositories answer
+  an empty id set without a query.
+- **The tenant is resolved once per request:** the rate limiter resolves the request's tenant
+  anyway and leaves it with the request (`ResolvedTenant`, together with the address it was
+  resolved for); the protocol endpoints, the admin API and the account API take it from there
+  and resolve it themselves only when it is missing.
+- **Client sessions by their key:** a realm's client sessions belong to few clients, and the
+  tenant, realm and client columns depend on each other. The planner multiplied their
+  selectivities, expected one row behind the client index and, with generic plans of prepared
+  statements, read every session of the client to find one. Dependency statistics on those
+  columns (`CREATE STATISTICS … (dependencies)`, migration 0031) make it use the primary key.
+
+Run alone on the same host, client credentials went from 20 to 12 statements and from 3 to 2
+transactions per request, and PostgreSQL's CPU per token request fell by about two thirds.
+Throughput rose by 67–104 % for client credentials (1,238 → 2,358 requests per second),
+introspection (1,344 → 2,746), UMA decisions and admin search, by 47 % for refresh and by 8 % for
+logins, which Argon2 bounds. The mixed workload went from about 1,090 to 1,700 requests per
+second with either tenant mix. kc-server now spends more CPU per request than the database.
+

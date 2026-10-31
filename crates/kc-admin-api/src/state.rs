@@ -250,7 +250,6 @@ impl AdminState {
         Arc::clone(&self.user_mails)
     }
 
-    /// The enabled tenant called `name`.
     /// The enabled tenant `address` names.
     pub(crate) async fn enabled_tenant(
         &self,
