@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::violation::Refusal;
 use crate::vocabulary::authz::{
-    ACCESS, AGGREGATE, CLIENTS, DAYS_OF_MONTH, GRANT, GROUPS, HOURS, MINUTES, MONTHS,
-    ORGANIZATIONS, POLICIES, ROLES, RULE, TARGETS, TIME, USERS, YEARS,
+    ACCESS, AGGREGATE, CLAIM, CLIENT_SCOPES, CLIENTS, DAYS_OF_MONTH, GRANT, GROUPS, HOURS, MINUTES,
+    MONTHS, ORGANIZATIONS, POLICIES, ROLES, RULE, TARGETS, TIME, USERS, YEARS,
 };
 use crate::vocabulary::limit;
 
@@ -48,11 +48,15 @@ impl From<&Policy> for PolicyRepresentation {
 }
 
 impl PolicyRepresentation {
-    /// `base` with this representation applied: the rule names someone, and the bounds of a
-    /// time window are in order and in range. Whether what it names exists is left to the
-    /// caller ([`Self::references`]).
+    /// `base` with this representation applied: the rule names someone, the bounds of a time
+    /// window are in order and in range, and a policy of the realm has no rule about the
+    /// request's token. Whether what it names exists is left to the caller
+    /// ([`Self::references`]).
     pub fn apply(self, base: &Policy) -> Validated<Policy> {
-        let refusals = rule_refusals(&self.rule);
+        let refusals: Refusals = rule_refusals(&self.rule)
+            .into_iter()
+            .chain(owner_refusal(base.owner, &self.rule))
+            .collect();
         validated(
             Policy {
                 name: self.name,
@@ -113,7 +117,21 @@ impl PolicyRepresentation {
                     )
                 })
                 .collect(),
-            PolicyRule::Time(_) => Vec::new(),
+            PolicyRule::ClientScopes(scopes) => named(
+                CLIENT_SCOPES,
+                scopes
+                    .keys()
+                    .map(|id| (id.to_string(), Reference::ClientScope(*id)))
+                    .collect(),
+            ),
+            PolicyRule::Organizations(organizations) => named(
+                ORGANIZATIONS,
+                organizations
+                    .iter()
+                    .map(|id| (id.to_string(), Reference::Organization(*id)))
+                    .collect(),
+            ),
+            PolicyRule::Time(_) | PolicyRule::Claim(_) => Vec::new(),
         }
     }
 }
@@ -137,7 +155,31 @@ fn rule_refusals(rule: &PolicyRule) -> Refusals {
             .then(|| Refused::new(aggregate_members(), Invalid::Required))
             .into_iter()
             .collect(),
+        PolicyRule::ClientScopes(scopes) => required(CLIENT_SCOPES, scopes.is_empty())
+            .into_iter()
+            .collect(),
+        PolicyRule::Organizations(organizations) => {
+            required(ORGANIZATIONS, organizations.is_empty())
+                .into_iter()
+                .collect()
+        }
+        PolicyRule::Claim(_) => Vec::new(),
         PolicyRule::Time(window) => window_refusals(window),
+    }
+}
+
+/// The realm's policies decide admin permissions on stored facts; rules about the request's
+/// token are refused there.
+fn owner_refusal(owner: PolicyOwner, rule: &PolicyRule) -> Option<Refused> {
+    let token_rule = match rule {
+        PolicyRule::ClientScopes(_) => Some(CLIENT_SCOPES),
+        PolicyRule::Claim(_) => Some(CLAIM),
+        _ => None,
+    };
+    match owner {
+        PolicyOwner::Realm => token_rule
+            .map(|kind| Refused::new(FieldPath::member(RULE).at(kind), Invalid::Unsupported)),
+        PolicyOwner::ResourceServer(_) => None,
     }
 }
 

@@ -800,8 +800,11 @@ Needs: M8.
       resources, scopes, permissions (resource- and scope-based) — contract, testkit, backends
       *(policies owned by the realm or by one resource server; postgres keeps the server's
       policies apart)*
-- [ ] Policies: client scope, time, organization, claim pattern, on top of M8's built-ins
-- [ ] Pure evaluation: identity + requested permissions → decisions with reasons
+- [x] Policies: client scope, time, organization, claim pattern, on top of M8's built-ins
+      *(client scope and claim rules for resource servers only; organizations also for admin
+      permissions)*
+- [x] Pure evaluation: identity + requested permissions → decisions with reasons
+      *(`kc_authz::protection`)*
 - [ ] Token endpoint: `uma-ticket` grant with `permission`, `response_mode=decision|permissions`,
       RPT with granted permissions
 - [ ] Resource registration endpoint for resource servers (service accounts, no user-owned

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 chrono.workspace = true
 kc-model.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

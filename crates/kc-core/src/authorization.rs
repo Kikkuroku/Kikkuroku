@@ -25,7 +25,7 @@ pub trait AuthorizationFacts: Send + Sync {
     ) -> StorageResult<(Vec<Policy>, Vec<AdminPermission>)>;
 
     /// `user` acting through `client`, if through one, at `at`: effective roles, groups and
-    /// their ancestors.
+    /// their ancestors, organizations.
     async fn identity(
         &self,
         realm: RealmContext,
@@ -137,6 +137,13 @@ impl AuthorizationFacts for StoredFacts<'_> {
         at: Timestamp,
     ) -> StorageResult<Identity> {
         let roles = effective_roles(self.0, realm, user).await?;
+        let organizations = self
+            .0
+            .organizations()
+            .memberships_of(realm, user)
+            .await?
+            .into_iter()
+            .map(|membership| membership.organization_id);
         let lineage = self.lineage(realm, user).await?;
         let (groups, ancestors): (BTreeSet<GroupId>, BTreeSet<GroupId>) = lineage
             .split_first()
@@ -146,7 +153,8 @@ impl AuthorizationFacts for StoredFacts<'_> {
             .into_iter()
             .fold(Identity::new(at).with_user(user), Identity::with_client)
             .with_roles(roles)
-            .with_groups(groups, ancestors))
+            .with_groups(groups, ancestors)
+            .with_organizations(organizations))
     }
 
     async fn lineages(

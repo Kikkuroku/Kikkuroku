@@ -86,6 +86,7 @@ fn governed() -> Value {
         json!({"corp": {"userId": "jane-at-corp", "userName": "jane"}});
     governed["users"][0]["consents"] = json!({"web": ["billing"]});
     governed["policies"] = json!([
+        {"name": "acme-members", "rule": {"organizations": ["acme"]}},
         {"name": "auditors", "rule": {"users": ["jane"]}},
         {"name": "readers", "rule": {"roles": {"required": {"realm": ["reader"]}}}},
         {"name": "trusted", "logic": "negative",
@@ -488,7 +489,11 @@ async fn exported_documents_import_into_equal_realms() {
     assert_eq!(names(&document["roles"]), ["admin", "reader"]);
     assert_eq!(
         names(&document["policies"]),
-        ["auditors", "readers", "trusted"]
+        ["acme-members", "auditors", "readers", "trusted"]
+    );
+    assert_eq!(
+        document["policies"][0]["rule"],
+        json!({"organizations": ["acme"]})
     );
     assert_eq!(
         names(&document["permissions"]),

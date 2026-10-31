@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::authz::{
-    ClientAccess, DecisionStrategy, Effect, GroupAccess, GroupReach, Logic, OrganizationAccess,
-    RoleAccess, Targets, TimeWindow, UserAccess,
+    ClaimMatch, ClientAccess, DecisionStrategy, Effect, GroupAccess, GroupReach, Logic,
+    OrganizationAccess, RoleAccess, Targets, TimeWindow, UserAccess,
 };
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::{
@@ -583,6 +583,17 @@ pub enum RuleDocument {
     },
     /// The asking user belongs to one of these groups, by path.
     Groups(BTreeMap<String, GroupReach>),
+    /// Every required client scope was granted to the request, and at least one of all of them.
+    ClientScopes {
+        #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+        required: BTreeSet<ScopeName>,
+        #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+        optional: BTreeSet<ScopeName>,
+    },
+    /// The asking user is a member of one of these organizations, by alias.
+    Organizations(BTreeSet<Alias>),
+    /// A claim of the request's token matches.
+    Claim(ClaimMatch),
     Time(TimeWindow),
     /// Other policies of the document or the realm, by name, combined.
     Aggregate {

@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
 
 use kc_model::authz::GroupReach;
-use kc_model::{ClientId, GroupId, RoleId, Timestamp, UserId};
+use kc_model::{
+    ClaimPath, ClientId, ClientScopeId, GroupId, OrganizationId, RoleId, Timestamp, UserId,
+};
+use serde_json::{Map, Value};
 
 /// What policies know about who asks, gathered before deciding.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,18 +14,25 @@ pub struct Identity {
     roles: BTreeSet<RoleId>,
     groups: BTreeSet<GroupId>,
     lineage: BTreeSet<GroupId>,
+    organizations: BTreeSet<OrganizationId>,
+    scopes: BTreeSet<ClientScopeId>,
+    claims: Map<String, Value>,
     at: Timestamp,
 }
 
 impl Identity {
-    /// Someone asking at `at`, with no user, client, roles or groups yet.
-    pub const fn new(at: Timestamp) -> Self {
+    /// Someone asking at `at`, with no user, client, roles, groups, organizations, scopes or
+    /// claims yet.
+    pub fn new(at: Timestamp) -> Self {
         Self {
             user: None,
             client: None,
             roles: BTreeSet::new(),
             groups: BTreeSet::new(),
             lineage: BTreeSet::new(),
+            organizations: BTreeSet::new(),
+            scopes: BTreeSet::new(),
+            claims: Map::new(),
             at,
         }
     }
@@ -68,6 +78,33 @@ impl Identity {
         }
     }
 
+    /// The organizations the user is a member of.
+    #[must_use]
+    pub fn with_organizations(
+        self,
+        organizations: impl IntoIterator<Item = OrganizationId>,
+    ) -> Self {
+        Self {
+            organizations: organizations.into_iter().collect(),
+            ..self
+        }
+    }
+
+    /// The client scopes granted to the request.
+    #[must_use]
+    pub fn with_scopes(self, scopes: impl IntoIterator<Item = ClientScopeId>) -> Self {
+        Self {
+            scopes: scopes.into_iter().collect(),
+            ..self
+        }
+    }
+
+    /// The claims of the request's token.
+    #[must_use]
+    pub fn with_claims(self, claims: Map<String, Value>) -> Self {
+        Self { claims, ..self }
+    }
+
     pub const fn user(&self) -> Option<UserId> {
         self.user
     }
@@ -87,6 +124,23 @@ impl Identity {
             GroupReach::Group => self.groups.contains(&group),
             GroupReach::Subtree => self.lineage.contains(&group),
         }
+    }
+
+    pub fn member_of(&self, organization: OrganizationId) -> bool {
+        self.organizations.contains(&organization)
+    }
+
+    pub fn was_granted(&self, scope: ClientScopeId) -> bool {
+        self.scopes.contains(&scope)
+    }
+
+    /// The value at `path`, through nested objects.
+    pub fn claim(&self, path: &ClaimPath) -> Option<&Value> {
+        let (first, rest) = path.segments().split_first()?;
+        rest.iter()
+            .try_fold(self.claims.get(first)?, |value, segment| {
+                value.as_object()?.get(segment)
+            })
     }
 
     pub const fn at(&self) -> Timestamp {

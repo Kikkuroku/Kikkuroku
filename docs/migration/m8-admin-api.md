@@ -240,8 +240,11 @@ policy core is the `kc-authz` crate, pure and shared with resource servers later
   one of them), `clients` (the asking client is), `roles` (every `required` role is held and at
   least one of the roles; held means effective: through groups and composites), `groups` (a
   member of one of them, or with `subtree` of a group below it; Keycloak's `extendChildren`),
-  `time` (UTC bounds: `notBefore`, `notOnOrAfter`, and inclusive ranges of years, months, days
-  of the month, hours and minutes) and `aggregate` (other policies combined by a strategy).
+  `organizations` (a member of one of them), `time` (UTC bounds: `notBefore`, `notOnOrAfter`,
+  and inclusive ranges of years, months, days of the month, hours and minutes) and `aggregate`
+  (other policies combined by a strategy). The rules about the request's token, `client_scopes`
+  and `claim`, are for resource servers (m20-authorization.md); the realm's policies refuse
+  them (400 `error-unsupported` at `rule.client_scopes`, `rule.claim`).
 - Decision strategies: `unanimous` (every decision permits), `affirmative` (one permits),
   `consensus` (more permit than deny). Without any decision every strategy denies, and a policy
   that no longer exists denies.
@@ -285,6 +288,7 @@ The admin API manages them at `GET/POST /policies`, `GET/PUT/DELETE /policies/{p
 therefore grant themselves fine-grained access. Bodies: a policy is `{"name", "description"?,
 "logic"?, "rule"}` with the rule as `{"users": [ids]}`, `{"clients": [ids]}`,
 `{"roles": {"<id>": "required" | "optional"}}`, `{"groups": {"<id>": "group" | "subtree"}}`,
+`{"organizations": [ids]}`,
 `{"time": {"notBefore"?, "notOnOrAfter"?, "years"?, "months"?, "daysOfMonth"?, "hours"?,
 "minutes"?}}` (intervals `{"first", "last"}`) or `{"aggregate": {"policies": [ids],
 "strategy"}}`; a permission is `{"name", "description"?, "grant": {"<type>": {"targets": "all" |

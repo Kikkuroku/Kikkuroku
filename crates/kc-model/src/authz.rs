@@ -7,11 +7,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::Timestamp;
 use crate::context::{RealmContext, impl_realm_scoped};
+use crate::federation::NamePattern;
 use crate::ids::{
-    AdminPermissionId, ClientId, GroupId, OrganizationId, PolicyId, RealmId, RoleId, TenantId,
-    UserId,
+    AdminPermissionId, ClientId, ClientScopeId, GroupId, OrganizationId, PolicyId, RealmId, RoleId,
+    TenantId, UserId,
 };
 use crate::names::{PermissionName, PolicyName};
+use crate::protocol_mapper::ClaimPath;
 
 /// Whether a policy's decision stands or is inverted.
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
@@ -46,6 +48,25 @@ pub enum RoleRequirement {
     Required,
     #[default]
     Optional,
+}
+
+/// Whether a client scope of a client scope rule must be granted, or is one of those of which
+/// one suffices.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScopeRequirement {
+    Required,
+    #[default]
+    Optional,
+}
+
+/// A claim of who asks and the pattern its value has to match as a whole.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaimMatch {
+    pub claim: ClaimPath,
+    pub pattern: NamePattern,
 }
 
 /// Whether members of a group's subgroups count as its members for a group rule.
@@ -112,6 +133,12 @@ pub enum PolicyRule {
     Groups(BTreeMap<GroupId, GroupReach>),
     /// The request falls in the window.
     Time(TimeWindow),
+    /// Every required client scope was granted to the request, and at least one of the scopes.
+    ClientScopes(BTreeMap<ClientScopeId, ScopeRequirement>),
+    /// The asking user is a member of one of these organizations.
+    Organizations(BTreeSet<OrganizationId>),
+    /// A claim of the request's token matches.
+    Claim(ClaimMatch),
     /// Other policies of the realm, combined.
     Aggregate {
         policies: BTreeSet<PolicyId>,

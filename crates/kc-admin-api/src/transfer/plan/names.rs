@@ -161,6 +161,14 @@ impl Names {
         })
     }
 
+    pub(super) fn scopes(
+        &self,
+        scopes: &BTreeSet<ScopeName>,
+        field: &FieldPath,
+    ) -> Validated<BTreeSet<ClientScopeId>> {
+        resolved(&self.scopes, scopes, field, EntityKind::ClientScope)
+    }
+
     pub(super) fn users(
         &self,
         users: &BTreeSet<Username>,
