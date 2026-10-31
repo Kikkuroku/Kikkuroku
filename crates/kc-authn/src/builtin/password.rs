@@ -2,7 +2,7 @@ use std::fmt;
 
 use async_trait::async_trait;
 use kc_core::{Factor, Verdict, after_success, password_expired, record_failure};
-use kc_crypto::{PasswordHashing, verify_password};
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_federation::{FederationError, FederationErrorKind, Lookup, PasswordCheck};
 use kc_model::realm::BruteForceProtection;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
@@ -236,7 +236,7 @@ pub(super) async fn check_password(
     password: &str,
 ) -> AuthResult<Result<User, Refusal>> {
     let Some(user) = user else {
-        verify(decoy()?, password.to_owned()).await?;
+        verify(ctx.verifiers, decoy()?, password.to_owned()).await?;
         return Ok(Err(Message::InvalidCredentials.into()));
     };
     let realm = ctx.realm.context();
@@ -245,7 +245,7 @@ pub(super) async fn check_password(
         .as_ref()
         .is_some_and(|failures| failures.is_locked(ctx.request.now))
     {
-        verify(decoy()?, password.to_owned()).await?;
+        verify(ctx.verifiers, decoy()?, password.to_owned()).await?;
         return Ok(Err(
             Refusal::from(Message::InvalidCredentials).for_user(&user)
         ));
@@ -271,7 +271,7 @@ pub(super) async fn check_password(
         Some(hash) => hash.clone(),
         None => decoy()?,
     };
-    if !(verify(hash, password.to_owned()).await? && credential.is_some()) {
+    if !(verify(ctx.verifiers, hash, password.to_owned()).await? && credential.is_some()) {
         let lockout = record(ctx, &user, failures, Factor::First).await?;
         return Ok(Err(Refusal {
             message: Message::InvalidCredentials,
@@ -375,9 +375,10 @@ fn decoy() -> AuthResult<SecretHash> {
     SecretHash::from_phc(TIMING_DECOY).map_err(|err| AuthError::new(AuthErrorKind::Internal, err))
 }
 
-/// Argon2 off the async workers.
-async fn verify(hash: SecretHash, password: String) -> AuthResult<bool> {
-    tokio::task::spawn_blocking(move || verify_password(&hash, &password))
+/// Checks `password` against `hash` off the async workers.
+async fn verify(verifiers: &HashVerifiers, hash: SecretHash, password: String) -> AuthResult<bool> {
+    let verifiers = verifiers.clone();
+    tokio::task::spawn_blocking(move || verifiers.verify(&hash, &password))
         .await
         .map_err(|err| AuthError::new(AuthErrorKind::Internal, err))
 }

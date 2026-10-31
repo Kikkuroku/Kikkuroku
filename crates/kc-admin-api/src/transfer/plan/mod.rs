@@ -17,6 +17,7 @@ mod written;
 
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
+use kc_crypto::HashVerifiers;
 use kc_model::authz::{AdminPermission, Policy};
 use kc_model::validation::{FieldPath, Validated, both, within};
 use kc_model::{
@@ -211,6 +212,7 @@ pub fn plan(
     policy: ImportPolicy,
     presets: &Presets,
     validators: &ValidatorRegistry,
+    verifiers: &HashVerifiers,
     now: Timestamp,
 ) -> Validated<Plan> {
     let settings = document
@@ -227,6 +229,7 @@ pub fn plan(
         names: selection.names(snapshot, &leftovers),
         presets,
         validators,
+        verifiers,
         organizations_enabled: realm
             .as_ref()
             .map_or(&snapshot.realm, |realm| &realm.complete)

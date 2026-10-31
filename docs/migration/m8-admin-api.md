@@ -84,7 +84,7 @@ tenant routes.
 | `PUT /users/{id}/send-verify-email?client_id&redirect_uri` | `POST /users/{id}/verification-emails` (`{"clientId"}`): the link verifies the address and ends on an info page; queued like execute-actions e-mails, with an `action` admin event on `users/{id}/verification-emails`; Keycloak's redirect after verification is not ported |
 | `POST /testSMTPConnection` (settings as a map, sent to the admin's address) | `POST /email-tests` (`{"to"}`): the realm's stored mail settings, sent at once; 204, or 502 (`bad_gateway`) with what the mail server said. A user without an address, or a realm without mail settings, is a 409 conflict (`error-no-email`, `error-undeliverable`) |
 | — | `POST /users/{id}/password/validate` (`{"password"}`): `{"violations": [...]}` with the same field errors, nothing stored; needs `manage-users` |
-| `credentials` with `secretData`/`credentialData` on user import | `PUT /users/{id}/password-hash` (`{"hash", "temporary"}`): a PHC hash a built-in verifier takes (Argon2 with any parameters, PBKDF2-SHA-256/512), else `unsupportedPasswordHashMessage` on `hash` |
+| `credentials` with `secretData`/`credentialData` on user import | `PUT /users/{id}/password-hash` (`{"hash", "temporary"}`): a PHC hash one of the server's verifiers takes (built in: Argon2 with any parameters, PBKDF2-SHA-256/512; extensions may add others, m3-crypto.md), else `unsupportedPasswordHashMessage` on `hash` |
 
 Collection items, role mappings and memberships are added with `PUT` and removed with
 `DELETE` on their own path; no `DELETE` carries a body.

@@ -17,6 +17,7 @@ use kc_broker::{
 };
 use kc_core::user_profile::{CustomValidator, ValidatorRegistry};
 use kc_core::{EventListener, EventPublisher, EventSink};
+use kc_crypto::{HashVerifier, HashVerifiers};
 use kc_federation::{Federations, UserFederation};
 use kc_federation_ldap::{LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::ProviderId;
@@ -29,6 +30,7 @@ use crate::config::ServerConfig;
 use crate::health::HealthCheck;
 use crate::paths::{EXTENSIONS, realm_route};
 use crate::state::AppState;
+use crate::telemetry::passwords::MeasuredVerifier;
 use crate::transfer::ImportProviders;
 
 /// A compiled-in extension of the server.
@@ -111,6 +113,7 @@ pub struct Extensions {
     human_checks: Vec<(ProviderId, Arc<dyn HumanCheck>)>,
     user_federations: Vec<(ProviderId, Arc<dyn UserFederation>)>,
     ldap_mappers: Vec<(ProviderId, Arc<dyn MapperKind>)>,
+    password_verifiers: Vec<Arc<dyn HashVerifier>>,
     authorizer: Option<Arc<dyn AdminAuthorizer>>,
     routes: Vec<(String, MethodRouter<AppState>)>,
     health_checks: Vec<(ProviderId, Arc<dyn HealthCheck>)>,
@@ -246,6 +249,31 @@ impl Extensions {
         }
     }
 
+    /// A verifier of stored password hashes, e.g. of an algorithm another system hashed the
+    /// passwords it handed over with. The built-in verifiers come first: a verifier handling
+    /// Argon2 or PBKDF2 is not asked. Logins replace such hashes with Argon2id ones.
+    #[must_use]
+    pub fn with_password_verifier(self, verifier: Arc<dyn HashVerifier>) -> Self {
+        Self {
+            password_verifiers: self
+                .password_verifiers
+                .into_iter()
+                .chain([verifier])
+                .collect(),
+            ..self
+        }
+    }
+
+    /// The built-in password verifiers and the extensions', each counting the passwords it
+    /// checks.
+    pub fn password_verifiers(&self) -> HashVerifiers {
+        self.password_verifiers
+            .iter()
+            .cloned()
+            .fold(HashVerifiers::built_in(), HashVerifiers::with)
+            .wrapped(|verifier| Arc::new(MeasuredVerifier(verifier)))
+    }
+
     /// The built-in LDAP federation with the built-in and the extensions' mappers, and the
     /// extensions' kinds of provider, which replace those of the same id.
     pub fn federations(&self) -> Federations {
@@ -374,6 +402,7 @@ impl Extensions {
         ImportProviders {
             presets: self.presets(),
             validators: self.validators(),
+            verifiers: self.password_verifiers(),
         }
     }
 

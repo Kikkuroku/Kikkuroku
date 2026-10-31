@@ -1,7 +1,7 @@
 use std::fmt;
 use std::num::NonZeroU32;
 
-use kc_crypto::{CryptoError, PasswordHashing, verify_password};
+use kc_crypto::{CryptoError, HashVerifiers, PasswordHashing};
 use kc_model::realm::PasswordPolicy;
 use kc_model::{
     Credential, CredentialData, CredentialId, CredentialKind, RealmScoped, SecretHash, Timestamp,
@@ -16,6 +16,8 @@ use crate::password_policy::{PolicyViolation, password_violations};
 pub struct PasswordChange<'a> {
     pub policy: &'a PasswordPolicy,
     pub hashing: PasswordHashing,
+    /// What the current and previous hashes are checked with.
+    pub verifiers: &'a HashVerifiers,
     pub now: Timestamp,
 }
 
@@ -39,7 +41,12 @@ pub async fn change_password(
     }
     let stored = StoredPasswords::load(tx, user).await?;
     if let Some(limit) = change.policy.history
-        && reused(stored.recent(limit), password.to_owned()).await
+        && reused(
+            change.verifiers.clone(),
+            stored.recent(limit),
+            password.to_owned(),
+        )
+        .await
     {
         return Ok(Err(vec![PolicyViolation::Reused {
             history: limit.get(),
@@ -229,9 +236,11 @@ fn to_usize(count: u32) -> usize {
     usize::try_from(count).unwrap_or(usize::MAX)
 }
 
-async fn reused(previous: Vec<SecretHash>, password: String) -> bool {
+async fn reused(verifiers: HashVerifiers, previous: Vec<SecretHash>, password: String) -> bool {
     tokio::task::spawn_blocking(move || {
-        previous.iter().any(|hash| verify_password(hash, &password))
+        previous
+            .iter()
+            .any(|hash| verifiers.verify(hash, &password))
     })
     .await
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))

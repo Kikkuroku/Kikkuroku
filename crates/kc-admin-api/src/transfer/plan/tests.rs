@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Utc;
 use kc_broker::Presets;
-use kc_crypto::PasswordHashing;
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::authz::{DecisionStrategy, PolicyRule};
 use kc_model::validation::{Refusals, Validated};
 use kc_model::vocabulary::flow;
@@ -72,6 +72,7 @@ fn planned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Va
         policy,
         &Presets::built_in(),
         &ValidatorRegistry::new(),
+        &HashVerifiers::built_in(),
         Utc::now(),
     )
 }
@@ -87,6 +88,7 @@ fn pruned(content: &Value, snapshot: &Snapshot, strategy: ImportStrategy) -> Pla
         policy,
         &Presets::built_in(),
         &ValidatorRegistry::new(),
+        &HashVerifiers::built_in(),
         Utc::now(),
     )
     .unwrap()
@@ -607,6 +609,7 @@ fn the_same_document_yields_the_same_plan() {
             policy,
             &Presets::built_in(),
             &ValidatorRegistry::new(),
+            &HashVerifiers::built_in(),
             now,
         ),
         plan(
@@ -615,6 +618,7 @@ fn the_same_document_yields_the_same_plan() {
             policy,
             &Presets::built_in(),
             &ValidatorRegistry::new(),
+            &HashVerifiers::built_in(),
             now,
         )
     );
@@ -986,6 +990,7 @@ fn references_to_deleted_entities_are_refused() {
         policy,
         &Presets::built_in(),
         &ValidatorRegistry::new(),
+        &HashVerifiers::built_in(),
         Utc::now(),
     )
     .unwrap_err();

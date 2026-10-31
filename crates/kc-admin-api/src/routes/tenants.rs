@@ -224,6 +224,7 @@ async fn import_document(
     let import = TenantImport {
         strategy: options.strategy,
         hashing: request.state.hashing(),
+        verifiers: request.state.verifiers(),
         presets: request.state.presets(),
         validators: request.state.validators(),
         now: request.now,

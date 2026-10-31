@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use futures::{StreamExt, stream};
 use kc_core::user_profile::ValidatorRegistry;
+use kc_crypto::HashVerifiers;
 use kc_federation::Federations;
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
@@ -41,6 +42,8 @@ pub struct FlowContext<'a> {
     pub validators: &'a ValidatorRegistry,
     /// The kinds of user federation provider, which users may come from.
     pub federation: &'a Federations,
+    /// What stored passwords are checked with.
+    pub verifiers: &'a HashVerifiers,
 }
 
 impl fmt::Debug for FlowContext<'_> {
@@ -779,6 +782,7 @@ impl FlowEngine {
             scopes: ctx.outer.scopes,
             validators: ctx.outer.validators,
             federation: ctx.outer.federation,
+            verifiers: ctx.outer.verifiers,
             flow: ctx.flow,
             session: &state.session,
             user: state.user.as_ref(),

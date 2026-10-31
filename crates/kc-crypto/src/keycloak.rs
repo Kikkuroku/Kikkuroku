@@ -116,7 +116,8 @@ mod tests {
     use data_encoding::BASE64;
 
     use super::*;
-    use crate::password::{PasswordHashing, verify_password};
+    use crate::password::PasswordHashing;
+    use crate::verifier::HashVerifiers;
 
     const SALT: &[u8] = b"0123456789abcdef";
 
@@ -172,8 +173,8 @@ mod tests {
     fn keycloak_pbkdf2_credentials_verify_and_get_rehashed() {
         let hash = pbkdf2_credential("correct horse").to_phc().unwrap();
         assert!(hash.as_phc().starts_with("$pbkdf2-sha512$i=27500$"));
-        assert!(verify_password(&hash, "correct horse"));
-        assert!(!verify_password(&hash, "wrong horse"));
+        assert!(HashVerifiers::built_in().verify(&hash, "correct horse"));
+        assert!(!HashVerifiers::built_in().verify(&hash, "wrong horse"));
         assert!(PasswordHashing::default().needs_rehash(&hash));
     }
 
@@ -181,8 +182,8 @@ mod tests {
     fn keycloak_argon2_credentials_verify() {
         let hash = argon2_credential("correct horse").to_phc().unwrap();
         assert!(hash.as_phc().starts_with("$argon2id$v=19$m=64,t=2,p=1$"));
-        assert!(verify_password(&hash, "correct horse"));
-        assert!(!verify_password(&hash, "wrong horse"));
+        assert!(HashVerifiers::built_in().verify(&hash, "correct horse"));
+        assert!(!HashVerifiers::built_in().verify(&hash, "wrong horse"));
     }
 
     #[test]

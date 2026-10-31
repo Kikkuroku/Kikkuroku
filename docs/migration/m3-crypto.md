@@ -100,6 +100,18 @@ the first successful login rehashes anything but current Argon2id parameters. Ke
 `pbkdf2` (HMAC-SHA-1) is not supported.
 Hashes with more than 10 000 000 iterations are refused, so an imported hash cannot stall logins.
 
+- **Further verifiers:** an extension adds one with `Extensions::with_password_verifier`, e.g.
+  for the salted hashes another system handed over; `kc_crypto::PasswordHash` is the parsed PHC
+  string it receives. The built-in verifiers come first, so an extension's checks only the
+  algorithms they do not handle. The server's registry reaches logins (`FlowContext`), the
+  password history of `change_password` (`PasswordChange::verifiers`), the admin API's hash
+  import and realm imports (`plan`), so a hash any of them accepts the others check too; the
+  first login replaces it with Argon2id. Keycloak adds a `PasswordHashProvider` per algorithm the
+  same way.
+- **Metric:** `kc_password_verifications_total{algorithm}` counts the passwords checked against
+  stored hashes by the hash's algorithm, so the hashes still waiting for a login show
+  (`MeasuredVerifier` wraps every verifier of the server).
+
 ## Password history and expiry
 
 `kc_core::change_password` is the one way a password changes (update-password action, admin

@@ -6,7 +6,7 @@ use kc_core::{
     PasswordChange, PolicyViolation, change_password, default_keys, password_expired,
     provision_tenant,
 };
-use kc_crypto::{PasswordHashing, verify_password};
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::realm::PasswordPolicy;
 use kc_model::{CredentialData, RealmId, Tenant, TenantId, Timestamp, User, UserId};
 use kc_storage::Store;
@@ -52,9 +52,11 @@ async fn passwords_are_remembered_for_the_policy_history() {
         ))
         .await
         .unwrap();
+    let verifiers = HashVerifiers::built_in();
     let change = |day| PasswordChange {
         policy: &policy,
         hashing: CHEAP,
+        verifiers: &verifiers,
         now: at(day),
     };
     for (day, password) in [(1, "first-1"), (2, "second-2"), (3, "third-3")] {
@@ -101,7 +103,7 @@ async fn passwords_are_remembered_for_the_policy_history() {
     let CredentialData::Password(hash) = &password.data else {
         unreachable!("found by its kind")
     };
-    assert!(verify_password(hash, "first-1"));
+    assert!(HashVerifiers::built_in().verify(hash, "first-1"));
     let history = credentials
         .iter()
         .find_map(|credential| match &credential.data {

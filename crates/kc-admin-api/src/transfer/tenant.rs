@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_broker::Presets;
 use kc_core::{RealmBlueprint, TenantProvisioning, default_keys, provision};
-use kc_crypto::PasswordHashing;
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::validation::{FieldPath, Refusals, Refused, within};
 use kc_model::{Invalid, Realm, RealmId, RealmName, Tenant, TenantId, Timestamp};
 use kc_storage::{Store, TenantTransaction};
@@ -39,6 +39,8 @@ pub struct TenantImport<'a> {
     /// What happens to the blueprint's entities the realm documents name.
     pub strategy: ImportStrategy,
     pub hashing: PasswordHashing,
+    /// What imported password hashes and previous passwords are checked with.
+    pub verifiers: &'a HashVerifiers,
     /// What identity providers configured from presets become.
     pub presets: &'a Presets,
     /// Validate the users' profiles, custom validators included.
@@ -215,6 +217,7 @@ async fn filled(
     let run = ImportRun {
         run: Run::Write,
         hashing: import.hashing,
+        verifiers: import.verifiers,
         presets: import.presets,
         validators: import.validators,
         now: import.now,

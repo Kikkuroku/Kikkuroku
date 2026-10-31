@@ -2,7 +2,7 @@ use crate::common::{Harness, TENANT, TEST_HASHING};
 use axum::http::header::{ACCEPT, CONTENT_TYPE};
 use axum::http::{Method, StatusCode};
 use kc_admin_api::transfer::DocumentFormat;
-use kc_crypto::verify_password;
+use kc_crypto::HashVerifiers;
 use kc_model::vocabulary::management;
 use kc_model::{CredentialData, CredentialKind};
 use serde_json::{Value, json};
@@ -205,7 +205,7 @@ async fn realm_documents_are_imported_in_one_go() {
     let CredentialData::Password(hash) = &credentials[0].data else {
         panic!("expected a password");
     };
-    assert!(verify_password(hash, "jane's password"));
+    assert!(HashVerifiers::built_in().verify(hash, "jane's password"));
     let joe = id_of(&harness, &admin, "/users", "joe").await;
     let credentials = tx
         .credentials()
@@ -215,7 +215,7 @@ async fn realm_documents_are_imported_in_one_go() {
     let CredentialData::Password(hash) = &credentials[0].data else {
         panic!("expected a password");
     };
-    assert!(verify_password(hash, "joe's plain password"));
+    assert!(HashVerifiers::built_in().verify(hash, "joe's plain password"));
 }
 
 #[tokio::test]

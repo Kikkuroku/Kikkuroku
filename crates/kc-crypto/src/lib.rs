@@ -18,6 +18,8 @@ mod vocabulary;
 pub mod webauthn;
 pub mod x509;
 
+/// A stored hash in the PHC string format, as [`HashVerifier`]s receive it.
+pub use argon2::PasswordHash;
 pub use decryption::{DecryptionKey, OaepHash};
 pub use encoding::{
     base32, base64, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem,
@@ -29,7 +31,7 @@ pub use key::{SigningKey, generate_key};
 pub use keycloak::KeycloakPassword;
 pub use keyring::KeyRing;
 pub use mac::hmac_sha256;
-pub use password::{PasswordHashing, verifiable_password_hash, verify_password};
+pub use password::PasswordHashing;
 pub use random::{random_bytes, random_token};
 pub use recovery::{generate_recovery_codes, hash_recovery_code, verify_recovery_code};
 pub use secret::{

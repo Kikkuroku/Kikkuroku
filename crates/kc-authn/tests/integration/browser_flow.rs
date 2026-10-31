@@ -1,17 +1,21 @@
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
 use crate::common::{Fixture, PASSWORD, credentials, login_message, otp_code};
 use chrono::{TimeDelta, Utc};
 use kc_authn::vocabulary::field;
 use kc_authn::{FlowResult, Form, Message, Page};
-use kc_crypto::{PasswordHashing, verify_password};
+use kc_crypto::{HashVerifier, HashVerifiers, PasswordHash, PasswordHashing};
 use kc_model::realm::{BruteForcePolicy, BruteForceProtection, Lockout};
 use kc_model::vocabulary::required_action;
 use kc_model::{
-    AuthenticationFlow, Credential, CredentialData, Prompt, Realm, SessionKind, UserSession,
-    UserSessionId,
+    AuthenticationFlow, Credential, CredentialData, Prompt, Realm, SecretHash, SessionKind,
+    UserSession, UserSessionId,
 };
 use kc_storage::Store;
+
+/// [`PASSWORD`] as the output of a `plain` hash.
+const PLAIN_PASSWORD: &str = "Y29ycmVjdCBob3JzZSBiYXR0ZXJ5IHN0YXBsZQ";
 
 #[tokio::test]
 async fn password_users_log_in_after_a_retry() {
@@ -72,7 +76,7 @@ async fn outdated_password_hashes_are_replaced_after_a_login() {
         unreachable!("found by its kind")
     };
     assert!(!PasswordHashing::default().needs_rehash(hash));
-    assert!(verify_password(hash, PASSWORD));
+    assert!(HashVerifiers::built_in().verify(hash, PASSWORD));
     assert_eq!(rehashed.version, outdated.version + 1);
 
     let again = f.run(f.session(&[]), None, None).await;
@@ -86,6 +90,78 @@ async fn outdated_password_hashes_are_replaced_after_a_login() {
             .unwrap(),
     );
     assert_eq!(current.version, rehashed.version);
+}
+
+/// Hashes whose output is the password itself, as a stand-in for another system's algorithm.
+struct Plain;
+
+impl HashVerifier for Plain {
+    fn handles(&self, algorithm: &str) -> bool {
+        algorithm == "plain"
+    }
+
+    fn accepts(&self, hash: &PasswordHash) -> bool {
+        hash.hash.is_some()
+    }
+
+    fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
+        hash.hash
+            .is_some_and(|output| output.as_bytes() == password.as_bytes())
+    }
+}
+
+#[tokio::test]
+async fn further_verifiers_check_imported_hashes_until_logins_replace_them() {
+    let f = Fixture::new(|realm| realm).await;
+    let user = f.user(false).await;
+    let realm = f.realm.context();
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let stored = tx
+        .credentials()
+        .list_for_user(realm, user.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|credential| matches!(credential.data, CredentialData::Password(_)))
+        .unwrap();
+    let imported = SecretHash::from_phc(format!("$plain$c29tZXNhbHQ${PLAIN_PASSWORD}")).unwrap();
+    tx.credentials()
+        .update(Credential {
+            data: CredentialData::Password(imported),
+            ..stored
+        })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let first = f.run(f.session(&[]), None, None).await;
+    let refused = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    assert_eq!(login_message(&refused), Some(Message::InvalidCredentials));
+
+    let f = Fixture {
+        verifiers: HashVerifiers::built_in().with(Arc::new(Plain)),
+        ..f
+    };
+    let first = f.run(f.session(&[]), None, None).await;
+    let done = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    assert_eq!(done.result, FlowResult::Authenticated(user.clone()));
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    let rehashed = tx
+        .credentials()
+        .list_for_user(realm, user.id)
+        .await
+        .unwrap()
+        .into_iter()
+        .find_map(|credential| match credential.data {
+            CredentialData::Password(hash) => Some(hash),
+            _ => None,
+        })
+        .unwrap();
+    assert!(!PasswordHashing::default().needs_rehash(&rehashed));
 }
 
 #[tokio::test]

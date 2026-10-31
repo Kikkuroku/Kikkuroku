@@ -16,7 +16,7 @@ use kc_authn::{
 use kc_broker::{Broker, broker_session, first_login, post_login};
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Dispatch, EventPublisher, requested_scopes};
-use kc_crypto::{hash_secret, random_token, verify_secret};
+use kc_crypto::{HashVerifiers, hash_secret, random_token, verify_secret};
 use kc_federation::Federations;
 use kc_model::realm::RememberMe;
 use kc_model::vocabulary::attribute;
@@ -361,6 +361,7 @@ pub struct LoginService {
     pub(crate) broker: Broker,
     validators: ValidatorRegistry,
     federations: Federations,
+    verifiers: HashVerifiers,
     client_keys: ClientKeys,
 }
 
@@ -413,6 +414,7 @@ impl LoginService {
             broker: Broker::default(),
             validators: ValidatorRegistry::new(),
             federations: Federations::default(),
+            verifiers: HashVerifiers::built_in(),
             client_keys: ClientKeys::default(),
         }
     }
@@ -459,6 +461,18 @@ impl LoginService {
             federations,
             ..self
         }
+    }
+
+    /// Checks stored passwords with `verifiers`, e.g. besides the built-in ones some for hashes
+    /// imported from another system.
+    #[must_use]
+    pub fn with_password_verifiers(self, verifiers: HashVerifiers) -> Self {
+        Self { verifiers, ..self }
+    }
+
+    /// What stored passwords are checked with.
+    pub fn password_verifiers(&self) -> &HashVerifiers {
+        &self.verifiers
     }
 
     #[must_use]
@@ -1120,6 +1134,7 @@ impl LoginService {
             scopes: &scopes,
             validators: &self.validators,
             federation: &self.federations,
+            verifiers: &self.verifiers,
         };
         let Identified {
             session,

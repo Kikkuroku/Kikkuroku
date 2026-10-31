@@ -1,7 +1,9 @@
+use std::sync::Arc;
+
 use crate::common::{Harness, REALM, TENANT, TEST_HASHING, admin_path};
 use axum::http::StatusCode;
 use chrono::Utc;
-use kc_crypto::verify_password;
+use kc_crypto::{HashVerifier, HashVerifiers, PasswordHash};
 use kc_model::vocabulary::management;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{AdminOperation, AdminResource, CredentialData, CredentialKind, User, UserId};
@@ -331,7 +333,7 @@ async fn passwords_follow_the_realm_policy_and_may_be_temporary() {
     let CredentialData::Password(hash) = &credentials[0].data else {
         panic!("expected a password");
     };
-    assert!(verify_password(hash, "another horse battery"));
+    assert!(HashVerifiers::built_in().verify(hash, "another horse battery"));
     let listed = harness
         .get(&admin_path(&format!("/users/{user}/credentials")), &admin)
         .await;
@@ -409,7 +411,7 @@ async fn password_hashes_are_imported_when_a_verifier_takes_them() {
     let CredentialData::Password(stored) = &credentials[0].data else {
         panic!("expected a password");
     };
-    assert!(verify_password(stored, "imported horse battery"));
+    assert!(HashVerifiers::built_in().verify(stored, "imported horse battery"));
     let events = tx
         .events()
         .admin_events(realm.context(), &AdminEventQuery::default(), Page::first(1))
@@ -420,6 +422,47 @@ async fn password_hashes_are_imported_when_a_verifier_takes_them() {
         format!("users/{user}/password-hash")
     );
     assert_eq!(events[0].representation, None);
+}
+
+/// Hashes whose output is the password itself, as a stand-in for another system's algorithm.
+struct Plain;
+
+impl HashVerifier for Plain {
+    fn handles(&self, algorithm: &str) -> bool {
+        algorithm == "plain"
+    }
+
+    fn accepts(&self, hash: &PasswordHash) -> bool {
+        hash.hash.is_some()
+    }
+
+    fn verify(&self, hash: &PasswordHash, password: &str) -> bool {
+        hash.hash
+            .is_some_and(|output| output.as_bytes() == password.as_bytes())
+    }
+}
+
+#[tokio::test]
+async fn hashes_of_further_verifiers_are_imported_once_configured() {
+    let plain = json!({"hash": "$plain$c29tZXNhbHQ$Y29ycmVjdCBob3JzZQ"});
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let user = create(&harness, &admin, json!({"username": "jane"})).await;
+    let path = admin_path(&format!("/users/{user}/password-hash"));
+    assert_eq!(
+        harness.put(&path, &admin, plain.clone()).await.status,
+        StatusCode::BAD_REQUEST
+    );
+
+    let harness = Harness::configured(|state| {
+        state.with_password_verifiers(HashVerifiers::built_in().with(Arc::new(Plain)))
+    })
+    .await;
+    let admin = harness.admin().await;
+    let user = create(&harness, &admin, json!({"username": "jane"})).await;
+    let path = admin_path(&format!("/users/{user}/password-hash"));
+    let imported = harness.put(&path, &admin, plain).await;
+    assert_eq!(imported.status, StatusCode::NO_CONTENT, "{}", imported.body);
 }
 
 #[tokio::test]

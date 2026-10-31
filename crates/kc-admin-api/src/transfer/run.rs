@@ -4,7 +4,7 @@
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
-use kc_crypto::PasswordHashing;
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::validation::Refused;
 use kc_model::{FieldPath, Invalid, Realm, RealmId, TenantContext, Timestamp};
 use kc_storage::TenantTransaction;
@@ -42,6 +42,8 @@ pub struct Imported {
 pub struct ImportRun<'a> {
     pub run: Run,
     pub hashing: PasswordHashing,
+    /// What imported password hashes and previous passwords are checked with.
+    pub verifiers: &'a HashVerifiers,
     /// What identity providers configured from presets become.
     pub presets: &'a Presets,
     /// Validate the users' profiles, custom validators included.
@@ -64,6 +66,7 @@ pub async fn import_into(
         policy,
         run.presets,
         run.validators,
+        run.verifiers,
         run.now,
     )?;
     performed(tx, planned, run).await
@@ -122,6 +125,7 @@ async fn performed(
             tx,
             realm: &planned.realm,
             hashing: run.hashing,
+            verifiers: run.verifiers,
             now: run.now,
         };
         apply(&target, planned.steps).await?;

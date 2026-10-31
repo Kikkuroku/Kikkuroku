@@ -7,7 +7,7 @@ use std::sync::Arc;
 use kc_authn::{Registry, builtin};
 use kc_broker::Presets;
 use kc_core::{Administration, EventPublisher};
-use kc_crypto::PasswordHashing;
+use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
 use kc_oidc::KeySource;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
@@ -59,6 +59,7 @@ pub struct AdminState {
     authorizer: Arc<dyn AdminAuthorizer>,
     events: EventPublisher,
     hashing: PasswordHashing,
+    verifiers: HashVerifiers,
     backchannel: Arc<dyn BackchannelNotifier>,
     authenticators: Arc<Registry>,
     presets: Arc<Presets>,
@@ -79,6 +80,7 @@ impl AdminState {
             authorizer: Arc::new(PermissionAuthorizer),
             events: EventPublisher::default(),
             hashing: PasswordHashing::default(),
+            verifiers: HashVerifiers::built_in(),
             backchannel: Arc::new(NoBackchannel),
             authenticators: Arc::new(builtin::built_in()),
             presets: Arc::new(Presets::built_in()),
@@ -194,6 +196,17 @@ impl AdminState {
 
     pub(crate) const fn hashing(&self) -> PasswordHashing {
         self.hashing
+    }
+
+    /// Checks imported password hashes and previous passwords with `verifiers`, e.g. besides
+    /// the built-in ones some for hashes imported from another system.
+    #[must_use]
+    pub fn with_password_verifiers(self, verifiers: HashVerifiers) -> Self {
+        Self { verifiers, ..self }
+    }
+
+    pub(crate) fn verifiers(&self) -> &HashVerifiers {
+        &self.verifiers
     }
 
     pub(crate) fn authenticators(&self) -> &Registry {
