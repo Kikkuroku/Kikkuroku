@@ -71,6 +71,7 @@ pub const SSO: &str = "sso";
 pub const REMEMBER_ME: &str = "rememberMe";
 pub const OFFLINE: &str = "offline";
 pub const CLIENT: &str = "client";
+pub const USER: &str = "user";
 pub const CLIENT_OFFLINE: &str = "clientOffline";
 pub const ACCESS_TOKEN_LIFESPAN: &str = "accessTokenLifespanSeconds";
 pub const AUTHORIZATION_CODE_LIFESPAN: &str = "authorizationCodeLifespanSeconds";

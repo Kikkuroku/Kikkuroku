@@ -60,6 +60,12 @@ pub const ADMIN_EVENTS: &str = "admin-events";
 pub const VALIDATE: &str = "validate";
 pub const POLICIES: &str = "policies";
 pub const PERMISSIONS: &str = "permissions";
+/// Below a client: its authorization as resource server.
+pub const AUTHORIZATION: &str = "authorization";
+pub const RESOURCES: &str = "resources";
+pub const SCOPES: &str = "scopes";
+/// Below a client's authorization: what its permissions decide for a user.
+pub const EVALUATIONS: &str = "evaluations";
 pub const LOCALIZATION: &str = "localization";
 pub const SERVER_INFO: &str = "server-info";
 pub const IDENTITY_PROVIDERS: &str = "identity-providers";

@@ -21,6 +21,7 @@ mod passwords;
 mod protocol_mappers;
 mod realm;
 mod realms;
+mod resource_server;
 mod roles;
 mod scope_mappings;
 mod sessions;
@@ -84,6 +85,7 @@ fn api() -> Api {
         .merge(user_federation::routes())
         .merge(authentication::routes())
         .merge(authz::routes())
+        .merge(resource_server::routes())
         .merge(organizations::routes())
         .merge(invitations::routes())
         .merge(groups::routes::<Organization>())

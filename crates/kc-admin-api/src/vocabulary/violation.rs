@@ -48,6 +48,7 @@ pub mod key {
     pub const NOT_AN_ENTITY_TAG: &str = "error-not-an-entity-tag";
     pub const POLICY_CYCLE: &str = "error-policy-cycle";
     pub const POLICY_IN_USE: &str = "error-policy-in-use";
+    pub const NOT_OPENID_CONNECT: &str = "error-not-openid-connect";
     pub const ADMIN_ROLE_NOT_HELD: &str = "error-admin-role-not-held";
     pub const SUPERIOR: &str = "error-superior";
     pub const ROLE_NOT_SUPERVISED: &str = "error-role-not-supervised";
@@ -115,7 +116,8 @@ pub mod template {
     pub const OUTDATED: &str = "the resource changed since it was read; read it again";
     pub const NOT_AN_ENTITY_TAG: &str = "expected * or quoted entity tags";
     pub const POLICY_CYCLE: &str = "an aggregate cannot contain itself";
-    pub const POLICY_IN_USE: &str = "an aggregate or an admin permission names the policy";
+    pub const POLICY_IN_USE: &str = "an aggregate or a permission names the policy";
+    pub const NOT_OPENID_CONNECT: &str = "only OpenID Connect clients act as resource servers";
     pub const ADMIN_ROLE_NOT_HELD: &str =
         "only realm admins and admins holding them may hand out admin roles";
     pub const SUPERIOR: &str = "the user holds admin roles the actor does not hold";

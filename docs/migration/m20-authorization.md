@@ -88,6 +88,21 @@ Resource servers manage their resources at `/realms/{realm}/authz/protection/res
 | `GET` lists ids; `name`, `uri`, `owner`, `type`, `scope`, `matchingUri`, `exactName`, `deep`, `first`, `max` | `name` (exact), `uri` (one of the resource's), `type`, `scope`, `deep` (whole resources), `first`, `max`; by name |
 | Permission tickets, policies of user-owned resources (`/permission`, `/uma-policy`) | Not ported |
 
+## Admin API
+
+Below `/admin/v1/realms/{realm}/clients/{client}/authorization`; whoever views or manages the
+client views or manages its authorization (Keycloak has the separate `view-authorization` and
+`manage-authorization` roles).
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `authorizationServicesEnabled` on the client; `GET/PUT .../authz/resource-server` | `GET/PUT/DELETE` the path itself: `{"enforcement", "strategy", "registration"}`. `PUT` makes an OpenID Connect client a resource server (409 `error-not-openid-connect` for SAML clients), `DELETE` stops it and keeps its data; a client acting as none answers 404 below the path |
+| `.../authz/resource-server/scope`, `/resource` | `/scopes`, `/resources`: list by name, create, `GET/PUT/DELETE /{id}` with `ETag`/`If-Match`; resources name their scopes by id |
+| `.../authz/resource-server/policy/{type}` | `/policies`: the realm policies' representation and rules, owned by the server; aggregates and permissions only name the server's policies (400 otherwise), a policy still named is not deleted (409 `error-policy-in-use`) |
+| `.../authz/resource-server/permission/{resource,scope}` | `/permissions`: `{"name", "description", "protects", "policies", "strategy"}`; `protects` is `{"resources": "all" \| {"only": [ids]} \| {"of_type": "<type>"}}` or `{"scopes": {"scopes": [ids], "resources": <selection>}}`; policies must not be empty |
+| `POST .../authz/resource-server/policy/evaluate` | `POST /evaluations` with `{"user", "client", "scopes", "claims", "permissions": [{"resource", "scopes"}]}`: what the permissions decide as for a token of the user issued to `client` (the resource server by default) with those client scopes and claims, per resource and scope, with the reason down to each policy's decision. Writes nothing |
+| Admin events `AUTHORIZATION_RESOURCE_SERVER`, `AUTHORIZATION_RESOURCE`, `AUTHORIZATION_SCOPE`, `AUTHORIZATION_POLICY` | `authorization_resource_server`, `authorization_resource`, `authorization_scope`, `authorization_policy`, `authorization_permission` |
+
 ## Storage
 
 The contract is in `kc-storage` (`ResourceScopeRepository`, `ResourceRepository`,

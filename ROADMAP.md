@@ -811,7 +811,7 @@ Needs: M8.
 - [x] Resource registration endpoint for resource servers (service accounts, no user-owned
       resources) *(`/authz/protection/resource_set`; missing scopes are created)*
 - [ ] Admin API: resources, scopes, policies, permissions, evaluation as a given user;
-      export/import
+      export/import *(admin API done; export/import to come)*
 - [ ] Tests and `docs/migration/m20-authorization.md`
 
 ### M21 — Performance & high availability
