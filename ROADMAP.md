@@ -838,6 +838,12 @@ Needs: M10; ideally M7–M13 in place.
       goose scenarios with UMA decisions too, tenants seeded through the import, p95 and
       failure thresholds, results as JSON and CSV)*
 - [ ] Nightly load test runs against the thresholds (with CI)
+- [x] Comparison with Keycloak under the same load *(`load/keycloak.sh`, `KC_LOAD_SERVER=keycloak`;
+      m21-ha.md: Keycloak answers more requests per second with a fraction of the statements,
+      keycloak-rs spends less CPU of its own)*
+- [ ] Users with their role and group mappings cached and invalidated through the bus; revoked
+      tokens in memory; tenant transactions opened only on a cache miss; a default pool sized for
+      the expected concurrency (from the Keycloak comparison)
 - [x] Profiling of hot paths (token endpoint, login POST); Argon2 concurrency limit in front of
       the blocking pool *(the limit is done: `kc_core::password_work`, `password_hashing.concurrency`,
       `kc_password_hashes`; profiled with the load tests, see m21-ha.md: no lookups of empty id

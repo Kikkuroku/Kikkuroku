@@ -1,15 +1,15 @@
-//! Writes the tenant documents of `KC_LOAD_TENANTS` tenants with `KC_LOAD_USERS` users each
-//! into the directory given as argument, one file per tenant, for `kc-server import --file`.
+//! Writes what `KC_LOAD_TENANTS` tenants with `KC_LOAD_USERS` users each are seeded with into the
+//! directory given as argument, one file per tenant: tenant documents for `kc-server import
+//! --file`, or with `KC_LOAD_SERVER=keycloak` realm representations for `--import-realm`.
 
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use kc_load::documents::tenant_document;
 use kc_load::mix::{Mix, tenant};
+use kc_load::server::{self, Server};
 
 const USAGE: &str = "usage: kc-load-seed <directory>";
-const EXTENSION: &str = "json";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -18,7 +18,14 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let mix = Mix::from_env();
-    match write(&directory, mix).await {
+    let server = match server::from_env() {
+        Ok(server) => server,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match write(&directory, server, mix).await {
         Ok(()) => {
             println!(
                 "{} tenants with {} users each in {}",
@@ -35,11 +42,11 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn write(directory: &std::path::Path, mix: Mix) -> std::io::Result<()> {
+async fn write(directory: &std::path::Path, server: &dyn Server, mix: Mix) -> std::io::Result<()> {
     tokio::fs::create_dir_all(directory).await?;
     for index in 0..mix.tenants {
-        let document = serde_json::to_vec_pretty(&tenant_document(mix, index))?;
-        let path = directory.join(tenant(index)).with_extension(EXTENSION);
+        let document = serde_json::to_vec_pretty(&server.seed(mix, index))?;
+        let path = directory.join(server.seed_file(&tenant(index)));
         tokio::fs::write(path, document).await?;
     }
     Ok(())
