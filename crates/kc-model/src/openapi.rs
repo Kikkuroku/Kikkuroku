@@ -47,6 +47,6 @@ schema_as! {
     LdapAttribute => { "type": "string", "description": "an attribute descriptor or numeric OID" };
     NamePattern => {
         "type": "string",
-        "description": "a regular expression (the regex crate's syntax) matched against whole names"
+        "description": "a regular expression (the regex crate's syntax) matched against whole values"
     };
 }

@@ -108,7 +108,8 @@ pub enum NameRule {
     },
 }
 
-/// A regular expression (the `regex` crate's syntax) for whole group names.
+/// A regular expression (the `regex` crate's syntax) matching whole values, such as group names
+/// or claim values.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct NamePattern {

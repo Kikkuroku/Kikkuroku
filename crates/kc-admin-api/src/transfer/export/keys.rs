@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::authz::{
-    AdminPermission, Grant, GroupTargets, Policy, PolicyRule, RoleRequirement, Targets,
+    AdminPermission, Grant, GroupTargets, Policy, PolicyRule, RoleRequirement, ScopeRequirement,
+    Targets,
 };
 use kc_model::{
     Alias, AuthenticationFlowId, Client, ClientAuthentication, ClientId, ClientIdentifier,
@@ -259,6 +260,24 @@ impl Keys {
                     .filter_map(|(id, reach)| Some((self.groups.get(id)?.clone(), *reach)))
                     .collect(),
             ),
+            PolicyRule::ClientScopes(scopes) => {
+                let of = |wanted: ScopeRequirement| {
+                    let ids = scopes
+                        .iter()
+                        .filter(|(_, requirement)| **requirement == wanted)
+                        .map(|(id, _)| *id)
+                        .collect();
+                    keyed(&self.scopes, &ids)
+                };
+                RuleDocument::ClientScopes {
+                    required: of(ScopeRequirement::Required),
+                    optional: of(ScopeRequirement::Optional),
+                }
+            }
+            PolicyRule::Organizations(organizations) => {
+                RuleDocument::Organizations(keyed(&self.organizations, organizations))
+            }
+            PolicyRule::Claim(claim) => RuleDocument::Claim(claim.clone()),
             PolicyRule::Time(window) => RuleDocument::Time(*window),
             PolicyRule::Aggregate { policies, strategy } => RuleDocument::Aggregate {
                 policies: keyed(&self.policies, policies),

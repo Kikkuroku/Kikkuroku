@@ -1,10 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{TimeZone, Utc};
-use kc_model::authz::{GroupReach, Interval, Logic, PolicyRule, RoleRequirement, TimeWindow};
+use kc_model::authz::{
+    ClaimMatch, GroupReach, Interval, Logic, PolicyRule, RoleRequirement, ScopeRequirement,
+    TimeWindow,
+};
 use kc_model::{
-    ClientId, GroupId, PolicyId, PolicyName, RealmContext, RealmId, RoleId, TenantContext,
-    TenantId, Timestamp, UserId,
+    ClientId, ClientScopeId, GroupId, NamePattern, OrganizationId, PolicyId, PolicyName,
+    RealmContext, RealmId, RoleId, TenantContext, TenantId, Timestamp, UserId,
 };
 
 use super::*;
@@ -210,4 +213,79 @@ fn aggregates_of_unknown_policies_or_of_themselves_do_not_compile() {
     assert_eq!(error.kind(), CompileErrorKind::Cycle);
     let error = Policies::compile(&[pointing(first, first)]).unwrap_err();
     assert_eq!(error.kind(), CompileErrorKind::Cycle);
+}
+
+#[test]
+fn required_client_scopes_must_all_be_granted_and_one_scope_at_least() {
+    let (orders, invoices, other) = (
+        ClientScopeId::generate(),
+        ClientScopeId::generate(),
+        ClientScopeId::generate(),
+    );
+    let rule = |scopes: &[(ClientScopeId, ScopeRequirement)]| {
+        PolicyRule::ClientScopes(scopes.iter().copied().collect())
+    };
+    let granted = Identity::new(noon()).with_scopes([orders, invoices]);
+    assert!(permits(
+        rule(&[
+            (orders, ScopeRequirement::Required),
+            (other, ScopeRequirement::Optional)
+        ]),
+        &granted
+    ));
+    assert!(!permits(
+        rule(&[
+            (orders, ScopeRequirement::Required),
+            (other, ScopeRequirement::Required)
+        ]),
+        &granted
+    ));
+    assert!(!permits(
+        rule(&[(other, ScopeRequirement::Optional)]),
+        &granted
+    ));
+}
+
+#[test]
+fn organization_members_are_permitted() {
+    let (acme, globex) = (OrganizationId::generate(), OrganizationId::generate());
+    let member = Identity::new(noon()).with_organizations([acme]);
+    assert!(permits(
+        PolicyRule::Organizations(BTreeSet::from([acme, globex])),
+        &member
+    ));
+    assert!(!permits(
+        PolicyRule::Organizations(BTreeSet::from([globex])),
+        &member
+    ));
+}
+
+#[test]
+fn claims_match_the_whole_pattern() {
+    let claims = serde_json::json!({
+        "department": "sales-emea",
+        "level": 3,
+        "verified": true,
+        "groups": ["staff", ["nested"]],
+        "address": {"country": "PL"},
+    });
+    let asking = Identity::new(noon()).with_claims(claims.as_object().cloned().unwrap());
+    let rule = |claim: &str, pattern: &str| {
+        PolicyRule::Claim(ClaimMatch {
+            claim: claim.parse().unwrap(),
+            pattern: NamePattern::parse(pattern).unwrap(),
+        })
+    };
+    assert!(permits(rule("department", "sales-.*"), &asking));
+    assert!(
+        !permits(rule("department", "sales"), &asking),
+        "whole value"
+    );
+    assert!(permits(rule("level", "[3-5]"), &asking));
+    assert!(permits(rule("verified", "true"), &asking));
+    assert!(permits(rule("groups", "staff"), &asking));
+    assert!(!permits(rule("groups", "nested"), &asking));
+    assert!(permits(rule("address.country", "PL"), &asking));
+    assert!(!permits(rule("address", ".*"), &asking));
+    assert!(!permits(rule("missing", ".*"), &asking));
 }

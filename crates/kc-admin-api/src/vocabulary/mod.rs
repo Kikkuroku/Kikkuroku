@@ -130,6 +130,8 @@ pub mod authz {
     pub const ROLES: &str = "roles";
     pub const GROUPS: &str = "groups";
     pub const ORGANIZATIONS: &str = "organizations";
+    pub const CLIENT_SCOPES: &str = "client_scopes";
+    pub const CLAIM: &str = "claim";
     pub const TIME: &str = "time";
     pub const AGGREGATE: &str = "aggregate";
     pub const YEARS: &str = "years";

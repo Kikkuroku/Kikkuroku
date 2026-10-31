@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use kc_authz::{CompileErrorKind, Policies};
 use kc_model::authz::{
-    AdminPermission, Grant, GroupTargets, Policy, PolicyRule, RoleRequirement, Targets,
+    AdminPermission, Grant, GroupTargets, Policy, PolicyRule, RoleRequirement, ScopeRequirement,
+    Targets,
 };
 use kc_model::validation::{FieldPath, Refused, Validated, all, both, within};
 
@@ -107,6 +108,24 @@ impl Context<'_> {
                     .map(|(path, reach)| names.group_at(path, &at).map(|group| (group, *reach))))
                 .map(|groups| PolicyRule::Groups(groups.into_iter().collect()))
             }
+            RuleDocument::ClientScopes { required, optional } => {
+                let at = field.at(rule_member::CLIENT_SCOPES);
+                let required = names.scopes(required, &at.at(member::REQUIRED));
+                let optional = names.scopes(optional, &at.at(member::OPTIONAL));
+                both(required, optional).map(|(required, optional)| {
+                    let optional = optional
+                        .into_iter()
+                        .map(|scope| (scope, ScopeRequirement::Optional));
+                    let required = required
+                        .into_iter()
+                        .map(|scope| (scope, ScopeRequirement::Required));
+                    PolicyRule::ClientScopes(optional.chain(required).collect())
+                })
+            }
+            RuleDocument::Organizations(aliases) => names
+                .organizations(aliases, &field.at(rule_member::ORGANIZATIONS))
+                .map(PolicyRule::Organizations),
+            RuleDocument::Claim(claim) => Ok(PolicyRule::Claim(claim.clone())),
             RuleDocument::Time(window) => Ok(PolicyRule::Time(*window)),
             RuleDocument::Aggregate { policies, strategy } => names
                 .policies(

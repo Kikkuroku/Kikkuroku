@@ -22,7 +22,7 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Which users a listing shows its admin.
 pub(crate) enum Visibility {
     Everyone,
-    Permitted(Permitted),
+    Permitted(Box<Permitted>),
 }
 
 /// Users the admin's permissions let them view and whose roles they all supervise.
@@ -96,11 +96,11 @@ impl Visibility {
         }
         let identity = Identity::new(request.now);
         if request.actor.realm != realm {
-            return Ok(Self::Permitted(Permitted {
+            return Ok(Self::Permitted(Box::new(Permitted {
                 permissions: AdminPermissions::default(),
                 identity,
                 supervised: Supervised::default(),
-            }));
+            })));
         }
         let facts = StoredFacts(request.tx.as_ref());
         let (policies, permissions) = facts.admin_permissions(realm).await?;
@@ -117,11 +117,11 @@ impl Visibility {
             )
             .await?;
         let supervised = Supervised::of(&facts, &request.actor, realm).await?;
-        Ok(Self::Permitted(Permitted {
+        Ok(Self::Permitted(Box::new(Permitted {
             permissions,
             identity,
             supervised,
-        }))
+        })))
     }
 }
 

@@ -225,3 +225,66 @@ async fn realm_viewers_read_permissions_and_realm_managers_change_them() {
         .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn realm_policies_decide_on_stored_facts_only() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let policies = admin_path("/policies");
+    let enabled = harness
+        .put(
+            &admin_path(""),
+            &admin,
+            json!({"name": REALM, "organizationsEnabled": true}),
+        )
+        .await;
+    assert_eq!(enabled.status, StatusCode::OK, "{}", enabled.body);
+    let acme = created_id(
+        &harness,
+        &admin,
+        "/organizations",
+        json!({"name": "Acme", "alias": "acme"}),
+    )
+    .await;
+    let members = harness
+        .post(
+            &policies,
+            &admin,
+            policy("acme members", json!({"organizations": [acme]})),
+        )
+        .await;
+    assert_eq!(members.status, StatusCode::CREATED, "{}", members.body);
+    let unknown = harness
+        .post(
+            &policies,
+            &admin,
+            policy(
+                "nobody's members",
+                json!({"organizations": [kc_model::OrganizationId::generate()]}),
+            ),
+        )
+        .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST, "{}", unknown.body);
+
+    let scope = harness
+        .get(&admin_path("/client-scopes"), &admin)
+        .await
+        .body["items"][0]["id"]
+        .clone();
+    for (name, rule, field) in [
+        (
+            "scoped",
+            json!({"client_scopes": {scope.as_str().unwrap(): "required"}}),
+            "rule.client_scopes",
+        ),
+        (
+            "claimed",
+            json!({"claim": {"claim": "department", "pattern": "sales"}}),
+            "rule.claim",
+        ),
+    ] {
+        let refused = harness.post(&policies, &admin, policy(name, rule)).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
+        assert_eq!(refused.fields(), [field]);
+    }
+}

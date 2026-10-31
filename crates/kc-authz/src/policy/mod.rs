@@ -1,6 +1,9 @@
 mod aggregate;
+mod claim;
 mod client;
+mod client_scope;
 mod group;
+mod organization;
 mod role;
 mod time;
 mod user;
@@ -14,8 +17,11 @@ use kc_model::PolicyId;
 use kc_model::authz::{DecisionStrategy, Logic, PolicyRule};
 
 use self::aggregate::AggregateRule;
+use self::claim::ClaimRule;
 use self::client::ClientRule;
+use self::client_scope::ClientScopeRule;
 use self::group::GroupRule;
+use self::organization::OrganizationRule;
 use self::role::RoleRule;
 use self::time::TimeRule;
 use self::user::UserRule;
@@ -116,6 +122,14 @@ fn compile(
         PolicyRule::Roles(roles) => (Arc::new(RoleRule::new(roles.clone())), compiled),
         PolicyRule::Groups(groups) => (Arc::new(GroupRule::new(groups.clone())), compiled),
         PolicyRule::Time(window) => (Arc::new(TimeRule::new(*window)), compiled),
+        PolicyRule::ClientScopes(scopes) => {
+            (Arc::new(ClientScopeRule::new(scopes.clone())), compiled)
+        }
+        PolicyRule::Organizations(organizations) => (
+            Arc::new(OrganizationRule::new(organizations.clone())),
+            compiled,
+        ),
+        PolicyRule::Claim(claim) => (Arc::new(ClaimRule::new(claim.clone())), compiled),
     };
     let stated: Arc<dyn Policy> = Arc::new(Stated {
         rule,

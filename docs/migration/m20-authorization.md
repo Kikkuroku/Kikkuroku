@@ -17,6 +17,45 @@ permission tickets, sharing and requests) is not ported.
 | Permissions are policies of type `resource` (resources or a `resourceType`) or `scope` (scopes, optionally of one resource) | `ResourcePermission` is its own entity: `protects` is `Resources(selection)` (every scope of the selected resources) or `Scopes { scopes, resources: selection }`; a selection is `All`, `Only(ids)` or `OfType(type)`. Its `policies` combine by its `strategy`. Deleting a resource or scope it names leaves the permission, which then no longer applies to it |
 | Policies belong to a resource server; fine-grained admin permissions (FGAP v2) keep theirs in the `admin-permissions` client | A `Policy` has an `owner`: `Realm` (for admin permissions) or `ResourceServer(client)`. Names are unique per owner, aggregates and permissions only name policies of their owner, so a client's authorization cannot change the policies that decide admin permissions |
 
+## Policies
+
+Resource servers use the policy rules of admin permissions (users, clients, roles, groups, time,
+aggregates, positive or negative logic) and three more:
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| Client scope policy: client scopes, each `required` or not | `client_scopes`: every required client scope was granted to the request and at least one of the scopes |
+| Organization policy | `organizations`: the user is a member of one of the organizations |
+| Regex policy: `targetClaim`, `pattern`, `targetContextAttributes` | `claim`: the claim (a dotted path into nested objects) has a value the whole pattern matches; strings, numbers and booleans match as their text, an array when one of its elements matches. Context attributes are not matched |
+| JavaScript policies, deployed as JAR providers | Not ported |
+
+The client scope and claim rules decide on what the request carries: its token's scopes and
+claims. The realm's policies decide admin permissions on stored facts and refuse these two
+rules; the organization rule works for both, the organizations being read from storage. Realm
+documents carry the new rules by natural key: client scopes by name, organizations by alias.
+
+## Evaluation
+
+`kc_authz::protection::Protection` decides, without I/O, for an identity and the access it asks
+for:
+
+- **What is asked for:** a resource with every scope of it, some scopes of a resource, or some
+  scopes of every resource having one of them; nothing asked for means every resource.
+  Resources the server does not have, and resources asked for with none of their scopes, are
+  left out.
+- **What covers access:** for a resource with scopes, each scope is decided on its own: a
+  permission on the resource covers every scope of it, a permission on scopes covers the scopes
+  it names of the resources it selects. A resource without scopes is decided by the permissions
+  on it.
+- **How it is decided:** each covering permission combines its policies by its strategy (a
+  missing policy denies, a permission without policies denies); the server's strategy combines
+  the covering permissions. With none covering, `enforcing` denies and `permissive` grants;
+  `disabled` grants everything without deciding.
+- **What comes back:** per resource the decision of the resource or of each scope, with the
+  reason (not enforced, uncovered, or each permission's decision and each of its policies'),
+  and the granted resources with their granted scopes. Keycloak's permission tickets, pushed
+  claims and `claim_token` are not part of it.
+
 ## Storage
 
 The contract is in `kc-storage` (`ResourceScopeRepository`, `ResourceRepository`,
