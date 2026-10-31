@@ -270,3 +270,52 @@ operator's guide.
   database's `max_connections`. `LISTEN` and the session settings need session pooling: behind
   PgBouncer, use session mode or connect directly.
 - Signed images and a CycloneDX SBOM per release are M22.
+
+## Load tests
+
+Keycloak measures itself with a separate project (keycloak-benchmark: Gatling scenarios, a
+dataset provider installed into the server to create realms, clients and users, and Grafana
+dashboards). Here the load tests are the `load/` workspace, outside the server's workspace so
+goose and its dependencies stay out of the server's lock file:
+
+- **Seeding through the import:** `kc-load-seed` writes one realm document per tenant (realm
+  `main` with a confidential service that is also a resource server, a public app signing users
+  in through the headless API, an admin service whose service account may search users, and the
+  users) and `kc-server import --strategy skip` loads them, so a test database is reproducible
+  with the server's own tools and no plug-in.
+- **Tenant mixes:** `KC_LOAD_TENANTS` tenants with `KC_LOAD_USERS` users each; each load test
+  user plays one tenant and user, spread over all of them. Many small tenants and few large ones
+  are the same workload with a different spread.
+- **Scenarios** (goose weights in brackets): client credentials (3), introspection (3), UMA
+  decisions (2), refresh (2), browser-less login — headless start, credentials and the code
+  exchange with PKCE (1), and admin user search (1). Requests are named per step, so the report
+  separates the login's password check from its code exchange.
+- **Thresholds:** a run fails (exit code 1) when a request's p95 exceeds `KC_LOAD_P95_MS`
+  (default 250) or its failure ratio exceeds `KC_LOAD_ERROR_RATE` (default 0.01).
+- **Results:** `KC_LOAD_RESULTS` names a directory for `summary.json` and `requests.csv` (one
+  row per request, naming the tenant mix, so the rows of several runs concatenate into one
+  table); `--report-file` adds goose's HTML report. `load/run.sh` seeds, serves the release
+  build and runs the test in one go.
+
+### First measurements
+
+One workstation ran server, database and load generator, so absolute numbers are bound to the
+host; the shapes hold:
+
+- The two mixes (40 tenants × 25 users, 4 × 250) perform alike, per request and in total:
+  tenant layout does not change the cost of a request.
+- With 50 users every request kind answers in about the same time, so the closed loop is bound
+  by CPU, not by a slow step. Run alone, a token request costs 2–4 ms of CPU in the server and
+  3–4 ms in PostgreSQL, although every statement averages far below 0.1 ms: the database's
+  cost is the number of round trips.
+- A request runs 20–30 statements in three transactions. Two of them are system transactions
+  answered from the cache (`BEGIN`, `set_config`, `ROLLBACK`); tenant resolution opens one. The
+  cached role and group lookups query the database for the ids they did not find even when
+  they found all of them (an empty `IN` becomes `1 = 2`): 5 of a client credentials request's
+  20 statements are such lookups.
+- A login's password check (Argon2id) is most of its CPU: a request of the login scenario
+  (start, credentials, code exchange) costs about 15 ms of the server's CPU on average, a token
+  request 2–4 ms.
+- No index is missing: the statements filter by primary keys or index prefixes. The only
+  sequential scans read tables of under a hundred rows (role mappings, realms, authentication
+  sessions), where PostgreSQL prefers them to the index.
