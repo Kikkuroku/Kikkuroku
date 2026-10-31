@@ -2,10 +2,11 @@ use std::collections::BTreeSet;
 
 use kc_crypto::{hash_secret, verify_secret};
 use kc_model::{
-    ClientAuthentication, MIN_PROVIDED_SECRET_CHARS, RealmId, ResourceIndicator, ScopeBinding,
-    TenantContext, TenantId,
+    ClientAuthentication, ContentEncryptionAlgorithm, JwksSource, MIN_PROVIDED_SECRET_CHARS,
+    RealmId, ResourceIndicator, ScopeBinding, TenantContext, TenantId,
 };
 use serde_json::{Value, json};
+use url::Url;
 
 use super::*;
 
@@ -162,4 +163,43 @@ fn unset_scopes_are_kept() {
         applied.client_scopes,
         BTreeMap::from([(scope, ScopeBinding::Optional)])
     );
+}
+
+#[test]
+fn encryption_for_the_client_round_trips_and_takes_one_key_source() {
+    const KEYS: &str = "https://app.example.com/jwks";
+    let with_encryption = |encryption: Value| {
+        json!({
+            "clientId": "web",
+            "oidc": {"redirectUris": ["https://app.example.com/cb"], "encryption": encryption},
+        })
+    };
+    let applied = representation(with_encryption(json!({
+        "jwksUri": KEYS,
+        "idToken": {"keyManagement": "RSA-OAEP-256"},
+        "userinfo": {"keyManagement": "RSA-OAEP", "content": "A256GCM"},
+    })))
+    .apply(base(), Some(&hash_secret("x")))
+    .unwrap();
+    let encryption = &applied.oidc().unwrap().encryption;
+    assert_eq!(
+        encryption.keys,
+        Some(JwksSource::Url(Url::parse(KEYS).unwrap()))
+    );
+    assert_eq!(
+        encryption.id_token.map(|algorithms| algorithms.content),
+        Some(ContentEncryptionAlgorithm::A128CbcHs256),
+        "OpenID Connect's default content encryption"
+    );
+    let shown = serde_json::to_value(ClientRepresentation::from(&applied)).unwrap();
+    assert_eq!(
+        shown["oidc"]["encryption"]["userinfo"]["content"],
+        "A256GCM"
+    );
+
+    let both = representation(with_encryption(
+        json!({"jwksUri": KEYS, "jwks": {"keys": []}}),
+    ))
+    .apply(base(), Some(&hash_secret("x")));
+    assert!(both.is_err(), "jwksUri and jwks together");
 }

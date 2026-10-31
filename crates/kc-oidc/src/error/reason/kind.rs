@@ -1,0 +1,147 @@
+use super::Reason;
+use crate::error::OAuthErrorKind;
+
+impl Reason {
+    #[expect(clippy::too_many_lines, reason = "one arm per reason")]
+    pub const fn kind(&self) -> OAuthErrorKind {
+        match self {
+            Self::RepeatedParameter(_)
+            | Self::MissingParameter(_)
+            | Self::UnsupportedAuthorizationScheme
+            | Self::MultipleClientAuthentications
+            | Self::ClientIdMismatch
+            | Self::UnsupportedAssertionType
+            | Self::MalformedForm
+            | Self::UnregisteredRedirectUri
+            | Self::NotOpenIdConnect
+            | Self::UnsupportedResponseMode
+            | Self::MissingCodeChallenge
+            | Self::UnsupportedChallengeMethod
+            | Self::InvalidPrompt
+            | Self::InvalidMaxAge
+            | Self::InvalidClaims
+            | Self::RequestUriInPushedRequest
+            | Self::PushedRequestRequired
+            | Self::UnsupportedTokenType
+            | Self::InvalidSubjectToken
+            | Self::DelegatedSubjectToken
+            | Self::InvalidActorToken
+            | Self::ActorNotAllowed
+            | Self::DelegationWithImpersonation
+            | Self::ForeignBoundSubjectToken
+            | Self::PolicyViolation(_)
+            | Self::RequestObjectRequired
+            | Self::RefreshNeedsOnlineSession
+            | Self::OfflineAccessExchange
+            | Self::InvalidIdTokenHint
+            | Self::InvalidAction
+            | Self::InvalidLogoutToken
+            | Self::LogoutClientMismatch
+            | Self::PostLogoutRedirectWithoutClient
+            | Self::PostLogoutRedirectUriMismatch
+            | Self::UserCodeUnsupported
+            | Self::UnsupportedUserHint
+            | Self::BackchannelWithoutOpenId
+            | Self::InvalidRequestedExpiry
+            | Self::NotificationTokenRequired
+            | Self::NotificationTokenInPollMode
+            | Self::NotificationEndpointMissing
+            | Self::InvalidNotificationToken
+            | Self::InvalidChannelResponse => OAuthErrorKind::InvalidRequest,
+            Self::InvalidBindingMessage => OAuthErrorKind::InvalidBindingMessage,
+            Self::UnknownUser => OAuthErrorKind::UnknownUserId,
+            Self::InvalidRequestUri => OAuthErrorKind::InvalidRequestUri,
+            Self::InvalidAudience
+            | Self::AudienceNotAvailable(_)
+            | Self::InvalidResource
+            | Self::ResourcesNotAllowed(_)
+            | Self::ResourcesOutsideGrant(_) => OAuthErrorKind::InvalidTarget,
+            Self::AuthorizationPending => OAuthErrorKind::AuthorizationPending,
+            Self::SlowDown => OAuthErrorKind::SlowDown,
+            Self::ExpiredDeviceCode | Self::ExpiredAuthenticationRequest => {
+                OAuthErrorKind::ExpiredToken
+            }
+            Self::UnsupportedResponseType => OAuthErrorKind::UnsupportedResponseType,
+            Self::RequestObjectUnsupported => OAuthErrorKind::RequestNotSupported,
+            Self::RequestUriUnsupported => OAuthErrorKind::RequestUriNotSupported,
+            Self::LoginRequired => OAuthErrorKind::LoginRequired,
+            Self::InteractionRequired => OAuthErrorKind::InteractionRequired,
+            Self::ConsentRequired => OAuthErrorKind::ConsentRequired,
+            Self::AccessDenied
+            | Self::SubjectTokenNotForClient
+            | Self::ActorTokenNotForClient
+            | Self::ImpersonationRefused => OAuthErrorKind::AccessDenied,
+            Self::UnmetAuthenticationRequirements => {
+                OAuthErrorKind::UnmetAuthenticationRequirements
+            }
+            Self::ClientAuthenticationRequired
+            | Self::UnknownClient
+            | Self::MalformedBasicCredentials
+            | Self::InvalidClientCredentials
+            | Self::ClientSecretRequired
+            | Self::PublicClientCredentials
+            | Self::AssertionRequired
+            | Self::MalformedAssertion
+            | Self::InvalidClientKeys
+            | Self::NoMatchingClientKey
+            | Self::InvalidAssertionSignature
+            | Self::AssertionSubjectMismatch
+            | Self::AssertionAudienceMismatch
+            | Self::AssertionExpired
+            | Self::AssertionReplayed
+            | Self::RemoteKeysUnsupported
+            | Self::RemoteKeysUnavailable
+            | Self::ClientCertificateRequired
+            | Self::UntrustedClientCertificate
+            | Self::ClientCertificateMismatch => OAuthErrorKind::InvalidClient,
+            Self::InvalidRefreshToken
+            | Self::CertificateBindingMismatch
+            | Self::StaleRefreshToken
+            | Self::SessionExpired
+            | Self::UserInactive
+            | Self::TokenRevoked
+            | Self::InvalidCode
+            | Self::RedirectUriMismatch
+            | Self::DeviceClientMismatch
+            | Self::AuthenticationRequestClientMismatch
+            | Self::PkceRequired
+            | Self::MissingCodeVerifier
+            | Self::InvalidCodeVerifier
+            | Self::UnexpectedCodeVerifier
+            | Self::InvalidGrantAssertion(_) => OAuthErrorKind::InvalidGrant,
+            Self::GrantTypeNotAllowed
+            | Self::PublicClientCredentialsGrant
+            | Self::PublicClientGrant
+            | Self::PublicClientIntrospection
+            | Self::TokenNotIssuedToClient
+            | Self::NoServiceAccount
+            | Self::ImpersonationDisabled
+            | Self::PublicClientBackchannel => OAuthErrorKind::UnauthorizedClient,
+            Self::UnsupportedGrantType => OAuthErrorKind::UnsupportedGrantType,
+            Self::UnknownScopes(_)
+            | Self::ScopesOutsideGrant(_)
+            | Self::ExchangeConsentMissing
+            | Self::AssertionConsentMissing
+            | Self::InvalidDelegation
+            | Self::DelegationWithoutConsent
+            | Self::DelegateRefused => OAuthErrorKind::InvalidScope,
+            Self::InvalidClientMetadata(_) => OAuthErrorKind::InvalidClientMetadata,
+            Self::InvalidDpopProof(_) => OAuthErrorKind::InvalidDpopProof,
+            Self::InvalidRequestObject(_) => OAuthErrorKind::InvalidRequestObject,
+            Self::InvalidRedirectUri(_) => OAuthErrorKind::InvalidRedirectUri,
+            Self::InvalidToken
+            | Self::MissingBearerToken
+            | Self::InvalidInitialAccessToken
+            | Self::InvalidRegistrationToken => OAuthErrorKind::InvalidToken,
+            Self::OpenIdScopeRequired | Self::RegistrationRefused(_) => {
+                OAuthErrorKind::InsufficientScope
+            }
+            Self::NoSigningKey | Self::NoClientEncryptionKey | Self::Internal => {
+                OAuthErrorKind::ServerError
+            }
+            Self::ConcurrentRequest | Self::AuthenticationChannelUnavailable => {
+                OAuthErrorKind::TemporarilyUnavailable
+            }
+        }
+    }
+}

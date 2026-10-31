@@ -1,3 +1,4 @@
+use kc_crypto::JwkAlgorithm;
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::scope::OPENID;
 use kc_model::{
@@ -73,6 +74,11 @@ pub struct ProviderMetadata {
     pub response_types_supported: Vec<&'static str>,
     pub subject_types_supported: Vec<&'static str>,
     pub id_token_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    /// What ID tokens may be encrypted for clients with, for the keys they publish.
+    pub id_token_encryption_alg_values_supported: Vec<KeyManagementAlgorithm>,
+    pub id_token_encryption_enc_values_supported: Vec<ContentEncryptionAlgorithm>,
+    pub userinfo_encryption_alg_values_supported: Vec<KeyManagementAlgorithm>,
+    pub userinfo_encryption_enc_values_supported: Vec<ContentEncryptionAlgorithm>,
     pub token_endpoint_auth_methods_supported: Vec<&'static str>,
     pub token_endpoint_auth_signing_alg_values_supported: Vec<KeyAlgorithm>,
     pub dpop_signing_alg_values_supported: Vec<KeyAlgorithm>,
@@ -117,8 +123,15 @@ impl ProviderMetadata {
         keys: &KeyRing,
         scopes: &[ClientScope],
     ) -> Self {
-        let signing: Vec<KeyAlgorithm> =
-            keys.jwks().keys.iter().filter_map(|key| key.alg).collect();
+        let signing: Vec<KeyAlgorithm> = keys
+            .jwks()
+            .keys
+            .iter()
+            .filter_map(|key| match key.alg {
+                Some(JwkAlgorithm::Signature(algorithm)) => Some(algorithm),
+                _ => None,
+            })
+            .collect();
         let encrypted = keys.encrypted_for().is_some();
         Self {
             issuer: issuer.to_owned(),
@@ -137,6 +150,10 @@ impl ProviderMetadata {
             response_types_supported: vec![metadata::RESPONSE_TYPE_CODE],
             subject_types_supported: vec![metadata::SUBJECT_TYPE_PUBLIC],
             id_token_signing_alg_values_supported: signing.clone(),
+            id_token_encryption_alg_values_supported: KeyManagementAlgorithm::ALL.to_vec(),
+            id_token_encryption_enc_values_supported: ContentEncryptionAlgorithm::ALL.to_vec(),
+            userinfo_encryption_alg_values_supported: KeyManagementAlgorithm::ALL.to_vec(),
+            userinfo_encryption_enc_values_supported: ContentEncryptionAlgorithm::ALL.to_vec(),
             token_endpoint_auth_methods_supported: AUTHENTICATED_METHODS
                 .into_iter()
                 .chain([metadata::AUTH_METHOD_NONE])

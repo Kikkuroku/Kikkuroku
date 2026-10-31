@@ -6,15 +6,16 @@ use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_broker::testkit::{FakeClientCheck, FakeIdp};
 use kc_core::{default_keys, provision_tenant};
-use kc_crypto::hash_secret;
+use kc_crypto::{DecryptionKey, EncryptedJwe, JwkSet, generate_key, hash_secret};
 use kc_model::vocabulary::{claim, scope};
 use kc_model::{
-    AssertionGrantSettings, AssertionGrants, Client, ClientAuthentication, ClientId, ClientSecret,
-    FederatedIdentity, GrantType, IdentityProvider, IdentityProviderId, OidcProviderConfig,
-    OidcSettings, ProviderClientAuthentication, RealmId, Secret, StoredSecret, Tenant, TenantId,
-    User, UserId,
+    AssertionGrantSettings, AssertionGrants, Client, ClientAuthentication, ClientEncryption,
+    ClientId, ClientSecret, ContentEncryptionAlgorithm, EncryptionAlgorithm, FederatedIdentity,
+    GrantType, IdentityProvider, IdentityProviderId, JweAlgorithms, JwksSource,
+    KeyManagementAlgorithm, OidcProviderConfig, OidcSettings, ProviderClientAuthentication,
+    RealmId, RealmKeyId, Secret, StoredSecret, Tenant, TenantId, User, UserId,
 };
-use kc_oidc::vocabulary::{grant_assertion, param, scheme, separator};
+use kc_oidc::vocabulary::{grant_assertion, media, param, scheme, separator};
 use kc_server::config::{BrokeringConfig, CacheConfig, StorageConfig};
 use kc_server::{AppState, OidcServices, ServerConfig, app, open_store};
 use serde_json::Value;
@@ -56,8 +57,9 @@ async fn upstream() -> FakeIdp {
 }
 
 /// A server reaching `idp` as `corp`, which accepts its assertions, with the client `backend`
-/// exchanging them; returns the server and the user linked to `corp`'s subject `u-1`.
-async fn server(idp: &FakeIdp) -> (Router, UserId) {
+/// exchanging them and getting what `encryption` says encrypted; returns the server and the
+/// user linked to `corp`'s subject `u-1`.
+async fn server(idp: &FakeIdp, encryption: ClientEncryption) -> (Router, UserId) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -101,6 +103,7 @@ async fn server(idp: &FakeIdp) -> (Router, UserId) {
         .with_oidc(OidcSettings {
             grant_types: [GrantType::JwtBearer].into(),
             assertion_providers: [provider.alias.clone()].into(),
+            encryption,
             ..OidcSettings::default()
         })
         .with_authentication(ClientAuthentication::ClientSecret(ClientSecret::new(
@@ -184,7 +187,7 @@ fn exchange(assertion: &str) -> Request<Body> {
 #[tokio::test]
 async fn assertions_of_a_trusted_provider_are_exchanged_for_tokens() {
     let idp = upstream().await;
-    let (app, user) = server(&idp).await;
+    let (app, user) = server(&idp, ClientEncryption::default()).await;
     let (_, discovery) = send(
         &app,
         Request::get([REALM, DISCOVERY].concat())
@@ -236,9 +239,97 @@ async fn assertions_of_a_trusted_provider_are_exchanged_for_tokens() {
 #[tokio::test]
 async fn assertions_for_another_audience_are_refused() {
     let idp = upstream().await;
-    let (app, _) = server(&idp).await;
+    let (app, _) = server(&idp, ClientEncryption::default()).await;
     let (status, refused) = send(&app, exchange(&idp.assertion(SUBJECT, idp.issuer()))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(refused[param::ERROR], INVALID_GRANT);
     assert_eq!(refused[param::ERROR_DESCRIPTION], grant_assertion::AUDIENCE);
+}
+
+/// The client's private key, and its public half as an inline JWK Set.
+fn client_key() -> (DecryptionKey, JwksSource) {
+    let realm = Tenant::new(TenantId::generate(), TENANT.parse().unwrap(), Utc::now())
+        .context()
+        .realm(RealmId::generate());
+    let key = generate_key(
+        RealmKeyId::generate(),
+        realm,
+        EncryptionAlgorithm::RsaOaep,
+        Utc::now(),
+    )
+    .unwrap();
+    let private = DecryptionKey::load(&key).unwrap();
+    let keys = JwkSet {
+        keys: vec![private.public_jwk().unwrap()],
+    };
+    (
+        private,
+        JwksSource::Inline(serde_json::to_string(&keys).unwrap()),
+    )
+}
+
+fn decrypted(key: &DecryptionKey, jwe: &str) -> String {
+    let plaintext = EncryptedJwe::parse(jwe)
+        .unwrap()
+        .decrypt(std::slice::from_ref(key))
+        .unwrap();
+    String::from_utf8(plaintext).unwrap()
+}
+
+#[tokio::test]
+async fn id_tokens_and_user_info_are_encrypted_for_clients_asking_for_it() {
+    let algorithms = JweAlgorithms {
+        key_management: KeyManagementAlgorithm::RsaOaep,
+        content: ContentEncryptionAlgorithm::A256Gcm,
+    };
+    let (key, keys) = client_key();
+    let idp = upstream().await;
+    let (app, user) = server(
+        &idp,
+        ClientEncryption {
+            keys: Some(keys),
+            id_token: Some(algorithms),
+            userinfo: Some(algorithms),
+        },
+    )
+    .await;
+    let (status, issued) = send(&app, exchange(&idp.assertion(SUBJECT, TOKEN_ENDPOINT))).await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let id_token = decrypted(&key, issued["id_token"].as_str().unwrap());
+    assert_eq!(id_token.split('.').count(), 3, "a signed JWT inside");
+
+    let token = issued["access_token"].as_str().unwrap();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get([PROTOCOL, USERINFO].concat())
+                .header(
+                    AUTHORIZATION,
+                    format!("{}{}{token}", scheme::BEARER, separator::SCHEME),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[CONTENT_TYPE], media::JWT);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let claims: Value =
+        serde_json::from_str(&decrypted(&key, std::str::from_utf8(&body).unwrap())).unwrap();
+    assert_eq!(claims[claim::SUBJECT], user.to_string());
+
+    let (_, discovery) = send(
+        &app,
+        Request::get([REALM, DISCOVERY].concat())
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert!(
+        discovery["id_token_encryption_alg_values_supported"]
+            .as_array()
+            .unwrap()
+            .contains(&Value::from("RSA-OAEP"))
+    );
 }

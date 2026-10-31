@@ -1,4 +1,5 @@
 mod authentication;
+mod encryption;
 mod oidc;
 mod registration;
 mod saml;
@@ -11,6 +12,7 @@ use url::Url;
 pub use self::authentication::{
     CertificateIdentity, ClientAuthentication, ClientSecret, JwksSource, StoredSecret,
 };
+pub use self::encryption::ClientEncryption;
 pub use self::oidc::{
     AccessTokenFormat, AccessTokenProfile, BackchannelLogout, GrantType, HeadlessLogin,
     OidcSettings, PostLogoutRedirects, WebOrigins,
@@ -136,6 +138,18 @@ impl Client {
             ClientProtocol::OpenIdConnect(settings) => Some(settings.as_ref()),
             ClientProtocol::Saml(_) => None,
         }
+    }
+
+    /// The keys content is encrypted for the client with: its encryption keys, else those of
+    /// its authentication.
+    pub fn encryption_keys(&self) -> Option<&JwksSource> {
+        self.oidc()
+            .and_then(|settings| settings.encryption.keys.as_ref())
+            .or(match &self.authentication {
+                ClientAuthentication::PrivateKeyJwt(source)
+                | ClientAuthentication::SelfSignedTlsClientAuth(source) => Some(source),
+                _ => None,
+            })
     }
 
     pub fn saml(&self) -> Option<&SamlSettings> {

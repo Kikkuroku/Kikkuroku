@@ -1,4 +1,5 @@
 mod authentication;
+mod encryption;
 mod oidc;
 mod options;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use super::{SamlRepresentation, yes};
 use crate::vocabulary::field;
 
 pub use self::authentication::*;
+pub use self::encryption::*;
 pub use self::oidc::*;
 pub use self::options::*;
 

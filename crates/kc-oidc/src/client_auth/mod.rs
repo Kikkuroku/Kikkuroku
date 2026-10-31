@@ -11,7 +11,7 @@ use kc_model::{Client, ClientAuthentication, ClientSecret, RealmContext, Timesta
 use kc_storage::TenantTransaction;
 use url::Url;
 
-pub(crate) use self::assertion::client_key;
+pub(crate) use self::assertion::{client_key, picked_client_key};
 use self::certificate::SelfSigned;
 pub use self::credentials::ClientCredentials;
 use crate::error::{OAuthResult, Reason};

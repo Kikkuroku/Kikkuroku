@@ -15,7 +15,9 @@ use kc_model::{
 
 use crate::encoding::{base64url, from_base64url};
 use crate::error::{CryptoError, CryptoResult};
-use crate::jwk::{EcCurve, Jwk, JwkParams, OkpCurve, ec_verification, rsa_parameters};
+use crate::jwk::{
+    EcCurve, Jwk, JwkAlgorithm, JwkParams, OkpCurve, ec_verification, rsa_parameters,
+};
 use crate::jws::VerificationKey;
 use crate::random::{random_bytes, random_token};
 use crate::vocabulary::jwk::SIGNATURE_USE;
@@ -141,7 +143,7 @@ impl SigningKey {
         self.private.public_params().map(|params| Jwk {
             params,
             kid: Some(self.kid.clone()),
-            alg: Some(self.algorithm),
+            alg: Some(JwkAlgorithm::Signature(self.algorithm)),
             usage: Some(SIGNATURE_USE.to_owned()),
             x5c: self
                 .certificate

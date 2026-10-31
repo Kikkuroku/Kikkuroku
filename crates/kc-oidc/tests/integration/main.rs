@@ -1,3 +1,4 @@
+mod client_encryption;
 mod client_policy;
 mod dpop;
 mod grants;

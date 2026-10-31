@@ -116,8 +116,9 @@ Decisions:
   bits (`EncryptionKey::from_jwk`).
 - **Tested** against RFC 7518 appendix B.1 (CBC-HMAC) and RFC 7516 appendix A.1 (RSA-OAEP with
   A256GCM, made by another implementation), and by round trips of every combination.
-- **Used for** request objects encrypted for the realm (m17-registration-policies.md). The JWKS
-  lists the realm's encryption keys with `use: enc`.
+- **Used for** request objects encrypted for the realm (m17-registration-policies.md), and ID
+  tokens and user info encrypted for clients (m6-oidc.md). The JWKS lists the realm's
+  encryption keys with `use: enc`.
 
 ## Password rehashing
 

@@ -13,7 +13,7 @@ use url::Url;
 
 use super::{
     AccessTokenFormatRepresentation, AccessTokenProfileRepresentation,
-    BackchannelLogoutRepresentation, ClientCibaRepresentation,
+    BackchannelLogoutRepresentation, ClientCibaRepresentation, ClientEncryptionRepresentation,
     ExchangedRefreshTokensRepresentation, ImpersonationRepresentation,
     PostLogoutRedirectsRepresentation, RequestObjectsRepresentation,
 };
@@ -77,6 +77,9 @@ pub struct OidcRepresentation {
     /// Backchannel authentication (CIBA).
     #[serde(default)]
     pub ciba: ClientCibaRepresentation,
+    /// ID tokens and user info encrypted for the client (JWE).
+    #[serde(default)]
+    pub encryption: ClientEncryptionRepresentation,
     /// Signs JWT-secured authorization responses (JARM); `None`: the realm's algorithm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authorization_response_algorithm: Option<SigningAlgorithm>,
@@ -155,6 +158,7 @@ impl From<&OidcSettings> for OidcRepresentation {
             },
             request_objects: oidc.request_objects.into(),
             ciba: (&oidc.ciba).into(),
+            encryption: (&oidc.encryption).into(),
             authorization_response_algorithm: oidc.authorization_response_algorithm.map(Into::into),
             allowed_resources: oidc.allowed_resources.clone(),
             assertion_providers: oidc.assertion_providers.clone(),
@@ -181,6 +185,14 @@ impl OidcRepresentation {
                     .and_then(|lifespan| positive(field::ACCESS_TOKEN_LIFESPAN, lifespan)),
             )
             .map(|error| error.within(field::OIDC));
+        let encryption = self.encryption.encryption();
+        let errors = errors.chain(
+            encryption
+                .as_ref()
+                .err()
+                .cloned()
+                .map(|error| error.within(field::OIDC)),
+        );
         let settings = OidcSettings {
             grant_types: known.into_iter().filter_map(Result::ok).collect(),
             redirect_uris: self.redirect_uris,
@@ -239,6 +251,7 @@ impl OidcRepresentation {
             },
             request_objects: self.request_objects.into(),
             ciba: self.ciba.into(),
+            encryption: encryption.unwrap_or_default(),
             authorization_response_algorithm: self.authorization_response_algorithm.map(Into::into),
             allowed_resources: self.allowed_resources,
             assertion_providers: self.assertion_providers,
