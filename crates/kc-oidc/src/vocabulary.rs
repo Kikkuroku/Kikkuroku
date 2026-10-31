@@ -129,6 +129,10 @@ pub mod registration {
         "only the code response type is supported, with the authorization code grant";
     pub const JWKS_URI: &str = "jwks_uri is not a URI";
     pub const KEYS_REQUIRED: &str = "private_key_jwt needs jwks_uri or a jwks object";
+    pub const ENCRYPTION_KEYS_REQUIRED: &str =
+        "a client content is encrypted for needs jwks_uri or a jwks object";
+    pub const ENC_WITHOUT_ALG: &str = "an *_enc member needs its *_alg member";
+    pub const UNSUPPORTED_ENCRYPTION: &str = "unsupported encryption algorithm: ";
     pub const UNSUPPORTED_AUTH_METHOD: &str = "unsupported token_endpoint_auth_method: ";
     pub const UNSUPPORTED_DELIVERY_MODE: &str = "unsupported backchannel_token_delivery_mode: ";
     pub const UNKNOWN_SCOPE: &str = "unknown client scope: ";

@@ -23,13 +23,19 @@
     and keys from `jwks_uri` or `jwks` with `private_key_jwt`;
   - the authorization code and refresh token grants when `grant_types` is absent, and a
     service account with `client_credentials`.
+  - encrypted ID tokens, user info and request objects with
+    `id_token_encrypted_response_alg`/`_enc`, `userinfo_encrypted_response_alg`/`_enc` and
+    `request_object_encryption_alg`/`_enc` (`enc` defaults to `A128CBC-HS256`); its
+    `jwks_uri` or `jwks` are the keys content is encrypted for unless it authenticates with
+    them (m6-oidc.md).
 - **Checked metadata:**
   - `redirect_uris` are absolute and without fragments; the authorization code grant needs one
     (`invalid_redirect_uri`);
   - `response_types` may only be `code`, with the authorization code grant;
-  - unknown grant types, authentication methods and client scopes, unparsable URIs and
-    `private_key_jwt` without keys answer `invalid_client_metadata`, as does a body that is not
-    a JSON object of client metadata;
+  - unknown grant types, authentication methods, client scopes and encryption algorithms,
+    unparsable URIs, `private_key_jwt` or encryption without keys, and an `*_enc` without its
+    `*_alg` answer `invalid_client_metadata`, as does a body that is not a JSON object of
+    client metadata;
   - other members (`logo_uri`, `tos_uri`, `policy_uri`, `contacts`, `software_statement`, …) are
     ignored and not stored.
 - **Responses:** `201` on registration, `200` on read and update, `204` on delete, all with
