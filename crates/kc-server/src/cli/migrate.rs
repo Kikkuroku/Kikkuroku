@@ -3,25 +3,21 @@
 use std::fmt;
 
 use super::BoxError;
-use crate::config::{Migrations, StorageConfig};
-use crate::{ServerConfig, open_storage};
+use crate::ServerConfig;
+use crate::config::StorageConfig;
+use crate::storage::migrate_database;
 
-/// Applies the migrations of this build that the database lacks, without the cache and without
-/// the key encryption keys, which migrations do not need; instances verifying the schema
-/// (`storage.migrations = "verify"`) start once it ran.
+/// Applies the migrations of this build that the database lacks, with the database settings
+/// only; instances verifying the schema (`storage.migrations = "verify"`) start once it ran.
 pub(super) async fn migrate(config: ServerConfig) -> Result<(), BoxError> {
-    let storage = match config.storage {
-        StorageConfig::Memory => return Err(Box::new(NothingToMigrate)),
-        StorageConfig::Postgres { url, pool, .. } => StorageConfig::Postgres {
-            url,
-            encryption: None,
-            pool,
-            migrations: Migrations::Apply,
-        },
-    };
-    open_storage(&storage, None).await?;
-    tracing::info!("the database schema is up to date");
-    Ok(())
+    match config.storage {
+        StorageConfig::Memory => Err(Box::new(NothingToMigrate)),
+        StorageConfig::Postgres { url, pool, .. } => {
+            migrate_database(&url, &pool).await?;
+            tracing::info!("the database schema is up to date");
+            Ok(())
+        }
+    }
 }
 
 /// `kc-server migrate` with the memory storage, which has no schema.

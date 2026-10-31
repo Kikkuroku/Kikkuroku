@@ -1,0 +1,13 @@
+apiVersion: v2
+name: kikkuroku
+description: Identity and access management server (OpenID Connect, OAuth 2.1, SAML)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+keywords:
+  - identity
+  - oidc
+  - oauth2
+  - saml
+  - sso

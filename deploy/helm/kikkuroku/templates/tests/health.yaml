@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "kikkuroku.fullname" . }}-test-health
+  labels:
+    {{- include "kikkuroku.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    {{- include "kikkuroku.podSecurityContext" . | nindent 4 }}
+  containers:
+    - name: health
+      image: {{ .Values.tests.image }}
+      args:
+        - --fail
+        - --silent
+        - --show-error
+        - --retry
+        - "10"
+        - --retry-all-errors
+        - http://{{ include "kikkuroku.fullname" . }}-management:{{ .Values.managementService.port }}/health/ready
+      securityContext:
+        {{- include "kikkuroku.securityContext" . | nindent 8 }}

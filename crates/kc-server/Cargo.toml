@@ -37,6 +37,7 @@ kc-theme.workspace = true
 kc-xmlsec.workspace = true
 metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
+mimalloc.workspace = true
 moka.workspace = true
 opentelemetry = { workspace = true, optional = true }
 opentelemetry-otlp = { workspace = true, optional = true }

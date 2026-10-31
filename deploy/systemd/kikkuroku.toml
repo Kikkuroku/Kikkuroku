@@ -1,0 +1,24 @@
+# /etc/kikkuroku/kikkuroku.toml; the units name the secrets (systemd credentials).
+
+[http]
+public_url = "https://id.example.com"
+
+[http.proxies]
+# The load balancers; what they forward about clients is believed from them only.
+trusted = ["192.0.2.10/32", "192.0.2.11/32"]
+
+[shutdown]
+# Requests are still served while the load balancer's health checks take the instance out.
+delay_secs = 10
+timeout_secs = 25
+
+[storage]
+kind = "postgres"
+# kikkuroku-migrate.service applies the migrations; instances wait for them.
+migrations = "verify"
+
+[storage.encryption.key]
+id = "2026-10"
+
+[log]
+format = "json"

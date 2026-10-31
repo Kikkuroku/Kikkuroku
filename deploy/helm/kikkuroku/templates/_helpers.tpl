@@ -1,0 +1,142 @@
+{{/* The chart's name. */}}
+{{- define "kikkuroku.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/* The release's resource name; short enough for a migrate job's suffix. */}}
+{{- define "kikkuroku.fullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 40 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 40 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 40 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "kikkuroku.labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+app.kubernetes.io/name: {{ include "kikkuroku.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/* Selects the server's pods. */}}
+{{- define "kikkuroku.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "kikkuroku.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: server
+{{- end }}
+
+{{- define "kikkuroku.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create }}
+{{- default (include "kikkuroku.fullname" .) .Values.serviceAccount.name }}
+{{- else }}
+{{- default "default" .Values.serviceAccount.name }}
+{{- end }}
+{{- end }}
+
+{{- define "kikkuroku.secretName" -}}
+{{- default (include "kikkuroku.fullname" .) .Values.secret.existingSecret }}
+{{- end }}
+
+{{- define "kikkuroku.image" -}}
+{{- if .Values.image.digest }}
+{{- printf "%s@%s" .Values.image.repository .Values.image.digest }}
+{{- else }}
+{{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) }}
+{{- end }}
+{{- end }}
+
+{{/* Where the secret's keys are mounted. */}}
+{{- define "kikkuroku.secretsPath" -}}
+/run/secrets/kikkuroku
+{{- end }}
+
+{{- define "kikkuroku.configPath" -}}
+/etc/kikkuroku
+{{- end }}
+
+{{/* The server's configuration file: `config` with the settings the chart owns. */}}
+{{- define "kikkuroku.config" -}}
+{{- $secrets := include "kikkuroku.secretsPath" . }}
+{{- $storage := dict "kind" "postgres" "url" (printf "file:%s/database-url" $secrets) "migrations" (ternary "verify" "apply" .Values.migrations.job) }}
+{{- if .Values.encryption.enabled }}
+{{- $_ := set $storage "encryption" (dict "key" (dict "id" (toString .Values.encryption.keyId) "file" (printf "%s/key-encryption-key" $secrets))) }}
+{{- end }}
+{{- $owned := dict "http" (dict "bind" "0.0.0.0:8080") "management" (dict "bind" "0.0.0.0:9000") "storage" $storage "bootstrap" (dict "admin_username" .Values.bootstrap.adminUsername) }}
+{{- mergeOverwrite (deepCopy .Values.config) $owned | toPrettyJson }}
+{{- end }}
+
+{{/* The pod security context and the container one, shared by the server, the job and tests. */}}
+{{- define "kikkuroku.podSecurityContext" -}}
+{{- toYaml .Values.podSecurityContext }}
+{{- end }}
+
+{{- define "kikkuroku.securityContext" -}}
+{{- toYaml .Values.securityContext }}
+{{- end }}
+
+{{/* The secret's volume. */}}
+{{- define "kikkuroku.secretVolume" -}}
+- name: secrets
+  secret:
+    secretName: {{ include "kikkuroku.secretName" . }}
+    defaultMode: 0440
+{{- end }}
+
+{{/* The migrate job's pod template; the job's name carries its hash, a job's template being immutable. */}}
+{{- define "kikkuroku.migrateTemplate" -}}
+metadata:
+  labels:
+    {{- include "kikkuroku.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "kikkuroku.serviceAccountName" . }}
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- include "kikkuroku.podSecurityContext" . | nindent 4 }}
+  {{- with .Values.nodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: migrate
+      image: {{ include "kikkuroku.image" . }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      args:
+        - migrate
+      env:
+        - name: KC_CONFIG
+          value: {{ include "kikkuroku.configPath" . }}/kikkuroku.json
+      resources:
+        {{- toYaml .Values.migrations.resources | nindent 8 }}
+      securityContext:
+        {{- include "kikkuroku.securityContext" . | nindent 8 }}
+      volumeMounts:
+        - name: config
+          mountPath: {{ include "kikkuroku.configPath" . }}
+          readOnly: true
+        - name: secrets
+          mountPath: {{ include "kikkuroku.secretsPath" . }}
+          readOnly: true
+  volumes:
+    - name: config
+      configMap:
+        name: {{ include "kikkuroku.fullname" . }}
+    {{- include "kikkuroku.secretVolume" . | nindent 4 }}
+{{- end }}

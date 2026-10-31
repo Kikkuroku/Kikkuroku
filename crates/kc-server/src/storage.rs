@@ -9,11 +9,11 @@ use kc_cache::{CachedStore, InvalidationBus};
 use kc_storage::{Rekeying, StorageError, StorageResult, Store};
 use kc_storage_memory::MemoryStore;
 #[cfg(feature = "postgres")]
-use kc_storage_postgres::{PgInvalidationBus, PgStore};
+use kc_storage_postgres::{PgInvalidationBus, PgStore, SchemaMismatch};
 
-use crate::config::{CacheConfig, CacheInvalidation, StorageConfig};
 #[cfg(feature = "postgres")]
-use crate::config::{Migrations, PoolConfig};
+use crate::config::Migrations;
+use crate::config::{CacheConfig, CacheInvalidation, PoolConfig, StorageConfig};
 use crate::jobs::FollowsInvalidations;
 #[cfg(feature = "postgres")]
 use crate::key_files;
@@ -103,10 +103,24 @@ pub async fn open_storage(
     }
 }
 
+/// Applies the migrations of this build to the database at `url`, waiting for the database as
+/// startup does.
+#[cfg(feature = "postgres")]
+pub(crate) async fn migrate_database(
+    url: &kc_model::Secret,
+    pool: &PoolConfig,
+) -> StorageResult<()> {
+    connected(url, pool, Migrations::Apply).await.map(drop)
+}
+
+#[cfg(not(feature = "postgres"))]
+pub(crate) async fn migrate_database(_: &kc_model::Secret, _: &PoolConfig) -> StorageResult<()> {
+    Err(StorageError::backend(PostgresDisabled))
+}
+
 /// The store at `url`, connected, its schema migrated or verified as `migrations` says, trying
-/// again while the database cannot be reached (it is starting, restarting or failing over) as
-/// long as the next attempt starts within `pool.startup_timeout_secs`; an attempt takes up to
-/// the pool's acquire timeout.
+/// again while the database is not ready ([`not_ready`]) as long as the next attempt starts
+/// within `pool.startup_timeout_secs`; an attempt takes up to the pool's acquire timeout.
 #[cfg(feature = "postgres")]
 async fn connected(
     url: &kc_model::Secret,
@@ -126,17 +140,28 @@ async fn connected(
     let mut delays = startup_delays();
     loop {
         match attempt().await {
-            Err(err) if err.is_unavailable() => {
+            Err(err) if not_ready(&err) => {
                 let delay = delays.next().unwrap_or(startup::MAX_DELAY);
                 if tokio::time::Instant::now() + delay > deadline {
                     return Err(err);
                 }
-                tracing::warn!(error = %err, retry_in_secs = delay.as_secs(), "the database is unavailable; trying again");
+                tracing::warn!(error = %err, retry_in_secs = delay.as_secs(), "the database is not ready; trying again");
                 tokio::time::sleep(delay).await;
             }
             connected => return connected,
         }
     }
+}
+
+/// Whether `err` may pass while startup waits: the database cannot be reached (it is starting,
+/// restarting or failing over), or its schema lacks migrations of this build that
+/// `kc-server migrate` has yet to apply. A migration applied with other contents does not pass.
+#[cfg(feature = "postgres")]
+fn not_ready(err: &StorageError) -> bool {
+    err.is_unavailable()
+        || std::error::Error::source(err)
+            .and_then(|source| source.downcast_ref::<SchemaMismatch>())
+            .is_some_and(|mismatch| mismatch.changed.is_empty())
 }
 
 /// The pauses between attempts to reach the database at startup: doubling from
@@ -231,6 +256,24 @@ mod tests {
     use kc_storage::ErrorKind;
 
     use super::*;
+
+    #[test]
+    fn startup_waits_for_the_database_and_its_migrations() {
+        let behind = |changed: Vec<i64>| {
+            StorageError::backend(SchemaMismatch {
+                missing: vec![29],
+                changed,
+            })
+        };
+        assert!(not_ready(&StorageError::unavailable(
+            std::io::Error::other("restarting")
+        )));
+        assert!(not_ready(&behind(Vec::new())), "migrate has yet to run");
+        assert!(!not_ready(&behind(vec![1])), "another build's migration");
+        assert!(!not_ready(&StorageError::backend(std::io::Error::other(
+            "password authentication failed"
+        ))));
+    }
 
     #[test]
     fn startup_waits_ever_longer_up_to_a_limit() {

@@ -39,6 +39,40 @@ fn extension_sections_come_from_the_file_and_the_environment() {
     clippy::result_large_err,
     reason = "figment::Jail returns figment errors"
 )]
+fn a_json_file_is_read_as_json() {
+    Jail::expect_with(|jail| {
+        jail.create_file(
+            "kc.json",
+            r#"{"shutdown": {"delay_secs": 10}, "storage": {"kind": "postgres", "url": "postgres://db", "migrations": "verify"}}"#,
+        )?;
+        jail.set_env("KC_SHUTDOWN__TIMEOUT_SECS", "25");
+        let config: ServerConfig = ServerConfig::figment(Some(Path::new("kc.json"))).extract()?;
+        assert_eq!(
+            config.shutdown,
+            ShutdownConfig {
+                delay_secs: 10,
+                timeout_secs: 25
+            }
+        );
+        assert!(matches!(
+            config.storage,
+            StorageConfig::Postgres {
+                migrations: Migrations::Verify,
+                ..
+            }
+        ));
+        assert_eq!(FileFormat::of(Path::new("kc.JSON")), FileFormat::Json);
+        assert_eq!(FileFormat::of(Path::new("kc.toml")), FileFormat::Toml);
+        assert_eq!(FileFormat::of(Path::new("kc")), FileFormat::Toml);
+        Ok(())
+    });
+}
+
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "figment::Jail returns figment errors"
+)]
 fn environment_overrides_file_and_defaults() {
     Jail::expect_with(|jail| {
         jail.create_file("kc.toml", "[http]\nbind = \"127.0.0.1:9000\"\n[storage]\nkind = \"postgres\"\nurl = \"postgres://db\"\n")?;

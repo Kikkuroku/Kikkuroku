@@ -1,0 +1,167 @@
+# Values of the kikkuroku chart. The server's own settings go under `config`.
+
+image:
+  repository: registry.example.com/kikkuroku
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # Pins the image (sha256:...); takes precedence over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# The server's settings (README, docs/migration), rendered into its configuration file. The chart
+# sets the listeners, the storage (from `secret`, `encryption` and `migrations`) and the bootstrap
+# admin's name; everything else, e.g. `storage.pool`, `cache` or `brokering`, goes here.
+config:
+  http:
+    public_url: https://id.example.com
+    proxies:
+      # The ingress controller's or gateway's pods: what they forward about clients is believed
+      # from them only.
+      trusted: []
+  shutdown:
+    # Requests are still served while Kubernetes stops routing to a terminating pod.
+    delay_secs: 10
+    timeout_secs: 25
+  log:
+    format: json
+
+# The secret holding `database-url`, `key-encryption-key` (with encryption) and, for the first
+# start only, `admin-password`.
+secret:
+  # An existing secret; the chart then creates none.
+  existingSecret: ""
+  # Otherwise the chart creates one from these; it is kept when the release is uninstalled.
+  databaseUrl: ""
+  # `openssl rand -base64 32`; without it the stored secrets cannot be read.
+  keyEncryptionKey: ""
+  adminPassword: ""
+
+encryption:
+  enabled: true
+  # Stored next to every data key the key wraps: a new key needs a new id.
+  keyId: "1"
+
+bootstrap:
+  adminUsername: admin
+
+migrations:
+  # A job of each release applies them while the new pods wait for it (`storage.migrations =
+  # "verify"`); disabled, every pod applies them at startup.
+  job: true
+  backoffLimit: 4
+  activeDeadlineSeconds: 3600
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# Without autoscaling.
+replicaCount: 3
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  # Each replica opens up to `config.storage.pool.max_connections` (10) connections and one to
+  # listen: keep maxReplicas x 11 below the database's limit.
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+# Health and metrics, for probes and Prometheus only.
+managementService:
+  port: 9000
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  #  - host: id.example.com
+  tls: []
+  #  - secretName: id-example-com-tls
+  #    hosts:
+  #      - id.example.com
+
+# Gateway API.
+httpRoute:
+  enabled: false
+  annotations: {}
+  parentRefs: []
+  #  - name: gateway
+  #    namespace: gateways
+  hostnames: []
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
+networkPolicy:
+  enabled: false
+  # Peers allowed to the public port (NetworkPolicyPeer); empty allows every peer.
+  from: []
+  # Peers allowed to the management port, e.g. Prometheus; empty allows every peer.
+  managementFrom: []
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  # Makes the mounted secret readable.
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# Empty: spread over zones and nodes.
+topologySpreadConstraints: []
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []
+
+# `helm test`: asks the management port for readiness.
+tests:
+  image: curlimages/curl:8.11.1

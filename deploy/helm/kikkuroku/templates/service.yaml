@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kikkuroku.fullname" . }}
+  labels:
+    {{- include "kikkuroku.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "kikkuroku.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kikkuroku.fullname" . }}-management
+  labels:
+    {{- include "kikkuroku.labels" . | nindent 4 }}
+    app.kubernetes.io/component: management
+  {{- with .Values.managementService.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "kikkuroku.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: management
+      port: {{ .Values.managementService.port }}
+      targetPort: management

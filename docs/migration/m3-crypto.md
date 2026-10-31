@@ -261,7 +261,9 @@ file = "/run/secrets/kek-2026-01"
 or `KC_STORAGE__ENCRYPTION__KEY__ID`, `KC_STORAGE__ENCRYPTION__KEY__FILE` and
 `KC_STORAGE__ENCRYPTION__PREVIOUS='[{id="2026-01",file="/run/secrets/kek-2026-01"}]'`. A key
 file holds the base64 (standard alphabet) of 32 bytes, whitespace around it ignored; the server
-reads it at startup and warns when others than the file's owner may access it. A key's id is
+reads it at startup and warns when others than the file's owner may access it; as with
+PostgreSQL's key files, a root-owned file may be readable by its group, which is how Kubernetes
+mounts a secret for a pod's `fsGroup`. A key's id is
 stored next to every data key it wraps, so a key keeps its id: up to 128 printable ASCII
 characters other than space, unique among the configured keys. New data keys are wrapped with
 `key`; `previous` keys still unwrap the data keys they wrapped.

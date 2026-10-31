@@ -12,11 +12,12 @@ mod webhook;
 
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::ffi::OsStr;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use figment::Figment;
-use figment::providers::{Env, Format, Serialized, Toml};
+use figment::providers::{Env, Format, Json, Serialized, Toml};
 use serde::{Deserialize, Serialize};
 
 pub use self::administration::{
@@ -40,8 +41,10 @@ pub use self::webhook::{WebhookConfig, WebhookDeliveryConfig, WebhookSecret};
 
 /// Names of the configuration sources.
 mod source {
-    /// Variable holding the path of the TOML file.
+    /// Variable holding the path of the configuration file.
     pub(super) const FILE_VARIABLE: &str = "KC_CONFIG";
+    /// The extension of a configuration file in JSON; any other is read as TOML.
+    pub(super) const JSON_EXTENSION: &str = "json";
     pub(super) const ENV_PREFIX: &str = "KC_";
     /// [`FILE_VARIABLE`] without the prefix, so it is not read as a setting.
     pub(super) const FILE_KEY: &str = "CONFIG";
@@ -52,7 +55,7 @@ mod source {
     pub(super) const ENV_REFERENCE: &str = "env:";
 }
 
-/// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
+/// Server configuration: defaults, then an optional TOML or JSON file (`KC_CONFIG`), then `KC_`
 /// environment variables with `__` as the section separator (`KC_HTTP__BIND=0.0.0.0:80`).
 /// Secret settings (the database URL, the bootstrap password and client secret, the webhook
 /// secret) may instead name a file (`file:/run/secrets/db-url`) or an environment variable
@@ -112,13 +115,41 @@ impl ServerConfig {
         file.into_iter()
             .fold(
                 Figment::from(Serialized::defaults(Self::default())),
-                |figment, file| figment.merge(Toml::file(file)),
+                |figment, file| FileFormat::of(file).merged(figment, file),
             )
             .merge(
                 Env::prefixed(source::ENV_PREFIX)
                     .ignore(&[source::FILE_KEY])
                     .split(source::ENV_SECTION_SEPARATOR),
             )
+    }
+}
+
+/// The format of the configuration file, by its extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FileFormat {
+    Toml,
+    Json,
+}
+
+impl FileFormat {
+    fn of(file: &Path) -> Self {
+        if file
+            .extension()
+            .and_then(OsStr::to_str)
+            .is_some_and(|extension| extension.eq_ignore_ascii_case(source::JSON_EXTENSION))
+        {
+            Self::Json
+        } else {
+            Self::Toml
+        }
+    }
+
+    fn merged(self, figment: Figment, file: &Path) -> Figment {
+        match self {
+            Self::Toml => figment.merge(Toml::file(file)),
+            Self::Json => figment.merge(Json::file(file)),
+        }
     }
 }
 

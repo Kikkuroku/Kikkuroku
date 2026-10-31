@@ -1,0 +1,109 @@
+# Deploying kikkuroku
+
+Instances are stateless and share one PostgreSQL database; run as many as the load needs behind
+a load balancer. Design and the differences to Keycloak: `docs/migration/m21-ha.md`.
+
+## Image
+
+From the repository root:
+
+```sh
+docker buildx build --file deploy/docker/Dockerfile \
+  --platform linux/amd64,linux/arm64 --sbom=true --provenance=mode=max \
+  --build-arg VERSION=0.1.0 --build-arg REVISION="$(git rev-parse HEAD)" \
+  --tag registry.example.com/kikkuroku:0.1.0 --push .
+```
+
+Attestations (`--sbom`, `--provenance`) need a BuildKit builder that supports them, e.g.
+`docker buildx create --use --driver docker-container`. `--build-arg FEATURES="postgres otel"`
+adds server features (`otel`, `keycloak-compat`).
+
+- `kc-server` as a static binary on `gcr.io/distroless/static-debian13:nonroot`: no libc, no
+  shell, user 65532.
+- Ports 8080 (public) and 9000 (management: `/health/live`, `/health/started`,
+  `/health/ready`, `/metrics`).
+- Command: `serve` by default; `migrate`, `import`, `export`, `rekey`, `schema` as arguments.
+- Runs with a read-only root file system and no capabilities.
+
+## The database
+
+A database owned by a role that is neither superuser nor `BYPASSRLS`:
+
+```sql
+CREATE ROLE kikkuroku LOGIN PASSWORD '...';
+CREATE DATABASE kikkuroku OWNER kikkuroku;
+```
+
+Each instance opens up to `storage.pool.max_connections` (10) connections plus one to listen for
+cache invalidations: keep replicas × 11 below the database's `max_connections`. Behind PgBouncer
+use session pooling; `LISTEN` does not work in transaction mode.
+
+## Kubernetes (Helm)
+
+`helm/kikkuroku` installs the server (Deployment, services for the public and the management
+port, PodDisruptionBudget, autoscaler from 3 to 8 replicas, the configuration as a ConfigMap) and
+a migrate Job per release; Ingress, Gateway API `HTTPRoute`, `ServiceMonitor` and
+`NetworkPolicy` are optional. `values.yaml` documents every value; `values.schema.json` rejects
+unknown keys and wrong types.
+
+1. Create the secret (or let the chart create it from `secret.*` values, which then sit in the
+   release's history):
+
+   ```sh
+   kubectl -n identity create secret generic kikkuroku \
+     --from-literal=database-url='postgres://kikkuroku:...@postgres:5432/kikkuroku' \
+     --from-literal=key-encryption-key="$(openssl rand -base64 32)" \
+     --from-literal=admin-password='...'
+   ```
+
+   Keep a copy of the key encryption key: without it the stored secrets are lost.
+   `admin-password` is needed on the first start only.
+2. Write your values, the server's settings under `config` (any setting of the server's
+   configuration file):
+
+   ```yaml
+   image:
+     repository: registry.example.com/kikkuroku
+     tag: 0.1.0
+   secret:
+     existingSecret: kikkuroku
+   encryption:
+     keyId: "2026-10"
+   config:
+     http:
+       public_url: https://id.example.com
+       proxies:
+         trusted: ["10.0.0.0/8"]
+   ingress:
+     enabled: true
+     className: nginx
+     hosts:
+       - host: id.example.com
+   ```
+3. `helm upgrade --install kikkuroku deploy/helm/kikkuroku -n identity -f values.yaml`, the same
+   for every release. The release's migrate Job (named after its contents, so Argo CD and Flux
+   apply it as they render it) migrates the database while the new pods wait for it; the
+   Deployment then replaces the pods one at a time, and the previous release serves until the
+   new pods are ready. `helm test kikkuroku -n identity` asks a pod for readiness.
+
+## VMs (systemd)
+
+1. Install `kc-server` to `/usr/local/bin` (the image's binary is static and runs on any Linux of
+   its architecture: `docker create --name kc registry.example.com/kikkuroku:0.1.0 && docker cp
+   kc:/usr/local/bin/kc-server . && docker rm kc`), `systemd/kikkuroku.toml` to `/etc/kikkuroku/`
+   (with your `public_url` and load balancers), and the units to `/etc/systemd/system/`.
+2. Put the secrets into `/etc/kikkuroku/credentials/` (owned by root, mode 0600):
+   `database-url` and `key-encryption-key` (`openssl rand -base64 32`).
+3. For the first start, write the bootstrap admin into `/etc/kikkuroku/bootstrap.env` (owned by
+   root, mode 0600): `KC_BOOTSTRAP__ADMIN_USERNAME=admin` and `KC_BOOTSTRAP__ADMIN_PASSWORD=...`;
+   remove the file once the admin changed the password.
+4. `systemctl start kikkuroku-migrate`, then `systemctl enable --now kikkuroku`.
+
+Upgrades:
+
+1. Install the new binary on one VM and run `systemctl start kikkuroku-migrate`.
+2. Then, one VM at a time: install the binary and run `systemctl restart kikkuroku`.
+
+On `SIGTERM` an instance fails its readiness check for `shutdown.delay_secs` while it still
+serves, then finishes the requests in flight. Point the load balancer's health check at
+`http://<vm>:9000/health/ready` with an interval below `shutdown.delay_secs`.

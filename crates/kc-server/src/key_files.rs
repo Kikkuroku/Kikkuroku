@@ -14,9 +14,14 @@ use crate::config::{EncryptionConfig, KeyFileConfig, KeyId};
 /// The permission bits of a file's mode.
 #[cfg(unix)]
 const PERMISSIONS: u32 = 0o777;
-/// The permission bits granting access to others than the file's owner.
+/// The permission bits granting access to the file's group.
 #[cfg(unix)]
-const SHARED_ACCESS: u32 = 0o077;
+const GROUP_ACCESS: u32 = 0o070;
+/// The permission bits granting access to everyone else.
+#[cfg(unix)]
+const OTHERS_ACCESS: u32 = 0o007;
+#[cfg(unix)]
+const ROOT: u32 = 0;
 
 /// The key encryption keys `config` names, read from their files.
 pub(crate) async fn key_encryption_keys(
@@ -78,11 +83,14 @@ impl FileKey {
 async fn warn_when_shared(config: &KeyFileConfig) {
     use std::os::unix::fs::PermissionsExt;
 
+    use std::os::unix::fs::MetadataExt;
+
     let shared = tokio::fs::metadata(&config.file)
         .await
-        .map(|metadata| metadata.permissions().mode() & PERMISSIONS)
         .ok()
-        .filter(|mode| mode & SHARED_ACCESS != 0);
+        .map(|metadata| (metadata.permissions().mode() & PERMISSIONS, metadata.uid()))
+        .filter(|(mode, owner)| shared(*mode, *owner))
+        .map(|(mode, _)| mode);
     if let Some(mode) = shared {
         tracing::warn!(
             key = %config.id,
@@ -91,6 +99,13 @@ async fn warn_when_shared(config: &KeyFileConfig) {
             "others than its owner may access the key encryption key file"
         );
     }
+}
+
+/// Whether a file with `mode` owned by `owner` grants access beyond its owner: to everyone, or
+/// to its group unless root owns it.
+#[cfg(unix)]
+fn shared(mode: u32, owner: u32) -> bool {
+    mode & OTHERS_ACCESS != 0 || (mode & GROUP_ACCESS != 0 && owner != ROOT)
 }
 
 #[cfg(not(unix))]
@@ -152,6 +167,18 @@ mod tests {
             id: KeyId::try_from(id.to_owned()).unwrap(),
             file,
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn group_access_is_shared_unless_root_owns_the_file() {
+        const OWNER: u32 = 1000;
+        assert!(!shared(0o600, OWNER));
+        assert!(!shared(0o400, OWNER));
+        assert!(shared(0o640, OWNER));
+        assert!(shared(0o604, OWNER));
+        assert!(!shared(0o440, ROOT), "a secret mounted for the pod's group");
+        assert!(shared(0o444, ROOT));
     }
 
     fn refusal(result: StorageResult<KeyEncryptionKeys>) -> String {

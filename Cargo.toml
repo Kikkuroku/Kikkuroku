@@ -42,7 +42,7 @@ async-trait = "0.1"
 axum = "0.8"
 data-encoding = "2.11"
 futures = "0.3"
-figment = { version = "0.10", features = ["env", "toml"] }
+figment = { version = "0.10", features = ["env", "json", "toml"] }
 http-body-util = "0.1"
 cookie = "0.18"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
@@ -53,6 +53,7 @@ ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-aw
 lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", "builder", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
+mimalloc = "0.1"
 minijinja = { version = "3.0", features = ["serde"] }
 miniz_oxide = "0.8"
 moka = { version = "0.12", features = ["sync"] }
@@ -114,3 +115,7 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

@@ -95,6 +95,9 @@ data keys onto a new key encryption key. The server migrates the schema at start
 `cargo run -p kc-server -- migrate` does it alone, for instances started with
 `KC_STORAGE__MIGRATIONS=verify` (rolling upgrades, see `docs/migration/m21-ha.md`).
 
+The container image (`deploy/docker`, image `kikkuroku`), the Helm chart and systemd units are
+in `deploy/` (see `deploy/README.md`).
+
 Realm documents (see `docs/migration/m9-export-import.md`) from the command line, with the same
 configuration as the server:
 
