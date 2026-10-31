@@ -51,6 +51,15 @@ impl<S: Store> CachedStore<S> {
         })
     }
 
+    pub fn announce_start(&self) {
+        self.shared.announce_start();
+    }
+
+    pub fn redeliver(&self) -> impl Future<Output = ()> + Send + 'static {
+        let shared = Arc::clone(&self.shared);
+        async move { shared.redeliver().await }
+    }
+
     pub fn stats(&self) -> CacheStats {
         self.shared.stats()
     }

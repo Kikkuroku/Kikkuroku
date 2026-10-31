@@ -22,6 +22,7 @@ fn at() -> Timestamp {
 fn config() -> CacheConfig {
     CacheConfig {
         time_to_live: None,
+        user_time_to_live: None,
         ..CacheConfig::default()
     }
 }
@@ -164,7 +165,7 @@ async fn commits_publish_the_scopes_they_wrote() {
     assert_eq!(
         bus.take(),
         [
-            vec![Invalidation::Tenant(tenant), Invalidation::Tenants],
+            vec![Invalidation::Tenants, Invalidation::Tenant(tenant)],
             vec![
                 Invalidation::Tenant(tenant),
                 Invalidation::Realm(tenant, realm_id)
@@ -200,4 +201,63 @@ async fn commits_publish_the_scopes_they_wrote() {
             Invalidation::Realm(tenant, realm_id)
         ]]
     );
+}
+
+#[derive(Debug, Default)]
+struct FlakyBus {
+    refusals: Mutex<u32>,
+    published: RecordingBus,
+}
+
+#[async_trait]
+impl InvalidationBus for FlakyBus {
+    async fn publish(&self, invalidations: &[Invalidation]) -> Result<(), BusError> {
+        let refused = {
+            let mut refusals = self.refusals.lock().unwrap();
+            let refused = *refusals > 0;
+            *refusals = refusals.saturating_sub(1);
+            refused
+        };
+        if refused {
+            return Err(BusError::unavailable(std::io::Error::other("down")));
+        }
+        self.published.publish(invalidations).await
+    }
+
+    fn subscribe(&self) -> BoxStream<'static, Invalidation> {
+        stream::empty().boxed()
+    }
+}
+
+#[tokio::test]
+async fn refused_invalidations_go_out_with_the_next_publication() {
+    let bus = Arc::new(FlakyBus::default());
+    let store = CachedStore::with_bus(MemoryStore::new(), config(), bus.clone());
+    let realm = seed(&store).await;
+    let (tenant, realm_id) = (realm.tenant_id(), realm.realm_id());
+    bus.published.take();
+
+    *bus.refusals.lock().unwrap() = 2;
+    rename(&store, realm, "Draft").await;
+    store.redeliver().await;
+    assert!(bus.published.take().is_empty(), "the bus is still down");
+    store.redeliver().await;
+    assert_eq!(
+        bus.published.take(),
+        [vec![
+            Invalidation::Tenant(tenant),
+            Invalidation::Realm(tenant, realm_id)
+        ]]
+    );
+    store.redeliver().await;
+    assert!(bus.published.take().is_empty(), "nothing is left to send");
+}
+
+#[tokio::test]
+async fn a_started_instance_announces_everything() {
+    let bus = Arc::new(RecordingBus::default());
+    let store = CachedStore::with_bus(MemoryStore::new(), config(), bus.clone());
+    store.announce_start();
+    store.redeliver().await;
+    assert_eq!(bus.take(), [vec![Invalidation::All]]);
 }

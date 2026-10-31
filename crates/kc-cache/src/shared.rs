@@ -2,29 +2,33 @@ use std::any::Any;
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
 use futures::stream::BoxStream;
 use kc_model::duration::minutes;
 use kc_storage::StorageResult;
+use moka::Expiry;
 use moka::notification::RemovalCause;
 use moka::sync::Cache;
 
 use crate::bus::{Invalidation, InvalidationBus};
 use crate::epochs::{EpochScope, Epochs};
 use crate::key::CacheKey;
+use crate::unpublished::Unpublished;
 
 type Value = Arc<dyn Any + Send + Sync>;
 
 const DEFAULT_MAX_ENTRIES: u64 = 100_000;
 const DEFAULT_TIME_TO_LIVE: Duration = minutes(5);
+const DEFAULT_USER_TIME_TO_LIVE: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CacheConfig {
     pub max_entries: u64,
     /// Upper bound for staleness when an invalidation from another instance is lost.
     pub time_to_live: Option<Duration>,
+    pub user_time_to_live: Option<Duration>,
 }
 
 impl Default for CacheConfig {
@@ -32,6 +36,7 @@ impl Default for CacheConfig {
         Self {
             max_entries: DEFAULT_MAX_ENTRIES,
             time_to_live: Some(DEFAULT_TIME_TO_LIVE),
+            user_time_to_live: Some(DEFAULT_USER_TIME_TO_LIVE),
         }
     }
 }
@@ -68,10 +73,30 @@ impl Removals {
     }
 }
 
+struct Lifetimes {
+    configuration: Option<Duration>,
+    users: Option<Duration>,
+}
+
+impl Expiry<CacheKey, Value> for Lifetimes {
+    fn expire_after_create(
+        &self,
+        key: &CacheKey,
+        _value: &Value,
+        _created_at: Instant,
+    ) -> Option<Duration> {
+        match key.scope() {
+            EpochScope::Users(..) | EpochScope::Revocations(..) => self.users,
+            _ => self.configuration,
+        }
+    }
+}
+
 pub(crate) struct Shared {
     cache: Cache<CacheKey, Value>,
     epochs: ArcSwap<Epochs>,
     bus: Arc<dyn InvalidationBus>,
+    unpublished: ArcSwap<Unpublished>,
     hits: AtomicU64,
     misses: AtomicU64,
     removals: Arc<Removals>,
@@ -81,20 +106,19 @@ impl Shared {
     pub(crate) fn new(config: CacheConfig, bus: Arc<dyn InvalidationBus>) -> Self {
         let removals = Arc::new(Removals::default());
         let counted = Arc::clone(&removals);
-        let cache = config
-            .time_to_live
-            .into_iter()
-            .fold(
-                Cache::builder()
-                    .max_capacity(config.max_entries)
-                    .eviction_listener(move |_, _, cause| counted.count(cause)),
-                moka::sync::CacheBuilder::time_to_live,
-            )
+        let cache = Cache::builder()
+            .max_capacity(config.max_entries)
+            .eviction_listener(move |_, _, cause| counted.count(cause))
+            .expire_after(Lifetimes {
+                configuration: config.time_to_live,
+                users: config.user_time_to_live,
+            })
             .build();
         Self {
             cache,
             epochs: ArcSwap::from_pointee(Epochs::default()),
             bus,
+            unpublished: ArcSwap::from_pointee(Unpublished::default()),
             hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
             removals,
@@ -111,16 +135,36 @@ impl Shared {
     }
 
     /// Outdates the scopes a transaction committed to, here and, through the bus, on the
-    /// other instances. A failed publication cannot undo the commit; it is logged, and
-    /// [`CacheConfig::time_to_live`] bounds the staleness it causes elsewhere.
+    /// other instances; what the bus refused goes out with the next publication.
     pub(crate) async fn committed(&self, scopes: &[EpochScope]) {
         self.bump(scopes);
-        let published = match scopes {
-            [] => Ok(()),
-            scopes => self.bus.publish(scopes).await,
-        };
-        if let Err(error) = published {
-            tracing::warn!(%error, "cache invalidation not published");
+        self.publish(scopes).await;
+    }
+
+    pub(crate) async fn redeliver(&self) {
+        self.publish(&[]).await;
+    }
+
+    pub(crate) fn announce_start(&self) {
+        self.unpublished
+            .rcu(|unpublished| unpublished.with([Invalidation::All]));
+    }
+
+    async fn publish(&self, scopes: &[EpochScope]) {
+        let attempt = self.unpublished.load().with(scopes.iter().copied());
+        if attempt.is_empty() {
+            return;
+        }
+        match self.bus.publish(&attempt.invalidations()).await {
+            Ok(()) => {
+                self.unpublished
+                    .rcu(|unpublished| unpublished.without(&attempt));
+            }
+            Err(error) => {
+                tracing::warn!(%error, "cache invalidation not published yet");
+                self.unpublished
+                    .rcu(|unpublished| unpublished.with(scopes.iter().copied()));
+            }
         }
     }
 
@@ -213,6 +257,7 @@ mod tests {
             CacheConfig {
                 max_entries: CAPACITY,
                 time_to_live: None,
+                user_time_to_live: None,
             },
             Arc::new(LocalBus::new()),
         );

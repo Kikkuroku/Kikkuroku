@@ -76,26 +76,46 @@ pub fn spawn_metrics_upkeep(
 pub trait FollowsInvalidations: Send + Sync {
     /// Applies invalidations until the bus ends the subscription.
     fn follow(&self) -> BoxFuture<'static, ()>;
+
+    fn announce_start(&self);
+
+    fn redeliver(&self) -> BoxFuture<'static, ()>;
 }
 
 impl<S: Store> FollowsInvalidations for CachedStore<S> {
     fn follow(&self) -> BoxFuture<'static, ()> {
         self.apply_invalidations().boxed()
     }
+
+    fn announce_start(&self) {
+        CachedStore::announce_start(self);
+    }
+
+    fn redeliver(&self) -> BoxFuture<'static, ()> {
+        CachedStore::redeliver(self).boxed()
+    }
 }
 
 /// Applies the invalidations other instances publish to `cache` until `shutdown` is
-/// cancelled.
+/// cancelled, and sends those of `cache` the bus refused.
 pub fn spawn_invalidations(
-    cache: &dyn FollowsInvalidations,
+    cache: Arc<dyn FollowsInvalidations>,
     shutdown: CancellationToken,
 ) -> JoinHandle<()> {
+    cache.announce_start();
+    let following = cache.follow();
+    let redelivery = spawn_every(REDELIVERY_INTERVAL, shutdown.clone(), move || {
+        cache.redeliver()
+    });
     tokio::spawn(
         shutdown
-            .run_until_cancelled_owned(cache.follow())
+            .run_until_cancelled_owned(following)
+            .then(|_| redelivery)
             .map(|_| ()),
     )
 }
+
+const REDELIVERY_INTERVAL: Duration = Duration::from_secs(1);
 
 fn spawn_every<F, Fut>(every: Duration, shutdown: CancellationToken, run: F) -> JoinHandle<()>
 where
