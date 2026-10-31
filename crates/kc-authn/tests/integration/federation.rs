@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use kc_authn::vocabulary::field;
 use kc_authn::{ActionsResult, FlowResult, Form, Message, Page};
-use kc_federation::testkit::{FakeFederation, settings};
+use kc_federation::testkit::{FakeFederation, FakeWrite, settings};
 use kc_federation::{FederatedUser, Federations};
 use kc_model::vocabulary::{attribute, component, required_action};
-use kc_model::{Alias, Component, ComponentId, User, UserOrigin};
+use kc_model::{
+    Alias, Component, ComponentId, FederationEditMode, LdapFederation, User, UserOrigin,
+};
 use kc_storage::Store;
 
 use crate::common::{Fixture, PASSWORD, credentials, login_message};
@@ -21,6 +23,14 @@ fn jane() -> FederatedUser {
 
 /// The fixture with an LDAP provider in its realm, reached through `directory`.
 async fn federated(directory: FakeFederation) -> (Fixture, Component) {
+    federated_as(directory, FederationEditMode::ReadOnly).await
+}
+
+/// [`federated`] with a provider in `edit_mode`.
+async fn federated_as(
+    directory: FakeFederation,
+    edit_mode: FederationEditMode,
+) -> (Fixture, Component) {
     let f = Fixture::new(|realm| realm).await;
     let tx = f.store.begin(f.tenant.context()).await.unwrap();
     let provider = tx
@@ -29,7 +39,10 @@ async fn federated(directory: FakeFederation) -> (Fixture, Component) {
             ComponentId::generate(),
             f.realm.context(),
             PROVIDER,
-            settings(),
+            LdapFederation {
+                edit_mode,
+                ..settings()
+            },
         ))
         .await
         .unwrap();
@@ -203,5 +216,93 @@ async fn federated_users_keep_their_providers_password_and_profile() {
         user.first_name.as_deref(),
         Some("Jane"),
         "the provider's first name stays"
+    );
+}
+
+#[tokio::test]
+async fn writable_providers_take_their_users_passwords_and_profiles() {
+    let directory = FakeFederation::default().with_user(jane(), PASSWORD);
+    let (f, _) = federated_as(directory.clone(), FederationEditMode::Writable).await;
+    let first = f.run(f.session(&[]), None, None).await;
+    let done = f
+        .run(first.session, Some(credentials(PASSWORD)), None)
+        .await;
+    let FlowResult::Authenticated(user) = done.result else {
+        panic!("the federated user signs in");
+    };
+    let action = |name: &str| Alias::parse(name).unwrap();
+
+    let updating_password = f
+        .save(User {
+            required_actions: [action(required_action::UPDATE_PASSWORD)].into(),
+            ..user.clone()
+        })
+        .await;
+    let new_password = Form::new([
+        (
+            field::PASSWORD_NEW.to_owned(),
+            "Another-Secret-42".to_owned(),
+        ),
+        (
+            field::PASSWORD_CONFIRM.to_owned(),
+            "Another-Secret-42".to_owned(),
+        ),
+    ]);
+    let ActionsResult::Challenge { session, .. } = f
+        .actions(f.session(&[]), updating_password.clone(), None)
+        .await
+    else {
+        panic!("the password page was expected");
+    };
+    let ActionsResult::Done { .. } = f
+        .actions(session, updating_password, Some(new_password))
+        .await
+    else {
+        panic!("the provider takes the password");
+    };
+
+    let updating_profile = f
+        .save(User {
+            required_actions: [action(required_action::UPDATE_PROFILE)].into(),
+            ..user
+        })
+        .await;
+    let renamed = Form::new([
+        (attribute::EMAIL.to_owned(), "jane@example.org".to_owned()),
+        (attribute::FIRST_NAME.to_owned(), "Jane".to_owned()),
+        (attribute::LAST_NAME.to_owned(), "Roe".to_owned()),
+    ]);
+    let ActionsResult::Challenge { session, .. } = f
+        .actions(f.session(&[]), updating_profile.clone(), None)
+        .await
+    else {
+        panic!("the profile page was expected");
+    };
+    let ActionsResult::Done { user, .. } =
+        f.actions(session, updating_profile, Some(renamed)).await
+    else {
+        panic!("the profile is stored");
+    };
+    assert_eq!(user.last_name.as_deref(), Some("Roe"));
+
+    let writes = directory.writes();
+    assert!(
+        matches!(
+            &writes[..],
+            [
+                FakeWrite::Password { password, .. },
+                FakeWrite::Profile { user: written, .. },
+            ] if password == "Another-Secret-42" && written.last_name.as_deref() == Some("Roe")
+        ),
+        "{writes:?}"
+    );
+    let tx = f.store.begin(f.tenant.context()).await.unwrap();
+    assert_eq!(
+        tx.credentials()
+            .list_for_user(f.realm.context(), user.id)
+            .await
+            .unwrap(),
+        Vec::new(),
+        "the realm keeps no password of its own"
     );
 }

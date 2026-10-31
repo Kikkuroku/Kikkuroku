@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 use kc_federation::{FederatedUser, FederationError, FederationErrorKind, FederationResult};
 use kc_model::vocabulary::component;
-use kc_model::{Component, LdapDn};
+use kc_model::{Component, LdapDn, User};
 
-use crate::directory::Scope;
+use crate::directory::{Change, Scope};
 use crate::entry::Entry;
 use crate::filter::Filter;
 
@@ -36,6 +36,18 @@ pub trait EntryMapper: Send + Sync {
 
     /// The user attributes the mapper sets, which the realm then leaves to the provider.
     fn sets(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The user attributes the mapper writes back to the entry, among those it sets.
+    fn writes(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The changes writing `user` back to their `entry` takes; none when the entry holds the
+    /// user's values already.
+    fn written(&self, entry: &Entry, user: &User) -> Vec<Change> {
+        let _ = (entry, user);
         Vec::new()
     }
 

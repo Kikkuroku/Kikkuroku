@@ -22,7 +22,19 @@ use crate::provider::{
 pub struct Locked {
     /// User profile attributes, by name.
     pub attributes: BTreeSet<String>,
-    pub password: bool,
+    pub password: PasswordHandling,
+}
+
+/// Where a user's new password goes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum PasswordHandling {
+    /// The realm keeps it: local users, and those of unsynced or deleted providers.
+    #[default]
+    Realm,
+    /// The user's provider takes it ([`Federations::write_password`]).
+    Provider,
+    /// Nowhere: the user's provider is read-only.
+    Locked,
 }
 
 /// The kinds of federation provider the server knows, by provider id, and what a realm does
@@ -217,9 +229,11 @@ impl Federations {
             .map(Some)
     }
 
-    /// What the realm may not change of `user` itself, their provider owning it: the
-    /// username, the attributes its mappers set and the password, unless the provider is
-    /// unsynced. Local users and the users of deleted providers have nothing locked.
+    /// What the realm may not change of `user` itself, their provider owning it, and where
+    /// their password goes. A read-only provider owns the username, the attributes its mappers
+    /// set and the password; a writable one the username and the attributes it does not write
+    /// back, and takes the password; an unsynced one owns nothing. Local users and the users of
+    /// deleted providers have nothing locked.
     pub async fn locked(
         &self,
         tx: &dyn TenantTransaction,
@@ -240,13 +254,80 @@ impl Federations {
         }
         let provider = configured(tx, realm, component, settings).await?;
         let managed = kind.managed(provider.provider())?;
+        let (written, password) = match settings.edit_mode {
+            FederationEditMode::Writable => (
+                kind.written(provider.provider())?,
+                PasswordHandling::Provider,
+            ),
+            _ => (BTreeSet::new(), PasswordHandling::Locked),
+        };
         Ok(Locked {
             attributes: [attribute::USERNAME.to_owned()]
                 .into_iter()
-                .chain(managed)
+                .chain(managed.difference(&written).cloned())
                 .collect(),
-            password: true,
+            password,
         })
+    }
+
+    /// Writes the attributes `user`'s provider writes back to their entry there, when the
+    /// provider is writable; nothing for other users.
+    pub async fn write_profile(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        user: &User,
+    ) -> FederationResult<()> {
+        match self.writable(tx, realm, user).await? {
+            Some((kind, provider, external_id)) => {
+                kind.update(provider.provider(), &external_id, user).await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Makes `password` the password of `user` at their writable provider; refused for other
+    /// users, whose password is not the provider's to take.
+    pub async fn write_password(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        user: &User,
+        password: &str,
+    ) -> FederationResult<()> {
+        let (kind, provider, external_id) =
+            self.writable(tx, realm, user).await?.ok_or_else(|| {
+                FederationError::new(
+                    FederationErrorKind::Misconfigured,
+                    "the user's password is not their provider's",
+                )
+            })?;
+        kind.set_password(provider.provider(), &external_id, password)
+            .await
+    }
+
+    /// The kind, provider and external id of `user` when their provider is enabled and
+    /// writable.
+    async fn writable(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        user: &User,
+    ) -> FederationResult<Option<(&dyn UserFederation, Configured, String)>> {
+        let UserOrigin::Federated(link) = &user.origin else {
+            return Ok(None);
+        };
+        let Some(component) = tx.components().get(realm.context(), link.provider).await? else {
+            return Ok(None);
+        };
+        let Some((kind, settings)) = self.known(&component) else {
+            return Ok(None);
+        };
+        if !settings.enabled || settings.edit_mode != FederationEditMode::Writable {
+            return Ok(None);
+        }
+        let provider = configured(tx, realm, component, settings).await?;
+        Ok(Some((kind, provider, link.external_id.clone())))
     }
 
     /// Whether the provider `component` configures can be reached with its settings.

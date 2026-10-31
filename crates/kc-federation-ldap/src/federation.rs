@@ -10,12 +10,12 @@ use kc_federation::{
 use kc_model::vocabulary::attribute;
 use kc_model::{
     Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret,
-    Timestamp, Username,
+    Timestamp, User, Username,
 };
 use moka::sync::Cache;
 
 use crate::adapter::LdapDirectory;
-use crate::directory::{Directory, Scope, Search};
+use crate::directory::{Change, Directory, PasswordWrite, Scope, Search};
 use crate::entry::Entry;
 use crate::error::{LdapError, LdapErrorKind};
 use crate::filter::Filter;
@@ -186,6 +186,52 @@ impl UserFederation for LdapUserFederation {
             .collect())
     }
 
+    fn written(&self, provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>> {
+        Ok(self
+            .mappers
+            .configured(provider.mappers)?
+            .iter()
+            .flat_map(|mapper| mapper.writes())
+            .collect())
+    }
+
+    async fn update(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        user: &User,
+    ) -> FederationResult<()> {
+        let (federation, directory) = self.provider(provider.component)?;
+        let mappers = self.mappers.configured(provider.mappers)?;
+        let entry = user_entry(directory.as_ref(), federation, &mappers, external_id).await?;
+        let changes: Vec<Change> = mappers
+            .iter()
+            .flat_map(|mapper| mapper.written(&entry, user))
+            .collect();
+        if changes.is_empty() {
+            return Ok(());
+        }
+        directory.modify(&entry.dn, &changes).await.map_err(failed)
+    }
+
+    async fn set_password(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        password: &str,
+    ) -> FederationResult<()> {
+        let (federation, directory) = self.provider(provider.component)?;
+        let entry = user_entry(directory.as_ref(), federation, &[], external_id).await?;
+        let write = match federation.vendor {
+            LdapVendor::ActiveDirectory => PasswordWrite::ActiveDirectory,
+            LdapVendor::Other => PasswordWrite::ModifyOperation,
+        };
+        directory
+            .set_password(&entry.dn, &Secret::new(password), write)
+            .await
+            .map_err(failed)
+    }
+
     async fn users(
         &self,
         provider: FederationProvider<'_>,
@@ -201,6 +247,29 @@ impl UserFederation for LdapUserFederation {
         }
         Ok(users)
     }
+}
+
+/// The entry of the user `external_id`, with the attributes `mappers` read; refused once the
+/// directory no longer has it.
+async fn user_entry(
+    directory: &dyn Directory,
+    federation: &LdapFederation,
+    mappers: &[Box<dyn EntryMapper>],
+    external_id: &str,
+) -> FederationResult<Entry> {
+    only_entry(
+        directory,
+        federation,
+        mappers,
+        identified(federation, external_id),
+    )
+    .await?
+    .ok_or_else(|| {
+        FederationError::new(
+            FederationErrorKind::Refused,
+            "the directory no longer has the user's entry",
+        )
+    })
 }
 
 /// The condition of entries the directory changed at or after `since`.

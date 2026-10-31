@@ -99,6 +99,10 @@ async fn update(ctx: &ActionContext<'_>, form: &Form) -> AuthResult<ActionOutcom
         .map(String::as_str)
         .collect::<Vec<_>>()
         .join(EVENT_DETAIL_LIST_SEPARATOR);
+    ctx.flow
+        .federation
+        .write_profile(ctx.flow.tx, ctx.flow.realm, update.user())
+        .await?;
     ctx.flow.tx.users().update(update.into_user()).await?;
     Ok(ActionOutcome::CompletedWith(
         ActionEvent::new(EventKind::UpdateProfile)

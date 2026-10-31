@@ -3,10 +3,10 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use kc_model::{
     AdminRoleMapping, Attributes, ClientIdentifier, Component, Email, FederationEditMode,
-    FederationSync, GroupId, LdapFederation, RoleId, Timestamp, Username,
+    FederationSync, GroupId, LdapFederation, RoleId, Timestamp, User, Username,
 };
 
-use crate::error::FederationResult;
+use crate::error::{FederationError, FederationErrorKind, FederationResult};
 
 /// A user as a federation provider has them, read through the provider's mappers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,6 +182,41 @@ pub trait UserFederation: Send + Sync {
 
     /// The user attributes `provider` sets on its users, besides the username.
     fn managed(&self, provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>>;
+
+    /// The user attributes `provider` writes back to its users' entries, among those it
+    /// manages; none for providers that do not write.
+    fn written(&self, provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>> {
+        let _ = provider;
+        Ok(BTreeSet::new())
+    }
+
+    /// Writes the attributes `provider` writes back of `user` to its user `external_id`.
+    async fn update(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        user: &User,
+    ) -> FederationResult<()> {
+        let _ = (provider, external_id, user);
+        Err(FederationError::new(
+            FederationErrorKind::Misconfigured,
+            "the provider writes no users",
+        ))
+    }
+
+    /// Makes `password` the password of `provider`'s user `external_id`.
+    async fn set_password(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        password: &str,
+    ) -> FederationResult<()> {
+        let _ = (provider, external_id, password);
+        Err(FederationError::new(
+            FederationErrorKind::Misconfigured,
+            "the provider writes no passwords",
+        ))
+    }
 
     /// Every user `provider` has; with `changed_since`, those it changed since then.
     async fn users(

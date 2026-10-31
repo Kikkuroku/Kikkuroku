@@ -7,10 +7,10 @@ use kc_federation::{
 use kc_federation_ldap::{Entry, EntryMapper, LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::vocabulary::{attribute, component};
 use kc_model::{
-    Component, ComponentId, CustomComponent, GroupEntries, GroupMember, LdapAttribute,
-    LdapConnection, LdapDn, LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapUrl,
-    LdapUsers, LdapVendor, MembershipSource, MembershipTarget, NamePattern, NameRule, Nesting,
-    RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId,
+    Component, ComponentId, CustomComponent, FederationEditMode, GroupEntries, GroupMember,
+    LdapAttribute, LdapConnection, LdapDn, LdapFederation, LdapMapper, LdapMembership, LdapScope,
+    LdapUrl, LdapUsers, LdapVendor, MembershipSource, MembershipTarget, NamePattern, NameRule,
+    Nesting, RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId, User, UserId,
 };
 
 use crate::common::{
@@ -591,4 +591,80 @@ async fn memberships_are_read_from_group_entries_by_dn_or_uid() {
     let bob = find(bob.0).await;
     assert_eq!(bob.roles, [realm_role("Meters")].into());
     assert_eq!(bob.groups, [GroupRef::Path("/operators".to_owned())].into());
+}
+
+#[tokio::test]
+async fn writable_providers_write_profiles_and_passwords_to_the_directory() {
+    let server = server().await;
+    let federation = LdapUserFederation::default();
+    let directory = component(
+        ComponentId::generate(),
+        LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            ..settings(&server)
+        },
+    );
+    let mappers = mappers(&directory, Vec::new());
+    let provider = FederationProvider {
+        component: &directory,
+        mappers: &mappers,
+    };
+    assert_eq!(
+        federation.written(provider).unwrap(),
+        [
+            attribute::EMAIL,
+            attribute::FIRST_NAME,
+            attribute::LAST_NAME
+        ]
+        .map(str::to_owned)
+        .into()
+    );
+    let (uid, ..) = person(1);
+    let username = uid.parse().unwrap();
+    let found = federation
+        .find(provider, Lookup::Username(&username))
+        .await
+        .unwrap()
+        .unwrap();
+    let user = User::new(
+        UserId::generate(),
+        realm(),
+        username.clone(),
+        chrono::Utc::now(),
+    )
+    .with_email("moved@example.org".parse().unwrap(), true)
+    .with_name("Given 1", "Renamed");
+    federation
+        .update(provider, &found.external_id, &user)
+        .await
+        .unwrap();
+    let refreshed = federation
+        .get(provider, &found.external_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        refreshed.attributes[attribute::EMAIL],
+        ["moved@example.org"]
+    );
+    assert_eq!(refreshed.attributes[attribute::LAST_NAME], ["Renamed"]);
+
+    federation
+        .set_password(provider, &found.external_id, "a-fresh-password")
+        .await
+        .unwrap();
+    assert!(
+        federation
+            .authenticate(provider, &found.external_id, "a-fresh-password")
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        kind(
+            federation
+                .set_password(provider, "no-such-entry", "a-fresh-password")
+                .await
+        ),
+        Some(FederationErrorKind::Refused)
+    );
 }
