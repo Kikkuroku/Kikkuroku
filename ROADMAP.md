@@ -652,6 +652,8 @@ Needs: M8, M11, M12; M7's validation engine.
       lock or an advisory lock)
 - [ ] Writable mode: create and update users, password changes, group membership
 - [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
+      *(provider and mapper CRUD with typed representations and connection checks done; sync,
+      credential checks, removal and unlinking open)*
 - [ ] Tests against an OpenLDAP container
 - [ ] `docs/migration/m16-user-profile-ldap.md`
 - [x] Membership mapper name translation: exact table, anchored pattern + template; realm role,

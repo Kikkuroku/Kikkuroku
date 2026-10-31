@@ -94,6 +94,7 @@ impl LdapConnection {
 }
 
 /// How an `ldap://` connection is secured.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LdapTransport {

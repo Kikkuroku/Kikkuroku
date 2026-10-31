@@ -84,6 +84,7 @@ impl LdapUsers {
 }
 
 /// How deep below their base user searches look.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LdapScope {
@@ -95,6 +96,7 @@ pub enum LdapScope {
 }
 
 /// What changes to imported users the realm makes, and where.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FederationEditMode {
@@ -108,6 +110,7 @@ pub enum FederationEditMode {
 }
 
 /// The kind of directory, for its own attributes and password changes.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LdapVendor {

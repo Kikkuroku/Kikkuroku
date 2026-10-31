@@ -34,6 +34,7 @@ mod supervision;
 mod tenant_transfers;
 mod tenants;
 mod transfers;
+mod user_federation;
 mod user_profile;
 mod user_queries;
 mod users;

@@ -27,6 +27,7 @@ mod sessions;
 mod settings;
 mod tenants;
 mod transfers;
+mod user_federation;
 mod user_mails;
 mod user_queries;
 mod users;
@@ -80,6 +81,7 @@ fn api() -> Api {
         .merge(identity_providers::routes())
         .merge(identity_provider_mappers::routes())
         .merge(federated_identities::routes())
+        .merge(user_federation::routes())
         .merge(authentication::routes())
         .merge(authz::routes())
         .merge(organizations::routes())
