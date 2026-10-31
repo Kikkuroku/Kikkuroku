@@ -183,6 +183,7 @@ async fn commits_publish_the_scopes_they_wrote() {
         .await
         .unwrap();
     tx.commit().await.unwrap();
+    assert_eq!(bus.take(), [vec![Invalidation::Users(tenant, realm_id)]]);
     rename(&store, realm, "Draft").await;
     let rolled_back = store.begin(realm.tenant()).await.unwrap();
     let current = rolled_back.realms().get(realm).await.unwrap().unwrap();

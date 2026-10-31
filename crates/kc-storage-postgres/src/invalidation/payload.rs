@@ -13,6 +13,8 @@ enum Payload {
     Tenants,
     Tenant { tenant: TenantId },
     Realm { tenant: TenantId, realm: RealmId },
+    Users { tenant: TenantId, realm: RealmId },
+    Revocations { tenant: TenantId, realm: RealmId },
     Heartbeat,
 }
 
@@ -30,6 +32,8 @@ impl From<Invalidation> for Payload {
             Invalidation::Tenants => Self::Tenants,
             Invalidation::Tenant(tenant) => Self::Tenant { tenant },
             Invalidation::Realm(tenant, realm) => Self::Realm { tenant, realm },
+            Invalidation::Users(tenant, realm) => Self::Users { tenant, realm },
+            Invalidation::Revocations(tenant, realm) => Self::Revocations { tenant, realm },
         }
     }
 }
@@ -42,6 +46,12 @@ impl From<Payload> for Notice {
             Payload::Tenant { tenant } => Self::Invalidation(Invalidation::Tenant(tenant)),
             Payload::Realm { tenant, realm } => {
                 Self::Invalidation(Invalidation::Realm(tenant, realm))
+            }
+            Payload::Users { tenant, realm } => {
+                Self::Invalidation(Invalidation::Users(tenant, realm))
+            }
+            Payload::Revocations { tenant, realm } => {
+                Self::Invalidation(Invalidation::Revocations(tenant, realm))
             }
             Payload::Heartbeat => Self::Heartbeat,
         }
@@ -72,6 +82,8 @@ mod tests {
             Invalidation::Tenants,
             Invalidation::Tenant(tenant),
             Invalidation::Realm(tenant, RealmId::generate()),
+            Invalidation::Users(tenant, RealmId::generate()),
+            Invalidation::Revocations(tenant, RealmId::generate()),
         ];
         for invalidation in invalidations {
             let encoded = encode(invalidation).unwrap();

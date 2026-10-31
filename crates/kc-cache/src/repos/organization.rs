@@ -86,6 +86,7 @@ impl OrganizationRepository for CachedTenantTransaction {
         user: UserId,
         membership_type: MembershipType,
     ) -> StorageResult<bool> {
+        self.touch_users(realm);
         self.inner
             .organizations()
             .add_member(realm, organization, user, membership_type)
@@ -98,6 +99,7 @@ impl OrganizationRepository for CachedTenantTransaction {
         organization: OrganizationId,
         user: UserId,
     ) -> StorageResult<bool> {
+        self.touch_users(realm);
         self.inner
             .organizations()
             .remove_member(realm, organization, user)
@@ -121,6 +123,7 @@ impl OrganizationRepository for CachedTenantTransaction {
         realm: RealmContext,
         member: OrganizationMember,
     ) -> StorageResult<bool> {
+        self.touch_users(realm);
         self.inner
             .organizations()
             .update_member(realm, member)
@@ -144,6 +147,11 @@ impl OrganizationRepository for CachedTenantTransaction {
         realm: RealmContext,
         user: UserId,
     ) -> StorageResult<Vec<OrganizationMember>> {
-        self.inner.organizations().memberships_of(realm, user).await
+        self.user_level(
+            realm,
+            Lookup::UserOrganizations(user),
+            self.inner.organizations().memberships_of(realm, user),
+        )
+        .await
     }
 }

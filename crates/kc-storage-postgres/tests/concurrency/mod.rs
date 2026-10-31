@@ -48,6 +48,7 @@ async fn taking_an_entry_consumed_by_a_committed_transaction_is_a_conflict() {
 
     let first = store.begin(tenant.context()).await.unwrap();
     let second = store.begin(tenant.context()).await.unwrap();
+    second.realms().list().await.unwrap();
     assert!(
         first
             .single_use()

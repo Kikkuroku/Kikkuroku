@@ -1,4 +1,5 @@
 mod authentication;
+mod authorization;
 mod brokering;
 mod client;
 mod component;
@@ -7,7 +8,9 @@ mod key;
 mod localization;
 mod organization;
 mod realm;
+mod revocation;
 mod role;
+mod user;
 
 use std::collections::BTreeMap;
 

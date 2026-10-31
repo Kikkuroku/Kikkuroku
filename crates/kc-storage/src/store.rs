@@ -19,7 +19,7 @@ use crate::repository::{
 
 #[async_trait]
 pub trait Store: Send + Sync + Debug + 'static {
-    /// Fails with `NotFound` if the tenant does not exist.
+    /// Fails with `NotFound` if the tenant does not exist, here or on the first operation.
     async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>>;
 
     async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>>;

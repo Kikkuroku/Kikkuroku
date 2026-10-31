@@ -12,7 +12,7 @@ pub(super) const SYSTEM_TENANT: &str = "system";
 pub(super) const CACHE_MAX_ENTRIES: u64 = 100_000;
 pub(super) const CACHE_TTL_SECS: u64 = 300;
 pub(super) const POOL_MAX_CONNECTIONS: NonZeroU32 =
-    NonZeroU32::new(10).expect("ten connections are not zero");
+    NonZeroU32::new(40).expect("forty connections are not zero");
 pub(super) const POOL_ACQUIRE_TIMEOUT_SECS: NonZeroU64 =
     NonZeroU64::new(5).expect("five seconds are not zero");
 pub(super) const POOL_IDLE_TIMEOUT_SECS: NonZeroU64 =

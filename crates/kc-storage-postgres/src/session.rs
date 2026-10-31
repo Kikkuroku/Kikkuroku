@@ -1,11 +1,13 @@
+use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
 
+use futures::future::BoxFuture;
 use kc_model::{EntityKind, SecretSealing, TenantId};
 use kc_storage::{Access, StorageObserver, StorageResult, Work};
 use sqlx::{Connection, PgConnection, Postgres, Transaction};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell};
 use tracing::field::Empty;
 use tracing::{Instrument, Span};
 
@@ -13,30 +15,64 @@ use crate::error::{OpResult, backend, from_sql};
 use crate::sealing::sealed_by;
 use crate::vocabulary::span::{self, field, value};
 
-/// One database transaction shared by all repositories of a storage transaction.
-#[derive(Debug)]
-pub(crate) struct Session {
+pub(crate) struct Opened {
     tx: Mutex<Transaction<'static, Postgres>>,
+    sealing: Arc<dyn SecretSealing>,
+}
+
+impl Opened {
+    pub(crate) fn new(tx: Transaction<'static, Postgres>, sealing: Arc<dyn SecretSealing>) -> Self {
+        Self {
+            tx: Mutex::new(tx),
+            sealing,
+        }
+    }
+}
+
+pub(crate) type Opener = Box<dyn Fn() -> BoxFuture<'static, StorageResult<Opened>> + Send + Sync>;
+
+pub(crate) struct Session {
+    opened: OnceCell<Opened>,
+    opener: Opener,
     observer: Arc<dyn StorageObserver>,
     /// The tenant the transaction is bound to; none for system transactions.
     tenant: Option<TenantId>,
-    /// Seals and opens the secrets the transaction's rows hold.
-    sealing: Arc<dyn SecretSealing>,
+}
+
+impl fmt::Debug for Session {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Session")
+            .field("opened", &self.opened.initialized())
+            .field("tenant", &self.tenant)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Session {
     pub(crate) fn new(
-        tx: Transaction<'static, Postgres>,
+        opener: Opener,
         observer: Arc<dyn StorageObserver>,
         tenant: Option<TenantId>,
-        sealing: Arc<dyn SecretSealing>,
     ) -> Self {
         Self {
-            tx: Mutex::new(tx),
+            opened: OnceCell::new(),
+            opener,
             observer,
             tenant,
-            sealing,
         }
+    }
+
+    async fn opened(&self) -> StorageResult<&Opened> {
+        self.opened
+            .get_or_try_init(|| {
+                Box::pin(timed(
+                    self.observer.as_ref(),
+                    self.tenant,
+                    Work::Begin,
+                    (self.opener)(),
+                ))
+            })
+            .await
     }
 
     pub(crate) async fn read<T>(
@@ -44,12 +80,13 @@ impl Session {
         entity: EntityKind,
         op: impl AsyncFnOnce(&mut PgConnection) -> OpResult<T>,
     ) -> StorageResult<T> {
-        let mut tx = self.tx.lock().await;
+        let opened = self.opened().await?;
+        let mut tx = opened.tx.lock().await;
         timed(
             self.observer.as_ref(),
             self.tenant,
             Work::Operation(entity, Access::Read),
-            sealed_by(Arc::clone(&self.sealing), async {
+            sealed_by(Arc::clone(&opened.sealing), async {
                 op(&mut tx)
                     .await
                     .map_err(|failure| failure.into_storage(entity, Access::Read))
@@ -66,12 +103,13 @@ impl Session {
         access: Access,
         op: impl AsyncFnOnce(&mut PgConnection) -> OpResult<T>,
     ) -> StorageResult<T> {
-        let mut tx = self.tx.lock().await;
-        timed(
+        let opened = self.opened().await?;
+        let mut tx = opened.tx.lock().await;
+        Box::pin(timed(
             self.observer.as_ref(),
             self.tenant,
             Work::Operation(entity, access),
-            sealed_by(Arc::clone(&self.sealing), async {
+            sealed_by(Arc::clone(&opened.sealing), async {
                 let mut savepoint = tx.begin().await.map_err(backend)?;
                 match op(&mut savepoint).await {
                     Ok(value) => savepoint.commit().await.map(|()| value).map_err(backend),
@@ -82,13 +120,17 @@ impl Session {
                         .and(Err(failure.into_storage(entity, access))),
                 }
             }),
-        )
+        ))
         .await
     }
 
     pub(crate) async fn commit(self) -> StorageResult<()> {
+        let Some(opened) = self.opened.into_inner() else {
+            return Ok(());
+        };
         timed(self.observer.as_ref(), self.tenant, Work::Commit, async {
-            self.tx
+            opened
+                .tx
                 .into_inner()
                 .commit()
                 .await
@@ -98,7 +140,10 @@ impl Session {
     }
 
     pub(crate) async fn rollback(self) -> StorageResult<()> {
-        self.tx.into_inner().rollback().await.map_err(backend)
+        match self.opened.into_inner() {
+            Some(opened) => opened.tx.into_inner().rollback().await.map_err(backend),
+            None => Ok(()),
+        }
     }
 }
 

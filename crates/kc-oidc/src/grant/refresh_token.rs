@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use chrono::DateTime;
-use kc_core::{client_session_expiry, user_session_expiry};
+use kc_core::{client_session_expiry, refresh_worth_writing, user_session_expiry};
 use kc_model::{ClientSession, GrantType};
 
 use super::pipeline::{SessionTokens, active_user, realm_scopes};
@@ -82,20 +82,21 @@ impl Grant for RefreshTokenGrant {
             .narrowed(requested_resources(params)?, ctx.client)?;
 
         let settings = &ctx.realm.sessions;
-        let session = ctx
-            .tx
-            .user_sessions()
-            .update(session.clone().refreshed(
+        let refreshed = session.clone().refreshed(
+            now,
+            user_session_expiry(
+                settings,
+                session.kind,
+                session.remember_me,
+                session.started_at,
                 now,
-                user_session_expiry(
-                    settings,
-                    session.kind,
-                    session.remember_me,
-                    session.started_at,
-                    now,
-                ),
-            ))
-            .await?;
+            ),
+        );
+        let session = if refresh_worth_writing(&session, &refreshed, now) {
+            ctx.tx.user_sessions().update(refreshed).await?
+        } else {
+            refreshed
+        };
         let expires_at = client_session_expiry(settings, &session, client_session.started_at, now);
         let acr = client_session.notes.get(note::ACR).cloned();
         SessionTokens {

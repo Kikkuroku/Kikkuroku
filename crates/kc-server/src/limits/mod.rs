@@ -111,8 +111,7 @@ impl std::fmt::Debug for RequestLimiter {
 }
 
 /// Refuses requests of `class` beyond their tenant's rate with 429 and `Retry-After`. Requests
-/// whose tenant is unknown pass on to be answered as such; the others carry their
-/// [`ResolvedTenant`].
+/// whose tenant is unknown pass on to be answered as such.
 pub(crate) async fn limit_requests(
     State((state, class)): State<(AppState, RequestClass)>,
     params: Result<Path<BTreeMap<String, String>>, PathRejection>,

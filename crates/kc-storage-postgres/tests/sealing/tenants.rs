@@ -26,10 +26,8 @@ async fn deleting_a_tenant_deletes_its_data_keys() {
     let mut conn = base.pool().begin().await.unwrap();
     bind_tenant(&mut conn, seeded.tenant).await;
     assert_eq!(data_keys(&mut conn).await, 0);
-    assert_eq!(
-        kind(store.begin(seeded.realm.tenant()).await),
-        Some(ErrorKind::NotFound)
-    );
+    let tx = store.begin(seeded.realm.tenant()).await.unwrap();
+    assert_eq!(kind(tx.realms().list().await), Some(ErrorKind::NotFound));
 }
 
 #[tokio::test]

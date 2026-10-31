@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures::future::join_all;
 use kc_model::ProviderId;
-use kc_storage::Store;
+use kc_storage::{Page, Store};
 use serde::Serialize;
 
 /// The longest a readiness check may take before it counts as failed.
@@ -29,14 +29,16 @@ pub trait HealthCheck: Send + Sync {
     async fn check(&self) -> Result<(), String>;
 }
 
-/// The storage answers: a system transaction opens and rolls back.
 struct StorageCheck(Arc<dyn Store>);
+
+const PROBE: Page = Page::new(0, 1);
 
 #[async_trait]
 impl HealthCheck for StorageCheck {
     async fn check(&self) -> Result<(), String> {
         let unavailable = |_| vocabulary::UNAVAILABLE.to_owned();
         let tx = self.0.begin_system().await.map_err(unavailable)?;
+        tx.tenants().list(PROBE).await.map_err(unavailable)?;
         tx.rollback().await.map_err(unavailable)
     }
 }

@@ -11,7 +11,15 @@ impl EpochScope {
         match self {
             Self::All => vec![Self::All],
             Self::Tenants | Self::Tenant(_) => vec![Self::All, self],
-            Self::Realm(tenant, _) => vec![Self::All, Self::Tenant(tenant), self],
+            Self::Realm(tenant, _) | Self::Revocations(tenant, _) => {
+                vec![Self::All, Self::Tenant(tenant), self]
+            }
+            Self::Users(tenant, realm) => vec![
+                Self::All,
+                Self::Tenant(tenant),
+                Self::Realm(tenant, realm),
+                self,
+            ],
         }
     }
 }

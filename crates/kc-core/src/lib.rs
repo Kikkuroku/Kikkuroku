@@ -53,7 +53,7 @@ pub use roles::{
     supervised_roles,
 };
 pub use service_account::service_account;
-pub use sessions::{client_session_expiry, user_session_expiry};
+pub use sessions::{client_session_expiry, refresh_worth_writing, user_session_expiry};
 pub use user_profile::{
     Access, AttributeChanges, FieldError, FieldErrorKind, MemberDomains, ProfileAttribute,
     ProfileContext, ProfileTarget, ProfileUpdate, UserProfile, taken_identities, validate_profile,
