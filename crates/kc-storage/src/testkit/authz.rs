@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kc_model::authz::{
     AdminPermission, DecisionStrategy, Effect, Grant, GroupAccess, GroupTargets, Logic, Policy,
-    PolicyRule, RoleRequirement, Targets, UserAccess,
+    PolicyOwner, PolicyRule, RoleRequirement, Targets, UserAccess,
 };
 use kc_model::{AdminPermissionId, PolicyId, Realm, RealmId};
 
@@ -79,11 +79,14 @@ pub async fn policies(store: &dyn Store) {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        names(policies.list(f.realm).await.unwrap()),
+        names(policies.list(f.realm, PolicyOwner::Realm).await.unwrap()),
         [ADMINS, AUDITORS, BOTH]
     );
     assert_eq!(
-        policies.get(f.realm, both.id).await.unwrap(),
+        policies
+            .get(f.realm, PolicyOwner::Realm, both.id)
+            .await
+            .unwrap(),
         Some(both.clone())
     );
 
@@ -95,7 +98,10 @@ pub async fn policies(store: &dyn Store) {
         .await
         .unwrap();
     assert_eq!(
-        policies.get(f.realm, auditors.id).await.unwrap(),
+        policies
+            .get(f.realm, PolicyOwner::Realm, auditors.id)
+            .await
+            .unwrap(),
         Some(negated)
     );
     assert_kind(
@@ -124,7 +130,9 @@ pub async fn policies(store: &dyn Store) {
     );
 
     assert_kind(
-        policies.delete(f.realm, auditors.id).await,
+        policies
+            .delete(f.realm, PolicyOwner::Realm, auditors.id)
+            .await,
         ErrorKind::Constraint,
     );
     let permission = tx
@@ -142,7 +150,7 @@ pub async fn policies(store: &dyn Store) {
         .await
         .unwrap();
     assert_kind(
-        policies.delete(f.realm, both.id).await,
+        policies.delete(f.realm, PolicyOwner::Realm, both.id).await,
         ErrorKind::Constraint,
     );
     assert!(
@@ -151,10 +159,28 @@ pub async fn policies(store: &dyn Store) {
             .await
             .unwrap()
     );
-    assert!(policies.delete(f.realm, both.id).await.unwrap());
-    assert!(policies.delete(f.realm, auditors.id).await.unwrap());
-    assert!(!policies.delete(f.realm, auditors.id).await.unwrap());
-    assert_eq!(names(policies.list(f.realm).await.unwrap()), [ADMINS]);
+    assert!(
+        policies
+            .delete(f.realm, PolicyOwner::Realm, both.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        policies
+            .delete(f.realm, PolicyOwner::Realm, auditors.id)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !policies
+            .delete(f.realm, PolicyOwner::Realm, auditors.id)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        names(policies.list(f.realm, PolicyOwner::Realm).await.unwrap()),
+        [ADMINS]
+    );
 
     let other = tx
         .realms()
@@ -166,9 +192,20 @@ pub async fn policies(store: &dyn Store) {
         .await
         .unwrap()
         .context();
-    assert_eq!(policies.get(other, admins.id).await.unwrap(), None);
-    assert_eq!(policies.list(other).await.unwrap(), []);
-    assert!(!policies.delete(other, admins.id).await.unwrap());
+    assert_eq!(
+        policies
+            .get(other, PolicyOwner::Realm, admins.id)
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(policies.list(other, PolicyOwner::Realm).await.unwrap(), []);
+    assert!(
+        !policies
+            .delete(other, PolicyOwner::Realm, admins.id)
+            .await
+            .unwrap()
+    );
 }
 
 pub async fn admin_permissions(store: &dyn Store) {

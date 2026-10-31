@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use kc_model::authz::{
-    AdminPermission, DecisionStrategy, Effect, Grant, Logic, Policy, PolicyRule,
+    AdminPermission, DecisionStrategy, Effect, Grant, Logic, Policy, PolicyOwner, PolicyRule,
 };
 use kc_model::{AdminPermissionId, EntityKind, PolicyId, RealmContext};
 use kc_storage::{AdminPermissionRepository, PolicyRepository, StorageError, StorageResult};
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use sqlx::postgres::PgRow;
 
+use super::server_policy;
 use crate::error::OpResult;
 use crate::rows::{id, json, parsed, touched, uuid};
 use crate::schema::{AdminPermissionPolicies, AdminPermissions, Policies, PolicyMembers};
@@ -39,11 +40,22 @@ const PERMISSION_COLUMNS: [AdminPermissions; 5] = [
     AdminPermissions::Data,
 ];
 
+/// What a policy row keeps as JSON.
 #[derive(Serialize, Deserialize)]
-struct PolicyData {
-    description: Option<String>,
-    logic: Logic,
-    rule: PolicyRule,
+pub(super) struct PolicyData {
+    pub(super) description: Option<String>,
+    pub(super) logic: Logic,
+    pub(super) rule: PolicyRule,
+}
+
+impl PolicyData {
+    pub(super) fn of(policy: &Policy) -> Self {
+        Self {
+            description: policy.description.clone(),
+            logic: policy.logic,
+            rule: policy.rule.clone(),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -61,6 +73,7 @@ fn policy(row: &PgRow) -> OpResult<Policy> {
         id: id(row, Policies::Id)?,
         tenant_id: id(row, Policies::TenantId)?,
         realm_id: id(row, Policies::RealmId)?,
+        owner: PolicyOwner::Realm,
         name: parsed(row, Policies::Name)?,
         description: data.description,
         logic: data.logic,
@@ -84,14 +97,9 @@ fn permission(row: &PgRow) -> OpResult<AdminPermission> {
 }
 
 fn policy_fields(policy: &Policy) -> OpResult<Fields<Policies>> {
-    let data = PolicyData {
-        description: policy.description.clone(),
-        logic: policy.logic,
-        rule: policy.rule.clone(),
-    };
     Ok(vec![
         (Policies::Name, Expr::val(policy.name.as_str())),
-        (Policies::Data, Expr::val(to_json(&data)?)),
+        (Policies::Data, Expr::val(to_json(&PolicyData::of(policy))?)),
     ])
 }
 
@@ -140,11 +148,21 @@ async fn replace_policies(
     .await
 }
 
-#[async_trait]
-impl PolicyRepository for PgTenantTransaction {
-    async fn create(&self, policy: Policy) -> StorageResult<Policy> {
-        let scope = self.scope_of(&policy)?;
-        self.write(POLICY, async move |conn| {
+/// The policies the realm owns.
+mod realm_policy {
+    use super::{
+        POLICY, POLICY_COLUMNS, PgTenantTransaction, Policies, Policy, PolicyId, Run, Scope,
+        StorageError, StorageResult, by_id, byte_order, col, insert, policy, policy_fields,
+        replace_members, scope_fields, scoped, select, touched, update, uuid,
+    };
+    use sea_query::{Expr, Order};
+
+    pub(super) async fn create(
+        tx: &PgTenantTransaction,
+        scope: Scope,
+        policy: Policy,
+    ) -> StorageResult<Policy> {
+        tx.write(POLICY, async move |conn| {
             insert(
                 [
                     scope_fields::<Policies>(scope),
@@ -161,9 +179,12 @@ impl PolicyRepository for PgTenantTransaction {
         .await
     }
 
-    async fn get(&self, realm: RealmContext, id: PolicyId) -> StorageResult<Option<Policy>> {
-        let scope = self.scope(realm, POLICY)?;
-        self.find_one(
+    pub(super) async fn get(
+        tx: &PgTenantTransaction,
+        scope: Scope,
+        id: PolicyId,
+    ) -> StorageResult<Option<Policy>> {
+        tx.find_one(
             POLICY,
             select(&POLICY_COLUMNS)
                 .cond_where(by_id::<Policies>(scope, uuid(id)))
@@ -173,9 +194,8 @@ impl PolicyRepository for PgTenantTransaction {
         .await
     }
 
-    async fn list(&self, realm: RealmContext) -> StorageResult<Vec<Policy>> {
-        let scope = self.scope(realm, POLICY)?;
-        self.find_all(
+    pub(super) async fn list(tx: &PgTenantTransaction, scope: Scope) -> StorageResult<Vec<Policy>> {
+        tx.find_all(
             POLICY,
             select(&POLICY_COLUMNS)
                 .cond_where(scoped::<Policies>(scope))
@@ -186,9 +206,12 @@ impl PolicyRepository for PgTenantTransaction {
         .await
     }
 
-    async fn update(&self, policy: Policy) -> StorageResult<Policy> {
-        let scope = self.scope_of(&policy)?;
-        self.write(POLICY, async move |conn| {
+    pub(super) async fn update_policy(
+        tx: &PgTenantTransaction,
+        scope: Scope,
+        policy: Policy,
+    ) -> StorageResult<Policy> {
+        tx.write(POLICY, async move |conn| {
             let result = update(
                 policy_fields(&policy)?,
                 by_id::<Policies>(scope, uuid(policy.id)),
@@ -202,10 +225,74 @@ impl PolicyRepository for PgTenantTransaction {
         .await
     }
 
-    async fn delete(&self, realm: RealmContext, id: PolicyId) -> StorageResult<bool> {
-        let scope = self.scope(realm, POLICY)?;
-        self.delete_rows::<Policies>(POLICY, by_id::<Policies>(scope, uuid(id)))
+    pub(super) async fn delete(
+        tx: &PgTenantTransaction,
+        scope: Scope,
+        id: PolicyId,
+    ) -> StorageResult<bool> {
+        tx.delete_rows::<Policies>(POLICY, by_id::<Policies>(scope, uuid(id)))
             .await
+    }
+}
+
+#[async_trait]
+impl PolicyRepository for PgTenantTransaction {
+    async fn create(&self, policy: Policy) -> StorageResult<Policy> {
+        let scope = self.scope_of(&policy)?;
+        match policy.owner {
+            PolicyOwner::Realm => realm_policy::create(self, scope, policy).await,
+            PolicyOwner::ResourceServer(server) => {
+                server_policy::create(self, scope, server, policy).await
+            }
+        }
+    }
+
+    async fn get(
+        &self,
+        realm: RealmContext,
+        owner: PolicyOwner,
+        id: PolicyId,
+    ) -> StorageResult<Option<Policy>> {
+        let scope = self.scope(realm, POLICY)?;
+        match owner {
+            PolicyOwner::Realm => realm_policy::get(self, scope, id).await,
+            PolicyOwner::ResourceServer(server) => {
+                server_policy::get(self, scope, server, id).await
+            }
+        }
+    }
+
+    async fn list(&self, realm: RealmContext, owner: PolicyOwner) -> StorageResult<Vec<Policy>> {
+        let scope = self.scope(realm, POLICY)?;
+        match owner {
+            PolicyOwner::Realm => realm_policy::list(self, scope).await,
+            PolicyOwner::ResourceServer(server) => server_policy::list(self, scope, server).await,
+        }
+    }
+
+    async fn update(&self, policy: Policy) -> StorageResult<Policy> {
+        let scope = self.scope_of(&policy)?;
+        match policy.owner {
+            PolicyOwner::Realm => realm_policy::update_policy(self, scope, policy).await,
+            PolicyOwner::ResourceServer(server) => {
+                server_policy::update_policy(self, scope, server, policy).await
+            }
+        }
+    }
+
+    async fn delete(
+        &self,
+        realm: RealmContext,
+        owner: PolicyOwner,
+        id: PolicyId,
+    ) -> StorageResult<bool> {
+        let scope = self.scope(realm, POLICY)?;
+        match owner {
+            PolicyOwner::Realm => realm_policy::delete(self, scope, id).await,
+            PolicyOwner::ResourceServer(server) => {
+                server_policy::delete(self, scope, server, id).await
+            }
+        }
     }
 }
 

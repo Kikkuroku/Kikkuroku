@@ -4,7 +4,7 @@ use futures::future::BoxFuture;
 use futures::future::try_join_all;
 use futures::{TryStreamExt, stream};
 use kc_core::Administration;
-use kc_model::authz::{AdminPermission, Grant, Policy, PolicyRule, Targets};
+use kc_model::authz::{AdminPermission, Grant, Policy, PolicyOwner, PolicyRule, Targets};
 use kc_model::{
     Alias, AuthenticationFlowId, Client, ClientId, ClientScope, CredentialData, FederatedIdentity,
     GrantType, Group, GroupId, IdentityProvider, IdentityProviderMapper, LocalizedTexts,
@@ -115,7 +115,7 @@ impl Contents {
             Users::Omitted => Vec::new(),
             Users::Included => load_users(tx, &realm, options.secrets).await?,
         };
-        let policies = tx.policies().list(ctx).await?;
+        let policies = tx.policies().list(ctx, PolicyOwner::Realm).await?;
         let permissions = tx.admin_permissions().list(ctx).await?;
         let named = named_users(&policies, &permissions);
         let usernames = stream::iter(named.into_iter().map(Ok))

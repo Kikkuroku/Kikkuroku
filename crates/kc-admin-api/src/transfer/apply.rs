@@ -1,6 +1,7 @@
 use futures::{TryStreamExt, stream};
 use kc_core::{PasswordChange, change_password};
 use kc_crypto::{HashVerifiers, PasswordHashing};
+use kc_model::authz::PolicyOwner;
 use kc_model::validation::Refused;
 use kc_model::{OrganizationMember, Realm, RealmContext, Timestamp};
 use kc_storage::TenantTransaction;
@@ -116,7 +117,11 @@ impl Step {
             Self::DeletePermission(id) => {
                 tx.admin_permissions().delete(realm, id).await.map(drop)?;
             }
-            Self::DeletePolicy(id) => tx.policies().delete(realm, id).await.map(drop)?,
+            Self::DeletePolicy(id) => tx
+                .policies()
+                .delete(realm, PolicyOwner::Realm, id)
+                .await
+                .map(drop)?,
             Self::DeleteGroup(id) => tx.groups().delete(realm, id).await.map(drop)?,
             Self::DeleteClient(id) => tx.clients().delete(realm, id).await.map(drop)?,
             Self::DeleteRole(id) => tx.roles().delete(realm, id).await.map(drop)?,

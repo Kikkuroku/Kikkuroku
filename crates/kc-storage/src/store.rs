@@ -12,7 +12,8 @@ use crate::repository::{
     IdentityProviderRepository, JobLeaseRepository, KeyRepository, LocalizationRepository,
     LoginFailureRepository, OrganizationInvitationRepository, OrganizationRepository,
     OutgoingEmailRepository, OutgoingEventRepository, PolicyRepository, RealmRepository,
-    RequiredActionRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
+    RequiredActionRepository, ResourcePermissionRepository, ResourceRepository,
+    ResourceScopeRepository, RevokedTokenRepository, RoleRepository, SingleUseRepository,
     TenantRepository, UserConsentRepository, UserRepository, UserSessionRepository,
 };
 
@@ -58,6 +59,9 @@ pub trait TenantTransaction: Send + Sync + Debug {
     fn authentication_sessions(&self) -> &dyn AuthenticationSessionRepository;
     fn policies(&self) -> &dyn PolicyRepository;
     fn admin_permissions(&self) -> &dyn AdminPermissionRepository;
+    fn resource_scopes(&self) -> &dyn ResourceScopeRepository;
+    fn resources(&self) -> &dyn ResourceRepository;
+    fn resource_permissions(&self) -> &dyn ResourcePermissionRepository;
     fn outgoing_emails(&self) -> &dyn OutgoingEmailRepository;
     fn outgoing_events(&self) -> &dyn OutgoingEventRepository;
 

@@ -14,6 +14,7 @@ use kc_storage::{
     IdentityProviderRepository, KeyRepository, LocalizationRepository, LoginFailureRepository,
     OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
     OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
+    ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
     RevokedTokenRepository, RoleRepository, SingleUseRepository, StorageResult, TenantTransaction,
     UserConsentRepository, UserRepository, UserSessionRepository,
 };
@@ -305,6 +306,18 @@ impl TenantTransaction for CachedTenantTransaction {
 
     fn admin_permissions(&self) -> &dyn AdminPermissionRepository {
         self.inner.admin_permissions()
+    }
+
+    fn resource_scopes(&self) -> &dyn ResourceScopeRepository {
+        self.inner.resource_scopes()
+    }
+
+    fn resources(&self) -> &dyn ResourceRepository {
+        self.inner.resources()
+    }
+
+    fn resource_permissions(&self) -> &dyn ResourcePermissionRepository {
+        self.inner.resource_permissions()
     }
 
     fn outgoing_emails(&self) -> &dyn OutgoingEmailRepository {

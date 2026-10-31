@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 
 use imbl::{OrdMap, OrdSet};
-use kc_model::authz::{AdminPermission, Policy};
+use kc_model::authz::{AdminPermission, Policy, PolicyOwner};
 use kc_model::realm::RealmDefaults;
+use kc_model::resource_server::{Resource, ResourcePermission, ResourceScope};
 use kc_model::{
     AdminEvent, AdminPermissionId, Alias, AuthenticationFlow, AuthenticationFlowId,
     AuthenticationSession, AuthenticationSessionId, Client, ClientId, ClientInitialAccess,
@@ -14,9 +15,9 @@ use kc_model::{
     LocalizedTexts, LoginEvent, LoginFailures, Organization, OrganizationDomain, OrganizationId,
     OrganizationInvitation, OrganizationInvitationId, OrganizationMember, OutgoingEmail,
     OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId, Realm, RealmId, RealmKey,
-    RealmKeyId, RealmScoped, RequiredAction, RequiredActionId, RevokedToken, Role, RoleContainer,
-    RoleId, SingleUseEntry, TenantScoped, User, UserConsent, UserId, UserOrigin, UserSession,
-    UserSessionId,
+    RealmKeyId, RealmScoped, RequiredAction, RequiredActionId, ResourceId, ResourcePermissionId,
+    ResourceScopeId, RevokedToken, Role, RoleContainer, RoleId, SingleUseEntry, TenantScoped, User,
+    UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{StorageError, StorageResult};
@@ -61,6 +62,9 @@ pub(crate) struct TenantState {
     pub(crate) authentication_sessions: OrdMap<AuthenticationSessionId, AuthenticationSession>,
     pub(crate) policies: OrdMap<PolicyId, Policy>,
     pub(crate) admin_permissions: OrdMap<AdminPermissionId, AdminPermission>,
+    pub(crate) resource_scopes: OrdMap<ResourceScopeId, ResourceScope>,
+    pub(crate) resources: OrdMap<ResourceId, Resource>,
+    pub(crate) resource_permissions: OrdMap<ResourcePermissionId, ResourcePermission>,
     pub(crate) outgoing_emails: OrdMap<OutgoingEmailId, OutgoingEmail>,
     pub(crate) outgoing_events: OrdMap<OutgoingEventId, OutgoingEvent>,
 }
@@ -207,8 +211,21 @@ impl TenantState {
                 clients.contains_key(&session.client_id)
                     && session.user_id.is_none_or(|user| users.contains_key(&user))
             }),
-            policies: keep(&self.policies, |_, p| live(p.realm_id)),
+            policies: keep(&self.policies, |_, p| {
+                live(p.realm_id)
+                    && match p.owner {
+                        PolicyOwner::Realm => true,
+                        PolicyOwner::ResourceServer(server) => clients.contains_key(&server),
+                    }
+            }),
             admin_permissions: keep(&self.admin_permissions, |_, p| live(p.realm_id)),
+            resource_scopes: keep(&self.resource_scopes, |_, s| {
+                clients.contains_key(&s.server)
+            }),
+            resources: keep(&self.resources, |_, r| clients.contains_key(&r.server)),
+            resource_permissions: keep(&self.resource_permissions, |_, p| {
+                clients.contains_key(&p.server)
+            }),
             outgoing_emails: keep(&self.outgoing_emails, |_, e| live(e.realm_id)),
             outgoing_events: keep(&self.outgoing_events, |_, e| live(e.realm_id)),
             user_sessions,
@@ -220,6 +237,19 @@ impl TenantState {
             organizations,
             groups,
         }
+    }
+
+    /// The resources without the scopes deleted since.
+    fn resources_unlinked(&self) -> OrdMap<ResourceId, Resource> {
+        map_values(&self.resources, |resource| Resource {
+            scopes: resource
+                .scopes
+                .iter()
+                .copied()
+                .filter(|scope| self.resource_scopes.contains_key(scope))
+                .collect(),
+            ..resource.clone()
+        })
     }
 
     fn unlinked(self) -> Self {
@@ -309,6 +339,7 @@ impl TenantState {
                     .collect(),
                 ..organization.clone()
             }),
+            resources: self.resources_unlinked(),
             role_owners: live_owners(&self.role_owners, &self.user_roles, &self.users, &lives),
             membership_owners: live_owners(
                 &self.membership_owners,

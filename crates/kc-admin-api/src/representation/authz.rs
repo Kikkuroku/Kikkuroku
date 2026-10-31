@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use kc_core::Reference;
 use kc_model::authz::{
-    AdminPermission, DecisionStrategy, Effect, Grant, Interval, Logic, Policy, PolicyRule,
-    TimeWindow,
+    AdminPermission, DecisionStrategy, Effect, Grant, Interval, Logic, Policy, PolicyOwner,
+    PolicyRule, TimeWindow,
 };
 use kc_model::validation::{Refusals, Validated, validated};
 use kc_model::{
@@ -109,7 +109,7 @@ impl PolicyRepresentation {
                 .map(|id| {
                     (
                         at(AGGREGATE).at(POLICIES).at(id.to_string()),
-                        Reference::Policy(*id),
+                        Reference::Policy(PolicyOwner::Realm, *id),
                     )
                 })
                 .collect(),
@@ -295,7 +295,7 @@ impl AdminPermissionRepresentation {
             .map(|id| {
                 (
                     FieldPath::member(POLICIES).at(id.to_string()),
-                    Reference::Policy(*id),
+                    Reference::Policy(PolicyOwner::Realm, *id),
                 )
             })
             .chain(targets.into_iter().map(|(id, reference)| {

@@ -24,7 +24,8 @@ pub trait ClientRepository: Send + Sync {
     ) -> StorageResult<Vec<Client>>;
     async fn count(&self, realm: RealmContext) -> StorageResult<u64>;
     async fn update(&self, client: Client) -> StorageResult<Client>;
-    /// Also deletes the client's roles, its service account and the consents given to it.
+    /// Also deletes the client's roles, its service account, the consents given to it, and as
+    /// resource server its resources, scopes, permissions and policies.
     async fn delete(&self, realm: RealmContext, id: ClientId) -> StorageResult<bool>;
 }
 

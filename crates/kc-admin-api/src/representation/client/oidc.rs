@@ -260,6 +260,7 @@ impl OidcRepresentation {
             allowed_resources: self.allowed_resources,
             assertion_providers: self.assertion_providers,
             stored_token_providers: self.stored_token_providers,
+            authorization: None,
         };
         validated(settings, errors)
     }

@@ -21,6 +21,7 @@ mod organization;
 mod outbox;
 mod realm;
 mod registration;
+mod resource_server;
 mod revocation;
 mod role;
 mod session;
