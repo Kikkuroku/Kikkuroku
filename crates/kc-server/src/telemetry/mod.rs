@@ -28,6 +28,7 @@ pub use self::storage::StorageMetrics;
 pub use self::trace::{Tracing, init_tracing};
 pub(crate) use self::trace::{record_realm, record_response, request_span};
 use crate::config::TelemetryConfig;
+use crate::limits::RequestClass;
 
 /// The tenant and realm event counters are labelled with, when the server opts in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,6 +146,14 @@ pub(crate) enum OutboxOutcome {
     Retried,
     /// It failed for good or too often and was removed.
     GivenUp,
+}
+
+pub(crate) fn request_limited(class: RequestClass) {
+    let class = match class {
+        RequestClass::Realm => value::request_class::REALM,
+        RequestClass::Admin => value::request_class::ADMIN,
+    };
+    metrics::counter!(metric::REQUESTS_LIMITED, label::CLASS => class).increment(1);
 }
 
 pub(crate) fn outbox_email(outcome: OutboxOutcome) {

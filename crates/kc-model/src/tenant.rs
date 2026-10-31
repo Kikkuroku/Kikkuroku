@@ -6,6 +6,7 @@ use crate::Timestamp;
 use crate::context::{EntityKind, TenantContext, TenantScoped};
 use crate::error::ValidationError;
 use crate::ids::TenantId;
+use crate::limits::TenantLimits;
 use crate::names::{DomainName, TenantName};
 
 const DOMAINS_FIELD: &str = "domains";
@@ -19,6 +20,8 @@ pub struct Tenant {
     pub enabled: bool,
     /// Host names of its own, besides the server's addresses of the tenant.
     pub domains: TenantDomains,
+    #[serde(default)]
+    pub limits: TenantLimits,
     pub created_at: Timestamp,
 }
 
@@ -31,6 +34,7 @@ impl Tenant {
             display_name: None,
             enabled: true,
             domains: TenantDomains::default(),
+            limits: TenantLimits::default(),
             created_at,
         }
     }
@@ -38,6 +42,11 @@ impl Tenant {
     #[must_use]
     pub fn with_domains(self, domains: TenantDomains) -> Self {
         Self { domains, ..self }
+    }
+
+    #[must_use]
+    pub fn with_limits(self, limits: TenantLimits) -> Self {
+        Self { limits, ..self }
     }
 
     #[must_use]

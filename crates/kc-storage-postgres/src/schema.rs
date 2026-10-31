@@ -91,6 +91,7 @@ pub(crate) enum Tenants {
     Name,
     DisplayName,
     Enabled,
+    Limits,
     CreatedAt,
 }
 

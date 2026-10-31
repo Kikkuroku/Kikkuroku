@@ -1,6 +1,10 @@
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
-use kc_model::{AliasMode, Realm, RealmId, Tenant, TenantDomains, TenantId, User, UserId};
+use kc_model::{
+    AliasMode, Limit, Realm, RealmId, RequestRate, Tenant, TenantDomains, TenantId, TenantLimits,
+    User, UserId,
+};
 
 use super::{Fixture, assert_kind, at, create_tenant, parse};
 use crate::{ErrorKind, Page, Store};
@@ -34,8 +38,20 @@ pub async fn tenant_crud(store: &dyn Store) {
         .collect();
     assert_eq!(names, ["acme", "globex"]);
     assert_eq!(tenants.list(Page::new(1, 10)).await.unwrap().len(), 1);
+    let limits = TenantLimits {
+        realm_requests: Some(Limit::At(RequestRate {
+            per_second: NonZeroU32::MIN,
+            burst: NonZeroU32::MAX,
+        })),
+        admin_requests: Some(Limit::Unlimited),
+    };
+    assert_eq!(acme.limits, TenantLimits::default());
     let renamed = tenants
-        .update(acme.clone().with_display_name("ACME Corp"))
+        .update(
+            acme.clone()
+                .with_display_name("ACME Corp")
+                .with_limits(limits),
+        )
         .await
         .unwrap();
     assert_eq!(renamed.display_name.as_deref(), Some("ACME Corp"));
@@ -48,11 +64,9 @@ pub async fn tenant_crud(store: &dyn Store) {
     sys.commit().await.unwrap();
 
     let sys = store.begin_system().await.unwrap();
-    let stored = sys.tenants().get(acme.id).await.unwrap();
-    assert_eq!(
-        stored.and_then(|t| t.display_name).as_deref(),
-        Some("ACME Corp")
-    );
+    let stored = sys.tenants().get(acme.id).await.unwrap().unwrap();
+    assert_eq!(stored.display_name.as_deref(), Some("ACME Corp"));
+    assert_eq!(stored.limits, limits, "the limits are kept");
     assert!(sys.tenants().delete(acme.id).await.unwrap());
     assert!(!sys.tenants().delete(acme.id).await.unwrap());
     sys.commit().await.unwrap();

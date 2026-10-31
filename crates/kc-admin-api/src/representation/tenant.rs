@@ -8,7 +8,7 @@ use kc_model::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::yes;
+use super::{LimitsRepresentation, yes};
 use crate::vocabulary::field;
 
 /// A tenant of the installation: realms isolated from every other tenant's.
@@ -28,6 +28,8 @@ pub struct TenantRepresentation {
     pub enabled: bool,
     #[serde(default)]
     pub domains: DomainsRepresentation,
+    #[serde(default)]
+    pub limits: LimitsRepresentation,
     /// Read-only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<Timestamp>,
@@ -100,6 +102,7 @@ impl From<&Tenant> for TenantRepresentation {
             display_name: tenant.display_name.clone(),
             enabled: tenant.enabled,
             domains: DomainsRepresentation::from(&tenant.domains),
+            limits: LimitsRepresentation::from(&tenant.limits),
             created_at: Some(tenant.created_at),
         }
     }
@@ -115,6 +118,7 @@ impl TenantRepresentation {
                     display_name: self.display_name,
                     enabled: self.enabled,
                     domains,
+                    limits: self.limits.into(),
                     ..tenant
                 },
                 renamed,
@@ -135,6 +139,8 @@ pub struct NewTenant {
     pub enabled: bool,
     #[serde(default)]
     pub domains: DomainsRepresentation,
+    #[serde(default)]
+    pub limits: LimitsRepresentation,
     /// Without one, only operators administer the tenant until they appoint an administrator.
     #[serde(default)]
     pub admin: Option<TenantAdmin>,
@@ -151,6 +157,7 @@ impl NewTenant {
             display_name: self.display_name.clone(),
             enabled: self.enabled,
             domains,
+            limits: self.limits.into(),
             ..Tenant::new(id, self.name.clone(), now)
         })
     }

@@ -26,6 +26,7 @@ mod invitations;
 mod journeys;
 mod jwt_bearer;
 mod keycloak_compat;
+mod limits;
 mod logout;
 mod mail_flows;
 mod observability;
