@@ -5,11 +5,11 @@ use kc_model::validation::{FieldPath, Refused, Validated, validated};
 use kc_model::vocabulary::component;
 use kc_model::{
     AdminRoleMapping, AttributeName, Attributes, ClientIdentifier, Component, ComponentConfig,
-    ComponentId, CustomComponent, FederationEditMode, GroupEntries, GroupId, GroupMember, Invalid,
-    LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper,
-    LdapMembership, LdapScope, LdapTransport, LdapUrl, LdapUsers, LdapVendor, MembershipSource,
-    MembershipTarget, NamePattern, NameRule, Nesting, ProviderId, RealmContext, RoleId, Secret,
-    Selection, X509Certificate,
+    ComponentId, CustomComponent, FederationEditMode, FederationSync, GroupEntries, GroupId,
+    GroupMember, Invalid, LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn,
+    LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapTransport, LdapUrl, LdapUsers,
+    LdapVendor, MembershipSource, MembershipTarget, NamePattern, NameRule, Nesting, NewUsers,
+    ProviderId, RealmContext, RoleId, Secret, Selection, X509Certificate,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,52 @@ pub struct UserFederationRepresentation {
     /// Whether mappers may grant the realm's admin roles; only realm admins allow it.
     #[serde(default)]
     pub admin_roles: AdminRoleMapping,
+    /// How often the realm reads the provider's users ahead of their logins.
+    #[serde(default)]
+    pub sync: SyncRepresentation,
+    /// Where the users the realm creates go while the provider is writable.
+    #[serde(default)]
+    pub new_users: NewUsers,
+}
+
+/// Sync periods in seconds; a sync without one does not run on its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncRepresentation {
+    /// Every user, deleting the copies of those the provider no longer has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_every_seconds: Option<NonZeroU32>,
+    /// The users the provider changed within the period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_every_seconds: Option<NonZeroU32>,
+}
+
+impl From<FederationSync> for SyncRepresentation {
+    fn from(sync: FederationSync) -> Self {
+        let seconds = |period: Option<Duration>| {
+            period.and_then(|period| {
+                u32::try_from(period.as_secs())
+                    .ok()
+                    .and_then(NonZeroU32::new)
+            })
+        };
+        Self {
+            full_every_seconds: seconds(sync.full_every),
+            changed_every_seconds: seconds(sync.changed_every),
+        }
+    }
+}
+
+impl From<SyncRepresentation> for FederationSync {
+    fn from(sync: SyncRepresentation) -> Self {
+        let period = |seconds: Option<NonZeroU32>| {
+            seconds.map(|seconds| Duration::from_secs(u64::from(seconds.get())))
+        };
+        Self {
+            full_every: period(sync.full_every_seconds),
+            changed_every: period(sync.changed_every_seconds),
+        }
+    }
 }
 
 /// Where and how the realm reaches the directory.
@@ -168,6 +214,8 @@ impl UserFederationRepresentation {
             vendor: federation.vendor,
             trust_email: federation.trust_email,
             admin_roles: federation.admin_roles,
+            sync: federation.sync.into(),
+            new_users: federation.new_users,
         })
     }
 
@@ -206,6 +254,8 @@ impl UserFederationRepresentation {
             vendor: self.vendor,
             trust_email: self.trust_email,
             admin_roles: self.admin_roles,
+            sync: self.sync.into(),
+            new_users: self.new_users,
             ..LdapFederation::new(connection, self.users())
         })
     }

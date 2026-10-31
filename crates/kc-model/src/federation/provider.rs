@@ -30,6 +30,21 @@ pub struct LdapFederation {
     pub admin_roles: AdminRoleMapping,
     #[serde(default)]
     pub sync: FederationSync,
+    /// Where the users the realm creates go while the provider is writable.
+    #[serde(default)]
+    pub new_users: NewUsers,
+}
+
+/// Where the users a realm creates, by registration or through its admin API, go.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NewUsers {
+    /// The realm alone.
+    #[default]
+    Realm,
+    /// Also an entry at the provider, which they are then imported from.
+    Provider,
 }
 
 /// How often the realm reads a provider's users ahead of their logins.
@@ -57,6 +72,7 @@ impl LdapFederation {
             trust_email: false,
             admin_roles: AdminRoleMapping::default(),
             sync: FederationSync::default(),
+            new_users: NewUsers::default(),
         }
     }
 

@@ -15,6 +15,12 @@ pub(crate) mod dn {
     pub(crate) const TYPE_VALUE_SEPARATOR: char = '=';
     /// Hex digits after an escape that write one byte.
     pub(crate) const HEX_ESCAPE_DIGITS: usize = 2;
+    /// Characters escaped wherever they are in an attribute value (RFC 4514 section 2.4).
+    pub(crate) const RESERVED: [char; 8] = [',', '+', '"', '\\', '<', '>', ';', '='];
+    /// Escaped at the start of a value.
+    pub(crate) const LEADING_HASH: char = '#';
+    /// Escaped at the start and the end of a value.
+    pub(crate) const SPACE: char = ' ';
 }
 
 /// Active Directory's matching rule for transitive group memberships

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use chrono::Utc;
-use kc_federation::testkit::{FakeFederation, FakeWrite, settings};
+use kc_federation::testkit::{CREATED_PREFIX, FakeFederation, FakeWrite, settings};
 use kc_federation::{
     FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, PasswordHandling,
     RoleRef, SyncMode, SyncOutcome, remove_imported, unlink_imported,
@@ -10,8 +10,8 @@ use kc_federation::{
 use kc_model::vocabulary::{attribute, component, management};
 use kc_model::{
     AdminRoleMapping, Client, ClientId, Component, ComponentId, Email, FederationEditMode,
-    FederationLink, Group, GroupId, LdapFederation, Realm, RealmContext, RealmId, Role, RoleId,
-    Tenant, TenantId, User, UserId, UserOrigin, Username,
+    FederationLink, Group, GroupId, LdapFederation, NewUsers, Realm, RealmContext, RealmId, Role,
+    RoleId, Tenant, TenantId, User, UserId, UserOrigin, Username,
 };
 use kc_storage::{Page, Store, TenantTransaction, UserQuery};
 use kc_storage_memory::MemoryStore;
@@ -1130,7 +1130,12 @@ async fn writable_providers_take_profiles_and_passwords() {
                 external_id: "1".to_owned(),
                 password: "new password".to_owned(),
             },
-        ]
+            FakeWrite::Profile {
+                external_id: "1".to_owned(),
+                user: Box::new(imported.clone()),
+            },
+        ],
+        "a password is followed by the profile, which may enable the account"
     );
 
     let local = tx
@@ -1156,5 +1161,82 @@ async fn writable_providers_take_profiles_and_passwords() {
         Some(FederationErrorKind::Misconfigured),
         "a local user's password is the realm's"
     );
-    assert_eq!(directory.writes().len(), 2);
+    assert_eq!(directory.writes().len(), 3);
+}
+
+#[tokio::test]
+async fn writable_providers_take_new_users_and_lose_deleted_ones() {
+    let fixture = Fixture::new().await;
+    let taking = fixture
+        .provider("taking", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            new_users: NewUsers::Provider,
+            priority: 1,
+            ..settings
+        })
+        .await;
+    fixture
+        .provider("read only", |settings| LdapFederation {
+            new_users: NewUsers::Provider,
+            priority: 0,
+            ..settings
+        })
+        .await;
+    let directory = FakeFederation::default();
+    let writing = federations(directory.clone());
+    let tx = fixture.tx().await;
+    let new = User::new(
+        UserId::generate(),
+        fixture.realm.context(),
+        username("newbie"),
+        Utc::now(),
+    );
+    let adopted = writing
+        .adopt(tx.as_ref(), &fixture.realm, new.clone())
+        .await
+        .unwrap();
+    let created = [CREATED_PREFIX, "newbie"].concat();
+    assert_eq!(
+        adopted.origin,
+        UserOrigin::Federated(FederationLink {
+            provider: taking.id,
+            external_id: created.clone(),
+        }),
+        "the first writable provider taking new users, past a read-only one"
+    );
+    let stored = tx.users().create(adopted).await.unwrap();
+    writing
+        .delete_user(tx.as_ref(), &fixture.realm, &stored)
+        .await
+        .unwrap();
+    assert_eq!(
+        directory.writes(),
+        [
+            FakeWrite::Created {
+                external_id: created.clone(),
+                username: "newbie".to_owned(),
+            },
+            FakeWrite::Deleted {
+                external_id: created,
+            },
+        ]
+    );
+
+    let realm_only = Fixture::new().await;
+    realm_only
+        .provider("writable", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            ..settings
+        })
+        .await;
+    let tx = realm_only.tx().await;
+    let kept = writing
+        .adopt(tx.as_ref(), &realm_only.realm, new)
+        .await
+        .unwrap();
+    assert_eq!(
+        kept.origin,
+        UserOrigin::Local,
+        "new users stay in the realm by default"
+    );
 }

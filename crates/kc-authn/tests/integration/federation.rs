@@ -291,6 +291,7 @@ async fn writable_providers_take_their_users_passwords_and_profiles() {
             &writes[..],
             [
                 FakeWrite::Password { password, .. },
+                FakeWrite::Profile { .. },
                 FakeWrite::Profile { user: written, .. },
             ] if password == "Another-Secret-42" && written.last_name.as_deref() == Some("Roe")
         ),

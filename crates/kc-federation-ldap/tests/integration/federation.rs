@@ -668,3 +668,83 @@ async fn writable_providers_write_profiles_and_passwords_to_the_directory() {
         Some(FederationErrorKind::Refused)
     );
 }
+
+#[tokio::test]
+async fn writable_providers_create_and_delete_entries() {
+    let server = server().await;
+    let federation = LdapUserFederation::default();
+    let directory = component(
+        ComponentId::generate(),
+        LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            ..settings(&server)
+        },
+    );
+    let full_name = Component::new(
+        ComponentId::generate(),
+        realm(),
+        "full name",
+        LdapMapper::FullName {
+            ldap_attribute: attribute("cn"),
+        },
+    )
+    .child_of(directory.id);
+    let mappers = mappers(&directory, vec![full_name]);
+    let provider = FederationProvider {
+        component: &directory,
+        mappers: &mappers,
+    };
+    let newbie = User::new(
+        UserId::generate(),
+        realm(),
+        "newbie".parse().unwrap(),
+        chrono::Utc::now(),
+    )
+    .with_email("newbie@example.org".parse().unwrap(), true)
+    .with_name("New", "Bie");
+    let external_id = federation.create(provider, &newbie).await.unwrap();
+    let found = federation
+        .get(provider, &external_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.username, newbie.username);
+    assert_eq!(found.attributes[attribute::EMAIL], ["newbie@example.org"]);
+    assert_eq!(found.attributes[attribute::LAST_NAME], ["Bie"]);
+    assert!(
+        !federation
+            .authenticate(provider, &external_id, "anything")
+            .await
+            .unwrap(),
+        "no password yet"
+    );
+    federation
+        .set_password(provider, &external_id, "newbie-password")
+        .await
+        .unwrap();
+    assert!(
+        federation
+            .authenticate(provider, &external_id, "newbie-password")
+            .await
+            .unwrap()
+    );
+
+    federation.delete(provider, &external_id).await.unwrap();
+    assert_eq!(federation.get(provider, &external_id).await.unwrap(), None);
+    federation.delete(provider, &external_id).await.unwrap();
+
+    let nameless = User {
+        first_name: None,
+        last_name: None,
+        ..newbie
+    };
+    let without_cn = FederationProvider {
+        component: &directory,
+        mappers: &[],
+    };
+    assert_eq!(
+        kind(federation.create(without_cn, &nameless).await),
+        Some(FederationErrorKind::Refused),
+        "inetOrgPerson needs cn and sn"
+    );
+}

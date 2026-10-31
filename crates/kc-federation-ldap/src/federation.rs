@@ -9,19 +9,20 @@ use kc_federation::{
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret,
+    Component, ComponentId, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapVendor, Secret,
     Timestamp, User, Username,
 };
 use moka::sync::Cache;
 
 use crate::adapter::LdapDirectory;
 use crate::directory::{Change, Directory, PasswordWrite, Scope, Search};
+use crate::dn::escaped_value;
 use crate::entry::Entry;
 use crate::error::{LdapError, LdapErrorKind};
 use crate::filter::Filter;
 use crate::guid::{guid_bytes, guid_text};
 use crate::mapper::{EntryMapper, LdapMappers};
-use crate::vocabulary::user;
+use crate::vocabulary::{dn, filter, user};
 
 /// The providers' directories kept at most.
 const DIRECTORIES: u64 = 1024;
@@ -232,6 +233,91 @@ impl UserFederation for LdapUserFederation {
             .map_err(failed)
     }
 
+    /// Adds the entry below the users' base, named by its RDN attribute's value, with the
+    /// user object classes, the username and what the mappers write; then writes the mappers'
+    /// changes once more against the entry the directory made, e.g. its account controls.
+    async fn create(
+        &self,
+        provider: FederationProvider<'_>,
+        user: &User,
+    ) -> FederationResult<String> {
+        let (federation, directory) = self.provider(provider.component)?;
+        let mappers = self.mappers.configured(provider.mappers)?;
+        let users = &federation.users;
+        let attributes = new_entry(federation, &mappers, user);
+        let rdn = users.rdn_attribute.as_str();
+        let named = attributes
+            .iter()
+            .find(|(attribute, _)| attribute.eq_ignore_ascii_case(rdn))
+            .and_then(|(_, values)| values.first())
+            .and_then(|value| String::from_utf8(value.clone()).ok())
+            .ok_or_else(|| {
+                FederationError::new(
+                    FederationErrorKind::Misconfigured,
+                    format!("no mapper writes the RDN attribute {rdn} of new entries"),
+                )
+            })?;
+        let dn = [
+            rdn,
+            &filter::EQUALS.to_string(),
+            &escaped_value(&named),
+            &dn::RDN_SEPARATOR.to_string(),
+            users.dn.as_str(),
+        ]
+        .concat();
+        let dn = LdapDn::parse(&dn).map_err(|_| {
+            FederationError::new(
+                FederationErrorKind::Misconfigured,
+                format!("the new entry's name {dn} is no distinguished name"),
+            )
+        })?;
+        directory.add(&dn, &attributes).await.map_err(failed)?;
+        let username = Filter::equals(users.username_attribute.as_str(), user.username.as_str());
+        let entry = only_entry(directory.as_ref(), federation, &mappers, username)
+            .await?
+            .ok_or_else(|| {
+                FederationError::new(
+                    FederationErrorKind::Refused,
+                    "the directory does not find the entry it added",
+                )
+            })?;
+        let changes: Vec<Change> = mappers
+            .iter()
+            .flat_map(|mapper| mapper.written(&entry, user))
+            .collect();
+        if !changes.is_empty() {
+            directory
+                .modify(&entry.dn, &changes)
+                .await
+                .map_err(failed)?;
+        }
+        entry_id(federation, &entry).ok_or_else(|| {
+            FederationError::new(
+                FederationErrorKind::Misconfigured,
+                format!("the new entry has no {}", users.uuid_attribute),
+            )
+        })
+    }
+
+    async fn delete(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+    ) -> FederationResult<()> {
+        let (federation, directory) = self.provider(provider.component)?;
+        match only_entry(
+            directory.as_ref(),
+            federation,
+            &[],
+            identified(federation, external_id),
+        )
+        .await?
+        {
+            Some(entry) => directory.delete(&entry.dn).await.map_err(failed),
+            None => Ok(()),
+        }
+    }
+
     async fn users(
         &self,
         provider: FederationProvider<'_>,
@@ -247,6 +333,43 @@ impl UserFederation for LdapUserFederation {
         }
         Ok(users)
     }
+}
+
+/// The attributes of a new entry for `user`: the user object classes, the username and what
+/// `mappers` write, attributes without values left out.
+fn new_entry(
+    federation: &LdapFederation,
+    mappers: &[Box<dyn EntryMapper>],
+    user: &User,
+) -> Vec<(String, Vec<Vec<u8>>)> {
+    let users = &federation.users;
+    let blank = Entry::new(users.dn.clone(), [], []);
+    let written = mappers
+        .iter()
+        .flat_map(|mapper| mapper.written(&blank, user))
+        .filter_map(|change| match change {
+            Change::Replace { attribute, values } if !values.is_empty() => {
+                Some((attribute, values))
+            }
+            _ => None,
+        });
+    [
+        (
+            user::OBJECT_CLASS.to_owned(),
+            users
+                .object_classes
+                .iter()
+                .map(|class| class.as_str().as_bytes().to_vec())
+                .collect(),
+        ),
+        (
+            users.username_attribute.as_str().to_owned(),
+            vec![user.username.as_str().as_bytes().to_vec()],
+        ),
+    ]
+    .into_iter()
+    .chain(written)
+    .collect()
 }
 
 /// The entry of the user `external_id`, with the attributes `mappers` read; refused once the
@@ -413,6 +536,22 @@ async fn related_entries(
     Ok(found)
 }
 
+/// The id of the user of `entry`: its UUID attribute, Active Directory's `objectGUID` in its
+/// text form.
+fn entry_id(federation: &LdapFederation, entry: &Entry) -> Option<String> {
+    let id = federation.users.uuid_attribute.as_str();
+    if is_object_guid(federation) {
+        entry
+            .binary(id)
+            .first()
+            .map(Vec::as_slice)
+            .or_else(|| entry.first(id).map(str::as_bytes))
+            .and_then(guid_text)
+    } else {
+        entry.first(id).map(str::to_owned)
+    }
+}
+
 /// The user of `entry` as `mappers` read it with the `related` entries of each; none without
 /// a valid username or an id.
 fn read_user(
@@ -422,17 +561,7 @@ fn read_user(
     related: &[Vec<Entry>],
 ) -> Option<FederatedUser> {
     let users = &federation.users;
-    let id = users.uuid_attribute.as_str();
-    let external_id = if is_object_guid(federation) {
-        entry
-            .binary(id)
-            .first()
-            .map(Vec::as_slice)
-            .or_else(|| entry.first(id).map(str::as_bytes))
-            .and_then(guid_text)
-    } else {
-        entry.first(id).map(str::to_owned)
-    };
+    let external_id = entry_id(federation, entry);
     let username = Username::parse(entry.first(users.username_attribute.as_str())?).ok()?;
     Some(
         mappers
