@@ -822,8 +822,9 @@ Needs: M10; ideally M7–M13 in place.
       follows the bus by default)*
 - [x] Single-runner jobs (purge, outbox, LDAP sync, key rotation): `JobLock` trait, advisory-lock
       leases on PostgreSQL *(job leases in the storage contract instead of advisory locks, see
-      m21-ha.md: purge on one instance at a time, released on shutdown; outboxes already claim
-      each entry, LDAP syncs claim each provider and period; key rotation has no job yet)*
+      m21-ha.md: purge on one instance at a time, released on shutdown; outboxes claim batches
+      with `FOR UPDATE SKIP LOCKED`, so instances take different entries; LDAP syncs claim each
+      provider and period; key rotation has no job yet)*
 - [ ] Load tests (k6 or `goose`): browser login, refresh, client credentials, introspection,
       admin search; tenant mixes (many small vs few large); nightly with regression thresholds
 - [ ] Profiling of hot paths (token endpoint, login POST); Argon2 concurrency limit in front of

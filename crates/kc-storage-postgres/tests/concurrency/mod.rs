@@ -4,6 +4,8 @@ use kc_storage::Store;
 
 use crate::support::fresh_store;
 
+mod outbox;
+
 fn at() -> Timestamp {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
         .single()

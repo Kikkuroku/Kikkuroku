@@ -192,7 +192,8 @@ adapt.
 ### Event outbox
 
 - **Storage:** `OutgoingEventRepository` offers `enqueue`, `get`, `due(now, limit)` across the
-  tenant's realms (earliest first), a versioned `update`, `delete` and `oldest`. Entries
+  tenant's realms (earliest first; PostgreSQL holds them for the transaction and skips those
+  another holds), a versioned `update`, `delete` and `oldest`. Entries
   hold the sink id, the event, `attempts`, `next_attempt_at` and `last_error`. Deleting a realm
   deletes its entries. In PostgreSQL the table `outgoing_events` is under row-level security,
   with indexes on `(tenant_id, next_attempt_at, id)` and `(tenant_id, created_at)`.

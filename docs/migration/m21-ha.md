@@ -33,7 +33,7 @@ and every instance starts every job:
 | Job | Instances that run it | How |
 |-----|----------------------|-----|
 | Purge of expired sessions, codes, revocations, initial access tokens, old events | one at a time | a job lease (below) |
-| E-mail and event outboxes | all | each entry is claimed by an update of its version before delivery; the loser of a claim skips it, so an entry goes out once |
+| E-mail and event outboxes | all | each instance claims a batch of entries before delivering them; concurrent instances take different batches (below), so an entry goes out once |
 | User federation syncs | one per provider and period | a single-use entry per provider and mode that lives for the period |
 | Cache invalidations, metric upkeep | each its own | local work |
 
@@ -45,6 +45,15 @@ round; one that stops without releasing it is replaced once the lease expired, a
 three rounds. A round longer than three rounds may overlap with the next holder's; purging is
 idempotent. Instance clocks are compared through the leases, so they are expected to be in
 sync (NTP), within far less than a round.
+
+An outbox round claims a batch in one transaction: it finds the due entries, updates each with
+its attempt and next retry, and commits before delivering. On PostgreSQL the due entries are
+read `FOR UPDATE SKIP LOCKED`, so an instance claiming at the same time skips the batch another
+holds and takes the next one, and outboxes drain faster with every instance. A claim whose
+snapshot predates another instance's committed claim of the same entries fails as a conflict
+(a serialization failure under `REPEATABLE READ`); the round claims again, up to three times,
+and leaves the entries to the other instances when it keeps losing. Keycloak has no outbox:
+it sends e-mails and events synchronously in the request.
 
 Leases are rows in the storage, not PostgreSQL advisory locks: an advisory lock lives on one
 connection, which the pool would have to keep out of rotation for the job's lifetime, and

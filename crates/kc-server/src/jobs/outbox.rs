@@ -3,7 +3,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::Utc;
 use futures::{StreamExt, TryStreamExt, stream};
 use kc_core::{Dispatch, EventPublisher};
 use kc_email::{Content, Email, EmailError, HeaderText, Mailbox, SenderSource};
@@ -11,12 +11,13 @@ use kc_model::realm::SmtpSettings;
 use kc_model::{
     EventId, EventKind, LoginEvent, OutgoingEmail, Realm, RealmId, RealmScoped, Tenant, Timestamp,
 };
-use kc_storage::{ErrorKind, Page, StorageResult, Store, TenantTransaction};
+use kc_storage::{Page, StorageResult, Store, TenantTransaction};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
 
+use super::claims::{claiming, retry_at, taken};
 use crate::config::OutboxConfig;
 use crate::state::AppState;
 use crate::telemetry::{self, OutboxOutcome};
@@ -30,9 +31,6 @@ mod vocabulary {
     pub(super) const REASON: &str = "reason";
     pub(super) const NO_SETTINGS: &str = "the realm has no mail settings";
 }
-
-/// Every retry waits this many times longer than the one before.
-const BACKOFF_FACTOR: u32 = 2;
 
 /// Wakes the outbox job, e.g. once a request that queued e-mails committed; clones wake the
 /// same job.
@@ -127,7 +125,7 @@ impl OutboxJob {
     }
 
     async fn tenant_round(&self, tenant: &Tenant, now: Timestamp) -> StorageResult<OutboxRound> {
-        let claims = self.claim(tenant, now).await?;
+        let claims = claiming(|| self.claim(tenant, now)).await?;
         stream::iter(claims)
             .map(|claim| async move {
                 let outcome = self.attempt(&claim).await;
@@ -320,28 +318,6 @@ impl Failure {
     }
 }
 
-/// When the attempt after `attempts` earlier ones may start, should this one fail: the backoff
-/// doubles with every attempt up to its maximum.
-pub(super) fn retry_at(config: &OutboxConfig, now: Timestamp, attempts: u32) -> Timestamp {
-    let wait = config
-        .backoff_secs
-        .saturating_mul(u64::from(BACKOFF_FACTOR.saturating_pow(attempts)))
-        .min(config.max_backoff_secs);
-    TimeDelta::from_std(Duration::from_secs(wait))
-        .ok()
-        .and_then(|wait| now.checked_add_signed(wait))
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
-}
-
-/// The updated entry, or `None` when another instance changed it first.
-pub(super) fn taken<T>(updated: StorageResult<T>) -> StorageResult<Option<T>> {
-    match updated {
-        Ok(entry) => Ok(Some(entry)),
-        Err(err) if err.kind() == ErrorKind::StaleVersion => Ok(None),
-        Err(err) => Err(err),
-    }
-}
-
 /// `email` as `settings` send it now.
 fn message(settings: &SmtpSettings, email: &OutgoingEmail) -> Email {
     Email::from_realm(
@@ -353,34 +329,4 @@ fn message(settings: &SmtpSettings, email: &OutgoingEmail) -> Email {
             html: email.html.expose().to_owned(),
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn retries_wait_twice_as_long_each_time_up_to_the_maximum() {
-        let config = OutboxConfig {
-            backoff_secs: 60,
-            max_backoff_secs: 300,
-            ..OutboxConfig::default()
-        };
-        let now = Utc::now();
-        let waits: Vec<i64> = [0, 1, 2, 3, u32::MAX]
-            .into_iter()
-            .map(|attempts| (retry_at(&config, now, attempts) - now).num_seconds())
-            .collect();
-        assert_eq!(waits, [60, 120, 240, 300, 300]);
-    }
-
-    #[test]
-    fn huge_backoffs_end_at_the_last_timestamp() {
-        let config = OutboxConfig {
-            backoff_secs: u64::MAX,
-            max_backoff_secs: u64::MAX,
-            ..OutboxConfig::default()
-        };
-        assert_eq!(retry_at(&config, Utc::now(), 1), DateTime::<Utc>::MAX_UTC);
-    }
 }

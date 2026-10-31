@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::telemetry::{self, Metrics};
 
+mod claims;
 mod event_outbox;
 mod federation_sync;
 mod lease;
