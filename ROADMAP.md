@@ -841,9 +841,10 @@ Needs: M10; ideally M7–M13 in place.
 - [x] Comparison with Keycloak under the same load *(`load/keycloak.sh`, `KC_LOAD_SERVER=keycloak`;
       m21-ha.md: Keycloak answers more requests per second with a fraction of the statements,
       keycloak-rs spends less CPU of its own)*
-- [ ] Users with their role and group mappings cached and invalidated through the bus; revoked
+- [x] Users with their role and group mappings cached and invalidated through the bus; revoked
       tokens in memory; tenant transactions opened only on a cache miss; a default pool sized for
-      the expected concurrency (from the Keycloak comparison)
+      the expected concurrency (from the Keycloak comparison) *(m21-ha.md "Closing the gap":
+      faster than Keycloak in every scenario, about four times in the mixed workload)*
 - [x] Profiling of hot paths (token endpoint, login POST); Argon2 concurrency limit in front of
       the blocking pool *(the limit is done: `kc_core::password_work`, `password_hashing.concurrency`,
       `kc_password_hashes`; profiled with the load tests, see m21-ha.md: no lookups of empty id
