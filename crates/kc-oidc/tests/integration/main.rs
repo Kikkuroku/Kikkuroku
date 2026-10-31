@@ -18,3 +18,4 @@ mod mtls;
 mod registration;
 mod request_object;
 mod resources;
+mod uma_ticket;

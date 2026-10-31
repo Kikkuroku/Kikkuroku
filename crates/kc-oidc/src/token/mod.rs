@@ -6,7 +6,8 @@ mod logout;
 
 pub(crate) use self::claims::unreserved;
 pub use self::claims::{
-    AccessToken, Actor, IdToken, MayAct, RESERVED_CLAIMS, RefreshToken, TokenUse,
+    AccessToken, Actor, Authorization, GrantedPermission, IdToken, MayAct, RESERVED_CLAIMS,
+    RefreshToken, TokenUse,
 };
 pub use self::codec::{TokenClaims, sign, verify};
 pub use self::keys::{KeySource, StoredKeys};

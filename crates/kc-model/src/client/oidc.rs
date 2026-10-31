@@ -299,10 +299,13 @@ pub enum GrantType {
     /// An identity provider's assertion as authorization grant (RFC 7523 section 2.1).
     #[serde(rename = "urn:ietf:params:oauth:grant-type:jwt-bearer")]
     JwtBearer,
+    /// Permissions of a resource server for who asks, as a decision or a token naming them.
+    #[serde(rename = "urn:ietf:params:oauth:grant-type:uma-ticket")]
+    UmaTicket,
 }
 
 impl GrantType {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::AuthorizationCode,
         Self::RefreshToken,
         Self::ClientCredentials,
@@ -310,6 +313,7 @@ impl GrantType {
         Self::Ciba,
         Self::TokenExchange,
         Self::JwtBearer,
+        Self::UmaTicket,
     ];
 
     /// The `grant_type` parameter value.
@@ -322,6 +326,7 @@ impl GrantType {
             Self::Ciba => grant_type::CIBA,
             Self::TokenExchange => grant_type::TOKEN_EXCHANGE,
             Self::JwtBearer => grant_type::JWT_BEARER,
+            Self::UmaTicket => grant_type::UMA_TICKET,
         }
     }
 

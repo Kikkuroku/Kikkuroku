@@ -56,6 +56,23 @@ for:
   and the granted resources with their granted scopes. Keycloak's permission tickets, pushed
   claims and `claim_token` are not part of it.
 
+## Requesting party tokens
+
+The token endpoint answers the `uma-ticket` grant without tickets: a client asks a resource
+server which of its resources and scopes who asks may use.
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `grant_type=urn:ietf:params:oauth:grant-type:uma-ticket` for any client | Only for clients whose grant types include it; client policies, DPoP and certificate binding apply as to every grant |
+| `audience`: the resource server's `client_id` | Same; without it the requesting client has to be the resource server |
+| `permission`: `resource#scope`, resources by id or name; `permission_resource_format`, `permission_resource_matching_uri` | `resource#scope,scope`, `resource` or `#scope,scope`, repeatable; resources by id or name, scopes by name or id. URI matching is not ported. Unknown resources answer `invalid_target`, unknown scopes `invalid_scope`, a malformed permission `invalid_request` |
+| Who asks: the bearer token of the request, or `subject_token` from a confidential client | `subject_token`: an active access token issued to the requesting client or naming it as audience (a bound token only for its holder). Without one, a confidential client's service account asks for itself. Policies see the user with effective roles, groups and organizations, the client the token was issued to, and the token's client scopes and claims |
+| `response_mode=decision` (`{"result": true}`), `permissions` (the list), otherwise a requesting party token | Same; `response_include_resource_name=false` leaves the resource names out |
+| Nothing granted: 403 `access_denied` | 403 `request_denied` (UMA 2.0 Grant section 3.3.6) |
+| The token: an access token with `authorization.permissions`: `rsid`, `rsname`, `scopes` | Same claim, in an access token of the requesting client within the subject token's scopes (`scope` narrows them), bound to its session, with the resource server among its audiences; introspection shows the claim |
+| `ticket`, `claim_token`, `submit_request`, `rpt` (adding to an earlier token), `response_permissions_limit` | Not ported |
+| Event `PERMISSION_TOKEN` | `permission_token` |
+
 ## Storage
 
 The contract is in `kc-storage` (`ResourceScopeRepository`, `ResourceRepository`,

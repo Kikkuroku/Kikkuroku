@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use kc_model::vocabulary::claim;
-use kc_model::{ClientIdentifier, UserId, UserSessionId};
+use kc_model::{
+    ClientIdentifier, ResourceId, ResourceName, ResourceScopeName, UserId, UserSessionId,
+};
 use serde::{Deserialize, Serialize};
 
 use super::codec::TokenClaims;
@@ -11,7 +13,7 @@ use crate::restriction::AudienceRestriction;
 use crate::vocabulary::token_type;
 
 /// Claims the token structures set themselves; mappers cannot override them.
-pub const RESERVED_CLAIMS: [&str; 17] = [
+pub const RESERVED_CLAIMS: [&str; 18] = [
     claim::ISSUER,
     claim::AUDIENCE,
     claim::EXPIRES_AT,
@@ -29,6 +31,7 @@ pub const RESERVED_CLAIMS: [&str; 17] = [
     claim::ACCESS_TOKEN_HASH,
     claim::CODE_HASH,
     claim::CONFIRMATION,
+    claim::AUTHORIZATION,
 ];
 
 /// A JWT access token (RFC 9068). `sub` and every other claim come from mappers.
@@ -64,8 +67,28 @@ pub struct AccessToken {
     /// The DPoP key the token is bound to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cnf: Option<Confirmation>,
+    /// The permissions of a requesting party token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authorization: Option<Authorization>,
     #[serde(flatten)]
     pub claims: Claims,
+}
+
+/// The `authorization` claim of a requesting party token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Authorization {
+    pub permissions: Vec<GrantedPermission>,
+}
+
+/// Access a resource server granted to a resource: the resource, by id and when asked by name,
+/// and the scopes granted, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GrantedPermission {
+    pub rsid: ResourceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rsname: Option<ResourceName>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub scopes: BTreeSet<ResourceScopeName>,
 }
 
 /// The `act` claim (RFC 8693 section 4.1): who acts, and in `act` whom they act for in turn.

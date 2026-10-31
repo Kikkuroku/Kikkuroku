@@ -7,6 +7,7 @@ pub(crate) mod pipeline;
 mod refresh_token;
 mod rotation;
 mod token_exchange;
+mod uma_ticket;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -15,6 +16,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_model::{Client, GrantType, Realm};
 use kc_storage::TenantTransaction;
+use serde::Serialize;
 
 pub use self::authorization_code::{AuthorizationCode, AuthorizationCodeGrant};
 pub use self::ciba::CibaGrant;
@@ -28,6 +30,7 @@ pub use self::pipeline::{load_subject, mappers};
 pub use self::refresh_token::RefreshTokenGrant;
 pub use self::rotation::present_refresh_token;
 pub use self::token_exchange::TokenExchangeGrant;
+pub use self::uma_ticket::UmaTicketGrant;
 use crate::binding::Confirmation;
 use crate::claims::MapperRegistry;
 use crate::client_policy::{PolicyEvent, enforce};
@@ -35,6 +38,7 @@ use crate::dpop::DpopKey;
 use crate::error::{OAuthResult, Reason};
 use crate::issue::{Issuer, TokenResponse};
 use crate::params::Params;
+use crate::token::GrantedPermission;
 use crate::vocabulary::{dpop, param};
 use kc_crypto::x509::CertificateThumbprint;
 use kc_model::CertificateBinding;
@@ -96,6 +100,22 @@ impl fmt::Debug for GrantContext<'_> {
     }
 }
 
+/// What the token endpoint answers: tokens, or what a grant answers in their place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum TokenAnswer {
+    Tokens(TokenResponse),
+    /// Whether anything asked for was granted (`uma-ticket` with `response_mode=decision`).
+    Decision(DecisionAnswer),
+    /// The granted permissions (`uma-ticket` with `response_mode=permissions`).
+    Permissions(Vec<GrantedPermission>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct DecisionAnswer {
+    pub result: bool,
+}
+
 /// One way of obtaining tokens at the token endpoint.
 #[async_trait]
 pub trait Grant: Send + Sync {
@@ -103,6 +123,11 @@ pub trait Grant: Send + Sync {
 
     async fn exchange(&self, ctx: &GrantContext<'_>, params: &Params)
     -> OAuthResult<TokenResponse>;
+
+    /// The answer to the request: its tokens, unless the grant answers otherwise.
+    async fn answer(&self, ctx: &GrantContext<'_>, params: &Params) -> OAuthResult<TokenAnswer> {
+        self.exchange(ctx, params).await.map(TokenAnswer::Tokens)
+    }
 }
 
 /// Dispatches token requests to the grants it knows.
@@ -113,7 +138,7 @@ pub struct TokenEndpoint {
 
 impl TokenEndpoint {
     /// Authorization code, refresh token, client credentials, token exchange, device code, CIBA,
-    /// and the JWT bearer grant without keys of identity providers.
+    /// `uma-ticket`, and the JWT bearer grant without keys of identity providers.
     pub fn standard() -> Self {
         Self::default()
             .with_grant(Arc::new(AuthorizationCodeGrant))
@@ -123,6 +148,7 @@ impl TokenEndpoint {
             .with_grant(Arc::new(DeviceCodeGrant))
             .with_grant(Arc::new(CibaGrant))
             .with_grant(Arc::new(JwtBearerGrant::default()))
+            .with_grant(Arc::new(UmaTicketGrant))
     }
 
     /// The endpoint with `grant`, replacing a grant of the same type.
@@ -146,6 +172,27 @@ impl TokenEndpoint {
         ctx: &GrantContext<'_>,
         params: &Params,
     ) -> OAuthResult<TokenResponse> {
+        self.admitted(ctx, params)
+            .await?
+            .exchange(ctx, params)
+            .await
+    }
+
+    /// Like [`Self::exchange`], with what the grant answers in place of tokens.
+    pub async fn answer(
+        &self,
+        ctx: &GrantContext<'_>,
+        params: &Params,
+    ) -> OAuthResult<TokenAnswer> {
+        self.admitted(ctx, params).await?.answer(ctx, params).await
+    }
+
+    /// The grant of the request, once the client may use it as the request is made.
+    async fn admitted(
+        &self,
+        ctx: &GrantContext<'_>,
+        params: &Params,
+    ) -> OAuthResult<&Arc<dyn Grant>> {
         let grant = GrantType::parse(params.require(param::GRANT_TYPE)?)
             .and_then(|grant_type| self.grants.get(&grant_type))
             .ok_or(Reason::UnsupportedGrantType)?;
@@ -177,7 +224,7 @@ impl TokenEndpoint {
             certificate: ctx.certificate.is_some(),
         };
         enforce(ctx.tx, ctx.realm, event).await?;
-        grant.exchange(ctx, params).await
+        Ok(grant)
     }
 }
 

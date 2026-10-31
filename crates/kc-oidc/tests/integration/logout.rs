@@ -323,6 +323,7 @@ async fn hints_must_be_id_tokens_of_this_issuer() {
         act: None,
         may_act: None,
         cnf: None,
+        authorization: None,
         claims: Claims::new(),
     };
 

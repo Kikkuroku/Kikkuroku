@@ -7,8 +7,8 @@ use kc_crypto::{KeyRing, SigningKey, token_hash};
 use kc_model::realm::SignatureAlgorithm;
 use kc_model::vocabulary::claim;
 use kc_model::{
-    AccessTokenFormat, AccessTokenProfile, Client, ClientSession, KeyAlgorithm, ProtocolMapper,
-    REDACTED, Realm, Timestamp, TokenTarget,
+    AccessTokenFormat, AccessTokenProfile, Client, ClientIdentifier, ClientSession, KeyAlgorithm,
+    ProtocolMapper, REDACTED, Realm, Timestamp, TokenTarget,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -21,7 +21,8 @@ use crate::error::{OAuthError, OAuthResult, Reason};
 use crate::restriction::AudienceRestriction;
 use crate::scope::GrantedScopes;
 use crate::token::{
-    AccessToken, Actor, IdToken, RefreshToken, TokenClaims, TokenUse, sign, unreserved,
+    AccessToken, Actor, Authorization, IdToken, RefreshToken, TokenClaims, TokenUse, sign,
+    unreserved,
 };
 use crate::vocabulary::{BEARER, dpop};
 
@@ -119,6 +120,27 @@ impl fmt::Debug for TokenResponse {
 
 impl Issuer<'_> {
     pub fn access_token(&self, issuance: &Issuance<'_>) -> OAuthResult<Signed<AccessToken>> {
+        signed(self.access_claims(issuance), self.signing_key(issuance)?)
+    }
+
+    /// A requesting party token: an access token for `server` too, naming the permissions it
+    /// granted.
+    pub fn requesting_party_token(
+        &self,
+        issuance: &Issuance<'_>,
+        server: &ClientIdentifier,
+        authorization: Authorization,
+    ) -> OAuthResult<Signed<AccessToken>> {
+        let claims = self.access_claims(issuance);
+        let claims = AccessToken {
+            aud: claims.aud.into_iter().chain([server.to_string()]).collect(),
+            authorization: Some(authorization),
+            ..claims
+        };
+        signed(claims, self.signing_key(issuance)?)
+    }
+
+    fn access_claims(&self, issuance: &Issuance<'_>) -> AccessToken {
         let subject = issuance.subject;
         let target = match subject
             .client
@@ -151,7 +173,7 @@ impl Issuer<'_> {
         let compatible = subject.client.oidc().is_some_and(|settings| {
             settings.access_token_profile == AccessTokenProfile::KeycloakCompatible
         });
-        let claims = AccessToken {
+        AccessToken {
             iss: self.url.to_owned(),
             aud: audiences,
             exp: self.access_token_expiry(issuance).timestamp(),
@@ -175,9 +197,9 @@ impl Issuer<'_> {
             }),
             may_act: delegate.as_ref().map(Delegate::may_act),
             cnf: issuance.confirmation.cloned(),
+            authorization: None,
             claims: unreserved(claims, &[]),
-        };
-        signed(claims, self.signing_key(issuance)?)
+        }
     }
 
     /// An ID token accompanying `access_token` and, from an authorization response, `code`.

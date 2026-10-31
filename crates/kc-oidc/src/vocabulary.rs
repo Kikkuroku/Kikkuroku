@@ -58,6 +58,11 @@ pub mod param {
     pub const BINDING_MESSAGE: &str = "binding_message";
     pub const REQUESTED_EXPIRY: &str = "requested_expiry";
     pub const CLIENT_NOTIFICATION_TOKEN: &str = "client_notification_token";
+    /// Access to a resource server's resources asked for: `resource#scope,scope`, `resource`
+    /// or `#scope,scope`.
+    pub const PERMISSION: &str = "permission";
+    /// Whether the granted permissions name their resources (`true` unless `false`).
+    pub const RESPONSE_INCLUDE_RESOURCE_NAME: &str = "response_include_resource_name";
     /// The form parameter carrying a logout token to a client's back-channel logout URL.
     pub const LOGOUT_TOKEN: &str = "logout_token";
     /// The alias of the identity provider to sign in with.
@@ -418,4 +423,19 @@ pub const BACKCHANNEL_CONCURRENCY: usize = 8;
 pub mod frontchannel {
     pub const ISSUER: &str = "iss";
     pub const SESSION_ID: &str = "sid";
+}
+
+/// What a `uma-ticket` grant answers instead of a requesting party token (`response_mode`).
+pub mod uma_response_mode {
+    /// Whether anything asked for was granted.
+    pub const DECISION: &str = "decision";
+    /// The granted permissions.
+    pub const PERMISSIONS: &str = "permissions";
+}
+
+/// How a `permission` parameter is written: the resource, then the scopes after the separator.
+pub mod permission_request {
+    pub const SCOPES_SEPARATOR: char = '#';
+    pub const SCOPE_SEPARATOR: char = ',';
+    pub const FALSE: &str = "false";
 }

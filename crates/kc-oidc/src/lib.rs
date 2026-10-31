@@ -34,6 +34,7 @@ pub use params::Params;
 pub use restriction::AudienceRestriction;
 pub use scope::{GrantedScopes, ScopeRequest};
 pub use token::{
-    AccessToken, Actor, IdToken, KeySource, LogoutEvents, LogoutToken, MayAct, MissingLogoutEvent,
-    RESERVED_CLAIMS, RefreshToken, StoredKeys, TokenClaims, TokenUse, sign, verify,
+    AccessToken, Actor, Authorization, GrantedPermission, IdToken, KeySource, LogoutEvents,
+    LogoutToken, MayAct, MissingLogoutEvent, RESERVED_CLAIMS, RefreshToken, StoredKeys,
+    TokenClaims, TokenUse, sign, verify,
 };

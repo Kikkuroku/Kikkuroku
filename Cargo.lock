@@ -2194,6 +2194,7 @@ dependencies = [
  "chrono",
  "data-encoding",
  "futures",
+ "kc-authz",
  "kc-core",
  "kc-crypto",
  "kc-model",

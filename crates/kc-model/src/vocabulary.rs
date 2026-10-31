@@ -21,6 +21,8 @@ pub mod claim {
     pub const MAY_ACT: &str = "may_act";
     /// The key a token is bound to (RFC 7800, RFC 9449 section 6).
     pub const CONFIRMATION: &str = "cnf";
+    /// The permissions a resource server granted, in a requesting party token.
+    pub const AUTHORIZATION: &str = "authorization";
     /// Client roles by client id.
     pub const RESOURCE_ACCESS: &str = "resource_access";
     pub const SCOPE: &str = "scope";
@@ -271,6 +273,7 @@ pub mod grant_type {
     pub const CIBA: &str = "urn:openid:params:grant-type:ciba";
     pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
     pub const JWT_BEARER: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+    pub const UMA_TICKET: &str = "urn:ietf:params:oauth:grant-type:uma-ticket";
 }
 
 /// OAuth 2.0 parameters of the token requests the realm sends to identity providers (RFC 6749,

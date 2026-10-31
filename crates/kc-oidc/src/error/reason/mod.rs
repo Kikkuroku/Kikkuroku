@@ -195,6 +195,17 @@ pub enum Reason {
     UnknownScopes(Vec<String>),
     ScopesOutsideGrant(Vec<String>),
 
+    /// The audience of a `uma-ticket` grant is no client acting as resource server.
+    NotResourceServer,
+    /// A `permission` parameter that does not parse.
+    MalformedPermission(String),
+    /// Resources the resource server does not have, as asked for.
+    UnknownResources(Vec<String>),
+    /// Scopes the resource server does not have, as asked for.
+    UnknownResourceScopes(Vec<String>),
+    /// The resource server granted nothing asked for.
+    RequestDenied,
+
     InvalidToken,
     OpenIdScopeRequired,
 

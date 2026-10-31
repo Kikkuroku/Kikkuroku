@@ -246,6 +246,19 @@ impl fmt::Display for Reason {
             Self::UnknownScopes(scopes) => {
                 write!(f, "unknown scope: {}", scopes.join(LIST_SEPARATOR))
             }
+            Self::NotResourceServer => {
+                f.write_str("the audience is no client acting as resource server")
+            }
+            Self::MalformedPermission(permission) => {
+                write!(f, "malformed permission: {permission}")
+            }
+            Self::UnknownResources(resources) => {
+                write!(f, "unknown resource: {}", resources.join(LIST_SEPARATOR))
+            }
+            Self::UnknownResourceScopes(scopes) => {
+                write!(f, "unknown resource scope: {}", scopes.join(LIST_SEPARATOR))
+            }
+            Self::RequestDenied => f.write_str("nothing asked for was granted"),
             Self::ScopesOutsideGrant(scopes) => {
                 write!(
                     f,

@@ -5,6 +5,7 @@ use axum::extract::{RawForm, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use kc_model::GrantType;
+use kc_oidc::grant::TokenAnswer;
 use kc_oidc::token_response_for;
 use kc_oidc::vocabulary::param;
 
@@ -45,8 +46,13 @@ pub(crate) async fn token(
             Err(err) => return (Some(client), Err(err)),
         };
         let ctx = protocol.grant(&state, &request, &client, dpop.as_ref());
-        let response = match state.oidc().tokens.exchange(&ctx, &params).await {
-            Ok(response) => token_response_for(&client, response, state.oidc().jwks.as_ref()).await,
+        let response = match state.oidc().tokens.answer(&ctx, &params).await {
+            Ok(TokenAnswer::Tokens(response)) => {
+                token_response_for(&client, response, state.oidc().jwks.as_ref())
+                    .await
+                    .map(TokenAnswer::Tokens)
+            }
+            Ok(answer) => Ok(answer),
             Err(err) => Err(err),
         };
         (Some(client), response)

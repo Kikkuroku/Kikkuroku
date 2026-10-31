@@ -64,6 +64,8 @@ pub enum OAuthErrorKind {
     /// The identity provider's tokens of the user are not kept, or expired and were not
     /// refreshed.
     ProviderTokenExpired,
+    /// The resource server grants nothing asked for (UMA 2.0 Grant section 3.3.6).
+    RequestDenied,
 }
 
 impl OAuthErrorKind {
@@ -110,6 +112,7 @@ impl OAuthErrorKind {
             Self::InvalidBindingMessage => "invalid_binding_message",
             Self::NotLinked => "not_linked",
             Self::ProviderTokenExpired => "token_expired",
+            Self::RequestDenied => "request_denied",
         }
     }
 }
