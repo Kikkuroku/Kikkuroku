@@ -866,10 +866,13 @@ Needs: everything planned for 1.0.
 - [ ] Release automation: changelog, tagged binaries and images, the admin API's OpenAPI
       document as a release asset
 - [ ] OpenID certification of the passing profiles
-- [ ] Server guarantees: no 3xx on token, userinfo, JWKS, admin and extension endpoints; NUL and
+- [x] Server guarantees: no 3xx on token, userinfo, JWKS, admin and extension endpoints; NUL and
       other hostile input rejected in validated newtypes; JWKS keeps passive keys during rotation;
       secure defaults (full scope off, exchange and impersonation off per client, verified e-mail
-      before linking, delegated admins within their scope)
+      before linking, delegated admins within their scope) *(each checked by tests: machine
+      endpoints at redirecting aliases, `Cc`/`Cf` input against every name type, JWKS after a
+      rotation, locked-down `Client::new` and providers; delegation by the escalation, subtree
+      and authorization matrix tests)*
 
 ### M23 — Keycloak compatibility profile (optional)
 

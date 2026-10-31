@@ -171,7 +171,7 @@ async fn server() -> Server {
     let view_profile =
         built_in_client_role(realm.id, account::CLIENT_ID, account::role::VIEW_PROFILE);
     for client in [
-        client(&realm, SPA),
+        client(&realm, SPA).with_full_scope(),
         Client {
             full_scope_allowed: false,
             scope_mappings: BTreeSet::from([view_profile]),

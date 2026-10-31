@@ -2,9 +2,9 @@ use std::fmt::{Debug, Display};
 use std::str::FromStr;
 
 use kc_model::{
-    Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale, ProviderId,
-    RealmName, ResourceIndicator, RoleName, ScopeName, TenantName, Username, ValidationError,
-    WebOrigin,
+    AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, LdapDn, Locale,
+    MapperName, MessageKey, PermissionName, PolicyName, ProviderId, RealmName, ResourceIndicator,
+    RoleName, ScopeName, TenantName, Username, ValidationError, WebOrigin,
 };
 use proptest::prelude::*;
 use serde::Serialize;
@@ -117,10 +117,10 @@ name_properties! {
     alias: Alias = "[A-Za-z0-9._-]{1,64}";
     provider_id: ProviderId = "[A-Za-z0-9._-]{1,64}";
     attribute: AttributeName = "[A-Za-z0-9._-]{1,64}";
-    role: RoleName = "[^\\p{Cc}]{1,40}";
-    group: GroupName = "[^\\p{Cc}/]{1,40}";
-    username: Username = "[^\\p{Cc}\\s]{1,40}", lowercased;
-    email: Email = "[^\\p{Cc}\\s@]{1,20}@[^\\p{Cc}\\s@]{1,20}", lowercased;
+    role: RoleName = "[^\\p{Cc}\\p{Cf}]{1,40}";
+    group: GroupName = "[^\\p{Cc}\\p{Cf}/]{1,40}";
+    username: Username = "[^\\p{Cc}\\p{Cf}\\s]{1,40}", lowercased;
+    email: Email = "[^\\p{Cc}\\p{Cf}\\s@]{1,20}@[^\\p{Cc}\\p{Cf}\\s@]{1,20}", lowercased;
     domain: DomainName = "[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?){0,4}\\.?", lowercased;
     locale: Locale = "[A-Za-z0-9]([A-Za-z0-9-]{0,10}[A-Za-z0-9])?";
     resource: ResourceIndicator = "(https://[a-z0-9]{1,10}(\\.[a-z]{2,5}){0,2}|urn:[a-z]{1,8}:[a-z0-9]{1,10})(/[A-Za-z0-9._~-]{0,10}){0,3}(\\?[a-z=&]{0,10})?";
@@ -173,5 +173,46 @@ proptest! {
             let json = serde_json::to_string(&origin).unwrap();
             prop_assert_eq!(serde_json::from_str::<WebOrigin>(&json).unwrap(), origin);
         }
+    }
+}
+
+/// C0 and C1 controls (`Cc`) and invisible formatting characters (`Cf`), such as NUL, escape
+/// sequences, zero-width spaces and direction overrides.
+const HOSTILE: &str = "[\\p{Cc}\\p{Cf}]";
+
+proptest! {
+    #[test]
+    fn hostile_characters_are_refused_by_every_name(hostile in HOSTILE) {
+        let inside = format!("a{hostile}b");
+        let refusals = [
+            TenantName::parse(&inside).is_err(),
+            RealmName::parse(&inside).is_err(),
+            ClientIdentifier::parse(&inside).is_err(),
+            ScopeName::parse(&inside).is_err(),
+            AcrValue::parse(&inside).is_err(),
+            Alias::parse(&inside).is_err(),
+            ProviderId::parse(&inside).is_err(),
+            AttributeName::parse(&inside).is_err(),
+            MessageKey::parse(&inside).is_err(),
+            PolicyName::parse(&inside).is_err(),
+            PermissionName::parse(&inside).is_err(),
+            RoleName::parse(&inside).is_err(),
+            MapperName::parse(&inside).is_err(),
+            GroupName::parse(&inside).is_err(),
+            Username::parse(&inside).is_err(),
+            Email::parse(&format!("{inside}@example.test")).is_err(),
+            DomainName::parse(&format!("{inside}.test")).is_err(),
+            ResourceIndicator::parse(&format!("https://{inside}.test/")).is_err(),
+            Locale::parse(&inside).is_err(),
+            WebOrigin::parse(&format!("https://{inside}.test")).is_err(),
+        ];
+        prop_assert!(refusals.iter().all(|refused| *refused), "{hostile:?}: {refusals:?}");
+    }
+
+    #[test]
+    fn distinguished_names_refuse_raw_control_characters(control in "\\p{Cc}") {
+        let raw = format!("uid=a{control}b,dc=example");
+        prop_assert!(LdapDn::parse(&raw).is_err());
+        prop_assert!(LdapDn::parse("uid=a\\00b,dc=example").is_ok(), "escaped NUL");
     }
 }

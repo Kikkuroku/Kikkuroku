@@ -218,27 +218,27 @@ name_types! {
     PolicyName {
         field: "policy name",
         normalize: trimmed,
-        validate: |field, v| bounded(field, v, max_len::POLICY_NAME).and_then(|()| printable(field, v)),
+        validate: |field, v| bounded(field, v, max_len::POLICY_NAME).and_then(|()| shown(field, v)),
     }
 
     /// The name of an admin permission, unique within its realm.
     PermissionName {
         field: "permission name",
         normalize: trimmed,
-        validate: |field, v| bounded(field, v, max_len::PERMISSION_NAME).and_then(|()| printable(field, v)),
+        validate: |field, v| bounded(field, v, max_len::PERMISSION_NAME).and_then(|()| shown(field, v)),
     }
 
     RoleName {
         field: "role name",
         normalize: trimmed,
-        validate: |field, v| bounded(field, v, max_len::ROLE_NAME).and_then(|()| printable(field, v)),
+        validate: |field, v| bounded(field, v, max_len::ROLE_NAME).and_then(|()| shown(field, v)),
     }
 
     /// The name of a protocol mapper, unique within its client or client scope.
     MapperName {
         field: "mapper name",
         normalize: trimmed,
-        validate: |field, v| bounded(field, v, max_len::MAPPER_NAME).and_then(|()| printable(field, v)),
+        validate: |field, v| bounded(field, v, max_len::MAPPER_NAME).and_then(|()| shown(field, v)),
     }
 
     /// `/` is reserved as the path separator.
@@ -247,8 +247,7 @@ name_types! {
         normalize: trimmed,
         validate: |field, v| {
             bounded(field, v, max_len::GROUP_NAME)
-                .and_then(|()| printable(field, v))
-                .and_then(|()| visible(field, v))
+                .and_then(|()| shown(field, v))
                 .and_then(|()| only(field, v, "characters other than '/'", |c| c != GROUP_PATH))
         },
     }
@@ -260,7 +259,7 @@ name_types! {
         validate: |field, v| {
             bounded(field, v, max_len::USERNAME)
                 .and_then(|()| only(field, v, "non-whitespace characters", |c| !c.is_whitespace()))
-                .and_then(|()| printable(field, v))
+                .and_then(|()| shown(field, v))
         },
     }
 
@@ -271,6 +270,7 @@ name_types! {
         validate: |field, v| {
             bounded(field, v, max_len::EMAIL)
                 .and_then(|()| only(field, v, "non-whitespace characters", |c| !c.is_whitespace()))
+                .and_then(|()| shown(field, v))
                 .and_then(|()| {
                     v.split_once(EMAIL_DOMAIN)
                         .filter(|(local, domain)| {
@@ -334,8 +334,9 @@ impl Email {
 impl WebOrigin {
     pub fn parse(raw: &str) -> Result<Self, ValidationError> {
         const FIELD: &str = "web origin";
-        let url =
-            Url::parse(raw.trim()).map_err(|e| ValidationError::malformed(FIELD, e.to_string()))?;
+        let raw = raw.trim();
+        shown(FIELD, raw)?;
+        let url = Url::parse(raw).map_err(|e| ValidationError::malformed(FIELD, e.to_string()))?;
         Some(&url)
             .filter(|u| is_web(u))
             .filter(|u| u.host().is_some() && u.username().is_empty() && u.password().is_none())
@@ -442,6 +443,11 @@ fn dns_label(field: &'static str, v: &str) -> Result<(), ValidationError> {
 
 fn printable(field: &'static str, v: &str) -> Result<(), ValidationError> {
     only(field, v, "printable characters", |c| !c.is_control())
+}
+
+/// Printable and [`visible`]: what is shown is all there is.
+fn shown(field: &'static str, v: &str) -> Result<(), ValidationError> {
+    printable(field, v).and_then(|()| visible(field, v))
 }
 
 /// No invisible formatting characters (Unicode `Cf`, e.g. zero-width spaces and direction

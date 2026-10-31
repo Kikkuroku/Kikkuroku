@@ -146,6 +146,15 @@ impl KcClient {
         self.client_id.as_deref()
     }
 
+    /// The representation of a client to create, with Keycloak's defaults where they differ
+    /// from the native ones: full scope unless it says otherwise.
+    fn new_client(self) -> Self {
+        Self {
+            full_scope_allowed: self.full_scope_allowed.or(Some(true)),
+            ..self
+        }
+    }
+
     /// Refused unless the client speaks OpenID Connect: SAML clients are not mapped yet.
     pub(crate) fn openid_connect(&self) -> Result<(), CompatError> {
         match self.protocol.as_deref() {
@@ -172,7 +181,9 @@ impl KcClient {
             .flatten()
             .map(|name| (name.clone(), name.clone()))
             .collect();
-        let native = self.onto(Value::Object(Map::new()), &scope_names);
+        let native = self
+            .new_client()
+            .onto(Value::Object(Map::new()), &scope_names);
         let client: ClientDocument = serde_json::from_value(native)
             .map_err(|err| CompatError::status(StatusCode::BAD_REQUEST, &err.to_string()))?;
         Ok(ClientDocument {
@@ -298,7 +309,9 @@ async fn create(Ctx(native): Ctx, Json(body): Json<KcClient>) -> Result<Response
 pub(crate) async fn create_client(native: &Native, body: KcClient) -> Result<String, CompatError> {
     body.openid_connect()?;
     let names = scopes(native).await?;
-    let fresh = body.onto(Value::Object(Map::new()), &inverted(&names));
+    let fresh = body
+        .new_client()
+        .onto(Value::Object(Map::new()), &inverted(&names));
     let created: Value = native
         .expect(Method::POST, &[segment::CLIENTS], &[], Some(&fresh))
         .await?;

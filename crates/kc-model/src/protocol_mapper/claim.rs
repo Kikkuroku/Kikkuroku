@@ -22,6 +22,11 @@ impl ClaimPath {
         })?;
         if segments.iter().any(|segment| segment.is_empty()) {
             Err(ValidationError::malformed("claim path", "empty segment"))
+        } else if path.chars().any(char::is_control) {
+            Err(ValidationError::malformed(
+                "claim path",
+                "control character",
+            ))
         } else {
             Ok(Self(
                 segments

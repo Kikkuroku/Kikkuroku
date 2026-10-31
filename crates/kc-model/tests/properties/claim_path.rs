@@ -12,7 +12,9 @@ fn segments() -> impl Strategy<Value = Vec<String>> {
     vec(
         prop_oneof![
             SEGMENT,
-            any::<String>().prop_filter("empty", |s| !s.is_empty())
+            any::<String>().prop_filter("empty or control characters", |s| {
+                !s.is_empty() && !s.chars().any(char::is_control)
+            })
         ],
         1..5,
     )
@@ -39,7 +41,7 @@ proptest! {
     }
 
     #[test]
-    fn unescaped_dots_separate_segments(segments in vec("[^.\\\\]{1,8}", 1..5)) {
+    fn unescaped_dots_separate_segments(segments in vec("[^.\\\\\\p{Cc}]{1,8}", 1..5)) {
         let path = ClaimPath::parse(&segments.join(".")).unwrap();
         prop_assert_eq!(path.segments(), segments.as_slice());
     }
@@ -54,5 +56,13 @@ proptest! {
         let expected: Vec<String> = segments.iter().map(|s| s.replace("${x}", &value)).collect();
         prop_assert_eq!(substituted.segments(), expected.as_slice());
         prop_assert_eq!(path.substitute("${absent}", &value), path);
+    }
+}
+
+proptest! {
+    #[test]
+    fn control_characters_are_refused(control in "\\p{Cc}", segment in "[a-z]{1,4}") {
+        let raw = format!("{segment}{control}{segment}");
+        prop_assert!(ClaimPath::parse(&raw).is_err());
     }
 }

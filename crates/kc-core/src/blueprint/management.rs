@@ -155,7 +155,7 @@ pub(super) fn management(realm: RealmContext, administration: Administration) ->
 }
 
 /// The `admin-cli` client: public, device grant only, so administrators sign in from a terminal
-/// through their browser; its tokens are for the admin API.
+/// through their browser; its tokens are for the admin API and carry all their roles.
 pub(super) fn admin_cli(realm: RealmContext) -> Client {
     let admin_api = built_in_scope(realm.realm_id(), scope::ADMIN_API);
     Client {
@@ -172,5 +172,6 @@ pub(super) fn admin_cli(realm: RealmContext) -> Client {
             ..OidcSettings::default()
         })
         .with_scope(admin_api, ScopeBinding::Default)
+        .with_full_scope()
     }
 }
