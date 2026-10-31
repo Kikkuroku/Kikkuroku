@@ -1,6 +1,7 @@
 mod decryption;
 mod encoding;
 mod error;
+mod import;
 mod jwk;
 mod jws;
 mod key;
@@ -26,6 +27,7 @@ pub use encoding::{
     base32, base64, base64url, from_base32, from_base64, from_base64url, pkcs8_from_pem,
 };
 pub use error::{CryptoError, CryptoErrorKind, CryptoResult};
+pub use import::{ImportedMaterial, import_key};
 pub use jwk::{EcCurve, Jwk, JwkParams, JwkSet, OkpCurve};
 pub use jws::{JwsHeader, UnverifiedJws, VerificationKey, sign};
 pub use key::{SigningKey, generate_key};

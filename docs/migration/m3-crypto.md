@@ -23,7 +23,7 @@ Decisions:
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
   happens at the edge, the realm blueprint stays pure.
 
-Not done yet: JWE, key import, key encryption keys in a cloud KMS. Encryption keys arrived with
+Not done yet: JWE, key encryption keys in a cloud KMS. Encryption keys arrived with
 M19, key material and the other secrets are sealed at rest since M22, see below.
 X.509 certificates arrived with M17 and realm key certificates with M19, see below.
 
@@ -49,6 +49,25 @@ Decisions:
   parse or holds another key (`InvalidKey`); `SigningKey::certificate` gives it to SAML.
 - **No backfill.** Keys stored before the certificate column have none; rotating the algorithm
   gives one.
+
+## Key import
+
+Keys made elsewhere (by an HSM ceremony, another installation, an earlier system) are imported
+with `POST /keys/imports`, `kc_crypto::import_key`:
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `rsa` and `rsa-enc` key providers with `privateKey` (PEM) and `certificate` (PEM) in the component config; `java-keystore` reading a keystore file | `{"algorithm", "material": {"privateKey": {"pem", "certificate"?}}, "priority"?, "status"?}` for every asymmetric algorithm (RSA, RSA-PSS, ECDSA P-256/384/521, Ed25519, RSA-OAEP); keystores are not read |
+| `hmac-generated` given a `secret` in its config | `{"algorithm": "HS256"…, "material": {"secret": {"base64"}}}` |
+| Without a certificate, Keycloak makes a self-signed one for RSA keys | a self-signed certificate as for generated keys (`CN=<kid>`) |
+| `kid` from the provider config or the key | the RFC 7638 thumbprint for asymmetric keys, a random one for HMAC keys |
+
+- The private key is PKCS #8 (`PRIVATE KEY`); it has to fit the algorithm, its certificate has
+  to hold its public key, and an HMAC secret has at least as many bytes as the hash puts out
+  (RFC 7518 section 3.2). Anything else is a 400 with code `error-unusable-key`.
+- The same key imported twice has the same kid: a 409.
+- The imported key is stored like a generated one (sealed at rest when storage encryption is
+  configured); key representations hold no private part.
 
 ## Realm encryption keys (M19)
 

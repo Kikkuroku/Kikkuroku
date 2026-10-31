@@ -21,7 +21,7 @@ use crate::random::{random_bytes, random_token};
 use crate::vocabulary::jwk::SIGNATURE_USE;
 use crate::x509::{Certificate, CertificateChain, self_signed};
 
-const SYMMETRIC_KID_BYTES: usize = 16;
+pub(crate) const SYMMETRIC_KID_BYTES: usize = 16;
 /// What the self-signed certificates of RSA-OAEP keys are signed with, by the key itself.
 pub(crate) const ENCRYPTION_CERTIFICATE_ALGORITHM: KeyAlgorithm = KeyAlgorithm::Rs256;
 
@@ -152,7 +152,7 @@ impl SigningKey {
 }
 
 impl PrivateKey {
-    fn public_params(&self) -> Option<JwkParams> {
+    pub(crate) fn public_params(&self) -> Option<JwkParams> {
         match self {
             PrivateKey::Rsa(pair) => Some(JwkParams::Rsa {
                 n: base64url(
@@ -296,7 +296,7 @@ pub fn generate_key(
     }
 }
 
-fn thumbprint(params: JwkParams) -> String {
+pub(crate) fn thumbprint(params: JwkParams) -> String {
     Jwk {
         params,
         kid: None,
@@ -387,7 +387,7 @@ fn rsa_encoding(algorithm: KeyAlgorithm) -> CryptoResult<&'static dyn RsaEncodin
     }
 }
 
-fn hmac_algorithm(algorithm: KeyAlgorithm) -> hmac::Algorithm {
+pub(crate) fn hmac_algorithm(algorithm: KeyAlgorithm) -> hmac::Algorithm {
     match algorithm {
         KeyAlgorithm::Hs384 => hmac::HMAC_SHA384,
         KeyAlgorithm::Hs512 => hmac::HMAC_SHA512,

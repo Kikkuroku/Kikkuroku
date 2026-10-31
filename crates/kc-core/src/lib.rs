@@ -32,7 +32,7 @@ pub use holders::{
     Breadth, ExpansionError, GroupMembers, Holders, RoleHolding, group_subtree, member_groups,
     role_holders,
 };
-pub use keys::{Rotation, active_keys_lost, new_key, priority_above, rotation};
+pub use keys::{Rotation, active_keys_lost, imported_key, new_key, priority_above, rotation};
 pub use password_change::{
     PasswordChange, PasswordChangeError, change_password, hash_password, import_password_hash,
     password_expired,

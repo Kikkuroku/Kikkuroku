@@ -1,15 +1,18 @@
 use axum::Json;
 use axum::http::StatusCode;
 use futures::{TryStreamExt, stream};
-use kc_core::{Rotation, active_keys_lost, new_key, priority_above, rotation};
-use kc_model::{AdminResource, RealmKey, RealmKeyAlgorithm, RealmKeyId};
+use kc_core::{Rotation, active_keys_lost, imported_key, new_key, priority_above, rotation};
+use kc_crypto::CryptoErrorKind;
+use kc_model::{AdminResource, KeyStatus, RealmKey, RealmKeyAlgorithm, RealmKeyId};
 use serde::Deserialize;
 
 use super::realm_route;
 use crate::api::{Api, Doc, get, post, put};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids};
-use crate::representation::{KeyChange, KeyRepresentation, KeyRotation, NewKey};
+use crate::representation::{
+    KeyChange, KeyImport, KeyRepresentation, KeyRotation, NewKey, unusable,
+};
 use crate::request::{AdminRequest, Change, ManageRealm, ViewRealm};
 use crate::violation::Refusal;
 use crate::vocabulary::separator::LIST;
@@ -33,6 +36,15 @@ pub(super) fn routes() -> Api {
                 create,
                 Doc::new("Generate a key")
                     .body::<NewKey>()
+                    .created::<KeyRepresentation>(),
+            ),
+        )
+        .route(
+            &realm_route(&[segment::KEYS, segment::IMPORTS]),
+            post(
+                import,
+                Doc::new("Import a key made elsewhere")
+                    .body::<KeyImport>()
                     .created::<KeyRepresentation>(),
             ),
         )
@@ -72,12 +84,36 @@ async fn create(
     request: AdminRequest<ManageRealm>,
     Body(body): Body<NewKey>,
 ) -> Result<(StatusCode, Json<KeyRepresentation>), AdminError> {
-    let existing = request.tx.keys().list(request.context()).await?;
     let generated = new_key(request.context(), body.algorithm, request.now).await?;
-    let key = generated.with_status(body.status).with_priority(
-        body.priority
-            .unwrap_or_else(|| priority_above(&existing, body.algorithm)),
-    );
+    Box::pin(added(request, generated, body.priority, body.status)).await
+}
+
+/// Refused when the material does not parse, does not fit the algorithm, or comes with the
+/// certificate of another key.
+async fn import(
+    request: AdminRequest<ManageRealm>,
+    Body(body): Body<KeyImport>,
+) -> Result<(StatusCode, Json<KeyRepresentation>), AdminError> {
+    let material = body.material.decoded()?;
+    let imported = imported_key(request.context(), body.algorithm, material, request.now)
+        .await
+        .map_err(|error| match error.kind() {
+            CryptoErrorKind::Internal => AdminError::from(error),
+            _ => unusable(error),
+        })?;
+    Box::pin(added(request, imported, body.priority, body.status)).await
+}
+
+/// Stores `key` with `status`, at `priority` or above every key of its algorithm.
+async fn added(
+    request: AdminRequest<ManageRealm>,
+    key: RealmKey,
+    priority: Option<i32>,
+    status: KeyStatus,
+) -> Result<(StatusCode, Json<KeyRepresentation>), AdminError> {
+    let existing = request.tx.keys().list(request.context()).await?;
+    let priority = priority.unwrap_or_else(|| priority_above(&existing, key.algorithm));
+    let key = key.with_status(status).with_priority(priority);
     let created = request.tx.keys().create(key).await?;
     let representation = representation(created).await?;
     let change = Change::create(AdminResource::RealmKey, &key_path(representation.id));
