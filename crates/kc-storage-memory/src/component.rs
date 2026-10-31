@@ -69,7 +69,7 @@ fn matches(component: &Component, query: &ComponentQuery) -> bool {
         && query
             .provider_type
             .as_ref()
-            .is_none_or(|t| t == &component.provider_type)
+            .is_none_or(|t| t.as_str() == component.provider_type())
 }
 
 #[async_trait]

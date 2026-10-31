@@ -192,6 +192,6 @@ admin unless the configuration defines it; its value must be a supported locale.
 |------------------|--------|
 | `UPDATE_EMAIL` context and the update-email feature's e-mail rules | the `update-email` action comes with M11 |
 | `SCIM` context | no SCIM |
-| Internal read-only attribute patterns (`kc.read.only`: `LDAP_ID`, `KERBEROS_PRINCIPAL`, ...) | typed fields instead of attributes; revisit with LDAP (M16) |
+| Internal read-only attribute patterns (`kc.read.only`: `LDAP_ID`, `KERBEROS_PRINCIPAL`, ...) | typed fields instead of attributes: an imported user's provider and id there are `UserOrigin::Federated(FederationLink)` (M16) |
 | `user.attributes.` name prefix | legacy forms |
 | Organization member e-mail domain check | with organization flows (M15) |

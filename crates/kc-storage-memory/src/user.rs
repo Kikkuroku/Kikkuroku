@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use async_trait::async_trait;
 use imbl::OrdMap;
 use kc_model::{
-    Alias, ClientId, Email, EntityKind, GroupId, RealmContext, RealmId, RoleId, User, UserId,
-    UserOrigin, Username,
+    Alias, ClientId, Email, EntityKind, FederationLink, GroupId, RealmContext, RealmId, RoleId,
+    User, UserId, UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
@@ -37,12 +37,16 @@ impl TenantState {
                     StorageError::duplicate(kind, field::EMAIL, email)
                 })
             })?;
-        match user.origin {
+        match &user.origin {
             UserOrigin::Local => Ok(()),
-            UserOrigin::Federated(component) => {
-                require(&self.components, kind, realm_id, &component)
+            UserOrigin::Federated(link) => {
+                require(&self.components, kind, realm_id, &link.provider).and_then(|()| {
+                    ensure(!others().any(|u| u.origin == user.origin), || {
+                        StorageError::duplicate(kind, field::FEDERATION_LINK, &link.external_id)
+                    })
+                })
             }
-            UserOrigin::ServiceAccount(client) => require(&self.clients, kind, realm_id, &client)
+            UserOrigin::ServiceAccount(client) => require(&self.clients, kind, realm_id, client)
                 .and_then(|()| {
                     ensure(!others().any(|u| u.origin == user.origin), || {
                         StorageError::duplicate(kind, field::SERVICE_ACCOUNT_CLIENT, client)
@@ -236,7 +240,9 @@ fn related(state: &TenantState, user: &User, query: &UserQuery) -> bool {
         })
         && query
             .federation
-            .is_none_or(|component| user.origin == UserOrigin::Federated(component))
+            .is_none_or(|component| {
+                matches!(&user.origin, UserOrigin::Federated(link) if link.provider == component)
+            })
         && query
             .after
             .as_ref()
@@ -347,6 +353,24 @@ impl UserRepository for MemoryTenantTransaction {
                 .users
                 .values()
                 .find(|u| u.realm_id == realm && u.origin == UserOrigin::ServiceAccount(client))
+                .cloned()
+        }))
+    }
+
+    async fn get_federated(
+        &self,
+        realm: RealmContext,
+        link: &FederationLink,
+    ) -> StorageResult<Option<User>> {
+        let realm = self.scope(realm)?;
+        Ok(self.read(|state| {
+            state
+                .users
+                .values()
+                .find(|u| {
+                    u.realm_id == realm
+                        && matches!(&u.origin, UserOrigin::Federated(found) if found == link)
+                })
                 .cloned()
         }))
     }

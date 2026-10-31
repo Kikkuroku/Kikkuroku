@@ -12,6 +12,7 @@ pub mod field {
     pub const USERNAME: &str = "username";
     pub const WEBAUTHN_ID: &str = "webauthn_id";
     pub const SERVICE_ACCOUNT_CLIENT: &str = "service account client";
+    pub const FEDERATION_LINK: &str = "federation link";
     pub const KID: &str = "kid";
     pub const SUBJECT: &str = "subject";
     pub const IDENTITY_PROVIDER: &str = "identity provider";

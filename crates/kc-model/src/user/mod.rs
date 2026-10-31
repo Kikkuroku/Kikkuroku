@@ -115,15 +115,23 @@ pub struct UserEmail {
     pub verified: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UserOrigin {
     #[default]
     Local,
-    /// Imported from a user storage component; deleted together with it.
-    Federated(ComponentId),
+    /// Imported from a user federation provider; deleted together with it.
+    Federated(FederationLink),
     /// The service account of a client; deleted together with it.
     ServiceAccount(ClientId),
+}
+
+/// Where an imported user comes from: the federation provider and the user's id there.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct FederationLink {
+    pub provider: ComponentId,
+    /// The provider's stable id of the user, such as an LDAP entry's UUID.
+    pub external_id: String,
 }
 
 #[cfg(test)]

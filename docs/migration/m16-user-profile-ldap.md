@@ -48,3 +48,38 @@ behind the `Directory` port (search, password check, connection check).
   parse).
 - **Tests** run against an `osixia/openldap:1.5.0` container per test, with StartTLS and LDAPS on
   a certificate of a test CA (`kc-federation-ldap/tests/integration`).
+
+## Provider configuration
+
+An LDAP provider is a component whose typed config is `ComponentConfig::LdapFederation`
+(provider type `user-federation`, provider `ldap`). Components of extensions keep their
+settings as a map (`ComponentConfig::Custom`); listings still filter by provider type, which
+storage derives from the config.
+
+| Keycloak (`LDAPStorageProviderFactory` config) | keycloak-rs (`LdapFederation`) |
+|----------|-------------|
+| `enabled`, `priority` | `enabled`, `priority` (ascending) |
+| connection keys (see above) | `connection: LdapConnection` |
+| `usersDn`, `searchScope` (`1` one level, `2` subtree) | `users.dn`, `users.scope: LdapScope::{OneLevel, Subtree}` |
+| `userObjectClasses` (comma-separated) | `users.object_classes: Vec<LdapAttribute>`, at least one |
+| `customUserSearchFilter` | `users.filter`, a filter as written |
+| `usernameLDAPAttribute`, `rdnLDAPAttribute`, `uuidLDAPAttribute` | `users.username_attribute`, `users.rdn_attribute`, `users.uuid_attribute` (`LdapAttribute`: a descriptor or a numeric OID) |
+| `editMode` (`READ_ONLY`, `WRITABLE`, `UNSYNCED`) | `edit_mode: FederationEditMode::{ReadOnly, Writable, Unsynced}` |
+| `vendor` (`ad`, `rhds`, `tivoli`, `edirectory`, `other`) | `vendor: LdapVendor::{ActiveDirectory, Other}`: the others only differ by their UUID attribute, which is configured |
+| `trustEmail` | `trust_email` |
+| `importEnabled` (no-import mode) | not ported: users are always imported (decision 14) |
+| `cachePolicy`, `evictionDay`, ... | not ported: imported users are refreshed from the directory instead |
+
+## Imported users
+
+A user the realm imported from a provider has `UserOrigin::Federated(FederationLink)`: the
+provider's component and the user's stable id there (an LDAP entry's UUID attribute). Keycloak
+keeps the same as the user's federation link and the `LDAP_ID` attribute, with the entry's DN
+in `LDAP_ENTRY_DN`; the DN is not kept here, entries are found again by their UUID.
+
+- **Storage contract:** a link names one user at most (`Duplicate` otherwise), and
+  `UserRepository::get_federated` finds the user of a link. Deleting the provider deletes its
+  users. PostgreSQL keeps the id in `users.federation_external_id` next to
+  `federation_component_id`, both set or both empty (migration `0025_federation_links`).
+- **Admin API:** a user's `origin` is `{"type": "federated", "component", "externalId"}`.
+

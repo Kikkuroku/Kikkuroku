@@ -376,16 +376,16 @@ impl From<UserRepresentation> for KcUser {
             ),
             created_timestamp: user.created_at.map(|at| at.timestamp_millis()),
             user_profile_metadata: None,
-            federation_link: federation_link(user.origin),
+            federation_link: federation_link(user.origin.as_ref()),
             groups: Vec::new(),
             credentials: Vec::new(),
         }
     }
 }
 
-fn federation_link(origin: Option<UserOriginRepresentation>) -> Option<String> {
+fn federation_link(origin: Option<&UserOriginRepresentation>) -> Option<String> {
     match origin {
-        Some(UserOriginRepresentation::Federated { component }) => Some(component.to_string()),
+        Some(UserOriginRepresentation::Federated { component, .. }) => Some(component.to_string()),
         _ => None,
     }
 }

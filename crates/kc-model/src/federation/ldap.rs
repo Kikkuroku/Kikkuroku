@@ -256,11 +256,15 @@ fn has_valid_escapes(dn: &str) -> bool {
         .is_some_and(|state| matches!(state, Escape::Outside))
 }
 
-/// Whether `pair` is an attribute type (a descriptor or a numeric OID), `=` and a value.
+/// Whether `pair` is an attribute type, `=` and a value.
 fn is_type_and_value(pair: &str) -> bool {
     pair.split_once(ldap::TYPE_VALUE_SEPARATOR)
-        .map(|(attribute, _)| attribute.trim())
-        .is_some_and(|attribute| is_descriptor(attribute) || is_numeric_oid(attribute))
+        .is_some_and(|(attribute, _)| is_attribute_type(attribute.trim()))
+}
+
+/// Whether `attribute` is a descriptor or a numeric OID (RFC 4512 section 1.4).
+pub(super) fn is_attribute_type(attribute: &str) -> bool {
+    is_descriptor(attribute) || is_numeric_oid(attribute)
 }
 
 fn is_descriptor(attribute: &str) -> bool {

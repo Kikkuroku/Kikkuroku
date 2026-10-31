@@ -69,7 +69,7 @@ pub use client::{
 };
 pub use client_initial_access::{ClientInitialAccess, InitialAccessToken};
 pub use client_scope::{ClientScope, ConsentScreen, ScopeBinding, ScopeParameter};
-pub use component::Component;
+pub use component::{Component, ComponentConfig, CustomComponent};
 pub use context::{EntityKind, RealmContext, RealmScoped, TenantContext, TenantScoped};
 pub use credential::{
     AttestationFormat, AuthenticatorTransport, BackupState, CREDENTIAL_LABEL_LENGTH, Credential,
@@ -80,7 +80,10 @@ pub use error::ValidationError;
 pub use event::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, Event, EventKind, LoginEvent,
 };
-pub use federation::{LdapBind, LdapConnection, LdapDn, LdapTransport, LdapUrl};
+pub use federation::{
+    FederationEditMode, LdapAttribute, LdapBind, LdapConnection, LdapDn, LdapFederation, LdapScope,
+    LdapTransport, LdapUrl, LdapUsers, LdapVendor,
+};
 pub use group::Group;
 pub use identity_provider::{
     AdminRoleMapping, AssertionGrantSettings, AssertionGrants, AssertionReplay,
@@ -130,7 +133,7 @@ pub use session::{
 };
 pub use state::{LoginFailures, SingleUseEntry};
 pub use tenant::{AliasMode, Tenant, TenantAddress, TenantDomains};
-pub use user::{FederatedIdentity, User, UserConsent, UserEmail, UserOrigin};
+pub use user::{FederatedIdentity, FederationLink, User, UserConsent, UserEmail, UserOrigin};
 pub use validation::{
     FieldPath, Invalid, Length, NotBlank, Range, Refusals, Refused, Rule, Validated, Violation,
 };

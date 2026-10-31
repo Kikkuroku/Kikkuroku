@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
-    Alias, ClientId, Email, EntityKind, GroupId, RealmContext, RoleId, User, UserEmail, UserId,
-    UserOrigin, Username,
+    Alias, ClientId, Email, EntityKind, FederationLink, GroupId, RealmContext, RoleId, User,
+    UserEmail, UserId, UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{Access, Page, StorageError, StorageResult, UserQuery, UserRepository};
@@ -35,7 +35,7 @@ const KIND: EntityKind = EntityKind::User;
 /// Rows fetched to tell a unique match from an ambiguous one.
 const AMBIGUITY_PROBE: u64 = 2;
 
-const COLUMNS: [Users; 15] = [
+const COLUMNS: [Users; 16] = [
     Users::TenantId,
     Users::RealmId,
     Users::Id,
@@ -46,6 +46,7 @@ const COLUMNS: [Users; 15] = [
     Users::LastName,
     Users::Enabled,
     Users::FederationComponentId,
+    Users::FederationExternalId,
     Users::ServiceAccountClientId,
     Users::Attributes,
     Users::RequiredActions,
@@ -63,7 +64,15 @@ const NAMES: [Users; 4] = [
 fn user(row: &PgRow) -> OpResult<User> {
     let email: Option<Email> = optional_parsed(row, Users::Email)?;
     let verified: bool = value(row, Users::EmailVerified)?;
-    let federated = optional_id(row, Users::FederationComponentId)?.map(UserOrigin::Federated);
+    let external_id: Option<String> = value(row, Users::FederationExternalId)?;
+    let federated = optional_id(row, Users::FederationComponentId)?
+        .zip(external_id)
+        .map(|(provider, external_id)| {
+            UserOrigin::Federated(FederationLink {
+                provider,
+                external_id,
+            })
+        });
     let service_account =
         optional_id(row, Users::ServiceAccountClientId)?.map(UserOrigin::ServiceAccount);
     Ok(User {
@@ -83,11 +92,16 @@ fn user(row: &PgRow) -> OpResult<User> {
     })
 }
 
-fn origin_columns(origin: UserOrigin) -> (Option<Uuid>, Option<Uuid>) {
+/// The federation provider, the user's id there, and the service account's client.
+fn origin_columns(origin: &UserOrigin) -> (Option<Uuid>, Option<String>, Option<Uuid>) {
     match origin {
-        UserOrigin::Local => (None, None),
-        UserOrigin::Federated(component) => (Some(uuid(component)), None),
-        UserOrigin::ServiceAccount(client) => (None, Some(uuid(client))),
+        UserOrigin::Local => (None, None, None),
+        UserOrigin::Federated(link) => (
+            Some(uuid(link.provider)),
+            Some(link.external_id.clone()),
+            None,
+        ),
+        UserOrigin::ServiceAccount(client) => (None, None, Some(uuid(*client))),
     }
 }
 
@@ -257,7 +271,7 @@ async fn fields(conn: &mut PgConnection, scope: Scope, user: &User) -> OpResult<
         .email_address()
         .filter(|_| usage.requires_unique_email())
         .map(|email| email.as_str().to_owned());
-    let (federation, service_account) = origin_columns(user.origin);
+    let (federation, external_id, service_account) = origin_columns(&user.origin);
     Ok(vec![
         (Users::Username, Expr::val(user.username.as_str())),
         (
@@ -273,6 +287,7 @@ async fn fields(conn: &mut PgConnection, scope: Scope, user: &User) -> OpResult<
         (Users::LastName, Expr::val(user.last_name.clone())),
         (Users::Enabled, Expr::val(user.enabled)),
         (Users::FederationComponentId, Expr::val(federation)),
+        (Users::FederationExternalId, Expr::val(external_id)),
         (Users::ServiceAccountClientId, Expr::val(service_account)),
         (Users::Attributes, Expr::val(to_json(&user.attributes)?)),
         (
@@ -451,6 +466,18 @@ impl UserRepository for PgTenantTransaction {
         let scope = self.scope(realm, KIND)?;
         let condition =
             scoped::<Users>(scope).add(col(Users::ServiceAccountClientId).eq(uuid(client)));
+        self.find_one(KIND, query(condition), user).await
+    }
+
+    async fn get_federated(
+        &self,
+        realm: RealmContext,
+        link: &FederationLink,
+    ) -> StorageResult<Option<User>> {
+        let scope = self.scope(realm, KIND)?;
+        let condition = scoped::<Users>(scope)
+            .add(col(Users::FederationComponentId).eq(uuid(link.provider)))
+            .add(col(Users::FederationExternalId).eq(link.external_id.as_str()));
         self.find_one(KIND, query(condition), user).await
     }
 

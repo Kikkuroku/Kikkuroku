@@ -7,7 +7,7 @@ use sea_query::{Expr, ExprTrait, Order};
 use sqlx::postgres::PgRow;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, optional_id, parsed, touched, uuid, value};
+use crate::rows::{ensure, id, json, optional_id, touched, uuid, value};
 use crate::schema::Components;
 use crate::sql::{
     Fields, Run, by_id, byte_order, closes_cycle, col, equals_optional, insert, json as to_json,
@@ -36,8 +36,6 @@ fn component(row: &PgRow) -> OpResult<Component> {
         realm_id: id(row, Components::RealmId)?,
         parent_id: optional_id(row, Components::ParentId)?,
         name: value(row, Components::Name)?,
-        provider_type: parsed(row, Components::ProviderType)?,
-        provider: parsed(row, Components::Provider)?,
         config: json(row, Components::Config)?,
     })
 }
@@ -51,9 +49,9 @@ fn fields(component: &Component) -> OpResult<Fields<Components>> {
         (Components::Name, Expr::val(component.name.as_str())),
         (
             Components::ProviderType,
-            Expr::val(component.provider_type.as_str()),
+            Expr::val(component.provider_type()),
         ),
-        (Components::Provider, Expr::val(component.provider.as_str())),
+        (Components::Provider, Expr::val(component.provider())),
         (Components::Config, Expr::val(to_json(&component.config)?)),
     ])
 }

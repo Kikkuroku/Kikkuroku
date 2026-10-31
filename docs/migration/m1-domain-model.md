@@ -106,6 +106,8 @@ absent value). Display names are plain text, not `${message}` keys.
 
 - Protocol mapper config is still a string map with Keycloak-like keys; M6 introduces typed
   mapper definitions.
-- Component config stays a provider-specific map until key/user-storage providers (M3/M10)
-  define typed configs. Identity provider config and IdP mappers are typed since M14
-  ([m14-brokering.md](m14-brokering.md)); only custom providers and custom mappers keep a map.
+- Component config is typed since M16: `ComponentConfig::LdapFederation` for LDAP user
+  federation, `ComponentConfig::Custom` (provider type, provider and a map) for extensions'
+  components ([m16-user-profile-ldap.md](m16-user-profile-ldap.md)). Identity provider config
+  and IdP mappers are typed since M14 ([m14-brokering.md](m14-brokering.md)); only custom
+  providers and custom mappers keep a map.

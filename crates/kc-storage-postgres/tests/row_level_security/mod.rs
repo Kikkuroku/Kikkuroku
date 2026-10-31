@@ -11,16 +11,17 @@ use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminPermissionId, AdminResource, AuthenticationFlow,
     AuthenticationFlowId, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
-    ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId, Event,
-    EventId, EventKind, FederatedIdentity, FlowKind, Group, GroupId, IdentityProvider,
-    IdentityProviderId, IdentityProviderLink, IdentityProviderMapper, IdentityProviderMapperId,
-    IdpClaimToAttribute, IdpMapping, KeyAlgorithm, KeyMaterial, LocalizedTexts, LoginEvent,
-    LoginFailures, MembershipType, OidcProviderConfig, Organization, OrganizationDomain,
-    OrganizationId, OrganizationInvitation, OrganizationInvitationId, OutgoingEmail,
-    OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId, ProviderClientAuthentication, Realm,
-    RealmId, RealmKey, RealmKeyId, RequiredAction, RequiredActionId, RevokedToken, Role, RoleId,
-    ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains, TenantId,
-    Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
+    ClientSession, Component, ComponentId, Credential, CredentialData, CredentialId,
+    CustomComponent, Event, EventId, EventKind, FederatedIdentity, FederationLink, FlowKind, Group,
+    GroupId, IdentityProvider, IdentityProviderId, IdentityProviderLink, IdentityProviderMapper,
+    IdentityProviderMapperId, IdpClaimToAttribute, IdpMapping, KeyAlgorithm, KeyMaterial,
+    LocalizedTexts, LoginEvent, LoginFailures, MembershipType, OidcProviderConfig, Organization,
+    OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
+    OutgoingEmail, OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId,
+    ProviderClientAuthentication, Realm, RealmId, RealmKey, RealmKeyId, RequiredAction,
+    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
+    SingleUseEntry, Tenant, TenantDomains, TenantId, Timestamp, User, UserConsent, UserId,
+    UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -91,8 +92,7 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
             ComponentId::generate(),
             context,
             "ldap",
-            parse("user-storage"),
-            parse("ldap"),
+            CustomComponent::new(parse("user-storage"), parse("ldap")),
         ))
         .await
         .unwrap();
@@ -279,8 +279,12 @@ async fn seed(store: &TestStore, name: &str) -> TenantId {
         .unwrap();
     tx.users()
         .create(
-            User::new(UserId::generate(), context, parse("ldap-user"), at())
-                .with_origin(UserOrigin::Federated(component.id)),
+            User::new(UserId::generate(), context, parse("ldap-user"), at()).with_origin(
+                UserOrigin::Federated(FederationLink {
+                    provider: component.id,
+                    external_id: "ldap-user".to_owned(),
+                }),
+            ),
         )
         .await
         .unwrap();
