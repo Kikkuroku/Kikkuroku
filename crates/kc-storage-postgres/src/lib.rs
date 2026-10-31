@@ -19,7 +19,7 @@ use async_trait::async_trait;
 use kc_model::{EntityKind, SecretSealing, TenantContext, TenantId};
 use kc_storage::{
     Access, KeyEncryptionKeys, PoolStats, StorageError, StorageObserver, StorageResult, Store,
-    SystemTransaction, TenantTransaction, Unobserved, Work,
+    SystemTransaction, TenantTransaction, Unobserved,
 };
 use sea_query::{Condition, ExprTrait, Func, Query, SelectStatement};
 use sqlx::{PgPool, Postgres, Transaction};
@@ -29,7 +29,7 @@ use crate::binding::bound_repeatable;
 use crate::error::backend;
 use crate::schema::{Function, Tenants};
 use crate::sealing::{Encryption, NO_TENANT, Refusing, Unsealed};
-use crate::session::{Session, timed};
+use crate::session::{Opened, Opener, Session};
 use crate::sql::{Run, col, has_rows};
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
 use crate::vocabulary::setting;
@@ -115,18 +115,15 @@ impl PgStore {
         }
     }
 
-    async fn begin_tenant(&self, tenant: TenantContext) -> StorageResult<PgTenantTransaction> {
+    async fn open_tenant(&self, tenant: TenantId) -> StorageResult<Opened> {
         let (tx, sealing) = match &self.encryption {
-            Some(encryption) => self.begin_sealed(encryption, tenant.tenant_id()).await?,
+            Some(encryption) => self.begin_sealed(encryption, tenant).await?,
             None => (
-                self.begin_existing(tenant.tenant_id()).await?,
+                self.begin_existing(tenant).await?,
                 Arc::new(Unsealed) as Arc<dyn SecretSealing>,
             ),
         };
-        Ok(PgTenantTransaction::new(
-            tenant,
-            self.session(tx, Some(tenant.tenant_id()), sealing),
-        ))
+        Ok(Opened::new(tx, sealing))
     }
 
     /// A transaction bound to `tenant`, when it exists.
@@ -177,7 +174,7 @@ impl PgStore {
         Ok(None)
     }
 
-    async fn begin_system_session(&self) -> StorageResult<Session> {
+    async fn open_system(&self) -> StorageResult<Opened> {
         let mut tx = self.pool.begin().await.map_err(backend)?;
         set_local(setting::SYSTEM, setting::ON)
             .run(&mut tx)
@@ -187,40 +184,36 @@ impl PgStore {
             Some(_) => Arc::new(Refusing(NO_TENANT)),
             None => Arc::new(Unsealed),
         };
-        Ok(self.session(tx, None, sealing))
+        Ok(Opened::new(tx, sealing))
     }
 
-    fn session(
-        &self,
-        tx: Transaction<'static, Postgres>,
-        tenant: Option<TenantId>,
-        sealing: Arc<dyn SecretSealing>,
-    ) -> Session {
-        Session::new(tx, Arc::clone(&self.observer), tenant, sealing)
+    fn session(&self, tenant: Option<TenantId>) -> Session {
+        let store = self.clone();
+        let opener: Opener = Box::new(move || {
+            let store = store.clone();
+            Box::pin(async move {
+                match tenant {
+                    Some(tenant) => store.open_tenant(tenant).await,
+                    None => store.open_system().await,
+                }
+            })
+        });
+        Session::new(opener, Arc::clone(&self.observer), tenant)
     }
 }
 
 #[async_trait]
 impl Store for PgStore {
     async fn begin(&self, tenant: TenantContext) -> StorageResult<Box<dyn TenantTransaction>> {
-        timed(
-            self.observer.as_ref(),
-            Some(tenant.tenant_id()),
-            Work::Begin,
-            self.begin_tenant(tenant),
-        )
-        .await
-        .map(|tx| Box::new(tx) as Box<dyn TenantTransaction>)
+        Ok(Box::new(PgTenantTransaction::new(
+            tenant,
+            self.session(Some(tenant.tenant_id())),
+        )))
     }
 
     async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
-        timed(
-            self.observer.as_ref(),
-            None,
-            Work::Begin,
-            self.begin_system_session(),
-        )
-        .await
-        .map(|session| Box::new(PgSystemTransaction { session }) as Box<dyn SystemTransaction>)
+        Ok(Box::new(PgSystemTransaction {
+            session: self.session(None),
+        }))
     }
 }

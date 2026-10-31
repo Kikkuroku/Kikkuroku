@@ -315,7 +315,7 @@ fn bearer_token(headers: &HeaderMap) -> Result<&str, AccountError> {
         .ok_or_else(AccountError::missing_token)
 }
 
-/// The enabled tenant the request names, as resolved before when it was.
+/// The enabled tenant the request names.
 async fn tenant(
     state: &AccountState,
     parts: &Parts,

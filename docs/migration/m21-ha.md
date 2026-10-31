@@ -380,3 +380,43 @@ connections and 1,700 with 10, with either tenant mix and no failures.
 - A request holds its transaction from the first to the last step, so the pool bounds the
   requests in flight: with 50 concurrent users, 50 connections serve 6–27 % more per scenario
   and 30 % more mixed than the default 10.
+
+### Closing the gap
+
+What Keycloak skipped and keycloak-rs did on every request:
+
+- **Transactions open on their first miss.** `Store::begin` and `begin_system` take no connection;
+  the PostgreSQL backend opens the transaction (and binds it to its tenant) when the first
+  operation runs, so a request answered from the cache sends nothing to the database. A
+  missing tenant fails that first operation with `NotFound`.
+- **Users are cached.** Users by id, by username and as service accounts, their role mappings,
+  group and organization memberships live in the cache under a scope of their own,
+  `Users(tenant, realm)`, below the realm's: a user write invalidates the realm's users, a
+  configuration write (deleting a role or a group cascades into the mappings) invalidates both.
+  Lists of a container's roles and the resource servers' scopes, resources, permissions and
+  policies are cached with the realm's configuration.
+- **Revocations are cached as absences.** A token found not revoked stays so until a revocation
+  in its realm bumps `Revocations(tenant, realm)`; revoked tokens are always looked up.
+- **A refresh writes its user session only when the expiry moved** by a minute, or by a quarter
+  of the time left, whichever is less; the tokens carry the refreshed values either way. The
+  stored idle expiry lags by less than that step (Keycloak defers these writes and adds a
+  two-minute window to its idle timeouts). Client sessions are written on every refresh, as
+  refresh token rotation needs them.
+- **The pool holds 40 connections by default** (Keycloak: 100); two instances and their
+  listeners still fit PostgreSQL's default of 100 connections.
+- Foreign keys of mappings, memberships, consents and authentication sessions have indexes, as
+  Keycloak's `IDX_*` do; client sessions have dependency statistics (migration 0031).
+
+Each scenario alone, 50 users, defaults of both servers, requests per second:
+
+| scenario | Keycloak 26.8.1 | keycloak-rs | statements per request, Keycloak / keycloak-rs |
+|---|---|---|---|
+| client credentials | 3,170 | 7,773 | 2.1 / 0 |
+| introspection | 6,985 | 29,615 | 2.1 / 0 |
+| UMA decision | 2,582 | 33,733 | 3.3 / 0 |
+| admin user search | 4,861 | 6,150 | 3.1 / 5.2 |
+| refresh | 2,009 | 2,274 | 0.2 / 9.3 |
+| login (3 requests) | 461 | 538 | 3.2 / 21.1 |
+
+The mixed workload: about 12,300 requests per second with 40 tenants of 25 users and 11,800
+with 4 tenants of 250, against Keycloak's 2,900 and 3,000; no failures.

@@ -76,10 +76,14 @@ impl RoleRepository for CachedTenantTransaction {
         search: Option<&str>,
         page: Page,
     ) -> StorageResult<Vec<Role>> {
-        self.inner
-            .roles()
-            .list(realm, container, search, page)
-            .await
+        let load = self.inner.roles().list(realm, container, search, page);
+        match search {
+            None => {
+                let lookup = Lookup::RolesOf(container, page.offset, page.limit);
+                self.realm_level(realm, lookup, load).await
+            }
+            Some(_) => load.await,
+        }
     }
 
     async fn update(&self, role: Role) -> StorageResult<Role> {

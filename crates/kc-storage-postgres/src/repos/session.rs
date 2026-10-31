@@ -15,10 +15,9 @@ use sea_query::{Condition, Expr, ExprTrait, OnConflict, Order, SelectStatement};
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgRow;
 use url::Url;
-use uuid::Uuid;
 
 use crate::error::OpResult;
-use crate::rows::{ensure, id, json, optional_parsed, uuid, value};
+use crate::rows::{affected, id, json, optional_parsed, uuid, value};
 use crate::schema::{ClientSessions, UserSessions};
 use crate::sql::{
     Fields, Paged, Run, by_id, col, delete, insert, json as to_json, matching, position,
@@ -377,20 +376,25 @@ impl UserSessionRepository for PgTenantTransaction {
         let scope = self.scope_of(&session)?;
         self.write(USER_SESSION, async move |conn| {
             let target = by_id::<UserSessions>(scope, uuid(session.id));
-            let stored = select(&[UserSessions::UserId])
-                .cond_where(target.clone())
-                .to_owned()
-                .fetch_optional(&mut *conn)
-                .await?
-                .ok_or_else(|| StorageError::not_found(USER_SESSION, session.id))?;
-            ensure(
-                id::<Uuid>(&stored, UserSessions::UserId)? == uuid(session.user_id),
-                || StorageError::constraint(USER_SESSION, message::USER_IMMUTABLE),
-            )?;
-            update(user_session_fields(&session)?, target)
-                .run(conn)
+            let owned = target
+                .clone()
+                .add(col(UserSessions::UserId).eq(uuid(session.user_id)));
+            let result = update(user_session_fields(&session)?, owned)
+                .run(&mut *conn)
                 .await?;
-            Ok(session)
+            if affected(&result) {
+                return Ok(session);
+            }
+            let stored = select(&[UserSessions::UserId])
+                .cond_where(target)
+                .to_owned()
+                .fetch_optional(conn)
+                .await?;
+            Err(match stored {
+                Some(_) => StorageError::constraint(USER_SESSION, message::USER_IMMUTABLE),
+                None => StorageError::not_found(USER_SESSION, session.id),
+            }
+            .into())
         })
         .await
     }

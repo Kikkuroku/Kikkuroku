@@ -1,7 +1,5 @@
 use crate::{Tenant, TenantAddress};
 
-/// The enabled tenant the server found for a request's address, carried with the request so its
-/// later steps do not look it up again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedTenant {
     address: TenantAddress,
@@ -19,7 +17,6 @@ impl ResolvedTenant {
         &self.tenant
     }
 
-    /// The tenant, when it was resolved for `address`.
     #[must_use]
     pub fn for_address(&self, address: &TenantAddress) -> Option<&Tenant> {
         (self.address == *address).then_some(&self.tenant)

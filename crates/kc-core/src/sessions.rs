@@ -69,6 +69,20 @@ fn expiry(limits: SessionLimits, started_at: Timestamp, now: Timestamp) -> Times
     after(now, limits.idle).min(after(started_at, limits.max_lifespan))
 }
 
+pub fn refresh_worth_writing(
+    stored: &UserSession,
+    refreshed: &UserSession,
+    now: Timestamp,
+) -> bool {
+    let left = (refreshed.expires_at - now).to_std().unwrap_or_default();
+    let step = REFRESH_WRITE_STEP.min(left / REFRESH_WRITE_FRACTION);
+    refreshed.expires_at > stored.expires_at
+        && after(stored.expires_at, step) <= refreshed.expires_at
+}
+
+const REFRESH_WRITE_STEP: Duration = Duration::from_secs(60);
+const REFRESH_WRITE_FRACTION: u32 = 4;
+
 fn after(time: Timestamp, duration: Duration) -> Timestamp {
     TimeDelta::from_std(duration)
         .ok()
@@ -163,5 +177,35 @@ mod tests {
             ..session
         };
         assert_eq!(client_session_expiry(&settings(), &short, t(0), t(0)), t(3));
+    }
+
+    #[test]
+    fn refreshes_are_written_once_the_expiry_moved_a_minute_or_a_quarter_of_what_is_left() {
+        let realm = TenantContext::new(TenantId::generate()).realm(RealmId::generate());
+        let stored = UserSession::new(
+            UserSessionId::generate(),
+            realm,
+            UserId::generate(),
+            SessionKind::Online,
+            t(0),
+            t(30),
+        );
+        let seconds = |s: i64| t(0) + TimeDelta::seconds(s);
+        let refreshed = |now: Timestamp, expires_at: Timestamp| {
+            (now, stored.clone().refreshed(now, expires_at))
+        };
+        let written = |(now, session): (Timestamp, UserSession)| {
+            refresh_worth_writing(&stored, &session, now)
+        };
+        assert!(!written(refreshed(
+            seconds(30),
+            t(30) + TimeDelta::seconds(30)
+        )));
+        assert!(written(refreshed(seconds(60), t(31))));
+        assert!(written(refreshed(
+            t(29) + TimeDelta::seconds(40),
+            t(30) + TimeDelta::seconds(20)
+        )));
+        assert!(!written(refreshed(t(30), t(30))));
     }
 }

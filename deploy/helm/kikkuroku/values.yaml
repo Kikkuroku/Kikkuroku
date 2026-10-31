@@ -68,7 +68,7 @@ replicaCount: 3
 autoscaling:
   enabled: true
   minReplicas: 3
-  # Each replica opens up to `config.storage.pool.max_connections` (10) connections and one to
+  # Each replica opens up to `config.storage.pool.max_connections` (40) connections and one to
   # listen: keep maxReplicas x 11 below the database's limit.
   maxReplicas: 8
   targetCPUUtilizationPercentage: 70

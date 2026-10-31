@@ -8,7 +8,7 @@ decorator over any `Store`.
 |----------|-------------|
 | Infinispan local + distributed caches | `moka` in-process cache |
 | Per-entity invalidation events, dependency tracking (e.g. role removal invalidating clients) | epoch per tenant and per realm, part of every cache key; a commit bumps the epochs of everything it wrote |
-| Users cached by default | only configuration is cached; users, credentials, sessions-like data go to storage |
+| Users cached by default | users with their role, group and organization memberships under `Users(t, r)`, below the realm; absences of revocations under `Revocations(t, r)`; credentials and sessions go to storage |
 | Cluster invalidation via Infinispan (JGroups, `work` cache) | `InvalidationBus` port: PostgreSQL `LISTEN/NOTIFY` (`PgInvalidationBus`) or in-process `LocalBus`; `time_to_live` bounds the staleness of lost messages |
 | `ClearRealmCacheResource` / `ClearUserCacheResource` | `Invalidation::All` on the bus flushes every instance (no admin endpoint yet) |
 
@@ -33,9 +33,11 @@ The decorator passes the full conformance suite on top of the memory backend.
 Instances that share one storage tell each other which scopes a commit outdated:
 
 - `Invalidation` names a scope: `All`, `Tenants` (tenant lookups), `Tenant(t)` (realm list and
-  realms by name), `Realm(t, r)` (everything configured in a realm). After a commit,
+  realms by name), `Realm(t, r)` (everything configured in a realm), `Users(t, r)` (the realm's
+  users and their memberships; a realm bump outdates them too), `Revocations(t, r)` (tokens
+  known not to be revoked). After a commit,
   `CachedStore` bumps the epochs of its dirty scopes locally (read-your-writes) and publishes
-  the same scopes on the bus; transactions without configuration writes publish nothing.
+  the same scopes on the bus; transactions that wrote nothing cached publish nothing.
 - `CachedStore::apply_invalidations` subscribes and bumps the epochs of every scope it hears
   of, including the instance's own (one redundant bump, no echo filtering). `All` moves an
   outermost epoch that every key starts with and clears the entries, so nothing cached before

@@ -219,8 +219,9 @@ async fn changed_or_unkeyed_secrets_do_not_open() {
     );
     let other =
         PgStore::new(base.pool().clone()).with_encryption(keys(&TestKey::generate("other")));
+    let tx = other.begin(seeded.realm.tenant()).await.unwrap();
     assert_eq!(
-        kind(other.begin(seeded.realm.tenant()).await),
+        kind(tx.realms().get(seeded.realm).await),
         Some(ErrorKind::Encryption),
         "the data key's key encryption key is not configured"
     );

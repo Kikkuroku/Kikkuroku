@@ -108,6 +108,7 @@ async fn conflicts_reach_the_observer() {
 
     let first = store.begin(tenant.context()).await.unwrap();
     let second = store.begin(tenant.context()).await.unwrap();
+    second.realms().list().await.unwrap();
     first.single_use().take(realm, CODE, at()).await.unwrap();
     first.commit().await.unwrap();
     assert!(second.single_use().take(realm, CODE, at()).await.is_err());

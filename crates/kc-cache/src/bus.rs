@@ -16,6 +16,8 @@ pub enum Invalidation {
     Tenant(TenantId),
     /// The configuration of one realm.
     Realm(TenantId, RealmId),
+    Users(TenantId, RealmId),
+    Revocations(TenantId, RealmId),
 }
 
 /// Carries invalidations between the instances that share one storage.

@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use kc_model::{
-    AliasMode, Limit, Realm, RealmId, RequestRate, Tenant, TenantDomains, TenantId, TenantLimits,
-    User, UserId,
+    AliasMode, Limit, Realm, RealmId, RequestRate, Tenant, TenantContext, TenantDomains, TenantId,
+    TenantLimits, User, UserId,
 };
 
 use super::{Fixture, assert_kind, at, create_tenant, parse};
@@ -74,7 +74,17 @@ pub async fn tenant_crud(store: &dyn Store) {
     assert!(!sys.tenants().delete(acme.id).await.unwrap());
     sys.commit().await.unwrap();
 
-    assert_kind(store.begin(acme.context()).await, ErrorKind::NotFound);
+    assert_eq!(
+        begun_or_first_failure(store, acme.context()).await,
+        Some(ErrorKind::NotFound)
+    );
+}
+
+async fn begun_or_first_failure(store: &dyn Store, tenant: TenantContext) -> Option<ErrorKind> {
+    match store.begin(tenant).await {
+        Err(error) => Some(error.kind()),
+        Ok(tx) => tx.realms().list().await.err().map(|error| error.kind()),
+    }
 }
 
 pub async fn tenant_domains(store: &dyn Store) {

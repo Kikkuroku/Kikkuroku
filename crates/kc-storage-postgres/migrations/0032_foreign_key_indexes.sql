@@ -1,0 +1,12 @@
+CREATE INDEX organization_members_user ON organization_members (tenant_id, realm_id, user_id);
+CREATE INDEX role_composites_composite ON role_composites (tenant_id, realm_id, composite_id);
+CREATE INDEX group_role_mappings_role ON group_role_mappings (tenant_id, realm_id, role_id);
+CREATE INDEX scope_role_mappings_role ON scope_role_mappings (tenant_id, realm_id, role_id);
+CREATE INDEX client_role_scope_mappings_role ON client_role_scope_mappings (tenant_id, realm_id, role_id);
+CREATE INDEX client_scope_bindings_scope ON client_scope_bindings (tenant_id, realm_id, scope_id);
+CREATE INDEX authentication_sessions_user ON authentication_sessions (tenant_id, realm_id, user_id);
+CREATE INDEX authentication_sessions_client ON authentication_sessions (tenant_id, realm_id, client_id);
+CREATE INDEX user_consents_client ON user_consents (tenant_id, realm_id, client_id);
+CREATE INDEX user_consent_scopes_scope ON user_consent_scopes (tenant_id, realm_id, scope_id);
+CREATE INDEX groups_organization ON groups (tenant_id, realm_id, organization_id);
+CREATE INDEX organization_domains_organization ON organization_domains (tenant_id, realm_id, organization_id);
