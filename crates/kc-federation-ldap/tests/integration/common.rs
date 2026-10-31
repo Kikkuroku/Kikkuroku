@@ -229,3 +229,38 @@ pub(crate) async fn add_group(url: &LdapUrl, name: &str, members: &[String]) -> 
     ldap.unbind().await.unwrap();
     dn
 }
+
+/// Adds the `posixGroup` `cn=<name>` under `ou=groups` naming its members by `uid`.
+pub(crate) async fn add_posix_group(url: &LdapUrl, name: &str, uids: &[String]) {
+    let (connection, mut ldap) = LdapConnAsync::new(url.as_str()).await.unwrap();
+    tokio::spawn(async move { connection.drive().await });
+    ldap.simple_bind(ADMIN, ADMIN_PASSWORD)
+        .await
+        .unwrap()
+        .success()
+        .unwrap();
+    let values = |value: &str| HashSet::from([value.to_owned()]);
+    ldap.add(
+        GROUPS,
+        vec![
+            ("objectClass".to_owned(), values("organizationalUnit")),
+            ("ou".to_owned(), values("groups")),
+        ],
+    )
+    .await
+    .unwrap();
+    ldap.add(
+        &format!("cn={name},{GROUPS}"),
+        vec![
+            ("objectClass".to_owned(), values("posixGroup")),
+            ("cn".to_owned(), values(name)),
+            ("gidNumber".to_owned(), values("1000")),
+            ("memberUid".to_owned(), uids.iter().cloned().collect()),
+        ],
+    )
+    .await
+    .unwrap()
+    .success()
+    .unwrap();
+    ldap.unbind().await.unwrap();
+}

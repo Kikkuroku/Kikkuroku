@@ -123,11 +123,10 @@ impl UserFederation for LdapUserFederation {
                 Filter::equals(holder, email.as_str())
             }
         };
-        Ok(
-            only_entry(directory.as_ref(), federation, &mappers, condition)
-                .await?
-                .and_then(|entry| federated_user(federation, &mappers, &entry)),
-        )
+        match only_entry(directory.as_ref(), federation, &mappers, condition).await? {
+            Some(entry) => federated_user(directory.as_ref(), federation, &mappers, &entry).await,
+            None => Ok(None),
+        }
     }
 
     async fn get(
@@ -137,14 +136,17 @@ impl UserFederation for LdapUserFederation {
     ) -> FederationResult<Option<FederatedUser>> {
         let (federation, directory) = self.provider(provider.component)?;
         let mappers = self.mappers.configured(provider.mappers)?;
-        Ok(only_entry(
+        match only_entry(
             directory.as_ref(),
             federation,
             &mappers,
             identified(federation, external_id),
         )
         .await?
-        .and_then(|entry| federated_user(federation, &mappers, &entry)))
+        {
+            Some(entry) => federated_user(directory.as_ref(), federation, &mappers, &entry).await,
+            None => Ok(None),
+        }
     }
 
     async fn authenticate(
@@ -192,13 +194,12 @@ impl UserFederation for LdapUserFederation {
         let (federation, directory) = self.provider(provider.component)?;
         let mappers = self.mappers.configured(provider.mappers)?;
         let changed = changed_since.map(|since| changed_after(federation, since));
-        Ok(
-            user_entries(directory.as_ref(), federation, &mappers, changed)
-                .await?
-                .iter()
-                .filter_map(|entry| federated_user(federation, &mappers, entry))
-                .collect(),
-        )
+        let entries = user_entries(directory.as_ref(), federation, &mappers, changed).await?;
+        let mut users = Vec::with_capacity(entries.len());
+        for entry in &entries {
+            users.extend(federated_user(directory.as_ref(), federation, &mappers, entry).await?);
+        }
+        Ok(users)
     }
 }
 
@@ -304,11 +305,52 @@ fn is_object_guid(federation: &LdapFederation) -> bool {
             .eq_ignore_ascii_case(user::OBJECT_GUID)
 }
 
-/// The user of `entry`, as `mappers` read them; none without a valid username or an id.
-fn federated_user(
+/// The user of `entry`, as `mappers` read them with the entries they search for; none
+/// without a valid username or an id.
+async fn federated_user(
+    directory: &dyn Directory,
     federation: &LdapFederation,
     mappers: &[Box<dyn EntryMapper>],
     entry: &Entry,
+) -> FederationResult<Option<FederatedUser>> {
+    let related = related_entries(directory, mappers, entry).await?;
+    Ok(read_user(federation, mappers, entry, &related))
+}
+
+/// The entries each of `mappers` searches for besides the user's `entry`, in their order.
+async fn related_entries(
+    directory: &dyn Directory,
+    mappers: &[Box<dyn EntryMapper>],
+    entry: &Entry,
+) -> FederationResult<Vec<Vec<Entry>>> {
+    let mut found = Vec::with_capacity(mappers.len());
+    for mapper in mappers {
+        found.push(match mapper.related(entry) {
+            Some(search) => {
+                let attributes: Vec<&str> = search.attributes.iter().map(String::as_str).collect();
+                directory
+                    .search(&Search {
+                        base: &search.base,
+                        scope: search.scope,
+                        filter: &search.filter,
+                        attributes: &attributes,
+                    })
+                    .await
+                    .map_err(failed)?
+            }
+            None => Vec::new(),
+        });
+    }
+    Ok(found)
+}
+
+/// The user of `entry` as `mappers` read it with the `related` entries of each; none without
+/// a valid username or an id.
+fn read_user(
+    federation: &LdapFederation,
+    mappers: &[Box<dyn EntryMapper>],
+    entry: &Entry,
+    related: &[Vec<Entry>],
 ) -> Option<FederatedUser> {
     let users = &federation.users;
     let id = users.uuid_attribute.as_str();
@@ -323,10 +365,20 @@ fn federated_user(
         entry.first(id).map(str::to_owned)
     };
     let username = Username::parse(entry.first(users.username_attribute.as_str())?).ok()?;
-    Some(mappers.iter().fold(
-        FederatedUser::new(external_id?, username),
-        |user, mapper| mapper.map(entry, user),
-    ))
+    Some(
+        mappers
+            .iter()
+            .zip(
+                related
+                    .iter()
+                    .map(Vec::as_slice)
+                    .chain(std::iter::repeat(&[][..])),
+            )
+            .fold(
+                FederatedUser::new(external_id?, username),
+                |user, (mapper, found)| mapper.map_related(entry, found, user),
+            ),
+    )
 }
 
 fn failed(err: LdapError) -> FederationError {
@@ -377,7 +429,7 @@ mod tests {
             [("sAMAccountName".to_owned(), vec!["jane".to_owned()])],
             [("objectGUID".to_owned(), vec![guid.clone()])],
         );
-        let user = federated_user(&federation, &[], &entry).unwrap();
+        let user = read_user(&federation, &[], &entry, &[]).unwrap();
         assert_eq!(user.external_id, "03020100-0504-0706-0809-0a0b0c0d0e0f");
         assert_eq!(
             identified(&federation, &user.external_id),
@@ -399,6 +451,6 @@ mod tests {
             identified(&other, &user.external_id),
             Filter::equals("objectGUID", user.external_id.as_str())
         );
-        assert_eq!(federated_user(&other, &[], &entry), None);
+        assert_eq!(read_user(&other, &[], &entry, &[]), None);
     }
 }

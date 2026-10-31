@@ -10,10 +10,12 @@ use std::fmt;
 use std::sync::Arc;
 
 use kc_federation::{FederatedUser, FederationError, FederationErrorKind, FederationResult};
-use kc_model::Component;
 use kc_model::vocabulary::component;
+use kc_model::{Component, LdapDn};
 
+use crate::directory::Scope;
 use crate::entry::Entry;
+use crate::filter::Filter;
 
 pub use self::builtin::BuiltIn;
 
@@ -37,8 +39,33 @@ pub trait EntryMapper: Send + Sync {
         Vec::new()
     }
 
+    /// The search for entries related to the user's `entry` the mapper reads besides it, such
+    /// as the groups naming the user.
+    fn related(&self, entry: &Entry) -> Option<RelatedSearch> {
+        let _ = entry;
+        None
+    }
+
+    /// `user` with what the mapper reads from `entry` and the entries its [`related`] search
+    /// found.
+    ///
+    /// [`related`]: EntryMapper::related
+    fn map_related(&self, entry: &Entry, related: &[Entry], user: FederatedUser) -> FederatedUser {
+        let _ = related;
+        self.map(entry, user)
+    }
+
     /// `user` with what the mapper reads from `entry`.
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser;
+}
+
+/// A search of the directory besides the user's entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedSearch {
+    pub base: LdapDn,
+    pub scope: Scope,
+    pub filter: Filter,
+    pub attributes: Vec<String>,
 }
 
 /// One kind of LDAP mapper: makes the mapper a component of its kind configures.

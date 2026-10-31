@@ -1,15 +1,20 @@
 use kc_federation::{FederatedUser, GroupRef, RoleRef};
-use kc_model::{LdapMembership, MembershipTarget, NameRule, Selection};
+use kc_model::{
+    GroupEntries, GroupMember, LdapMembership, LdapScope, MembershipSource, MembershipTarget,
+    NameRule, Nesting, Selection,
+};
 use regex::Regex;
 
-use super::EntryMapper;
+use super::{EntryMapper, RelatedSearch};
+use crate::directory::Scope;
 use crate::dn::first_value_of;
 use crate::entry::Entry;
+use crate::filter::Filter;
+use crate::vocabulary::{IN_CHAIN, user};
 
 /// The membership mapper, its rules compiled.
 pub(super) struct MembershipMapper {
-    membership_attribute: String,
-    name_attribute: String,
+    source: MembershipSource,
     rules: Vec<Rule>,
     target: MembershipTarget,
     selection: Selection,
@@ -42,8 +47,7 @@ impl Rule {
 impl From<LdapMembership> for MembershipMapper {
     fn from(membership: LdapMembership) -> Self {
         Self {
-            membership_attribute: membership.membership_attribute.as_str().to_owned(),
-            name_attribute: membership.name_attribute.as_str().to_owned(),
+            source: membership.source,
             rules: membership
                 .rules
                 .into_iter()
@@ -61,32 +65,83 @@ impl From<LdapMembership> for MembershipMapper {
     }
 }
 
+/// The names of the groups the `attribute` of `entry` lists, by `name_attribute` of their
+/// distinguished names.
+fn listed_names(entry: &Entry, attribute: &str, name_attribute: &str) -> Vec<String> {
+    if entry.is_ranged(attribute) {
+        tracing::warn!(
+            entry = %entry.dn,
+            attribute = %attribute,
+            "the directory sent the memberships in ranges; those past the first are not read"
+        );
+    }
+    entry
+        .values(attribute)
+        .iter()
+        .filter_map(|value| {
+            let name = first_value_of(value, name_attribute);
+            if name.is_none() {
+                tracing::warn!(
+                    entry = %entry.dn,
+                    membership = %value,
+                    attribute = %name_attribute,
+                    "a membership without the group name attribute in its first relative name"
+                );
+            }
+            name
+        })
+        .collect()
+}
+
+/// The search for the group entries naming the user of `entry`; none when the entry lacks
+/// the value groups name it by.
+fn group_search(groups: &GroupEntries, entry: &Entry) -> Option<RelatedSearch> {
+    let member = match &groups.member {
+        GroupMember::Dn => entry.dn.to_string(),
+        GroupMember::Attribute { attribute } => entry.first(attribute.as_str())?.to_owned(),
+    };
+    let attribute = groups.member_attribute.as_str().to_owned();
+    let naming = match groups.nesting {
+        Nesting::Direct => Filter::equals(attribute, member),
+        Nesting::Transitive => Filter::Extensible {
+            attribute,
+            rule: IN_CHAIN.to_owned(),
+            value: member,
+        },
+    };
+    Some(RelatedSearch {
+        base: groups.dn.clone(),
+        scope: match groups.scope {
+            LdapScope::OneLevel => Scope::OneLevel,
+            LdapScope::Subtree => Scope::Subtree,
+        },
+        filter: Filter::And(
+            groups
+                .object_classes
+                .iter()
+                .map(|class| Filter::equals(user::OBJECT_CLASS, class.as_str()))
+                .chain([naming])
+                .collect(),
+        ),
+        attributes: vec![groups.name_attribute.as_str().to_owned()],
+    })
+}
+
 impl MembershipMapper {
-    /// The names of the groups `entry` lists, in order.
-    fn group_names(&self, entry: &Entry) -> Vec<String> {
-        if entry.is_ranged(&self.membership_attribute) {
-            tracing::warn!(
-                entry = %entry.dn,
-                attribute = %self.membership_attribute,
-                "the directory sent the memberships in ranges; those past the first are not read"
-            );
-        }
-        let mut names: Vec<String> = entry
-            .values(&self.membership_attribute)
-            .iter()
-            .filter_map(|value| {
-                let name = first_value_of(value, &self.name_attribute);
-                if name.is_none() {
-                    tracing::warn!(
-                        entry = %entry.dn,
-                        membership = %value,
-                        attribute = %self.name_attribute,
-                        "a membership without the group name attribute in its first relative name"
-                    );
-                }
-                name
-            })
-            .collect();
+    /// The names of the user's groups, sorted, each once: listed in `entry`, or the names of
+    /// the `related` group entries.
+    fn group_names(&self, entry: &Entry, related: &[Entry]) -> Vec<String> {
+        let mut names: Vec<String> = match &self.source {
+            MembershipSource::UserAttribute {
+                attribute,
+                name_attribute,
+            } => listed_names(entry, attribute.as_str(), name_attribute.as_str()),
+            MembershipSource::GroupEntries(groups) => related
+                .iter()
+                .filter_map(|group| group.first(groups.name_attribute.as_str()))
+                .map(str::to_owned)
+                .collect(),
+        };
         names.sort();
         names.dedup();
         names
@@ -124,7 +179,22 @@ impl MembershipMapper {
 
 impl EntryMapper for MembershipMapper {
     fn attributes(&self) -> Vec<String> {
-        vec![self.membership_attribute.clone()]
+        match &self.source {
+            MembershipSource::UserAttribute { attribute, .. } => {
+                vec![attribute.as_str().to_owned()]
+            }
+            MembershipSource::GroupEntries(groups) => match &groups.member {
+                GroupMember::Dn => Vec::new(),
+                GroupMember::Attribute { attribute } => vec![attribute.as_str().to_owned()],
+            },
+        }
+    }
+
+    fn related(&self, entry: &Entry) -> Option<RelatedSearch> {
+        match &self.source {
+            MembershipSource::UserAttribute { .. } => None,
+            MembershipSource::GroupEntries(groups) => group_search(groups, entry),
+        }
     }
 
     fn sets(&self) -> Vec<String> {
@@ -135,7 +205,11 @@ impl EntryMapper for MembershipMapper {
     }
 
     fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser {
-        let selected = self.selected(&self.group_names(entry));
+        self.map_related(entry, &[], user)
+    }
+
+    fn map_related(&self, entry: &Entry, related: &[Entry], user: FederatedUser) -> FederatedUser {
+        let selected = self.selected(&self.group_names(entry, related));
         match &self.target {
             MembershipTarget::RealmRole => selected
                 .into_iter()
@@ -186,8 +260,10 @@ mod tests {
         selection: Selection,
     ) -> MembershipMapper {
         MembershipMapper::from(LdapMembership {
-            membership_attribute: LdapAttribute::parse("memberOf").unwrap(),
-            name_attribute: LdapAttribute::parse("cn").unwrap(),
+            source: MembershipSource::UserAttribute {
+                attribute: LdapAttribute::parse("memberOf").unwrap(),
+                name_attribute: LdapAttribute::parse("cn").unwrap(),
+            },
             rules,
             target,
             selection,
@@ -313,5 +389,41 @@ mod tests {
             .into()
         );
         assert_eq!(mapper.attributes(), ["memberOf"]);
+    }
+
+    #[test]
+    fn transitive_group_searches_use_the_in_chain_rule() {
+        let groups = GroupEntries {
+            dn: kc_model::LdapDn::parse("ou=groups,dc=example").unwrap(),
+            scope: LdapScope::Subtree,
+            object_classes: vec![LdapAttribute::parse("group").unwrap()],
+            member_attribute: LdapAttribute::parse("member").unwrap(),
+            member: GroupMember::Dn,
+            name_attribute: LdapAttribute::parse("cn").unwrap(),
+            nesting: Nesting::Transitive,
+        };
+        let jane = Entry::new(
+            LdapDn::parse("cn=Jane,ou=people,dc=example").unwrap(),
+            [],
+            [],
+        );
+        let search = group_search(&groups, &jane).unwrap();
+        assert_eq!(
+            search.filter.to_string(),
+            "(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=cn=Jane,ou=people,dc=example))"
+        );
+        assert_eq!(search.attributes, ["cn"]);
+        let by_uid = GroupEntries {
+            member: GroupMember::Attribute {
+                attribute: LdapAttribute::parse("uid").unwrap(),
+            },
+            nesting: Nesting::Direct,
+            ..groups
+        };
+        assert_eq!(
+            group_search(&by_uid, &jane),
+            None,
+            "an entry without the uid"
+        );
     }
 }
