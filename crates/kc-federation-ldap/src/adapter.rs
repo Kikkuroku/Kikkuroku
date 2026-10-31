@@ -110,19 +110,19 @@ impl Settings {
         let mut ldap = self.open().await?;
         match &self.connection.bind {
             LdapBind::Anonymous => Ok(ldap),
-            LdapBind::Simple { dn, password } => {
+            LdapBind::Simple { name, password } => {
                 let answer = ldap
                     .with_timeout(self.connection.read_timeout)
-                    .simple_bind(dn.as_str(), password.expose())
+                    .simple_bind(name.as_str(), password.expose())
                     .await
                     .map_err(|err| failed(&err))?;
                 match answer.rc {
                     result::SUCCESS => Ok(ldap),
                     result::INVALID_CREDENTIALS => Err(LdapError::credentials(format!(
-                        "the directory refused the bind as {dn}"
+                        "the directory refused the bind as {name}"
                     ))),
                     _ => Err(LdapError::refused(format!(
-                        "the bind as {dn} failed: {answer}"
+                        "the bind as {name} failed: {answer}"
                     ))),
                 }
             }

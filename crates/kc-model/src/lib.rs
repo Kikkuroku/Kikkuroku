@@ -81,8 +81,8 @@ pub use event::{
     AdminActor, AdminEvent, AdminOperation, AdminResource, Event, EventKind, LoginEvent,
 };
 pub use federation::{
-    FederationEditMode, LdapAttribute, LdapBind, LdapConnection, LdapDn, LdapFederation, LdapScope,
-    LdapTransport, LdapUrl, LdapUsers, LdapVendor,
+    FederationEditMode, LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn,
+    LdapFederation, LdapScope, LdapTransport, LdapUrl, LdapUsers, LdapVendor,
 };
 pub use group::Group;
 pub use identity_provider::{

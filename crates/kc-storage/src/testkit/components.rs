@@ -1,7 +1,7 @@
 use kc_model::{
     Component, ComponentId, CustomComponent, FederationEditMode, FederationLink, LdapAttribute,
-    LdapBind, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, Secret,
-    UserOrigin,
+    LdapBind, LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers,
+    Secret, UserOrigin,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -17,7 +17,7 @@ fn ldap_federation() -> LdapFederation {
             LdapConnection::new(
                 vec![LdapUrl::parse("ldaps://directory.example").unwrap()],
                 LdapBind::Simple {
-                    dn: LdapDn::parse("cn=realm,dc=example").unwrap(),
+                    name: LdapBindName::parse(r"EXAMPLE\realm").unwrap(),
                     password: Secret::new("bind-secret"),
                 },
             ),

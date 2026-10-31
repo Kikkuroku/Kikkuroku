@@ -111,9 +111,63 @@ pub enum LdapBind {
     Anonymous,
     /// A simple bind (RFC 4513 section 5.1.3).
     Simple {
-        dn: LdapDn,
+        name: LdapBindName,
         password: Secret,
     },
+}
+
+/// The name a simple bind presents: a distinguished name, or an Active Directory account as
+/// `DOMAIN\user` (down-level logon name) or `user@domain` (user principal name), which Active
+/// Directory takes in its place.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct LdapBindName(String);
+
+impl LdapBindName {
+    pub fn parse(raw: &str) -> Result<Self, ValidationError> {
+        const FIELD: &str = "bind name";
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            Err(ValidationError::empty(FIELD))
+        } else if LdapDn::parse(trimmed).is_ok() || is_account(trimmed) {
+            Ok(Self(trimmed.to_owned()))
+        } else {
+            Err(ValidationError::malformed(
+                FIELD,
+                "expected a distinguished name, DOMAIN\\user or user@domain",
+            ))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<LdapDn> for LdapBindName {
+    fn from(dn: LdapDn) -> Self {
+        Self(dn.0)
+    }
+}
+
+impl TryFrom<String> for LdapBindName {
+    type Error = ValidationError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value)
+    }
+}
+
+impl From<LdapBindName> for String {
+    fn from(value: LdapBindName) -> Self {
+        value.0
+    }
+}
+
+impl fmt::Display for LdapBindName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 /// An LDAP server's address: `ldap://host[:port]` or `ldaps://host[:port]`.
@@ -232,6 +286,23 @@ impl fmt::Display for LdapDn {
     }
 }
 
+/// Whether `name` is an Active Directory account: `DOMAIN\\user` or `user@domain`.
+fn is_account(name: &str) -> bool {
+    [ldap::DOWN_LEVEL_SEPARATOR, ldap::PRINCIPAL_SEPARATOR]
+        .into_iter()
+        .any(|separator| {
+            name.split_once(separator)
+                .is_some_and(|(left, right)| is_account_part(left) && is_account_part(right))
+        })
+}
+
+fn is_account_part(part: &str) -> bool {
+    !part.is_empty()
+        && !part
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || ldap::ACCOUNT_RESERVED.contains(&c))
+}
+
 /// Where a distinguished name is in an escape.
 #[derive(Clone, Copy)]
 enum Escape {
@@ -306,6 +377,29 @@ mod tests {
     }
 
     #[test]
+    fn binds_name_distinguished_names_or_active_directory_accounts() {
+        for valid in [
+            "cn=admin,dc=example,dc=org",
+            r"EXAMPLE\jane",
+            "jane@example.org",
+        ] {
+            assert_eq!(LdapBindName::parse(valid).unwrap().as_str(), valid);
+        }
+        for invalid in [
+            "",
+            "admin",
+            r"EXAMPLE\",
+            r"\jane",
+            "@example.org",
+            r"A\B\C",
+            "jane doe@example.org",
+            "jane@example@org",
+        ] {
+            assert!(LdapBindName::parse(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
     fn distinguished_names_are_type_and_value_pairs() {
         for valid in [
             "cn=admin,dc=example,dc=org",
@@ -355,7 +449,7 @@ mod tests {
     fn connections_need_bind_passwords_and_timeouts() {
         let url = vec![LdapUrl::parse("ldap://a.example").unwrap()];
         let bind = |password: &str| LdapBind::Simple {
-            dn: LdapDn::parse("cn=realm,dc=example").unwrap(),
+            name: LdapBindName::parse("cn=realm,dc=example").unwrap(),
             password: Secret::new(password),
         };
         assert!(
