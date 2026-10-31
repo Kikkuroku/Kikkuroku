@@ -1,0 +1,60 @@
+//! How many realms, clients and users a tenant holds, against its quotas.
+
+use futures::{StreamExt, TryStreamExt, stream};
+use kc_model::{Quota, Quotas};
+use kc_storage::{StorageResult, TenantTransaction, UserQuery};
+
+/// The tenant holds as many of `quota` as it may: `limit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuotaReached {
+    pub quota: Quota,
+    pub limit: u64,
+}
+
+/// Whether the tenant of `tx` may hold `more` more of `quota` under `quotas`, counted within
+/// `tx`. Creations racing in other transactions are not seen, so they may pass a quota by the
+/// few that race.
+pub async fn within_quota(
+    tx: &dyn TenantTransaction,
+    quotas: Quotas,
+    quota: Quota,
+    more: u64,
+) -> StorageResult<Result<(), QuotaReached>> {
+    let Some(limit) = quotas.of(quota) else {
+        return Ok(Ok(()));
+    };
+    let held = held(tx, quota).await?;
+    Ok(if held.saturating_add(more) > limit {
+        Err(QuotaReached { quota, limit })
+    } else {
+        Ok(())
+    })
+}
+
+/// How many of `quota` the tenant of `tx` holds.
+async fn held(tx: &dyn TenantTransaction, quota: Quota) -> StorageResult<u64> {
+    let realms = tx.realms().list().await?;
+    match quota {
+        Quota::Realms => Ok(u64::try_from(realms.len()).unwrap_or(u64::MAX)),
+        Quota::Clients => {
+            stream::iter(realms)
+                .then(|realm| async move { tx.clients().count(realm.context()).await })
+                .try_fold(0_u64, |total, count| async move {
+                    Ok(total.saturating_add(count))
+                })
+                .await
+        }
+        Quota::Users => {
+            let everyone = UserQuery::default();
+            stream::iter(realms)
+                .then(|realm| {
+                    let everyone = &everyone;
+                    async move { tx.users().count(realm.context(), everyone).await }
+                })
+                .try_fold(0_u64, |total, count| async move {
+                    Ok(total.saturating_add(count))
+                })
+                .await
+        }
+    }
+}

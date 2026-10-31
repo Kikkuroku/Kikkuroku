@@ -29,7 +29,8 @@ use kc_model::{
     GrantType, IdentityProvider, IdentityProviderId, IdentityProviderMapper,
     IdentityProviderMapperId, IdpHardcodedSessionNote, IdpMapping, OidcProviderConfig,
     OidcSettings, OtpCredential, OtpMode, ProviderClientAuthentication, ProviderId, ProviderLogout,
-    Realm, RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, TokenParameters, User, UserId,
+    Quotas, Realm, RealmId, Requirement, Secret, SubFlow, Tenant, TenantId, TokenParameters, User,
+    UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::endpoint::EndpointContext;
@@ -470,6 +471,7 @@ impl Fixture {
             restart: None,
             locale: None,
             client_certificate: None,
+            quotas: Quotas::default(),
         })
         .await;
         tx.commit().await.unwrap();

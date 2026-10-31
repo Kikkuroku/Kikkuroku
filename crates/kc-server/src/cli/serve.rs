@@ -36,7 +36,9 @@ pub(super) async fn serve(config: ServerConfig, extensions: Extensions) -> Resul
     transfer::import_directory(
         storage.store.as_ref(),
         &config.import,
-        &extensions.import_providers(),
+        &extensions
+            .import_providers()
+            .with_default_limits(config.limits),
         Utc::now(),
     )
     .await?;

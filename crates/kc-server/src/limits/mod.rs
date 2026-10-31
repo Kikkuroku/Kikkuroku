@@ -20,7 +20,6 @@ use kc_model::{Limit, RequestRate, TenantId, TenantLimits};
 use moka::sync::Cache;
 use serde::Serialize;
 
-use crate::config::LimitsConfig;
 use crate::paths::param;
 use crate::state::AppState;
 use crate::telemetry;
@@ -46,13 +45,13 @@ pub enum RequestClass {
 }
 
 impl RequestClass {
-    /// The rate of this class: the tenant's own, else the server's default; none is unlimited.
-    pub(crate) fn rate(self, own: &TenantLimits, defaults: &LimitsConfig) -> Option<RequestRate> {
-        let (own, default) = match self {
-            Self::Realm => (own.realm_requests, defaults.realm_requests),
-            Self::Admin => (own.admin_requests, defaults.admin_requests),
+    /// The rate of this class under `limits`; none is unlimited.
+    pub(crate) fn rate(self, limits: &TenantLimits) -> Option<RequestRate> {
+        let limit = match self {
+            Self::Realm => limits.realm_requests,
+            Self::Admin => limits.admin_requests,
         };
-        match own.or(default) {
+        match limit {
             Some(Limit::At(rate)) => Some(rate),
             Some(Limit::Unlimited) | None => None,
         }
@@ -139,7 +138,7 @@ pub(crate) async fn limit_requests(
     };
     let refused = tenant.and_then(|tenant| {
         class
-            .rate(&tenant.limits, &state.config().limits)
+            .rate(&state.limits(&tenant))
             .and_then(|rate| state.limiter().admit(tenant.id, class, rate).err())
     });
     match refused {

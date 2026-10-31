@@ -9,8 +9,8 @@ use kc_crypto::HashVerifiers;
 use kc_crypto::x509::Certificate;
 use kc_federation::Federations;
 use kc_model::{
-    AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId, Realm,
-    Requirement, ScopeName, StepAction, StringMap, Timestamp, User, UserSession,
+    AuthenticationFlow, AuthenticationSession, Client, CredentialKind, FlowStep, ProviderId,
+    Quotas, Realm, Requirement, ScopeName, StepAction, StringMap, Timestamp, User, UserSession,
 };
 use kc_storage::TenantTransaction;
 use url::Url;
@@ -51,6 +51,8 @@ pub struct StepContext<'a> {
     pub federation: &'a Federations,
     /// What stored passwords are checked with.
     pub verifiers: &'a HashVerifiers,
+    /// How many users the tenant may hold, among others.
+    pub quotas: Quotas,
     /// The top-level flow being run.
     pub flow: &'a AuthenticationFlow,
     pub session: &'a AuthenticationSession,

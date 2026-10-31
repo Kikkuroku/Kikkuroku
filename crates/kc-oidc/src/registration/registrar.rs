@@ -1,12 +1,12 @@
 use std::fmt;
 use std::net::IpAddr;
 
-use kc_core::{redeem, service_account};
+use kc_core::{redeem, service_account, within_quota};
 use kc_crypto::{generate_secret, verify_secret};
 use kc_model::realm::{RegistrationPolicy, UpdaterContext};
 use kc_model::{
-    Client, ClientId, ClientIdentifier, ClientRegistration, GrantType, InitialAccessToken, Realm,
-    RealmScoped, RegistrationAccessToken, RegistrationAuth, Timestamp, UserId,
+    Client, ClientId, ClientIdentifier, ClientRegistration, GrantType, InitialAccessToken, Quota,
+    Quotas, Realm, RealmScoped, RegistrationAccessToken, RegistrationAuth, Timestamp, UserId,
 };
 use kc_storage::TenantTransaction;
 
@@ -24,6 +24,8 @@ pub struct Registrar<'a> {
     /// The address the request came from.
     pub sender: Option<IpAddr>,
     pub resolver: &'a dyn HostResolver,
+    /// What the tenant may hold; registrations beyond its client quota are refused.
+    pub quotas: Quotas,
 }
 
 impl Registrar<'_> {
@@ -58,6 +60,9 @@ impl Registrar<'_> {
                 Reason::InvalidClientMetadata(refusal::CLIENT_ID_ASSIGNED.to_owned()).into(),
             );
         }
+        Box::pin(within_quota(self.tx, self.quotas, Quota::Clients, 1))
+            .await?
+            .map_err(|_| Reason::RegistrationRefused(refusal::QUOTA_REACHED.to_owned()))?;
         let id = ClientId::generate();
         let client_id = ClientIdentifier::parse(&id.to_string()).map_err(|_| Reason::Internal)?;
         let base = self.realm.defaults.client_scopes.iter().fold(

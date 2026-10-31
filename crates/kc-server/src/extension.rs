@@ -20,8 +20,8 @@ use kc_core::{EventListener, EventPublisher, EventSink};
 use kc_crypto::{HashVerifier, HashVerifiers};
 use kc_federation::{Federations, UserFederation};
 use kc_federation_ldap::{LdapMappers, LdapUserFederation, MapperKind};
-use kc_model::ProviderId;
 use kc_model::vocabulary::component;
+use kc_model::{ProviderId, TenantLimits};
 use kc_oidc::{CustomMapper, MapperRegistry};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -397,12 +397,14 @@ impl Extensions {
             })
     }
 
-    /// What imports build identity providers from and check user profiles with.
+    /// What imports build identity providers from and check user profiles with; tenants
+    /// without limits of their own are unlimited.
     pub fn import_providers(&self) -> ImportProviders {
         ImportProviders {
             presets: self.presets(),
             validators: self.validators(),
             verifiers: self.password_verifiers(),
+            default_limits: TenantLimits::default(),
         }
     }
 

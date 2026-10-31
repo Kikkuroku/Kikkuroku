@@ -18,8 +18,8 @@ use kc_model::{
     Alias, AuthenticationFlow, Client, ClientId, Credential, CredentialData, CredentialId,
     EventKind, FederatedIdentity, FlowStep, GrantType, IdentityProvider, IdentityProviderId,
     IdentityProviderLink, MembershipType, OidcProviderConfig, OidcSettings, Organization,
-    OrganizationDomain, OrganizationId, ProviderClientAuthentication, Realm, RealmContext, RealmId,
-    Secret, StepAction, StringMap, SubFlow, Tenant, TenantId, User, UserId,
+    OrganizationDomain, OrganizationId, ProviderClientAuthentication, Quotas, Realm, RealmContext,
+    RealmId, Secret, StepAction, StringMap, SubFlow, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -167,6 +167,7 @@ impl Fixture {
             restart: None,
             locale: None,
             client_certificate: None,
+            quotas: Quotas::default(),
         })
         .await;
         tx.commit().await.unwrap();

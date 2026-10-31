@@ -9,7 +9,7 @@ use kc_broker::Presets;
 use kc_core::{RealmBlueprint, TenantProvisioning, default_keys, provision};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::validation::{FieldPath, Refusals, Refused, within};
-use kc_model::{Invalid, Realm, RealmId, RealmName, Tenant, TenantId, Timestamp};
+use kc_model::{Invalid, Realm, RealmId, RealmName, Tenant, TenantId, TenantLimits, Timestamp};
 use kc_storage::{Store, TenantTransaction};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -45,6 +45,8 @@ pub struct TenantImport<'a> {
     pub presets: &'a Presets,
     /// Validate the users' profiles, custom validators included.
     pub validators: &'a ValidatorRegistry,
+    /// The limits of a tenant whose document sets none of its own.
+    pub default_limits: TenantLimits,
     pub now: Timestamp,
 }
 
@@ -225,6 +227,7 @@ async fn filled(
         verifiers: import.verifiers,
         presets: import.presets,
         validators: import.validators,
+        quotas: tenant.limits.over(import.default_limits).quotas(),
         now: import.now,
     };
     let policy = ImportPolicy {

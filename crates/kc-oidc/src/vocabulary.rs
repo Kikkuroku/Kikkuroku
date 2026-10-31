@@ -140,6 +140,7 @@ pub mod registration {
     pub const UNTRUSTED_SENDER: &str = "the request does not come from a trusted host";
     pub const UNTRUSTED_URI: &str = "the URI does not point to a trusted host: ";
     pub const TOO_MANY_CLIENTS: &str = "the realm holds as many clients as registrations allow";
+    pub const QUOTA_REACHED: &str = "the tenant holds as many clients as its quotas allow";
     pub const SCOPE_NOT_ALLOWED: &str = "the client scope is not allowed for registered clients: ";
 }
 

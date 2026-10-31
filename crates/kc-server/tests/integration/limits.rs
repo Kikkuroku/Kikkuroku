@@ -11,7 +11,6 @@ use chrono::Utc;
 use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
 use kc_core::{default_keys, provision_tenant};
 use kc_model::{Limit, RealmId, RequestRate, Tenant, TenantId, TenantLimits};
-use kc_server::config::LimitsConfig;
 use kc_server::{AppState, ServerConfig, app};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -37,7 +36,7 @@ struct Cluster {
 }
 
 impl Cluster {
-    async fn new(limits: LimitsConfig) -> Self {
+    async fn new(limits: TenantLimits) -> Self {
         let storage = MemoryStore::new();
         for name in ["acme", "globex"] {
             let tenant = Tenant::new(TenantId::generate(), name.parse().unwrap(), Utc::now());
@@ -98,7 +97,7 @@ async fn statuses(router: &Router, path: &str, count: usize) -> Vec<StatusCode> 
 
 #[tokio::test]
 async fn a_tenant_s_new_limits_apply_at_once_on_every_instance() {
-    let cluster = Cluster::new(LimitsConfig::default()).await;
+    let cluster = Cluster::new(TenantLimits::default()).await;
     let (first, _) = cluster.instance();
     let (_, second) = cluster.instance();
     assert_eq!(
@@ -151,9 +150,10 @@ async fn a_tenant_s_new_limits_apply_at_once_on_every_instance() {
 
 #[tokio::test]
 async fn the_server_s_defaults_apply_unless_a_tenant_has_its_own() {
-    let cluster = Cluster::new(LimitsConfig {
+    let cluster = Cluster::new(TenantLimits {
         realm_requests: Some(rate(1, 1)),
         admin_requests: Some(rate(1, 1)),
+        ..TenantLimits::default()
     })
     .await;
     let (store, router) = cluster.instance();

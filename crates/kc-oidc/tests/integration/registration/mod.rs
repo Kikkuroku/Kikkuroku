@@ -16,13 +16,13 @@ use kc_model::realm::{
 use kc_model::vocabulary::scope;
 use kc_model::{
     ClientAuthentication, ClientInitialAccess, ClientInitialAccessId, ClientScope, ClientScopeId,
-    DomainName, GrantType, InitialAccessToken, Realm, RealmId, RegistrationAuth, ScopeBinding,
-    Tenant, TenantId, Timestamp,
+    DomainName, GrantType, InitialAccessToken, Quotas, Realm, RealmId, RegistrationAuth,
+    ScopeBinding, Tenant, TenantId, Timestamp,
 };
 use kc_oidc::registration::{
     ClientInformation, ClientMetadata, HostResolver, Registered, Registrar,
 };
-use kc_oidc::vocabulary::metadata;
+use kc_oidc::vocabulary::{metadata, registration};
 use kc_oidc::{OAuthResult, Reason};
 use kc_storage::{Store, TenantTransaction};
 use kc_storage_memory::MemoryStore;
@@ -67,6 +67,7 @@ struct Fixture {
     tenant: Tenant,
     realm: Realm,
     sender: Option<IpAddr>,
+    quotas: Quotas,
 }
 
 impl Fixture {
@@ -87,6 +88,7 @@ impl Fixture {
             tenant,
             realm,
             sender: None,
+            quotas: Quotas::default(),
         }
     }
 
@@ -125,6 +127,10 @@ impl Fixture {
         }
     }
 
+    fn with_quotas(self, quotas: Quotas) -> Self {
+        Self { quotas, ..self }
+    }
+
     fn sent_from(self, sender: &str) -> Self {
         Self {
             sender: Some(address(sender)),
@@ -145,6 +151,7 @@ impl Fixture {
             realm: &self.realm,
             sender: self.sender,
             resolver: &KnownHosts,
+            quotas: self.quotas,
         }
     }
 
@@ -621,6 +628,31 @@ async fn registrations_stop_at_the_client_limit() {
     let registered = f.registered(web_app()).await;
     let token = f.initial_access(1).await;
     assert!(is_refused(f.register(Some(&token), web_app()).await));
+    let renamed = ClientMetadata {
+        client_id: Some(registered.client.client_id.to_string()),
+        client_name: Some(RENAMED.to_owned()),
+        ..web_app()
+    };
+    assert!(f.update(&registered, renamed).await.is_ok());
+}
+
+#[tokio::test]
+async fn registrations_stop_at_the_tenant_s_client_quota() {
+    let f = Fixture::new().await;
+    let count = f
+        .within(async |tx| tx.clients().count(f.realm.context()).await)
+        .await
+        .unwrap();
+    let f = f.with_quotas(Quotas {
+        clients: Some(count + 1),
+        ..Quotas::default()
+    });
+    let registered = f.registered(web_app()).await;
+    let token = f.initial_access(1).await;
+    assert_eq!(
+        refused(f.register(Some(&token), web_app()).await),
+        Reason::RegistrationRefused(registration::QUOTA_REACHED.to_owned())
+    );
     let renamed = ClientMetadata {
         client_id: Some(registered.client.client_id.to_string()),
         client_name: Some(RENAMED.to_owned()),

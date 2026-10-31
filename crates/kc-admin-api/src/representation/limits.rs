@@ -16,6 +16,43 @@ pub struct LimitsRepresentation {
     /// Requests to its admin API on each instance; unset: the server's default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub admin_requests: Option<RateLimitRepresentation>,
+    /// Realms it may hold; unset: the server's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub realms: Option<QuotaRepresentation>,
+    /// Clients it may hold across its realms, the realms' built-in clients included; unset: the
+    /// server's default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clients: Option<QuotaRepresentation>,
+    /// Users it may hold across its realms, service accounts not counted; unset: the server's
+    /// default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub users: Option<QuotaRepresentation>,
+}
+
+/// How many may be held at most, or `"unlimited"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum QuotaRepresentation {
+    AtMost(u64),
+    Unlimited(Unlimited),
+}
+
+impl From<Limit<u64>> for QuotaRepresentation {
+    fn from(limit: Limit<u64>) -> Self {
+        match limit {
+            Limit::At(most) => Self::AtMost(most),
+            Limit::Unlimited => Self::Unlimited(Unlimited::Unlimited),
+        }
+    }
+}
+
+impl From<QuotaRepresentation> for Limit<u64> {
+    fn from(quota: QuotaRepresentation) -> Self {
+        match quota {
+            QuotaRepresentation::AtMost(most) => Self::At(most),
+            QuotaRepresentation::Unlimited(Unlimited::Unlimited) => Self::Unlimited,
+        }
+    }
 }
 
 /// A rate of requests with a burst on top, or `"unlimited"`.
@@ -69,6 +106,9 @@ impl From<&TenantLimits> for LimitsRepresentation {
         Self {
             realm_requests: limits.realm_requests.map(Into::into),
             admin_requests: limits.admin_requests.map(Into::into),
+            realms: limits.realms.map(Into::into),
+            clients: limits.clients.map(Into::into),
+            users: limits.users.map(Into::into),
         }
     }
 }
@@ -78,6 +118,9 @@ impl From<LimitsRepresentation> for TenantLimits {
         Self {
             realm_requests: limits.realm_requests.map(Into::into),
             admin_requests: limits.admin_requests.map(Into::into),
+            realms: limits.realms.map(Into::into),
+            clients: limits.clients.map(Into::into),
+            users: limits.users.map(Into::into),
         }
     }
 }
@@ -91,6 +134,8 @@ mod tests {
         let limits: LimitsRepresentation = serde_json::from_value(serde_json::json!({
             "realmRequests": {"perSecond": 50, "burst": 100},
             "adminRequests": "unlimited",
+            "realms": 3,
+            "users": "unlimited",
         }))
         .unwrap();
         let model = TenantLimits::from(limits);
@@ -102,6 +147,10 @@ mod tests {
             }))
         );
         assert_eq!(model.admin_requests, Some(Limit::Unlimited));
+        assert_eq!(
+            (model.realms, model.clients, model.users),
+            (Some(Limit::At(3)), None, Some(Limit::Unlimited))
+        );
         assert_eq!(LimitsRepresentation::from(&model), limits);
         assert!(
             serde_json::from_value::<LimitsRepresentation>(

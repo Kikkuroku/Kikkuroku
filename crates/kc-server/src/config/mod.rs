@@ -1,7 +1,6 @@
 mod administration;
 mod defaults;
 mod jobs;
-mod limits;
 mod listeners;
 mod outbound;
 mod passwords;
@@ -21,13 +20,13 @@ use std::path::{Path, PathBuf};
 
 use figment::Figment;
 use figment::providers::{Env, Format, Json, Serialized, Toml};
+use kc_model::TenantLimits;
 use serde::{Deserialize, Serialize};
 
 pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };
 pub use self::jobs::{JobsConfig, OutboxConfig};
-pub use self::limits::LimitsConfig;
 pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
     ProxyConfig, ShutdownConfig, TenancyConfig,
@@ -103,7 +102,9 @@ pub struct ServerConfig {
     pub admin: AdminConfig,
     pub account: AccountConfig,
     pub password_hashing: PasswordHashingConfig,
-    pub limits: LimitsConfig,
+    /// What every tenant may use unless its own limits, set through the admin API and applied
+    /// at once on every instance, say otherwise; unset limits are unlimited.
+    pub limits: TenantLimits,
     pub import: ImportConfig,
     /// The sections of compiled-in extensions, by extension name.
     pub extensions: BTreeMap<String, serde_json::Value>,
@@ -185,7 +186,7 @@ impl Default for ServerConfig {
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
             password_hashing: PasswordHashingConfig::default(),
-            limits: LimitsConfig::default(),
+            limits: TenantLimits::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),
         }

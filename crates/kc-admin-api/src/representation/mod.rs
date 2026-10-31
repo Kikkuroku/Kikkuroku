@@ -85,7 +85,8 @@ pub use self::key::{
     KeyChange, KeyImport, KeyImportMaterial, KeyRepresentation, KeyRotation, NewKey,
 };
 pub use self::limits::{
-    LimitsRepresentation, RateLimitRepresentation, RequestRateRepresentation, Unlimited,
+    LimitsRepresentation, QuotaRepresentation, RateLimitRepresentation, RequestRateRepresentation,
+    Unlimited,
 };
 pub use self::localization::{LocalizedTextRepresentation, LocalizedTextsRepresentation};
 pub use self::organization::{

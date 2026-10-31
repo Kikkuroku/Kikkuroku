@@ -10,8 +10,8 @@ use kc_crypto::HashVerifiers;
 use kc_federation::Federations;
 use kc_model::{
     Alias, Assurance, AuthenticationFlow, AuthenticationLevel, AuthenticationSession, Client,
-    CredentialKind, FlowProgress, FlowStep, ProviderId, Realm, Requirement, ScopeName, StepAction,
-    StepStatus, StringMap, SubFlow, Timestamp, User, UserId, UserSessionId,
+    CredentialKind, FlowProgress, FlowStep, ProviderId, Quotas, Realm, Requirement, ScopeName,
+    StepAction, StepStatus, StringMap, SubFlow, Timestamp, User, UserId, UserSessionId,
 };
 use kc_storage::TenantTransaction;
 
@@ -44,6 +44,8 @@ pub struct FlowContext<'a> {
     pub federation: &'a Federations,
     /// What stored passwords are checked with.
     pub verifiers: &'a HashVerifiers,
+    /// How many users the tenant may hold, among others.
+    pub quotas: Quotas,
 }
 
 impl fmt::Debug for FlowContext<'_> {
@@ -786,6 +788,7 @@ impl FlowEngine {
             validators: ctx.outer.validators,
             federation: ctx.outer.federation,
             verifiers: ctx.outer.verifiers,
+            quotas: ctx.outer.quotas,
             flow: ctx.flow,
             session: &state.session,
             user: state.user.as_ref(),

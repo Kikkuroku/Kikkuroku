@@ -87,5 +87,7 @@ kc_model::violations! {
         /// Key material that does not parse, does not fit the algorithm or comes with the
         /// certificate of another key.
         UnusableKey { reason: String } = UNUSABLE_KEY,
+        /// One more realm, client or user than the tenant's quotas allow.
+        QuotaReached { quota: String } = QUOTA_REACHED,
     }
 }

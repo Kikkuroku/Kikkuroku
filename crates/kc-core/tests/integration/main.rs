@@ -12,5 +12,6 @@ mod events;
 mod holders;
 mod password_change;
 mod provisioning;
+mod quotas;
 mod supervision;
 mod user_profile;

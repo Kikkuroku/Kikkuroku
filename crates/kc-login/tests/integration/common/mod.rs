@@ -8,7 +8,7 @@ use kc_crypto::{KeyRing, PasswordHashing, s256_challenge};
 use kc_login::{Browser, Login, LoginService, Outcome, Posted};
 use kc_model::{
     AuthenticationSessionId, Client, ClientId, Credential, CredentialData, CredentialId, GrantType,
-    Locale, OidcSettings, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
+    Locale, OidcSettings, Quotas, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::grant::{GrantContext, TokenEndpoint};
@@ -245,6 +245,7 @@ impl Fixture {
             restart: jar.restart.as_deref(),
             locale: jar.locale.as_ref(),
             client_certificate: None,
+            quotas: Quotas::default(),
         })
         .await;
         tx.commit().await.unwrap();

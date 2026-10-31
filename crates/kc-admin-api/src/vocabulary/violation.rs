@@ -58,6 +58,7 @@ pub mod key {
     pub const MISSING_CREDENTIAL_LABEL: &str = "missingCredentialLabel";
     pub const CREDENTIAL_LABEL_TOO_LONG: &str = "credentialLabelTooLongMessage";
     pub const DANGLING_REFERENCE: &str = "error-dangling-reference";
+    pub const QUOTA_REACHED: &str = "error-quota-reached";
     pub const PLAINTEXT_CREDENTIALS: &str = "error-plaintext-credentials";
     pub const UNMAPPED_ACR: &str = "error-unmapped-acr";
     pub const UNUSABLE_KEY: &str = "error-unusable-key";
@@ -127,6 +128,7 @@ pub mod template {
     pub const MISSING_CREDENTIAL_LABEL: &str = "a label is required";
     pub const CREDENTIAL_LABEL_TOO_LONG: &str = "the label must be at most {0} characters long";
     pub const DANGLING_REFERENCE: &str = "{0} refers to a role or client that no longer exists";
+    pub const QUOTA_REACHED: &str = "the tenant holds as many {0} as its quotas allow";
     pub const PLAINTEXT_CREDENTIALS: &str = "credentials need an encrypted connection";
     pub const UNMAPPED_ACR: &str = "the realm maps no level to this acr value";
     pub const UNUSABLE_KEY: &str = "the key cannot be imported: {0}";

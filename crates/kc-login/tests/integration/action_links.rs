@@ -13,7 +13,7 @@ use kc_login::{Browser, Login, LoginFlow, LoginService, MailKind, Outcome};
 use kc_model::vocabulary::{attribute, required_action};
 use kc_model::{
     Alias, Client, ClientId, Credential, CredentialData, CredentialId, Email, GrantType,
-    OidcSettings, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
+    OidcSettings, Quotas, Realm, RealmId, Secret, Tenant, TenantId, User, UserId,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::{param, pkce, response_type};
@@ -156,6 +156,7 @@ impl Fixture {
             restart: None,
             locale: None,
             client_certificate: None,
+            quotas: Quotas::default(),
         })
         .await;
         tx.commit().await.unwrap();

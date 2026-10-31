@@ -11,6 +11,7 @@ pub mod password_change;
 pub mod password_policy;
 mod password_work;
 pub mod provisioning;
+pub mod quotas;
 pub mod references;
 pub mod registration;
 pub mod roles;
@@ -44,6 +45,7 @@ pub use provisioning::{
     FirstAdmin, TenantProvisioning, appoint_admin, create_realm, default_keys, provision,
     provision_tenant,
 };
+pub use quotas::{QuotaReached, within_quota};
 pub use references::{Reference, References, unknown};
 pub use registration::redeem;
 pub use roles::{

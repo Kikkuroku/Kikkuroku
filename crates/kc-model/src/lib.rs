@@ -154,7 +154,7 @@ pub use validation::{
 };
 
 pub type Timestamp = chrono::DateTime<chrono::Utc>;
-pub use limits::{Limit, RequestRate, TenantLimits};
+pub use limits::{Limit, Quota, Quotas, RequestRate, TenantLimits};
 pub use time::SaturatingTime;
 
 pub type StringMap = BTreeMap<String, String>;

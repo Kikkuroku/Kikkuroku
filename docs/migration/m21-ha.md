@@ -166,6 +166,36 @@ others'.
   bucket admits one again) and `{"error": "temporarily_unavailable"}`; requests for unknown
   tenants pass on and are answered as such. `kc_requests_limited_total{class}` counts refusals.
 
+## Quotas per tenant
+
+Keycloak has no quotas; its `Max Clients` registration policy caps only the clients of one realm
+that dynamic registration may create. Here operators cap what a whole tenant holds.
+
+- **What counts:** realms; clients across the tenant's realms, the realms' built-in clients
+  included; users across its realms, service accounts not counted.
+- **Where the quota comes from:** the tenant's own `limits` (`{"realms": 5, "clients": 200,
+  "users": 10000}`, each also `"unlimited"`), else the server's `limits.realms`,
+  `limits.clients` and `limits.users` (`KC_LIMITS__USERS=10000`), else none. Like the request
+  rates, a change applies with the tenant's next request on every instance.
+- **Checked wherever something is created:**
+  - admin API: creating a realm, a client or a user answers `409` with the code
+    `error-quota-reached`;
+  - imports: a new realm counts against the realm quota, and the clients and users an import
+    would create count before anything is written, on dry runs too. Imports of whole tenants and
+    the command line's imports use the tenant's limits and the server's defaults;
+  - dynamic client registration: `403` with `insufficient_scope`, the answer of the realm's
+    registration policies;
+  - self-registration: the form reports `registrationNotAllowed` on the username;
+  - first broker login: an error page with `registrationNotAllowed`; each answer to it checks
+    again, so a raised quota lets the user through.
+- **Not refused:** service accounts of new clients; the built-in clients of a new realm (creating
+  a realm checks only the realm quota, so they can take the client count past its quota, after
+  which new clients are refused); users a federation imports from its directory, which decides
+  who exists; provisioning a tenant with its admin realm and first administrator.
+- **Counted within the creating transaction:** creations racing in other transactions are not
+  seen, so concurrent creations can pass a quota by the few that race. Lowering a quota below
+  what a tenant holds deletes nothing; it refuses new creations.
+
 ## Upgrades without downtime
 
 Keycloak upgrades stop the cluster (or need a blue-green setup) because a new version's

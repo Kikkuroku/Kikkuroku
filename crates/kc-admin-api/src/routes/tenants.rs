@@ -227,6 +227,7 @@ async fn import_document(
         verifiers: request.state.verifiers(),
         presets: request.state.presets(),
         validators: request.state.validators(),
+        default_limits: request.state.default_limits(),
         now: request.now,
     };
     let (tenant, report) = Box::pin(import_tenant(

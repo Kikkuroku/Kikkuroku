@@ -835,9 +835,10 @@ Needs: M10; ideally M7–M13 in place.
       database outages work, `storage.pool`; indexes wait for load tests)*
 - [ ] Session storage: decide on load-test data (decision 2); optional Redis/Valkey backend for
       sessions, authentication sessions, single-use entries and login failures
-- [ ] Per-tenant rate limits (decision 19) and quotas (realms, clients, users) enforced in the
-      admin API *(rate limits done: per instance, the tenant's own limits through the admin API
-      applied at once on every instance, server defaults in `limits`; quotas to come)*
+- [x] Per-tenant rate limits (decision 19) and quotas (realms, clients, users) enforced in the
+      admin API *(rate limits per instance; the tenant's own limits through the admin API apply
+      at once on every instance, server defaults in `limits`; quotas checked by the admin API,
+      imports, dynamic registration, self-registration and first broker login)*
 - [x] Zero-downtime upgrades: expand/contract migration policy, migration lock, separate
       `kc-server migrate` *(older builds tolerate newer migrations; `storage.migrations =
       "verify"`; a test refuses breaking statements outside `*_contract.sql` migrations)*

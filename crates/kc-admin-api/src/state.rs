@@ -8,7 +8,7 @@ use kc_authn::{Registry, builtin};
 use kc_broker::Presets;
 use kc_core::{Administration, EventPublisher};
 use kc_crypto::{HashVerifiers, PasswordHashing};
-use kc_model::{DomainName, RealmName, Tenant, TenantAddress, TenantName};
+use kc_model::{DomainName, Quotas, RealmName, Tenant, TenantAddress, TenantLimits, TenantName};
 use kc_oidc::KeySource;
 use kc_oidc::logout::{BackchannelNotifier, NoBackchannel};
 use kc_storage::Store;
@@ -67,6 +67,7 @@ pub struct AdminState {
     user_mails: Arc<dyn UserMailDelivery>,
     validators: ValidatorRegistry,
     federations: Federations,
+    default_limits: TenantLimits,
 }
 
 impl AdminState {
@@ -88,7 +89,27 @@ impl AdminState {
             user_mails: Arc::new(NoUserMail),
             validators: ValidatorRegistry::new(),
             federations: Federations::default(),
+            default_limits: TenantLimits::default(),
         }
+    }
+
+    /// What every tenant may use unless its own limits say otherwise; unlimited by default.
+    #[must_use]
+    pub fn with_default_limits(self, default_limits: TenantLimits) -> Self {
+        Self {
+            default_limits,
+            ..self
+        }
+    }
+
+    /// What every tenant may use unless its own limits say otherwise.
+    pub(crate) const fn default_limits(&self) -> TenantLimits {
+        self.default_limits
+    }
+
+    /// The quotas `tenant` runs under: its own, else the defaults.
+    pub(crate) fn quotas(&self, tenant: &Tenant) -> Quotas {
+        tenant.limits.over(self.default_limits).quotas()
     }
 
     /// Checks the realms' user federation providers through `federations`.

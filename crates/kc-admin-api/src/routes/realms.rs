@@ -2,7 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::{RealmBlueprint, create_realm, default_keys};
 use kc_model::validation::Refused;
-use kc_model::{AdminResource, Invalid, Realm, RealmId, RealmName};
+use kc_model::{AdminResource, Invalid, Quota, Realm, RealmId, RealmName};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -11,6 +11,7 @@ use crate::api::{Api, Doc, get};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
+use crate::quota::admit;
 use crate::representation::RealmRepresentation;
 use crate::request::{Change, ManageRealms, TenantRequest, ViewRealms};
 use crate::violation::Refusal;
@@ -63,6 +64,8 @@ async fn create(
     })?;
     let id = RealmId::generate();
     let realm = body.apply(Realm::new(id, request.tenant.context(), name))?;
+    let quotas = request.state.quotas(&request.tenant);
+    admit(request.tx.as_ref(), quotas, Quota::Realms, 1).await?;
     let keys = default_keys(request.tenant.context().realm(id), request.now).await?;
     let created = create_realm(request.tx.as_ref(), RealmBlueprint::new(realm), keys).await?;
     let representation = RealmRepresentation::from(&created);

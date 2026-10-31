@@ -23,8 +23,8 @@ use kc_login::headless::HeadlessStep;
 use kc_login::vocabulary::{field as login_field, link};
 use kc_login::{Browser, Cookies, FormToken, Login, LoginFlow, Outcome, Posted, Step};
 use kc_model::{
-    Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Realm, Secret,
-    StringMap, Timestamp, UserAgent,
+    Alias, AuthenticationSessionId, IdentityProvider, Locale, LoginVisibility, Quotas, Realm,
+    Secret, StringMap, Timestamp, UserAgent,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::vocabulary::param;
@@ -67,6 +67,8 @@ pub(super) struct Site {
     user_agent: Option<UserAgent>,
     /// The browser's TLS client certificate, chaining to the server's trust anchors if any.
     client_certificate: Option<Certificate>,
+    /// The tenant's quotas: its own, else the server's.
+    quotas: Quotas,
 }
 
 impl Site {
@@ -97,6 +99,7 @@ impl Site {
             keys,
             now,
             realm: request.realm.clone(),
+            quotas: state.quotas(&request.tenant),
             picked: None,
             ip_address: request.ip_address,
             user_agent: request.user_agent.clone(),
@@ -134,6 +137,7 @@ impl Site {
             restart: cookies.restart.as_deref(),
             locale: self.picked.as_ref(),
             client_certificate: self.client_certificate.as_ref(),
+            quotas: self.quotas,
         }
     }
 
