@@ -40,6 +40,28 @@ pub enum PasswordCheck {
     Disabled,
 }
 
+/// A change the realm makes to the roles or groups of a provider's user.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum GrantChange {
+    Grant(GrantRef),
+    Revoke(GrantRef),
+}
+
+impl GrantChange {
+    pub fn grant(&self) -> &GrantRef {
+        match self {
+            Self::Grant(grant) | Self::Revoke(grant) => grant,
+        }
+    }
+}
+
+/// A role or a group of the realm.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum GrantRef {
+    Role(RoleRef),
+    Group(GroupRef),
+}
+
 /// A role a provider grants: by id, or by name among the realm's or a client's roles.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RoleRef {
@@ -269,6 +291,18 @@ pub trait UserFederation: Send + Sync {
             FederationErrorKind::Misconfigured,
             "the provider deletes no users",
         ))
+    }
+
+    /// Makes `change` to the roles or groups of `provider`'s user `external_id` where a mapper
+    /// translates them back; whether one did, the provider then holding the grant.
+    async fn write_grant(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        change: &GrantChange,
+    ) -> FederationResult<bool> {
+        let _ = (provider, external_id, change);
+        Ok(false)
     }
 
     /// Every user `provider` has; with `changed_since`, those it changed since then.

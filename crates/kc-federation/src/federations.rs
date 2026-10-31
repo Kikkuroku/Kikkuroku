@@ -14,8 +14,8 @@ use kc_storage::{ComponentParent, ComponentQuery, GroupParent, Page, TenantTrans
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
 use crate::provider::{
-    FederatedUser, FederationProvider, GroupRef, Lookup, PasswordCheck, ProviderSettings, RoleRef,
-    UserFederation,
+    FederatedUser, FederationProvider, GrantChange, GrantRef, GroupRef, Lookup, PasswordCheck,
+    ProviderSettings, RoleRef, UserFederation,
 };
 
 /// What the realm may not change of a federated user itself.
@@ -322,6 +322,35 @@ impl Federations {
         })))
     }
 
+    /// Makes `change` of `user`'s roles or groups at their writable provider when one of its
+    /// mappers translates the role or group back: the owner the realm then keeps the grant
+    /// under. None when the change stays in the realm: for local users, other providers'
+    /// users, roles and groups no mapper translates back, and those that no longer exist.
+    pub async fn write_grant(
+        &self,
+        tx: &dyn TenantTransaction,
+        realm: &Realm,
+        user: &User,
+        change: &GrantChange,
+    ) -> FederationResult<Option<GrantOwner>> {
+        let Some((kind, provider, external_id)) = self.writable(tx, realm, user).await? else {
+            return Ok(None);
+        };
+        let Some(named) = named(tx, realm, change.grant()).await? else {
+            return Ok(None);
+        };
+        let named = match change {
+            GrantChange::Grant(_) => GrantChange::Grant(named),
+            GrantChange::Revoke(_) => GrantChange::Revoke(named),
+        };
+        let written = kind
+            .write_grant(provider.provider(), &external_id, &named)
+            .await?;
+        Ok(written.then_some(GrantOwner::Federation {
+            provider: provider.component.id,
+        }))
+    }
+
     /// Deletes the entry of `user` at their writable provider; nothing for other users,
     /// whose provider keeps them and would import them again.
     pub async fn delete_user(
@@ -486,6 +515,41 @@ async fn updated(
     };
     granted(tx, realm, provider, &user, &found).await?;
     Ok(user)
+}
+
+/// `grant` with its role by name and its group by path; none when it no longer exists.
+async fn named(
+    tx: &dyn TenantTransaction,
+    realm: &Realm,
+    grant: &GrantRef,
+) -> FederationResult<Option<GrantRef>> {
+    let context = realm.context();
+    match grant {
+        GrantRef::Role(RoleRef::Id(id)) => {
+            let Some(role) = tx.roles().get(context, *id).await? else {
+                return Ok(None);
+            };
+            let named = match role.container {
+                RoleContainer::Realm => Some(RoleRef::Realm(role.name.to_string())),
+                RoleContainer::Client(client) => {
+                    tx.clients()
+                        .get(context, client)
+                        .await?
+                        .map(|client| RoleRef::Client {
+                            client: client.client_id,
+                            role: role.name.to_string(),
+                        })
+                }
+            };
+            Ok(named.map(GrantRef::Role))
+        }
+        GrantRef::Group(GroupRef::Id(id)) => Ok(tx
+            .groups()
+            .path(context, *id)
+            .await?
+            .map(|path| GrantRef::Group(GroupRef::Path(path)))),
+        named => Ok(Some(named.clone())),
+    }
 }
 
 /// Makes the roles and groups `provider` grants `user` those of `found` that exist.

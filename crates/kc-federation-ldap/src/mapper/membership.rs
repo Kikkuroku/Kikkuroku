@@ -1,18 +1,19 @@
 use std::collections::BTreeSet;
 
-use kc_federation::{FederatedUser, GroupRef, RoleRef};
+use kc_federation::{FederatedUser, GrantChange, GrantRef, GroupRef, RoleRef};
+use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
-    GroupEntries, GroupMember, LdapMembership, LdapScope, MembershipSource, MembershipTarget,
-    NameRule, Nesting, Selection,
+    GroupEntries, GroupMember, LdapMembership, LdapScope, MembershipEdits, MembershipSource,
+    MembershipTarget, NameRule, Nesting, Selection,
 };
 use regex::Regex;
 
-use super::{EntryMapper, RelatedSearch};
-use crate::directory::Scope;
+use super::{EntryMapper, RelatedSearch, RelatedWrite};
+use crate::directory::{Change, Scope};
 use crate::dn::first_value_of;
 use crate::entry::Entry;
 use crate::filter::Filter;
-use crate::vocabulary::{IN_CHAIN, user};
+use crate::vocabulary::{IN_CHAIN, NO_ATTRIBUTES, user};
 
 /// The membership mapper, its rules compiled.
 pub(super) struct MembershipMapper {
@@ -20,6 +21,7 @@ pub(super) struct MembershipMapper {
     rules: Vec<Rule>,
     target: MembershipTarget,
     selection: Selection,
+    edits: MembershipEdits,
 }
 
 enum Rule {
@@ -63,6 +65,7 @@ impl From<LdapMembership> for MembershipMapper {
                 .collect(),
             target: membership.target,
             selection: membership.selection,
+            edits: membership.edits,
         }
     }
 }
@@ -95,23 +98,21 @@ fn listed_names(entry: &Entry, attribute: &str, name_attribute: &str) -> Vec<Str
         .collect()
 }
 
-/// The search for the group entries naming the user of `entry`; none when the entry lacks
-/// the value groups name it by.
-fn group_search(groups: &GroupEntries, entry: &Entry) -> Option<RelatedSearch> {
-    let member = match &groups.member {
-        GroupMember::Dn => entry.dn.to_string(),
-        GroupMember::Attribute { attribute } => entry.first(attribute.as_str())?.to_owned(),
-    };
-    let attribute = groups.member_attribute.as_str().to_owned();
-    let naming = match groups.nesting {
-        Nesting::Direct => Filter::equals(attribute, member),
-        Nesting::Transitive => Filter::Extensible {
-            attribute,
-            rule: IN_CHAIN.to_owned(),
-            value: member,
-        },
-    };
-    Some(RelatedSearch {
+/// The value groups name the user of `entry` by; none when the entry lacks it.
+fn member_value(groups: &GroupEntries, entry: &Entry) -> Option<String> {
+    match &groups.member {
+        GroupMember::Dn => Some(entry.dn.to_string()),
+        GroupMember::Attribute { attribute } => entry.first(attribute.as_str()).map(str::to_owned),
+    }
+}
+
+/// The search for the group entries of the `groups` setting that also meet `condition`.
+fn groups_where(
+    groups: &GroupEntries,
+    condition: Filter,
+    attributes: Vec<String>,
+) -> RelatedSearch {
+    RelatedSearch {
         base: groups.dn.clone(),
         scope: match groups.scope {
             LdapScope::OneLevel => Scope::OneLevel,
@@ -122,14 +123,78 @@ fn group_search(groups: &GroupEntries, entry: &Entry) -> Option<RelatedSearch> {
                 .object_classes
                 .iter()
                 .map(|class| Filter::equals(user::OBJECT_CLASS, class.as_str()))
-                .chain([naming])
+                .chain([condition])
                 .collect(),
         ),
-        attributes: vec![groups.name_attribute.as_str().to_owned()],
-    })
+        attributes,
+    }
+}
+
+/// Whether the group paths `left` and `right` name the same group, leading and doubled
+/// separators aside.
+fn same_path(left: &str, right: &str) -> bool {
+    let levels = |path: &str| {
+        path.split(GROUP_PATH)
+            .filter(|level| !level.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    levels(left) == levels(right)
+}
+
+/// The search for the group entries naming the user of `entry`; none when the entry lacks
+/// the value groups name it by.
+fn group_search(groups: &GroupEntries, entry: &Entry) -> Option<RelatedSearch> {
+    let member = member_value(groups, entry)?;
+    let attribute = groups.member_attribute.as_str().to_owned();
+    let naming = match groups.nesting {
+        Nesting::Direct => Filter::equals(attribute, member),
+        Nesting::Transitive => Filter::Extensible {
+            attribute,
+            rule: IN_CHAIN.to_owned(),
+            value: member,
+        },
+    };
+    Some(groups_where(
+        groups,
+        naming,
+        vec![groups.name_attribute.as_str().to_owned()],
+    ))
 }
 
 impl MembershipMapper {
+    /// What the rules translate `grant` from: the realm role, client role or group of this
+    /// mapper's target, by name or path.
+    fn translated_from<'a>(&self, grant: &'a GrantRef) -> Option<Translated<'a>> {
+        match (&self.target, grant) {
+            (MembershipTarget::RealmRole, GrantRef::Role(RoleRef::Realm(role))) => {
+                Some(Translated::Name(role))
+            }
+            (
+                MembershipTarget::ClientRole { client },
+                GrantRef::Role(RoleRef::Client {
+                    client: granted,
+                    role,
+                }),
+            ) if granted == client => Some(Translated::Name(role)),
+            (MembershipTarget::Group, GrantRef::Group(GroupRef::Path(path))) => {
+                Some(Translated::Path(path))
+            }
+            _ => None,
+        }
+    }
+
+    /// The directory group names exact rules translate to `translated`, in rule order.
+    fn names_of(&self, translated: Translated<'_>) -> Vec<&str> {
+        self.rules
+            .iter()
+            .filter_map(|rule| match rule {
+                Rule::Exact { name, target } if translated.is(target) => Some(name.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The names of the user's groups, sorted, each once: listed in `entry`, or the names of
     /// the `related` group entries.
     fn group_names(&self, entry: &Entry, related: &[Entry]) -> Vec<String> {
@@ -184,7 +249,77 @@ impl MembershipMapper {
     }
 }
 
+/// A role or group a membership rule may translate to.
+#[derive(Clone, Copy)]
+enum Translated<'a> {
+    Name(&'a str),
+    Path(&'a str),
+}
+
+impl Translated<'_> {
+    /// Whether a rule translating to `target` translates to this.
+    fn is(self, target: &str) -> bool {
+        match self {
+            Self::Name(name) => name == target,
+            Self::Path(path) => same_path(path, target),
+        }
+    }
+}
+
 impl EntryMapper for MembershipMapper {
+    /// Adds the user to the directory group of the first exact rule translating to a granted
+    /// role or group, and removes them from those of every such rule when it is revoked;
+    /// nothing unless the mapper's edits go to the directory and it reads group entries.
+    fn grant_writes(&self, entry: &Entry, change: &GrantChange) -> Vec<RelatedWrite> {
+        let MembershipSource::GroupEntries(groups) = &self.source else {
+            return Vec::new();
+        };
+        if self.edits != MembershipEdits::Directory {
+            return Vec::new();
+        }
+        let (Some(translated), Some(member)) = (
+            self.translated_from(change.grant()),
+            member_value(groups, entry),
+        ) else {
+            return Vec::new();
+        };
+        let names = self.names_of(translated);
+        let attribute = groups.member_attribute.as_str();
+        let naming = Filter::equals(attribute, member.clone());
+        let (names, condition, write) = match change {
+            GrantChange::Grant(_) => (
+                names.into_iter().take(1).collect::<Vec<_>>(),
+                Filter::Not(Box::new(naming)),
+                Change::Add {
+                    attribute: attribute.to_owned(),
+                    values: vec![member.into_bytes()],
+                },
+            ),
+            GrantChange::Revoke(_) => (
+                names,
+                naming,
+                Change::Remove {
+                    attribute: attribute.to_owned(),
+                    values: vec![member.into_bytes()],
+                },
+            ),
+        };
+        names
+            .into_iter()
+            .map(|name| RelatedWrite {
+                search: groups_where(
+                    groups,
+                    Filter::And(vec![
+                        Filter::equals(groups.name_attribute.as_str(), name),
+                        condition.clone(),
+                    ]),
+                    vec![NO_ATTRIBUTES.to_owned()],
+                ),
+                change: write.clone(),
+            })
+            .collect()
+    }
+
     fn attributes(&self) -> Vec<String> {
         match &self.source {
             MembershipSource::UserAttribute { attribute, .. } => {
@@ -274,6 +409,7 @@ mod tests {
             rules,
             target,
             selection,
+            edits: MembershipEdits::Realm,
         })
     }
 

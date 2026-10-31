@@ -13,7 +13,8 @@ use kc_model::{
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
 use crate::provider::{
-    FederatedUser, FederationProvider, Lookup, PasswordCheck, ProviderSettings, UserFederation,
+    FederatedUser, FederationProvider, GrantChange, GrantRef, Lookup, PasswordCheck,
+    ProviderSettings, UserFederation,
 };
 
 /// Starts the ids of the users a fake provider creates.
@@ -45,6 +46,8 @@ pub struct FakeFederation {
     /// What the right passwords of users get in place of [`PasswordCheck::Valid`], by external
     /// id.
     answers: BTreeMap<String, PasswordCheck>,
+    /// The roles and groups it takes changes of, as a mapper translating them back would.
+    translated: Vec<GrantRef>,
     unavailable: BTreeSet<String>,
     writes: Arc<Mutex<Vec<FakeWrite>>>,
 }
@@ -66,6 +69,10 @@ pub enum FakeWrite {
     },
     Deleted {
         external_id: String,
+    },
+    Grant {
+        external_id: String,
+        change: GrantChange,
     },
 }
 
@@ -93,6 +100,16 @@ impl FakeFederation {
                 .into_iter()
                 .chain([(external_id.into(), check)])
                 .collect(),
+            ..self
+        }
+    }
+
+    /// `self` taking the changes of `grant`, named as the realm names it to providers: roles by
+    /// name, groups by path.
+    #[must_use]
+    pub fn with_translated(self, grant: GrantRef) -> Self {
+        Self {
+            translated: self.translated.into_iter().chain([grant]).collect(),
             ..self
         }
     }
@@ -296,6 +313,23 @@ impl UserFederation for FakeFederation {
             .iter()
             .map(|(user, _)| user.clone())
             .collect())
+    }
+
+    async fn write_grant(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        change: &GrantChange,
+    ) -> FederationResult<bool> {
+        self.reachable(provider)?;
+        let taken = self.translated.contains(change.grant());
+        if taken {
+            self.written_down(FakeWrite::Grant {
+                external_id: external_id.to_owned(),
+                change: change.clone(),
+            });
+        }
+        Ok(taken)
     }
 }
 

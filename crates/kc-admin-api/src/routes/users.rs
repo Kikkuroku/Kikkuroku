@@ -4,8 +4,10 @@ use axum::Json;
 use axum::http::StatusCode;
 use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{MemberDomains, effective_roles};
-use kc_federation::{FederationErrorKind, Locked};
-use kc_model::{AdminResource, Alias, Invalid, Refusals, Rule, User, UserId, Violation};
+use kc_federation::{FederationErrorKind, GrantChange, GrantRef, Locked, RoleRef};
+use kc_model::{
+    AdminResource, Alias, GrantOwner, Invalid, Refusals, Rule, User, UserId, Violation,
+};
 use kc_storage::{OriginFilter, UserQuery};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -392,6 +394,21 @@ fn federation_error(err: &kc_federation::FederationError) -> AdminError {
     }
 }
 
+/// Makes `change` of `user`'s roles or groups at their writable provider when one of its
+/// mappers translates it back: the owner the realm then keeps the grant under.
+pub(super) async fn provider_grant<P>(
+    request: &AdminRequest<P>,
+    user: &User,
+    change: GrantChange,
+) -> Result<Option<GrantOwner>, AdminError> {
+    request
+        .state
+        .federations()
+        .write_grant(request.tx.as_ref(), &request.realm, user, &change)
+        .await
+        .map_err(|err| federation_error(&err))
+}
+
 /// What the realm may not change of `user`, their federation provider owning it.
 pub(super) async fn locked<P>(
     request: &AdminRequest<P>,
@@ -481,11 +498,23 @@ async fn grant_role(
     let role = find_role(&request, role.role).await?;
     request.may_hand_out([role.id]).await?;
     request.may_supervise([role.id]).await?;
-    request
-        .tx
-        .users()
-        .grant_role(request.context(), user.id, role.id)
-        .await?;
+    let granted = GrantChange::Grant(GrantRef::Role(RoleRef::Id(role.id)));
+    match provider_grant(&request, &user, granted).await? {
+        Some(owner) => {
+            request
+                .tx
+                .users()
+                .grant_role_through(request.context(), user.id, role.id, &owner)
+                .await?;
+        }
+        None => {
+            request
+                .tx
+                .users()
+                .grant_role(request.context(), user.id, role.id)
+                .await?;
+        }
+    }
     let (user_id, role_id) = (user.id.to_string(), role.id.to_string());
     let change = Change::create(
         AdminResource::RoleMapping,
@@ -503,6 +532,8 @@ async fn revoke_role(
     let user = find(&request, path.user).await?;
     request.may_hand_out([role.role]).await?;
     request.may_supervise([role.role]).await?;
+    let revoked = GrantChange::Revoke(GrantRef::Role(RoleRef::Id(role.role)));
+    provider_grant(&request, &user, revoked).await?;
     if !request
         .tx
         .users()

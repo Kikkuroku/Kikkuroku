@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_federation::{
     FederatedUser, FederationError, FederationErrorKind, FederationProvider, FederationResult,
-    Lookup, PasswordCheck, ProviderSettings, UserFederation,
+    GrantChange, Lookup, PasswordCheck, ProviderSettings, UserFederation,
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{
@@ -21,7 +21,7 @@ use crate::entry::Entry;
 use crate::error::{LdapError, LdapErrorKind};
 use crate::filter::Filter;
 use crate::guid::{guid_bytes, guid_text};
-use crate::mapper::{EntryMapper, LdapMappers};
+use crate::mapper::{EntryMapper, LdapMappers, RelatedWrite};
 use crate::vocabulary::{dn, filter, user};
 
 /// The providers' directories kept at most.
@@ -224,6 +224,43 @@ impl UserFederation for LdapUserFederation {
             return Ok(());
         }
         directory.modify(&entry.dn, &changes).await.map_err(failed)
+    }
+
+    /// Applies the writes the mappers make of `change` to every group entry their searches
+    /// find; the searches leave out groups that already are as the change wants them.
+    async fn write_grant(
+        &self,
+        provider: FederationProvider<'_>,
+        external_id: &str,
+        change: &GrantChange,
+    ) -> FederationResult<bool> {
+        let (federation, directory) = self.provider(provider.component)?;
+        let mappers = self.mappers.configured(provider.mappers)?;
+        let entry = user_entry(directory.as_ref(), federation, &mappers, external_id).await?;
+        let writes: Vec<RelatedWrite> = mappers
+            .iter()
+            .flat_map(|mapper| mapper.grant_writes(&entry, change))
+            .collect();
+        for write in &writes {
+            let attributes: Vec<&str> =
+                write.search.attributes.iter().map(String::as_str).collect();
+            let found = directory
+                .search(&Search {
+                    base: &write.search.base,
+                    scope: write.search.scope,
+                    filter: &write.search.filter,
+                    attributes: &attributes,
+                })
+                .await
+                .map_err(failed)?;
+            for group in found {
+                directory
+                    .modify(&group.dn, std::slice::from_ref(&write.change))
+                    .await
+                    .map_err(failed)?;
+            }
+        }
+        Ok(!writes.is_empty())
     }
 
     /// Writes the password as the vendor takes it, then what the mappers change of the entry

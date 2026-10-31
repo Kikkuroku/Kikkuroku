@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use kc_federation::{
-    FederatedUser, FederationErrorKind, FederationProvider, FederationResult, GroupRef, Lookup,
-    PasswordCheck, RoleRef, UserFederation,
+    FederatedUser, FederationErrorKind, FederationProvider, FederationResult, GrantChange,
+    GrantRef, GroupRef, Lookup, PasswordCheck, RoleRef, UserFederation,
 };
 use kc_federation_ldap::{
     Directory, Entry, EntryMapper, Filter, LdapDirectory, LdapMappers, LdapUserFederation,
@@ -12,8 +12,9 @@ use kc_model::vocabulary::{attribute, component};
 use kc_model::{
     Component, ComponentId, CustomComponent, FederationEditMode, GroupEntries, GroupMember,
     LdapAttribute, LdapConnection, LdapDn, LdapFederation, LdapMapper, LdapMembership, LdapScope,
-    LdapUrl, LdapUsers, LdapVendor, MembershipSource, MembershipTarget, NamePattern, NameRule,
-    Nesting, RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId, User, UserId,
+    LdapUrl, LdapUsers, LdapVendor, MembershipEdits, MembershipSource, MembershipTarget,
+    NamePattern, NameRule, Nesting, RealmContext, RealmId, RoleId, Selection, TenantContext,
+    TenantId, User, UserId,
 };
 
 use crate::common::{
@@ -349,6 +350,7 @@ fn membership_from(
         rules,
         target,
         selection,
+        edits: MembershipEdits::Realm,
     }))
 }
 
@@ -778,5 +780,150 @@ async fn writable_providers_create_and_delete_entries() {
         kind(federation.create(without_cn, &nameless).await),
         Some(FederationErrorKind::Refused),
         "inetOrgPerson needs cn and sn"
+    );
+}
+
+/// Membership mappers of `directory` whose edits go to the directory: realm roles from the
+/// `groupOfUniqueNames` entries, the `/operators` group from the `posixGroup` one; and one
+/// whose edits stay in the realm.
+fn editing_memberships(directory: &Component) -> Vec<Component> {
+    let child = |name: &str, mapper: LdapMapper| {
+        Component::new(ComponentId::generate(), realm(), name, mapper).child_of(directory.id)
+    };
+    let editing = |source, rules, target, edits| {
+        LdapMapper::Membership(Box::new(LdapMembership {
+            source,
+            rules,
+            target,
+            selection: Selection::All,
+            edits,
+        }))
+    };
+    let by_uid = GroupMember::Attribute {
+        attribute: attribute("uid"),
+    };
+    vec![
+        child(
+            "roles",
+            editing(
+                group_entries("groupOfUniqueNames", "uniqueMember", GroupMember::Dn),
+                vec![
+                    exact("APP_Admin_GS", "Admin"),
+                    NameRule::Pattern {
+                        pattern: NamePattern::parse("APP_(.+)_GS").unwrap(),
+                        template: "$1".to_owned(),
+                    },
+                ],
+                MembershipTarget::RealmRole,
+                MembershipEdits::Directory,
+            ),
+        ),
+        child(
+            "operators",
+            editing(
+                group_entries("posixGroup", "memberUid", by_uid.clone()),
+                vec![exact("operators", "/operators")],
+                MembershipTarget::Group,
+                MembershipEdits::Directory,
+            ),
+        ),
+        child(
+            "kept",
+            editing(
+                group_entries("posixGroup", "memberUid", by_uid),
+                vec![exact("operators", "/kept")],
+                MembershipTarget::Group,
+                MembershipEdits::Realm,
+            ),
+        ),
+    ]
+}
+
+#[tokio::test]
+async fn directory_groups_take_the_memberships_the_realm_grants() {
+    let server = server().await;
+    let (alice, bob, carol) = (person(1), person(2), person(3));
+    add_group(
+        &server.plain,
+        "APP_Admin_GS",
+        std::slice::from_ref(&alice.1),
+    )
+    .await;
+    add_posix_group(&server.plain, "operators", std::slice::from_ref(&bob.0)).await;
+    let directory = component(
+        ComponentId::generate(),
+        LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            ..settings(&server)
+        },
+    );
+    let mappers = editing_memberships(&directory);
+    let provider = FederationProvider {
+        component: &directory,
+        mappers: &mappers,
+    };
+    let federation = LdapUserFederation::default();
+    let find = |uid: String| {
+        let federation = &federation;
+        async move {
+            let username = uid.parse().unwrap();
+            federation
+                .find(provider, Lookup::Username(&username))
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    };
+    let write = |external_id: String, change: GrantChange| {
+        let federation = &federation;
+        async move {
+            federation
+                .write_grant(provider, &external_id, &change)
+                .await
+                .unwrap()
+        }
+    };
+    let admin = || GrantRef::Role(RoleRef::Realm("Admin".to_owned()));
+    let operators = || GrantRef::Group(GroupRef::Path("/operators".to_owned()));
+
+    let carol_id = find(carol.0.clone()).await.external_id;
+    assert!(write(carol_id.clone(), GrantChange::Grant(admin())).await);
+    assert!(
+        write(carol_id.clone(), GrantChange::Grant(admin())).await,
+        "granting again changes nothing"
+    );
+    assert!(write(carol_id, GrantChange::Grant(operators())).await);
+    let carol = find(carol.0).await;
+    assert!(carol.roles.contains(&RoleRef::Realm("Admin".to_owned())));
+    assert!(
+        carol
+            .groups
+            .contains(&GroupRef::Path("/operators".to_owned()))
+    );
+
+    let alice_id = find(alice.0.clone()).await.external_id;
+    assert!(write(alice_id.clone(), GrantChange::Revoke(admin())).await);
+    assert!(
+        !write(
+            alice_id.clone(),
+            GrantChange::Grant(GrantRef::Role(RoleRef::Realm("Meters".to_owned())))
+        )
+        .await,
+        "patterns are not translated back"
+    );
+    assert!(
+        !write(
+            alice_id,
+            GrantChange::Grant(GrantRef::Group(GroupRef::Path("/kept".to_owned())))
+        )
+        .await,
+        "the realm keeps its own edits"
+    );
+    assert!(find(alice.0).await.roles.is_empty());
+    assert!(
+        find(bob.0)
+            .await
+            .groups
+            .contains(&GroupRef::Path("/operators".to_owned()))
     );
 }

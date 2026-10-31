@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use kc_federation::{FederatedUser, FederationError, FederationErrorKind, FederationResult};
+use kc_federation::{
+    FederatedUser, FederationError, FederationErrorKind, FederationResult, GrantChange,
+};
 use kc_model::vocabulary::component;
 use kc_model::{Component, LdapDn, User};
 
@@ -57,6 +59,13 @@ pub trait EntryMapper: Send + Sync {
         Vec::new()
     }
 
+    /// The writes to entries related to the user's `entry` that make `change`, when the mapper
+    /// translates its role or group back; none otherwise.
+    fn grant_writes(&self, entry: &Entry, change: &GrantChange) -> Vec<RelatedWrite> {
+        let _ = (entry, change);
+        Vec::new()
+    }
+
     /// The search for entries related to the user's `entry` the mapper reads besides it, such
     /// as the groups naming the user.
     fn related(&self, entry: &Entry) -> Option<RelatedSearch> {
@@ -84,6 +93,13 @@ pub struct RelatedSearch {
     pub scope: Scope,
     pub filter: Filter,
     pub attributes: Vec<String>,
+}
+
+/// A change to every entry a search finds, such as the groups to add the user to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedWrite {
+    pub search: RelatedSearch,
+    pub change: Change,
 }
 
 /// One kind of LDAP mapper: makes the mapper a component of its kind configures.

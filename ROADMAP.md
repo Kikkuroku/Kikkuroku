@@ -640,10 +640,8 @@ Needs: M8, M11, M12; M7's validation engine.
 - [x] `UserFederation` trait + registry; typed provider config in its `Component` (M1 deferred)
       *(`kc-federation`: `UserFederation`, `Federations`; typed `ComponentConfig` with
       `LdapFederation`, `FederationLink` of imported users)*
-- [ ] Import mode (decision 14): users mirrored with a federated origin, refreshed on login,
-      password check by bind; read-only, writable and unsynced edit modes *(import on login,
-      refresh, password by bind, read-only locks and unsynced copies done; writes to the
-      directory open with writable mode)*
+- [x] Import mode (decision 14): users mirrored with a federated origin, refreshed on login,
+      password check by bind; read-only, writable and unsynced edit modes
 - [x] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
       `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
       and group, membership translation from `memberOf` or group entries (by DN or attribute,
@@ -653,13 +651,14 @@ Needs: M8, M11, M12; M7's validation engine.
 - [x] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
       lock or an advisory lock) *(`Federations::sync`, `FederationSyncJob`; single runner by a
       single-use claim expiring with the period)*
-- [ ] Writable mode: create and update users, password changes, group membership *(profile
-      updates, password changes, creating and deleting entries, changing expired AD passwords
-      and `pwdLastSet` done; group membership open)*
+- [x] Writable mode: create and update users, password changes, group membership *(profile
+      updates, password changes, creating and deleting entries, expired AD passwords,
+      `pwdLastSet`, and role and group memberships written to group entries)*
 - [x] Admin: test connection and authentication, trigger sync, remove or unlink imported users
       *(provider and mapper CRUD with typed representations, connection checks of saved and
       unsaved settings, sync triggers, removal and unlinking)*
-- [ ] Tests against an OpenLDAP container
+- [x] Tests against an OpenLDAP container *(`osixia/openldap` per test: client, TLS, import,
+      mappers, memberships from both sources, writes, entries and membership writes)*
 - [ ] `docs/migration/m16-user-profile-ldap.md`
 - [x] Membership mapper name translation: exact table, anchored pattern + template; realm role,
       client role or group as target *(`LdapMembership`: ordered exact and pattern rules, user

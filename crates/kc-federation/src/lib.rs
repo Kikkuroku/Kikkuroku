@@ -13,7 +13,7 @@ mod vocabulary;
 pub use error::{FederationError, FederationErrorKind, FederationResult};
 pub use federations::{Federations, Locked, PasswordHandling};
 pub use provider::{
-    FederatedUser, FederationProvider, GroupRef, Lookup, PasswordCheck, ProviderSettings, RoleRef,
-    UserFederation,
+    FederatedUser, FederationProvider, GrantChange, GrantRef, GroupRef, Lookup, PasswordCheck,
+    ProviderSettings, RoleRef, UserFederation,
 };
 pub use sync::{SyncMode, SyncOutcome, remove_imported, unlink_imported};

@@ -20,6 +20,22 @@ pub struct LdapMembership {
     pub target: MembershipTarget,
     #[serde(default)]
     pub selection: Selection,
+    #[serde(default)]
+    pub edits: MembershipEdits,
+}
+
+/// Where changes of the realm to the memberships a mapper translates go.
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MembershipEdits {
+    /// They stay in the realm; the directory's memberships come back at the next refresh.
+    #[default]
+    Realm,
+    /// They go to the group entries of a writable provider: a role or group an exact rule
+    /// translates to is granted by adding the user to that rule's directory group, and taken
+    /// by removing them from every such group. Translations of patterns stay in the realm.
+    Directory,
 }
 
 /// Where a membership mapper finds the names of a user's groups.
@@ -192,6 +208,15 @@ impl LdapMembership {
                 ));
             }
         }
+        if self.edits == MembershipEdits::Directory
+            && (!matches!(self.source, MembershipSource::GroupEntries(_))
+                || matches!(self.target, MembershipTarget::Attribute { .. }))
+        {
+            return Err(ValidationError::malformed(
+                membership::FIELD_EDITS,
+                "the directory takes edits of roles and groups read from group entries",
+            ));
+        }
         if self.rules.is_empty() {
             return Err(ValidationError::empty(membership::FIELD_RULES));
         }
@@ -225,6 +250,7 @@ mod tests {
             rules,
             target,
             selection: Selection::All,
+            edits: MembershipEdits::Realm,
         }
     }
 
@@ -304,6 +330,7 @@ mod source_tests {
             }],
             target: MembershipTarget::RealmRole,
             selection: Selection::All,
+            edits: MembershipEdits::Realm,
         }
     }
 
@@ -324,5 +351,38 @@ mod source_tests {
             groups.object_classes.clear();
         }
         assert!(classless.validate().is_err());
+    }
+
+    #[test]
+    fn directories_take_edits_of_roles_and_groups_read_from_group_entries() {
+        let editing = |membership: LdapMembership| LdapMembership {
+            edits: MembershipEdits::Directory,
+            ..membership
+        };
+        assert!(
+            editing(groups(GroupMember::Dn, Nesting::Direct))
+                .validate()
+                .is_ok()
+        );
+        let attribute = MembershipTarget::Attribute {
+            attribute: AttributeName::parse("department").unwrap(),
+        };
+        assert!(
+            editing(LdapMembership {
+                target: attribute,
+                ..groups(GroupMember::Dn, Nesting::Direct)
+            })
+            .validate()
+            .is_err()
+        );
+        let member_of = LdapMembership {
+            source: MembershipSource::UserAttribute {
+                attribute: LdapAttribute::parse("memberOf").unwrap(),
+                name_attribute: LdapAttribute::parse("cn").unwrap(),
+            },
+            ..groups(GroupMember::Dn, Nesting::Direct)
+        };
+        assert!(member_of.clone().validate().is_ok());
+        assert!(editing(member_of).validate().is_err());
     }
 }
