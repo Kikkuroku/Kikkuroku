@@ -35,6 +35,7 @@ use crate::hosts::SystemHosts;
 use crate::jobs::OutboxWaker;
 use crate::jwks::HttpJwks;
 use crate::keys::CachedKeys;
+use crate::limits::RequestLimiter;
 use crate::paths::{OIDC, oidc};
 use crate::provider_http::ProviderHttp;
 use crate::smtp_tokens::HttpSmtpTokens;
@@ -83,6 +84,7 @@ pub struct AppState {
     outbox: OutboxWaker,
     events: EventPublisher,
     draining: Draining,
+    limiter: Arc<RequestLimiter>,
 }
 
 /// The pluggable parts of the OpenID Connect endpoints.
@@ -260,6 +262,7 @@ impl AppState {
             outbox: OutboxWaker::default(),
             events: EventPublisher::default(),
             draining: Draining::default(),
+            limiter: Arc::new(RequestLimiter::default()),
         }
         .wired()
     }
@@ -356,6 +359,11 @@ impl AppState {
     /// Started when the instance shuts down.
     pub fn draining(&self) -> &Draining {
         &self.draining
+    }
+
+    /// This instance's request buckets.
+    pub fn limiter(&self) -> &RequestLimiter {
+        &self.limiter
     }
 
     pub(crate) fn readiness(&self) -> Readiness<'_> {

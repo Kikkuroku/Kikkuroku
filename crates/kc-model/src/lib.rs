@@ -22,6 +22,7 @@ mod ids;
 mod job;
 mod jwe;
 mod key;
+pub mod limits;
 mod localized_texts;
 mod names;
 #[cfg(feature = "openapi")]
@@ -153,6 +154,7 @@ pub use validation::{
 };
 
 pub type Timestamp = chrono::DateTime<chrono::Utc>;
+pub use limits::{Limit, RequestRate, TenantLimits};
 pub use time::SaturatingTime;
 
 pub type StringMap = BTreeMap<String, String>;

@@ -17,6 +17,7 @@ mod identity_provider_mapper;
 mod initial_access;
 mod invitation;
 mod key;
+mod limits;
 mod localization;
 mod organization;
 mod protocol_mapper;
@@ -82,6 +83,9 @@ pub use self::invitation::{
 pub(crate) use self::key::unusable;
 pub use self::key::{
     KeyChange, KeyImport, KeyImportMaterial, KeyRepresentation, KeyRotation, NewKey,
+};
+pub use self::limits::{
+    LimitsRepresentation, RateLimitRepresentation, RequestRateRepresentation, Unlimited,
 };
 pub use self::localization::{LocalizedTextRepresentation, LocalizedTextsRepresentation};
 pub use self::organization::{

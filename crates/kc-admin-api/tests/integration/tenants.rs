@@ -131,6 +131,42 @@ async fn suspended_tenants_lock_their_admins_out_until_resumed() {
 }
 
 #[tokio::test]
+async fn operators_set_a_tenant_s_limits() {
+    let harness = Harness::new().await;
+    let operator = operator(&harness, &[role::MANAGE_TENANTS]).await;
+    let tenant = tenants(&format!("/{TENANT}"));
+    let limits = json!({
+        "realmRequests": {"perSecond": 50, "burst": 100},
+        "adminRequests": "unlimited",
+    });
+
+    let limited = harness
+        .put(
+            &tenant,
+            &operator,
+            json!({"name": TENANT, "limits": limits}),
+        )
+        .await;
+    assert_eq!(limited.status, StatusCode::OK, "{}", limited.body);
+    assert_eq!(limited.body["limits"], limits);
+    assert_eq!(harness.get(&tenant, &operator).await.body["limits"], limits);
+
+    let zero = harness
+        .put(
+            &tenant,
+            &operator,
+            json!({"name": TENANT, "limits": {"realmRequests": {"perSecond": 0, "burst": 1}}}),
+        )
+        .await;
+    assert!(zero.status.is_client_error(), "{}", zero.body);
+
+    let defaults = harness
+        .put(&tenant, &operator, json!({"name": TENANT}))
+        .await;
+    assert_eq!(defaults.body["limits"], json!({}), "back to the defaults");
+}
+
+#[tokio::test]
 async fn deleted_tenants_are_gone_with_everything_in_them() {
     let harness = Harness::new().await;
     let operator = operator(&harness, &[role::MANAGE_TENANTS]).await;

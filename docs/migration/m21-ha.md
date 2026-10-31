@@ -140,6 +140,32 @@ in the storage, and caches only hold what the storage has. No stickiness is need
   repeated code exchange is refused with `invalid_grant`, since a code is used once, and the
   client starts a new authorization.
 
+## Request rates per tenant
+
+Keycloak has no rate limits of its own: brute force detection locks users out, and
+`http-max-queued-requests` refuses requests (503) once the server's queue is full, for every
+realm alike. Here each tenant has its own budget, so one tenant's traffic does not use up the
+others'.
+
+- **Classes:** `realm` (protocol endpoints, logins, the account API of its realms) and `admin`
+  (its admin API), each a rate with a burst: up to `burst` requests at once, refilled at
+  `per_second`.
+- **Where the limit comes from:** the tenant's own `limits`, which operators set through the
+  admin API (`PUT /admin/v1/tenants/{tenant}`: `{"realmRequests": {"perSecond": 50,
+  "burst": 100}}`, or `"unlimited"`), else the server's `limits.realm_requests` and
+  `limits.admin_requests`, else none. A tenant's admins cannot change their own limits.
+- **Changes apply at once:** the limits are part of the stored tenant; an update reaches every
+  instance through the cache's invalidations and applies with the tenant's next request, without
+  a restart. The server's defaults change with the configuration (a rolling update).
+- **Per instance** (decision 19): each instance keeps its own buckets (GCRA, one atomic value per
+  tenant and class, dropped after ten idle minutes), so a tenant gets up to the rate times the
+  number of instances behind the load balancer; set the per-instance share. No shared state is
+  touched per request. Brute force protection, shared in the storage, stays what protects
+  accounts.
+- **Refused requests** get `429 Too Many Requests` with `Retry-After` (whole seconds until the
+  bucket admits one again) and `{"error": "temporarily_unavailable"}`; requests for unknown
+  tenants pass on and are answered as such. `kc_requests_limited_total{class}` counts refusals.
+
 ## Upgrades without downtime
 
 Keycloak upgrades stop the cluster (or need a blue-green setup) because a new version's

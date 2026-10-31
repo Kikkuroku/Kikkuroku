@@ -1,6 +1,7 @@
 mod administration;
 mod defaults;
 mod jobs;
+mod limits;
 mod listeners;
 mod outbound;
 mod passwords;
@@ -26,6 +27,7 @@ pub use self::administration::{
     AccountConfig, AdminClientConfig, AdminConfig, BootstrapConfig, ExistingRealms, ImportConfig,
 };
 pub use self::jobs::{JobsConfig, OutboxConfig};
+pub use self::limits::LimitsConfig;
 pub use self::listeners::{
     CertificateHeader, ClientCertificateConfig, ForwardedHeader, HttpConfig, ManagementConfig,
     ProxyConfig, ShutdownConfig, TenancyConfig,
@@ -101,6 +103,7 @@ pub struct ServerConfig {
     pub admin: AdminConfig,
     pub account: AccountConfig,
     pub password_hashing: PasswordHashingConfig,
+    pub limits: LimitsConfig,
     pub import: ImportConfig,
     /// The sections of compiled-in extensions, by extension name.
     pub extensions: BTreeMap<String, serde_json::Value>,
@@ -182,6 +185,7 @@ impl Default for ServerConfig {
             admin: AdminConfig::default(),
             account: AccountConfig::default(),
             password_hashing: PasswordHashingConfig::default(),
+            limits: LimitsConfig::default(),
             import: ImportConfig::default(),
             extensions: BTreeMap::new(),
         }

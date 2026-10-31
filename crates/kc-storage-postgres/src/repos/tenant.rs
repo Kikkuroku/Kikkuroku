@@ -18,11 +18,12 @@ use crate::tx::PgSystemTransaction;
 
 const KIND: EntityKind = EntityKind::Tenant;
 
-const COLUMNS: [Table; 5] = [
+const COLUMNS: [Table; 6] = [
     Table::Id,
     Table::Name,
     Table::DisplayName,
     Table::Enabled,
+    Table::Limits,
     Table::CreatedAt,
 ];
 
@@ -72,16 +73,18 @@ fn tenant(row: &PgRow) -> OpResult<Tenant> {
         display_name: value(row, Table::DisplayName)?,
         enabled: value(row, Table::Enabled)?,
         domains: domains(json(row, Computed::Domains)?)?,
+        limits: json(row, Table::Limits)?,
         created_at: value(row, Table::CreatedAt)?,
     })
 }
 
-fn fields(tenant: &Tenant) -> Fields<Table> {
-    vec![
+fn fields(tenant: &Tenant) -> OpResult<Fields<Table>> {
+    Ok(vec![
         (Table::Name, Expr::val(tenant.name.as_str())),
         (Table::DisplayName, Expr::val(tenant.display_name.clone())),
         (Table::Enabled, Expr::val(tenant.enabled)),
-    ]
+        (Table::Limits, Expr::val(to_json(&tenant.limits)?)),
+    ])
 }
 
 fn with_id(id: TenantId) -> Condition {
@@ -160,7 +163,7 @@ impl TenantRepository for PgSystemTransaction {
                             (Table::Id, Expr::val(uuid(tenant.id))),
                             (Table::CreatedAt, Expr::val(tenant.created_at)),
                         ],
-                        fields(&tenant),
+                        fields(&tenant)?,
                     ]
                     .concat(),
                 )?
@@ -209,7 +212,7 @@ impl TenantRepository for PgSystemTransaction {
     async fn update(&self, tenant: Tenant) -> StorageResult<Tenant> {
         self.session
             .write(KIND, Access::Write, async move |conn| {
-                let result = update(fields(&tenant), with_id(tenant.id))
+                let result = update(fields(&tenant)?, with_id(tenant.id))
                     .run(&mut *conn)
                     .await?;
                 touched(&result, || StorageError::not_found(KIND, tenant.id))?;

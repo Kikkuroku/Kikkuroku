@@ -19,6 +19,7 @@ mod jwks;
 #[cfg(feature = "postgres")]
 mod key_files;
 mod keys;
+pub mod limits;
 mod management;
 mod outbound;
 mod paths;
@@ -49,6 +50,7 @@ pub use crate::error::ApiError;
 pub use crate::extension::{Extension, ExtensionConfig, ExtensionError, Extensions};
 pub use crate::jwks::HttpJwks;
 pub use crate::keys::CachedKeys;
+use crate::limits::RequestClass;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
@@ -166,6 +168,10 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
             state.clone(),
             routes::domains::canonical_host,
         ))
+        .route_layer(from_fn_with_state(
+            (state.clone(), RequestClass::Realm),
+            limits::limit_requests,
+        ))
 }
 
 /// What clients and resource servers call; answered at every host of the tenant.
@@ -255,8 +261,18 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
                 .options(cors::preflight),
         )
         .merge(state.extensions().realm_routes())
-        .merge(admin::routes(state))
-        .merge(account::routes(state))
+        .route_layer(from_fn_with_state(
+            (state.clone(), RequestClass::Realm),
+            limits::limit_requests,
+        ))
+        .merge(admin::routes(state).route_layer(from_fn_with_state(
+            (state.clone(), RequestClass::Admin),
+            limits::limit_requests,
+        )))
+        .merge(account::routes(state).route_layer(from_fn_with_state(
+            (state.clone(), RequestClass::Realm),
+            limits::limit_requests,
+        )))
 }
 
 /// With the `keycloak-compat` feature, also Keycloak's admin REST API, answered through the

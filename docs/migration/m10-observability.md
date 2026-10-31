@@ -72,6 +72,7 @@ drained by an upkeep job every 5 s. Duration histograms (`*_seconds`) use the bu
 | `kc_storage_pool_max_connections` (gauge) | — | — (`db-pool-max-size` is configuration) |
 | `kc_password_hashes` (gauge) | `state` = `running`/`waiting` | — (the Argon2 provider's `cpuCores` semaphore is not measured, see m3-crypto.md) |
 | `kc_password_hashes_max` (gauge) | — | — |
+| `kc_requests_limited_total` | `class` = `realm`/`admin` | — (no rate limits, see m21-ha.md) |
 
 Label rules — bounded cardinality, no identifiers:
 

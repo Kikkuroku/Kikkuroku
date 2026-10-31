@@ -27,6 +27,7 @@ pub(crate) mod metric {
     pub(crate) const PASSWORD_VERIFICATIONS: &str = "kc_password_verifications_total";
     pub(crate) const PASSWORD_HASHES: &str = "kc_password_hashes";
     pub(crate) const PASSWORD_HASHES_MAX: &str = "kc_password_hashes_max";
+    pub(crate) const REQUESTS_LIMITED: &str = "kc_requests_limited_total";
 
     /// Shared by all duration histograms, which get [`super::DURATION_BUCKETS`].
     pub(crate) const DURATION_SUFFIX: &str = "_seconds";
@@ -51,6 +52,7 @@ pub(crate) mod label {
     pub(crate) const CAUSE: &str = "cause";
     pub(crate) const STATE: &str = "state";
     pub(crate) const ALGORITHM: &str = "algorithm";
+    pub(crate) const CLASS: &str = "class";
 }
 
 pub(crate) mod value {
@@ -72,6 +74,12 @@ pub(crate) mod value {
     }
 
     /// Outcomes of outbox attempts.
+    /// Classes of requests a tenant's rate applies to.
+    pub(crate) mod request_class {
+        pub(crate) const REALM: &str = "realm";
+        pub(crate) const ADMIN: &str = "admin";
+    }
+
     pub(crate) mod outbox {
         pub(crate) const SENT: &str = "sent";
         pub(crate) const RETRIED: &str = "retried";
@@ -123,7 +131,7 @@ pub(crate) const STORAGE_BUCKETS: [f64; 13] = [
     0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0,
 ];
 
-pub(crate) const COUNTERS: [(&str, &str); 13] = [
+pub(crate) const COUNTERS: [(&str, &str); 14] = [
     (
         metric::HTTP_REQUESTS,
         "HTTP requests by method, route template and status class",
@@ -172,6 +180,10 @@ pub(crate) const COUNTERS: [(&str, &str); 13] = [
     (
         metric::PASSWORD_VERIFICATIONS,
         "Passwords checked against stored hashes, by the hash's algorithm",
+    ),
+    (
+        metric::REQUESTS_LIMITED,
+        "Requests refused for their tenant's rate on this instance, by class: realm or admin",
     ),
 ];
 
