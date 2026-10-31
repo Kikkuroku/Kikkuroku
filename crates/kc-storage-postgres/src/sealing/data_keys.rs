@@ -11,17 +11,16 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::tenant::{TenantSealing, data_key_context};
+use crate::binding::bound;
 use crate::error::OpResult;
 use crate::rows::value;
 use crate::schema::DataKeys;
-use crate::set_local;
 use crate::sql::{Run, col, insert_new, select};
 use crate::vocabulary::sealing::{FIRST_DATA_KEY, UNWRAPPED_SECS, UNWRAPPED_TENANTS};
-use crate::vocabulary::setting;
 
 /// The key encryption keys, and the tenants' data keys, unwrapped for a while.
 pub(crate) struct Encryption {
-    keys: KeyEncryptionKeys,
+    pub(super) keys: KeyEncryptionKeys,
     unwrapped: moka::sync::Cache<TenantId, Arc<TenantSealing>>,
 }
 
@@ -35,10 +34,10 @@ impl fmt::Debug for Encryption {
 
 /// A data key as stored: its version, the key encryption key that wrapped it, and its wrapped
 /// bytes.
-struct StoredDataKey {
-    version: i32,
-    kek_id: String,
-    wrapped: Vec<u8>,
+pub(super) struct StoredDataKey {
+    pub(super) version: i32,
+    pub(super) kek_id: String,
+    pub(super) wrapped: Vec<u8>,
 }
 
 impl Encryption {
@@ -65,7 +64,8 @@ impl Encryption {
         }
         let stored = match stored_data_keys(pool, tenant).await? {
             stored if stored.is_empty() => {
-                self.add_first_data_key(pool, tenant).await?;
+                self.store_new_data_key(pool, tenant, FIRST_DATA_KEY)
+                    .await?;
                 stored_data_keys(pool, tenant).await?
             }
             stored => stored,
@@ -117,17 +117,22 @@ impl Encryption {
     }
 
     /// Wraps a new data key with the current key encryption key and stores it as `tenant`'s
-    /// first, unless another instance stored one first.
-    async fn add_first_data_key(&self, pool: &PgPool, tenant: TenantId) -> StorageResult<()> {
+    /// data key `version`; `false` when another instance stored that version first.
+    pub(super) async fn store_new_data_key(
+        &self,
+        pool: &PgPool,
+        tenant: TenantId,
+        version: i32,
+    ) -> StorageResult<bool> {
         let (_, bytes) = SealingKey::generate().map_err(StorageError::encryption)?;
         let current = self.keys.current();
         let wrapped = current
-            .wrap(&bytes, &data_key_context(tenant, FIRST_DATA_KEY))
+            .wrap(&bytes, &data_key_context(tenant, version))
             .await?;
-        let mut tx = tenant_bound(pool, tenant).await?;
-        insert_new([
+        let mut tx = bound(pool, tenant).await?;
+        let stored = insert_new([
             (DataKeys::TenantId, Expr::val(Uuid::from(tenant))),
-            (DataKeys::Version, Expr::val(FIRST_DATA_KEY)),
+            (DataKeys::Version, Expr::val(version)),
             (DataKeys::KekId, Expr::val(current.id())),
             (DataKeys::Wrapped, Expr::val(wrapped)),
         ])
@@ -143,8 +148,10 @@ impl Encryption {
             } else {
                 StorageError::backend(error)
             }
-        })?;
-        tx.commit().await.map_err(StorageError::backend)
+        })?
+        .rows_affected();
+        tx.commit().await.map_err(StorageError::backend)?;
+        Ok(stored > 0)
     }
 
     /// `stored` unwrapped by the key encryption keys that wrapped them.
@@ -156,12 +163,10 @@ impl Encryption {
         let mut keys = BTreeMap::new();
         let mut newest = None;
         for data_key in stored {
-            let wrapping = self.keys.named(&data_key.kek_id).ok_or_else(|| {
-                StorageError::encryption(format!(
-                    "data key {} is wrapped with the key encryption key {}, which is not configured",
-                    data_key.version, data_key.kek_id
-                ))
-            })?;
+            let wrapping = self
+                .keys
+                .named(&data_key.kek_id)
+                .ok_or_else(|| unknown_key(&data_key))?;
             let bytes = wrapping
                 .unwrap(
                     &data_key.wrapped,
@@ -185,21 +190,19 @@ impl Encryption {
     }
 }
 
-/// A transaction on `pool` bound to `tenant`, as row-level security asks.
-async fn tenant_bound(
-    pool: &PgPool,
-    tenant: TenantId,
-) -> StorageResult<sqlx::Transaction<'static, sqlx::Postgres>> {
-    let mut tx = pool.begin().await.map_err(StorageError::backend)?;
-    set_local(setting::TENANT_ID, &Uuid::from(tenant).to_string())
-        .run(&mut tx)
-        .await
-        .map_err(StorageError::backend)?;
-    Ok(tx)
+/// `data_key` is wrapped with a key encryption key that is not configured.
+pub(super) fn unknown_key(data_key: &StoredDataKey) -> StorageError {
+    StorageError::encryption(format!(
+        "data key {} is wrapped with the key encryption key {}, which is not configured",
+        data_key.version, data_key.kek_id
+    ))
 }
 
-async fn stored_data_keys(pool: &PgPool, tenant: TenantId) -> StorageResult<Vec<StoredDataKey>> {
-    let mut tx = tenant_bound(pool, tenant).await?;
+pub(super) async fn stored_data_keys(
+    pool: &PgPool,
+    tenant: TenantId,
+) -> StorageResult<Vec<StoredDataKey>> {
+    let mut tx = bound(pool, tenant).await?;
     let rows = select(&[DataKeys::Version, DataKeys::KekId, DataKeys::Wrapped])
         .cond_where(Condition::all().add(col(DataKeys::TenantId).eq(Uuid::from(tenant))))
         .to_owned()

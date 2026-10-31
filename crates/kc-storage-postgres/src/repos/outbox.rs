@@ -13,13 +13,20 @@ use crate::rows::{
     value,
 };
 use crate::schema::{Derived, OutgoingEmails as Table, OutgoingEvents as Events};
-use crate::sealing::{opened_text, sealed_text};
+use crate::sealing::{SecretColumn, TextColumn, opened_text, sealed_text};
 use crate::sql::{
     Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide, update,
 };
 use crate::tx::PgTenantTransaction;
 
 const KIND: EntityKind = EntityKind::OutgoingEmail;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    [Table::Subject, Table::TextBody, Table::HtmlBody]
+        .into_iter()
+        .map(|column| Box::new(TextColumn(column)) as Box<dyn SecretColumn>)
+        .collect()
+}
 const EVENT_KIND: EntityKind = EntityKind::OutgoingEvent;
 
 const COLUMNS: [Table; 12] = [

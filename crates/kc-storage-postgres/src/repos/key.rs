@@ -9,6 +9,7 @@ use sqlx::postgres::PgRow;
 use crate::error::OpResult;
 use crate::rows::{ensure, id, json, uuid, value};
 use crate::schema::RealmKeys as Table;
+use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, col, insert, json as to_json, scope_fields, scoped, select, update,
 };
@@ -16,6 +17,10 @@ use crate::tx::PgTenantTransaction;
 use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::RealmKey;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    vec![Box::new(JsonColumn::<_, KeyMaterial>::new(Table::Material))]
+}
 
 const COLUMNS: [Table; 10] = [
     Table::TenantId,

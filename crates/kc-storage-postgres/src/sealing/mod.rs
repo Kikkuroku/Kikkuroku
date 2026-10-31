@@ -4,6 +4,8 @@
 
 mod data_keys;
 mod keyless;
+mod reseal;
+mod rotation;
 mod tenant;
 
 use std::sync::{Arc, OnceLock};
@@ -16,6 +18,7 @@ use crate::error::{Failure, OpResult};
 pub(crate) use self::data_keys::Encryption;
 use self::keyless::OUTSIDE_OPERATIONS;
 pub(crate) use self::keyless::{NO_TENANT, Refusing, Unsealed};
+pub(crate) use self::reseal::{JsonColumn, SecretColumn, TextColumn};
 
 tokio::task_local! {
     /// The sealing of the storage operation running.

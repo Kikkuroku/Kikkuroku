@@ -1,5 +1,7 @@
+mod binding;
 mod error;
 mod invalidation;
+mod rekeying;
 mod repos;
 mod rows;
 mod schema;
@@ -21,12 +23,13 @@ use sea_query::{Condition, ExprTrait, Func, Query, SelectStatement};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::binding::bound_repeatable;
 use crate::schema::{Function, Tenants};
 use crate::sealing::{Encryption, NO_TENANT, Refusing, Unsealed};
 use crate::session::{Session, timed};
 use crate::sql::{Run, col, has_rows};
 use crate::tx::{PgSystemTransaction, PgTenantTransaction};
-use crate::vocabulary::{setting, transaction};
+use crate::vocabulary::setting;
 
 pub use crate::invalidation::PgInvalidationBus;
 
@@ -117,26 +120,12 @@ impl PgStore {
         ))
     }
 
-    /// A transaction bound to `tenant`, as row-level security asks.
-    async fn begin_bound(&self, tenant: TenantId) -> StorageResult<Transaction<'static, Postgres>> {
-        let mut tx = self
-            .pool
-            .begin_with(transaction::BEGIN_REPEATABLE_READ)
-            .await
-            .map_err(StorageError::backend)?;
-        set_local(setting::TENANT_ID, &Uuid::from(tenant).to_string())
-            .run(&mut tx)
-            .await
-            .map_err(StorageError::backend)?;
-        Ok(tx)
-    }
-
     /// A transaction bound to `tenant`, when it exists.
     async fn begin_existing(
         &self,
         tenant: TenantId,
     ) -> StorageResult<Transaction<'static, Postgres>> {
-        let mut tx = self.begin_bound(tenant).await?;
+        let mut tx = bound_repeatable(&self.pool, tenant).await?;
         has_rows::<Tenants>(
             &mut tx,
             Condition::all().add(col(Tenants::Id).eq(Uuid::from(tenant))),
@@ -171,7 +160,7 @@ impl PgStore {
         tenant: TenantId,
     ) -> StorageResult<Option<(Transaction<'static, Postgres>, Arc<dyn SecretSealing>)>> {
         let sealing = encryption.tenant_sealing(&self.pool, tenant).await?;
-        let mut tx = self.begin_bound(tenant).await?;
+        let mut tx = bound_repeatable(&self.pool, tenant).await?;
         if encryption.holds_newest(&mut tx, &sealing).await? {
             return Ok(Some((tx, sealing)));
         }

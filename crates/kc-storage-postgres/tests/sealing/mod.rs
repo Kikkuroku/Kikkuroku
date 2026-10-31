@@ -2,6 +2,7 @@
 //! only, and refused when changed or when the key encryption key is missing.
 
 mod read_back;
+mod rekeying;
 mod rows;
 mod secrets;
 mod seed;
@@ -23,7 +24,7 @@ use self::seed::seed;
 use crate::row_level_security::{bind_tenant, scalars};
 use crate::support::{TestKey, TestStore, fresh_store};
 
-fn keys(key: &Arc<TestKey>) -> KeyEncryptionKeys {
+pub(super) fn keys(key: &Arc<TestKey>) -> KeyEncryptionKeys {
     KeyEncryptionKeys::new(Arc::clone(key) as Arc<dyn kc_storage::KeyEncryptionKey>)
 }
 

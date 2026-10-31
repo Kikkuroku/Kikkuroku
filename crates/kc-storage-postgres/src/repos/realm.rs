@@ -15,6 +15,7 @@ use sqlx::postgres::PgRow;
 use crate::error::OpResult;
 use crate::rows::{id, json, optional_id, parsed, touched, uuid, value};
 use crate::schema::{RealmDefaultClientScopes, RealmDefaultGroups, Realms};
+use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
     Fields, Run, byte_order, col, id_rows, insert, json as to_json, json_rows, map_of,
     replace_realm_relation, scope_fields, scoped, select, set_of, tenant_wide, update,
@@ -22,6 +23,10 @@ use crate::sql::{
 use crate::tx::{PgTenantTransaction, Scope};
 
 const KIND: EntityKind = EntityKind::Realm;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    vec![Box::new(JsonColumn::<_, Settings>::new(Realms::Settings))]
+}
 
 const COLUMNS: [Realms; 13] = [
     Realms::TenantId,

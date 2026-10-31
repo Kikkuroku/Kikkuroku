@@ -852,7 +852,8 @@ Needs: everything planned for 1.0.
 - [ ] Key and secret encryption at rest (closes part of the M3 open item): envelope encryption
       behind a `KeyEncryptionKey` port (file, cloud KMS); also SMTP, LDAP and IdP secrets
       *(PostgreSQL seals every `Secret` with per-tenant AES-256-GCM-SIV data keys wrapped by key
-      files, `storage.encryption`; re-encryption job, rewrapping and a cloud KMS key to come)*
+      files, `storage.encryption`; `kc-server rekey` rewraps data keys, rotates them and seals
+      what was stored in the open; a cloud KMS key to come)*
 - [ ] Secret references in configuration (`file:`, `env:`) for bootstrap and database secrets
 - [ ] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration
       job; tested on kind in CI

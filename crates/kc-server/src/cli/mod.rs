@@ -1,0 +1,123 @@
+//! The server's command line: serve, import, export, schema. The stock binary runs it without
+//! extensions; servers with compiled-in extensions run [`main`] from their own binary.
+
+mod rekey;
+mod serve;
+mod transfer;
+
+use std::error::Error;
+use std::io;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use kc_admin_api::transfer::document_schema;
+use serde::Serialize;
+use tokio::io::AsyncWriteExt;
+use tracing_appender::non_blocking::NonBlocking;
+
+use self::rekey::{RekeyArgs, rekey};
+use self::serve::serve;
+use self::transfer::{ExportArgs, ImportArgs, export, import};
+use crate::ServerConfig;
+use crate::extension::{self, Extension, Extensions};
+use crate::telemetry::init_tracing;
+
+pub(super) type BoxError = Box<dyn Error + Send + Sync>;
+
+/// An identity and access management server.
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Serve the configured listeners, after importing the configured import directory (the
+    /// default).
+    Serve,
+    /// Import a realm document into a tenant: create its realm, or import into the existing one.
+    Import(ImportArgs),
+    /// Write a realm as a realm document.
+    Export(ExportArgs),
+    /// Print the JSON Schema of realm documents.
+    Schema,
+    /// Wrap the stored data keys with the current key encryption key and seal every stored
+    /// secret with its tenant's newest data key.
+    Rekey(RekeyArgs),
+}
+
+/// Runs the command line with `extensions` compiled in.
+pub fn main(extensions: &[Box<dyn Extension>]) -> ExitCode {
+    let command = Cli::parse().command.unwrap_or(Command::Serve);
+    let started = ServerConfig::load()
+        .map_err(|err| Box::new(err) as BoxError)
+        .and_then(|config| {
+            let (writer, _guard) = match command {
+                Command::Serve => tracing_appender::non_blocking(io::stdout()),
+                Command::Import(_) | Command::Export(_) | Command::Schema | Command::Rekey(_) => {
+                    tracing_appender::non_blocking(io::stderr())
+                }
+            };
+            tokio::runtime::Runtime::new()
+                .map_err(|err| Box::new(err) as BoxError)
+                .and_then(|runtime| runtime.block_on(run(config, writer, command, extensions)))
+        });
+    match started {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(
+    config: ServerConfig,
+    writer: NonBlocking,
+    command: Command,
+    extensions: &[Box<dyn Extension>],
+) -> Result<(), BoxError> {
+    let tracing = init_tracing(&config.log, &config.telemetry, writer)?;
+    let done = match extension::configure(&config, extensions) {
+        Ok(extensions) => Box::pin(run_command(config, command, extensions)).await,
+        Err(err) => Err(err.into()),
+    };
+    tracing.shutdown().await?;
+    done
+}
+
+async fn run_command(
+    config: ServerConfig,
+    command: Command,
+    extensions: Extensions,
+) -> Result<(), BoxError> {
+    match command {
+        Command::Serve => Box::pin(serve(config, extensions)).await,
+        Command::Import(args) => {
+            Box::pin(import(config, args, &extensions.import_providers())).await
+        }
+        Command::Export(args) => export(config, args).await,
+        Command::Schema => print(&document_schema()).await,
+        Command::Rekey(args) => rekey(config, args).await,
+    }
+}
+
+/// Prints `value` as JSON on standard output.
+pub(super) async fn print(value: &impl Serialize) -> Result<(), BoxError> {
+    write_out(&serde_json::to_vec_pretty(value)?).await
+}
+
+/// Writes `text` and a line break on standard output.
+async fn write_out(text: &[u8]) -> Result<(), BoxError> {
+    let mut stdout = tokio::io::stdout();
+    stdout.write_all(text).await?;
+    if !text.ends_with(NEWLINE) {
+        stdout.write_all(NEWLINE).await?;
+    }
+    Ok(stdout.flush().await?)
+}
+
+/// Ends printed documents.
+const NEWLINE: &[u8] = b"\n";

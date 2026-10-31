@@ -164,4 +164,8 @@ pub(crate) mod sealing {
     pub(crate) const UNWRAPPED_TENANTS: u64 = 10_000;
     /// How long unwrapped data keys are kept before they are unwrapped anew.
     pub(crate) const UNWRAPPED_SECS: u64 = 300;
+    /// Rows sealed anew per transaction.
+    pub(crate) const RESEAL_PAGE: u64 = 500;
+    /// Tries of a page of rows while concurrent transactions conflict.
+    pub(crate) const RESEAL_ATTEMPTS: u32 = 3;
 }

@@ -17,6 +17,7 @@ use crate::rows::{
     uuid, value,
 };
 use crate::schema::AuthenticationSessions as Table;
+use crate::sealing::{JsonColumn, SecretColumn};
 use crate::sql::{
     Fields, Run, by_id, col, delete, insert, json as to_json, scope_fields, select, tenant_wide,
     update,
@@ -25,6 +26,10 @@ use crate::tx::{PgTenantTransaction, Scope};
 use crate::vocabulary::message;
 
 const KIND: EntityKind = EntityKind::AuthenticationSession;
+
+pub(super) fn secret_columns() -> Vec<Box<dyn SecretColumn>> {
+    vec![Box::new(JsonColumn::<_, State>::new(Table::State))]
+}
 
 const COLUMNS: [Table; 10] = [
     Table::TenantId,

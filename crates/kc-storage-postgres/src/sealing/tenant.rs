@@ -53,6 +53,20 @@ impl SecretSealing for TenantSealing {
 }
 
 impl TenantSealing {
+    /// Whether `stored` is sealed with the newest data key.
+    pub(super) fn is_newest(&self, stored: &str) -> bool {
+        stored.starts_with(
+            &[
+                PREFIX,
+                FORMAT,
+                SEPARATOR,
+                &self.newest.to_string(),
+                SEPARATOR,
+            ]
+            .concat(),
+        )
+    }
+
     /// The secret `sealed`, the part after the prefix, holds.
     fn opened(&self, sealed: &str) -> Result<String, SealingError> {
         let mut parts = sealed.splitn(3, SEPARATOR);

@@ -193,8 +193,8 @@ Behaviour:
   changed or sealed for another tenant, and data keys whose key encryption key is not
   configured; the APIs answer such failures as internal errors and log them.
 - **Values stored before** encryption was configured are read as they are and sealed when their
-  row is written next. Since values in the open are accepted, sealing keeps secrets confidential
-  but does not protect rows against those who can write them. A store without key encryption
+  row is written next, or by rekeying (below). Since values in the open are accepted, sealing
+  keeps secrets confidential but does not protect rows against those who can write them. A store without key encryption
   keys refuses to write a secret starting with `$kc-sealed$`, which would not read back.
 - **Data keys** are unwrapped once per tenant and kept for five minutes (at most 10 000
   tenants). Every tenant transaction checks within itself that the kept data key is still the
@@ -225,9 +225,35 @@ stored next to every data key it wraps, so a key keeps its id: up to 128 printab
 characters other than space, unique among the configured keys. New data keys are wrapped with
 `key`; `previous` keys still unwrap the data keys they wrapped.
 
-Not done yet: rewrapping data keys with the current key encryption key and sealing values still
-stored as they are (a re-encryption job), new data key versions, key encryption keys in a cloud
-KMS. Not sealed yet: settings of custom components (string maps of extensions).
+### Rekeying
+
+`kc-server rekey [--tenant <name>] [--rotate-data-keys]` (the `kc_storage::Rekeying` port, with
+the server's configuration) goes through every tenant, or the one named, and prints what it did
+to each:
+
+1. Wraps the tenant's data keys wrapped by a previous key encryption key with the current one.
+2. With `--rotate-data-keys`, adds a data key with the next version, which seals from then on.
+3. Seals with the newest data key every stored secret that is in the open or sealed with an
+   older data key: page by page (500 rows per `REPEATABLE READ` transaction, by `ctid`),
+   without changing the rows' versions. The columns that hold secrets are listed next to their
+   repositories (`repos::secret_columns`); a typed read tells which values are stale.
+
+It runs next to serving instances. When a transaction writes a row of the page rekeying works
+on, whichever writes second fails with a retryable `Conflict`: rekeying tries a page up to
+three times.
+Rows written meanwhile are sealed with the newest data key already, and instances that kept an
+older data key unwrapped notice the change in their next transaction. Older data keys stay, as
+transactions that began before a rotation may still seal with them; running `rekey` again
+reseals what they wrote.
+
+Rotating the key encryption key: add the new key file, configure it as `key` with the old one in
+`previous` on every instance, run `kc-server rekey`, then drop the old key. Rotating data keys:
+`kc-server rekey --rotate-data-keys`. Encryption for an existing database: configure `key`, then
+run `kc-server rekey` to seal the secrets stored before.
+
+Not done yet: deleting data keys nothing is sealed with any more, rekeying on a schedule, key
+encryption keys in a cloud KMS. Not sealed yet: settings of custom components (string maps of
+extensions).
 
 Logins keep secrets apart from their other notes (`AuthenticationSession::secret_notes`): the
 seed of a code generator being set up (Keycloak's `totpSecret` note) and the nonce and PKCE

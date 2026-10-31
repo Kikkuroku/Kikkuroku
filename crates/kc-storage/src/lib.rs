@@ -2,6 +2,7 @@ mod encryption;
 mod error;
 mod observe;
 mod query;
+mod rekeying;
 mod repository;
 mod store;
 pub mod vocabulary;
@@ -16,5 +17,6 @@ pub use query::{
     AdminEventQuery, BrokerMatch, BrokerSessions, ClientQuery, ComponentParent, ComponentQuery,
     GroupParent, Holding, LoginEventQuery, OriginFilter, Page, Position, SessionQuery, UserQuery,
 };
+pub use rekeying::{DataKeyRotation, Rekeyed, Rekeying};
 pub use repository::*;
 pub use store::{Store, SystemTransaction, TenantTransaction};
