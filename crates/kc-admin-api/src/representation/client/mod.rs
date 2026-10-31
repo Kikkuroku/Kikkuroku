@@ -7,12 +7,13 @@ mod tests;
 
 use std::collections::BTreeMap;
 
+use kc_model::resource_server::ResourceServer;
 use kc_model::validation::{Refused, Validated};
 use kc_model::{
     AuthenticationFlowId, Client, ClientId, ClientIdentifier, ClientScopeId, Secret, SecretHash,
     Timestamp,
 };
-use kc_model::{ClientProtocol, Invalid};
+use kc_model::{ClientProtocol, Invalid, OidcSettings};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -118,9 +119,18 @@ impl From<&Client> for ClientRepresentation {
     }
 }
 
+/// The settings of `client` as resource server, if it acts as one.
+fn resource_server(client: &Client) -> Option<ResourceServer> {
+    match &client.protocol {
+        ClientProtocol::OpenIdConnect(oidc) => oidc.authorization,
+        ClientProtocol::Saml(_) => None,
+    }
+}
+
 impl ClientRepresentation {
     /// `base` with this representation applied. Client scopes are kept when unset; protocol
-    /// mappers and scope mappings are not part of the representation and stay unchanged.
+    /// mappers, scope mappings and the settings as resource server are not part of the
+    /// representation and stay unchanged.
     /// Without `fresh_secret`, a client switching to secret authentication must be given one.
     pub fn apply(self, base: Client, fresh_secret: Option<&SecretHash>) -> Validated<Client> {
         let authentication = self
@@ -136,10 +146,12 @@ impl ClientRepresentation {
             (Some(saml), None) => saml
                 .settings()
                 .map(|saml| ClientProtocol::Saml(Box::new(saml))),
-            (None, oidc) => oidc
-                .unwrap_or_default()
-                .settings()
-                .map(|oidc| ClientProtocol::OpenIdConnect(Box::new(oidc))),
+            (None, oidc) => oidc.unwrap_or_default().settings().map(|oidc| {
+                ClientProtocol::OpenIdConnect(Box::new(OidcSettings {
+                    authorization: resource_server(&base),
+                    ..oidc
+                }))
+            }),
         };
         let (authentication, protocol) = match (authentication, protocol) {
             (Ok(authentication), Ok(protocol)) => (authentication, protocol),

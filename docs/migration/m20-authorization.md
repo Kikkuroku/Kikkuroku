@@ -1,0 +1,29 @@
+# M20 — Authorization Services (reduced)
+
+Keycloak's Authorization Services (`authorization/` in `server-spi` and `services`, the
+`ResourceServer`, `Resource`, `Scope`, `Policy` and `PermissionTicket` models, the
+`uma-ticket` grant and the Protection API) are ported for clients acting as resource servers
+that ask for permission decisions. User-managed access (UMA 2.0: user-owned resources,
+permission tickets, sharing and requests) is not ported.
+
+## Model
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `ResourceServer` (a separate entity whose id is the client's) with `policyEnforcementMode`, `decisionStrategy`, `allowRemoteResourceManagement` | `OidcSettings.authorization: Option<ResourceServer>`: `enforcement` (`enforcing`, `permissive`, `disabled`), `strategy` (how the permissions covering the same access combine), `registration` (`allowed`, `refused`: whether the server manages its resources through the resource registration endpoint). Only OpenID Connect clients act as resource servers; replacing a client through the admin API keeps the settings |
+| Enabling authorization creates the server and a default resource, policy and permission; disabling it deletes everything | Nothing is created or deleted with the settings; the resources, scopes, policies and permissions belong to the client and are deleted with it |
+| `Resource`: name, display name, `type`, `uris`, scopes, icon, owner, `ownerManagedAccess`, attributes | `Resource`: `name` (unique per server), `display_name`, `kind` (the type), `uris`, `scopes`, `icon_uri`, `attributes`. The server owns every resource: no user-owned resources and no owner-managed access |
+| `Scope`: name, display name, icon | `ResourceScope`: `name` (unique per server), `display_name`, `icon_uri`. Deleting a scope removes it from the resources |
+| Permissions are policies of type `resource` (resources or a `resourceType`) or `scope` (scopes, optionally of one resource) | `ResourcePermission` is its own entity: `protects` is `Resources(selection)` (every scope of the selected resources) or `Scopes { scopes, resources: selection }`; a selection is `All`, `Only(ids)` or `OfType(type)`. Its `policies` combine by its `strategy`. Deleting a resource or scope it names leaves the permission, which then no longer applies to it |
+| Policies belong to a resource server; fine-grained admin permissions (FGAP v2) keep theirs in the `admin-permissions` client | A `Policy` has an `owner`: `Realm` (for admin permissions) or `ResourceServer(client)`. Names are unique per owner, aggregates and permissions only name policies of their owner, so a client's authorization cannot change the policies that decide admin permissions |
+
+## Storage
+
+The contract is in `kc-storage` (`ResourceScopeRepository`, `ResourceRepository`,
+`ResourcePermissionRepository`, the owner on `PolicyRepository`) and the `testkit`
+(`resource_scopes`, `resources`, `resource_server_policies`, `resource_permissions`,
+`resource_server_cascade`). PostgreSQL keeps the server's rows in their own tables
+(`0030_resource_servers`), every row naming its server, so composite foreign keys keep a
+resource's scopes, an aggregate's members and a permission's policies within one server. The
+policies of resource servers live apart from the realm's (`server_policies`): an older release
+running during a rolling update keeps seeing only the realm's.

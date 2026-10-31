@@ -33,6 +33,7 @@ mod outgoing_event;
 mod protocol_mapper;
 pub mod realm;
 mod required_action;
+pub mod resource_server;
 mod revoked_token;
 mod role;
 mod saml_request;
@@ -115,7 +116,8 @@ pub use localized_texts::LocalizedTexts;
 pub use names::{
     AcrValue, Alias, AttributeName, ClientIdentifier, DomainName, Email, GroupName, Locale,
     MapperName, MessageKey, PermissionName, PolicyName, ProviderId, RealmName, ResourceIndicator,
-    RoleName, ScopeName, TenantName, Username, WebOrigin,
+    ResourceName, ResourceScopeName, ResourceType, ResourceUri, RoleName, ScopeName, TenantName,
+    Username, WebOrigin,
 };
 pub use organization::{
     IdentityProviderLink, InvitationStatus, InvitationTarget, MembershipType, Organization,

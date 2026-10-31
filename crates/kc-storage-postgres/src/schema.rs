@@ -193,6 +193,13 @@ realm_tables! {
     PolicyMembers { AggregateId, MemberId }
     AdminPermissions { Id, Name, Data }
     AdminPermissionPolicies { PermissionId, PolicyId }
+    ResourceScopes { ServerId, Id, Name, Data }
+    Resources { ServerId, Id, Name, Data }
+    ResourceScopeBindings { ServerId, ResourceId, ScopeId }
+    ServerPolicies { ServerId, Id, Name, Data }
+    ServerPolicyMembers { ServerId, AggregateId, MemberId }
+    ResourcePermissions { ServerId, Id, Name, Data }
+    ResourcePermissionPolicies { ServerId, PermissionId, PolicyId }
     OutgoingEmails {
         Id, Recipient, Subject, TextBody, HtmlBody, Attempts, NextAttemptAt, LastError,
         CreatedAt, Version
@@ -224,8 +231,32 @@ keyed!(
     AuthenticationSessions,
     Policies,
     AdminPermissions,
+    ResourceScopes,
+    Resources,
+    ServerPolicies,
+    ResourcePermissions,
     OutgoingEmails,
     OutgoingEvents,
+);
+
+/// A table of what resource servers own; `SERVER_ID` names the server.
+pub(crate) trait Served: Keyed {
+    const SERVER_ID: Self;
+}
+
+macro_rules! served {
+    ($($table:ident),* $(,)?) => {$(
+        impl Served for $table {
+            const SERVER_ID: Self = Self::ServerId;
+        }
+    )*};
+}
+
+served!(
+    ResourceScopes,
+    Resources,
+    ServerPolicies,
+    ResourcePermissions
 );
 
 impl Keyed for Realms {

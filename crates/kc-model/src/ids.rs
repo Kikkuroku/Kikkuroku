@@ -106,6 +106,12 @@ define_ids! {
     PolicyId;
     /// A fine-grained admin permission of a realm.
     AdminPermissionId;
+    /// A resource of a resource server.
+    ResourceId;
+    /// A scope of access to the resources of a resource server.
+    ResourceScopeId;
+    /// A permission of a resource server.
+    ResourcePermissionId;
     /// A running server process, new at every start.
     InstanceId;
 }

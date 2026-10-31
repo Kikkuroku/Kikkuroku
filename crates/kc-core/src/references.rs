@@ -3,6 +3,7 @@
 
 use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt, stream};
+use kc_model::authz::PolicyOwner;
 use kc_model::{
     Alias, ClientId, ClientScopeId, ComponentId, EntityKind, FieldPath, GroupId,
     IdentityProviderId, Invalid, MappingReference, OrganizationId, PolicyId, RealmContext,
@@ -23,7 +24,8 @@ pub enum Reference {
     IdentityProviderAlias(Alias),
     Organization(OrganizationId),
     Component(ComponentId),
-    Policy(PolicyId),
+    /// A policy its owner holds.
+    Policy(PolicyOwner, PolicyId),
 }
 
 impl Reference {
@@ -39,7 +41,7 @@ impl Reference {
             }
             Self::Organization(_) => EntityKind::Organization,
             Self::Component(_) => EntityKind::Component,
-            Self::Policy(_) => EntityKind::Policy,
+            Self::Policy(..) => EntityKind::Policy,
         }
     }
 }
@@ -79,7 +81,9 @@ impl<T: TenantTransaction + ?Sized> References for T {
                 .is_some(),
             Reference::Organization(id) => self.organizations().get(realm, *id).await?.is_some(),
             Reference::Component(id) => self.components().get(realm, *id).await?.is_some(),
-            Reference::Policy(id) => self.policies().get(realm, *id).await?.is_some(),
+            Reference::Policy(owner, id) => {
+                self.policies().get(realm, *owner, *id).await?.is_some()
+            }
         })
     }
 }

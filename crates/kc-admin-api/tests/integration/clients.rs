@@ -1,8 +1,9 @@
 use crate::common::{Harness, REALM, TENANT, admin_path};
 use axum::http::StatusCode;
 use kc_crypto::verify_secret;
+use kc_model::resource_server::{Enforcement, ResourceServer};
 use kc_model::vocabulary::management;
-use kc_model::{ClientAuthentication, ClientId, MIN_PROVIDED_SECRET_CHARS};
+use kc_model::{ClientAuthentication, ClientId, ClientProtocol, MIN_PROVIDED_SECRET_CHARS};
 use serde_json::{Value, json};
 
 fn public_client(client_id: &str) -> Value {
@@ -716,4 +717,57 @@ async fn idp_initiated_names_belong_to_one_provider() {
         )
         .await;
     assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+}
+
+/// The settings of `client` as resource server.
+fn resource_server(client: &kc_model::Client) -> Option<ResourceServer> {
+    match &client.protocol {
+        ClientProtocol::OpenIdConnect(oidc) => oidc.authorization,
+        ClientProtocol::Saml(_) => None,
+    }
+}
+
+#[tokio::test]
+async fn replacing_a_client_keeps_its_settings_as_resource_server() {
+    let harness = Harness::new().await;
+    let admin = harness.admin().await;
+    let created = harness
+        .post(&admin_path("/clients"), &admin, public_client("orders"))
+        .await;
+    let id = created.body["id"].as_str().unwrap().to_owned();
+    let client = stored_client(&harness, &id).await;
+    let serving = ResourceServer {
+        enforcement: Enforcement::Permissive,
+        ..ResourceServer::default()
+    };
+    let protocol = match client.protocol.clone() {
+        ClientProtocol::OpenIdConnect(oidc) => {
+            ClientProtocol::OpenIdConnect(Box::new(kc_model::OidcSettings {
+                authorization: Some(serving),
+                ..*oidc
+            }))
+        }
+        saml @ ClientProtocol::Saml(_) => saml,
+    };
+    let tenant = harness.find_tenant(TENANT).await;
+    let tx = harness.store.begin(tenant.context()).await.unwrap();
+    tx.clients()
+        .update(kc_model::Client { protocol, ..client })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let renamed = harness
+        .put(
+            &admin_path(&format!("/clients/{id}")),
+            &admin,
+            json!({"clientId": "orders", "name": "Orders",
+                   "oidc": {"redirectUris": ["https://app.example.com/callback"]}}),
+        )
+        .await;
+    assert_eq!(renamed.status, StatusCode::OK, "{}", renamed.body);
+    assert_eq!(
+        resource_server(&stored_client(&harness, &id).await),
+        Some(serving)
+    );
 }

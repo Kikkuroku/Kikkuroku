@@ -1,7 +1,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use kc_authz::{CompileErrorKind, Policies};
-use kc_model::authz::{AdminPermission, Policy};
+use kc_model::authz::{AdminPermission, Policy, PolicyOwner};
 use kc_model::{AdminPermissionId, AdminResource, EntityKind, Invalid, PolicyId, Refused};
 use kc_storage::ErrorKind;
 use schemars::JsonSchema;
@@ -113,7 +113,7 @@ async fn find_policy<P>(request: &AdminRequest<P>, id: PolicyId) -> Result<Polic
     request
         .tx
         .policies()
-        .get(request.context(), id)
+        .get(request.context(), PolicyOwner::Realm, id)
         .await?
         .ok_or_else(AdminError::not_found)
 }
@@ -136,7 +136,7 @@ async fn compiles<P>(request: &AdminRequest<P>, candidate: &Policy) -> Result<()
     let policies: Vec<Policy> = request
         .tx
         .policies()
-        .list(request.context())
+        .list(request.context(), PolicyOwner::Realm)
         .await?
         .into_iter()
         .filter(|policy| policy.id != candidate.id)
@@ -159,7 +159,11 @@ async fn compiles<P>(request: &AdminRequest<P>, candidate: &Policy) -> Result<()
 async fn list_policies(
     request: AdminRequest<ViewRealm>,
 ) -> Result<Json<Vec<PolicyRepresentation>>, AdminError> {
-    let policies = request.tx.policies().list(request.context()).await?;
+    let policies = request
+        .tx
+        .policies()
+        .list(request.context(), PolicyOwner::Realm)
+        .await?;
     request.close().await?;
     Ok(Json(
         policies.iter().map(PolicyRepresentation::from).collect(),
@@ -223,7 +227,7 @@ async fn remove_policy(
     let deleted = match request
         .tx
         .policies()
-        .delete(request.context(), path.policy)
+        .delete(request.context(), PolicyOwner::Realm, path.policy)
         .await
     {
         Err(error) if error.kind() == ErrorKind::Constraint => {

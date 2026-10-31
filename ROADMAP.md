@@ -796,8 +796,10 @@ ported; UMA 2.0 user-managed access is not (see below). Built on M8's `kc-authz`
 Goal: clients act as resource servers and ask for permission decisions over their resources.
 Needs: M8.
 
-- [ ] Model: resource server settings on a client (enforcement mode, decision strategy),
+- [x] Model: resource server settings on a client (enforcement mode, decision strategy),
       resources, scopes, permissions (resource- and scope-based) — contract, testkit, backends
+      *(policies owned by the realm or by one resource server; postgres keeps the server's
+      policies apart)*
 - [ ] Policies: client scope, time, organization, claim pattern, on top of M8's built-ins
 - [ ] Pure evaluation: identity + requested permissions → decisions with reasons
 - [ ] Token endpoint: `uma-ticket` grant with `permission`, `response_mode=decision|permissions`,

@@ -6,6 +6,9 @@ use kc_model::authz::{
     AdminPermission, DecisionStrategy, Grant, Policy, PolicyRule, Targets, UserAccess,
 };
 use kc_model::realm::RealmDefaults;
+use kc_model::resource_server::{
+    Protects, Resource, ResourcePermission, ResourceScope, ResourceSelection, ServerContext,
+};
 use kc_model::vocabulary::{flow, scope};
 use kc_model::{
     AdminActor, AdminEvent, AdminOperation, AdminPermissionId, AdminResource, AuthenticationFlow,
@@ -19,9 +22,9 @@ use kc_model::{
     OrganizationDomain, OrganizationId, OrganizationInvitation, OrganizationInvitationId,
     OutgoingEmail, OutgoingEmailId, OutgoingEvent, OutgoingEventId, PolicyId,
     ProviderClientAuthentication, Realm, RealmId, RealmKey, RealmKeyId, RequiredAction,
-    RequiredActionId, RevokedToken, Role, RoleId, ScopeBinding, Secret, SecretHash, SessionKind,
-    SingleUseEntry, Tenant, TenantDomains, TenantId, Timestamp, User, UserConsent, UserId,
-    UserOrigin, UserSession, UserSessionId,
+    RequiredActionId, ResourceId, ResourcePermissionId, ResourceScopeId, RevokedToken, Role,
+    RoleId, ScopeBinding, Secret, SecretHash, SessionKind, SingleUseEntry, Tenant, TenantDomains,
+    TenantId, Timestamp, User, UserConsent, UserId, UserOrigin, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_postgres::vocabulary::setting;
@@ -435,6 +438,59 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
         ))
         .await
         .unwrap();
+    let server = ServerContext::new(context, client.id);
+    let view = tx
+        .resource_scopes()
+        .create(ResourceScope::new(
+            ResourceScopeId::generate(),
+            server,
+            parse(VIEW),
+        ))
+        .await
+        .unwrap();
+    tx.resources()
+        .create(Resource::new(ResourceId::generate(), server, parse(ORDERS)).with_scopes([view.id]))
+        .await
+        .unwrap();
+    let clerks = tx
+        .policies()
+        .create(
+            Policy::new(
+                PolicyId::generate(),
+                context,
+                parse(AUDITORS),
+                PolicyRule::Users(BTreeSet::from([user.id])),
+            )
+            .with_owner(server.owner()),
+        )
+        .await
+        .unwrap();
+    let any_clerk = tx
+        .policies()
+        .create(
+            Policy::new(
+                PolicyId::generate(),
+                context,
+                parse(COMBINED),
+                PolicyRule::Aggregate {
+                    policies: BTreeSet::from([clerks.id]),
+                    strategy: DecisionStrategy::Unanimous,
+                },
+            )
+            .with_owner(server.owner()),
+        )
+        .await
+        .unwrap();
+    tx.resource_permissions()
+        .create(ResourcePermission::new(
+            ResourcePermissionId::generate(),
+            server,
+            parse(VIEW_USERS),
+            Protects::Resources(ResourceSelection::All),
+            [any_clerk.id],
+        ))
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     tenant.id
 }
@@ -442,6 +498,8 @@ pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
 const AUDITORS: &str = "auditors";
 const COMBINED: &str = "combined";
 const VIEW_USERS: &str = "view users";
+const VIEW: &str = "view";
+const ORDERS: &str = "orders";
 const MAIL_TO: &str = "carol@example.com";
 const MAIL_SUBJECT: &str = "Welcome";
 const MAIL_TEXT: &str = "Welcome, Carol.";

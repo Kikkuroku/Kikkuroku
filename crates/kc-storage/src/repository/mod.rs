@@ -28,6 +28,7 @@ mod organization;
 mod outbox;
 mod realm;
 mod registration;
+mod resource_server;
 mod revocation;
 mod role;
 mod session;
@@ -51,6 +52,9 @@ pub use self::organization::OrganizationRepository;
 pub use self::outbox::{OutgoingEmailRepository, OutgoingEventRepository};
 pub use self::realm::RealmRepository;
 pub use self::registration::ClientInitialAccessRepository;
+pub use self::resource_server::{
+    ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
+};
 pub use self::revocation::RevokedTokenRepository;
 pub use self::role::RoleRepository;
 pub use self::session::{ClientSessionRepository, UserSessionRepository};

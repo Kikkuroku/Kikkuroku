@@ -31,6 +31,10 @@ mod max_len {
     pub(super) const ACR_VALUE: usize = 255;
     pub(super) const POLICY_NAME: usize = 255;
     pub(super) const PERMISSION_NAME: usize = 255;
+    pub(super) const RESOURCE_NAME: usize = 255;
+    pub(super) const RESOURCE_SCOPE_NAME: usize = 255;
+    pub(super) const RESOURCE_TYPE: usize = 255;
+    pub(super) const RESOURCE_URI: usize = 2048;
     pub(super) const RESOURCE_INDICATOR: usize = 2048;
 }
 
@@ -238,6 +242,35 @@ name_types! {
         field: "permission name",
         normalize: trimmed,
         validate: |field, v| bounded(field, v, max_len::PERMISSION_NAME).and_then(|()| shown(field, v)),
+    }
+
+    /// The name of a resource, unique within its resource server.
+    ResourceName {
+        field: "resource name",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::RESOURCE_NAME).and_then(|()| shown(field, v)),
+    }
+
+    /// The name of a kind of access to resources, unique within its resource server, e.g. `view`.
+    ResourceScopeName {
+        field: "resource scope name",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::RESOURCE_SCOPE_NAME).and_then(|()| shown(field, v)),
+    }
+
+    /// What kind of thing a resource is, grouping resources for permissions, e.g.
+    /// `urn:shop:resources:order`.
+    ResourceType {
+        field: "resource type",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::RESOURCE_TYPE).and_then(|()| shown(field, v)),
+    }
+
+    /// Where a resource server serves a resource: a path, possibly with wildcards, or a URL.
+    ResourceUri {
+        field: "resource URI",
+        normalize: trimmed,
+        validate: |field, v| bounded(field, v, max_len::RESOURCE_URI).and_then(|()| shown(field, v)),
     }
 
     RoleName {

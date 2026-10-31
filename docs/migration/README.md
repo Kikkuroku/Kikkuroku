@@ -31,6 +31,7 @@ Code stays free of these explanations; this is where they live.
 | M17 — client registration, client policies & FAPI 2.0 | [m17-registration-policies.md](m17-registration-policies.md) |
 | M18 — additional grants | [m18-grants.md](m18-grants.md) |
 | M19 — SAML 2.0 | [m19-saml.md](m19-saml.md) |
+| M20 — Authorization Services | [m20-authorization.md](m20-authorization.md) |
 | M23 — Keycloak compatibility profile | [m23-keycloak-compat.md](m23-keycloak-compat.md) |
 
 Ground rules for every stage:

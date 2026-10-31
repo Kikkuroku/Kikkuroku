@@ -7,7 +7,7 @@ use std::pin::Pin;
 
 use async_trait::async_trait;
 use kc_authz::{AccessRequest, AdminPermissions, Decision, Identity};
-use kc_model::authz::{AdminPermission, Policy, UserAccess};
+use kc_model::authz::{AdminPermission, Policy, PolicyOwner, UserAccess};
 use kc_model::{ClientId, GroupId, RealmContext, RoleId, Timestamp, UserId};
 use kc_storage::{StorageResult, TenantTransaction};
 
@@ -124,7 +124,7 @@ impl AuthorizationFacts for StoredFacts<'_> {
         &self,
         realm: RealmContext,
     ) -> StorageResult<(Vec<Policy>, Vec<AdminPermission>)> {
-        let policies = self.0.policies().list(realm).await?;
+        let policies = self.0.policies().list(realm, PolicyOwner::Realm).await?;
         let permissions = self.0.admin_permissions().list(realm).await?;
         Ok((policies, permissions))
     }

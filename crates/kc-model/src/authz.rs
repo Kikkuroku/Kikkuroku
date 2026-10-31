@@ -1,5 +1,5 @@
 //! Authorization policies: rules about who asks, decided by `kc-authz` and combined by
-//! decision strategies. Admin permissions use them now, resource servers later.
+//! decision strategies, for the realm's admin permissions and for resource servers.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -119,12 +119,27 @@ pub enum PolicyRule {
     },
 }
 
+/// What a policy belongs to, and which permissions may use it.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum PolicyOwner {
+    /// The realm, for its admin permissions.
+    #[default]
+    Realm,
+    /// A client acting as resource server, for its permissions.
+    ResourceServer(ClientId),
+}
+
 /// A named policy of a realm.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Policy {
     pub id: PolicyId,
     pub tenant_id: TenantId,
     pub realm_id: RealmId,
+    #[serde(default)]
+    pub owner: PolicyOwner,
     pub name: PolicyName,
     pub description: Option<String>,
     pub logic: Logic,
@@ -138,11 +153,17 @@ impl Policy {
             id,
             tenant_id: realm.tenant_id(),
             realm_id: realm.realm_id(),
+            owner: PolicyOwner::Realm,
             name,
             description: None,
             logic: Logic::Positive,
             rule,
         }
+    }
+
+    #[must_use]
+    pub fn with_owner(self, owner: PolicyOwner) -> Self {
+        Self { owner, ..self }
     }
 
     #[must_use]

@@ -10,6 +10,7 @@ use crate::error::ValidationError;
 use crate::jwe::JweAlgorithms;
 use crate::names::{AcrValue, Alias, ResourceIndicator, WebOrigin};
 use crate::realm::{CibaDeliveryMode, SignatureAlgorithm};
+use crate::resource_server::ResourceServer;
 use crate::serde_util;
 use crate::vocabulary::grant_type;
 
@@ -69,6 +70,9 @@ pub struct OidcSettings {
     /// The identity providers whose stored tokens of a user the client may retrieve, by alias.
     #[serde(default)]
     pub stored_token_providers: BTreeSet<Alias>,
+    /// The client's settings as resource server, when it acts as one.
+    #[serde(default)]
+    pub authorization: Option<ResourceServer>,
 }
 
 /// How the client receives the tokens of backchannel authentication requests (CIBA).
@@ -230,6 +234,7 @@ impl Default for OidcSettings {
             allowed_resources: BTreeSet::new(),
             assertion_providers: BTreeSet::new(),
             stored_token_providers: BTreeSet::new(),
+            authorization: None,
         }
     }
 }

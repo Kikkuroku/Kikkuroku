@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use futures::future::{BoxFuture, try_join_all};
 use futures::{TryFutureExt, TryStreamExt, stream};
-use kc_model::authz::{AdminPermission, Policy, Targets};
+use kc_model::authz::{AdminPermission, Policy, PolicyOwner, Targets};
 use kc_model::vocabulary::separator::GROUP_PATH;
 use kc_model::{
     Alias, AuthenticationFlowId, Client, ClientId, ClientIdentifier, ClientScope, Group, GroupName,
@@ -233,7 +233,7 @@ async fn authorization(
         .collect();
     let policies = tx
         .policies()
-        .list(ctx)
+        .list(ctx, PolicyOwner::Realm)
         .await?
         .into_iter()
         .map(|policy| (policy.name.clone(), policy))

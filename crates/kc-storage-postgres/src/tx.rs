@@ -11,6 +11,7 @@ use kc_storage::{
     KeyRepository, LocalizationRepository, LoginFailureRepository,
     OrganizationInvitationRepository, OrganizationRepository, OutgoingEmailRepository,
     OutgoingEventRepository, PolicyRepository, RealmRepository, RequiredActionRepository,
+    ResourcePermissionRepository, ResourceRepository, ResourceScopeRepository,
     RevokedTokenRepository, RoleRepository, SingleUseRepository, StorageError, StorageResult,
     SystemTransaction, TenantRepository, TenantTransaction, UserConsentRepository, UserRepository,
     UserSessionRepository,
@@ -264,6 +265,18 @@ impl TenantTransaction for PgTenantTransaction {
     }
 
     fn admin_permissions(&self) -> &dyn AdminPermissionRepository {
+        self
+    }
+
+    fn resource_scopes(&self) -> &dyn ResourceScopeRepository {
+        self
+    }
+
+    fn resources(&self) -> &dyn ResourceRepository {
+        self
+    }
+
+    fn resource_permissions(&self) -> &dyn ResourcePermissionRepository {
         self
     }
 
