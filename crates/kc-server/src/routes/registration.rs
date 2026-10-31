@@ -146,6 +146,7 @@ fn registrar<'a>(state: &'a AppState, request: &'a RealmRequest) -> Registrar<'a
         realm: &request.realm,
         sender: request.ip_address,
         resolver: state.oidc().hosts.as_ref(),
+        quotas: state.quotas(&request.tenant),
     }
 }
 

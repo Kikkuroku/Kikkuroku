@@ -12,7 +12,7 @@ const MEMBERS_ONLY: &str = "members-only";
 
 async fn run_signed_in(f: &Fixture, user: &User, steps: Vec<FlowStep>) -> Run {
     let f = f.clone().with_flow(steps);
-    f.run(f.session(&[]), None, Some(f.sso(user))).await
+    Box::pin(f.run(f.session(&[]), None, Some(f.sso(user)))).await
 }
 
 fn denied(run: &Run) -> &Failure {

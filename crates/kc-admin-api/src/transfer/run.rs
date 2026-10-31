@@ -6,16 +6,17 @@ use kc_core::user_profile::ValidatorRegistry;
 use kc_core::{Administration, RealmBlueprint, create_realm, default_keys};
 use kc_crypto::{HashVerifiers, PasswordHashing};
 use kc_model::validation::Refused;
-use kc_model::{FieldPath, Invalid, Realm, RealmId, TenantContext, Timestamp};
+use kc_model::{FieldPath, Invalid, Quota, Quotas, Realm, RealmId, TenantContext, Timestamp};
 use kc_storage::TenantTransaction;
 
 use super::ImportReport;
 use super::apply::{Target, apply};
 use super::document::RealmDocument;
 use super::export::{Contents, ExportOptions, export};
-use super::plan::{ImportPolicy, ImportStrategy, Plan, Pruning, plan};
+use super::plan::{ImportPolicy, ImportStrategy, Plan, Pruning, Step, plan};
 use super::snapshot::Snapshot;
 use crate::error::AdminError;
+use crate::quota::admit;
 use crate::vocabulary::document as member;
 
 /// Whether an import writes what it plans.
@@ -48,6 +49,9 @@ pub struct ImportRun<'a> {
     pub presets: &'a Presets,
     /// Validate the users' profiles, custom validators included.
     pub validators: &'a ValidatorRegistry,
+    /// What the tenant may hold; what the import creates beyond them is refused, on dry runs
+    /// too.
+    pub quotas: Quotas,
     pub now: Timestamp,
 }
 
@@ -86,6 +90,7 @@ pub async fn import_new(
         let at = FieldPath::member(member::REALM).at(member::NAME);
         AdminError::validation(vec![Refused::new(at, Invalid::Required)])
     })?;
+    admit(tx, run.quotas, Quota::Realms, 1).await?;
     let id = RealmId::generate();
     let realm = document
         .realm
@@ -118,6 +123,20 @@ async fn performed(
     planned: Plan,
     run: ImportRun<'_>,
 ) -> Result<Imported, AdminError> {
+    admit(
+        tx,
+        run.quotas,
+        Quota::Clients,
+        created(&planned, Quota::Clients),
+    )
+    .await?;
+    admit(
+        tx,
+        run.quotas,
+        Quota::Users,
+        created(&planned, Quota::Users),
+    )
+    .await?;
     let report = ImportReport::of(&planned, run.run == Run::DryRun);
     let changed = run.run == Run::Write && !planned.steps.is_empty();
     if changed {
@@ -135,6 +154,16 @@ async fn performed(
         realm: planned.realm,
         changed,
     })
+}
+
+/// How many of `quota` `planned` creates.
+fn created(planned: &Plan, quota: Quota) -> u64 {
+    let creates = |step: &&Step| match (quota, step) {
+        (Quota::Clients, Step::CreateClient(_)) => true,
+        (Quota::Users, Step::CreateUser(user)) => !user.is_service_account(),
+        _ => false,
+    };
+    u64::try_from(planned.steps.iter().filter(creates).count()).unwrap_or(u64::MAX)
 }
 
 /// What `realm` holds as a document another realm can import.

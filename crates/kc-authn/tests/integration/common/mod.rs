@@ -17,9 +17,9 @@ use kc_model::vocabulary::attribute;
 use kc_model::{
     AuthenticationFlow, AuthenticationSession, AuthenticationSessionId, AuthorizationRequest,
     Client, ClientId, Credential, CredentialData, CredentialId, FlowStep, FlowStepId,
-    OtpCredential, OtpMode, Prompt, ProviderId, Realm, RealmId, Requirement, Secret, SecretHash,
-    SessionKind, StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User, UserId,
-    UserSession, UserSessionId,
+    OtpCredential, OtpMode, Prompt, ProviderId, Quotas, Realm, RealmId, Requirement, Secret,
+    SecretHash, SessionKind, StepAction, StringMap, SubFlow, Tenant, TenantId, Timestamp, User,
+    UserId, UserSession, UserSessionId,
 };
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
@@ -94,6 +94,7 @@ pub(crate) struct Fixture {
     pub(crate) certificate: Option<kc_crypto::x509::Certificate>,
     pub(crate) federations: Federations,
     pub(crate) verifiers: HashVerifiers,
+    pub(crate) quotas: Quotas,
 }
 
 impl Fixture {
@@ -137,6 +138,7 @@ impl Fixture {
             certificate: None,
             federations: Federations::default(),
             verifiers: HashVerifiers::built_in(),
+            quotas: Quotas::default(),
         }
     }
 
@@ -267,6 +269,7 @@ impl Fixture {
             validators: &ValidatorRegistry::new(),
             federation: &self.federations,
             verifiers: &self.verifiers,
+            quotas: self.quotas,
         };
         let run = self.engine.run(ctx, &self.flow, session, answer).await?;
         tx.commit().await.unwrap();
@@ -362,6 +365,7 @@ impl Fixture {
             validators: &ValidatorRegistry::new(),
             federation: &self.federations,
             verifiers: &self.verifiers,
+            quotas: self.quotas,
         };
         let result = RequiredActions::built_in()
             .run(ctx, standing, session, user, answer)

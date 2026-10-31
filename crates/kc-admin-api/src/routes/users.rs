@@ -6,7 +6,7 @@ use kc_core::user_profile::{NewUser, ProfileTarget};
 use kc_core::{MemberDomains, effective_roles};
 use kc_federation::{FederationErrorKind, GrantChange, GrantRef, Locked, RoleRef};
 use kc_model::{
-    AdminResource, Alias, GrantOwner, Invalid, Refusals, Rule, User, UserId, Violation,
+    AdminResource, Alias, GrantOwner, Invalid, Quota, Refusals, Rule, User, UserId, Violation,
 };
 use kc_storage::{OriginFilter, UserQuery};
 use schemars::JsonSchema;
@@ -19,6 +19,7 @@ use crate::api::{Api, Doc, get, put};
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params};
 use crate::paging::{PageParams, Paged};
+use crate::quota::admit;
 use crate::representation::{
     Count, ProfileMetadataRepresentation, RoleRepresentation, UserRepresentation, profile_error,
 };
@@ -321,6 +322,8 @@ async fn create(
         )
         .await
         .map_err(|err| federation_error(&err))?;
+    let quotas = request.state.quotas(&request.tenant);
+    admit(request.tx.as_ref(), quotas, Quota::Users, 1).await?;
     let user = request.tx.users().create(adopted).await?;
     for group in &request.realm.defaults.group_ids {
         request

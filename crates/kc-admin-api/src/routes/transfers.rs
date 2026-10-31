@@ -231,6 +231,7 @@ async fn import_realm(
         verifiers: request.state.verifiers(),
         presets: request.state.presets(),
         validators: request.state.validators(),
+        quotas: request.state.quotas(&request.tenant),
         now: request.now,
     };
     let imported = import_new(
@@ -266,6 +267,7 @@ async fn import(
         verifiers: request.state.verifiers(),
         presets: request.state.presets(),
         validators: request.state.validators(),
+        quotas: request.state.quotas(&request.tenant),
         now: request.now,
     };
     let imported = import_into(

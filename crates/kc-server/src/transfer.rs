@@ -19,7 +19,7 @@ use kc_admin_api::transfer::{
 use kc_broker::Presets;
 use kc_core::user_profile::ValidatorRegistry;
 use kc_crypto::{HashVerifiers, PasswordHashing};
-use kc_model::{RealmName, Tenant, TenantName, Timestamp};
+use kc_model::{RealmName, Tenant, TenantLimits, TenantName, Timestamp};
 use kc_storage::{StorageError, Store, TenantTransaction};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -193,13 +193,15 @@ async fn tenant(store: &dyn Store, name: &str) -> Result<Tenant, TransferError> 
     found.ok_or_else(unknown)
 }
 
-/// What imports build identity providers from and check user profiles with.
+/// What imports build identity providers from, check user profiles with and count against.
 #[derive(Debug, Clone)]
 pub struct ImportProviders {
     pub presets: Presets,
     pub validators: ValidatorRegistry,
     /// What imported password hashes have to be checkable with.
     pub verifiers: HashVerifiers,
+    /// The limits of tenants without their own.
+    pub default_limits: TenantLimits,
 }
 
 impl Default for ImportProviders {
@@ -209,6 +211,17 @@ impl Default for ImportProviders {
             presets: Presets::built_in(),
             validators: ValidatorRegistry::new(),
             verifiers: HashVerifiers::built_in(),
+            default_limits: TenantLimits::default(),
+        }
+    }
+}
+
+impl ImportProviders {
+    #[must_use]
+    pub fn with_default_limits(self, default_limits: TenantLimits) -> Self {
+        Self {
+            default_limits,
+            ..self
         }
     }
 }
@@ -312,6 +325,7 @@ pub async fn import_tenant_document(
         verifiers: &providers.verifiers,
         presets: &providers.presets,
         validators: &providers.validators,
+        default_limits: providers.default_limits,
         now,
     };
     let tenancy = crate::admin::tenancy(config);
@@ -357,6 +371,7 @@ async fn imported(
         verifiers: &providers.verifiers,
         presets: &providers.presets,
         validators: &providers.validators,
+        quotas: tenant.limits.over(providers.default_limits).quotas(),
         now,
     };
     let existing = match &document.realm.name {
@@ -366,9 +381,18 @@ async fn imported(
     let done = match (existing, mode.existing) {
         (Some(realm), Existing::Skip) => return Ok((Outcome::Skipped(realm.name), false)),
         (Some(realm), Existing::Import(policy)) => {
-            import_into(tx, realm, document, policy, run).await?
+            Box::pin(import_into(tx, realm, document, policy, run)).await?
         }
-        (None, _) => import_new(tx, tenant.context(), document, mode.strategy, run).await?,
+        (None, _) => {
+            Box::pin(import_new(
+                tx,
+                tenant.context(),
+                document,
+                mode.strategy,
+                run,
+            ))
+            .await?
+        }
     };
     Ok((Outcome::Imported(done.report), done.changed))
 }

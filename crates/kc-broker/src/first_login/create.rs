@@ -1,6 +1,7 @@
 use async_trait::async_trait;
-use kc_authn::{AuthResult, Authenticator, Failure, Form, Outcome, StepContext};
-use kc_model::UserId;
+use kc_authn::{AuthResult, Authenticator, Failure, Form, Message, Outcome, Page, StepContext};
+use kc_core::within_quota;
+use kc_model::{Quota, UserId};
 
 use super::existing::existing_account;
 use super::{noted, outside, running};
@@ -11,7 +12,8 @@ use crate::vocabulary::BROKERED_USER;
 /// Creates the account and links the identity to it, unless an account has the profile's
 /// e-mail or username: then it passes, remembering that account for later steps. A writable
 /// federation provider taking new users gets an entry for the account. Fails without a valid
-/// username.
+/// username; shows an error page while the tenant holds as many users as its quota allows, and
+/// tries again on every answer to it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct CreateUserIfUnique;
 
@@ -40,6 +42,14 @@ impl Authenticator for CreateUserIfUnique {
             &first.profile,
             ctx.request.now,
         );
+        if within_quota(ctx.tx, ctx.quotas, Quota::Users, 1)
+            .await?
+            .is_err()
+        {
+            return Ok(Outcome::page(Page::Error {
+                message: Message::RegistrationNotAllowed,
+            }));
+        }
         let user = ctx.federation.adopt(ctx.tx, ctx.realm, user).await?;
         let user =
             accounts::create(ctx.tx, ctx.realm, &first.identity, user, &first.profile).await?;

@@ -7,7 +7,7 @@ use kc_model::realm::UpdaterContext;
 use kc_model::validation::{FieldPath, Refused};
 use kc_model::vocabulary::admin_cli;
 use kc_model::{
-    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, Invalid,
+    AdminResource, Client, ClientAuthentication, ClientId, ClientSecret, GrantType, Invalid, Quota,
     SamlSettings, SaturatingTime, SecretHash, StoredSecret, UserId,
 };
 use kc_oidc::client_policy::{self, Setup};
@@ -22,6 +22,7 @@ use crate::auth::bearer::management_client_id;
 use crate::error::AdminError;
 use crate::extract::{Body, Ids, Params, Xml};
 use crate::paging::{PageParams, Paged};
+use crate::quota::admit;
 use crate::representation::{
     ClientRepresentation, ClientResponse, ClientSecretResponse, UserRepresentation,
 };
@@ -167,6 +168,8 @@ async fn create(
     let applied = body.apply(base, Some(&hash))?;
     let configured = by_policies(&request, applied, &hash).await?;
     unique_idp_initiated(&request, &configured).await?;
+    let quotas = request.state.quotas(&request.tenant);
+    admit(request.tx.as_ref(), quotas, Quota::Clients, 1).await?;
     let client = request.tx.clients().create(configured).await?;
     ensure_service_account(&request, &client).await?;
     let representation = ClientRepresentation::from(&client);

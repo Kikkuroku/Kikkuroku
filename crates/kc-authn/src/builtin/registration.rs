@@ -3,11 +3,11 @@ use futures::{TryStreamExt, stream};
 use kc_core::user_profile::NewUser;
 use kc_core::{
     AttributeChanges, FieldError, ProfileContext, ProfileTarget, ProfileUpdate, UserProfile,
-    password_violations,
+    password_violations, within_quota,
 };
 use kc_federation::PasswordHandling;
 use kc_model::vocabulary::{attribute, authenticator};
-use kc_model::{FlowStep, Requirement, StepAction, User, UserId};
+use kc_model::{FlowStep, Quota, Requirement, StepAction, User, UserId};
 
 use crate::error::{AuthError, AuthErrorKind, AuthResult};
 use crate::form::Form;
@@ -120,6 +120,15 @@ pub struct RegistrationUserCreation;
 #[async_trait]
 impl FormAction for RegistrationUserCreation {
     async fn validate(&self, ctx: &StepContext<'_>, form: &Form) -> AuthResult<Vec<FormError>> {
+        if within_quota(ctx.tx, ctx.quotas, Quota::Users, 1)
+            .await?
+            .is_err()
+        {
+            return Ok(vec![FormError::Field {
+                field: field::USERNAME,
+                message: Message::RegistrationNotAllowed,
+            }]);
+        }
         match registered(ctx, form) {
             Ok(update) => profile_form::rejected(ctx.tx, ctx.realm, update.user()).await,
             Err(errors) => Ok(errors.into_iter().map(FormError::Attribute).collect()),

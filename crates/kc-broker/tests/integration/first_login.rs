@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::common::{ALIAS, CLIENT_ID, Fixture, IDP, LoggedIn, signed_in};
-use kc_authn::{Duplicate, Failure, FormField, Page};
+use kc_authn::{Duplicate, Failure, FormField, Message, Page};
 use kc_broker::testkit::FakeClientCheck;
 use kc_broker::{BrokerErrorKind, FirstLogin, MappedUser, Refusal};
 use kc_federation::Federations;
@@ -11,7 +11,7 @@ use kc_model::vocabulary::{attribute, component};
 use kc_model::{
     Component, ComponentId, FederationEditMode, IdentityProvider, IdpClaimToAttribute,
     IdpClaimToRole, IdpHardcodedRole, IdpMapping, LdapFederation, NewUsers, OidcProviderConfig,
-    ProviderClientAuthentication, Realm, Role, RoleId, SyncMode, User, UserId, UserOrigin,
+    ProviderClientAuthentication, Quotas, Realm, Role, RoleId, SyncMode, User, UserId, UserOrigin,
 };
 use kc_oidc::Params;
 use kc_oidc::vocabulary::param;
@@ -349,6 +349,24 @@ async fn accounts_linked_to_another_identity_of_the_provider_are_refused() {
     assert_eq!(
         f.log_in("u-9").await,
         LoggedIn::Failed(Failure::NotAuthenticated)
+    );
+}
+
+#[tokio::test]
+async fn new_identities_stop_at_the_tenant_s_user_quota() {
+    let f = Fixture::new([jane()], trusted).await;
+    let f = Fixture {
+        quotas: Quotas {
+            users: Some(0),
+            ..Quotas::default()
+        },
+        ..f
+    };
+    assert_eq!(
+        f.log_in(SUBJECT).await,
+        LoggedIn::Page(Page::Error {
+            message: Message::RegistrationNotAllowed
+        })
     );
 }
 

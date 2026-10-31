@@ -24,8 +24,8 @@ use kc_model::{
     AcrValue, Alias, AuthenticationFlow, AuthenticationLevel, AuthenticationSession,
     AuthenticationSessionId, AuthorizationRequest, BrokerSession, Client, ClientIdentifier,
     ClientScope, EventId, EventKind, Locale, LoginEvent, OidcRequest, OrganizationId, Prompt,
-    ProtocolRequest, REDACTED, Realm, Secret, SecretHash, StepStatus, StringMap, Timestamp, User,
-    UserAgent, UserId, UserSession, UserSessionId,
+    ProtocolRequest, Quotas, REDACTED, Realm, Secret, SecretHash, StepStatus, StringMap, Timestamp,
+    User, UserAgent, UserId, UserSession, UserSessionId,
 };
 use kc_oidc::authorize::{
     AuthorizationResponse, AuthorizeError, Completion, RequestObjectContext, Responder,
@@ -76,6 +76,8 @@ pub struct Browser<'a> {
     pub locale: Option<&'a Locale>,
     /// The browser's TLS client certificate, checked by the server's trust anchors if any.
     pub client_certificate: Option<&'a Certificate>,
+    /// How many users the realm's tenant may hold, among others.
+    pub quotas: Quotas,
 }
 
 impl<'a> Browser<'a> {
@@ -1136,6 +1138,7 @@ impl LoginService {
             validators: &self.validators,
             federation: &self.federations,
             verifiers: &self.verifiers,
+            quotas: browser.quotas,
         };
         let Identified {
             session,

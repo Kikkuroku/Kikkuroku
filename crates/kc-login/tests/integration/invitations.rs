@@ -15,8 +15,8 @@ use kc_model::vocabulary::attribute;
 use kc_model::{
     Client, ClientId, Credential, CredentialData, CredentialId, Email, EventKind, GrantType,
     InvitationTarget, LoginEvent, OidcSettings, Organization, OrganizationId,
-    OrganizationInvitation, OrganizationInvitationId, Realm, RealmId, Secret, Tenant, TenantId,
-    User, UserId,
+    OrganizationInvitation, OrganizationInvitationId, Quotas, Realm, RealmId, Secret, Tenant,
+    TenantId, User, UserId,
 };
 use kc_oidc::vocabulary::{param, pkce, response_type};
 use kc_oidc::{Issuer, KeySource, Params, StoredKeys};
@@ -210,6 +210,7 @@ impl Fixture {
             restart: None,
             locale: None,
             client_certificate: None,
+            quotas: Quotas::default(),
         })
         .await;
         tx.commit().await.unwrap();

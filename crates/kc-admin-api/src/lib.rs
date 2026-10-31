@@ -11,6 +11,7 @@ pub mod invitation;
 mod negotiation;
 mod openapi;
 mod paging;
+mod quota;
 pub mod representation;
 mod request;
 mod routes;

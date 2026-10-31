@@ -8,7 +8,7 @@ use kc_crypto::HashVerifiers;
 use kc_model::realm::PasswordPolicy;
 use kc_model::vocabulary::{attribute, authenticator};
 use kc_model::{
-    AuthenticationFlow, CredentialData, FlowStep, Realm, Requirement, StepAction, SubFlow,
+    AuthenticationFlow, CredentialData, FlowStep, Quotas, Realm, Requirement, StepAction, SubFlow,
 };
 use kc_storage::Store;
 
@@ -169,6 +169,34 @@ async fn accepted_forms_create_the_user_with_their_password() {
         })
         .unwrap();
     assert!(HashVerifiers::built_in().verify(&hash, PASSWORD));
+}
+
+#[tokio::test]
+async fn registrations_stop_at_the_tenant_s_user_quota() {
+    let f = registration(|realm| realm).await;
+    f.user(false).await;
+    let f = Fixture {
+        quotas: Quotas {
+            users: Some(1),
+            ..Quotas::default()
+        },
+        ..f
+    };
+    let shown = f.run(f.session(&[]), None, None).await;
+    let refused = f
+        .run(
+            shown.session,
+            Some(john("john", FREE_EMAIL, PASSWORD, PASSWORD)),
+            None,
+        )
+        .await;
+    assert_eq!(
+        problems(&refused),
+        [pair(
+            attribute::USERNAME,
+            Message::RegistrationNotAllowed.key()
+        )]
+    );
 }
 
 #[tokio::test]

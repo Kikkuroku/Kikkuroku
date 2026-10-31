@@ -107,7 +107,10 @@ async fn run_command(
     match command {
         Command::Serve => Box::pin(serve(config, extensions)).await,
         Command::Import(args) => {
-            Box::pin(import(config, args, &extensions.import_providers())).await
+            let providers = extensions
+                .import_providers()
+                .with_default_limits(config.limits);
+            Box::pin(import(config, args, &providers)).await
         }
         Command::Export(args) => export(config, args).await,
         Command::Schema => print(&document_schema()).await,

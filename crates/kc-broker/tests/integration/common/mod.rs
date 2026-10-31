@@ -15,8 +15,8 @@ use kc_federation::Federations;
 use kc_model::{
     AuthenticationSession, AuthenticationSessionId, AuthorizationRequest, Client, ClientId,
     IdentityProvider, IdentityProviderId, IdentityProviderMapper, IdentityProviderMapperId,
-    IdpMapping, OidcProviderConfig, ProviderClientAuthentication, Realm, RealmId, Secret, Tenant,
-    TenantId, User,
+    IdpMapping, OidcProviderConfig, ProviderClientAuthentication, Quotas, Realm, RealmId, Secret,
+    Tenant, TenantId, User,
 };
 use kc_oidc::authorize::AuthorizationResponse;
 use kc_oidc::{Issuer, Params};
@@ -51,6 +51,7 @@ pub(crate) struct Fixture {
     pub(crate) provider: IdentityProvider,
     pub(crate) broker: Broker,
     pub(crate) federations: Federations,
+    pub(crate) quotas: Quotas,
 }
 
 impl Fixture {
@@ -133,6 +134,7 @@ impl Fixture {
             provider,
             broker,
             federations: Federations::default(),
+            quotas: Quotas::default(),
         }
     }
 
@@ -284,6 +286,7 @@ impl Fixture {
             validators: &ValidatorRegistry::new(),
             federation: &self.federations,
             verifiers: &HashVerifiers::built_in(),
+            quotas: self.quotas,
         };
         let flow = first_broker_login_flow(self.realm.context());
         let session = with_first_login(session, first).unwrap();

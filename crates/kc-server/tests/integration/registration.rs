@@ -9,7 +9,8 @@ use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::generate_secret;
 use kc_model::{
-    ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, RealmId, Tenant, TenantId,
+    ClientInitialAccess, ClientInitialAccessId, InitialAccessToken, Limit, RealmId, Tenant,
+    TenantId, TenantLimits,
 };
 use kc_server::config::{CacheConfig, StorageConfig};
 use kc_server::{AppState, ServerConfig, app, open_store};
@@ -46,6 +47,11 @@ const INSUFFICIENT_SCOPE: &str = "insufficient_scope";
 
 /// A server whose realm has an initial access token for one registration.
 async fn server() -> (Router, String) {
+    configured(ServerConfig::default()).await
+}
+
+/// [`server`] with `config`.
+async fn configured(config: ServerConfig) -> (Router, String) {
     let store = open_store(&StorageConfig::Memory, Some(CacheConfig::default()))
         .await
         .unwrap();
@@ -80,10 +86,7 @@ async fn server() -> (Router, String) {
     let tx = store.begin(tenant.context()).await.unwrap();
     tx.client_initial_access().create(access).await.unwrap();
     tx.commit().await.unwrap();
-    (
-        app(AppState::new(store, ServerConfig::default())),
-        token.to_string(),
-    )
+    (app(AppState::new(store, config)), token.to_string())
 }
 
 struct Answer {
@@ -190,6 +193,31 @@ async fn clients_register_and_manage_themselves() {
     assert_eq!(deleted.status, StatusCode::NO_CONTENT);
     let gone = send(&app, request(Method::GET, &path, Some(&token), None)).await;
     assert_eq!(gone.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn registrations_stop_at_the_tenant_s_client_quota() {
+    let (app, initial) = configured(ServerConfig {
+        limits: TenantLimits {
+            clients: Some(Limit::At(0)),
+            ..TenantLimits::default()
+        },
+        ..ServerConfig::default()
+    })
+    .await;
+    let metadata = json!({"redirect_uris": [REDIRECT_URI]});
+    let refused = send(
+        &app,
+        request(
+            Method::POST,
+            &[REALM, REGISTRATIONS].concat(),
+            Some(&initial),
+            Some(metadata.to_string()),
+        ),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body[ERROR], INSUFFICIENT_SCOPE);
 }
 
 #[tokio::test]

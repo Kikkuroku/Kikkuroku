@@ -57,9 +57,14 @@ async fn try_asks_for_otp(
 }
 
 async fn matches(f: &Fixture, user: &User, condition: FlowStep) -> bool {
-    try_asks_for_otp(f, user, f.session(&[]), otp_when(Vec::new(), condition))
-        .await
-        .unwrap()
+    Box::pin(try_asks_for_otp(
+        f,
+        user,
+        f.session(&[]),
+        otp_when(Vec::new(), condition),
+    ))
+    .await
+    .unwrap()
 }
 
 /// A realm with `jane`, who has a password and an OTP credential.

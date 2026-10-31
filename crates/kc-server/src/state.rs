@@ -11,7 +11,7 @@ use kc_email::{
     EmailRenderer, EmailTemplates, SenderSource, SmtpSenders, TrustAnchors, UnavailableTemplates,
 };
 use kc_login::LoginService;
-use kc_model::{ProviderId, Realm, Tenant, TenantAddress};
+use kc_model::{ProviderId, Quotas, Realm, Tenant, TenantAddress, TenantLimits};
 use kc_oidc::client_auth::{JwksResolver, NoRemoteJwks};
 use kc_oidc::grant::ciba::{
     AuthenticationChannel, ClientNotifier, NoAuthenticationChannel, NoClientNotifier,
@@ -345,6 +345,15 @@ impl AppState {
 
     pub fn config(&self) -> &ServerConfig {
         &self.config
+    }
+
+    /// What `tenant` may use: its own limits, else the configured defaults.
+    pub fn limits(&self, tenant: &Tenant) -> TenantLimits {
+        tenant.limits.over(self.config.limits)
+    }
+
+    pub fn quotas(&self, tenant: &Tenant) -> Quotas {
+        self.limits(tenant).quotas()
     }
 
     pub fn oidc(&self) -> &OidcServices {
