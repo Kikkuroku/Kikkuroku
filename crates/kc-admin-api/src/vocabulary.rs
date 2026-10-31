@@ -70,6 +70,8 @@ pub mod segment {
     pub const USER_FEDERATION: &str = "user-federation";
     /// Below a federation provider: checks that the provider can be reached.
     pub const CHECKS: &str = "checks";
+    /// Below a federation provider: imports and refreshes of its users.
+    pub const SYNCS: &str = "syncs";
 }
 
 /// JSON members of user federation providers and their mappers named in field errors.

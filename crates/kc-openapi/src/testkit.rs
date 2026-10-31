@@ -48,7 +48,8 @@ impl Contract {
     ///
     /// # Panics
     ///
-    /// When the status is undocumented, or the body is undocumented or off its schema.
+    /// When the status is undocumented (`4XX` documents client errors, `5XX` server errors
+    /// other than 500), or the body is undocumented or off its schema.
     pub fn check(
         &self,
         method: &Method,
@@ -67,6 +68,10 @@ impl Contract {
                 status
                     .is_client_error()
                     .then(|| &responses[openapi::CLIENT_ERRORS])
+            })
+            .or_else(|| {
+                (status.is_server_error() && status != StatusCode::INTERNAL_SERVER_ERROR)
+                    .then(|| &responses[openapi::SERVER_ERRORS])
             })
             .filter(|response| !response.is_null())
             .unwrap_or_else(|| {

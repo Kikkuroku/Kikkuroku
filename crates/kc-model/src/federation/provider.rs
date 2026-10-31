@@ -1,10 +1,12 @@
 use std::fmt;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use super::ldap::{LdapConnection, LdapDn, is_attribute_type};
 use crate::error::ValidationError;
 use crate::identity_provider::AdminRoleMapping;
+use crate::serde_util;
 
 /// A user federation provider reading users from an LDAP directory. Its users are imported
 /// into the realm and refreshed from the directory (decision 14).
@@ -26,6 +28,19 @@ pub struct LdapFederation {
     /// Whether mappers may grant the realm's admin roles.
     #[serde(default)]
     pub admin_roles: AdminRoleMapping,
+    #[serde(default)]
+    pub sync: FederationSync,
+}
+
+/// How often the realm reads a provider's users ahead of their logins.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct FederationSync {
+    /// Every user, deleting the copies of those the provider no longer has.
+    #[serde(default, with = "serde_util::option_secs")]
+    pub full_every: Option<Duration>,
+    /// The users the provider changed within the period.
+    #[serde(default, with = "serde_util::option_secs")]
+    pub changed_every: Option<Duration>,
 }
 
 impl LdapFederation {
@@ -41,6 +56,7 @@ impl LdapFederation {
             vendor: LdapVendor::default(),
             trust_email: false,
             admin_roles: AdminRoleMapping::default(),
+            sync: FederationSync::default(),
         }
     }
 

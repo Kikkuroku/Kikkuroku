@@ -8,7 +8,8 @@ use kc_federation::{
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret, Username,
+    Component, ComponentId, LdapConnection, LdapFederation, LdapScope, LdapVendor, Secret,
+    Timestamp, Username,
 };
 use moka::sync::Cache;
 
@@ -172,6 +173,35 @@ impl UserFederation for LdapUserFederation {
         let (_, directory) = self.provider(provider.component)?;
         directory.check().await.map_err(failed)
     }
+
+    async fn users(
+        &self,
+        provider: FederationProvider<'_>,
+        changed_since: Option<Timestamp>,
+    ) -> FederationResult<Vec<FederatedUser>> {
+        let (federation, directory) = self.provider(provider.component)?;
+        let mappers = self.mappers.configured(provider.mappers)?;
+        let changed = changed_since.map(|since| changed_after(federation, since));
+        Ok(
+            user_entries(directory.as_ref(), federation, &mappers, changed)
+                .await?
+                .iter()
+                .filter_map(|entry| federated_user(federation, &mappers, entry))
+                .collect(),
+        )
+    }
+}
+
+/// The condition of entries the directory changed at or after `since`.
+fn changed_after(federation: &LdapFederation, since: Timestamp) -> Filter {
+    let (attribute, format) = match federation.vendor {
+        LdapVendor::ActiveDirectory => (user::WHEN_CHANGED, user::ACTIVE_DIRECTORY_TIME),
+        LdapVendor::Other => (user::MODIFY_TIMESTAMP, user::GENERALIZED_TIME),
+    };
+    Filter::AtLeast {
+        attribute: attribute.to_owned(),
+        value: since.format(format).to_string(),
+    }
 }
 
 /// The one user entry matching `condition`, with the attributes `mappers` read; refused when
@@ -182,6 +212,25 @@ async fn only_entry(
     mappers: &[Box<dyn EntryMapper>],
     condition: Filter,
 ) -> FederationResult<Option<Entry>> {
+    let found = user_entries(directory, federation, mappers, Some(condition)).await?;
+    match <[Entry; 1]>::try_from(found) {
+        Ok([entry]) => Ok(Some(entry)),
+        Err(found) if found.is_empty() => Ok(None),
+        Err(_) => Err(FederationError::new(
+            FederationErrorKind::Refused,
+            "several user entries match",
+        )),
+    }
+}
+
+/// The user entries matching `condition`, all without one, with the attributes `mappers`
+/// read.
+async fn user_entries(
+    directory: &dyn Directory,
+    federation: &LdapFederation,
+    mappers: &[Box<dyn EntryMapper>],
+    condition: Option<Filter>,
+) -> FederationResult<Vec<Entry>> {
     let users = &federation.users;
     let filter = Filter::And(
         users
@@ -194,7 +243,7 @@ async fn only_entry(
                     .iter()
                     .map(|filter| Filter::Raw(filter.clone())),
             )
-            .chain([condition])
+            .chain(condition)
             .collect(),
     );
     let read: Vec<String> = mappers
@@ -212,7 +261,7 @@ async fn only_entry(
         LdapScope::OneLevel => Scope::OneLevel,
         LdapScope::Subtree => Scope::Subtree,
     };
-    let found = directory
+    directory
         .search(&Search {
             base: &users.dn,
             scope,
@@ -220,15 +269,7 @@ async fn only_entry(
             attributes: &attributes,
         })
         .await
-        .map_err(failed)?;
-    match <[Entry; 1]>::try_from(found) {
-        Ok([entry]) => Ok(Some(entry)),
-        Err(found) if found.is_empty() => Ok(None),
-        Err(_) => Err(FederationError::new(
-            FederationErrorKind::Refused,
-            "several user entries match",
-        )),
-    }
+        .map_err(failed)
 }
 
 /// The condition the entry of the user `external_id` matches: Active Directory's binary

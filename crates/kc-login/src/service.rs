@@ -447,6 +447,11 @@ impl LoginService {
         &self.validators
     }
 
+    /// The kinds of user federation provider logins find users at.
+    pub fn federations(&self) -> &Federations {
+        &self.federations
+    }
+
     /// Finds and checks users in the realms' user federation providers through `federations`.
     #[must_use]
     pub fn with_federations(self, federations: Federations) -> Self {

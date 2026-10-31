@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use async_trait::async_trait;
 use kc_model::vocabulary::attribute;
 use kc_model::{
-    AdminRoleMapping, Component, FederationEditMode, LdapAttribute, LdapBind, LdapConnection,
-    LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers,
+    AdminRoleMapping, Component, FederationEditMode, FederationSync, LdapAttribute, LdapBind,
+    LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers, Timestamp,
 };
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
@@ -24,6 +24,10 @@ const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
     edit_mode: FederationEditMode::ReadOnly,
     trust_email: false,
     admin_roles: AdminRoleMapping::Refused,
+    sync: FederationSync {
+        full_every: None,
+        changed_every: None,
+    },
 };
 
 /// A kind of federation provider whose providers all have the same users and passwords; LDAP
@@ -143,6 +147,19 @@ impl UserFederation for FakeFederation {
 
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {
         self.reachable(provider).map(|_| ())
+    }
+
+    /// Every user, whatever `changed_since` says.
+    async fn users(
+        &self,
+        provider: FederationProvider<'_>,
+        _changed_since: Option<Timestamp>,
+    ) -> FederationResult<Vec<FederatedUser>> {
+        Ok(self
+            .reachable(provider)?
+            .iter()
+            .map(|(user, _)| user.clone())
+            .collect())
     }
 }
 

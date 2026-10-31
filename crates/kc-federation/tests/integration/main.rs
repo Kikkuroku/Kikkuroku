@@ -3,14 +3,17 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use kc_federation::testkit::{FakeFederation, settings};
-use kc_federation::{FederatedUser, FederationErrorKind, Federations, GroupRef, Lookup, RoleRef};
+use kc_federation::{
+    FederatedUser, FederationErrorKind, Federations, GroupRef, Lookup, RoleRef, SyncMode,
+    SyncOutcome,
+};
 use kc_model::vocabulary::{attribute, component, management};
 use kc_model::{
     AdminRoleMapping, Client, ClientId, Component, ComponentId, Email, FederationEditMode,
     FederationLink, Group, GroupId, LdapFederation, Realm, RealmContext, RealmId, Role, RoleId,
     Tenant, TenantId, User, UserId, UserOrigin, Username,
 };
-use kc_storage::{Store, TenantTransaction};
+use kc_storage::{Page, Store, TenantTransaction, UserQuery};
 use kc_storage_memory::MemoryStore;
 
 const PASSWORD: &str = "directory password";
@@ -749,4 +752,108 @@ async fn providers_grant_admin_roles_only_when_allowed() {
             .unwrap(),
         BTreeSet::from([operators, staff])
     );
+}
+
+#[tokio::test]
+async fn full_syncs_import_refresh_and_remove_users() {
+    let fixture = Fixture::new().await;
+    let provider = fixture.provider("directory", |settings| settings).await;
+    let directory = FakeFederation::default()
+        .with_user(person("1", "jane"), PASSWORD)
+        .with_user(person("2", "john"), PASSWORD);
+    let tx = fixture.tx().await;
+    tx.users()
+        .create(User::new(
+            UserId::generate(),
+            fixture.realm.context(),
+            username("bob"),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let sync = |directory: FakeFederation, mode: SyncMode| {
+        let fixture = &fixture;
+        async move {
+            federations(directory)
+                .sync(
+                    &fixture.store,
+                    &fixture.realm,
+                    provider.id,
+                    mode,
+                    Utc::now(),
+                )
+                .await
+        }
+    };
+
+    let first = sync(directory.clone(), SyncMode::Full).await.unwrap();
+    assert_eq!(
+        first,
+        SyncOutcome {
+            added: 2,
+            ..SyncOutcome::default()
+        }
+    );
+    let again = sync(directory.clone(), SyncMode::Full).await.unwrap();
+    assert_eq!(again.refreshed, 2);
+
+    let without_john = FakeFederation::default()
+        .with_user(person("1", "jane"), PASSWORD)
+        .with_user(person("3", "bob"), PASSWORD);
+    let changed = sync(
+        without_john.clone(),
+        SyncMode::Changed { since: Utc::now() },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        changed,
+        SyncOutcome {
+            refreshed: 1,
+            failed: 1,
+            ..SyncOutcome::default()
+        },
+        "a changed sync removes nobody, and a clash with a local user is a failure"
+    );
+    let full = sync(without_john, SyncMode::Full).await.unwrap();
+    assert_eq!(full.removed, 1);
+
+    let tx = fixture.tx().await;
+    let names: Vec<String> = tx
+        .users()
+        .search(fixture.realm.context(), &UserQuery::default(), Page::ALL)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|user| user.username.to_string())
+        .collect();
+    assert_eq!(names, ["bob", "jane"], "the local bob stays");
+}
+
+#[tokio::test]
+async fn disabled_and_unknown_providers_are_not_synced() {
+    let fixture = Fixture::new().await;
+    let disabled = fixture
+        .provider("directory", |settings| LdapFederation {
+            enabled: false,
+            ..settings
+        })
+        .await;
+    let federations = federations(FakeFederation::default());
+    for provider in [disabled.id, ComponentId::generate()] {
+        let refused = federations
+            .sync(
+                &fixture.store,
+                &fixture.realm,
+                provider,
+                SyncMode::Full,
+                Utc::now(),
+            )
+            .await;
+        assert_eq!(
+            refused.err().map(|err| err.kind()),
+            Some(FederationErrorKind::Misconfigured)
+        );
+    }
 }

@@ -70,6 +70,7 @@ storage derives from the config.
 | (none) | `admin_roles: AdminRoleMapping::{Refused, Allowed}` (default refused): whether mappers may grant admin roles (see Mappers) |
 | `importEnabled` (no-import mode) | not ported: users are always imported (decision 14) |
 | `cachePolicy`, `evictionDay`, ... | not ported: imported users are refreshed from the directory instead |
+| `fullSyncPeriod`, `changedSyncPeriod` (seconds, `-1` off), `lastSync` | `sync: FederationSync { full_every, changed_every }` (seconds, absent off); no `lastSync` (see Sync) |
 
 ## Imported users
 
@@ -236,6 +237,7 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 | `GET/PUT/DELETE /components/{id}` | `GET/PUT/DELETE /user-federation/{federationProvider}`, versioned (`ETag`/`If-Match`); deleting removes the mappers and the users imported from the provider |
 | `GET /components?parent={id}&type=…LDAPStorageMapper`, `POST /components` | `GET/POST /user-federation/{federationProvider}/mappers`: `LdapMapperRepresentation` with a typed `mapper` (`attribute`, `full_name`, `hardcoded_attribute`, `hardcoded_role`, `hardcoded_group`, `membership`, `account_control`, `custom` for extensions' kinds) |
 | `GET/PUT/DELETE /components/{id}` (mappers) | `GET/PUT/DELETE /user-federation/{federationProvider}/mappers/{federationMapper}` |
+| `POST /user-storage/{id}/sync?action=triggerFullSync\|triggerChangedUsersSync` | `POST /user-federation/{federationProvider}/syncs` with `{"mode": "full"}` or `{"mode": "changed", "since"?}` (by default the last day); answers `{"added", "refreshed", "removed", "failed"}`, 502 when the directory cannot be reached, 400 for a disabled provider |
 | `POST /testLDAPConnection` (`testConnection`, `testAuthentication`) with unsaved settings | `POST /user-federation/{federationProvider}/checks` on the saved provider: connects and binds as the realm; `{"outcome": "reachable" \| "unavailable" \| "misconfigured" \| "refused", "message"?}` |
 
 - **Permissions:** `view-realm` reads, `manage-realm` writes and checks, as in Keycloak. Writes to
@@ -251,5 +253,29 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   compile and zero timeouts are refused with the body.
 - **Events:** admin events record providers and mappers as `COMPONENT` resources under
   `user-federation/{id}` and `user-federation/{id}/mappers/{id}`.
-- **Not yet:** checks of unsaved settings and of a user's credentials, sync triggers, and
-  removing or unlinking imported users.
+- **Not yet:** checks of unsaved settings and of a user's credentials, and removing or
+  unlinking imported users.
+
+## Sync
+
+`Federations::sync` reads a provider's users ahead of their logins, through
+`UserFederation::users`: every user (`SyncMode::Full`), or those changed since a time
+(`SyncMode::Changed`; LDAP: `modifyTimestamp>=…`, `whenChanged` for Active Directory). Each user
+is imported or refreshed as at login (profile, grants), a hundred per transaction; users clashing
+with another user of the realm count as failed and the sync goes on. A full sync then deletes
+the copies of the provider's users it no longer has, users created locally untouched. Disabled
+providers are not synced.
+
+- **Schedule:** the server's `FederationSyncJob` looks every `jobs.federation_sync_interval_secs`
+  (60) for providers with a `sync` period. A due sync is claimed by a single-use entry
+  (`federation-sync:<provider>:<full|changed>`) expiring after the period: the instance that
+  stores it runs the sync, the others pass, and the sync is due again once the entry expired.
+  Keycloak's timer tasks and cluster-wide locks do the same, and record `lastSync` in the
+  provider's config; here nothing is recorded. A changed-users sync reads the changes of the
+  last two periods, so a late or missed round loses none.
+- **Cancelling:** stopping the server stops a sync between its transactions; the transaction in
+  progress rolls back, and the next sync redoes its users.
+- **Group memberships:** Active Directory changes the group, not the user, when a user joins or
+  leaves it, so changed-users syncs do not see membership changes; full syncs and logins do.
+- **Directory size:** the users of one sync are read into memory at once (paged by the
+  directory when `page_size` is set).

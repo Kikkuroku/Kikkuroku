@@ -12,7 +12,7 @@ use kc_model::{
     NamePattern, NameRule, RealmContext, RealmId, RoleId, Selection, TenantContext, TenantId,
 };
 
-use crate::common::{PEOPLE, PERSON_CLASS, Server, add_group, email, person, server};
+use crate::common::{PEOPLE, PERSON_CLASS, Server, USERS, add_group, email, person, server};
 
 const CLOSED: &str = "ldap://127.0.0.1:1";
 /// The provider id of the extension's mapper.
@@ -449,5 +449,39 @@ async fn one_provider_translates_directory_groups_into_roles_groups_and_attribut
         find(3).await,
         None,
         "members of no known group are not users"
+    );
+}
+
+#[tokio::test]
+async fn users_are_listed_whole_or_changed_since() {
+    let server = server().await;
+    let federation = LdapUserFederation::default();
+    let directory = component(ComponentId::generate(), settings(&server));
+    let mappers = mappers(&directory, Vec::new());
+    let provider = FederationProvider {
+        component: &directory,
+        mappers: &mappers,
+    };
+    let listed = |since: Option<chrono::DateTime<chrono::Utc>>| {
+        let federation = &federation;
+        async move {
+            let mut names: Vec<String> = federation
+                .users(provider, since)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|user| user.username.to_string())
+                .collect();
+            names.sort();
+            names
+        }
+    };
+    let everyone: Vec<String> = (0..USERS).map(|index| person(index).0).collect();
+    assert_eq!(listed(None).await, everyone);
+    let day = chrono::TimeDelta::days(1);
+    assert_eq!(listed(Some(chrono::Utc::now() - day)).await, everyone);
+    assert_eq!(
+        listed(Some(chrono::Utc::now() + day)).await,
+        Vec::<String>::new()
     );
 }
