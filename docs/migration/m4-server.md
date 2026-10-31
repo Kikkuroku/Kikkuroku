@@ -44,8 +44,9 @@ deciding whether other hosts are served; here every tenant chooses, and since a 
 exactly one issuer, tokens work at every host of the tenant. TLS certificates and DNS for the
 domains are the operator's, outside the server.
 - Storage: `storage.kind = "memory" | "postgres"`; the cache (`[cache]`) wraps either.
-  `cache.invalidation = "postgres"` keeps the caches of several instances in step
-  ([m2-cache.md](m2-cache.md#several-instances)). `[storage.encryption]` names the key
+  With the PostgreSQL storage the caches of several instances stay in step through
+  `LISTEN/NOTIFY` unless `cache.invalidation = "local"` says otherwise
+  ([m2-cache.md](m2-cache.md#several-instances), [m21-ha.md](m21-ha.md)). `[storage.encryption]` names the key
   encryption keys sealing secrets in PostgreSQL
   ([m3-crypto.md](m3-crypto.md#secrets-at-rest-m22)).
 - Errors use the OAuth shape `{"error", "error_description"}`.

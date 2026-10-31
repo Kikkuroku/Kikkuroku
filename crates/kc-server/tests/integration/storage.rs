@@ -20,7 +20,7 @@ async fn local_invalidation_runs_nothing_in_the_background() {
 #[tokio::test]
 async fn postgres_invalidation_needs_the_postgres_storage() {
     let cache = CacheConfig {
-        invalidation: CacheInvalidation::Postgres,
+        invalidation: Some(CacheInvalidation::Postgres),
         ..CacheConfig::default()
     };
     assert!(

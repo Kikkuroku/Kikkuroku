@@ -49,7 +49,8 @@ pub async fn open_storage(
     storage: &StorageConfig,
     cache: Option<CacheConfig>,
 ) -> StorageResult<Storage> {
-    let invalidation = cache.map(|cache| cache.invalidation);
+    let invalidation =
+        cache.map(|cache| cache.invalidation.unwrap_or_else(|| storage.invalidation()));
     match storage {
         StorageConfig::Memory => match invalidation {
             Some(CacheInvalidation::Postgres) => {
@@ -74,6 +75,11 @@ pub async fn open_storage(
                 .is_some()
                 .then(|| Arc::new(store.clone()) as Arc<dyn Rekeying>);
             store.migrate().await?;
+            if invalidation == Some(CacheInvalidation::Local) {
+                tracing::info!(
+                    "cache invalidations stay within this instance: run no other instance on this database"
+                );
+            }
             let bus = (invalidation == Some(CacheInvalidation::Postgres)).then(|| {
                 Arc::new(PgInvalidationBus::new(store.pool().clone())) as Arc<dyn InvalidationBus>
             });

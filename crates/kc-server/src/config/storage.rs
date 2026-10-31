@@ -87,7 +87,9 @@ pub struct CacheConfig {
     pub max_entries: u64,
     /// Upper bound for staleness when an invalidation from another instance is lost.
     pub ttl_secs: u64,
-    pub invalidation: CacheInvalidation,
+    /// Unset: the storage's own (see [`StorageConfig::invalidation`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalidation: Option<CacheInvalidation>,
 }
 
 impl Default for CacheConfig {
@@ -95,20 +97,31 @@ impl Default for CacheConfig {
         Self {
             max_entries: defaults::CACHE_MAX_ENTRIES,
             ttl_secs: defaults::CACHE_TTL_SECS,
-            invalidation: CacheInvalidation::default(),
+            invalidation: None,
         }
     }
 }
 
 /// How the instances sharing a storage tell each other about committed configuration changes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CacheInvalidation {
     /// Within this process only: a single instance.
-    #[default]
     Local,
     /// PostgreSQL `LISTEN/NOTIFY` on the storage database; needs the `postgres` storage.
     Postgres,
+}
+
+impl StorageConfig {
+    /// How caches over this storage are invalidated unless configured otherwise: through
+    /// PostgreSQL, which several instances share, and within the process for the memory
+    /// storage, which serves only its own.
+    pub const fn invalidation(&self) -> CacheInvalidation {
+        match self {
+            Self::Memory => CacheInvalidation::Local,
+            Self::Postgres { .. } => CacheInvalidation::Postgres,
+        }
+    }
 }
 
 impl From<CacheConfig> for kc_cache::CacheConfig {
@@ -123,6 +136,19 @@ impl From<CacheConfig> for kc_cache::CacheConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn caches_follow_the_instances_their_storage_is_shared_by() {
+        assert_eq!(
+            StorageConfig::Memory.invalidation(),
+            CacheInvalidation::Local
+        );
+        let postgres = StorageConfig::Postgres {
+            url: kc_model::Secret::new("postgres://db"),
+            encryption: None,
+        };
+        assert_eq!(postgres.invalidation(), CacheInvalidation::Postgres);
+    }
 
     #[test]
     fn key_ids_are_printable_and_short() {

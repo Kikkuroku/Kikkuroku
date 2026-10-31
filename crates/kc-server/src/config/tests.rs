@@ -186,7 +186,7 @@ max_entries = 10
             config.cache,
             Some(CacheConfig {
                 max_entries: 10,
-                invalidation: CacheInvalidation::Postgres,
+                invalidation: Some(CacheInvalidation::Postgres),
                 ..CacheConfig::default()
             })
         );
@@ -194,7 +194,8 @@ max_entries = 10
             ServerConfig::default()
                 .cache
                 .map(|cache| cache.invalidation),
-            Some(CacheInvalidation::Local)
+            Some(None),
+            "the storage's own"
         );
         Ok(())
     });

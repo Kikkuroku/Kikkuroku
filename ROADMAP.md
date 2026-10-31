@@ -816,7 +816,10 @@ Needs: M10; ideally M7–M13 in place.
 
 - [x] Cross-instance cache invalidation (closes the M2 open item, decision 15): `InvalidationBus`
       trait, PostgreSQL `LISTEN/NOTIFY` publishing epochs after commit, full flush on reconnect
-- [ ] Key ring and JWKS caches invalidated through the same bus
+- [x] Key ring and JWKS caches invalidated through the same bus *(key rings and LDAP
+      connections are rebuilt from what they read through the cache; fetched JWKS of clients
+      and providers are external documents with their own TTL; the PostgreSQL storage now
+      follows the bus by default)*
 - [ ] Single-runner jobs (purge, outbox, LDAP sync, key rotation): `JobLock` trait, advisory-lock
       leases on PostgreSQL
 - [ ] Load tests (k6 or `goose`): browser login, refresh, client credentials, introspection,

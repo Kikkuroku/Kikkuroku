@@ -44,9 +44,11 @@ Instances that share one storage tell each other which scopes a commit outdated:
   lost: after each PostgreSQL reconnect (100 ms doubling up to 30 s), for unreadable payloads
   (e.g. during a rolling upgrade with a new format) and for `LocalBus` subscribers that fell
   behind. Entries cached while the listener was down are therefore dropped once it is back.
-- Server: `[cache] invalidation = "local" | "postgres"` (`KC_CACHE__INVALIDATION`); `postgres`
-  needs the PostgreSQL storage and runs the subscription as a background task until shutdown.
-  A single instance needs no subscription.
+- Server: `[cache] invalidation = "local" | "postgres"` (`KC_CACHE__INVALIDATION`), by
+  default the storage's own: `postgres` with the PostgreSQL storage, which several instances
+  share, `local` with the memory storage, which serves one process. `postgres` needs the
+  PostgreSQL storage and runs the subscription as a background task until shutdown; `local`
+  with PostgreSQL is for a single instance and says so at startup.
 
 ### Publishing after commit, not inside the transaction
 
@@ -68,5 +70,12 @@ stays on with `postgres` invalidation. Delivery is asynchronous in both designs:
 instance may answer from its cache for the few milliseconds until the notification arrives.
 
 Not covered: a listener connection that dies silently (no TCP reset) is only noticed by TCP
-keepalive; the TTL bounds staleness there too. Key rings and fetched JWKS are cached outside
-`kc-cache` and do not follow the bus yet.
+keepalive; the TTL bounds staleness there too.
+
+Caches outside `kc-cache` that hold what the storage holds follow the bus through it: a key
+ring (`CachedKeys`) or an LDAP connection is rebuilt when the key list, or the provider's
+settings, read through the cache differ from what it was built from. A key rotated on one
+instance therefore signs and verifies on every other once the invalidation arrived (tested
+with two instances, and without the bus, where the other keeps its keys). JWK Sets fetched
+from clients and providers are their documents, not ours: they expire after their TTL and are
+fetched again when a token names an unknown key.
