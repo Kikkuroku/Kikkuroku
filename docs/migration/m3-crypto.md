@@ -23,7 +23,7 @@ Decisions:
 - New realms get RS256 and HS512 keys (`kc_core::default_keys`); generation is impure and
   happens at the edge, the realm blueprint stays pure.
 
-Not done yet: JWE, key encryption keys in a cloud KMS. Encryption keys arrived with
+Not done yet: key encryption keys in a cloud KMS. Encryption keys arrived with
 M19, key material and the other secrets are sealed at rest since M22, see below.
 X.509 certificates arrived with M17 and realm key certificates with M19, see below.
 
@@ -81,7 +81,7 @@ their values. New realms get an RSA-OAEP key besides RS256 and HS512 (Keycloak:
 | Keycloak | keycloak-rs |
 |----------|-------------|
 | `rsa-enc-generated` key provider, `KeyUse.ENC`, algorithm `RSA-OAEP` (or `RSA-OAEP-256`) | `EncryptionAlgorithm::RsaOaep`: an RSA key of 2048 bits; the OAEP digest is the encrypting party's to name |
-| encryption keys in the JWKS with `use: enc` | not in the JWKS: nothing the realm takes over OpenID Connect is encrypted (no JWE) |
+| encryption keys in the JWKS with `use: enc` | in the JWKS with `use: enc` since request objects may be encrypted for the realm (JWE, see below) |
 | `KeysMetadataRepresentation` lists them with `use` | `GET /keys` lists them with algorithm `RSA-OAEP`, their public key with `use: enc` |
 
 Decisions:
@@ -98,6 +98,26 @@ Decisions:
   included, without an active key (`kc_core::active_keys_lost`, formerly `signers_lost`).
 - **No backfill.** Realms created before have no encryption key; `POST /keys` with
   `"algorithm": "RSA-OAEP"` adds one.
+
+## JWE (M22)
+
+`kc_crypto::jwe` writes and reads JSON Web Encryption in compact serialization (RFC 7516):
+
+| Keycloak | keycloak-rs |
+|----------|-------------|
+| `alg`: `RSA-OAEP`, `RSA-OAEP-256`, `RSA1_5`, `ECDH-ES` (also with `A128KW`, `A192KW`, `A256KW`), `A128KW`, `dir` | `RSA-OAEP`, `RSA-OAEP-256` (`KeyManagementAlgorithm`) |
+| `enc`: `A128CBC-HS256`, `A192CBC-HS384`, `A256CBC-HS512`, `A128GCM`, `A192GCM`, `A256GCM` | `A128CBC-HS256`, `A256CBC-HS512`, `A128GCM`, `A256GCM` (`ContentEncryptionAlgorithm`) |
+| `zip: DEF` | refused |
+
+- **Reading:** five parts, no `crit` and no `zip`; the content encryption key is decrypted with
+  the realm key the header's `kid` names, or with each in turn, and has to have the length of
+  `enc`; CBC-HMAC checks its tag in constant time before decrypting.
+- **Writing:** a fresh key and IV per JWE; RSA keys content is encrypted for have at least 2048
+  bits (`EncryptionKey::from_jwk`).
+- **Tested** against RFC 7518 appendix B.1 (CBC-HMAC) and RFC 7516 appendix A.1 (RSA-OAEP with
+  A256GCM, made by another implementation), and by round trips of every combination.
+- **Used for** request objects encrypted for the realm (m17-registration-policies.md). The JWKS
+  lists the realm's encryption keys with `use: enc`.
 
 ## Password rehashing
 

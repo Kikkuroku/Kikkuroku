@@ -237,6 +237,9 @@ pub mod request_object {
     pub const NOT_YET_VALID: &str = "the request object is not valid yet";
     pub const LIFETIME: &str = "the request object is valid for more than an hour";
     pub const NESTED: &str = "a request object must not hold request or request_uri";
+    pub const ENCRYPTION: &str =
+        "the request object is encrypted with algorithms the client may not use";
+    pub const UNDECRYPTABLE: &str = "the request object does not decrypt with the realm's keys";
 }
 
 /// DPoP (RFC 9449).

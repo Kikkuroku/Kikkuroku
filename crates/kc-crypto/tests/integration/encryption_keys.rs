@@ -44,11 +44,15 @@ fn encryption_keys_decrypt_and_never_sign() {
     let preferred = ring.encrypted_for().unwrap();
     assert_eq!(preferred.kid(), encryption.kid);
     assert_eq!(ring.decryption().len(), 1);
-    assert!(
-        ring.jwks()
-            .keys
-            .iter()
-            .all(|jwk| jwk.kid.as_deref() != Some(encryption.kid.as_str()))
+    let published = ring.jwks();
+    let listed = published
+        .find(&encryption.kid)
+        .expect("the JWKS lists the key content is encrypted for");
+    assert_eq!(listed.usage.as_deref(), Some("enc"));
+    assert_eq!(
+        published.signing_key(Some(&encryption.kid)),
+        None,
+        "it is no signing key"
     );
     let jwk = preferred.public_jwk().unwrap();
     assert_eq!(jwk.usage.as_deref(), Some("enc"));

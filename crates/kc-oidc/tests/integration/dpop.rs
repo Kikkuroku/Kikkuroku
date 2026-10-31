@@ -277,6 +277,7 @@ impl Fixture {
         let objects = RequestObjectContext {
             issuer: ISSUER,
             jwks: &NoRemoteJwks,
+            decryption: &[],
             now,
         };
         let pushed = push(tx.as_ref(), &self.realm, client, &pushed, dpop, &objects).await?;

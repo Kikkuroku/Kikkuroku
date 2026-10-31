@@ -658,6 +658,7 @@ impl LoginService {
         let objects = RequestObjectContext {
             issuer: browser.issuer.url,
             jwks: self.client_keys.0.as_ref(),
+            decryption: browser.issuer.keys.decryption(),
             now: browser.issuer.now,
         };
         resolve(browser.tx, browser.realm, client, params, &objects).await

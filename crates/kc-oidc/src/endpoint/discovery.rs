@@ -1,6 +1,9 @@
 use kc_crypto::KeyRing;
 use kc_model::vocabulary::scope::OPENID;
-use kc_model::{AcrValue, ClientScope, GrantType, KeyAlgorithm};
+use kc_model::{
+    AcrValue, ClientScope, ContentEncryptionAlgorithm, GrantType, KeyAlgorithm,
+    KeyManagementAlgorithm,
+};
 use serde::Serialize;
 
 use crate::vocabulary::{metadata, pkce, prompt, response_mode};
@@ -79,6 +82,12 @@ pub struct ProviderMetadata {
     /// Only the `request_uri` of pushed requests.
     pub request_uri_parameter_supported: bool,
     pub request_object_signing_alg_values_supported: Vec<KeyAlgorithm>,
+    /// What request objects may be encrypted for the realm with; none without an encryption
+    /// key.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub request_object_encryption_alg_values_supported: Vec<KeyManagementAlgorithm>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub request_object_encryption_enc_values_supported: Vec<ContentEncryptionAlgorithm>,
     /// What JWT-secured authorization responses (JARM) may be signed with: the realm's keys.
     pub authorization_signing_alg_values_supported: Vec<KeyAlgorithm>,
     pub introspection_endpoint_auth_methods_supported: Vec<&'static str>,
@@ -110,6 +119,7 @@ impl ProviderMetadata {
     ) -> Self {
         let signing: Vec<KeyAlgorithm> =
             keys.jwks().keys.iter().filter_map(|key| key.alg).collect();
+        let encrypted = keys.encrypted_for().is_some();
         Self {
             issuer: issuer.to_owned(),
             authorization_endpoint: endpoints.authorization,
@@ -137,6 +147,16 @@ impl ProviderMetadata {
             request_parameter_supported: true,
             request_uri_parameter_supported: false,
             request_object_signing_alg_values_supported: ASYMMETRIC_ALGORITHMS.to_vec(),
+            request_object_encryption_alg_values_supported: if encrypted {
+                KeyManagementAlgorithm::ALL.to_vec()
+            } else {
+                Vec::new()
+            },
+            request_object_encryption_enc_values_supported: if encrypted {
+                ContentEncryptionAlgorithm::ALL.to_vec()
+            } else {
+                Vec::new()
+            },
             authorization_signing_alg_values_supported: signing,
             introspection_endpoint_auth_methods_supported: AUTHENTICATED_METHODS.to_vec(),
             revocation_endpoint_auth_methods_supported: AUTHENTICATED_METHODS

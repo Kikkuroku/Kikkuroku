@@ -1,3 +1,5 @@
+mod encrypted;
+
 use chrono::{TimeDelta, Utc};
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, sign};
@@ -121,6 +123,7 @@ fn context(now: Timestamp) -> RequestObjectContext<'static> {
     RequestObjectContext {
         issuer: ISSUER,
         jwks: &NoRemoteJwks,
+        decryption: &[],
         now,
     }
 }

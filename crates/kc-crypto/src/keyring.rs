@@ -64,13 +64,15 @@ impl KeyRing {
         with(KeyStatus::Active).chain(with(KeyStatus::Passive))
     }
 
-    /// Public keys of all active and passive asymmetric keys.
+    /// Public keys of all active and passive asymmetric keys: the signing keys, then the keys
+    /// content is encrypted for (`use: enc`).
     pub fn jwks(&self) -> JwkSet {
         JwkSet {
             keys: self
                 .keys
                 .iter()
                 .filter_map(SigningKey::public_jwk)
+                .chain(self.decryption.iter().filter_map(DecryptionKey::public_jwk))
                 .collect(),
         }
     }
