@@ -68,12 +68,7 @@ impl LdapUserFederation {
         &self,
         provider: &'a Component,
     ) -> FederationResult<(&'a LdapFederation, Arc<LdapDirectory>)> {
-        let federation = provider.config.ldap_federation().ok_or_else(|| {
-            FederationError::new(
-                FederationErrorKind::Misconfigured,
-                format!("{} is no LDAP provider", provider.name),
-            )
-        })?;
+        let federation = ldap_settings(provider)?;
         if let Some(cached) = self
             .directories
             .get(&provider.id)
@@ -183,9 +178,15 @@ impl UserFederation for LdapUserFederation {
         })
     }
 
+    /// Connects and binds on a directory of its own, the provider's cached one left alone:
+    /// the settings checked may not be saved yet.
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {
-        let (_, directory) = self.provider(provider.component)?;
-        directory.check().await.map_err(failed)
+        let federation = ldap_settings(provider.component)?;
+        LdapDirectory::new(&federation.connection)
+            .map_err(failed)?
+            .check()
+            .await
+            .map_err(failed)
     }
 
     fn managed(&self, provider: FederationProvider<'_>) -> FederationResult<BTreeSet<String>> {
@@ -396,6 +397,15 @@ fn new_entry(
 
 /// The entry of the user `external_id`, with the attributes `mappers` read; refused once the
 /// directory no longer has it.
+fn ldap_settings(provider: &Component) -> FederationResult<&LdapFederation> {
+    provider.config.ldap_federation().ok_or_else(|| {
+        FederationError::new(
+            FederationErrorKind::Misconfigured,
+            format!("{} is no LDAP provider", provider.name),
+        )
+    })
+}
+
 async fn user_entry(
     directory: &dyn Directory,
     federation: &LdapFederation,

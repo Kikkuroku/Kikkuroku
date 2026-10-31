@@ -2,7 +2,9 @@ use axum::Json;
 use axum::http::StatusCode;
 use chrono::TimeDelta;
 use kc_core::Reference;
-use kc_federation::{FederationErrorKind, SyncMode, remove_imported, unlink_imported};
+use kc_federation::{
+    FederationErrorKind, FederationResult, SyncMode, remove_imported, unlink_imported,
+};
 use kc_model::vocabulary::component;
 use kc_model::{
     AdminResource, AdminRoleMapping, Component, ComponentId, LdapFederation, LdapMapper,
@@ -102,6 +104,18 @@ pub(super) fn routes() -> Api {
                 Doc::new("Add an LDAP provider, with the default mappers of its vendor")
                     .body::<UserFederationRepresentation>()
                     .created::<UserFederationRepresentation>(),
+            ),
+        )
+        .route(
+            &route(&[segment::CHECKS]),
+            post(
+                check_settings,
+                Doc::new(
+                    "Check that LDAP settings not saved yet reach the directory and bind; with the \
+                     id of a provider, its bind password stays while the bind name does",
+                )
+                .body::<UserFederationRepresentation>()
+                .ok::<FederationCheck>(),
             ),
         )
         .route(
@@ -398,7 +412,33 @@ async fn check(
     let provider = find(&request, path.federation_provider).await?;
     let federations = request.state.federations().clone();
     request.close().await?;
-    let checked = match federations.check(&provider).await {
+    Ok(Json(checked(federations.check(&provider).await)))
+}
+
+/// Checks settings before they are saved: a new provider's, or changed ones of the provider
+/// the body's id names, whose bind password they keep while the bind name stays.
+async fn check_settings(
+    request: AdminRequest<ManageRealm>,
+    Body(body): Body<UserFederationRepresentation>,
+) -> Result<Json<FederationCheck>, AdminError> {
+    let current = match body.id {
+        Some(id) => Some(find(&request, id).await?),
+        None => None,
+    };
+    let settings = body.settings(current.as_ref().and_then(ldap))?;
+    let provider = Component::new(
+        body.id.unwrap_or_else(ComponentId::generate),
+        request.context(),
+        body.name.trim(),
+        settings,
+    );
+    let federations = request.state.federations().clone();
+    request.close().await?;
+    Ok(Json(checked(federations.check(&provider).await)))
+}
+
+fn checked(result: FederationResult<()>) -> FederationCheck {
+    match result {
         Ok(()) => FederationCheck {
             outcome: CheckOutcome::Reachable,
             message: None,
@@ -411,8 +451,7 @@ async fn check(
             },
             message: Some(err.to_string()),
         },
-    };
-    Ok(Json(checked))
+    }
 }
 
 async fn sync(

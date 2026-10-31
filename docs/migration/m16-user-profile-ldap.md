@@ -268,7 +268,7 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
 | `POST /user-storage/{id}/sync?action=triggerFullSync\|triggerChangedUsersSync` | `POST /user-federation/{federationProvider}/syncs` with `{"mode": "full"}` or `{"mode": "changed", "since"?}` (by default the last day); answers `{"added", "refreshed", "removed", "failed"}`, 502 when the directory cannot be reached, 400 for a disabled provider |
 | `POST /user-storage/{id}/remove-imported-users` | `DELETE /user-federation/{federationProvider}/users`: `{"count"}` deleted |
 | `POST /user-storage/{id}/unlink-users` | `POST /user-federation/{federationProvider}/unlinks`: the imported users become local users, keeping profile, grants (still owned by the provider) and local credentials; `{"count"}` |
-| `POST /testLDAPConnection` (`testConnection`, `testAuthentication`) with unsaved settings | `POST /user-federation/{federationProvider}/checks` on the saved provider: connects and binds as the realm; `{"outcome": "reachable" \| "unavailable" \| "misconfigured" \| "refused", "message"?}` |
+| `POST /testLDAPConnection` (`testConnection`, `testAuthentication`), with unsaved settings and `componentId` for the stored bind credential | `POST /user-federation/checks` with a provider's settings not saved yet (as for `POST /user-federation`; with the `id` of a provider, its bind password stays while the bind name does), or `POST /user-federation/{federationProvider}/checks` on the saved provider: connects and binds as the realm, on a connection of the check's own; `{"outcome": "reachable" \| "unavailable" \| "misconfigured" \| "refused", "message"?}`. One check covers both of Keycloak's actions |
 
 - **Permissions:** `view-realm` reads, `manage-realm` writes and checks, as in Keycloak. Writes to
   a provider whose `adminRoles` is (or becomes) `allowed`, and to its mappers, take a realm
@@ -285,7 +285,6 @@ the earliest rule (`First`, the rules' order standing in for the providers' prio
   `user-federation/{id}` and `user-federation/{id}/mappers/{id}`.
 - **Removing and unlinking** go a page of users per transaction after the request's own one
   closed; for a provider that may grant admin roles they take a realm admin.
-- **Not yet:** checks of unsaved settings and of a user's credentials.
 
 ## Sync
 
