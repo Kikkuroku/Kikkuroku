@@ -165,15 +165,15 @@ impl<'a> UserProfile<'a> {
         user.attributes
             .keys()
             .filter(|name| !profiled.contains(*name) && !ROOT_ATTRIBUTES.contains(&name.as_str()))
-            .filter(|name| AttributeName::parse(name).is_ok())
             .filter_map(|name| {
+                let parsed = AttributeName::parse(name).ok()?;
                 situation
                     .unmanaged(self.config.unmanaged_attributes, name)
                     .map(|access| ProfileAttribute {
                         definition: Cow::Owned(AttributeDefinition {
                             display_name: None,
                             multivalued: true,
-                            ..AttributeDefinition::new(name, name)
+                            ..AttributeDefinition::named(parsed, name)
                         }),
                         access,
                     })

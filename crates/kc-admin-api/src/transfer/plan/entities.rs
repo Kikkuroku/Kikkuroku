@@ -8,10 +8,10 @@ use kc_crypto::{HashVerifiers, verifiable_secret_hash};
 use kc_model::validation::{FieldPath, Refusals, Refused, Validated, all, both, validated, within};
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
-    Alias, Client, ClientAuthentication, ClientScope, ClientScopeId, ClientSecret, Credential,
-    CredentialData, FederatedIdentity, GrantType, Group, GroupId, Invalid, MapperContainer,
-    OrganizationMember, RealmContext, Role, RoleContainer, RoleId, ScopeContainer, Secret,
-    SecretHash, StoredSecret, Timestamp, User, UserConsent, UserId,
+    Alias, Client, ClientAuthentication, ClientId, ClientScope, ClientScopeId, ClientSecret,
+    Credential, CredentialData, FederatedIdentity, GrantType, Group, GroupId, Invalid,
+    MapperContainer, OrganizationMember, RealmContext, Role, RoleContainer, RoleId, ScopeContainer,
+    Secret, SecretHash, StoredSecret, Timestamp, User, UserConsent, UserId,
 };
 
 use super::ids;
@@ -125,7 +125,12 @@ impl Context<'_> {
     ) -> Validated<Written<ClientScope>> {
         let current = self.snapshot.scopes.get(&document.name).cloned();
         let base = current.clone().unwrap_or_else(|| {
-            let id = self.names.scopes[&document.name];
+            let id = self
+                .names
+                .scopes
+                .get(&document.name)
+                .copied()
+                .unwrap_or_else(ClientScopeId::generate);
             ClientScope::new(id, self.realm(), document.name.clone())
         });
         let scope = ClientScopeRepresentation {
@@ -165,7 +170,12 @@ impl Context<'_> {
     ) -> Validated<Written<Role>> {
         let current = self.snapshot.roles.get(key).cloned();
         let base = current.clone().unwrap_or_else(|| {
-            let id = self.names.roles[key];
+            let id = self
+                .names
+                .roles
+                .get(key)
+                .copied()
+                .unwrap_or_else(RoleId::generate);
             Role::new(id, self.realm(), container, document.name.clone())
         });
         let unlinked = RoleRepresentation {
@@ -278,7 +288,12 @@ impl Context<'_> {
 
     /// A new client with the realm's default client scopes, as the admin API creates one.
     fn client_base(&self, document: &ClientDocument) -> Client {
-        let id = self.names.clients[&document.client_id];
+        let id = self
+            .names
+            .clients
+            .get(&document.client_id)
+            .copied()
+            .unwrap_or_else(ClientId::generate);
         self.snapshot.realm.defaults.client_scopes.iter().fold(
             Client::new(id, self.realm(), document.client_id.clone()),
             |client, (scope, binding): (&ClientScopeId, _)| client.with_scope(*scope, *binding),
@@ -560,5 +575,5 @@ fn stored_secret(hash: &SecretHash) -> ClientAuthentication {
 }
 
 fn update_password() -> Alias {
-    Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
+    Alias::from_builtin(UPDATE_PASSWORD)
 }

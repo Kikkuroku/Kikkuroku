@@ -37,7 +37,7 @@ impl Default for UserProfileConfig {
             min: None,
             max: Some(MAX_ATTRIBUTE_LENGTH),
         };
-        let person_name = |name: &str, display: &str| {
+        let person_name = |name: &'static str, display: &str| {
             AttributeDefinition::new(name, display)
                 .required_for([ProfileRole::User])
                 .validated_by([bounded.clone(), Validation::PersonNameProhibitedCharacters])
@@ -90,14 +90,18 @@ pub struct AttributeDefinition {
 }
 
 impl AttributeDefinition {
-    /// An optional single-valued attribute users and admins can view and edit.
-    ///
-    /// # Panics
-    /// When `name` is not a valid attribute name; meant for built-in definitions.
+    /// An optional single-valued attribute users and admins can view and edit; `name` is spelled
+    /// out in the code ([`AttributeName::from_builtin`]).
     #[must_use]
-    pub fn new(name: &str, display_name: &str) -> Self {
+    pub fn new(name: &'static str, display_name: &str) -> Self {
+        Self::named(AttributeName::from_builtin(name), display_name)
+    }
+
+    /// Like [`Self::new`], for the attribute `name`.
+    #[must_use]
+    pub fn named(name: AttributeName, display_name: &str) -> Self {
         Self {
-            name: AttributeName::parse(name).expect("valid attribute name"),
+            name,
             display_name: Some(display_name.to_owned()),
             group: None,
             multivalued: false,

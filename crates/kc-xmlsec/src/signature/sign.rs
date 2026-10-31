@@ -175,9 +175,10 @@ fn position(element: &Element, placement: Placement<'_>) -> usize {
     element
         .children()
         .iter()
-        .position(|node| matches!(node, Node::Element(_)))
-        .filter(|index| {
-            matches!(&element.children()[*index], Node::Element(first) if first.name().is(Some(namespace), local))
+        .enumerate()
+        .find(|(_, node)| matches!(node, Node::Element(_)))
+        .filter(|(_, first)| {
+            matches!(first, Node::Element(first) if first.name().is(Some(namespace), local))
         })
-        .map_or(0, |index| index + 1)
+        .map_or(0, |(index, _)| index + 1)
 }

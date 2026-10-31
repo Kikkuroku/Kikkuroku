@@ -203,7 +203,7 @@ async fn first_admin<P>(
 }
 
 fn update_password() -> Alias {
-    Alias::parse(UPDATE_PASSWORD).expect("built-in required action aliases are valid")
+    Alias::from_builtin(UPDATE_PASSWORD)
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]

@@ -337,8 +337,11 @@ fn new_user_code() -> OAuthResult<String> {
         .into_iter()
         .filter(|byte| *byte < code_format::UNBIASED_LIMIT)
         .take(code_format::LENGTH)
-        .map(|byte| {
-            char::from(code_format::ALPHABET[usize::from(byte) % code_format::ALPHABET.len()])
+        .filter_map(|byte| {
+            usize::from(byte)
+                .checked_rem(code_format::ALPHABET.len())
+                .and_then(|index| code_format::ALPHABET.get(index))
+                .map(|&letter| char::from(letter))
         })
         .collect();
     if code.len() == code_format::LENGTH {

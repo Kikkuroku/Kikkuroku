@@ -1,6 +1,14 @@
 //! A software authenticator for tests: one ES256 credential, `none` or `packed` self
 //! attestation.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test support fails the test by panicking"
+)]
+
 use std::collections::BTreeSet;
 
 use aws_lc_rs::digest::{SHA256, digest};

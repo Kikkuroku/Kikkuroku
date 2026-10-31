@@ -50,6 +50,7 @@ fn phone_code() -> String {
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )
+    .unwrap()
 }
 
 fn answer(code: &str, selected: Option<CredentialId>) -> Form {

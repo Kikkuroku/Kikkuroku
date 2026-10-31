@@ -60,9 +60,8 @@ pub fn built_in() -> Registry {
 }
 
 /// The built-in authenticators and conditions, verifying WebAuthn with `verifier`.
-#[expect(clippy::missing_panics_doc, reason = "built-in provider ids are valid")]
 pub fn built_in_with(verifier: &Verifier) -> Registry {
-    let id = |raw: &str| ProviderId::parse(raw).expect("built-in provider ids are valid");
+    let id = |raw: &'static str| ProviderId::from_builtin(raw);
     [
         login_steps(verifier),
         conditions(),

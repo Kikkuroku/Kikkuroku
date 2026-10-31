@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use super::KcClient;
-use crate::json::{text, with_members};
+use crate::json::{member, text, with_members};
 use crate::vocabulary::{attribute, client};
 
 /// Keycloak's `alg` and `enc` attributes of one kind of encrypted content.
@@ -29,17 +29,17 @@ const REQUEST_OBJECT: Algorithms = Algorithms {
 
 /// The Keycloak attributes standing for the native encryption settings of `oidc`.
 pub(super) fn encryption_attributes(oidc: &Value) -> Vec<(&'static str, Option<String>)> {
-    let encryption = &oidc[client::ENCRYPTION];
-    let jwks_uri = text(&encryption[client::JWKS_URI]);
-    let jwks = Some(&encryption[client::JWKS])
+    let encryption = member(oidc, client::ENCRYPTION);
+    let jwks_uri = text(member(encryption, client::JWKS_URI));
+    let jwks = Some(member(encryption, client::JWKS))
         .filter(|jwks| jwks.is_object())
         .map(Value::to_string);
     [
-        algorithms(ID_TOKEN, &encryption[client::ID_TOKEN]),
-        algorithms(USERINFO, &encryption[client::USERINFO]),
+        algorithms(ID_TOKEN, member(encryption, client::ID_TOKEN)),
+        algorithms(USERINFO, member(encryption, client::USERINFO)),
         algorithms(
             REQUEST_OBJECT,
-            &oidc[client::REQUEST_OBJECTS][client::ENCRYPTION],
+            member(member(oidc, client::REQUEST_OBJECTS), client::ENCRYPTION),
         ),
     ]
     .into_iter()
@@ -58,8 +58,8 @@ pub(super) fn encryption_attributes(oidc: &Value) -> Vec<(&'static str, Option<S
 
 fn algorithms(names: Algorithms, native: &Value) -> [(&'static str, Option<String>); 2] {
     [
-        (names.alg, text(&native[client::KEY_MANAGEMENT])),
-        (names.enc, text(&native[client::CONTENT])),
+        (names.alg, text(member(native, client::KEY_MANAGEMENT))),
+        (names.enc, text(member(native, client::CONTENT))),
     ]
 }
 
@@ -73,11 +73,11 @@ impl KcClient {
             (client::JWKS, jwks),
             (
                 client::ID_TOKEN,
-                self.algorithms_onto(ID_TOKEN, &current[client::ID_TOKEN]),
+                self.algorithms_onto(ID_TOKEN, member(current, client::ID_TOKEN)),
             ),
             (
                 client::USERINFO,
-                self.algorithms_onto(USERINFO, &current[client::USERINFO]),
+                self.algorithms_onto(USERINFO, member(current, client::USERINFO)),
             ),
         ];
         updates

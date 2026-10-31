@@ -63,15 +63,20 @@ impl CbcHmac {
         self.mac.digest_algorithm().output_len() / 2
     }
 
+    /// The MAC key and the encryption key `cek` consists of.
+    fn halves<'a>(&self, cek: &'a [u8]) -> Option<(&'a [u8], &'a [u8])> {
+        cek.split_at_checked(self.half())
+    }
+
     /// The tag of `ciphertext`, from the MAC key in the first half of `cek`.
-    fn tag(&self, cek: &[u8], iv: &[u8], aad: &[u8], ciphertext: &[u8]) -> Vec<u8> {
-        let (mac_key, _) = cek.split_at(self.half());
-        let aad_bits = (aad.len() as u64 * BITS_PER_BYTE).to_be_bytes();
+    fn tag(&self, cek: &[u8], iv: &[u8], aad: &[u8], ciphertext: &[u8]) -> Option<Vec<u8>> {
+        let (mac_key, _) = self.halves(cek)?;
+        let aad_bits = (aad.len() as u64).checked_mul(BITS_PER_BYTE)?.to_be_bytes();
         let mac = hmac::sign(
             &hmac::Key::new(self.mac, mac_key),
             &[aad, iv, ciphertext, &aad_bits].concat(),
         );
-        mac.as_ref()[..self.half()].to_vec()
+        mac.as_ref().get(..self.half()).map(<[u8]>::to_vec)
     }
 }
 
@@ -86,7 +91,9 @@ impl ContentCipher for CbcHmac {
 
     fn seal(&self, cek: &[u8], iv: &[u8], aad: &[u8], plaintext: &[u8]) -> CryptoResult<Sealed> {
         let failed = |_| CryptoError::internal("content encryption failed");
-        let (_, enc_key) = cek.split_at(self.half());
+        let (_, enc_key) = self.halves(cek).ok_or_else(|| {
+            CryptoError::internal("a CBC-HMAC key has a MAC and an encryption half")
+        })?;
         let key = UnboundCipherKey::new(self.cipher, enc_key)
             .and_then(PaddedBlockEncryptingKey::cbc_pkcs7)
             .map_err(failed)?;
@@ -99,13 +106,15 @@ impl ContentCipher for CbcHmac {
             EncryptionContext::Iv128(FixedLength::from(iv)),
         )
         .map_err(failed)?;
-        let tag = self.tag(cek, &iv, aad, &ciphertext);
+        let tag = self
+            .tag(cek, &iv, aad, &ciphertext)
+            .ok_or_else(|| CryptoError::internal("content authentication failed"))?;
         Ok(Sealed { ciphertext, tag })
     }
 
     fn open(&self, cek: &[u8], iv: &[u8], aad: &[u8], sealed: &Sealed) -> Option<Vec<u8>> {
-        verify_slices_are_equal(&self.tag(cek, iv, aad, &sealed.ciphertext), &sealed.tag).ok()?;
-        let (_, enc_key) = cek.split_at(self.half());
+        verify_slices_are_equal(&self.tag(cek, iv, aad, &sealed.ciphertext)?, &sealed.tag).ok()?;
+        let (_, enc_key) = self.halves(cek)?;
         let key = UnboundCipherKey::new(self.cipher, enc_key)
             .and_then(PaddedBlockDecryptingKey::cbc_pkcs7)
             .ok()?;

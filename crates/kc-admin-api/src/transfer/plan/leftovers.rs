@@ -308,8 +308,12 @@ fn groups(
     } else {
         BTreeSet::new()
     };
-    let below_skipped =
-        |path: &GroupPath| (1..path.len()).any(|depth| skipped.contains(&path[..depth].to_vec()));
+    let below_skipped = |path: &GroupPath| {
+        (1..path.len()).any(|depth| {
+            path.get(..depth)
+                .is_some_and(|ancestor| skipped.contains(&ancestor.to_vec()))
+        })
+    };
     let candidates: BTreeMap<&GroupPath, GroupId> = snapshot
         .groups
         .iter()

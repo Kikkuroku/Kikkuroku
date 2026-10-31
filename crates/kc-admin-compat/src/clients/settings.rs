@@ -2,7 +2,7 @@ use kc_model::GrantType;
 use serde_json::{Value, json};
 
 use super::KcClient;
-use crate::json::{strings, translated, with_members};
+use crate::json::{member, strings, translated, with_members};
 use crate::vocabulary::{attribute, client};
 
 /// `grants` with `kinds` added when `enabled` says so, removed when it says not.
@@ -49,7 +49,7 @@ fn post_logout_members(listed: &str) -> (Value, Value) {
 impl KcClient {
     /// The native OIDC settings `oidc` with the members this representation names.
     pub(super) fn oidc_onto(&self, oidc: Value) -> Value {
-        let grants = self.grants_onto(strings(&oidc[client::GRANT_TYPES]));
+        let grants = self.grants_onto(strings(member(&oidc, client::GRANT_TYPES)));
         let lifespan = self
             .attribute(attribute::ACCESS_TOKEN_LIFESPAN)
             .and_then(|seconds| seconds.parse::<u64>().ok())
@@ -67,8 +67,8 @@ impl KcClient {
         let require_certificate_binding = self
             .attribute(attribute::CERTIFICATE_BOUND_ACCESS_TOKENS)
             .map(|value| Value::Bool(value == attribute::TRUE));
-        let request_objects = self.request_objects_onto(&oidc[client::REQUEST_OBJECTS]);
-        let ciba = self.ciba_onto(&oidc[client::CIBA]);
+        let request_objects = self.request_objects_onto(member(&oidc, client::REQUEST_OBJECTS));
+        let ciba = self.ciba_onto(member(&oidc, client::CIBA));
         let response_algorithm = self
             .attribute(attribute::AUTHORIZATION_SIGNED_RESPONSE_ALG)
             .map(Value::from);
@@ -81,7 +81,7 @@ impl KcClient {
                 .attribute(attribute::EXTERNAL_TOKEN_PROVIDERS)
                 .map(aliases),
         };
-        let encryption = self.encryption_onto(&oidc[client::ENCRYPTION]);
+        let encryption = self.encryption_onto(member(&oidc, client::ENCRYPTION));
         with_members(
             oidc,
             [
@@ -131,7 +131,7 @@ impl KcClient {
                 attribute::ANY_ALGORITHM | attribute::NO_ALGORITHM => Value::Null,
                 named => Value::from(named),
             });
-        let encryption = self.request_object_encryption_onto(&current[client::ENCRYPTION]);
+        let encryption = self.request_object_encryption_onto(member(current, client::ENCRYPTION));
         (required.is_some() || algorithm.is_some() || encryption.is_some()).then(|| {
             with_members(
                 current.clone(),

@@ -63,9 +63,7 @@ async fn management_client(
     if nothing {
         return Ok(None);
     }
-    let client_id: ClientIdentifier = management::CLIENT_ID
-        .parse()
-        .expect("the management client id is valid");
+    let client_id = ClientIdentifier::from_builtin(management::CLIENT_ID);
     Ok(tx
         .clients()
         .get_by_client_id(realm, &client_id)

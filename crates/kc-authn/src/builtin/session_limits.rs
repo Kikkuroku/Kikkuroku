@@ -151,5 +151,5 @@ async fn exceeded(
 }
 
 fn default_message() -> MessageKey {
-    MessageKey::parse(message::SESSION_LIMIT_EXCEEDED).expect("built-in message keys are valid")
+    MessageKey::from_builtin(message::SESSION_LIMIT_EXCEEDED)
 }

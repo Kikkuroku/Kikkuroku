@@ -244,7 +244,6 @@ pub enum ProviderLogout {
 
 impl OidcProviderConfig {
     /// Discovered endpoints, `profile` and `email` scopes, PKCE, no userinfo request.
-    #[expect(clippy::missing_panics_doc, reason = "built-in scope names are valid")]
     #[must_use]
     pub fn new(
         issuer: impl Into<String>,
@@ -258,7 +257,7 @@ impl OidcProviderConfig {
             client_authentication,
             scopes: [scope::PROFILE, scope::EMAIL]
                 .into_iter()
-                .map(|name| ScopeName::parse(name).expect("built-in scope names are valid"))
+                .map(ScopeName::from_builtin)
                 .collect(),
             pkce: true,
             userinfo: false,

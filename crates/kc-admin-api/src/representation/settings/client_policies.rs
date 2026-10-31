@@ -49,7 +49,7 @@ impl SettingsGroup for ClientPolicies {
             names
                 .iter()
                 .enumerate()
-                .filter(|(index, name)| names[..*index].contains(name))
+                .filter(|(index, name)| names.iter().take(*index).any(|earlier| earlier == *name))
                 .map(|(index, _)| Refused::new(at.index(index).at(field::NAME), Invalid::Duplicate))
                 .collect()
         };

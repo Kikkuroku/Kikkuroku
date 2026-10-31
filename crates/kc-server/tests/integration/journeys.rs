@@ -210,6 +210,7 @@ fn otp_code() -> String {
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
     )
+    .unwrap()
 }
 
 async fn server(start: Start) -> Router {

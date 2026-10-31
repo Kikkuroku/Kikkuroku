@@ -12,5 +12,7 @@ pub use error::{EmailError, EmailErrorKind, EmailResult};
 pub use message::{Content, Email, HeaderText, Mailbox};
 pub use sender::{EmailSender, SenderSource};
 pub use smtp::{SmtpSender, SmtpSenders, Timeouts, TrustAnchors};
-pub use templates::{Audience, EmailRenderer, EmailTemplates, EventNotice, Notice};
+pub use templates::{
+    Audience, EmailRenderer, EmailTemplates, EventNotice, Notice, UnavailableTemplates,
+};
 pub use token::{NoSmtpTokens, Renewal, SmtpTokens};

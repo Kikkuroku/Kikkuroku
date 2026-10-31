@@ -6,7 +6,8 @@ use serde_json::{Map, Value, json};
 use crate::context::Ctx;
 use crate::error::CompatError;
 use crate::json::{
-    elements, members, only, renamed, reversed, stringified, translated, with_members, without,
+    elements, member, members, only, renamed, reversed, stringified, translated, with_members,
+    without,
 };
 use crate::native::Native;
 use crate::users::realm_path;
@@ -54,7 +55,7 @@ pub(crate) async fn metadata(native: &Native, user: &str) -> Result<Value, Compa
             None::<&()>,
         )
         .await?;
-    let attributes: Vec<Value> = elements(&profile[profile::ATTRIBUTES])
+    let attributes: Vec<Value> = elements(member(&profile, profile::ATTRIBUTES))
         .map(attribute_metadata)
         .collect();
     Ok(json!({ profile::ATTRIBUTES: attributes, profile::GROUPS: [] }))
@@ -62,12 +63,14 @@ pub(crate) async fn metadata(native: &Native, user: &str) -> Result<Value, Compa
 
 /// One attribute of Keycloak's `userProfileMetadata`.
 fn attribute_metadata(attribute: &Value) -> Value {
-    let access = attribute[profile::ACCESS].as_str().unwrap_or_default();
+    let access = member(attribute, profile::ACCESS)
+        .as_str()
+        .unwrap_or_default();
     json!({
-        profile::NAME: attribute[profile::NAME],
-        profile::DISPLAY_NAME: attribute[profile::DISPLAY_NAME],
-        profile::GROUP: attribute[profile::GROUP],
-        profile::MULTIVALUED: attribute[profile::MULTIVALUED],
+        profile::NAME: member(attribute, profile::NAME),
+        profile::DISPLAY_NAME: member(attribute, profile::DISPLAY_NAME),
+        profile::GROUP: member(attribute, profile::GROUP),
+        profile::MULTIVALUED: member(attribute, profile::MULTIVALUED),
         profile::REQUIRED: access == profile::ACCESS_REQUIRED,
         profile::READ_ONLY: access == profile::ACCESS_READ_ONLY,
     })
@@ -75,36 +78,39 @@ fn attribute_metadata(attribute: &Value) -> Value {
 
 /// Keycloak's `UPConfig` of a native user profile.
 fn to_keycloak(config: &Value) -> Value {
-    let attributes: Vec<Value> = elements(&config[profile::ATTRIBUTES])
+    let attributes: Vec<Value> = elements(member(config, profile::ATTRIBUTES))
         .map(attribute_to_keycloak)
         .collect();
     with_members(
         Value::Object(Map::new()),
         [
             (profile::ATTRIBUTES, Some(Value::from(attributes))),
-            (profile::GROUPS, Some(config[profile::GROUPS].clone())),
+            (
+                profile::GROUPS,
+                Some(member(config, profile::GROUPS).clone()),
+            ),
             (
                 profile::UNMANAGED_ATTRIBUTE_POLICY,
-                policy_to_keycloak(&config[profile::UNMANAGED_ATTRIBUTES]),
+                policy_to_keycloak(member(config, profile::UNMANAGED_ATTRIBUTES)),
             ),
         ],
     )
 }
 
 fn attribute_to_keycloak(attribute: &Value) -> Value {
-    let validations: Map<String, Value> = elements(&attribute[profile::VALIDATIONS])
+    let validations: Map<String, Value> = elements(member(attribute, profile::VALIDATIONS))
         .map(validation_to_keycloak)
         .collect();
-    let selector = attribute[profile::SELECTOR]
+    let selector = member(attribute, profile::SELECTOR)
         .as_array()
         .map(|scopes| json!({ profile::SCOPES: scopes }));
     let kept = without(
         members(attribute),
         &[profile::VALIDATIONS, profile::SELECTOR, profile::INPUT],
     );
-    let annotations = members(&attribute[profile::ANNOTATIONS])
+    let annotations = members(member(attribute, profile::ANNOTATIONS))
         .into_iter()
-        .chain(input_to_keycloak(&attribute[profile::INPUT]))
+        .chain(input_to_keycloak(member(attribute, profile::INPUT)))
         .collect();
     with_members(
         Value::Object(kept),
@@ -118,7 +124,7 @@ fn attribute_to_keycloak(attribute: &Value) -> Value {
 
 /// Keycloak's annotations of a native input; text inputs need no `inputType`.
 fn input_to_keycloak(input: &Value) -> Map<String, Value> {
-    let kind = input[profile::KIND]
+    let kind = member(input, profile::KIND)
         .as_str()
         .filter(|kind| *kind != profile::TEXT)
         .and_then(|native| translated(&reversed(&INPUT_KINDS), native));
@@ -141,7 +147,9 @@ fn policy_to_keycloak(policy: &Value) -> Option<Value> {
 
 /// A native validation as one entry of Keycloak's validator map.
 fn validation_to_keycloak(validation: &Value) -> (String, Value) {
-    let kind = validation[profile::TYPE].as_str().unwrap_or_default();
+    let kind = member(validation, profile::TYPE)
+        .as_str()
+        .unwrap_or_default();
     let config = without(members(validation), &[profile::TYPE]);
     match translated(&reversed(&VALIDATORS), kind) {
         Some(name) => (
@@ -163,24 +171,24 @@ fn custom_validator_to_keycloak(config: &Map<String, Value>, kind: &str) -> (Str
 
 /// The native user profile of Keycloak's `UPConfig`.
 fn to_native(config: &Value) -> Value {
-    let attributes: Vec<Value> = elements(&config[profile::ATTRIBUTES])
+    let attributes: Vec<Value> = elements(member(config, profile::ATTRIBUTES))
         .map(attribute_to_native)
         .collect();
-    let groups: Vec<Value> = elements(&config[profile::GROUPS]).cloned().collect();
+    let groups: Vec<Value> = elements(member(config, profile::GROUPS)).cloned().collect();
     json!({
         profile::ATTRIBUTES: attributes,
         profile::GROUPS: groups,
-        profile::UNMANAGED_ATTRIBUTES: policy_to_native(&config[profile::UNMANAGED_ATTRIBUTE_POLICY]),
+        profile::UNMANAGED_ATTRIBUTES: policy_to_native(member(config, profile::UNMANAGED_ATTRIBUTE_POLICY)),
     })
 }
 
 fn attribute_to_native(attribute: &Value) -> Value {
-    let validations: Vec<Value> = members(&attribute[profile::VALIDATIONS])
+    let validations: Vec<Value> = members(member(attribute, profile::VALIDATIONS))
         .iter()
         .map(|(name, config)| validation_to_native(name, config))
         .collect();
-    let (input, annotations) = input_to_native(members(&attribute[profile::ANNOTATIONS]));
-    let selector = Some(attribute[profile::SELECTOR][profile::SCOPES].clone())
+    let (input, annotations) = input_to_native(members(member(attribute, profile::ANNOTATIONS)));
+    let selector = Some(member(member(attribute, profile::SELECTOR), profile::SCOPES).clone())
         .filter(|scopes| !scopes.is_null());
     let kept = only(members(attribute), &NATIVE_ATTRIBUTE_MEMBERS);
     with_members(

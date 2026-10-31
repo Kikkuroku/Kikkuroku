@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use async_trait::async_trait;
 use tokio::sync::Mutex;
 
-use crate::error::LdapResult;
+use crate::error::{LdapError, LdapResult};
 
 /// Makes the connections of a [`Pool`].
 #[async_trait]
@@ -54,7 +54,11 @@ impl<K: Connector> Pool<K> {
 
     /// The connection of the next slot, made anew when the slot has none or it closed.
     pub(crate) async fn take(&self) -> LdapResult<Pooled<K::Connection>> {
-        let slot = self.next.fetch_add(1, Ordering::Relaxed) % self.slots.len();
+        let slot = self
+            .next
+            .fetch_add(1, Ordering::Relaxed)
+            .checked_rem(self.slots.len())
+            .unwrap_or_default();
         self.renewed(slot, None).await
     }
 
@@ -69,7 +73,7 @@ impl<K: Connector> Pool<K> {
     /// The open connection of `slot` other than `stale`, else a new one kept there; when another
     /// task kept one there meanwhile, that one, the new one being dropped.
     async fn renewed(&self, slot: usize, stale: Option<u64>) -> LdapResult<Pooled<K::Connection>> {
-        let held = self.slots[slot].lock().await.clone();
+        let held = self.slot(slot)?.lock().await.clone();
         if let Some(open) = self.usable(held, stale) {
             return Ok(open);
         }
@@ -78,11 +82,18 @@ impl<K: Connector> Pool<K> {
             id: self.made.fetch_add(1, Ordering::Relaxed),
             connection: self.connector.connect().await?,
         };
-        let mut held = self.slots[slot].lock().await;
+        let mut held = self.slot(slot)?.lock().await;
         Ok(match self.usable(held.clone(), stale) {
             Some(open) => open,
             None => held.insert(made).clone(),
         })
+    }
+
+    /// The lock of `slot`; there is one for every slot index [`Self::take`] picks.
+    fn slot(&self, slot: usize) -> LdapResult<&Mutex<Option<Pooled<K::Connection>>>> {
+        self.slots
+            .get(slot)
+            .ok_or_else(|| LdapError::unavailable("the connection pool has no such slot"))
     }
 
     /// `held` unless it is `stale` or closed.

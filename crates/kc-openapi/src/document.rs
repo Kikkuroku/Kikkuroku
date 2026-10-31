@@ -26,11 +26,10 @@ pub struct Spec {
 }
 
 /// The document describing `operations`.
-///
-/// # Panics
-///
-/// Never: the document's types always serialize.
-pub fn document<R: Requirement>(spec: &Spec, operations: &[Operation<R>]) -> Value {
+pub fn document<R: Requirement>(
+    spec: &Spec,
+    operations: &[Operation<R>],
+) -> Result<Value, serde_json::Error> {
     let mut generator = SchemaSettings::draft2020_12()
         .with(|settings| settings.definitions_path = openapi::DEFINITIONS.into())
         .into_generator();
@@ -61,7 +60,7 @@ pub fn document<R: Requirement>(spec: &Spec, operations: &[Operation<R>]) -> Val
         },
         security: vec![BTreeMap::from([(openapi::BEARER, Vec::new())])],
     };
-    shape::for_generators(serde_json::to_value(document).expect("OpenAPI documents serialize"))
+    serde_json::to_value(document).map(shape::for_generators)
 }
 
 fn with_operation(

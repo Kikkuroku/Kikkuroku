@@ -279,10 +279,6 @@ const SECURE_AUTHENTICATORS: [ClientAuthMethod; 3] = [
 
 /// The profiles every realm has (Keycloak's global profiles).
 #[must_use]
-#[expect(
-    clippy::missing_panics_doc,
-    reason = "the built-in profile names are aliases"
-)]
 pub fn built_in_profiles() -> Vec<ClientProfile> {
     let auto = true;
     let mtls = Executor::HolderOfKey {
@@ -328,8 +324,8 @@ pub fn built_in_profiles() -> Vec<ClientProfile> {
         ]
         .concat()
     };
-    let profile = |name: &str, executors: Vec<Executor>| ClientProfile {
-        name: Alias::parse(name).expect("built-in profile names are aliases"),
+    let profile = |name: &'static str, executors: Vec<Executor>| ClientProfile {
+        name: Alias::from_builtin(name),
         description: None,
         executors,
     };

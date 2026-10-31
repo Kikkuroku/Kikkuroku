@@ -1,6 +1,15 @@
 //! Alone in its binary: a thread-local subscriber misses callsites that concurrent tests
 //! register first.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::unreachable,
+    reason = "tests fail by panicking"
+)]
+
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex};
 

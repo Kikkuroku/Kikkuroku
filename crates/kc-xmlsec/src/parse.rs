@@ -307,7 +307,7 @@ fn attributes(raw: &[(String, String)], namespaces: &Namespaces) -> XmlResult<Ve
         })
         .collect::<XmlResult<Vec<Attribute>>>()?;
     let repeated = attributes.iter().enumerate().any(|(index, attribute)| {
-        attributes[..index].iter().any(|earlier| {
+        attributes.iter().take(index).any(|earlier| {
             earlier.name().namespace() == attribute.name().namespace()
                 && earlier.name().local() == attribute.name().local()
         })

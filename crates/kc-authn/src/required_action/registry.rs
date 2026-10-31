@@ -26,9 +26,8 @@ impl RequiredActions {
     }
 
     /// The built-in required actions, registering WebAuthn credentials with `verifier`.
-    #[expect(clippy::missing_panics_doc, reason = "built-in provider ids are valid")]
     pub fn built_in_with(verifier: &Verifier) -> Self {
-        let id = |raw: &str| ProviderId::parse(raw).expect("built-in provider ids are valid");
+        let id = |raw: &'static str| ProviderId::from_builtin(raw);
         Self::default()
             .with(
                 id(required_action::UPDATE_PASSWORD),

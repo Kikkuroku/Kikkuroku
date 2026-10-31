@@ -115,6 +115,12 @@ impl fmt::Debug for ProvidedSecret {
 pub struct SecretHash(String);
 
 impl SecretHash {
+    /// The PHC string `$algorithm$digest` of an unsalted digest, well-formed by construction.
+    #[must_use]
+    pub fn from_digest(algorithm: &str, digest: &str) -> Self {
+        Self([PHC_FIELD, algorithm, PHC_FIELD, digest].concat())
+    }
+
     pub fn from_phc(phc: impl Into<String>) -> Result<Self, ValidationError> {
         Some(phc.into())
             .filter(|phc| phc.len() > PHC_FIELD.len() && phc.starts_with(PHC_FIELD))

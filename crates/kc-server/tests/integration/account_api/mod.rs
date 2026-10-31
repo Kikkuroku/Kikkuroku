@@ -78,7 +78,8 @@ const JANE: &str = "jane";
 const JANE_EMAIL: &str = "jane@example.com";
 const MAX_EMAIL: &str = "max@example.com";
 
-static CONTRACT: LazyLock<Contract> = LazyLock::new(|| Contract::new(kc_account_api::openapi()));
+static CONTRACT: LazyLock<Contract> =
+    LazyLock::new(|| Contract::new(kc_account_api::openapi().unwrap()));
 
 struct Server {
     app: Router,

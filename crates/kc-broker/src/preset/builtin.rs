@@ -57,9 +57,9 @@ impl ProviderPreset for GitHub {
         Ok(oauth2(
             client,
             OAuth2Endpoints {
-                authorization: url(github::AUTHORIZATION),
-                token: url(github::TOKEN),
-                user: url(github::USER),
+                authorization: url(github::AUTHORIZATION)?,
+                token: url(github::TOKEN)?,
+                user: url(github::USER)?,
             },
             &github::SCOPES,
             true,
@@ -119,7 +119,7 @@ impl ProviderPreset for Microsoft {
             OAuth2Endpoints {
                 authorization: at_tenant(microsoft::AUTHORIZATION_PATH)?,
                 token: at_tenant(microsoft::TOKEN_PATH)?,
-                user: url(microsoft::USER),
+                user: url(microsoft::USER)?,
             },
             &microsoft::SCOPES,
             true,
@@ -172,15 +172,15 @@ impl ProviderPreset for Facebook {
         let at = |base: &str, path: &str| url(&[base, version.as_str(), path].concat());
         let fields = facebook::USER_FIELDS.join(facebook::FIELD_SEPARATOR);
         let user = Url::parse_with_params(
-            at(facebook::GRAPH, facebook::USER_PATH).as_str(),
+            at(facebook::GRAPH, facebook::USER_PATH)?.as_str(),
             [(facebook::FIELDS, fields.as_str())],
         )
-        .expect("the user endpoint is a valid URL");
+        .map_err(|_| PresetError::InvalidEndpoint)?;
         Ok(oauth2(
             client,
             OAuth2Endpoints {
-                authorization: at(facebook::DIALOG, facebook::AUTHORIZATION_PATH),
-                token: at(facebook::GRAPH, facebook::TOKEN_PATH),
+                authorization: at(facebook::DIALOG, facebook::AUTHORIZATION_PATH)?,
+                token: at(facebook::GRAPH, facebook::TOKEN_PATH)?,
                 user,
             },
             &facebook::SCOPES,
@@ -213,7 +213,7 @@ fn digits(text: &str) -> bool {
 fn oauth2(
     client: PresetClient,
     endpoints: OAuth2Endpoints,
-    scopes: &[&str],
+    scopes: &[&'static str],
     pkce: bool,
     claims: UserClaims,
 ) -> IdentityProviderConfig {
@@ -230,19 +230,19 @@ fn oauth2(
     .into()
 }
 
-fn scopes(scopes: &[&str]) -> BTreeSet<ScopeName> {
+fn scopes(scopes: &[&'static str]) -> BTreeSet<ScopeName> {
     scopes
         .iter()
-        .map(|scope| ScopeName::parse(scope).expect("preset scopes are valid"))
+        .map(|scope| ScopeName::from_builtin(scope))
         .collect()
 }
 
-fn url(url: &str) -> Url {
-    Url::parse(url).expect("preset URLs are valid")
+fn url(url: &str) -> Result<Url, PresetError> {
+    Url::parse(url).map_err(|_| PresetError::InvalidEndpoint)
 }
 
-fn path(path: &str) -> ClaimPath {
-    ClaimPath::parse(path).expect("preset claim paths are valid")
+fn path(path: &'static str) -> ClaimPath {
+    ClaimPath::from_builtin(path)
 }
 
 #[cfg(test)]

@@ -417,7 +417,8 @@ pub(crate) fn otp_code(now: Timestamp) -> Form {
         totp_step(now, OTP_PERIOD),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
-    );
+    )
+    .unwrap();
     Form::new([(field::OTP.to_owned(), code)])
 }
 

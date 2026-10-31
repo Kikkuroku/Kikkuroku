@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::context::Ctx;
 use crate::error::CompatError;
-use crate::json::text;
+use crate::json::{member, text};
 use crate::native::Native;
 use crate::users::{KcUser, realm_path};
 use crate::vocabulary::{SEPARATOR, capture, param, segment};
@@ -533,7 +533,7 @@ async fn client_id_of(native: &Native, client: &str) -> Result<String, CompatErr
     let found: Value = native
         .expect(Method::GET, &[segment::CLIENTS, client], &[], None::<&()>)
         .await?;
-    Ok(text(&found[param::CLIENT_ID]).unwrap_or_default())
+    Ok(text(member(&found, param::CLIENT_ID)).unwrap_or_default())
 }
 
 impl KcClientMappings {

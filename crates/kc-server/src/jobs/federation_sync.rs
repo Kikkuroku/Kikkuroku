@@ -100,8 +100,7 @@ impl FederationSyncJob {
         now: Timestamp,
         round: FederationSyncRound,
     ) -> StorageResult<FederationSyncRound> {
-        let provider_type = ProviderId::parse(component::USER_FEDERATION)
-            .expect("the user federation provider type is valid");
+        let provider_type = ProviderId::from_builtin(component::USER_FEDERATION);
         let tx = self.store.begin(tenant.context()).await?;
         let providers = tx
             .components()

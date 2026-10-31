@@ -7,7 +7,8 @@ use axum::http::{Method, StatusCode};
 use kc_openapi::testkit::Contract;
 use serde_json::Value;
 
-static CONTRACT: LazyLock<Contract> = LazyLock::new(|| Contract::new(kc_admin_api::openapi()));
+static CONTRACT: LazyLock<Contract> =
+    LazyLock::new(|| Contract::new(kc_admin_api::openapi().unwrap()));
 
 const TENANT_PREFIX: &str = "/t/";
 const SEPARATOR: &str = "/";

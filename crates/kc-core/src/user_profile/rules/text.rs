@@ -6,8 +6,14 @@ use regex::Regex;
 use crate::user_profile::error::FieldErrorKind;
 use crate::user_profile::vocabulary::{character, pattern};
 
-static USERNAME_SCRIPTS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(pattern::USERNAME_SCRIPTS).expect("valid username pattern"));
+/// `None` only if the pattern does not compile, which the tests rule out; nothing matches it.
+static USERNAME_SCRIPTS: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(pattern::USERNAME_SCRIPTS).ok());
+
+/// Whether `pattern` compiled and matches `value`.
+pub(super) fn matches(pattern: &LazyLock<Option<Regex>>, value: &str) -> bool {
+    pattern.as_ref().is_some_and(|regex| regex.is_match(value))
+}
 
 pub(super) struct LengthRule {
     min: Option<u32>,
@@ -130,7 +136,7 @@ impl Rule<str> for UsernameScriptRule {
 
     fn check(&self, value: &str) -> Result<(), FieldErrorKind> {
         reject_if(
-            !USERNAME_SCRIPTS.is_match(value),
+            !matches(&USERNAME_SCRIPTS, value),
             FieldErrorKind::UsernameCharacters,
         )
     }
@@ -147,6 +153,11 @@ mod tests {
 
     fn rejected(rule: &dyn ValueRule, value: &str) -> bool {
         rule.check(value).is_err()
+    }
+
+    #[test]
+    fn the_username_pattern_compiles() {
+        assert!(USERNAME_SCRIPTS.is_some());
     }
 
     #[test]

@@ -1,5 +1,13 @@
 //! Test doubles for code that sends e-mails.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test support fails the test by panicking"
+)]
+
 use std::sync::Arc;
 
 use arc_swap::ArcSwap;

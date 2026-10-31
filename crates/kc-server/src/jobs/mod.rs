@@ -31,7 +31,7 @@ pub mod job {
 }
 
 fn named(job: &'static str) -> JobName {
-    JobName::parse(job).expect("built-in job names are valid")
+    JobName::from_builtin(job)
 }
 
 /// Rounds a job's lease lasts: an instance that stopped without releasing it is replaced after

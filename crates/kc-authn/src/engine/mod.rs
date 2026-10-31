@@ -440,7 +440,12 @@ impl FlowEngine {
         ran_any: bool,
     ) -> BoxFuture<'a, AuthResult<(State, Level)>> {
         Box::pin(async move {
-            let Some(index) = remaining.iter().position(|step| self.is_required(step)) else {
+            let Some((step, rest)) = remaining
+                .iter()
+                .position(|step| self.is_required(step))
+                .and_then(|index| remaining.get(index..))
+                .and_then(<[_]>::split_first)
+            else {
                 let level = if ran_any {
                     Level::Succeeded
                 } else {
@@ -448,8 +453,6 @@ impl FlowEngine {
                 };
                 return Ok((state, level));
             };
-            let step = &remaining[index];
-            let rest = &remaining[index + 1..];
             let unprocessed = state
                 .status(step)
                 .is_none_or(|status| !status.is_processed());

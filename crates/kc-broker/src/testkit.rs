@@ -3,7 +3,11 @@
 //! plus an [`HttpClient`] and a [`JwksResolver`] that reach it in process.
 
 #![allow(
+    clippy::expect_used,
+    clippy::indexing_slicing,
     clippy::missing_panics_doc,
+    clippy::panic,
+    clippy::unwrap_used,
     reason = "a test double that panics on misuse"
 )]
 

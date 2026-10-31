@@ -222,7 +222,7 @@ mod tests {
         let (x, y) = point[1..].split_at(EcCurve::P256.coordinate_len());
         let with = |key: i128, value: Value| {
             let Value::Map(entries) = es256_key(x, y) else {
-                unreachable!()
+                panic!("an ES256 key is a map")
             };
             Value::Map(
                 entries

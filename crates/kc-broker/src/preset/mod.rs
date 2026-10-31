@@ -41,6 +41,8 @@ pub enum PresetError {
         name: &'static str,
         allowed: &'static str,
     },
+    /// An endpoint of the provider does not form a URL.
+    InvalidEndpoint,
 }
 
 /// A well-known identity provider: what the realm needs to sign users in through it follows
@@ -68,7 +70,6 @@ pub struct Presets {
 
 impl Presets {
     /// The presets of the well-known providers this crate knows.
-    #[expect(clippy::missing_panics_doc, reason = "built-in preset names are valid")]
     pub fn built_in() -> Self {
         let presets: [(&str, Arc<dyn ProviderPreset>); 7] = [
             (preset::GITHUB, Arc::new(GitHub)),
@@ -85,10 +86,7 @@ impl Presets {
         presets
             .into_iter()
             .fold(Self::default(), |presets, (name, preset)| {
-                presets.with(
-                    ProviderId::parse(name).expect("built-in preset names are valid"),
-                    preset,
-                )
+                presets.with(ProviderId::from_builtin(name), preset)
             })
     }
 

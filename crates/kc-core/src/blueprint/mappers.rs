@@ -1,7 +1,7 @@
 use kc_model::vocabulary::claim;
 use kc_model::{
-    Claim, ClaimPath, ClaimType, ClientRolesClaim, Mapping, OrganizationFormat, OrganizationsClaim,
-    ProtocolMapper, RealmRolesClaim, TokenTarget, UserClaim, UserField,
+    AttributeName, Claim, ClaimPath, ClaimType, ClientRolesClaim, Mapping, OrganizationFormat,
+    OrganizationsClaim, ProtocolMapper, RealmRolesClaim, TokenTarget, UserClaim, UserField,
 };
 
 use TokenTarget::{AccessToken, IdToken, Introspection, UserInfo};
@@ -10,15 +10,15 @@ pub(super) const ALL_TOKENS: &[TokenTarget] = &[IdToken, AccessToken, UserInfo, 
 pub(super) const ACCESS_TOKEN: &[TokenTarget] = &[AccessToken, Introspection];
 pub(super) const ID_AND_ACCESS_TOKEN: &[TokenTarget] = &[IdToken, AccessToken, Introspection];
 
-fn path(claim: &str) -> ClaimPath {
-    ClaimPath::parse(claim).expect("built-in claim paths are valid")
+fn path(claim: &'static str) -> ClaimPath {
+    ClaimPath::from_builtin(claim)
 }
 
 pub(super) fn plain(mapping: Mapping, targets: &[TokenTarget]) -> ProtocolMapper {
     ProtocolMapper::new(mapping, targets.iter().copied())
 }
 
-pub(super) fn user(field: UserField, claim: &str, claim_type: ClaimType) -> ProtocolMapper {
+pub(super) fn user(field: UserField, claim: &'static str, claim_type: ClaimType) -> ProtocolMapper {
     plain(
         Mapping::User(UserClaim {
             field,
@@ -29,16 +29,12 @@ pub(super) fn user(field: UserField, claim: &str, claim_type: ClaimType) -> Prot
 }
 
 pub(super) fn user_attribute(
-    attribute: &str,
-    claim: &str,
+    attribute: &'static str,
+    claim: &'static str,
     claim_type: ClaimType,
 ) -> ProtocolMapper {
     user(
-        UserField::Attribute(
-            attribute
-                .parse()
-                .expect("built-in attribute names are valid"),
-        ),
+        UserField::Attribute(AttributeName::from_builtin(attribute)),
         claim,
         claim_type,
     )

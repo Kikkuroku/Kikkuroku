@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use kc_model::validation::{FieldPath, Refusals, Refused, Validated, all, both, validated, within};
-use kc_model::{DomainName, Invalid, Organization};
+use kc_model::{DomainName, Invalid, Organization, OrganizationId};
 
 use super::Step;
 use super::entities::{Context, PlannedGroup};
@@ -86,7 +86,11 @@ impl Context<'_> {
         let ((providers, domains), ()) = both(both(providers, domains), validated((), disabled))?;
         let base = current.clone().unwrap_or_else(|| {
             Organization::new(
-                self.names.organizations[&document.alias],
+                self.names
+                    .organizations
+                    .get(&document.alias)
+                    .copied()
+                    .unwrap_or_else(OrganizationId::generate),
                 self.snapshot.realm.context(),
                 document.name.clone(),
                 document.alias.clone(),
@@ -129,8 +133,9 @@ pub(super) fn taken_domains(
         .iter()
         .enumerate()
         .flat_map(|(index, (field, organization))| {
-            let earlier: BTreeSet<&DomainName> = imported[..index]
+            let earlier: BTreeSet<&DomainName> = imported
                 .iter()
+                .take(index)
                 .flat_map(|(_, other)| other.domains.keys())
                 .collect();
             let kept = &kept;

@@ -50,6 +50,6 @@ const SPEC: Spec = Spec {
 };
 
 /// The document describing `operations`.
-pub(crate) fn document(operations: &[Operation<Requirement>]) -> Value {
+pub(crate) fn document(operations: &[Operation<Requirement>]) -> Result<Value, serde_json::Error> {
     kc_openapi::document(&SPEC, operations)
 }

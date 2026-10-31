@@ -77,6 +77,27 @@ pub trait EmailRenderer: Send + Sync {
     fn locales(&self) -> Vec<&str>;
 }
 
+/// Stands in for e-mail templates that could not be built: every e-mail fails with why.
+#[derive(Debug)]
+pub struct UnavailableTemplates(String);
+
+impl UnavailableTemplates {
+    #[must_use]
+    pub fn new(reason: &EmailError) -> Self {
+        Self(reason.to_string())
+    }
+}
+
+impl EmailRenderer for UnavailableTemplates {
+    fn render(&self, _: Notice<'_>, _: Audience<'_>) -> EmailResult<Content> {
+        Err(EmailError::new(EmailErrorKind::Template, self.0.clone()))
+    }
+
+    fn locales(&self) -> Vec<&str> {
+        Vec::new()
+    }
+}
+
 /// The built-in e-mails: minijinja templates and JSON message bundles compiled into the binary.
 /// HTML bodies are auto-escaped; subjects and text bodies are plain text.
 pub struct EmailTemplates {

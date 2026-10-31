@@ -170,6 +170,27 @@ impl fmt::Display for ThemeError {
 
 impl Error for ThemeError {}
 
+/// Stands in for a theme that could not be built: every page fails with why.
+#[derive(Debug)]
+pub struct UnavailableTheme(String);
+
+impl UnavailableTheme {
+    #[must_use]
+    pub fn new(reason: &ThemeError) -> Self {
+        Self(reason.to_string())
+    }
+}
+
+impl PageRenderer for UnavailableTheme {
+    fn render(&self, _: View<'_>, _: Audience<'_>, _: &str) -> Result<String, ThemeError> {
+        Err(ThemeError(self.0.clone().into()))
+    }
+
+    fn locales(&self) -> Vec<&str> {
+        Vec::new()
+    }
+}
+
 const TEMPLATES: [(&str, &str); 39] = [
     (
         template::REGISTER,

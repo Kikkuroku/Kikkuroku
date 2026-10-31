@@ -4,8 +4,12 @@
 //! empty store and is evaluated once per test.
 
 #![allow(
+    clippy::expect_used,
+    clippy::indexing_slicing,
     clippy::missing_panics_doc,
+    clippy::panic,
     clippy::too_many_lines,
+    clippy::unwrap_used,
     reason = "conformance scenarios assert by panicking and read best as one story"
 )]
 

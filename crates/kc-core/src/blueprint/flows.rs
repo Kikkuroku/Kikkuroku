@@ -74,7 +74,7 @@ pub fn first_broker_login_flow(realm: RealmContext) -> AuthenticationFlow {
 
 fn define(
     realm: RealmContext,
-    alias: &str,
+    alias: &'static str,
     kind: FlowKind,
     steps: Vec<Step>,
 ) -> AuthenticationFlow {
@@ -82,14 +82,9 @@ fn define(
         realm.realm_id(),
         &derivation_name(id_namespace::FLOW, alias),
     );
-    AuthenticationFlow::new(
-        id,
-        realm,
-        Alias::parse(alias).expect("built-in flow aliases are valid"),
-        kind,
-    )
-    .with_steps(build(id, alias, steps))
-    .built_in()
+    AuthenticationFlow::new(id, realm, Alias::from_builtin(alias), kind)
+        .with_steps(build(id, alias, steps))
+        .built_in()
 }
 
 fn build(flow: AuthenticationFlowId, path: &str, steps: Vec<Step>) -> Vec<FlowStep> {
@@ -130,11 +125,11 @@ fn step_path(parent: &str, name: &str) -> String {
     [parent, separator::STEP_PATH, name].concat()
 }
 
-fn provider(id: &str) -> ProviderId {
-    ProviderId::parse(id).expect("built-in provider ids are valid")
+fn provider(id: &'static str) -> ProviderId {
+    ProviderId::from_builtin(id)
 }
 
-fn authenticator(id: &str, config: Option<StringMap>) -> StepAction {
+fn authenticator(id: &'static str, config: Option<StringMap>) -> StepAction {
     StepAction::Authenticator {
         provider: provider(id),
         config,

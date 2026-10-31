@@ -30,10 +30,14 @@ pub(crate) async fn with_request_id(mut request: Request, next: Next) -> Respons
         .get(&X_REQUEST_ID)
         .filter(|value| usable(value))
         .cloned()
-        .unwrap_or_else(generated);
-    request.extensions_mut().insert(RequestId(id.clone()));
+        .or_else(generated);
+    if let Some(id) = &id {
+        request.extensions_mut().insert(RequestId(id.clone()));
+    }
     let mut response = next.run(request).await;
-    response.headers_mut().insert(X_REQUEST_ID, id);
+    if let Some(id) = id {
+        response.headers_mut().insert(X_REQUEST_ID, id);
+    }
     response
 }
 
@@ -43,8 +47,8 @@ fn usable(value: &HeaderValue) -> bool {
     !bytes.is_empty() && bytes.len() <= MAX_LENGTH && bytes.iter().all(u8::is_ascii_graphic)
 }
 
-fn generated() -> HeaderValue {
-    HeaderValue::from_str(&Uuid::now_v7().to_string()).expect("a UUID is a valid header value")
+fn generated() -> Option<HeaderValue> {
+    HeaderValue::from_str(&Uuid::now_v7().to_string()).ok()
 }
 
 #[cfg(test)]
@@ -58,6 +62,6 @@ mod tests {
         assert!(!usable(&HeaderValue::from_static("")));
         let long = "x".repeat(MAX_LENGTH + 1);
         assert!(!usable(&HeaderValue::from_str(&long).unwrap()));
-        assert!(usable(&generated()));
+        assert!(generated().is_some_and(|id| usable(&id)));
     }
 }

@@ -14,14 +14,11 @@ const SECRET_BYTES: usize = 32;
 
 /// Hash of a high-entropy secret (client secret, recovery code). Unsalted SHA-256 is enough
 /// because such secrets cannot be guessed; never use it for passwords.
-#[expect(
-    clippy::missing_panics_doc,
-    reason = "the PHC string is well-formed by construction"
-)]
 pub fn hash_secret(secret: &str) -> SecretHash {
-    let encoded = base64url(digest(&SHA256, secret.as_bytes()).as_ref());
-    SecretHash::from_phc([PHC_FIELD, phc::SHA256, PHC_FIELD, &encoded].concat())
-        .expect("a $-prefixed digest is a valid PHC string")
+    SecretHash::from_digest(
+        phc::SHA256,
+        &base64url(digest(&SHA256, secret.as_bytes()).as_ref()),
+    )
 }
 
 /// Whether `hash` is a secret hash [`verify_secret`] can check, e.g. one exported elsewhere.

@@ -29,7 +29,7 @@ impl Setup {
     }
 
     fn code(&self, counter: u64) -> String {
-        hotp(&self.secret, counter, self.digits, self.algorithm)
+        hotp(&self.secret, counter, self.digits, self.algorithm).unwrap()
     }
 
     /// The counters a code of `counter` may match.

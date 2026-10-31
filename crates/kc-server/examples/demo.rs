@@ -6,6 +6,14 @@
 //! python3 crates/kc-server/examples/demo-app.py
 //! ```
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a development example stops at its first failure"
+)]
+
 use std::collections::BTreeSet;
 use std::error::Error;
 

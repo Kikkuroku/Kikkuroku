@@ -22,7 +22,11 @@ pub fn token_hash(algorithm: KeyAlgorithm, value: &str) -> String {
     };
     let hash = digest(function, value.as_bytes());
     let bytes = hash.as_ref();
-    base64url(&bytes[..bytes.len() / 2])
+    base64url(
+        bytes
+            .split_at_checked(bytes.len() / 2)
+            .map_or(bytes, |(left, _)| left),
+    )
 }
 
 /// A SHA-256 fingerprint of `content`, base64url-encoded: equal for equal content only.

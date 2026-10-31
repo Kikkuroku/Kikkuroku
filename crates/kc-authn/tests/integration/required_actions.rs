@@ -149,7 +149,8 @@ async fn configure_totp_stores_the_offered_secret_once_a_code_verifies() {
         totp_step(chrono::Utc::now(), std::time::Duration::from_secs(30)),
         OtpDigits::Six,
         OtpAlgorithm::Sha1,
-    );
+    )
+    .unwrap();
     let ActionsResult::Done { session, .. } = f
         .actions(
             session,

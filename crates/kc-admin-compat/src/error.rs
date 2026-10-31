@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
+use crate::json::{element, member};
 use crate::native::Answer;
 use crate::vocabulary::problem;
 
@@ -35,17 +36,17 @@ enum Body {
 impl CompatError {
     /// The Keycloak form of an unsuccessful native answer.
     pub(crate) fn from_native(answer: &Answer) -> Self {
-        let field_error = &answer.body[problem::ERRORS][0];
-        let body = match field_error[problem::CODE].as_str() {
+        let field_error = element(member(&answer.body, problem::ERRORS), 0);
+        let body = match member(field_error, problem::CODE).as_str() {
             Some(key) => Body::Field {
                 error: key.to_owned(),
-                error_description: field_error[problem::MESSAGE]
+                error_description: member(field_error, problem::MESSAGE)
                     .as_str()
                     .unwrap_or(key)
                     .to_owned(),
             },
             None => Body::Message {
-                error_message: answer.body[problem::DETAIL]
+                error_message: member(&answer.body, problem::DETAIL)
                     .as_str()
                     .unwrap_or_default()
                     .to_owned(),
