@@ -23,6 +23,9 @@ pub struct FederatedUser {
     pub groups: BTreeSet<GroupRef>,
     /// Whether the user is enabled, when the provider says.
     pub enabled: Option<bool>,
+    /// Whether the user has to change their password at the next sign-in, when the provider
+    /// says.
+    pub password_change: Option<bool>,
 }
 
 /// What a provider says of a password presented for one of its users.
@@ -77,6 +80,7 @@ impl FederatedUser {
             roles: BTreeSet::new(),
             groups: BTreeSet::new(),
             enabled: None,
+            password_change: None,
         }
     }
 
@@ -84,6 +88,14 @@ impl FederatedUser {
     pub fn with_enabled(self, enabled: bool) -> Self {
         Self {
             enabled: Some(enabled),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub fn with_password_change(self, password_change: bool) -> Self {
+        Self {
+            password_change: Some(password_change),
             ..self
         }
     }

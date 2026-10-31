@@ -51,6 +51,12 @@ pub trait EntryMapper: Send + Sync {
         Vec::new()
     }
 
+    /// The changes the user's `entry` takes once the directory took a new password for it.
+    fn password_set(&self, entry: &Entry) -> Vec<Change> {
+        let _ = entry;
+        Vec::new()
+    }
+
     /// The search for entries related to the user's `entry` the mapper reads besides it, such
     /// as the groups naming the user.
     fn related(&self, entry: &Entry) -> Option<RelatedSearch> {

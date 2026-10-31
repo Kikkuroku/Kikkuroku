@@ -644,18 +644,18 @@ Needs: M8, M11, M12; M7's validation engine.
       password check by bind; read-only, writable and unsynced edit modes *(import on login,
       refresh, password by bind, read-only locks and unsynced copies done; writes to the
       directory open with writable mode)*
-- [ ] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
+- [x] Mappers: attribute, full name, hardcoded attribute/role/group, group (nested, `member` or
       `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
       and group, membership translation from `memberOf` or group entries (by DN or attribute,
       AD transitive nesting) and AD account controls (disabled accounts) done, with
       provider-owned grants and `MapperKind` for extensions; AD bind refusals (expired,
-      reset, disabled, locked) done; `pwdLastSet` open)*
+      reset, disabled, locked) and `pwdLastSet` done)*
 - [x] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
       lock or an advisory lock) *(`Federations::sync`, `FederationSyncJob`; single runner by a
       single-use claim expiring with the period)*
 - [ ] Writable mode: create and update users, password changes, group membership *(profile
-      updates, password changes, creating and deleting entries and changing expired AD
-      passwords done; `pwdLastSet` and group membership open)*
+      updates, password changes, creating and deleting entries, changing expired AD passwords
+      and `pwdLastSet` done; group membership open)*
 - [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
       *(provider and mapper CRUD with typed representations, connection checks, sync triggers,
       removal and unlinking done; checks of unsaved settings and credentials open)*
