@@ -1,5 +1,7 @@
 #![cfg(feature = "keycloak-compat")]
 
+mod client_attributes;
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, LOCATION};

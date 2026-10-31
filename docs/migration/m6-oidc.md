@@ -111,7 +111,8 @@ revoke,userinfo}` below each realm. Token, introspection and userinfo responses 
   `userinfo_encryption_alg_values_supported` and `..._enc_values_supported`.
 - **Dynamic client registration** takes and returns these metadata
   (m17-registration-policies.md).
-- **Not done yet:** the Keycloak client attributes in the compatibility API.
+- **Compatibility API:** the Keycloak client attributes map to these settings
+  (m23-keycloak-compat.md).
 
 ## Deferred
 
