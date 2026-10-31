@@ -13,6 +13,7 @@ kc-federation.workspace = true
 kc-model.workspace = true
 ldap3.workspace = true
 moka.workspace = true
+regex.workspace = true
 rustls.workspace = true
 tokio.workspace = true
 tracing.workspace = true

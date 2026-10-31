@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::membership::LdapMembership;
 use super::provider::LdapAttribute;
 use crate::error::ValidationError;
 use crate::ids::{GroupId, RoleId};
@@ -27,6 +28,8 @@ pub enum LdapMapper {
     HardcodedRole { role: RoleId },
     /// Every user of the provider is a member of `group`.
     HardcodedGroup { group: GroupId },
+    /// Roles, groups or attribute values translated from the names of the user's groups.
+    Membership(Box<LdapMembership>),
 }
 
 impl LdapMapper {
@@ -38,6 +41,7 @@ impl LdapMapper {
             Self::HardcodedAttribute { .. } => component::mapper::HARDCODED_ATTRIBUTE,
             Self::HardcodedRole { .. } => component::mapper::HARDCODED_ROLE,
             Self::HardcodedGroup { .. } => component::mapper::HARDCODED_GROUP,
+            Self::Membership(_) => component::mapper::MEMBERSHIP,
         }
     }
 
@@ -51,6 +55,7 @@ impl LdapMapper {
                     component::mapper::FIELD_ATTRIBUTE,
                 ))
             }
+            Self::Membership(membership) => membership.validate(),
             _ => Ok(()),
         }
     }

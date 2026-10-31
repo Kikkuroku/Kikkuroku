@@ -14,6 +14,7 @@ use testcontainers_modules::testcontainers::{ContainerAsync, GenericImage, Image
 pub(crate) const ADMIN: &str = "cn=admin,dc=example,dc=org";
 pub(crate) const ADMIN_PASSWORD: &str = "admin-secret";
 pub(crate) const PEOPLE: &str = "ou=people,dc=example,dc=org";
+pub(crate) const GROUPS: &str = "ou=groups,dc=example,dc=org";
 pub(crate) const USERS: usize = 5;
 pub(crate) const PERSON_CLASS: &str = "inetOrgPerson";
 /// Below `PEOPLE`, a referral to another server.
@@ -189,4 +190,42 @@ async fn seed(url: &LdapUrl) {
         .unwrap();
     }
     ldap.unbind().await.unwrap();
+}
+
+/// Adds the `groupOfUniqueNames` `cn=<name>` under `ou=groups` with `members` (distinguished
+/// names), making `ou=groups` first if needed; OpenLDAP's `memberOf` overlay then lists the
+/// group on each member.
+pub(crate) async fn add_group(url: &LdapUrl, name: &str, members: &[String]) -> String {
+    let (connection, mut ldap) = LdapConnAsync::new(url.as_str()).await.unwrap();
+    tokio::spawn(async move { connection.drive().await });
+    ldap.simple_bind(ADMIN, ADMIN_PASSWORD)
+        .await
+        .unwrap()
+        .success()
+        .unwrap();
+    let values = |value: &str| HashSet::from([value.to_owned()]);
+    ldap.add(
+        GROUPS,
+        vec![
+            ("objectClass".to_owned(), values("organizationalUnit")),
+            ("ou".to_owned(), values("groups")),
+        ],
+    )
+    .await
+    .unwrap();
+    let dn = format!("cn={name},{GROUPS}");
+    ldap.add(
+        &dn,
+        vec![
+            ("objectClass".to_owned(), values("groupOfUniqueNames")),
+            ("cn".to_owned(), values(name)),
+            ("uniqueMember".to_owned(), members.iter().cloned().collect()),
+        ],
+    )
+    .await
+    .unwrap()
+    .success()
+    .unwrap();
+    ldap.unbind().await.unwrap();
+    dn
 }

@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use kc_model::LdapDn;
 
+use crate::vocabulary::RANGE_OPTION;
+
 /// An entry a search found: its distinguished name and attributes, the attribute names
 /// lowercased. Values that are not UTF-8 are kept apart as bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +41,12 @@ impl Entry {
 
     pub fn first(&self, attribute: &str) -> Option<&str> {
         self.values(attribute).first().map(String::as_str)
+    }
+
+    /// Whether the directory sent only a range of the values of `attribute`.
+    pub fn is_ranged(&self, attribute: &str) -> bool {
+        let prefix = [attribute.to_ascii_lowercase().as_str(), RANGE_OPTION].concat();
+        self.attributes.keys().any(|name| name.starts_with(&prefix))
     }
 
     /// The values of `attribute` that are not UTF-8, such as Active Directory's `objectGUID`.

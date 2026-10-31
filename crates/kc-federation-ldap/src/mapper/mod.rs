@@ -3,6 +3,7 @@
 //! the same way extensions register theirs.
 
 mod builtin;
+mod membership;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -49,7 +50,8 @@ pub struct LdapMappers {
 }
 
 impl LdapMappers {
-    /// The built-in kinds: user attribute, full name and hardcoded attribute, role and group.
+    /// The built-in kinds: user attribute, full name, hardcoded attribute, role and group, and
+    /// membership.
     pub fn built_in() -> Self {
         let built_in: Arc<dyn MapperKind> = Arc::new(BuiltIn);
         Self {
@@ -59,6 +61,7 @@ impl LdapMappers {
                 component::mapper::HARDCODED_ATTRIBUTE,
                 component::mapper::HARDCODED_ROLE,
                 component::mapper::HARDCODED_GROUP,
+                component::mapper::MEMBERSHIP,
             ]
             .into_iter()
             .map(|provider| (provider.to_owned(), Arc::clone(&built_in)))

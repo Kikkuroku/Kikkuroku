@@ -168,6 +168,17 @@ pub mod component {
     /// The kind of the mappers below an LDAP provider.
     pub const LDAP_MAPPER: &str = "ldap-mapper";
 
+    /// Membership mappers' settings.
+    pub mod membership {
+        pub const FIELD_PATTERN: &str = "pattern";
+        pub const FIELD_RULES: &str = "rules";
+        pub const FIELD_TRANSLATION: &str = "translation";
+        pub const FIELD_TARGET: &str = "target";
+        /// Wrapped around name patterns to match whole names only.
+        pub const ANCHOR_START: &str = "^(?:";
+        pub const ANCHOR_END: &str = ")$";
+    }
+
     /// LDAP mappers by provider id.
     pub mod mapper {
         pub const ATTRIBUTE: &str = "user-attribute";
@@ -175,6 +186,7 @@ pub mod component {
         pub const HARDCODED_ATTRIBUTE: &str = "hardcoded-attribute";
         pub const HARDCODED_ROLE: &str = "hardcoded-role";
         pub const HARDCODED_GROUP: &str = "hardcoded-group";
+        pub const MEMBERSHIP: &str = "membership";
         /// The field of a mapper naming the user attribute it sets.
         pub const FIELD_ATTRIBUTE: &str = "attribute";
         /// The mappers a new provider starts with: name, user attribute, LDAP attribute.

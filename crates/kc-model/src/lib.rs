@@ -82,7 +82,8 @@ pub use event::{
 };
 pub use federation::{
     FederationEditMode, LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn,
-    LdapFederation, LdapMapper, LdapScope, LdapTransport, LdapUrl, LdapUsers, LdapVendor,
+    LdapFederation, LdapMapper, LdapMembership, LdapScope, LdapTransport, LdapUrl, LdapUsers,
+    LdapVendor, MembershipTarget, NamePattern, NameRule, Selection,
 };
 pub use group::Group;
 pub use identity_provider::{

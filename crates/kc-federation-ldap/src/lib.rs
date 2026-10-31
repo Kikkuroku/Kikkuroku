@@ -5,6 +5,7 @@
 
 mod adapter;
 mod directory;
+mod dn;
 mod entry;
 mod error;
 mod federation;
