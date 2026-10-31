@@ -843,10 +843,11 @@ Needs: M10; ideally M7–M13 in place.
       user 65532, `linux/amd64` and `linux/arm64` cross-compiled, SBOM attestation listing the
       crates through `cargo auditable`; the Helm chart and hardened systemd units in `deploy/`,
       rolled forward and back under traffic on k3s without a failed request)*
-- [ ] Failure tests: instance kills during logins, database failover → retryable errors only
+- [x] Failure tests: instance kills during logins, database failover → retryable errors only
       *(database: dropped connections, a server turned read-only and a frozen server end as
       `Unavailable` (503, `Retry-After`) and recover without a restart, tested against
-      PostgreSQL; instance kills to come)*
+      PostgreSQL; instances: every step of a login on another instance, repeated answers and code
+      exchanges after an instance died; rolling updates and rollbacks on k3s under traffic)*
 - [x] Client addresses behind reverse proxies: `Forwarded` / `X-Forwarded-For` honoured from
       configured trusted proxies only (sessions, login and admin events, brute-force protection)
 - [ ] `docs/migration/m21-ha.md` (Infinispan and multi-site vs this design)

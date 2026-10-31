@@ -116,6 +116,30 @@ out through brute-force protection. Every hop a trusted proxy makes the leftmost
 no header leaves the proxy itself; more than 32 trusted hops leave the client unknown. Ports and
 quoted, bracketed IPv6 addresses (`for="[2001:db8::7]:4711"`) are read.
 
+## Instances that stop
+
+Keycloak keeps logins in progress only in memory, in its distributed `authenticationSessions`
+cache with at least two owners (`CacheConfigurator.ensureMinimumOwners`), and routes a browser to
+the owner node through the `AUTH_SESSION_ID` cookie (sticky sessions); a login is lost when both
+owners fail or the whole cluster restarts. Here an instance keeps nothing a login needs: the
+authentication session, the browser binding, user and SSO sessions, codes and refresh tokens are
+in the storage, and caches only hold what the storage has. No stickiness is needed.
+
+- **Stopped gracefully** (`SIGTERM`: rolling update, scale-in, node drain): the instance fails
+  readiness for `shutdown.delay_secs` while it still serves, then finishes the requests in
+  flight. Rolling updates and rollbacks under constant traffic answered every request (see
+  "Deployment").
+- **Killed** (crash, `SIGKILL`, node loss): the requests in flight on it fail at the transport
+  level, which load balancers retry for idempotent requests; everything else continues on the
+  other instances. `tests/integration/failover.rs` runs every step of a login on another
+  instance, each with its own cache over one storage, the previous one dropped: the login page,
+  the answer, the code exchange, single sign-on and a refresh.
+- **Lost responses:** when an instance committed a request but died before answering, the
+  browser or client repeats it elsewhere. A repeated login answer shows the sign-in page again
+  (the authentication session ended with the code), and signing in there completes the login; a
+  repeated code exchange is refused with `invalid_grant`, since a code is used once, and the
+  client starts a new authorization.
+
 ## Upgrades without downtime
 
 Keycloak upgrades stop the cluster (or need a blue-green setup) because a new version's
