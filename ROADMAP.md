@@ -648,13 +648,14 @@ Needs: M8, M11, M12; M7's validation engine.
       `memberOf`), role, AD account controls *(attribute, full name, hardcoded attribute, role
       and group, membership translation from `memberOf` or group entries (by DN or attribute,
       AD transitive nesting) and AD account controls (disabled accounts) done, with
-      provider-owned grants and `MapperKind` for extensions; AD password expiry open)*
+      provider-owned grants and `MapperKind` for extensions; AD bind refusals (expired,
+      reset, disabled, locked) done; `pwdLastSet` open)*
 - [x] Sync jobs: full and changed users per provider, cancellable, single runner (M21's job
       lock or an advisory lock) *(`Federations::sync`, `FederationSyncJob`; single runner by a
       single-use claim expiring with the period)*
 - [ ] Writable mode: create and update users, password changes, group membership *(profile
-      updates, password changes and creating and deleting entries done; AD password expiry and
-      group membership open)*
+      updates, password changes, creating and deleting entries and changing expired AD
+      passwords done; `pwdLastSet` and group membership open)*
 - [ ] Admin: test connection and authentication, trigger sync, remove or unlink imported users
       *(provider and mapper CRUD with typed representations, connection checks, sync triggers,
       removal and unlinking done; checks of unsaved settings and credentials open)*

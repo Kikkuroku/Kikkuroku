@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use kc_federation::{
     FederatedUser, FederationError, FederationErrorKind, FederationProvider, FederationResult,
-    Lookup, ProviderSettings, UserFederation,
+    Lookup, PasswordCheck, ProviderSettings, UserFederation,
 };
 use kc_model::vocabulary::attribute;
 use kc_model::{
@@ -15,7 +15,7 @@ use kc_model::{
 use moka::sync::Cache;
 
 use crate::adapter::LdapDirectory;
-use crate::directory::{Change, Directory, PasswordWrite, Scope, Search};
+use crate::directory::{Bind, BindRefusal, Change, Directory, PasswordWrite, Scope, Search};
 use crate::dn::escaped_value;
 use crate::entry::Entry;
 use crate::error::{LdapError, LdapErrorKind};
@@ -155,22 +155,32 @@ impl UserFederation for LdapUserFederation {
         provider: FederationProvider<'_>,
         external_id: &str,
         password: &str,
-    ) -> FederationResult<bool> {
+    ) -> FederationResult<PasswordCheck> {
         let (federation, directory) = self.provider(provider.component)?;
-        match only_entry(
+        let Some(entry) = only_entry(
             directory.as_ref(),
             federation,
             &[],
             identified(federation, external_id),
         )
         .await?
-        {
-            Some(entry) => directory
-                .authenticate(&entry.dn, &Secret::new(password))
-                .await
-                .map_err(failed),
-            None => Ok(false),
-        }
+        else {
+            return Ok(PasswordCheck::Invalid);
+        };
+        let bind = directory
+            .authenticate(&entry.dn, &Secret::new(password))
+            .await
+            .map_err(failed)?;
+        Ok(match bind {
+            Bind::Accepted => PasswordCheck::Valid,
+            Bind::Refused(BindRefusal::PasswordExpired | BindRefusal::PasswordReset) => {
+                PasswordCheck::Expired
+            }
+            Bind::Refused(BindRefusal::AccountDisabled) => PasswordCheck::Disabled,
+            Bind::Refused(BindRefusal::Credentials | BindRefusal::AccountLocked) => {
+                PasswordCheck::Invalid
+            }
+        })
     }
 
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {

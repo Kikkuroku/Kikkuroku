@@ -31,8 +31,11 @@ behind the `Directory` port (search, password check, connection check).
   retried.
 - **Password checks** bind as the user on a connection of their own, as Keycloak does to keep
   passwords out of the pool. An empty password binds nobody: LDAP takes it as an
-  unauthenticated bind, which succeeds, so it is refused before any request. Invalid
-  credentials answer `false`; other refusals are errors.
+  unauthenticated bind, which succeeds, so it is refused before any request. A refused bind
+  answers `Bind::Refused` with the reason Active Directory gives in its diagnostic message
+  (`AcceptSecurityContext error, data …`): `532` an expired password, `773` one reset to be
+  changed, `533` a disabled account, `775` a locked-out one; any other refusal, and every
+  refusal of other directories, is `BindRefusal::Credentials`. Other result codes are errors.
 - **Writes** (for writable providers) go through the same pool with the realm's bind: `add`,
   `modify` (`Change::{Replace, Add, Remove}`, all of an entry's changes or none) and `delete`.
   Passwords are set by the Password Modify extended operation (RFC 3062), the server hashing
@@ -120,8 +123,14 @@ context (`LoginService::with_federations`).
   e-mail and names follow the entry. A user whose entry is gone is deleted, as Keycloak does.
   Users of a disabled provider stay as they are.
 - **Passwords** of imported users are checked by their provider (LDAP: a bind as the entry,
-  found again by its UUID). Failures count towards brute-force protection like local ones;
-  expiry and rehashing are the directory's. Users of a disabled or deleted provider have no
+  found again by its UUID), which answers a `PasswordCheck`. Failures count towards
+  brute-force protection like local ones; rehashing is the directory's.
+- **Expired passwords** (Active Directory `532` and `773`) sign the user of a writable provider
+  in with `update-password` among their required actions, the new password going to the
+  directory; for other providers they are invalid, the user having to change them at the
+  directory. Keycloak reads the same codes in its account control mapper; here they are read
+  whatever the mappers. A disabled account (`533`) gets the disabled-account message, a
+  locked-out one (`775`) the invalid-credentials answer. Users of a disabled or deleted provider have no
   valid password, so they get the invalid-credentials answer where Keycloak reports a disabled
   account. Users of an unsynced provider who have a local password are checked against it
   alone; Keycloak tries the provider first, then the local credential.
@@ -161,7 +170,7 @@ import and refresh. Built-in ones have typed settings (`ComponentConfig::LdapMap
 | `hardcoded-ldap-role-mapper` (`role` as `name` or `clientId.name`) | `HardcodedRole { role }` by `RoleId`, `hardcoded-role` |
 | `hardcoded-ldap-group-mapper` (`group` as a path) | `HardcodedGroup { group }` by `GroupId`, `hardcoded-group` |
 | `group-ldap-mapper`, `role-ldap-mapper` (LDAP groups imported as groups or roles of the same name) | `Membership(LdapMembership)`, `membership`: the names of the user's groups translated into existing roles, groups or attribute values (see below); groups and roles are not created from the directory |
-| `msad-user-account-control-mapper` (`always.read.enabled.value.from.ldap`) | `AccountControl`, `ad-account-control`: a user whose `userAccountControl` has `ACCOUNTDISABLE` is disabled, enabled again once it is cleared; the directory wins over local changes at each login, as with Keycloak's default `always.read.enabled.value.from.ldap`. Unreadable flags leave the user as they are. Password expiry (`pwdLastSet`, bind errors 532/773/533) only matters to writable providers and comes with them; `ldap.password.policy.hints.enabled` is not ported |
+| `msad-user-account-control-mapper` (`always.read.enabled.value.from.ldap`) | `AccountControl`, `ad-account-control`: a user whose `userAccountControl` has `ACCOUNTDISABLE` is disabled, enabled again once it is cleared; the directory wins over local changes at each login, as with Keycloak's default `always.read.enabled.value.from.ldap`. Unreadable flags leave the user as they are. Bind errors (532, 773, 533, 775) are read with every password check (see Imported users); `pwdLastSet` is not read yet; `ldap.password.policy.hints.enabled` is not ported |
 | `read.only`, `always.read.value.from.ldap`, `is.mandatory.in.ldap`, `attribute.default.value`, `is.binary.attribute`, `write.only` | not ported: they concern writes (writable mode) or no-import providers; binary attributes are not mapped |
 | `hardcoded-ldap-attribute-mapper`, `certificate-ldap-mapper`, `kerberos-principal-attribute-mapper` | not ported yet: writable mode and X.509/Kerberos lookups |
 

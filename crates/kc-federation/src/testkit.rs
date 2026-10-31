@@ -1,6 +1,6 @@
 //! An in-memory kind of federation provider for tests.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -13,7 +13,7 @@ use kc_model::{
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
 use crate::provider::{
-    FederatedUser, FederationProvider, Lookup, ProviderSettings, UserFederation,
+    FederatedUser, FederationProvider, Lookup, PasswordCheck, ProviderSettings, UserFederation,
 };
 
 /// Starts the ids of the users a fake provider creates.
@@ -42,6 +42,9 @@ const OTHER_SETTINGS: ProviderSettings = ProviderSettings {
 #[derive(Debug, Clone, Default)]
 pub struct FakeFederation {
     users: Vec<(FederatedUser, String)>,
+    /// What the right passwords of users get in place of [`PasswordCheck::Valid`], by external
+    /// id.
+    answers: BTreeMap<String, PasswordCheck>,
     unavailable: BTreeSet<String>,
     writes: Arc<Mutex<Vec<FakeWrite>>>,
 }
@@ -77,6 +80,19 @@ impl FakeFederation {
             .collect::<Vec<_>>();
         Self {
             users: users.into_iter().chain([(user, password.into())]).collect(),
+            ..self
+        }
+    }
+
+    /// `self` answering the right password of the user `external_id` with `check`.
+    #[must_use]
+    pub fn answering(self, external_id: impl Into<String>, check: PasswordCheck) -> Self {
+        Self {
+            answers: self
+                .answers
+                .into_iter()
+                .chain([(external_id.into(), check)])
+                .collect(),
             ..self
         }
     }
@@ -182,10 +198,18 @@ impl UserFederation for FakeFederation {
         provider: FederationProvider<'_>,
         external_id: &str,
         password: &str,
-    ) -> FederationResult<bool> {
-        Ok(self
+    ) -> FederationResult<PasswordCheck> {
+        let right = self
             .entry(provider, external_id)?
-            .is_some_and(|(_, known)| known == password))
+            .is_some_and(|(_, known)| known == password);
+        Ok(if right {
+            self.answers
+                .get(external_id)
+                .copied()
+                .unwrap_or(PasswordCheck::Valid)
+        } else {
+            PasswordCheck::Invalid
+        })
     }
 
     async fn check(&self, provider: FederationProvider<'_>) -> FederationResult<()> {

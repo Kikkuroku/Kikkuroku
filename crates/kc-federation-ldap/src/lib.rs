@@ -17,7 +17,7 @@ mod tls;
 mod vocabulary;
 
 pub use adapter::LdapDirectory;
-pub use directory::{Change, Directory, PasswordWrite, Scope, Search};
+pub use directory::{Bind, BindRefusal, Change, Directory, PasswordWrite, Scope, Search};
 pub use entry::Entry;
 pub use error::{LdapError, LdapErrorKind, LdapResult};
 pub use federation::LdapUserFederation;

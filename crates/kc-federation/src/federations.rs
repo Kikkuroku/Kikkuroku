@@ -14,7 +14,8 @@ use kc_storage::{ComponentParent, ComponentQuery, GroupParent, Page, TenantTrans
 
 use crate::error::{FederationError, FederationErrorKind, FederationResult};
 use crate::provider::{
-    FederatedUser, FederationProvider, GroupRef, Lookup, ProviderSettings, RoleRef, UserFederation,
+    FederatedUser, FederationProvider, GroupRef, Lookup, PasswordCheck, ProviderSettings, RoleRef,
+    UserFederation,
 };
 
 /// What the realm may not change of a federated user itself.
@@ -194,28 +195,29 @@ impl Federations {
         }
     }
 
-    /// Whether `password` is the imported `user`'s at their provider. None for users the realm
-    /// checks itself: local ones, and those of an unsynced provider with a `local_password`.
-    /// The users of disabled or deleted providers have no valid password.
+    /// What the imported `user`'s provider says of `password`. None for users the realm checks
+    /// itself: local ones, and those of an unsynced provider with a `local_password`. The users
+    /// of disabled or deleted providers have no valid password; an expired password is invalid
+    /// unless the provider is writable, the realm then letting the user change it there.
     pub async fn authenticate(
         &self,
         tx: &dyn TenantTransaction,
         realm: &Realm,
         user: &User,
         (password, local_password): (&str, bool),
-    ) -> FederationResult<Option<bool>> {
+    ) -> FederationResult<Option<PasswordCheck>> {
         let UserOrigin::Federated(link) = &user.origin else {
             return Ok(None);
         };
         let Some(component) = tx.components().get(realm.context(), link.provider).await? else {
-            return Ok(Some(false));
+            return Ok(Some(PasswordCheck::Invalid));
         };
         let kind = self.installed(&component)?;
         let Some(settings) = kind
             .settings(&component)
             .filter(|settings| settings.enabled)
         else {
-            return Ok(Some(false));
+            return Ok(Some(PasswordCheck::Invalid));
         };
         if settings.edit_mode == FederationEditMode::Unsynced && local_password {
             return Ok(None);
@@ -224,9 +226,15 @@ impl Federations {
             component: &component,
             mappers: &[],
         };
-        kind.authenticate(provider, &link.external_id, password)
-            .await
-            .map(Some)
+        let check = kind
+            .authenticate(provider, &link.external_id, password)
+            .await?;
+        Ok(Some(match check {
+            PasswordCheck::Expired if settings.edit_mode != FederationEditMode::Writable => {
+                PasswordCheck::Invalid
+            }
+            check => check,
+        }))
     }
 
     /// What the realm may not change of `user` itself, their provider owning it, and where

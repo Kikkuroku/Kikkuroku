@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
 use kc_federation_ldap::{
-    Change, Directory, Filter, LdapDirectory, LdapErrorKind, PasswordWrite, Scope, Search,
+    Bind, BindRefusal, Change, Directory, Filter, LdapDirectory, LdapErrorKind, PasswordWrite,
+    Scope, Search,
 };
 use kc_model::{LdapConnection, LdapDn, LdapTransport, LdapUrl, Secret, X509Certificate};
 
@@ -82,16 +83,26 @@ async fn searches_read_every_page_and_passwords_are_checked_by_binding() {
     assert_eq!(named("user1)(uid=*").await, 0);
 
     let (dn, password) = credentials(1);
-    assert!(paged.authenticate(&dn, &password).await.unwrap());
-    assert!(
-        !paged
+    assert_eq!(
+        paged.authenticate(&dn, &password).await.unwrap(),
+        Bind::Accepted
+    );
+    assert_eq!(
+        paged
             .authenticate(&dn, &Secret::new("wrong"))
             .await
-            .unwrap()
+            .unwrap(),
+        Bind::Refused(BindRefusal::Credentials)
     );
-    assert!(!paged.authenticate(&dn, &Secret::new("")).await.unwrap());
+    assert_eq!(
+        paged.authenticate(&dn, &Secret::new("")).await.unwrap(),
+        Bind::Refused(BindRefusal::Credentials)
+    );
     let (other, _) = credentials(2);
-    assert!(!paged.authenticate(&other, &password).await.unwrap());
+    assert_eq!(
+        paged.authenticate(&other, &password).await.unwrap(),
+        Bind::Refused(BindRefusal::Credentials)
+    );
 }
 
 #[tokio::test]
@@ -185,7 +196,10 @@ async fn tls_connections_trust_the_given_certificates() {
         let directory = LdapDirectory::new(&connection).unwrap();
         assert_eq!(kind(directory.check().await), None);
         let (dn, password) = credentials(0);
-        assert!(directory.authenticate(&dn, &password).await.unwrap());
+        assert_eq!(
+            directory.authenticate(&dn, &password).await.unwrap(),
+            Bind::Accepted
+        );
     }
     for untrusted in [start_tls, ldaps] {
         assert_eq!(
@@ -268,7 +282,10 @@ async fn entries_are_added_changed_given_passwords_and_deleted() {
         .set_password(&dn, &new_password, PasswordWrite::ModifyOperation)
         .await
         .unwrap();
-    assert!(directory.authenticate(&dn, &new_password).await.unwrap());
+    assert_eq!(
+        directory.authenticate(&dn, &new_password).await.unwrap(),
+        Bind::Accepted
+    );
     assert_eq!(
         kind(
             directory

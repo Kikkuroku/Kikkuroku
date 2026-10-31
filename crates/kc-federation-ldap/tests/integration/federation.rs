@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use kc_federation::{
     FederatedUser, FederationErrorKind, FederationProvider, FederationResult, GroupRef, Lookup,
-    RoleRef, UserFederation,
+    PasswordCheck, RoleRef, UserFederation,
 };
 use kc_federation_ldap::{Entry, EntryMapper, LdapMappers, LdapUserFederation, MapperKind};
 use kc_model::vocabulary::{attribute, component};
@@ -159,23 +159,26 @@ async fn users_are_found_by_name_or_address_read_by_mappers_and_checked_by_bindi
             .as_ref(),
         Some(&found)
     );
-    assert!(
+    assert_eq!(
         federation
             .authenticate(provider, &found.external_id, &password)
             .await
-            .unwrap()
+            .unwrap(),
+        PasswordCheck::Valid
     );
-    assert!(
-        !federation
+    assert_eq!(
+        federation
             .authenticate(provider, &found.external_id, "wrong")
             .await
-            .unwrap()
+            .unwrap(),
+        PasswordCheck::Invalid
     );
-    assert!(
-        !federation
+    assert_eq!(
+        federation
             .authenticate(provider, "no-such-entry", &password)
             .await
-            .unwrap()
+            .unwrap(),
+        PasswordCheck::Invalid
     );
     let nobody = "nobody".parse().unwrap();
     assert_eq!(
@@ -653,11 +656,12 @@ async fn writable_providers_write_profiles_and_passwords_to_the_directory() {
         .set_password(provider, &found.external_id, "a-fresh-password")
         .await
         .unwrap();
-    assert!(
+    assert_eq!(
         federation
             .authenticate(provider, &found.external_id, "a-fresh-password")
             .await
-            .unwrap()
+            .unwrap(),
+        PasswordCheck::Valid
     );
     assert_eq!(
         kind(
@@ -711,22 +715,24 @@ async fn writable_providers_create_and_delete_entries() {
     assert_eq!(found.username, newbie.username);
     assert_eq!(found.attributes[attribute::EMAIL], ["newbie@example.org"]);
     assert_eq!(found.attributes[attribute::LAST_NAME], ["Bie"]);
-    assert!(
-        !federation
+    assert_eq!(
+        federation
             .authenticate(provider, &external_id, "anything")
             .await
             .unwrap(),
+        PasswordCheck::Invalid,
         "no password yet"
     );
     federation
         .set_password(provider, &external_id, "newbie-password")
         .await
         .unwrap();
-    assert!(
+    assert_eq!(
         federation
             .authenticate(provider, &external_id, "newbie-password")
             .await
-            .unwrap()
+            .unwrap(),
+        PasswordCheck::Valid
     );
 
     federation.delete(provider, &external_id).await.unwrap();

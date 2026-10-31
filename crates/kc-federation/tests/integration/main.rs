@@ -4,8 +4,8 @@ use std::sync::Arc;
 use chrono::Utc;
 use kc_federation::testkit::{CREATED_PREFIX, FakeFederation, FakeWrite, settings};
 use kc_federation::{
-    FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, PasswordHandling,
-    RoleRef, SyncMode, SyncOutcome, remove_imported, unlink_imported,
+    FederatedUser, FederationErrorKind, Federations, GroupRef, Locked, Lookup, PasswordCheck,
+    PasswordHandling, RoleRef, SyncMode, SyncOutcome, remove_imported, unlink_imported,
 };
 use kc_model::vocabulary::{attribute, component, management};
 use kc_model::{
@@ -306,14 +306,14 @@ async fn users_of_disabled_providers_stay_but_have_no_valid_password() {
             .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
             .await
             .unwrap(),
-        Some(true)
+        Some(PasswordCheck::Valid)
     );
     assert_eq!(
         federations
             .authenticate(tx.as_ref(), &fixture.realm, &imported, password("wrong"))
             .await
             .unwrap(),
-        Some(false)
+        Some(PasswordCheck::Invalid)
     );
 
     let settings = provider.config.ldap_federation().unwrap().clone();
@@ -342,7 +342,7 @@ async fn users_of_disabled_providers_stay_but_have_no_valid_password() {
             .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
             .await
             .unwrap(),
-        Some(false)
+        Some(PasswordCheck::Invalid)
     );
 
     tx.components()
@@ -369,7 +369,7 @@ async fn users_of_disabled_providers_stay_but_have_no_valid_password() {
             .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
             .await
             .unwrap(),
-        Some(true)
+        Some(PasswordCheck::Valid)
     );
 
     tx.components()
@@ -381,8 +381,64 @@ async fn users_of_disabled_providers_stay_but_have_no_valid_password() {
             .authenticate(tx.as_ref(), &fixture.realm, &imported, password(PASSWORD))
             .await
             .unwrap(),
-        Some(false)
+        Some(PasswordCheck::Invalid)
     );
+}
+
+#[tokio::test]
+async fn expired_passwords_are_changed_at_writable_providers_only() {
+    let fixture = Fixture::new().await;
+    let read_only = fixture.provider("read-only", |settings| settings).await;
+    let writable = fixture
+        .provider("writable", |settings| LdapFederation {
+            edit_mode: FederationEditMode::Writable,
+            priority: 1,
+            ..settings
+        })
+        .await;
+    let directory = FakeFederation::default()
+        .with_user(person("1", "jane"), PASSWORD)
+        .with_user(person("2", "john"), PASSWORD)
+        .answering("1", PasswordCheck::Expired)
+        .answering("2", PasswordCheck::Disabled);
+    let federations = federations(directory);
+    let tx = fixture.tx().await;
+    let imported = |name: &str| {
+        let federations = &federations;
+        let (tx, realm) = (tx.as_ref(), &fixture.realm);
+        let name = username(name);
+        async move {
+            federations
+                .import(tx, realm, &[Lookup::Username(&name)], Utc::now())
+                .await
+                .unwrap()
+                .unwrap()
+        }
+    };
+    let jane = imported("jane").await;
+    let john = imported("john").await;
+    let check = |user: User| {
+        let federations = &federations;
+        let (tx, realm) = (tx.as_ref(), &fixture.realm);
+        async move {
+            federations
+                .authenticate(tx, realm, &user, (PASSWORD, false))
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(link(&jane).provider, read_only.id);
+    assert_eq!(check(jane.clone()).await, Some(PasswordCheck::Invalid));
+    assert_eq!(check(john).await, Some(PasswordCheck::Disabled));
+
+    let moved = User {
+        origin: UserOrigin::Federated(FederationLink {
+            provider: writable.id,
+            ..link(&jane).clone()
+        }),
+        ..jane
+    };
+    assert_eq!(check(moved).await, Some(PasswordCheck::Expired));
 }
 
 #[tokio::test]

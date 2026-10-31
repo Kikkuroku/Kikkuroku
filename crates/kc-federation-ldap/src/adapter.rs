@@ -9,7 +9,7 @@ use ldap3::exop::PasswordModify;
 use ldap3::{Ldap, LdapConnAsync, LdapConnSettings, LdapError as ProtocolError, Mod, SearchEntry};
 use rustls::ClientConfig;
 
-use crate::directory::{Change, Directory, PasswordWrite, Scope, Search};
+use crate::directory::{Bind, BindRefusal, Change, Directory, PasswordWrite, Scope, Search};
 use crate::entry::Entry;
 use crate::error::{LdapError, LdapResult};
 use crate::pool::{Connector, Pool};
@@ -209,9 +209,9 @@ impl Directory for LdapDirectory {
             .collect()
     }
 
-    async fn authenticate(&self, dn: &LdapDn, password: &Secret) -> LdapResult<bool> {
+    async fn authenticate(&self, dn: &LdapDn, password: &Secret) -> LdapResult<Bind> {
         if password.expose().is_empty() {
-            return Ok(false);
+            return Ok(Bind::Refused(BindRefusal::Credentials));
         }
         let settings = self.pool.connector();
         let mut ldap = settings.open().await?;
@@ -221,9 +221,12 @@ impl Directory for LdapDirectory {
             .await
             .map_err(|err| failed(&err));
         let _ = ldap.unbind().await;
-        match answer?.rc {
-            result::SUCCESS => Ok(true),
-            result::INVALID_CREDENTIALS => Ok(false),
+        let answer = answer?;
+        match answer.rc {
+            result::SUCCESS => Ok(Bind::Accepted),
+            result::INVALID_CREDENTIALS => {
+                Ok(Bind::Refused(BindRefusal::from_diagnostic(&answer.text)))
+            }
             rc => Err(LdapError::refused(format!(
                 "the bind as {dn} failed with result code {rc}"
             ))),

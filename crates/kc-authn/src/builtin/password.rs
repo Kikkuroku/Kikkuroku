@@ -3,7 +3,7 @@ use std::fmt;
 use async_trait::async_trait;
 use kc_core::{Factor, Verdict, after_success, password_expired, record_failure};
 use kc_crypto::{PasswordHashing, verify_password};
-use kc_federation::{FederationError, FederationErrorKind, Lookup};
+use kc_federation::{FederationError, FederationErrorKind, Lookup, PasswordCheck};
 use kc_model::realm::BruteForceProtection;
 use kc_model::vocabulary::required_action::UPDATE_PASSWORD;
 use kc_model::{
@@ -264,8 +264,8 @@ pub(super) async fn check_password(
         }
         Err(err) => return Err(err.into()),
     };
-    if let Some(valid) = federated {
-        return federated_password(ctx, user, failures, valid).await;
+    if let Some(check) = federated {
+        return federated_password(ctx, user, failures, check).await;
     }
     let hash = match credential.as_ref().and_then(password_of) {
         Some(hash) => hash.clone(),
@@ -302,25 +302,36 @@ pub(super) async fn check_password(
 /// The answer to a password the federation provider of `user` found `valid` or not: failures
 /// count towards brute-force protection as for local passwords; expiry and rehashing are the
 /// provider's.
+/// `user` when their provider takes `check` as their password; an expired one signs them in to
+/// change it.
 async fn federated_password(
     ctx: &StepContext<'_>,
     user: User,
     failures: Option<LoginFailures>,
-    valid: bool,
+    check: PasswordCheck,
 ) -> AuthResult<Result<User, Refusal>> {
-    if !valid {
-        let lockout = record(ctx, &user, failures, Factor::First).await?;
-        return Ok(Err(Refusal {
-            message: Message::InvalidCredentials,
-            lockout,
-            user: Some(user.id),
-        }));
+    match check {
+        PasswordCheck::Invalid => {
+            let lockout = record(ctx, &user, failures, Factor::First).await?;
+            Ok(Err(Refusal {
+                message: Message::InvalidCredentials,
+                lockout,
+                user: Some(user.id),
+            }))
+        }
+        PasswordCheck::Disabled => Ok(Err(Message::AccountDisabled.into())),
+        PasswordCheck::Valid | PasswordCheck::Expired if !user.enabled => {
+            Ok(Err(Message::AccountDisabled.into()))
+        }
+        PasswordCheck::Valid => {
+            succeeded(ctx, &user, failures, Factor::First).await?;
+            Ok(Ok(user))
+        }
+        PasswordCheck::Expired => {
+            succeeded(ctx, &user, failures, Factor::First).await?;
+            require_new_password(ctx, user).await.map(Ok)
+        }
     }
-    if !user.enabled {
-        return Ok(Err(Message::AccountDisabled.into()));
-    }
-    succeeded(ctx, &user, failures, Factor::First).await?;
-    Ok(Ok(user))
 }
 
 /// `user` with `update-password` among their required actions, stored.
