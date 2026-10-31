@@ -3,7 +3,7 @@ use std::sync::Arc;
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use imbl::OrdMap;
-use kc_model::{EntityKind, Tenant, TenantContext, TenantId};
+use kc_model::{EntityKind, JobLease, JobName, Tenant, TenantContext, TenantId};
 use kc_storage::{StorageError, StorageResult, Store, SystemTransaction, TenantTransaction};
 
 use crate::state::{TenantState, ensure};
@@ -28,6 +28,9 @@ impl MemoryStore {
 pub(crate) struct StoreState {
     system_version: u64,
     tenants: OrdMap<TenantId, TenantEntry>,
+    /// Versioned apart from the tenants: taking a lease does not conflict with tenant changes.
+    leases_version: u64,
+    leases: Leases,
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +41,7 @@ struct TenantEntry {
 }
 
 pub(crate) type Tenants = OrdMap<TenantId, Tenant>;
+pub(crate) type Leases = OrdMap<JobName, JobLease>;
 
 impl StoreState {
     /// The state after publishing `data` as the new state of `tenant`; `Conflict` if the
@@ -94,6 +98,20 @@ impl StoreState {
         Ok(Self {
             system_version: base_version + 1,
             tenants: entries,
+            ..self.clone()
+        })
+    }
+
+    /// The state with `leases` as the new leases; `Conflict` if another system transaction
+    /// changed leases since `base_version`.
+    pub(crate) fn with_leases(&self, base_version: u64, leases: &Leases) -> StorageResult<Self> {
+        ensure(self.leases_version == base_version, || {
+            StorageError::conflict("job leases were taken by a concurrent transaction")
+        })?;
+        Ok(Self {
+            leases_version: base_version + 1,
+            leases: leases.clone(),
+            ..self.clone()
         })
     }
 
@@ -124,8 +142,8 @@ impl Store for MemoryStore {
     async fn begin_system(&self) -> StorageResult<Box<dyn SystemTransaction>> {
         let root = self.root.load_full();
         Ok(Box::new(MemorySystemTransaction::new(
-            root.tenants(),
-            root.system_version,
+            (root.tenants(), root.system_version),
+            (root.leases.clone(), root.leases_version),
             Arc::clone(&self.root),
         )))
     }

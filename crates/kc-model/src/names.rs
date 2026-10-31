@@ -1,6 +1,4 @@
-use std::borrow::Borrow;
 use std::fmt;
-use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
@@ -54,14 +52,14 @@ macro_rules! name_types {
         }
     )*) => {$(
         $(#[$meta])*
-        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, ::serde::Serialize, ::serde::Deserialize)]
         #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 
         impl $name {
-            pub fn parse(raw: &str) -> Result<Self, ValidationError> {
+            pub fn parse(raw: &str) -> Result<Self, $crate::error::ValidationError> {
                 let normalize: fn(&str) -> String = $normalize;
-                let validate: fn(&'static str, &str) -> Result<(), ValidationError> = $validate;
+                let validate: fn(&'static str, &str) -> Result<(), $crate::error::ValidationError> = $validate;
                 let value = normalize(raw);
                 validate($field, &value).map(|()| Self(value))
             }
@@ -72,8 +70,8 @@ macro_rules! name_types {
             }
         }
 
-        impl FromStr for $name {
-            type Err = ValidationError;
+        impl ::std::str::FromStr for $name {
+            type Err = $crate::error::ValidationError;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
                 Self::parse(s)
@@ -81,7 +79,7 @@ macro_rules! name_types {
         }
 
         impl TryFrom<String> for $name {
-            type Error = ValidationError;
+            type Error = $crate::error::ValidationError;
 
             fn try_from(value: String) -> Result<Self, Self::Error> {
                 Self::parse(&value)
@@ -89,7 +87,7 @@ macro_rules! name_types {
         }
 
         impl TryFrom<&str> for $name {
-            type Error = ValidationError;
+            type Error = $crate::error::ValidationError;
 
             fn try_from(value: &str) -> Result<Self, Self::Error> {
                 Self::parse(value)
@@ -108,7 +106,7 @@ macro_rules! name_types {
             }
         }
 
-        impl Borrow<str> for $name {
+        impl ::std::borrow::Borrow<str> for $name {
             fn borrow(&self) -> &str {
                 &self.0
             }
@@ -126,8 +124,8 @@ macro_rules! name_types {
             }
         }
 
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        impl ::std::fmt::Display for $name {
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
                 f.write_str(&self.0)
             }
         }
@@ -148,6 +146,8 @@ macro_rules! name_types {
         }
     )*};
 }
+
+pub(crate) use name_types;
 
 name_types! {
     /// RFC 1123 DNS label, lower-cased.
@@ -379,7 +379,7 @@ fn is_web(url: &Url) -> bool {
     WEB_SCHEMES.contains(&url.scheme())
 }
 
-fn trimmed(v: &str) -> String {
+pub(crate) fn trimmed(v: &str) -> String {
     v.trim().to_owned()
 }
 
@@ -390,7 +390,7 @@ fn trimmed_lowercase(v: &str) -> String {
 /// Names have at least one character.
 const MIN_CHARS: usize = 1;
 
-fn bounded(field: &'static str, v: &str, max: usize) -> Result<(), ValidationError> {
+pub(crate) fn bounded(field: &'static str, v: &str, max: usize) -> Result<(), ValidationError> {
     Length::new(Range::between(MIN_CHARS, max))
         .check(v)
         .map_err(|broken| match broken {
@@ -428,7 +428,7 @@ impl From<AuthenticationLevel> for AcrValue {
     }
 }
 
-fn identifier(field: &'static str, v: &str) -> Result<(), ValidationError> {
+pub(crate) fn identifier(field: &'static str, v: &str) -> Result<(), ValidationError> {
     only(field, v, "letters, digits, '.', '_' and '-'", |c| {
         c.is_ascii_alphanumeric() || IDENTIFIER_PUNCTUATION.contains(&c)
     })

@@ -88,6 +88,7 @@ pub enum EntityKind {
     AdminPermission,
     OutgoingEmail,
     OutgoingEvent,
+    JobLease,
 }
 
 impl EntityKind {
@@ -127,6 +128,7 @@ impl EntityKind {
             Self::AdminPermission => "admin permission",
             Self::OutgoingEmail => "outgoing e-mail",
             Self::OutgoingEvent => "outgoing event",
+            Self::JobLease => "job lease",
         }
     }
 }

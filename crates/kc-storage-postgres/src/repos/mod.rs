@@ -13,6 +13,7 @@ mod group;
 mod identity_provider;
 mod identity_provider_mapper;
 mod invitation;
+mod job;
 mod key;
 mod localization;
 mod organization;

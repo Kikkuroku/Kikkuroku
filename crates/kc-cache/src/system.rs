@@ -6,7 +6,7 @@ use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use imbl::OrdSet;
 use kc_model::{DomainName, Tenant, TenantId, TenantName};
-use kc_storage::{Page, StorageResult, SystemTransaction, TenantRepository};
+use kc_storage::{JobLeaseRepository, Page, StorageResult, SystemTransaction, TenantRepository};
 
 use crate::epochs::{EpochScope, Epochs};
 use crate::key::{CacheKey, Lookup};
@@ -73,6 +73,10 @@ impl fmt::Debug for CachedSystemTransaction {
 impl SystemTransaction for CachedSystemTransaction {
     fn tenants(&self) -> &dyn TenantRepository {
         self
+    }
+
+    fn job_leases(&self) -> &dyn JobLeaseRepository {
+        self.inner.job_leases()
     }
 
     async fn commit(self: Box<Self>) -> StorageResult<()> {

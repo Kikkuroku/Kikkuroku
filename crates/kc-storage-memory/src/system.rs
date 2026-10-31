@@ -4,31 +4,41 @@ use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use kc_model::{DomainName, EntityKind, Tenant, TenantId, TenantName};
 use kc_storage::vocabulary::field;
-use kc_storage::{Page, StorageError, StorageResult, SystemTransaction, TenantRepository};
+use kc_storage::{
+    JobLeaseRepository, Page, StorageError, StorageResult, SystemTransaction, TenantRepository,
+};
 
 use crate::atomic::transition;
 use crate::state::{ensure, sorted_by};
-use crate::store::{StoreState, Tenants};
+use crate::store::{Leases, StoreState, Tenants};
 
 #[derive(Debug)]
 pub(crate) struct MemorySystemTransaction {
     base: Arc<Tenants>,
     base_version: u64,
     working: ArcSwap<Tenants>,
+    leases_base: Arc<Leases>,
+    leases_base_version: u64,
+    pub(crate) leases: ArcSwap<Leases>,
     store: Arc<ArcSwap<StoreState>>,
 }
 
 impl MemorySystemTransaction {
+    /// Over `tenants` and `leases`, each with the version it was read at.
     pub(crate) fn new(
-        tenants: Tenants,
-        base_version: u64,
+        (tenants, base_version): (Tenants, u64),
+        (leases, leases_base_version): (Leases, u64),
         store: Arc<ArcSwap<StoreState>>,
     ) -> Self {
         let base = Arc::new(tenants);
+        let leases_base = Arc::new(leases);
         Self {
             working: ArcSwap::new(Arc::clone(&base)),
             base,
             base_version,
+            leases: ArcSwap::new(Arc::clone(&leases_base)),
+            leases_base,
+            leases_base_version,
             store,
         }
     }
@@ -129,14 +139,30 @@ impl SystemTransaction for MemorySystemTransaction {
         self
     }
 
+    fn job_leases(&self) -> &dyn JobLeaseRepository {
+        self
+    }
+
     async fn commit(self: Box<Self>) -> StorageResult<()> {
         let tenants = self.working.load_full();
-        if Arc::ptr_eq(&tenants, &self.base) {
+        let leases = self.leases.load_full();
+        let tenants_changed = !Arc::ptr_eq(&tenants, &self.base);
+        let leases_changed = !Arc::ptr_eq(&leases, &self.leases_base);
+        if !tenants_changed && !leases_changed {
             return Ok(());
         }
         transition(&self.store, |root| {
-            root.with_tenants(self.base_version, &tenants)
-                .map(|next| (Some(next), ()))
+            let next = if tenants_changed {
+                root.with_tenants(self.base_version, &tenants)?
+            } else {
+                root.clone()
+            };
+            let next = if leases_changed {
+                next.with_leases(self.leases_base_version, &leases)?
+            } else {
+                next
+            };
+            Ok((Some(next), ()))
         })
     }
 

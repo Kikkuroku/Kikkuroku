@@ -7,7 +7,9 @@ and the storage part of `KeycloakSession` / `KeycloakTransactionManager`.
 
 - `Store::begin(TenantContext)` → `TenantTransaction`: a snapshot-isolated unit of work bound to
   one tenant. Repositories hang off the transaction (`tx.clients()`, `tx.users()`, ...).
-- `Store::begin_system()` → `SystemTransaction`: tenant management only.
+- `Store::begin_system()` → `SystemTransaction`: tenant management, and the leases of jobs one
+  instance runs at a time (`job_leases()`: take or renew, read, release; leases are versioned
+  apart from tenants, so taking one never conflicts with a tenant change).
 - Repository methods take a `RealmContext` (realm-scoped) and owned entities; writes return
   the stored value (e.g. credential `update` returns the bumped version) instead of mutating.
 - Errors: opaque `StorageError` with `kind()` (`NotFound`, `Duplicate`, `TenantMismatch`,

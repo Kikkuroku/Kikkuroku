@@ -61,6 +61,19 @@ impl Table for DataKeys {
     const TABLE: Self = Self::Table;
 }
 
+/// Leases of the jobs one instance runs at a time (`0028_job_leases`).
+#[derive(Debug, Clone, Copy, Iden)]
+pub(crate) enum JobLeases {
+    Table,
+    Job,
+    Holder,
+    ExpiresAt,
+}
+
+impl Table for JobLeases {
+    const TABLE: Self = Self::Table;
+}
+
 #[derive(Debug, Clone, Copy, Iden)]
 pub(crate) enum Tenants {
     Table,

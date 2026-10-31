@@ -36,6 +36,8 @@ use uuid::Uuid;
 
 use crate::support::{TestStore, fresh_sealed_store, fresh_store};
 
+mod jobs;
+
 fn at() -> Timestamp {
     Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0)
         .single()
@@ -51,7 +53,7 @@ fn parse<T: std::str::FromStr<Err: std::fmt::Debug>>(raw: &str) -> T {
     clippy::too_many_lines,
     reason = "touches every table once, on purpose"
 )]
-async fn seed(store: &TestStore, name: &str) -> TenantId {
+pub(crate) async fn seed(store: &TestStore, name: &str) -> TenantId {
     let sys = store.begin_system().await.unwrap();
     let tenant = sys
         .tenants()
@@ -449,6 +451,9 @@ const SINK: &str = "webhook";
 const PUBLIC_SCHEMA: &str = "public";
 const MIGRATIONS_TABLE: &str = "_sqlx_migrations";
 const TENANTS_TABLE: &str = "tenants";
+/// Leases of jobs: system data like the tenants, seen by system transactions only.
+pub(crate) const JOB_LEASES_TABLE: &str = "job_leases";
+pub(crate) const INSUFFICIENT_PRIVILEGE_CODE: &str = INSUFFICIENT_PRIVILEGE;
 const ORDINARY_TABLE: &str = "r";
 const NAMESPACE_TYPE: &str = "regnamespace";
 const INSUFFICIENT_PRIVILEGE: &str = "42501";
@@ -514,6 +519,19 @@ where
         .expect("one row")
 }
 
+/// Binds the transaction on `conn` to tenant management.
+pub(crate) async fn bind_system(conn: &mut PgConnection) {
+    let statement = Query::select()
+        .expr(
+            Func::cust(Function::SetConfig)
+                .arg(setting::SYSTEM)
+                .arg(setting::ON)
+                .arg(setting::TRANSACTION_LOCAL),
+        )
+        .to_owned();
+    scalar::<String>(conn, &statement).await;
+}
+
 pub(crate) async fn bind_tenant(conn: &mut PgConnection, tenant: TenantId) {
     let statement = Query::select()
         .expr(
@@ -526,7 +544,7 @@ pub(crate) async fn bind_tenant(conn: &mut PgConnection, tenant: TenantId) {
     scalar::<String>(conn, &statement).await;
 }
 
-async fn count(conn: &mut PgConnection, table: &str) -> i64 {
+pub(crate) async fn count(conn: &mut PgConnection, table: &str) -> i64 {
     let statement = Query::select()
         .expr(Expr::col(Asterisk).count())
         .from(Name::new(table))
@@ -539,7 +557,11 @@ pub(crate) async fn tenant_tables(conn: &mut PgConnection) -> Vec<String> {
         .column(PgTables::Tablename)
         .from(PgTables::Table)
         .and_where(Expr::col(PgTables::Schemaname).eq(PUBLIC_SCHEMA))
-        .and_where(Expr::col(PgTables::Tablename).is_not_in([TENANTS_TABLE, MIGRATIONS_TABLE]))
+        .and_where(Expr::col(PgTables::Tablename).is_not_in([
+            TENANTS_TABLE,
+            JOB_LEASES_TABLE,
+            MIGRATIONS_TABLE,
+        ]))
         .order_by(PgTables::Tablename, Order::Asc)
         .to_owned();
     scalars(conn, &statement).await
@@ -604,7 +626,7 @@ async fn nothing_is_visible_without_a_tenant() {
         .await
         .iter()
         .map(String::as_str)
-        .chain([TENANTS_TABLE])
+        .chain([TENANTS_TABLE, JOB_LEASES_TABLE])
     {
         assert_eq!(count(&mut conn, table).await, 0, "{table} leaks rows");
     }

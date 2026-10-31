@@ -17,13 +17,16 @@ use kc_cache::{CacheConfig, CachedStore, InvalidationBus, LocalBus};
 use kc_core::{default_keys, new_key, provision_tenant, rotation};
 use kc_crypto::{UnverifiedJws, hash_secret};
 use kc_model::{
-    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, KeyAlgorithm, OidcSettings,
-    RealmContext, RealmId, StoredSecret, Tenant, TenantId, User, UserId, UserOrigin,
+    Client, ClientAuthentication, ClientId, ClientSecret, GrantType, InstanceId, JobName,
+    KeyAlgorithm, OidcSettings, RealmContext, RealmId, StoredSecret, Tenant, TenantId, User,
+    UserId, UserOrigin,
 };
+use kc_server::jobs::{self, job};
 use kc_server::{AppState, ServerConfig, app};
 use kc_storage::Store;
 use kc_storage_memory::MemoryStore;
 use serde_json::Value;
+use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 const PROTOCOL: &str = "/t/acme/realms/main/protocol/openid-connect";
@@ -32,6 +35,8 @@ const SECRET: &str = "backend-secret";
 const FORM: &str = "application/x-www-form-urlencoded";
 const ATTEMPTS: u32 = 200;
 const PAUSE: Duration = Duration::from_millis(10);
+const PURGE_EVERY: Duration = Duration::from_millis(20);
+const STOP_WITHIN: Duration = Duration::from_secs(5);
 
 /// Whether the instances apply the invalidations of the bus.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -232,4 +237,44 @@ async fn an_instance_deaf_to_the_bus_keeps_its_cached_keys() {
         !active(&other, &after).await,
         "an unknown key verifies nothing"
     );
+}
+
+async fn purge_holder(store: &CachedStore<MemoryStore>) -> Option<InstanceId> {
+    let sys = store.begin_system().await.unwrap();
+    let lease = sys
+        .job_leases()
+        .get(&JobName::parse(job::PURGE).unwrap())
+        .await
+        .unwrap();
+    sys.rollback().await.unwrap();
+    lease.map(|lease| lease.holder)
+}
+
+#[tokio::test]
+async fn one_instance_purges_and_hands_over_when_it_stops() {
+    let ([first, second], _, _) = instances(Following::Bus).await;
+    let ids = [InstanceId::generate(), InstanceId::generate()];
+    let shutdown = CancellationToken::new();
+    let purges = [&first, &second].into_iter().zip(ids).map(|(store, id)| {
+        let store: Arc<dyn Store> = Arc::new(store.clone());
+        jobs::spawn_purge(store, id, PURGE_EVERY, shutdown.clone())
+    });
+    let purges: Vec<_> = purges.collect();
+    assert!(
+        eventually(|| async { purge_holder(&first).await.is_some() }).await,
+        "an instance took the purge"
+    );
+    let holder = purge_holder(&first).await.unwrap();
+    assert!(ids.contains(&holder));
+    tokio::time::sleep(PURGE_EVERY * 5).await;
+    assert_eq!(purge_holder(&second).await, Some(holder), "and kept it");
+
+    shutdown.cancel();
+    for purge in purges {
+        tokio::time::timeout(STOP_WITHIN, purge)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    assert_eq!(purge_holder(&first).await, None, "released on shutdown");
 }

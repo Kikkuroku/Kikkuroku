@@ -106,6 +106,8 @@ define_ids! {
     PolicyId;
     /// A fine-grained admin permission of a realm.
     AdminPermissionId;
+    /// A running server process, new at every start.
+    InstanceId;
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use chrono::{TimeDelta, Utc};
 use futures::future::BoxFuture;
 use futures::{FutureExt, StreamExt, TryStreamExt, stream};
 use kc_cache::CachedStore;
-use kc_model::{Realm, Tenant, Timestamp};
+use kc_model::{InstanceId, JobName, Realm, Tenant, Timestamp};
 use kc_storage::{Page, StorageResult, Store, TenantTransaction};
 use tokio::task::JoinHandle;
 use tokio_stream::wrappers::IntervalStream;
@@ -16,21 +16,44 @@ use crate::telemetry::{self, Metrics};
 
 mod event_outbox;
 mod federation_sync;
+mod lease;
 mod outbox;
 
 pub use self::event_outbox::{DeliveryRound, EventOutboxJob};
 pub use self::federation_sync::{FederationSyncJob, FederationSyncRound};
+pub use self::lease::Leased;
 pub use self::outbox::{OutboxJob, OutboxRound, OutboxWaker};
 
-/// Periodically removes expired sessions, authentication sessions, single-use entries, revocations, initial access
-/// tokens and events past their realm's retention, in every tenant, until `shutdown` is
-/// cancelled.
+/// Names of the jobs one instance runs at a time.
+pub mod job {
+    pub const PURGE: &str = "purge";
+}
+
+fn named(job: &'static str) -> JobName {
+    JobName::parse(job).expect("built-in job names are valid")
+}
+
+/// Rounds a job's lease lasts: an instance that stopped without releasing it is replaced after
+/// at most this many rounds.
+const LEASE_ROUNDS: u32 = 3;
+
+/// Periodically removes expired sessions, authentication sessions, single-use entries,
+/// revocations, initial access tokens and events past their realm's retention, in every
+/// tenant, until `shutdown` is cancelled. One instance purges at a time, `holder` while it
+/// holds the purge's lease.
 pub fn spawn_purge(
     store: Arc<dyn Store>,
+    holder: InstanceId,
     every: Duration,
     shutdown: CancellationToken,
 ) -> JoinHandle<()> {
-    spawn_every(every, shutdown, move || {
+    Leased::new(
+        Arc::clone(&store),
+        named(job::PURGE),
+        holder,
+        every * LEASE_ROUNDS,
+    )
+    .spawn(every, shutdown, move || {
         let store = Arc::clone(&store);
         async move { purge_round(store.as_ref()).await }
     })
