@@ -5,13 +5,14 @@ use std::time::Duration;
 use kc_model::Secret;
 use serde::{Deserialize, Serialize};
 
-use super::defaults;
+use super::{defaults, reference};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StorageConfig {
     Memory,
     Postgres {
+        #[serde(deserialize_with = "reference::secret")]
         url: Secret,
         /// Sealing the secrets rows hold; `None` stores them as they are.
         #[serde(default, skip_serializing_if = "Option::is_none")]

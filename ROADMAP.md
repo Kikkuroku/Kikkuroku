@@ -856,7 +856,8 @@ Needs: everything planned for 1.0.
       *(PostgreSQL seals every `Secret` with per-tenant AES-256-GCM-SIV data keys wrapped by key
       files, `storage.encryption`; `kc-server rekey` rewraps data keys, rotates them and seals
       what was stored in the open; a cloud KMS key to come)*
-- [ ] Secret references in configuration (`file:`, `env:`) for bootstrap and database secrets
+- [x] Secret references in configuration (`file:`, `env:`) for bootstrap and database secrets
+      (and the webhook secret)
 - [ ] Helm chart: deployment, main and management services, HPA, PDB, ServiceMonitor, migration
       job; tested on kind in CI
 - [ ] Docs site (mdBook): getting started, generated configuration reference, rendered OpenAPI,

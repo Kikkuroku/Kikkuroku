@@ -3,6 +3,7 @@ mod defaults;
 mod jobs;
 mod listeners;
 mod outbound;
+mod reference;
 mod storage;
 mod telemetry;
 #[cfg(test)]
@@ -45,10 +46,17 @@ mod source {
     /// [`FILE_VARIABLE`] without the prefix, so it is not read as a setting.
     pub(super) const FILE_KEY: &str = "CONFIG";
     pub(super) const ENV_SECTION_SEPARATOR: &str = "__";
+    /// Before the path of a file holding a secret setting.
+    pub(super) const FILE_REFERENCE: &str = "file:";
+    /// Before the name of an environment variable holding a secret setting.
+    pub(super) const ENV_REFERENCE: &str = "env:";
 }
 
 /// Server configuration: defaults, then an optional TOML file (`KC_CONFIG`), then `KC_`
 /// environment variables with `__` as the section separator (`KC_HTTP__BIND=0.0.0.0:80`).
+/// Secret settings (the database URL, the bootstrap password and client secret, the webhook
+/// secret) may instead name a file (`file:/run/secrets/db-url`) or an environment variable
+/// (`env:DATABASE_URL`) holding the value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServerConfig {
@@ -91,6 +99,8 @@ pub struct ServerConfig {
 }
 
 impl ServerConfig {
+    /// Reads the configuration file and the files secret settings name synchronously: load
+    /// before the runtime starts.
     pub fn load() -> Result<Self, ConfigError> {
         let file = std::env::var(source::FILE_VARIABLE).ok();
         Self::figment(file.as_deref().map(Path::new))

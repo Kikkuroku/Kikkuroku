@@ -5,12 +5,13 @@ use kc_model::Secret;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::defaults;
+use super::{defaults, reference};
 
 /// Where the `webhook` sink posts events, signed as Standard Webhooks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebhookConfig {
     pub url: Url,
+    #[serde(deserialize_with = "reference::secret")]
     pub secret: WebhookSecret,
     #[serde(default)]
     pub delivery: WebhookDeliveryConfig,
