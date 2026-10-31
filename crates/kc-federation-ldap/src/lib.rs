@@ -1,6 +1,7 @@
 //! LDAP user federation: the `Directory` port the realm reads users through, its adapter on
-//! `ldap3` with pooled connections, StartTLS or LDAPS, timeouts and paged searches, and
-//! `LdapUserFederation`, the `UserFederation` of LDAP providers.
+//! `ldap3` with pooled connections, StartTLS or LDAPS, timeouts and paged searches,
+//! `LdapUserFederation`, the `UserFederation` of LDAP providers, and the mappers reading users
+//! from their entries, extensible through `MapperKind`.
 
 mod adapter;
 mod directory;
@@ -9,6 +10,7 @@ mod error;
 mod federation;
 mod filter;
 mod guid;
+mod mapper;
 mod pool;
 mod tls;
 mod vocabulary;
@@ -19,3 +21,4 @@ pub use entry::Entry;
 pub use error::{LdapError, LdapErrorKind, LdapResult};
 pub use federation::LdapUserFederation;
 pub use filter::Filter;
+pub use mapper::{BuiltIn, EntryMapper, LdapMappers, MapperKind};

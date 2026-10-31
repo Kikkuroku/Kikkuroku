@@ -1,4 +1,4 @@
-use kc_model::{Alias, FederatedIdentity, Realm, User};
+use kc_model::{Alias, FederatedIdentity, GrantOwner, Realm, User};
 use kc_storage::TenantTransaction;
 
 use crate::error::BrokerResult;
@@ -49,8 +49,11 @@ pub(crate) async fn create(
     for group in &realm.defaults.group_ids {
         tx.users().join_group(context, user.id, *group).await?;
     }
-    grant(tx, realm, &identity.provider, &user, mapped).await?;
-    join(tx, realm, &identity.provider, &user, mapped).await?;
+    let owner = GrantOwner::IdentityProvider {
+        alias: identity.provider.clone(),
+    };
+    grant(tx, realm, &owner, &user, mapped).await?;
+    join(tx, realm, &owner, &user, mapped).await?;
     link(tx, realm, identity, &user).await?;
     Ok(user)
 }
@@ -114,50 +117,53 @@ pub(crate) async fn update(
         tx.users().update(updated).await?
     };
     let context = realm.context();
-    grant(tx, realm, provider, &user, mapped).await?;
+    let owner = GrantOwner::IdentityProvider {
+        alias: provider.clone(),
+    };
+    grant(tx, realm, &owner, &user, mapped).await?;
     for role in &mapped.revoked {
         tx.users()
-            .revoke_role_through(context, user.id, *role, provider)
+            .revoke_role_through(context, user.id, *role, &owner)
             .await?;
     }
-    join(tx, realm, provider, &user, mapped).await?;
+    join(tx, realm, &owner, &user, mapped).await?;
     for group in &mapped.left {
         tx.users()
-            .leave_group_through(context, user.id, *group, provider)
+            .leave_group_through(context, user.id, *group, &owner)
             .await?;
     }
     Ok(user)
 }
 
-/// Grants the mapped roles that still exist, owned by `provider` unless held already.
+/// Grants the mapped roles that still exist, owned by `owner` unless held already.
 async fn grant(
     tx: &dyn TenantTransaction,
     realm: &Realm,
-    provider: &Alias,
+    owner: &GrantOwner,
     user: &User,
     mapped: &MappedUser,
 ) -> BrokerResult<()> {
     let context = realm.context();
     for role in tx.roles().get_many(context, &mapped.granted).await? {
         tx.users()
-            .grant_role_through(context, user.id, role.id, provider)
+            .grant_role_through(context, user.id, role.id, owner)
             .await?;
     }
     Ok(())
 }
 
-/// Joins the mapped groups that still exist, owned by `provider` unless joined already.
+/// Joins the mapped groups that still exist, owned by `owner` unless joined already.
 async fn join(
     tx: &dyn TenantTransaction,
     realm: &Realm,
-    provider: &Alias,
+    owner: &GrantOwner,
     user: &User,
     mapped: &MappedUser,
 ) -> BrokerResult<()> {
     let context = realm.context();
     for group in tx.groups().get_many(context, &mapped.joined).await? {
         tx.users()
-            .join_group_through(context, user.id, group.id, provider)
+            .join_group_through(context, user.id, group.id, owner)
             .await?;
     }
     Ok(())

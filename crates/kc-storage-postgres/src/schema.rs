@@ -123,8 +123,8 @@ realm_tables! {
         FederationComponentId, FederationExternalId, ServiceAccountClientId, Attributes,
         RequiredActions, RevokedBefore, CreatedAt,
     }
-    UserRoleMappings { UserId, RoleId, Owner }
-    UserGroupMemberships { UserId, GroupId, Owner }
+    UserRoleMappings { UserId, RoleId, OwnerIdentityProvider, OwnerFederation }
+    UserGroupMemberships { UserId, GroupId, OwnerIdentityProvider, OwnerFederation }
     OrganizationMembers { OrganizationId, UserId, MembershipType, Admin }
     Credentials { Id, UserId, Kind, Label, Data, CreatedAt, Version, WebauthnId }
     FederatedIdentities { UserId, IdentityProvider, Subject, Username, Token }

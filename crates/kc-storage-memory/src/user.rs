@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
-use imbl::OrdMap;
+use imbl::{OrdMap, OrdSet};
 use kc_model::{
-    Alias, ClientId, Email, EntityKind, FederationLink, GroupId, RealmContext, RealmId, RoleId,
-    User, UserId, UserOrigin, Username,
+    ClientId, Email, EntityKind, FederationLink, GrantOwner, GroupId, RealmContext, RealmId,
+    RoleId, User, UserId, UserOrigin, Username,
 };
 use kc_storage::vocabulary::field;
 use kc_storage::{Page, StorageError, StorageResult, UserQuery, UserRepository};
@@ -89,25 +89,25 @@ impl TenantState {
         })
     }
 
-    /// `user` granted `role`, owned by `provider` when given; a grant held already only loses
-    /// its owner, and only without `provider`.
+    /// `user` granted `role`, owned by `owner` when given; a grant held already only loses
+    /// its owner, and only without `owner`.
     fn with_role_granted(
         &self,
         realm: RealmId,
         user: UserId,
         role: RoleId,
-        provider: Option<&Alias>,
+        owner: Option<&GrantOwner>,
     ) -> StorageResult<Option<Self>> {
         existing(&self.users, realm, &user)?;
         require(&self.roles, EntityKind::User, realm, &role)?;
-        if let Some(provider) = provider {
-            self.require_identity_provider(EntityKind::User, realm, provider)?;
+        if let Some(owner) = owner {
+            self.require_owner(EntityKind::User, realm, owner)?;
         }
         let key = (user, role);
-        Ok(match (self.user_roles.contains(&key), provider) {
+        Ok(match (self.user_roles.contains(&key), owner) {
             (false, _) => Some(Self {
                 user_roles: self.user_roles.update(key),
-                role_owners: owned(&self.role_owners, key, provider),
+                role_owners: owned(&self.role_owners, key, owner),
                 ..self.clone()
             }),
             (true, None) if self.role_owners.contains_key(&key) => Some(Self {
@@ -118,20 +118,18 @@ impl TenantState {
         })
     }
 
-    /// `user` without `role`; with `provider`, only when it owns the grant.
+    /// `user` without `role`; with `owner`, only when it owns the grant.
     fn with_role_revoked(
         &self,
         realm: RealmId,
         user: UserId,
         role: RoleId,
-        provider: Option<&Alias>,
+        owner: Option<&GrantOwner>,
     ) -> Option<Self> {
         let key = (user, role);
         in_realm(&self.users, realm, &user)
             .filter(|_| self.user_roles.contains(&key))
-            .filter(|_| {
-                provider.is_none_or(|provider| self.role_owners.get(&key) == Some(provider))
-            })
+            .filter(|_| owner.is_none_or(|owner| self.role_owners.get(&key) == Some(owner)))
             .map(|_| Self {
                 user_roles: self.user_roles.without(&key),
                 role_owners: self.role_owners.without(&key),
@@ -139,25 +137,25 @@ impl TenantState {
             })
     }
 
-    /// `user` in `group`, owned by `provider` when given; a membership held already only loses
-    /// its owner, and only without `provider`.
+    /// `user` in `group`, owned by `owner` when given; a membership held already only loses
+    /// its owner, and only without `owner`.
     fn with_member(
         &self,
         realm: RealmId,
         user: UserId,
         group: GroupId,
-        provider: Option<&Alias>,
+        owner: Option<&GrantOwner>,
     ) -> StorageResult<Option<Self>> {
         existing(&self.users, realm, &user)?;
         require(&self.groups, EntityKind::User, realm, &group)?;
-        if let Some(provider) = provider {
-            self.require_identity_provider(EntityKind::User, realm, provider)?;
+        if let Some(owner) = owner {
+            self.require_owner(EntityKind::User, realm, owner)?;
         }
         let key = (user, group);
-        Ok(match (self.user_groups.contains(&key), provider) {
+        Ok(match (self.user_groups.contains(&key), owner) {
             (false, _) => Some(Self {
                 user_groups: self.user_groups.update(key),
-                membership_owners: owned(&self.membership_owners, key, provider),
+                membership_owners: owned(&self.membership_owners, key, owner),
                 ..self.clone()
             }),
             (true, None) if self.membership_owners.contains_key(&key) => Some(Self {
@@ -168,25 +166,72 @@ impl TenantState {
         })
     }
 
-    /// `user` out of `group`; with `provider`, only when it owns the membership.
+    /// `user` out of `group`; with `owner`, only when it owns the membership.
     fn without_member(
         &self,
         realm: RealmId,
         user: UserId,
         group: GroupId,
-        provider: Option<&Alias>,
+        owner: Option<&GrantOwner>,
     ) -> Option<Self> {
         let key = (user, group);
         in_realm(&self.users, realm, &user)
             .filter(|_| self.user_groups.contains(&key))
-            .filter(|_| {
-                provider.is_none_or(|provider| self.membership_owners.get(&key) == Some(provider))
-            })
+            .filter(|_| owner.is_none_or(|owner| self.membership_owners.get(&key) == Some(owner)))
             .map(|_| Self {
                 user_groups: self.user_groups.without(&key),
                 membership_owners: self.membership_owners.without(&key),
                 ..self.clone()
             })
+    }
+
+    /// `user` with the role grants `owner` owns replaced by `roles`.
+    fn with_owned_roles(
+        &self,
+        realm: RealmId,
+        user: UserId,
+        owner: &GrantOwner,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<Self> {
+        existing(&self.users, realm, &user)?;
+        self.require_owner(EntityKind::User, realm, owner)?;
+        roles
+            .iter()
+            .try_for_each(|role| require(&self.roles, EntityKind::User, realm, role))?;
+        let (user_roles, role_owners) =
+            replaced_owned(&self.user_roles, &self.role_owners, user, owner, roles);
+        Ok(Self {
+            user_roles,
+            role_owners,
+            ..self.clone()
+        })
+    }
+
+    /// `user` with the group memberships `owner` owns replaced by `groups`.
+    fn with_owned_groups(
+        &self,
+        realm: RealmId,
+        user: UserId,
+        owner: &GrantOwner,
+        groups: &BTreeSet<GroupId>,
+    ) -> StorageResult<Self> {
+        existing(&self.users, realm, &user)?;
+        self.require_owner(EntityKind::User, realm, owner)?;
+        groups
+            .iter()
+            .try_for_each(|group| require(&self.groups, EntityKind::User, realm, group))?;
+        let (user_groups, membership_owners) = replaced_owned(
+            &self.user_groups,
+            &self.membership_owners,
+            user,
+            owner,
+            groups,
+        );
+        Ok(Self {
+            user_groups,
+            membership_owners,
+            ..self.clone()
+        })
     }
 
     fn users_where(
@@ -426,10 +471,10 @@ impl UserRepository for MemoryTenantTransaction {
         realm: RealmContext,
         user: UserId,
         role: RoleId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<()> {
         let realm = self.scope(realm)?;
-        self.write_if(|state| state.with_role_granted(realm, user, role, Some(provider)))
+        self.write_if(|state| state.with_role_granted(realm, user, role, Some(owner)))
             .map(|_| ())
     }
 
@@ -448,10 +493,25 @@ impl UserRepository for MemoryTenantTransaction {
         realm: RealmContext,
         user: UserId,
         role: RoleId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<bool> {
         let realm = self.scope(realm)?;
-        self.remove(|state| state.with_role_revoked(realm, user, role, Some(provider)))
+        self.remove(|state| state.with_role_revoked(realm, user, role, Some(owner)))
+    }
+
+    async fn replace_owned_roles(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        owner: &GrantOwner,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<()> {
+        let realm = self.scope(realm)?;
+        self.write(|state| {
+            state
+                .with_owned_roles(realm, user, owner, roles)
+                .map(|state| (state, ()))
+        })
     }
 
     async fn role_mappings(
@@ -515,10 +575,10 @@ impl UserRepository for MemoryTenantTransaction {
         realm: RealmContext,
         user: UserId,
         group: GroupId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<()> {
         let realm = self.scope(realm)?;
-        self.write_if(|state| state.with_member(realm, user, group, Some(provider)))
+        self.write_if(|state| state.with_member(realm, user, group, Some(owner)))
             .map(|_| ())
     }
 
@@ -537,10 +597,25 @@ impl UserRepository for MemoryTenantTransaction {
         realm: RealmContext,
         user: UserId,
         group: GroupId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<bool> {
         let realm = self.scope(realm)?;
-        self.remove(|state| state.without_member(realm, user, group, Some(provider)))
+        self.remove(|state| state.without_member(realm, user, group, Some(owner)))
+    }
+
+    async fn replace_owned_groups(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        owner: &GrantOwner,
+        groups: &BTreeSet<GroupId>,
+    ) -> StorageResult<()> {
+        let realm = self.scope(realm)?;
+        self.write(|state| {
+            state
+                .with_owned_groups(realm, user, owner, groups)
+                .map(|state| (state, ()))
+        })
     }
 
     async fn memberships_of(
@@ -589,14 +664,57 @@ impl UserRepository for MemoryTenantTransaction {
     }
 }
 
-/// `owners` with `key` owned by `provider`, or without an owner for it.
+/// `owners` with `key` owned by `owner`, or without an owner for it.
 fn owned<K: Ord + Clone>(
-    owners: &OrdMap<K, Alias>,
+    owners: &OrdMap<K, GrantOwner>,
     key: K,
-    provider: Option<&Alias>,
-) -> OrdMap<K, Alias> {
-    match provider {
-        Some(provider) => owners.update(key, provider.clone()),
+    owner: Option<&GrantOwner>,
+) -> OrdMap<K, GrantOwner> {
+    match owner {
+        Some(owner) => owners.update(key, owner.clone()),
         None => owners.without(&key),
     }
+}
+
+/// Users' role grants or group memberships.
+type Links<K> = OrdSet<(UserId, K)>;
+/// The owners of the links that have one.
+type Owners<K> = OrdMap<(UserId, K), GrantOwner>;
+
+/// `links` and their `owners` with the links `owner` owns for `user` replaced by `targets`:
+/// the missing ones added and owned by `owner`, the owned ones outside `targets` removed.
+fn replaced_owned<K: Ord + Clone>(
+    links: &Links<K>,
+    owners: &Owners<K>,
+    user: UserId,
+    owner: &GrantOwner,
+    targets: &BTreeSet<K>,
+) -> (Links<K>, Owners<K>) {
+    let stale: Vec<(UserId, K)> = owners
+        .iter()
+        .filter(|((holder, target), held_by)| {
+            *holder == user && *held_by == owner && !targets.contains(target)
+        })
+        .map(|(link, _)| link.clone())
+        .collect();
+    let added: Vec<(UserId, K)> = targets
+        .iter()
+        .map(|target| (user, target.clone()))
+        .filter(|link| !links.contains(link))
+        .collect();
+    let links = stale
+        .iter()
+        .fold(links.clone(), |links, link| links.without(link));
+    let owners = stale
+        .iter()
+        .fold(owners.clone(), |owners, link| owners.without(link));
+    (
+        added
+            .iter()
+            .cloned()
+            .fold(links, |links, link| links.update(link)),
+        added
+            .into_iter()
+            .fold(owners, |owners, link| owners.update(link, owner.clone())),
+    )
 }

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use async_trait::async_trait;
 use kc_model::{
-    Alias, ClientId, Credential, CredentialId, Email, FederatedIdentity, FederationLink, GroupId,
-    RealmContext, RoleId, User, UserConsent, UserId, Username,
+    Alias, ClientId, Credential, CredentialId, Email, FederatedIdentity, FederationLink,
+    GrantOwner, GroupId, RealmContext, RoleId, User, UserConsent, UserId, Username,
 };
 
 use crate::error::StorageResult;
@@ -47,22 +47,23 @@ pub trait UserRepository: Send + Sync {
     async fn delete(&self, realm: RealmContext, id: UserId) -> StorageResult<bool>;
 
     /// Idempotent. `NotFound` for a missing user, `InvalidReference` for a missing role. A
-    /// grant an identity provider owned becomes nobody's, so that provider cannot revoke it.
+    /// grant an owner held becomes nobody's, out of that owner's reach. Deleting an owner (an
+    /// identity provider or a federation component) leaves its grants without one.
     async fn grant_role(
         &self,
         realm: RealmContext,
         user: UserId,
         role: RoleId,
     ) -> StorageResult<()>;
-    /// Grants `role` for the identity provider `provider`, which then owns the grant; a grant
-    /// the user has already stays as it is, with its owner. `NotFound` for a missing user,
-    /// `InvalidReference` for a missing role or provider.
+    /// Grants `role` for `owner`, which then owns the grant; a grant the user has already
+    /// stays as it is, with its owner. `NotFound` for a missing user, `InvalidReference` for a
+    /// missing role or owner.
     async fn grant_role_through(
         &self,
         realm: RealmContext,
         user: UserId,
         role: RoleId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<()>;
     /// Whatever owns the grant.
     async fn revoke_role(
@@ -71,14 +72,25 @@ pub trait UserRepository: Send + Sync {
         user: UserId,
         role: RoleId,
     ) -> StorageResult<bool>;
-    /// Revokes the grant only when `provider` owns it; `false` otherwise.
+    /// Revokes the grant only when `owner` owns it; `false` otherwise.
     async fn revoke_role_through(
         &self,
         realm: RealmContext,
         user: UserId,
         role: RoleId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<bool>;
+    /// Makes the grants `owner` owns for `user` exactly `roles`: grants each the user lacks,
+    /// owned by `owner`, and revokes the owned ones outside `roles`; grants held otherwise stay
+    /// with their owner. `NotFound` for a missing user, `InvalidReference` for a missing role
+    /// or owner, and then nothing changes.
+    async fn replace_owned_roles(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        owner: &GrantOwner,
+        roles: &BTreeSet<RoleId>,
+    ) -> StorageResult<()>;
     /// Direct mappings only.
     async fn role_mappings(
         &self,
@@ -100,22 +112,23 @@ pub trait UserRepository: Send + Sync {
     ) -> StorageResult<Vec<User>>;
 
     /// Idempotent. `NotFound` for a missing user, `InvalidReference` for a missing group. A
-    /// membership an identity provider owned becomes nobody's.
+    /// membership an owner held becomes nobody's. Deleting an owner leaves its memberships
+    /// without one.
     async fn join_group(
         &self,
         realm: RealmContext,
         user: UserId,
         group: GroupId,
     ) -> StorageResult<()>;
-    /// Joins `group` for the identity provider `provider`, which then owns the membership; a
-    /// membership the user has already stays as it is, with its owner. `NotFound` for a missing
-    /// user, `InvalidReference` for a missing group or provider.
+    /// Joins `group` for `owner`, which then owns the membership; a membership the user has
+    /// already stays as it is, with its owner. `NotFound` for a missing user,
+    /// `InvalidReference` for a missing group or owner.
     async fn join_group_through(
         &self,
         realm: RealmContext,
         user: UserId,
         group: GroupId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<()>;
     /// Whatever owns the membership.
     async fn leave_group(
@@ -124,14 +137,23 @@ pub trait UserRepository: Send + Sync {
         user: UserId,
         group: GroupId,
     ) -> StorageResult<bool>;
-    /// Leaves `group` only when `provider` owns the membership; `false` otherwise.
+    /// Leaves `group` only when `owner` owns the membership; `false` otherwise.
     async fn leave_group_through(
         &self,
         realm: RealmContext,
         user: UserId,
         group: GroupId,
-        provider: &Alias,
+        owner: &GrantOwner,
     ) -> StorageResult<bool>;
+    /// Makes the memberships `owner` owns for `user` exactly `groups`, as
+    /// [`UserRepository::replace_owned_roles`] does for roles.
+    async fn replace_owned_groups(
+        &self,
+        realm: RealmContext,
+        user: UserId,
+        owner: &GrantOwner,
+        groups: &BTreeSet<GroupId>,
+    ) -> StorageResult<()>;
     /// Direct memberships only.
     async fn group_memberships(
         &self,

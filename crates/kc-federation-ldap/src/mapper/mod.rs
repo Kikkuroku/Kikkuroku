@@ -1,0 +1,121 @@
+//! LDAP mappers: what a provider reads from its users' entries. Each kind of mapper is a
+//! `MapperKind` registered by provider id in `LdapMappers`; the built-in kinds are registered
+//! the same way extensions register theirs.
+
+mod builtin;
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+use kc_federation::{FederatedUser, FederationError, FederationErrorKind, FederationResult};
+use kc_model::Component;
+use kc_model::vocabulary::component;
+
+use crate::entry::Entry;
+
+pub use self::builtin::BuiltIn;
+
+/// A mapper of an LDAP provider, configured: what it reads from a user's entry and what it
+/// makes of it.
+pub trait EntryMapper: Send + Sync {
+    /// The attributes of user entries the mapper reads.
+    fn attributes(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The LDAP attribute holding the user attribute `user_attribute`, which lookups by that
+    /// attribute search; none unless this mapper reads it.
+    fn search_attribute(&self, user_attribute: &str) -> Option<String> {
+        let _ = user_attribute;
+        None
+    }
+
+    /// `user` with what the mapper reads from `entry`.
+    fn map(&self, entry: &Entry, user: FederatedUser) -> FederatedUser;
+}
+
+/// One kind of LDAP mapper: makes the mapper a component of its kind configures.
+pub trait MapperKind: Send + Sync {
+    /// The mapper `component` configures; `Misconfigured` when its settings are not this
+    /// kind's.
+    fn mapper(&self, component: &Component) -> FederationResult<Box<dyn EntryMapper>>;
+}
+
+/// The kinds of LDAP mapper the server knows, by provider id.
+#[derive(Clone)]
+pub struct LdapMappers {
+    kinds: BTreeMap<String, Arc<dyn MapperKind>>,
+}
+
+impl LdapMappers {
+    /// The built-in kinds: user attribute, full name and hardcoded attribute, role and group.
+    pub fn built_in() -> Self {
+        let built_in: Arc<dyn MapperKind> = Arc::new(BuiltIn);
+        Self {
+            kinds: [
+                component::mapper::ATTRIBUTE,
+                component::mapper::FULL_NAME,
+                component::mapper::HARDCODED_ATTRIBUTE,
+                component::mapper::HARDCODED_ROLE,
+                component::mapper::HARDCODED_GROUP,
+            ]
+            .into_iter()
+            .map(|provider| (provider.to_owned(), Arc::clone(&built_in)))
+            .collect(),
+        }
+    }
+
+    /// `self` making the mappers of the provider id `provider` through `kind`.
+    #[must_use]
+    pub fn with(self, provider: impl Into<String>, kind: Arc<dyn MapperKind>) -> Self {
+        Self {
+            kinds: self
+                .kinds
+                .into_iter()
+                .chain([(provider.into(), kind)])
+                .collect(),
+        }
+    }
+
+    /// The mappers the LDAP mapper `components` configure, in their order; `Misconfigured` for
+    /// a kind the server does not know, whose grants would otherwise be taken away unseen.
+    pub(crate) fn configured(
+        &self,
+        components: &[Component],
+    ) -> FederationResult<Vec<Box<dyn EntryMapper>>> {
+        components
+            .iter()
+            .filter(|component| component.provider_type() == component::LDAP_MAPPER)
+            .map(|component| {
+                self.kinds
+                    .get(component.provider())
+                    .ok_or_else(|| {
+                        FederationError::new(
+                            FederationErrorKind::Misconfigured,
+                            format!(
+                                "the mapper {} needs the {} LDAP mapper, which is not installed",
+                                component.name,
+                                component.provider()
+                            ),
+                        )
+                    })?
+                    .mapper(component)
+            })
+            .collect()
+    }
+}
+
+impl Default for LdapMappers {
+    fn default() -> Self {
+        Self::built_in()
+    }
+}
+
+impl fmt::Debug for LdapMappers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LdapMappers")
+            .field("kinds", &self.kinds.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}

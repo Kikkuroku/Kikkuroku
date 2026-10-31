@@ -92,6 +92,7 @@ macro_rules! conformance_tests {
             webauthn_credential_ids,
             identity_providers_and_federated_identities,
             grants_owned_by_identity_providers,
+            grants_owned_by_federation_providers,
             organizations,
             organization_invitations,
             authentication_flows,

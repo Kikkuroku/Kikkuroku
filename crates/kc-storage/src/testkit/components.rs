@@ -1,7 +1,9 @@
+use std::collections::BTreeSet;
+
 use kc_model::{
-    Component, ComponentId, CustomComponent, FederationEditMode, FederationLink, LdapAttribute,
-    LdapBind, LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapScope, LdapUrl, LdapUsers,
-    Secret, UserOrigin,
+    Component, ComponentId, CustomComponent, FederationEditMode, FederationLink, GrantOwner,
+    LdapAttribute, LdapBind, LdapBindName, LdapConnection, LdapDn, LdapFederation, LdapMapper,
+    LdapScope, LdapUrl, LdapUsers, RoleId, Secret, UserId, UserOrigin,
 };
 
 use super::{Fixture, assert_kind, parse};
@@ -65,9 +67,24 @@ pub async fn components(store: &dyn Store) {
         Some(&ldap)
     );
     let mapper = components
-        .create(component("email", "ldap-mapper", "user-attribute").child_of(ldap.id))
+        .create(
+            Component::new(
+                ComponentId::generate(),
+                f.realm,
+                "email",
+                LdapMapper::Attribute {
+                    attribute: parse("email"),
+                    ldap_attribute: LdapAttribute::parse("mail").unwrap(),
+                },
+            )
+            .child_of(ldap.id),
+        )
         .await
         .unwrap();
+    assert_eq!(
+        components.get(f.realm, mapper.id).await.unwrap().as_ref(),
+        Some(&mapper)
+    );
     assert_kind(
         components
             .create(component("orphan", "keys", "rsa").child_of(ComponentId::generate()))
@@ -158,4 +175,150 @@ pub async fn components(store: &dyn Store) {
     );
     assert!(tx.users().get(f.realm, local.id).await.unwrap().is_some());
     assert!(components.get(f.realm, key.id).await.unwrap().is_some());
+}
+
+/// Role grants and group memberships a federation provider owns: replacing them grants what
+/// is missing and revokes only what it owns, a missing role, group or provider changes nothing,
+/// and deleting the provider leaves them without an owner.
+pub async fn grants_owned_by_federation_providers(store: &dyn Store) {
+    let f = Fixture::new(store, "acme").await;
+    let tx = f.tx(store).await;
+    let realm = f.realm;
+    let users = tx.users();
+    let provider = tx
+        .components()
+        .create(Component::new(
+            ComponentId::generate(),
+            realm,
+            "directory",
+            ldap_federation(),
+        ))
+        .await
+        .unwrap();
+    let owner = GrantOwner::Federation {
+        provider: provider.id,
+    };
+    let user = users.create(f.user("jane")).await.unwrap();
+    let role = |name: &str| {
+        let tx = &tx;
+        let role = f.realm_role(name);
+        async move { tx.roles().create(role).await.unwrap().id }
+    };
+    let (reader, editor, admin) = (
+        role("reader").await,
+        role("editor").await,
+        role("admin").await,
+    );
+    let staff = tx.groups().create(f.group("staff")).await.unwrap().id;
+    let leads = tx.groups().create(f.group("leads")).await.unwrap().id;
+
+    users.grant_role(realm, user.id, admin).await.unwrap();
+    users
+        .replace_owned_roles(
+            realm,
+            user.id,
+            &owner,
+            &BTreeSet::from([reader, editor, admin]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        users.role_mappings(realm, user.id).await.unwrap(),
+        BTreeSet::from([reader, editor, admin])
+    );
+    users
+        .replace_owned_roles(realm, user.id, &owner, &BTreeSet::from([reader]))
+        .await
+        .unwrap();
+    assert_eq!(
+        users.role_mappings(realm, user.id).await.unwrap(),
+        BTreeSet::from([reader, admin]),
+        "a grant held before stays with its owner"
+    );
+    assert_kind(
+        users
+            .replace_owned_roles(
+                realm,
+                user.id,
+                &owner,
+                &BTreeSet::from([RoleId::generate()]),
+            )
+            .await,
+        ErrorKind::InvalidReference,
+    );
+    let unknown = GrantOwner::Federation {
+        provider: ComponentId::generate(),
+    };
+    assert_kind(
+        users
+            .replace_owned_roles(realm, user.id, &unknown, &BTreeSet::from([editor]))
+            .await,
+        ErrorKind::InvalidReference,
+    );
+    assert_kind(
+        users
+            .replace_owned_roles(realm, UserId::generate(), &owner, &BTreeSet::new())
+            .await,
+        ErrorKind::NotFound,
+    );
+    assert_eq!(
+        users.role_mappings(realm, user.id).await.unwrap(),
+        BTreeSet::from([reader, admin])
+    );
+
+    users
+        .replace_owned_groups(realm, user.id, &owner, &BTreeSet::from([staff, leads]))
+        .await
+        .unwrap();
+    users
+        .replace_owned_groups(realm, user.id, &owner, &BTreeSet::from([leads]))
+        .await
+        .unwrap();
+    assert_eq!(
+        users.group_memberships(realm, user.id).await.unwrap(),
+        BTreeSet::from([leads])
+    );
+    assert!(
+        users
+            .leave_group_through(realm, user.id, leads, &owner)
+            .await
+            .unwrap()
+    );
+    users
+        .join_group_through(realm, user.id, staff, &owner)
+        .await
+        .unwrap();
+
+    assert!(tx.components().delete(realm, provider.id).await.unwrap());
+    let successor = tx
+        .components()
+        .create(Component::new(
+            ComponentId::generate(),
+            realm,
+            "successor",
+            ldap_federation(),
+        ))
+        .await
+        .unwrap();
+    users
+        .replace_owned_roles(
+            realm,
+            user.id,
+            &GrantOwner::Federation {
+                provider: successor.id,
+            },
+            &BTreeSet::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        users.role_mappings(realm, user.id).await.unwrap(),
+        BTreeSet::from([reader, admin]),
+        "a deleted provider's grants have no owner"
+    );
+    assert_eq!(
+        users.group_memberships(realm, user.id).await.unwrap(),
+        BTreeSet::from([staff])
+    );
+    tx.commit().await.unwrap();
 }

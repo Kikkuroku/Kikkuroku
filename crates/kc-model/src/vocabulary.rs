@@ -165,6 +165,29 @@ pub mod role {
 pub mod component {
     pub const USER_FEDERATION: &str = "user-federation";
     pub const LDAP: &str = "ldap";
+    /// The kind of the mappers below an LDAP provider.
+    pub const LDAP_MAPPER: &str = "ldap-mapper";
+
+    /// LDAP mappers by provider id.
+    pub mod mapper {
+        pub const ATTRIBUTE: &str = "user-attribute";
+        pub const FULL_NAME: &str = "full-name";
+        pub const HARDCODED_ATTRIBUTE: &str = "hardcoded-attribute";
+        pub const HARDCODED_ROLE: &str = "hardcoded-role";
+        pub const HARDCODED_GROUP: &str = "hardcoded-group";
+        /// The field of a mapper naming the user attribute it sets.
+        pub const FIELD_ATTRIBUTE: &str = "attribute";
+        /// The mappers a new provider starts with: name, user attribute, LDAP attribute.
+        pub const DEFAULTS: [(&str, &str, &str); 3] = [
+            ("email", crate::vocabulary::attribute::EMAIL, "mail"),
+            (
+                "first name",
+                crate::vocabulary::attribute::FIRST_NAME,
+                "givenName",
+            ),
+            ("last name", crate::vocabulary::attribute::LAST_NAME, "sn"),
+        ];
+    }
 }
 
 /// LDAP URLs (RFC 4516) and distinguished names (RFC 4514).
