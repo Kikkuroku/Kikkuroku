@@ -54,6 +54,7 @@ use crate::limits::RequestClass;
 pub use crate::management::management_app;
 use crate::paths::{DISCOVERY, OIDC, realm_route, session_route};
 pub use crate::provider_http::ProviderHttp;
+use crate::routes::oidc::resource_set;
 use crate::routes::{ciba, cors, login, logout, oidc, registration};
 pub use crate::smtp_tokens::HttpSmtpTokens;
 pub use crate::state::LOG_LISTENER;
@@ -174,6 +175,31 @@ fn browser_routes(state: &AppState) -> Router<AppState> {
         ))
 }
 
+/// Where clients register themselves and resource servers their resources.
+fn registration_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            &realm_route(&[paths::CLIENT_REGISTRATIONS]),
+            post(registration::create),
+        )
+        .route(
+            &realm_route(&[paths::CLIENT_REGISTRATIONS, paths::CLIENT_SEGMENT]),
+            get(registration::get)
+                .put(registration::put)
+                .delete(registration::delete),
+        )
+        .route(
+            &realm_route(&[paths::RESOURCE_SET]),
+            get(resource_set::list).post(resource_set::create),
+        )
+        .route(
+            &realm_route(&[paths::RESOURCE_SET, paths::RESOURCE_SEGMENT]),
+            get(resource_set::get)
+                .put(resource_set::put)
+                .delete(resource_set::delete),
+        )
+}
+
 /// What clients and resource servers call; answered at every host of the tenant.
 fn machine_routes(state: &AppState) -> Router<AppState> {
     let protocol = |path: &str| realm_route(&[OIDC, path]);
@@ -224,16 +250,7 @@ fn machine_routes(state: &AppState) -> Router<AppState> {
             &protocol(paths::oidc::HEADLESS_START),
             post(login::headless_start),
         )
-        .route(
-            &realm_route(&[paths::CLIENT_REGISTRATIONS]),
-            post(registration::create),
-        )
-        .route(
-            &realm_route(&[paths::CLIENT_REGISTRATIONS, paths::CLIENT_SEGMENT]),
-            get(registration::get)
-                .put(registration::put)
-                .delete(registration::delete),
-        )
+        .merge(registration_routes())
         .route(
             &protocol(paths::oidc::HEADLESS_CONTINUE),
             post(login::headless_continue),

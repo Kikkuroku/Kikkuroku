@@ -1,12 +1,12 @@
 use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, WWW_AUTHENTICATE};
-use axum::http::{HeaderMap, Request, StatusCode};
+use axum::http::{HeaderMap, Method, Request, StatusCode};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use kc_core::{default_keys, provision_tenant};
 use kc_crypto::{JwkSet, JwsHeader, SigningKey, generate_key, hash_secret, sign};
-use kc_model::resource_server::ResourceServer;
+use kc_model::resource_server::{ResourceRegistration, ResourceServer};
 use kc_model::vocabulary::scope;
 use kc_model::{
     Client, ClientAuthentication, ClientId, ClientSecret, GrantType, JwksSource, KeyAlgorithm,
@@ -645,4 +645,133 @@ async fn resource_servers_refuse_what_they_do_not_grant() {
     .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
     assert_eq!(refused.body["error"], "request_denied");
+}
+
+const RESOURCE_SET: &str = "/t/acme/realms/main/authz/protection/resource_set";
+
+/// A request to `path` with `token` as bearer token and `body` as JSON.
+fn bearing(method: Method, path: &str, token: &str, body: Option<Value>) -> Request<Body> {
+    let builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(AUTHORIZATION, format!("Bearer {token}"));
+    match body {
+        Some(body) => builder
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => builder.body(Body::empty()),
+    }
+    .unwrap()
+}
+
+/// A server whose client `backend` acts as resource server with `registration`, and the access
+/// token of its service account.
+async fn resource_server(registration: ResourceRegistration) -> (Router, String) {
+    let settings = OidcSettings {
+        grant_types: [GrantType::ClientCredentials].into(),
+        authorization: Some(ResourceServer {
+            registration,
+            ..ResourceServer::default()
+        }),
+        ..OidcSettings::default()
+    };
+    let app = server_for(
+        "backend",
+        secret_authentication(),
+        settings,
+        OidcServices::default(),
+    )
+    .await;
+    let issued = send(
+        &app,
+        form(
+            "/token",
+            &authenticated(&[(param::GRANT_TYPE, GrantType::ClientCredentials.as_str())]),
+        ),
+    )
+    .await;
+    let token = issued.body["access_token"].as_str().unwrap().to_owned();
+    (app, token)
+}
+
+#[tokio::test]
+async fn resource_servers_register_their_resources() {
+    let (app, token) = resource_server(ResourceRegistration::Allowed).await;
+    let orders = serde_json::json!({
+        "name": "orders", "type": "urn:shop:order", "uris": ["/orders/*"],
+        "resource_scopes": ["view", "delete"],
+    });
+    let created = send(
+        &app,
+        bearing(Method::POST, RESOURCE_SET, &token, Some(orders.clone())),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    assert_eq!(
+        created.body["resource_scopes"],
+        serde_json::json!(["delete", "view"])
+    );
+    let id = created.body["_id"].as_str().unwrap().to_owned();
+    let path = format!("{RESOURCE_SET}/{id}");
+    let duplicate = send(
+        &app,
+        bearing(Method::POST, RESOURCE_SET, &token, Some(orders)),
+    )
+    .await;
+    assert_eq!(
+        duplicate.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        duplicate.body
+    );
+
+    let listed =
+        |query: &str| bearing(Method::GET, &format!("{RESOURCE_SET}{query}"), &token, None);
+    assert_eq!(send(&app, listed("")).await.body, serde_json::json!([id]));
+    assert_eq!(
+        send(&app, listed("?scope=view&deep=true")).await.body[0]["name"],
+        "orders"
+    );
+    assert_eq!(
+        send(&app, listed("?type=urn:other")).await.body,
+        serde_json::json!([])
+    );
+
+    let replaced = send(
+        &app,
+        bearing(
+            Method::PUT,
+            &path,
+            &token,
+            Some(serde_json::json!({"name": "orders", "resource_scopes": ["view"]})),
+        ),
+    )
+    .await;
+    assert_eq!(replaced.status, StatusCode::OK, "{}", replaced.body);
+    assert_eq!(
+        replaced.body["resource_scopes"],
+        serde_json::json!(["view"])
+    );
+    assert_eq!(replaced.body.get("type"), None);
+    let read = send(&app, bearing(Method::GET, &path, &token, None)).await;
+    assert_eq!(read.body, replaced.body);
+
+    let deleted = send(&app, bearing(Method::DELETE, &path, &token, None)).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    let gone = send(&app, bearing(Method::GET, &path, &token, None)).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    assert_eq!(gone.body["error"], "not_found");
+}
+
+#[tokio::test]
+async fn resource_registration_needs_a_resource_server_allowing_it() {
+    let (app, token) = resource_server(ResourceRegistration::Refused).await;
+    let refused = send(&app, bearing(Method::GET, RESOURCE_SET, &token, None)).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    let anonymous = send(
+        &app,
+        Request::get(RESOURCE_SET).body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
 }

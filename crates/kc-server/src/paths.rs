@@ -15,6 +15,8 @@ pub(crate) mod param {
     pub(crate) const STEP: &str = "step";
     /// A client by its `client_id`.
     pub(crate) const CLIENT: &str = "client";
+    /// A resource of a resource server by its id.
+    pub(crate) const RESOURCE: &str = "resource";
 }
 
 /// The admin API's OpenAPI document, its Swagger UI and the JSON Schema of realm documents,
@@ -80,6 +82,12 @@ pub(crate) const CLIENT_REGISTRATIONS: &str = "/clients-registrations/openid-con
 pub(crate) const CLIENT_SEGMENT: &str = "/{client}";
 /// Between the segments of a path.
 pub(crate) const SEPARATOR: &str = "/";
+
+/// Relative to a realm: resource servers register their resources (UMA 2.0 Federated
+/// Authorization section 3.2).
+pub(crate) const RESOURCE_SET: &str = "/authz/protection/resource_set";
+/// Relative to [`RESOURCE_SET`]: one resource.
+pub(crate) const RESOURCE_SEGMENT: &str = "/{resource}";
 
 /// Relative to a realm: below it, the routes of extensions.
 pub(crate) const EXTENSIONS: &str = "/ext";

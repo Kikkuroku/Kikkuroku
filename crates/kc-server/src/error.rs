@@ -158,6 +158,7 @@ impl From<OAuthError> for ApiError {
                 (StatusCode::FORBIDDEN, Some(challenge::INSUFFICIENT_SCOPE))
             }
             OAuthErrorKind::RequestDenied => (StatusCode::FORBIDDEN, None),
+            OAuthErrorKind::NotFound => (StatusCode::NOT_FOUND, None),
             OAuthErrorKind::ServerError => (StatusCode::INTERNAL_SERVER_ERROR, None),
             OAuthErrorKind::TemporarilyUnavailable => (StatusCode::SERVICE_UNAVAILABLE, None),
             _ => (StatusCode::BAD_REQUEST, None),

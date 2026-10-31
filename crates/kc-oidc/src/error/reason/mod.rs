@@ -206,6 +206,15 @@ pub enum Reason {
     /// The resource server granted nothing asked for.
     RequestDenied,
 
+    /// The bearer token is not of a resource server's service account allowed to register
+    /// resources.
+    ResourceRegistrationRefused,
+    /// The resource server has a resource of this name already.
+    ResourceExists(String),
+    UnknownResourceSet,
+    MalformedResourceSet,
+    MalformedResourceQuery,
+
     InvalidToken,
     OpenIdScopeRequired,
 

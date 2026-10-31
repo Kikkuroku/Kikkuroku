@@ -259,6 +259,13 @@ impl fmt::Display for Reason {
                 write!(f, "unknown resource scope: {}", scopes.join(LIST_SEPARATOR))
             }
             Self::RequestDenied => f.write_str("nothing asked for was granted"),
+            Self::ResourceRegistrationRefused => f.write_str(
+                "only the service account of a resource server allowing it registers resources",
+            ),
+            Self::ResourceExists(name) => write!(f, "a resource named {name} exists"),
+            Self::UnknownResourceSet => f.write_str("no such resource"),
+            Self::MalformedResourceSet => f.write_str("the body is not a resource"),
+            Self::MalformedResourceQuery => f.write_str("malformed resource query"),
             Self::ScopesOutsideGrant(scopes) => {
                 write!(
                     f,

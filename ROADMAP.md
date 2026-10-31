@@ -808,8 +808,8 @@ Needs: M8.
 - [x] Token endpoint: `uma-ticket` grant with `permission`, `response_mode=decision|permissions`,
       RPT with granted permissions *(no tickets; `subject_token` or the service account;
       nothing granted answers 403 `request_denied`)*
-- [ ] Resource registration endpoint for resource servers (service accounts, no user-owned
-      resources)
+- [x] Resource registration endpoint for resource servers (service accounts, no user-owned
+      resources) *(`/authz/protection/resource_set`; missing scopes are created)*
 - [ ] Admin API: resources, scopes, policies, permissions, evaluation as a given user;
       export/import
 - [ ] Tests and `docs/migration/m20-authorization.md`
